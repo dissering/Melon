@@ -50,10 +50,16 @@ Usage:
   melon sync                    Apply config.json to the core config + FFlags
   melon doctor                  Check config and backend
   melon history [--limit N]     Show recent launches recorded by Melon
+  melon history --clear         Forget all recorded launches
+  melon history --forget TEXT   Forget launches matching TEXT
   melon rejoin                  Play the last URI from history
+  melon update [--check]        Update Melon (CLI + core) from GitHub releases
+  melon install [PATH]          Install/status: show payload status, or set a
+                                libroblox.so / APK to use (--status/--rollback)
+  melon accounts                List instances as accounts (own sign-in each)
   melon search <text>           Search history, profiles and FFlag presets
-  melon fflags [list|search TEXT|import FILE]
-  melon assets [--create]       Print the asset-overlay (mods) directory
+  melon fflags [list|search TEXT|describe TEXT|import FILE]
+  melon assets [--create|--list]  Print/list the asset-overlay (mods) directory
   melon install-handler         Handle roblox-player: browser links via Melon
   melon uninstall-handler
   melon --version
@@ -120,6 +126,16 @@ fn defaults() -> Value {
         "discord_rpc_show_join_button": true,
         "discord_show_place_name": true,
         "discord_show_elapsed_time": true,
+        "discord_text_title": null,
+        "discord_text_state": null,
+        "discord_text_browsing": null,
+        "discord_text_joining": null,
+        "discord_text_playing": null,
+        "discord_text_unknown_place": null,
+        "discord_images_large": null,
+        "discord_images_large_text": null,
+        "discord_images_small": null,
+        "discord_images_small_text": null,
 
         "mods_enabled": true,
         "texture_overrides": true,
@@ -133,6 +149,13 @@ fn defaults() -> Value {
         "sync_on_launch": true,
         "history_enabled": true,
         "history_limit": 100,
+
+        "update_mode": "auto",
+        "update_feed_url": "https://api.github.com/repos/dissering/Melon/releases/latest",
+        "update_check_interval_hours": 24,
+        "melon_updates": "auto",
+        "discord_join_public_only": true,
+        "instance_accounts": {},
 
         "active_profile": "default",
         "profiles": {"default": {}},
@@ -446,11 +469,12 @@ fn validate(cfg: &Value) -> Result<(), String> {
     };
     one_of("touch_mode", &["off", "on", "fake-off"])?;
     if !cfg.get("graphics_backend").map(|v| v.is_null()).unwrap_or(true) {
-        one_of("graphics_backend", &["direct-vulkan", "opengl", "system", "angle-vulkan"])?;
+        one_of("graphics_backend", &["auto", "direct-vulkan", "opengl", "system", "angle-vulkan"])?;
     }
     one_of("device_preset", &["pc", "mobile", "console", "pc-windows-11", "mobile-pixel-7", "console-ps5"])?;
     one_of("overlay_position", &["top_center", "top_right", "bottom_left", "bottom_center", "bottom_right"])?;
-    for key in ["window_width", "window_height", "controller_deadzone", "memory_limit_mb", "server_history", "history_limit"] {
+    one_of("update_mode", &["off", "notify", "auto"])?;
+    for key in ["window_width", "window_height", "controller_deadzone", "memory_limit_mb", "server_history", "history_limit", "update_check_interval_hours"] {
         if let Some(v) = cfg.get(key) {
             if v.as_i64().map(|n| n < 0).unwrap_or(true) {
                 return Err(format!("config {key:?} must be a non-negative integer"));
@@ -497,6 +521,8 @@ fn resolve_graphics(cfg: &Value) -> Option<String> {
         return Some("opengl".to_string());
     }
     match cfg.get("graphics_backend") {
+        // "auto" = try Vulkan first (the core default), like Elixir's Automatic.
+        Some(Value::String(s)) if s == "auto" => Some("direct-vulkan".to_string()),
         Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
         _ => None,
     }
@@ -655,6 +681,17 @@ fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
         (vec!["integrations", "discord_rpc", "show_place_name"], json!(get_bool(cfg, "discord_show_place_name"))),
         (vec!["integrations", "discord_rpc", "show_elapsed_time"], json!(get_bool(cfg, "discord_show_elapsed_time"))),
         (vec!["integrations", "discord_rpc", "join", "enabled"], json!(get_bool(cfg, "discord_rpc_show_join_button"))),
+        (vec!["integrations", "discord_rpc", "join", "public_servers_only"], json!(get_bool(cfg, "discord_join_public_only"))),
+        (vec!["integrations", "discord_rpc", "text", "title"], cfg.get("discord_text_title").cloned().unwrap_or(Value::Null)),
+        (vec!["integrations", "discord_rpc", "text", "state"], cfg.get("discord_text_state").cloned().unwrap_or(Value::Null)),
+        (vec!["integrations", "discord_rpc", "text", "browsing"], cfg.get("discord_text_browsing").cloned().unwrap_or(Value::Null)),
+        (vec!["integrations", "discord_rpc", "text", "joining"], cfg.get("discord_text_joining").cloned().unwrap_or(Value::Null)),
+        (vec!["integrations", "discord_rpc", "text", "playing"], cfg.get("discord_text_playing").cloned().unwrap_or(Value::Null)),
+        (vec!["integrations", "discord_rpc", "text", "unknown_place"], cfg.get("discord_text_unknown_place").cloned().unwrap_or(Value::Null)),
+        (vec!["integrations", "discord_rpc", "images", "large"], cfg.get("discord_images_large").cloned().unwrap_or(Value::Null)),
+        (vec!["integrations", "discord_rpc", "images", "large_text"], cfg.get("discord_images_large_text").cloned().unwrap_or(Value::Null)),
+        (vec!["integrations", "discord_rpc", "images", "small"], cfg.get("discord_images_small").cloned().unwrap_or(Value::Null)),
+        (vec!["integrations", "discord_rpc", "images", "small_text"], cfg.get("discord_images_small_text").cloned().unwrap_or(Value::Null)),
         (vec!["window", "width"], cfg.get("window_width").cloned().unwrap_or(json!(1280))),
         (vec!["window", "height"], cfg.get("window_height").cloned().unwrap_or(json!(720))),
         (vec!["window", "title"], json!(nonempty_or(&get_str(cfg, "window_title"), "Roblox"))),
@@ -664,6 +701,7 @@ fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
         (vec!["assets", "texture_overrides"], json!(get_bool(cfg, "texture_overrides"))),
         (vec!["updates", "automatic"], json!(get_bool(cfg, "updates_automatic"))),
         (vec!["updates", "source"], json!(nonempty_or(&get_str(cfg, "updates_source"), "apk-pure"))),
+        (vec!["updates", "melon"], json!(nonempty_or(&get_str(cfg, "melon_updates"), "auto"))),
     ];
     if let Some(g) = resolve_graphics(cfg) {
         pairs.insert(2, (vec!["graphics", "backend"], json!(g)));
@@ -1059,6 +1097,8 @@ fn play(argv: &[String]) -> i32 {
         }
     }
 
+    maybe_auto_update(&cfg, &instance, &cmd[0]);
+
     if get_bool(&cfg, "sync_on_launch") && !parsed.no_sync {
         if let Err(e) = sync_backend_config(&cfg, &instance) {
             eprintln!("melon: error: {e}");
@@ -1138,6 +1178,470 @@ fn play(argv: &[String]) -> i32 {
                 1
             }
         }
+    }
+}
+
+// ------------------------------------------------------------------ updates
+
+fn version_parts(s: &str) -> Vec<u64> {
+    s.trim()
+        .trim_start_matches('v')
+        .trim_start_matches('V')
+        .split('.')
+        .map(|part| {
+            let digits: String = part.chars().take_while(|c| c.is_ascii_digit()).collect();
+            digits.parse().unwrap_or(0)
+        })
+        .collect()
+}
+
+fn is_newer(candidate: &str, current: &str) -> bool {
+    let a = version_parts(candidate);
+    let b = version_parts(current);
+    for i in 0..a.len().max(b.len()) {
+        let (x, y) = (a.get(i).copied().unwrap_or(0), b.get(i).copied().unwrap_or(0));
+        if x != y {
+            return x > y;
+        }
+    }
+    false
+}
+
+#[derive(Clone, Debug)]
+struct RelAsset {
+    name: String,
+    url: String,
+}
+
+fn select_asset(assets: &[RelAsset], kind: &str) -> Option<RelAsset> {
+    assets
+        .iter()
+        .find(|a| a.name.contains(kind) && a.name.ends_with(".tar.gz"))
+        .cloned()
+}
+
+fn parse_sha256sums(text: &str, filename: &str) -> Option<String> {
+    for line in text.lines() {
+        let mut parts = line.split_whitespace();
+        if let (Some(hash), Some(name)) = (parts.next(), parts.next()) {
+            let base = name.rsplit('/').next().unwrap_or(name);
+            if base == filename {
+                return Some(hash.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn update_state_path() -> PathBuf {
+    state_home().join("melon/update-check.json")
+}
+
+fn read_update_state() -> Value {
+    fs::read_to_string(update_state_path())
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| json!({}))
+}
+
+fn write_update_state(latest: &str) {
+    let path = update_state_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(&path, format!("{}\n", pretty(&json!({"last_check": now_secs(), "latest": latest}))));
+}
+
+fn download_file(url: &str, dest: &Path) -> Result<(), String> {
+    if let Ok(status) = Command::new("curl")
+        .args(["-fsSL", "--max-time", "120", "-o"])
+        .arg(dest)
+        .arg(url)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+    {
+        if status.success() {
+            return Ok(());
+        }
+    }
+    let status = Command::new("wget")
+        .args(["-q", "-O"])
+        .arg(dest)
+        .arg(url)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_err(|e| format!("cannot download {url}: {e} (install curl or wget)"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("download failed: {url}"))
+    }
+}
+
+fn sha256_of(path: &Path) -> Result<String, String> {
+    let out = Command::new("sha256sum")
+        .arg(path)
+        .output()
+        .map_err(|e| format!("cannot run sha256sum: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("sha256sum failed for {}", path.display()));
+    }
+    String::from_utf8_lossy(&out.stdout)
+        .split_whitespace()
+        .next()
+        .map(|s| s.to_string())
+        .ok_or_else(|| "sha256sum produced no output".to_string())
+}
+
+fn find_file_named(dir: &Path, name: &str) -> Option<PathBuf> {
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        if let Ok(entries) = fs::read_dir(&d) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.file_name().map(|n| n == name).unwrap_or(false) {
+                    return Some(path);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn replace_binary(src: &Path, dest: &Path) -> Result<(), String> {
+    let tmp_name = format!(
+        "{}.melon-new",
+        dest.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "melon".into())
+    );
+    let tmp = dest.with_file_name(tmp_name);
+    fs::copy(src, &tmp).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o755));
+    }
+    fs::rename(&tmp, dest).map_err(|e| format!("cannot replace {}: {e}", dest.display()))
+}
+
+fn running_instance_names() -> Vec<String> {
+    let mut names = Vec::new();
+    let root = instances_root();
+    if let Ok(entries) = fs::read_dir(&root) {
+        for entry in entries.flatten() {
+            let dir = entry.path();
+            if dir.is_dir() && running_pid(&dir).is_some() {
+                names.push(entry.file_name().to_string_lossy().to_string());
+            }
+        }
+    }
+    names
+}
+
+fn fetch_release(cfg: &Value, tmpdir: &Path) -> Result<(String, Vec<RelAsset>), String> {
+    let url = nonempty_or(
+        &get_str(cfg, "update_feed_url"),
+        "https://api.github.com/repos/dissering/Melon/releases/latest",
+    );
+    let dest = tmpdir.join("feed.json");
+    download_file(&url, &dest).map_err(|_| {
+        format!("no release found at {url} (no Melon release is published yet, or the feed is unreachable)")
+    })?;
+    let text = fs::read_to_string(&dest).map_err(|e| e.to_string())?;
+    let value: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("update feed is not valid JSON ({e})"))?;
+    let tag = value
+        .get("tag_name")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "update feed has no tag_name (no releases published?)".to_string())?
+        .to_string();
+    let mut assets = Vec::new();
+    if let Some(list) = value.get("assets").and_then(|v| v.as_array()) {
+        for a in list {
+            if let (Some(name), Some(url)) = (
+                a.get("name").and_then(|v| v.as_str()),
+                a.get("browser_download_url").and_then(|v| v.as_str()),
+            ) {
+                assets.push(RelAsset { name: name.to_string(), url: url.to_string() });
+            }
+        }
+    }
+    Ok((tag, assets))
+}
+
+fn apply_asset(
+    tmpdir: &Path,
+    sums_text: &Option<String>,
+    asset: &RelAsset,
+    binary_name: &str,
+    dest: &Path,
+) -> Result<(), String> {
+    let tarball = tmpdir.join(&asset.name);
+    download_file(&asset.url, &tarball)?;
+    if let Some(sums) = sums_text {
+        let expected = parse_sha256sums(sums, &asset.name)
+            .ok_or_else(|| format!("SHA256SUMS has no entry for {}", asset.name))?;
+        let actual = sha256_of(&tarball)?;
+        if actual != expected {
+            return Err(format!("checksum mismatch for {} (expected {expected}, got {actual})", asset.name));
+        }
+    }
+    let extract_dir = tmpdir.join(format!("extract-{}", asset.name));
+    fs::create_dir_all(&extract_dir).map_err(|e| e.to_string())?;
+    let status = Command::new("tar")
+        .args(["-xzf"])
+        .arg(&tarball)
+        .arg("-C")
+        .arg(&extract_dir)
+        .status()
+        .map_err(|e| format!("cannot run tar: {e}"))?;
+    if !status.success() {
+        return Err(format!("cannot extract {}", asset.name));
+    }
+    let found = find_file_named(&extract_dir, binary_name)
+        .ok_or_else(|| format!("{} does not contain {binary_name}", asset.name))?;
+    replace_binary(&found, dest)
+}
+
+fn do_update_check(
+    cfg: &Value,
+    backend_path: Option<&Path>,
+    check_only: bool,
+    apply: bool,
+    verbose: bool,
+) -> Result<(), String> {
+    let tmpdir = state_home().join(format!("melon/update-tmp/{}-{}", std::process::id(), now_secs()));
+    fs::create_dir_all(&tmpdir).map_err(|e| e.to_string())?;
+    let result = do_update_inner(cfg, backend_path, check_only, apply, verbose, &tmpdir);
+    let _ = fs::remove_dir_all(&tmpdir);
+    result
+}
+
+fn do_update_inner(
+    cfg: &Value,
+    backend_path: Option<&Path>,
+    check_only: bool,
+    apply: bool,
+    verbose: bool,
+    tmpdir: &Path,
+) -> Result<(), String> {
+    let (tag, assets) = fetch_release(cfg, tmpdir)?;
+    write_update_state(&tag);
+    if !is_newer(&tag, VERSION) {
+        if verbose || check_only {
+            println!("Melon is up to date ({VERSION}).");
+        }
+        return Ok(());
+    }
+    println!("Melon {tag} is available (you have {VERSION}).");
+    if check_only || !apply {
+        if !apply && !check_only {
+            println!("Run `melon update` to install it.");
+        }
+        return Ok(());
+    }
+
+    let sums_text = match assets.iter().find(|a| a.name == "SHA256SUMS") {
+        Some(sums_asset) => {
+            let sums_path = tmpdir.join("SHA256SUMS");
+            download_file(&sums_asset.url, &sums_path)?;
+            Some(fs::read_to_string(&sums_path).map_err(|e| e.to_string())?)
+        }
+        None => None,
+    };
+
+    let mut failures: Vec<String> = Vec::new();
+    if let Some(asset) = select_asset(&assets, "cli") {
+        let target = env::var_os("MELON_CLI_PATH")
+            .map(PathBuf::from)
+            .or_else(|| env::current_exe().ok())
+            .ok_or_else(|| "cannot locate the melon executable to update".to_string());
+        match target {
+            Ok(target) => match apply_asset(tmpdir, &sums_text, &asset, "melon", &target) {
+                Ok(()) => println!("Updated melon CLI -> {}", target.display()),
+                Err(e) => failures.push(format!("CLI update failed: {e}")),
+            },
+            Err(e) => failures.push(e),
+        }
+    } else if verbose {
+        println!("No CLI asset in release {tag}; skipping CLI update.");
+    }
+
+    if let Some(asset) = select_asset(&assets, "core") {
+        let running = running_instance_names();
+        if !running.is_empty() {
+            println!(
+                "Skipping core update while instance(s) are running ({}). Stop them and run `melon update` again.",
+                running.join(", ")
+            );
+        } else if let Some(backend) = backend_path {
+            match apply_asset(tmpdir, &sums_text, &asset, "melon-core", backend) {
+                Ok(()) => println!("Updated core -> {}", backend.display()),
+                Err(e) => failures.push(format!("core update failed: {e}")),
+            }
+        } else if verbose {
+            println!("No core backend found; skipping core update (set \"backend\" in the config).");
+        }
+    }
+
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("; "))
+    }
+}
+
+fn maybe_auto_update(cfg: &Value, _instance: &Instance, backend: &str) {
+    let mode = get_str(cfg, "update_mode");
+    if mode == "off" || mode.is_empty() {
+        return;
+    }
+    let state = read_update_state();
+    let last = state.get("last_check").and_then(|v| v.as_i64()).unwrap_or(0);
+    let interval = get_i64(cfg, "update_check_interval_hours") * 3600;
+    if interval > 0 && now_secs() - last < interval {
+        return;
+    }
+    let backend_path = PathBuf::from(backend);
+    let backend_ref = if backend_path.exists() { Some(backend_path.as_path()) } else { None };
+    let latest_before = state.get("latest").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    if let Err(_e) = do_update_check(cfg, backend_ref, false, mode == "auto", false) {
+        // Throttle retries even when the check fails; launch never blocks on updates.
+        write_update_state(&latest_before);
+    }
+}
+
+fn cmd_update(argv: &[String]) -> Result<i32, String> {
+    let check_only = argv.iter().any(|a| a == "--check");
+    let cfg = load_config(None)?;
+    let backend = find_backend(&cfg).ok();
+    do_update_check(&cfg, backend.as_deref(), check_only, !check_only, true)?;
+    Ok(0)
+}
+
+fn sibling_updater(cfg: &Value) -> Option<PathBuf> {
+    let backend = find_backend(cfg).ok()?;
+    let candidate = backend.parent()?.join("melon_updater");
+    if candidate.exists() && is_executable(&candidate) {
+        Some(candidate)
+    } else {
+        None
+    }
+}
+
+fn write_config_key(key: &str, value: Value) -> Result<(), String> {
+    let mut raw = read_raw_config()?;
+    if let Some(obj) = raw.as_object_mut() {
+        obj.insert(key.to_string(), value);
+    }
+    let path = config_path();
+    fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    fs::write(&path, format!("{}\n", pretty(&raw))).map_err(|e| e.to_string())
+}
+
+fn cmd_install(argv: &[String]) -> Result<i32, String> {
+    let mut path_arg: Option<String> = None;
+    let mut no_play = false;
+    let mut status_only = false;
+    let mut rollback = false;
+    for a in argv {
+        match a.as_str() {
+            "--status" => status_only = true,
+            "--rollback" => rollback = true,
+            "--no-play" => no_play = true,
+            _ if path_arg.is_none() => path_arg = Some(a.clone()),
+            _ => return Err(format!("unexpected argument {a:?}")),
+        }
+    }
+    let cfg = load_config(None)?;
+
+    if rollback {
+        let updater = sibling_updater(&cfg)
+            .ok_or_else(|| "melon_updater not found next to the backend; cannot roll back".to_string())?;
+        let status = Command::new(&updater).arg("rollback").status().map_err(|e| e.to_string())?;
+        return Ok(status.code().unwrap_or(1));
+    }
+
+    let print_status = |cfg: &Value| {
+        match find_backend(cfg) {
+            Ok(backend) => {
+                println!("backend: {}", backend.display());
+                if let Ok(out) = Command::new(&backend).arg("--version").output() {
+                    let text = String::from_utf8_lossy(if out.stdout.is_empty() { &out.stderr } else { &out.stdout });
+                    if let Some(first) = text.lines().next() {
+                        println!("version: {first}");
+                    }
+                }
+            }
+            Err(e) => println!("backend: {e}"),
+        }
+        let lib = get_str(cfg, "roblox_library");
+        if lib.trim().is_empty() {
+            println!("roblox_library: (automatic payload, downloaded by the core on launch)");
+        } else {
+            println!("roblox_library: {}", PathBuf::from(&lib).expand().display());
+        }
+        match sibling_updater(cfg) {
+            Some(updater) => {
+                println!("payload status ({}):", updater.display());
+                let _ = Command::new(&updater).arg("status").status();
+            }
+            None => println!("payload status: managed by the core on launch (no melon_updater next to the backend)"),
+        }
+    };
+
+    if status_only || path_arg.is_none() {
+        print_status(&cfg);
+        if path_arg.is_none() && !status_only {
+            println!("\nTo use a specific build instead:");
+            println!("  melon install /path/to/libroblox.so   # extracted from an APK");
+            println!("  melon install /path/to/Roblox.apk     # extracts libroblox.so, then plays");
+            println!("  melon install --rollback              # back to the previous payload");
+        }
+        return Ok(0);
+    }
+
+    let path = PathBuf::from(path_arg.unwrap()).expand();
+    if !path.exists() {
+        return Err(format!("no such file: {}", path.display()));
+    }
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let library = if ext == "so" {
+        path.clone()
+    } else if ext == "apk" {
+        let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "roblox".into());
+        let dest_dir = state_home().join("melon/apks").join(stem);
+        fs::create_dir_all(&dest_dir).map_err(|e| e.to_string())?;
+        let dest = dest_dir.join("libroblox.so");
+        let file = fs::File::create(&dest).map_err(|e| e.to_string())?;
+        let status = Command::new("unzip")
+            .args(["-p"])
+            .arg(&path)
+            .arg("lib/x86_64/libroblox.so")
+            .stdout(Stdio::from(file.try_clone().map_err(|e| e.to_string())?))
+            .stderr(Stdio::null())
+            .status()
+            .map_err(|e| format!("cannot run unzip (install it, or extract lib/x86_64/libroblox.so from the APK yourself): {e}"))?;
+        if !status.success() || fs::metadata(&dest).map(|m| m.len()).unwrap_or(0) == 0 {
+            let _ = fs::remove_file(&dest);
+            return Err(format!("{} does not contain lib/x86_64/libroblox.so (x86_64 APK required)", path.display()));
+        }
+        println!("Extracted libroblox.so -> {}", dest.display());
+        dest
+    } else {
+        return Err(format!("expected a .so (libroblox.so) or .apk file, got {}", path.display()));
+    };
+
+    write_config_key("roblox_library", json!(library.display().to_string()))?;
+    println!("Set roblox_library = {} in {}", library.display(), config_path().display());
+    if no_play {
+        println!("Run `melon` to play with it.");
+        Ok(0)
+    } else {
+        Ok(play(&[]))
     }
 }
 
@@ -1276,6 +1780,25 @@ fn cmd_doctor(_argv: &[String]) -> Result<i32, String> {
         let overlay = asset_overlay_dir(&cfg);
         check(format!("asset overlay dir {}", overlay.display()), overlay.exists(),
               if overlay.exists() { "" } else { "optional; `melon assets --create` makes it" }, false, &mut ok);
+        let core_folder = main_instance
+            .backend_dir
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "melon".to_string());
+        let log_path = state_home().join(&core_folder).join("logs/latest.log");
+        let discord_line = fs::read_to_string(&log_path).ok().and_then(|t| {
+            t.lines()
+                .rev()
+                .find(|l| l.to_lowercase().contains("[discord-rpc]"))
+                .map(|l| l.trim().to_string())
+        });
+        check(
+            "Discord RPC (latest core log)".to_string(),
+            discord_line.is_some(),
+            discord_line.as_deref().unwrap_or("no [discord-rpc] line yet - enable discord_rpc_enabled and play"),
+            false,
+            &mut ok,
+        );
         let root = instances_root();
         if root.exists() {
             if let Ok(entries) = fs::read_dir(&root) {
@@ -1298,6 +1821,44 @@ fn cmd_doctor(_argv: &[String]) -> Result<i32, String> {
 }
 
 fn cmd_history(argv: &[String]) -> Result<i32, String> {
+    if argv.iter().any(|a| a == "--clear") {
+        let count = read_history(None).len();
+        let path = history_path();
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        fs::write(&path, "").map_err(|e| e.to_string())?;
+        println!("Cleared {count} recorded launch(es).");
+        return Ok(0);
+    }
+    if let Some(pos) = argv.iter().position(|a| a == "--forget") {
+        let needle = argv.get(pos + 1).ok_or_else(|| "--forget needs TEXT".to_string())?.to_lowercase();
+        let entries = read_history(None);
+        let kept: Vec<Value> = entries
+            .iter()
+            .filter(|e| {
+                let hay = format!(
+                    "{} {} {}",
+                    e.get("uri").and_then(|v| v.as_str()).unwrap_or(""),
+                    e.get("profile").and_then(|v| v.as_str()).unwrap_or(""),
+                    e.get("instance").and_then(|v| v.as_str()).unwrap_or("")
+                )
+                .to_lowercase();
+                !hay.contains(&needle)
+            })
+            .cloned()
+            .collect();
+        let removed = entries.len() - kept.len();
+        let path = history_path();
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let text: Vec<String> = kept.iter().map(|e| e.to_string()).collect();
+        fs::write(&path, if text.is_empty() { String::new() } else { text.join("\n") + "\n" })
+            .map_err(|e| e.to_string())?;
+        println!("Forgot {removed} launch(es) matching {needle:?}.");
+        return Ok(0);
+    }
     let mut limit = 20usize;
     if let Some(pos) = argv.iter().position(|a| a == "--limit") {
         let v = argv.get(pos + 1).ok_or_else(|| "--limit needs an integer".to_string())?;
@@ -1324,16 +1885,44 @@ fn cmd_history(argv: &[String]) -> Result<i32, String> {
 }
 
 fn cmd_rejoin(argv: &[String]) -> Result<i32, String> {
+    // Optional selector: `melon rejoin [TEXT]` rejoins the most recent
+    // launch whose URI contains TEXT (e.g. a placeId), like Elixir's
+    // per-game Details -> rejoin. Remaining argv are play flags.
+    let (selector, rest): (Option<String>, &[String]) = match argv.first() {
+        Some(first) if !first.starts_with('-') => (Some(first.clone()), &argv[1..]),
+        _ => (None, argv),
+    };
     for entry in read_history(None).iter().rev() {
         if let Some(uri) = entry.get("uri").and_then(|v| v.as_str()) {
-            if !uri.is_empty() {
-                let mut args = vec![uri.to_string()];
-                args.extend(argv.iter().cloned());
-                return Ok(play(&args));
+            if uri.is_empty() {
+                continue;
             }
+            if let Some(sel) = &selector {
+                if !uri.to_lowercase().contains(&sel.to_lowercase()) {
+                    continue;
+                }
+            }
+            let mut args = vec![uri.to_string()];
+            if let Some(inst) = entry.get("instance").and_then(|v| v.as_str()) {
+                if !inst.is_empty() && inst != "default" {
+                    args.push("--instance".to_string());
+                    args.push(inst.to_string());
+                }
+            }
+            if let Some(prof) = entry.get("profile").and_then(|v| v.as_str()) {
+                if !prof.is_empty() && prof != "default" {
+                    args.push("--profile".to_string());
+                    args.push(prof.to_string());
+                }
+            }
+            args.extend(rest.iter().cloned());
+            return Ok(play(&args));
         }
     }
-    Err("no URI in history to rejoin; play something first, e.g. `melon play <uri>`".to_string())
+    match &selector {
+        Some(sel) => Err(format!("no history entry matching {sel:?}; see `melon history`")),
+        None => Err("no URI in history to rejoin; play something first, e.g. `melon play <uri>`".to_string()),
+    }
 }
 
 fn cmd_search(argv: &[String]) -> Result<i32, String> {
@@ -1366,10 +1955,31 @@ fn cmd_search(argv: &[String]) -> Result<i32, String> {
             }
         }
     }
+    if let Some(def) = defaults().as_object() {
+        let mut keys: Vec<&String> = def.keys().collect();
+        keys.sort();
+        for key in keys {
+            if key.to_lowercase().contains(&needle) {
+                println!("setting: {key} (config.json)");
+                hits += 1;
+            }
+        }
+    }
     if hits == 0 {
         println!("No matches for {needle:?}.");
     }
     Ok(0)
+}
+
+const FFLAGS_DOC: &str = include_str!("../fflags.md");
+
+fn doc_lines_matching(text: &str, needle: &str, limit: usize) -> Vec<String> {
+    let needle = needle.to_lowercase();
+    text.lines()
+        .filter(|l| l.to_lowercase().contains(&needle))
+        .take(limit)
+        .map(|l| l.to_string())
+        .collect()
 }
 
 fn cmd_fflags(argv: &[String]) -> Result<i32, String> {
@@ -1451,13 +2061,60 @@ fn cmd_fflags(argv: &[String]) -> Result<i32, String> {
             println!("Imported {count} FFlag(s) into {} under 'fflags'.", path.display());
             Ok(0)
         }
-        _ => Err(format!("unknown fflags action {action:?} (list|search|import)")),
+        "describe" => {
+            if argv.len() < 2 {
+                return Err("usage: melon fflags describe <flag or text>".to_string());
+            }
+            let needle = argv[1..].join(" ");
+            let matches = doc_lines_matching(FFLAGS_DOC, &needle, 30);
+            if matches.is_empty() {
+                println!("No FFlag documentation matches {needle:?}.");
+            } else {
+                for line in matches {
+                    println!("{line}");
+                }
+            }
+            Ok(0)
+        }
+        _ => Err(format!("unknown fflags action {action:?} (list|search|describe|import)")),
     }
 }
 
 fn cmd_assets(argv: &[String]) -> Result<i32, String> {
     let cfg = load_config(None)?;
     let directory = asset_overlay_dir(&cfg);
+    if argv.iter().any(|a| a == "--list") {
+        if !directory.exists() {
+            println!("{} (missing)", directory.display());
+            return Ok(0);
+        }
+        let mut found: Vec<(String, u64)> = Vec::new();
+        let mut stack = vec![directory.clone()];
+        while let Some(dir) = stack.pop() {
+            if let Ok(entries) = fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.is_dir() {
+                        stack.push(path);
+                    } else {
+                        let rel = path.strip_prefix(&directory).map(|p| p.display().to_string()).unwrap_or_else(|_| path.display().to_string());
+                        let size = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                        found.push((rel, size));
+                    }
+                }
+            }
+        }
+        found.sort();
+        if found.is_empty() {
+            println!("{} (empty)", directory.display());
+        } else {
+            println!("{} ({} file(s)):", directory.display(), found.len());
+            for (rel, size) in found.iter().take(200) {
+                println!("  {rel} ({size} B)");
+            }
+        }
+        return Ok(0);
+    }
     if argv.iter().any(|a| a == "--create") {
         fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
         println!("Created {}", directory.display());
@@ -1477,10 +2134,19 @@ fn kill_pid(pid: u32, group: bool, signal: &str) -> bool {
         .status().map(|s| s.success()).unwrap_or(false)
 }
 
+fn cmd_accounts(_argv: &[String]) -> Result<i32, String> {
+    println!("Accounts are instances: each named instance has its own sign-in session.");
+    println!("Sign in inside that instance's Roblox window; label them with \"instance_accounts\" in the config file.");
+    cmd_instance(&["list".to_string()])
+}
+
 fn cmd_instance(argv: &[String]) -> Result<i32, String> {
     let action = argv.get(0).map(|s| s.as_str()).unwrap_or("list");
     match action {
         "list" => {
+            let cfg = load_config(None).unwrap_or_else(|_| defaults());
+            let labels = cfg.get("instance_accounts").cloned().unwrap_or_else(|| json!({}));
+            let active = canonical_instance_name(&get_str(&cfg, "active_instance"));
             let root = instances_root();
             let mut printed = false;
             if root.exists() {
@@ -1500,7 +2166,10 @@ fn cmd_instance(argv: &[String]) -> Result<i32, String> {
                         };
                         let profile = meta.get("profile").and_then(|v| v.as_str()).unwrap_or("?");
                         let uri = meta.get("uri").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or("(home)");
-                        println!("{name}: {status}  profile={profile}  {uri}");
+                        let label = labels.get(&name).and_then(|v| v.as_str()).unwrap_or("");
+                        let active_mark = if name == active { " (active)" } else { "" };
+                        let account_part = if label.is_empty() { String::new() } else { format!("  account={label}") };
+                        println!("{name}{active_mark}: {status}  profile={profile}{account_part}  {uri}");
                         printed = true;
                     }
                 }
@@ -1654,6 +2323,7 @@ fn run(argv: &[String]) -> i32 {
             println!("Melon {VERSION}");
             0
         }
+        "--install" => finish(cmd_install(&argv[1..])),
         "play" | "launch" | "open" => play(&argv[1..]),
         "init" => finish(cmd_init(&argv[1..])),
         "config" => finish(cmd_config(&argv[1..])),
@@ -1665,6 +2335,9 @@ fn run(argv: &[String]) -> i32 {
         "fflags" => finish(cmd_fflags(&argv[1..])),
         "assets" => finish(cmd_assets(&argv[1..])),
         "instance" | "instances" => finish(cmd_instance(&argv[1..])),
+        "update" => finish(cmd_update(&argv[1..])),
+        "install" => finish(cmd_install(&argv[1..])),
+        "accounts" => finish(cmd_accounts(&argv[1..])),
         "install-handler" => finish(cmd_install_handler(&argv[1..])),
         "uninstall-handler" => finish(cmd_uninstall_handler(&argv[1..])),
         _ => play(argv),
@@ -1760,5 +2433,38 @@ mod tests {
         deep_merge(&mut cfg, &over);
         assert_eq!(cfg["fflags"]["X"], json!(1));
         assert!(cfg["fflags"].is_object());
+    }
+
+    #[test]
+    fn version_compare() {
+        assert!(is_newer("v1.2.4", "1.2.3"));
+        assert!(is_newer("v0.10.0", "0.9.9"));
+        assert!(!is_newer("1.2.3", "v1.2.3"));
+        assert!(!is_newer("v1.2", "1.2.0"));
+        assert!(is_newer("v1.2.1", "1.2"));
+    }
+
+    #[test]
+    fn asset_selection_and_sha_parse() {
+        let assets = vec![
+            RelAsset { name: "melon-core-v1.tar.gz".into(), url: "u1".into() },
+            RelAsset { name: "melon-cli-v1.tar.gz".into(), url: "u2".into() },
+            RelAsset { name: "SHA256SUMS".into(), url: "u3".into() },
+        ];
+        assert_eq!(select_asset(&assets, "cli").unwrap().url, "u2");
+        assert_eq!(select_asset(&assets, "core").unwrap().url, "u1");
+        let sums = "abc123  melon-cli-v1.tar.gz\ndef456  ./melon-core-v1.tar.gz\n";
+        assert_eq!(parse_sha256sums(sums, "melon-cli-v1.tar.gz").as_deref(), Some("abc123"));
+        assert_eq!(parse_sha256sums(sums, "melon-core-v1.tar.gz").as_deref(), Some("def456"));
+        assert_eq!(parse_sha256sums(sums, "missing.tar.gz"), None);
+    }
+
+    #[test]
+    fn fflag_doc_search() {
+        let doc = "# Guide\n|`DFIntFoo` | Does foo things. |\n| `Bar` | Other. |\n";
+        let hits = doc_lines_matching(doc, "dfintfoo", 30);
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].contains("Does foo"));
+        assert!(FFLAGS_DOC.contains("DFIntTaskSchedulerTargetFps"));
     }
 }

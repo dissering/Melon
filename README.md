@@ -77,7 +77,8 @@ cap/VSync/GameMode, window/HiDPI/close-on-leave, device presets
 FPS/ping/server-location overlays, launch presets, launch history
 (`melon history`, `melon rejoin`, `melon search`), Fast Flags with
 named presets and JSON import, asset-overlay mods, libsecret
-sessions. (No VR: OpenXR support was removed from this fork.)
+sessions, self-updates from GitHub releases. (No VR: OpenXR support
+was removed from this fork.)
 
 ## Multi-instance
 
@@ -103,6 +104,41 @@ melon play <URI>             # join a roblox:/roblox-player: link directly
 melon play --dry-run         # show the core command, launch nothing
 melon --version
 ```
+
+## Updates, installation, and Elixir features on Linux
+
+**Auto-update:** `melon update` checks GitHub releases (throttled to
+`update_check_interval_hours`, default 24) and installs newer CLI/core
+tarballs after `SHA256SUMS` verification; the core update is skipped
+while any instance is running. Modes: `update_mode`
+(`auto|notify|off`, default `auto`) for Melon itself, and
+`melon_updates` (`auto|notify|off`) synced to the core's
+`updates.melon`. Release assets are built by
+`.github/workflows/release.yml` on `v*` tags — none are published
+yet, so until the first tag `melon update --check` reports no
+release. Roblox payload updates stay with the core: automatic
+verified downloads with previous-good rollback.
+
+**Installing a specific Roblox build:** `melon install` shows
+backend/payload status (via the sibling `melon_updater` when
+present); `melon install <libroblox.so|Roblox.apk>` extracts/sets
+`roblox_library` and plays (`--no-play` only sets it);
+`melon install --rollback` restores the previous payload.
+
+| Elixir feature (Windows/Tauri) | Melon (Linux/CLI) |
+| --- | --- |
+| Install & play, select APK, manage versions | `melon install [PATH\|--status\|--rollback]` |
+| `Elixir.exe --install` (separate installer/upgrade) | `melon --install` |
+| Continue row, details, play time, rejoin server | `melon history`, `melon rejoin [TEXT]` |
+| Game covers on Home/Continue | No web UI on Linux CLI — history lists the same games by URI/time/profile |
+| Remove from history / clear history | `melon history --forget TEXT`, `--clear` |
+| Ctrl+K search games and settings | `melon search TEXT` |
+| Profiles/accounts, several at once, links use selected profile | Named instances (`melon accounts`, `instance_accounts` labels, `active_instance`); each instance has its own sign-in session |
+| Fast Flags presets, searchable editor (with flag descriptions), JSON import | `fflags`/`fflag_presets` in config, `melon fflags search/describe/import` |
+| Mods / local assets | `melon assets [--list\|--create]`, overlay dirs (below) |
+| Discord Rich Presence + Join (public servers only) | Synced `discord_*` keys incl. `discord_join_public_only` |
+| Renderer: Automatic (Vulkan first), ANGLE, OpenGL | `graphics_backend: auto\|direct-vulkan\|angle-vulkan\|opengl` |
+| Interface animations, WebView2, Mesa Dozen, Task Manager names | Windows-only — not applicable, not ported |
 
 ## Plugins, textures and assets
 

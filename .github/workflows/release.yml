@@ -1,0 +1,83 @@
+name: Release
+
+# Builds the Rust CLI and the C++ core and publishes them as release
+# assets that `melon update` installs:
+#   melon-cli-<tag>-x86_64.tar.gz   (contains `melon`)
+#   melon-core-<tag>-x86_64.tar.gz  (contains `melon-core`, `melon_updater`)
+#   SHA256SUMS
+# Before tagging, bump VERSION in crates/melon-cli/src/main.rs and
+# the package version in crates/melon-cli/Cargo.toml to match.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build release assets (x86_64)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          sudo apt-get update &&
+            sudo apt-get install --yes --no-install-recommends \
+              build-essential binutils cmake git ninja-build pkg-config lld \
+              libsdl3-dev libsdl3-ttf-dev libcurl4-openssl-dev libssl-dev \
+              nlohmann-json3-dev libyaml-dev libelf-dev libminizip-dev \
+              libcapstone-dev libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libsecret-1-dev \
+              libutf8proc-dev libfontconfig1-dev libegl-dev libvulkan-dev \
+              libplacebo-dev libavcodec-dev libpng-dev zlib1g-dev jq patchelf ccache
+
+      - name: Build Rust CLI
+        shell: bash
+        run: |
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          cargo build --release --manifest-path crates/melon-cli/Cargo.toml
+          mkdir -p dist staging-cli
+          cp crates/melon-cli/target/release/melon staging-cli/melon
+          tar -czf "dist/melon-cli-${GITHUB_REF_NAME}-x86_64.tar.gz" -C staging-cli melon
+
+      - name: Build C++ core
+        shell: bash
+        run: |
+          cmake -S . -B build-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build-ci --parallel 4
+          ./build-ci/melon-core --help >/dev/null
+          mkdir -p staging-core
+          cp build-ci/melon-core staging-core/melon-core
+          if [ -x build-ci/melon_updater ]; then
+            cp build-ci/melon_updater staging-core/melon_updater
+          fi
+          cp config/melon.example.yaml staging-core/melon.example.yaml
+          tar -czf "dist/melon-core-${GITHUB_REF_NAME}-x86_64.tar.gz" -C staging-core .
+
+      - name: Checksums and release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist && sha256sum melon-cli-*.tar.gz melon-core-*.tar.gz > SHA256SUMS && ls -l
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" ./* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" ./* \
+              --title "Melon $GITHUB_REF_NAME" --generate-notes
+          fi
