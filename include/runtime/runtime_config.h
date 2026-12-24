@@ -199,8 +199,8 @@ class RuntimeConfig {
   bool texture_compression() const { return texture_compression_; }
   // Budget BC encodes, switching to the fast encoder when it runs dry.
   bool smooth_texture_loading() const { return smooth_texture_loading_; }
-  double resolution_scale() const { return resolution_scale_; }
-  double stretch() const { return stretch_; }
+  int render_width() const { return render_width_; }
+  int render_height() const { return render_height_; }
   // Off, the asset_overlay folder is ignored.
   bool asset_overlay() const { return asset_overlay_; }
   bool texture_overrides() const { return texture_overrides_; }
@@ -260,8 +260,8 @@ class RuntimeConfig {
   std::string vsync_mode_ = "auto";
   bool texture_compression_ = true;
   bool smooth_texture_loading_ = true;
-  double resolution_scale_ = 1.0;
-  double stretch_ = 0.0;
+  int render_width_ = 0;
+  int render_height_ = 0;
   bool asset_overlay_ = true;
   bool texture_overrides_ = true;
   PerformancePolicy performance_;

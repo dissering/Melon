@@ -3709,52 +3709,36 @@ VKAPI_ATTR VkResult VKAPI_CALL vkDeviceWaitIdle(VkDevice device) {
   return result;
 }
 
-static float MelonResolutionScale() {
-  static const float scale = [] {
-    const char* value = std::getenv("MELON_RESOLUTION_SCALE");
-    if (value == nullptr) return 1.0f;
-    char* end = nullptr;
-    const float parsed = std::strtof(value, &end);
-    if (end == value || parsed < 0.25f || parsed > 1.0f) return 1.0f;
-    return parsed;
-  }();
-  return scale;
+static std::uint32_t MelonRequestedExtent(const char* name) {
+  const char* value = std::getenv(name);
+  if (value == nullptr) return 0;
+  char* end = nullptr;
+  const long parsed = std::strtol(value, &end, 10);
+  if (end == value || parsed <= 0 || parsed > 7680) return 0;
+  return static_cast<std::uint32_t>(parsed);
 }
 
-// Scales reported surface extents down so the guest renders at a
-// smaller size; the compositor upscales the result to the window.
-static float MelonStretch() {
-  static const float stretch = [] {
-    const char* value = std::getenv("MELON_STRETCH");
-    if (value == nullptr) return 0.0f;
-    char* end = nullptr;
-    const float parsed = std::strtof(value, &end);
-    if (end == value || parsed < 0.0f || parsed > 0.5f) return 0.0f;
-    return parsed;
-  }();
-  return stretch;
-}
-
-// Scales only the reported current extent (min/max are just clamped
-// around it), like Elixir: the guest renders smaller and the picture
-// is stretched to the window. Width additionally takes the stretch
-// factor, so games render narrower and stretch to full width.
+// Renders at the requested pixel size (clamped to the window) and
+// lets the compositor stretch to the window. Unset/0 keeps the
+// window size. Only the reported current extent changes; min/max
+// are clamped around it so any guest request stays valid.
 static void MelonScaleSurfaceCapabilities(VkSurfaceCapabilitiesKHR* capabilities) {
-  const float scale = MelonResolutionScale();
-  const float stretch = MelonStretch();
-  if (capabilities == nullptr || (scale >= 1.0f && stretch <= 0.0f)) return;
+  static const std::uint32_t requested_width = MelonRequestedExtent("MELON_RENDER_WIDTH");
+  static const std::uint32_t requested_height = MelonRequestedExtent("MELON_RENDER_HEIGHT");
+  if (capabilities == nullptr || (requested_width == 0 && requested_height == 0)) {
+    return;
+  }
   auto& current = capabilities->currentExtent;
   if (current.width == UINT32_MAX || current.height == UINT32_MAX ||
       current.width == 0 || current.height == 0) {
     return;
   }
-  const auto scaled = [](std::uint32_t extent, float factor) {
-    const std::uint32_t out = static_cast<std::uint32_t>(
-        std::llround(static_cast<double>(extent) * static_cast<double>(factor)));
-    return out == 0 ? 1u : out;
-  };
-  current.width = scaled(current.width, scale * (1.0f - stretch));
-  current.height = scaled(current.height, scale);
+  if (requested_width > 0) {
+    current.width = std::min(requested_width, current.width);
+  }
+  if (requested_height > 0) {
+    current.height = std::min(requested_height, current.height);
+  }
   capabilities->minImageExtent.width =
       std::min(capabilities->minImageExtent.width, current.width);
   capabilities->minImageExtent.height =

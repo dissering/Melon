@@ -93,8 +93,8 @@ fn defaults() -> Value {
         "graphics_backend": "direct-vulkan",
         "use_opengl": false,
         "frame_rate_limit": "unlimited",
-        "resolution_scale": 1.0,
-        "stretch": 0.0,
+        "render_width": 0,
+        "render_height": 0,
         "roblox_library": "",
         "allow_unverified_build": false,
         "force_run_latest": false,
@@ -433,6 +433,10 @@ const DEPRECATED_KEYS: &[&str] = &[
     "overlay_ping",
     "overlay_position",
     "server_location_indicator_enabled",
+    "stretch",
+    "resolution_scale",
+    "width_scale",
+    "height_scale",
 ];
 
 fn load_config(profile: Option<&str>) -> Result<Value, String> {
@@ -489,25 +493,18 @@ fn validate(cfg: &Value) -> Result<(), String> {
     if !cfg.get("graphics_backend").map(|v| v.is_null()).unwrap_or(true) {
         one_of("graphics_backend", &["auto", "direct-vulkan", "opengl", "system", "angle-vulkan"])?;
     }
-    match cfg.get("stretch") {
-        None | Some(Value::Null) => {}
-        Some(v) => {
-            let ok = v.as_f64().map(|n| (0.0..=0.5).contains(&n)).unwrap_or(false);
-            if !ok {
-                return Err("config 'stretch' must be a number from 0 to 0.5".to_string());
+    for key in ["render_width", "render_height"] {
+        match cfg.get(key) {
+            None | Some(Value::Null) => {}
+            Some(v) => {
+                let ok = v.as_i64().map(|n| (0..=7680).contains(&n)).unwrap_or(false);
+                if !ok {
+                    return Err(format!("config '{key}' must be a whole number of pixels (0-7680)"));
+                }
             }
         }
     }
     one_of("device_preset", &["pc", "mobile", "console", "pc-windows-11", "mobile-pixel-7", "console-ps5"])?;
-    match cfg.get("resolution_scale") {
-        None | Some(Value::Null) => {}
-        Some(v) => {
-            let ok = v.as_f64().map(|n| (0.25..=1.0).contains(&n)).unwrap_or(false);
-            if !ok {
-                return Err("config 'resolution_scale' must be a number from 0.25 to 1.0".to_string());
-            }
-        }
-    }
     one_of("update_mode", &["off", "notify", "auto"])?;
     one_of("roblox_update_mode", &["off", "notify", "auto"])?;
     for key in ["window_width", "window_height", "controller_deadzone", "memory_limit_mb", "server_history", "history_limit", "update_check_interval_hours"] {
@@ -751,12 +748,12 @@ fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
     pairs.push((vec!["graphics", "texture_compression"], json!(true)));
     pairs.push((vec!["graphics", "smooth_texture_loading"], json!(true)));
     pairs.push((
-        vec!["graphics", "resolution_scale"],
-        cfg.get("resolution_scale").cloned().unwrap_or_else(|| json!(1.0)),
+        vec!["graphics", "render_width"],
+        cfg.get("render_width").cloned().unwrap_or_else(|| json!(0)),
     ));
     pairs.push((
-        vec!["graphics", "stretch"],
-        cfg.get("stretch").cloned().unwrap_or_else(|| json!(0.0)),
+        vec!["graphics", "render_height"],
+        cfg.get("render_height").cloned().unwrap_or_else(|| json!(0)),
     ));
     pairs.into_iter().filter(|(_, v)| !v.is_null()).collect()
 }
@@ -1000,7 +997,7 @@ fn value_to_string(v: &Value) -> String {
     }
 }
 
-fn build_env(cfg: &Value, instance: &Instance, resolution_scale: Option<&str>, stretch: Option<&str>) -> Vec<(String, String)> {
+fn build_env(cfg: &Value, instance: &Instance, render_width: Option<&str>, render_height: Option<&str>) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = env::vars().collect();
     let set = |k: &str, v: String, env: &mut Vec<(String, String)>| {
         if let Some(slot) = env.iter_mut().find(|(ek, _)| ek == k) {
@@ -1019,11 +1016,11 @@ fn build_env(cfg: &Value, instance: &Instance, resolution_scale: Option<&str>, s
             set(k, value_to_string(v), &mut env);
         }
     }
-    if let Some(scale) = resolution_scale {
-        set("MELON_RESOLUTION_SCALE", scale.to_string(), &mut env);
+    if let Some(width) = render_width {
+        set("MELON_RENDER_WIDTH", width.to_string(), &mut env);
     }
-    if let Some(stretch) = stretch {
-        set("MELON_STRETCH", stretch.to_string(), &mut env);
+    if let Some(height) = render_height {
+        set("MELON_RENDER_HEIGHT", height.to_string(), &mut env);
     }
     env
 }
@@ -1031,8 +1028,8 @@ fn build_env(cfg: &Value, instance: &Instance, resolution_scale: Option<&str>, s
 struct ParsedPlay {
     profile: Option<String>,
     instance: Option<String>,
-    resolution_scale: Option<String>,
-    stretch: Option<String>,
+    render_width: Option<String>,
+    render_height: Option<String>,
     detach: bool,
     dry_run: bool,
     no_sync: bool,
@@ -1040,24 +1037,32 @@ struct ParsedPlay {
     extra: Vec<String>,
 }
 
-fn parse_stretch_arg(s: &str) -> Result<f64, String> {
-    let v: f64 = s.parse().map_err(|_| format!("--stretch {s:?} is not a number"))?;
-    if !(0.0..=0.5).contains(&v) {
-        return Err(format!("--stretch {s:?} must be from 0 to 0.5"));
+fn parse_pixel_arg(flag: &str, s: &str) -> Result<String, String> {
+    let v: i64 = s.parse().map_err(|_| format!("{flag} {s:?} is not a number"))?;
+    if !(0..=7680).contains(&v) {
+        return Err(format!("{flag} {s:?} must be from 0 to 7680"));
     }
-    Ok(v)
+    Ok(v.to_string())
 }
 
-fn parse_resolution_scale_arg(s: &str) -> Result<f64, String> {
-    let v: f64 = s.parse().map_err(|_| format!("--resolution-scale {s:?} is not a number"))?;
-    if !(0.25..=1.0).contains(&v) {
-        return Err(format!("--resolution-scale {s:?} must be from 0.25 to 1.0"));
+fn parse_resolution_arg(s: &str) -> Result<(String, String), String> {
+    let (w, h) = s
+        .split_once(['x', 'X'])
+        .ok_or_else(|| format!("--resolution {s:?} must look like 1920x1080"))?;
+    let width: i64 = w
+        .parse()
+        .map_err(|_| format!("--resolution {s:?} must look like 1920x1080"))?;
+    let height: i64 = h
+        .parse()
+        .map_err(|_| format!("--resolution {s:?} must look like 1920x1080"))?;
+    if !(1..=7680).contains(&width) || !(1..=7680).contains(&height) {
+        return Err(format!("--resolution {s:?} dimensions must be from 1 to 7680"));
     }
-    Ok(v)
+    Ok((width.to_string(), height.to_string()))
 }
 
 fn parse_play(argv: &[String]) -> Result<ParsedPlay, String> {
-    let mut p = ParsedPlay { profile: None, instance: None, resolution_scale: None, stretch: None, detach: false, dry_run: false, no_sync: false, uri: None, extra: Vec::new() };
+    let mut p = ParsedPlay { profile: None, instance: None, render_width: None, render_height: None, detach: false, dry_run: false, no_sync: false, uri: None, extra: Vec::new() };
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
@@ -1081,27 +1086,35 @@ fn parse_play(argv: &[String]) -> Result<ParsedPlay, String> {
             }
             _ if arg.starts_with("--profile=") => p.profile = Some(arg["--profile=".len()..].to_string()),
             _ if arg.starts_with("--instance=") => p.instance = Some(arg["--instance=".len()..].to_string()),
-            "--resolution-scale" => {
+            "--resolution" => {
                 i += 1;
-                let v = argv.get(i).ok_or_else(|| "--resolution-scale needs a value (0.25-1.0)".to_string())?;
-                parse_resolution_scale_arg(v)?;
-                p.resolution_scale = Some(v.clone());
+                let v = argv.get(i).ok_or_else(|| "--resolution needs a value like 1920x1080".to_string())?;
+                let (w, h) = parse_resolution_arg(v)?;
+                p.render_width = Some(w);
+                p.render_height = Some(h);
             }
-            _ if arg.starts_with("--resolution-scale=") => {
-                let v = &arg["--resolution-scale=".len()..];
-                parse_resolution_scale_arg(v)?;
-                p.resolution_scale = Some(v.to_string());
+            _ if arg.starts_with("--resolution=") => {
+                let (w, h) = parse_resolution_arg(&arg["--resolution=".len()..])?;
+                p.render_width = Some(w);
+                p.render_height = Some(h);
             }
-            "--stretch" => {
+            "--render-width" => {
                 i += 1;
-                let v = argv.get(i).ok_or_else(|| "--stretch needs a value (0-0.5)".to_string())?;
-                parse_stretch_arg(v)?;
-                p.stretch = Some(v.clone());
+                let v = argv.get(i).ok_or_else(|| "--render-width needs a value (0-7680)".to_string())?;
+                p.render_width = Some(parse_pixel_arg("--render-width", v)?);
             }
-            _ if arg.starts_with("--stretch=") => {
-                let v = &arg["--stretch=".len()..];
-                parse_stretch_arg(v)?;
-                p.stretch = Some(v.to_string());
+            _ if arg.starts_with("--render-width=") => {
+                let v = &arg["--render-width=".len()..];
+                p.render_width = Some(parse_pixel_arg("--render-width", v)?);
+            }
+            "--render-height" => {
+                i += 1;
+                let v = argv.get(i).ok_or_else(|| "--render-height needs a value (0-7680)".to_string())?;
+                p.render_height = Some(parse_pixel_arg("--render-height", v)?);
+            }
+            _ if arg.starts_with("--render-height=") => {
+                let v = &arg["--render-height=".len()..];
+                p.render_height = Some(parse_pixel_arg("--render-height", v)?);
             }
             _ if p.uri.is_none() && !arg.starts_with('-') => p.uri = Some(arg.clone()),
             _ => p.extra.push(arg.clone()),
@@ -1202,7 +1215,7 @@ fn play(argv: &[String]) -> i32 {
             return 1;
         }
     };
-    let environ = build_env(&cfg, &instance, parsed.resolution_scale.as_deref(), parsed.stretch.as_deref());
+    let environ = build_env(&cfg, &instance, parsed.render_width.as_deref(), parsed.render_height.as_deref());
 
     if parsed.dry_run {
         println!("config:  {}", config_path().display());
@@ -1222,11 +1235,11 @@ fn play(argv: &[String]) -> i32 {
                 println!("env:     {obj:?}");
             }
         }
-        if let Some(scale) = &parsed.resolution_scale {
-            println!("env:     MELON_RESOLUTION_SCALE={scale}");
+        if let Some(width) = &parsed.render_width {
+            println!("env:     MELON_RENDER_WIDTH={width}");
         }
-        if let Some(stretch) = &parsed.stretch {
-            println!("env:     MELON_STRETCH={stretch}");
+        if let Some(height) = &parsed.render_height {
+            println!("env:     MELON_RENDER_HEIGHT={height}");
         }
         println!("command: {}", cmd.join(" "));
         return 0;
@@ -2784,17 +2797,18 @@ mod tests {
     }
 
     #[test]
-    fn resolution_scale_arg_range() {
-        assert!(parse_resolution_scale_arg("0.5").is_ok());
-        assert!(parse_resolution_scale_arg("1").is_ok());
-        assert!(parse_resolution_scale_arg("0.24").is_err());
-        assert!(parse_resolution_scale_arg("1.5").is_err());
-        assert!(parse_resolution_scale_arg("abc").is_err());
-        assert!(parse_stretch_arg("0").is_ok());
-        assert!(parse_stretch_arg("0.16").is_ok());
-        assert!(parse_stretch_arg("0.5").is_ok());
-        assert!(parse_stretch_arg("0.51").is_err());
-        assert!(parse_stretch_arg("-0.1").is_err());
+    fn resolution_pixel_args() {
+        assert_eq!(
+            parse_resolution_arg("1920x1080").unwrap(),
+            ("1920".to_string(), "1080".to_string())
+        );
+        assert_eq!(parse_resolution_arg("2560X1440").unwrap().1, "1440");
+        assert!(parse_resolution_arg("1920").is_err());
+        assert!(parse_resolution_arg("0x1080").is_err());
+        assert!(parse_resolution_arg("99999x10").is_err());
+        assert_eq!(parse_pixel_arg("--render-width", "1280").unwrap(), "1280");
+        assert!(parse_pixel_arg("--render-width", "-1").is_err());
+        assert!(parse_pixel_arg("--render-height", "abc").is_err());
     }
 
     #[test]

@@ -222,8 +222,8 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       "graphics.backend",
       "graphics.frame_rate_limit",
       "graphics.vsync",
-      "graphics.resolution_scale",
-      "graphics.stretch",
+      "graphics.render_width",
+      "graphics.render_height",
       "graphics.texture_compression",
       "graphics.smooth_texture_loading",
       "assets.overlay",
@@ -535,25 +535,29 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
     }
     (*environment)["MELON_VSYNC"] = *vsync;
   }
-  if (const auto scale = value("graphics.resolution_scale"); scale.has_value()) {
-    char* scale_end = nullptr;
-    const double parsed = std::strtod(scale->c_str(), &scale_end);
-    if (scale_end == scale->c_str() || *scale_end != '\0' || parsed < 0.25 ||
-        parsed > 1.0) {
-      *error = "graphics.resolution_scale must be a number from 0.25 to 1.0";
+  if (const auto width = value("graphics.render_width"); width.has_value()) {
+    int parsed = 0;
+    if (*width != "0" && !ParsePositiveInt(*width, &parsed)) {
+      *error = "graphics.render_width must be a whole number of pixels (0-7680)";
       return false;
     }
-    (*environment)["MELON_RESOLUTION_SCALE"] = *scale;
+    if (parsed > 7680) {
+      *error = "graphics.render_width must be at most 7680";
+      return false;
+    }
+    (*environment)["MELON_RENDER_WIDTH"] = *width;
   }
-  if (const auto stretch = value("graphics.stretch"); stretch.has_value()) {
-    char* stretch_end = nullptr;
-    const double parsed = std::strtod(stretch->c_str(), &stretch_end);
-    if (stretch_end == stretch->c_str() || *stretch_end != '\0' || parsed < 0.0 ||
-        parsed > 0.5) {
-      *error = "graphics.stretch must be a number from 0 to 0.5";
+  if (const auto height = value("graphics.render_height"); height.has_value()) {
+    int parsed = 0;
+    if (*height != "0" && !ParsePositiveInt(*height, &parsed)) {
+      *error = "graphics.render_height must be a whole number of pixels (0-7680)";
       return false;
     }
-    (*environment)["MELON_STRETCH"] = *stretch;
+    if (parsed > 7680) {
+      *error = "graphics.render_height must be at most 7680";
+      return false;
+    }
+    (*environment)["MELON_RENDER_HEIGHT"] = *height;
   }
   if (const auto compression = value("graphics.texture_compression");
       compression.has_value()) {
@@ -1184,11 +1188,11 @@ RuntimeConfigLoadResult Resolve(const Environment& environment, ValueMap yaml,
              result.config.vsync_mode() != "on" &&
              result.config.vsync_mode() != "off") {
     result.error = "VSync policy is invalid";
-  } else if (result.config.resolution_scale() < 0.25 ||
-             result.config.resolution_scale() > 1.0) {
-    result.error = "graphics.resolution_scale must be from 0.25 to 1.0";
-  } else if (result.config.stretch() < 0.0 || result.config.stretch() > 0.5) {
-    result.error = "graphics.stretch must be from 0 to 0.5";
+  } else if (result.config.render_width() < 0 ||
+             result.config.render_width() > 7680 ||
+             result.config.render_height() < 0 ||
+             result.config.render_height() > 7680) {
+    result.error = "graphics.render_width/render_height must be from 0 to 7680";
   } else if (!result.config.audio_output_device_valid()) {
     result.error = "audio output device is invalid";
   } else if (!result.config.audio_input_device_valid()) {
@@ -1236,12 +1240,9 @@ bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
     if (error != nullptr) *error = "cannot export an invalid VR configuration";
     return false;
   }
-  if (config.resolution_scale() < 0.25 || config.resolution_scale() > 1.0) {
-    if (error != nullptr) *error = "cannot export an invalid resolution scale";
-    return false;
-  }
-  if (config.stretch() < 0.0 || config.stretch() > 0.5) {
-    if (error != nullptr) *error = "cannot export an invalid stretch";
+  if (config.render_width() < 0 || config.render_width() > 7680 ||
+      config.render_height() < 0 || config.render_height() > 7680) {
+    if (error != nullptr) *error = "cannot export an invalid render resolution";
     return false;
   }
   if (!config.device_profile_valid()) {
@@ -1379,10 +1380,10 @@ bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
                           config.asset_overlay() ? "1" : "0", error) &&
       SetEnvironmentValue("MELON_TEXTURE_OVERRIDES",
                           config.texture_overrides() ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_RESOLUTION_SCALE",
-                          std::to_string(config.resolution_scale()), error) &&
-      SetEnvironmentValue("MELON_STRETCH",
-                          std::to_string(config.stretch()), error) &&
+      SetEnvironmentValue("MELON_RENDER_WIDTH",
+                          std::to_string(config.render_width()), error) &&
+      SetEnvironmentValue("MELON_RENDER_HEIGHT",
+                          std::to_string(config.render_height()), error) &&
       SetEnvironmentValue(
           "MELON_MULTITHREADED_RENDERING",
           config.performance().multithreaded_rendering ? "1" : "0", error) &&

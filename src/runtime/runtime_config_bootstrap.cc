@@ -95,12 +95,10 @@ graphics:
   # presents through the lowest-latency synchronized mode the driver offers
   # unless frame_rate_limit is unlimited.
   # vsync: off
-  # Optional render resolution scale (0.25-1.0, default 1.0): renders
-  # at that fraction of the window size and upscales; lower is faster.
-  # resolution_scale: 0.75
-  # Optional horizontal stretch (0-0.5, default 0): renders the game
-  # narrower by that fraction and stretches it to the window width.
-  # stretch: 0.16
+  # Optional internal render resolution in pixels (0 = window size):
+  # the game renders at that size and is stretched to the window.
+  # render_width: 1920
+  # render_height: 1080
   # Boolean (default: true): keep ETC2/EAC textures compressed as BC7/BC4/BC5
   # on the GPU to use less video memory. Set false if textures look wrong;
   # new textures are then still compressed while video memory is low.

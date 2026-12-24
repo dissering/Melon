@@ -392,21 +392,21 @@ RuntimeConfig RuntimeConfig::FromEnvironment(const Environment& environment) {
   }
   config.vsync_mode_ = environment.GetOr("MELON_VSYNC", "auto");
   {
-    const std::string scale_text =
-        environment.GetOr("MELON_RESOLUTION_SCALE", "1");
-    char* scale_end = nullptr;
-    const double scale = std::strtod(scale_text.c_str(), &scale_end);
-    if (scale_end != scale_text.c_str() && scale >= 0.25 && scale <= 1.0) {
-      config.resolution_scale_ = scale;
+    const std::string width_text =
+        environment.GetOr("MELON_RENDER_WIDTH", "0");
+    char* width_end = nullptr;
+    const long width = std::strtol(width_text.c_str(), &width_end, 10);
+    if (width_end != width_text.c_str() && width >= 0 && width <= 7680) {
+      config.render_width_ = static_cast<int>(width);
     }
   }
   {
-    const std::string stretch_text =
-        environment.GetOr("MELON_STRETCH", "0");
-    char* stretch_end = nullptr;
-    const double stretch = std::strtod(stretch_text.c_str(), &stretch_end);
-    if (stretch_end != stretch_text.c_str() && stretch >= 0.0 && stretch <= 0.5) {
-      config.stretch_ = stretch;
+    const std::string height_text =
+        environment.GetOr("MELON_RENDER_HEIGHT", "0");
+    char* height_end = nullptr;
+    const long height = std::strtol(height_text.c_str(), &height_end, 10);
+    if (height_end != height_text.c_str() && height >= 0 && height <= 7680) {
+      config.render_height_ = static_cast<int>(height);
     }
   }
   config.texture_compression_ =
