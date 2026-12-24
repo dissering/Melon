@@ -81,7 +81,6 @@ fn defaults() -> Value {
 
         "open_game_directly": true,
         "headless": false,
-        "vr": "off",
         "graphics_backend": "direct-vulkan",
         "use_opengl": false,
         "frame_rate_limit": "unlimited",
@@ -445,11 +444,6 @@ fn validate(cfg: &Value) -> Result<(), String> {
             Err(format!("config {key:?} must be one of {}, got {v:?}", allowed.join("|")))
         }
     };
-    if let Some(v) = cfg.get("vr").and_then(|x| x.as_str()) {
-        if !["off", "on", "auto"].contains(&v) {
-            return Err(format!("config 'vr' must be off|on|auto, got {v:?}"));
-        }
-    }
     one_of("touch_mode", &["off", "on", "fake-off"])?;
     if !cfg.get("graphics_backend").map(|v| v.is_null()).unwrap_or(true) {
         one_of("graphics_backend", &["direct-vulkan", "opengl", "system", "angle-vulkan"])?;
@@ -880,11 +874,6 @@ fn build_command(cfg: &Value, uri: Option<&str>, extra: &[String]) -> Result<Vec
     }
     if get_bool(cfg, "headless") {
         cmd.push("--headless".to_string());
-    }
-    match get_str(cfg, "vr").as_str() {
-        "on" => cmd.push("--vr".to_string()),
-        "off" => cmd.push("--no-vr".to_string()),
-        _ => {}
     }
     if let Some(g) = resolve_graphics(cfg) {
         cmd.push("--graphics".to_string());

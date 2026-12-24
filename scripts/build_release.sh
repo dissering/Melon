@@ -233,9 +233,9 @@ CollectBuildArtifacts() {
 
 VerifyBuildAbi() {
   local detected
-  [[ -x "${BUILD_DIR}/melon" ]] ||
-    Die "linked melon executable is unavailable: ${BUILD_DIR}/melon"
-  detected="$("${ABI_VERIFIER}" --detect "${BUILD_DIR}/melon")" ||
+  [[ -x "${BUILD_DIR}/melon-core" ]] ||
+    Die "linked melon executable is unavailable: ${BUILD_DIR}/melon-core"
+  detected="$("${ABI_VERIFIER}" --detect "${BUILD_DIR}/melon-core")" ||
     Die "cannot identify linked melon libc ABI"
   [[ "${detected}" == glibc || "${detected}" == musl ]] ||
     Die "unsupported linked melon libc ABI: ${detected}"

@@ -1,10 +1,10 @@
-# Modified by vii from komaruworld/melon. See README "About this fork".
+# Modified by vii from komaruworld/mocktail. See README "About this fork".
 [Desktop Entry]
 Type=Application
 Name=Melon
 GenericName=Roblox Player
 Comment=Play Roblox on Linux
-Exec=env SDL_VIDEODRIVER=wayland,x11 melon %u
+Exec=env SDL_VIDEODRIVER=wayland,x11 melon-core %u
 Icon=io.github.dissering.Melon
 StartupWMClass=io.github.dissering.Melon
 Categories=Game;

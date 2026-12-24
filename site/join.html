@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Open in Melon</title>
+</head>
+<body>
+<p id="msg">Opening Roblox in Melon…</p>
+<p>If nothing happens, <a id="link" href="#">tap here</a>.</p>
+<script>
+  // Discord join buttons link here as:
+  //   join.html#placeId=<id>&gameInstanceId=<id>
+  // (see kDiscordJoinPage / BuildDiscordJoinUrl in the core). Forward
+  // it to the roblox:// handler Melon registers for website links.
+  var params = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  var placeId = params.get("placeId");
+  if (placeId) {
+    var query = new URLSearchParams({ placeId: placeId });
+    var gameInstanceId = params.get("gameInstanceId");
+    if (gameInstanceId) {
+      query.set("gameInstanceId", gameInstanceId);
+    }
+    var target = "roblox://experiences/start?" + query.toString();
+    document.getElementById("link").href = target;
+    window.location.href = target;
+  } else {
+    document.getElementById("msg").textContent = "This link is missing its placeId.";
+  }
+</script>
+</body>
+</html>

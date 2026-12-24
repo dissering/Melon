@@ -1,4 +1,4 @@
-<!-- Modified by vii from komaruworld/melon. See the top-level README "About this fork". -->
+<!-- Modified by vii from komaruworld/mocktail. See the top-level README "About this fork". -->
 # FreeBSD Linuxulator
 
 Linuxulator support is experimental. The original setup was tested on FreeBSD

@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/melon. See README "About this fork".
+// Modified by vii from komaruworld/mocktail. See README "About this fork".
 #ifndef MELON_PLATFORM_SDL_APPLICATION_METADATA_H_
 #define MELON_PLATFORM_SDL_APPLICATION_METADATA_H_
 

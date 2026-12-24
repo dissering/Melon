@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/melon. See README "About this fork".
+// Modified by vii from komaruworld/mocktail. See README "About this fork".
 #include "runtime/runtime_config.h"
 
 #include "runtime/server_history.h"

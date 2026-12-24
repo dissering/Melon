@@ -1,4 +1,4 @@
-# Modified by vii from komaruworld/melon. See README "About this fork".
+# Modified by vii from komaruworld/mocktail. See README "About this fork".
 # Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -925,24 +925,6 @@ install(FILES third_party/quickjs-ng/LICENSE
   DESTINATION "${MELON_INSTALL_DATA_DIR}/licenses"
   RENAME quickjs-ng.txt
 )
-if(MELON_ENABLE_VR)
-  # The VR renderer embeds SMAA's MIT-licensed lookup textures.
-  install(FILES third_party/smaa/LICENSE.txt
-    DESTINATION "${MELON_INSTALL_DATA_DIR}/licenses"
-    RENAME smaa.txt
-  )
-  if(NOT MELON_USE_SYSTEM_OPENXR)
-    # The OpenXR loader and its bundled jsoncpp are linked statically.
-    install(FILES third_party/OpenXR-SDK/LICENSE
-      DESTINATION "${MELON_INSTALL_DATA_DIR}/licenses"
-      RENAME openxr-sdk.txt
-    )
-    install(FILES third_party/OpenXR-SDK/src/external/jsoncpp/LICENSE
-      DESTINATION "${MELON_INSTALL_DATA_DIR}/licenses"
-      RENAME jsoncpp.txt
-    )
-  endif()
-endif()
 # The installed desktop entry names the binary by its install path, so it
 # launches from sessions whose PATH lacks the install prefix. Uses the prefix
 # given at install time, not the configure-time one.
@@ -953,11 +935,11 @@ install(CODE "
   endif()
   file(READ \"${CMAKE_SOURCE_DIR}/packaging/io.github.dissering.Melon.desktop\"
        MELON_DESKTOP_ENTRY)
-  string(REPLACE \"Exec=env SDL_VIDEODRIVER=wayland,x11 melon %u\"
-         \"Exec=env SDL_VIDEODRIVER=wayland,x11 \${MELON_DESKTOP_BINDIR}/melon %u\"
+  string(REPLACE \"Exec=env SDL_VIDEODRIVER=wayland,x11 melon-core %u\"
+         \"Exec=env SDL_VIDEODRIVER=wayland,x11 \${MELON_DESKTOP_BINDIR}/melon-core %u\"
          MELON_DESKTOP_ENTRY \"\${MELON_DESKTOP_ENTRY}\")
   string(REPLACE \"Exec=melon-core --\"
-         \"Exec=\${MELON_DESKTOP_BINDIR}/melon --\"
+         \"Exec=\${MELON_DESKTOP_BINDIR}/melon-core --\"
          MELON_DESKTOP_ENTRY \"\${MELON_DESKTOP_ENTRY}\")
   file(WRITE \"${CMAKE_BINARY_DIR}/io.github.dissering.Melon.desktop\"
        \"\${MELON_DESKTOP_ENTRY}\")

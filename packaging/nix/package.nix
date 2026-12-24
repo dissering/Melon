@@ -135,8 +135,6 @@ stdenv.mkDerivation (finalAttrs: {
     "-DCMAKE_INSTALL_LIBDIR=lib"
     "-DMELON_DEFAULT_COMPATIBILITY_MANIFEST=${placeholder "out"}/share/melon/metadata/roblox_compatibility.json"
     "-DMELON_DEFAULT_SIGNING_TRUST_MANIFEST=${placeholder "out"}/share/melon/metadata/roblox_signing_certificates.json"
-    "-DMELON_ENABLE_VR=ON"
-    "-DMELON_USE_SYSTEM_OPENXR=ON"
     "-DBUILD_TESTING=OFF"
   ];
 

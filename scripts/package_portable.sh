@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Modified by vii from komaruworld/melon. See README "About this fork".
+# Modified by vii from komaruworld/mocktail. See README "About this fork".
 # Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
@@ -267,7 +267,7 @@ ValidateArtifacts() {
     ValidateElfLibc "${path}" "build artifact ${artifact}"
   done
 
-  TARGET_INTERPRETER="$(ReadElfInterpreter "${BUILD_DIR}/melon")"
+  TARGET_INTERPRETER="$(ReadElfInterpreter "${BUILD_DIR}/melon-core")"
   [[ -n "${TARGET_INTERPRETER}" ]] ||
     Die "melon must be a dynamically linked ${TARGET_LIBC} executable"
 
@@ -448,7 +448,7 @@ QueueDependencies() {
 AuditWebViewHostStack() {
   local dependencies dependency soname reason
   dependencies="$(ListElfDependencies \
-    "${BUILD_DIR}/melon_webview_helper")" ||
+    "${BUILD_DIR}/melon-core_webview_helper")" ||
     Die "cannot resolve host WebKit dependency closure"
   while IFS= read -r dependency; do
     [[ -n "${dependency}" ]] || continue

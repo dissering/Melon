@@ -60,7 +60,6 @@ build() {
     -DCMAKE_INSTALL_LIBDIR=lib \
     -DMELON_DEFAULT_COMPATIBILITY_MANIFEST=/usr/share/melon/metadata/roblox_compatibility.json \
     -DMELON_DEFAULT_SIGNING_TRUST_MANIFEST=/usr/share/melon/metadata/roblox_signing_certificates.json \
-    -DMELON_ENABLE_VR=ON \
     -DBUILD_TESTING=OFF
   cmake --build build
 }

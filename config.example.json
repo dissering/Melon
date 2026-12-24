@@ -59,7 +59,6 @@
   "use_console_experience": false,
   "use_libsecret": false,
   "use_opengl": false,
-  "vr": "off",
   "vsync": "auto",
   "window_height": 720,
   "window_title": "Roblox",

@@ -1,4 +1,4 @@
-<!-- Modified by vii from komaruworld/melon. See README "About this fork". -->
+<!-- Modified by vii from komaruworld/mocktail. See README "About this fork". -->
 # FAQ
 
 ## How does Melon run Roblox, and is it safe?
@@ -186,27 +186,18 @@ a Connection Error.
 
 ## Can I run multiple Roblox instances?
 
-No. Melon won't add multi-instance launching. It would mean working around
-Roblox's restrictions on running several clients. The [Roblox Terms of Use](https://en.help.roblox.com/hc/en-us/articles/115004647846-Roblox-Terms-of-Use)
-prohibit bypassing technical protections, and violating the terms can get your
-account suspended.
-
-Bloxstrap brought the option back in [v2.9.0](https://github.com/bloxstraplabs/bloxstrap/releases/tag/v2.9.0)
-with a "use at your own risk" warning, then removed it in
-[v2.10.0](https://github.com/bloxstraplabs/bloxstrap/releases/tag/v2.10.0)
-after Roblox added measures against running multiple clients.
+Yes, through the Melon CLI: `melon play --instance alt` (or
+`melon instance start alt`) launches a second Roblox in isolated
+config/data/session directories, so it can use a different account
+from the default instance. One process runs per named instance;
+see the README's Multi-instance section.
+Use at your own risk: the [Roblox Terms of Use](https://en.help.roblox.com/hc/en-us/articles/115004647846-Roblox-Terms-of-Use)
+restrict running several clients at once, and accounts can be
+suspended for it. Upstream Nightcap refused this feature on those
+grounds; Melon's CLI provides it anyway at the user's request.
 
 ## Can I play in VR?
 
-Yes, as an experiment, in every release package. Start WiVRn or SteamVR/ALVR,
-connect your headset, then run:
-
-```bash
-melon-core --vr
-```
-
-Or turn on **Play VR button** on the VR tab of the settings window and press
-**Play VR**. The Flatpak works only with the Flathub WiVRn.
-
-The [README](README.md#experimental-vr) and [docs/VR.md](docs/VR.md) have the
-details, including how to try it without a headset.
+No. Melon does not include VR support: the OpenXR runtime, headset
+code and VR shaders were removed from this fork. `melon-core --vr`
+reports that VR is not supported in this build.

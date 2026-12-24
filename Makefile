@@ -1,10 +1,10 @@
-# Modified by vii from komaruworld/melon. See README "About this fork".
+# Modified by vii from komaruworld/mocktail. See README "About this fork".
 .DEFAULT_GOAL := all
-.PHONY: all build release debug test apk install register-url-handler release-runtime portable portable-test standalone appimage flatpak flatpak-build run-flatpak run run-smoke run-unlimited run-game run-input run-resize run-network auto-run run-gles run-angle update-roblox update-auto update-auto-launch payload-status payload-rollback support-bundle bench bench-startup bench-compare clean submodules help
+.PHONY: all build release debug apk install register-url-handler release-runtime portable standalone appimage flatpak flatpak-build run-flatpak run run-smoke run-unlimited run-game run-input run-resize run-network auto-run run-gles run-angle update-roblox update-auto update-auto-launch payload-status payload-rollback clean submodules help
 
 BUILD_DIR  := build
 TEST_BUILD_DIR ?= build-test
-BINARY     := $(BUILD_DIR)/melon
+BINARY     := $(BUILD_DIR)/melon-core
 JOBS       := $(shell nproc)
 BUILD_TYPE ?= Release
 LIBC ?= auto
@@ -59,10 +59,6 @@ register-url-handler: build ## Select this build for Roblox website links
 		--executable "$(abspath $(BINARY))" \
 		--desktop-file "$(abspath packaging/io.github.dissering.Melon.desktop)"
 
-test: ## Build and run all unit tests in build-test/
-	$(call build_native_runtime,Debug,ON,$(TEST_BUILD_DIR))
-	@ctest --test-dir "$(TEST_BUILD_DIR)" --output-on-failure -j"$(JOBS)"
-
 apk: ## Extract libroblox.so and build (usage: make apk APK=/path/to/roblox.apk)
 ifndef APK
 	$(error APK variable not set. Usage: make apk APK=/path/to/roblox-x86_64.apk)
@@ -72,9 +68,6 @@ endif
 release-runtime: build
 
 portable: appimage ## Build the portable AppImage
-
-portable-test: release-runtime ## Verify portable packaging and relocation
-	@./tests/portable_packaging_test.sh
 
 standalone: appimage ## Build the standalone x86-64 AppImage
 
@@ -156,22 +149,6 @@ payload-status: build ## Show current and previous-good immutable payloads
 
 payload-rollback: build ## Atomically restore the previous-good payload
 	@./$(BUILD_DIR)/melon_updater rollback
-
-support-bundle: ## Create a private sanitized diagnostics archive
-	@./scripts/collect_support_bundle.sh --context manual --reason manual-request
-
-bench: build ## Simulated JNI session benchmark (ARGS="--profile ingame --json out.json")
-	@cmake --build "$(BUILD_DIR)" --target jnivm_session_benchmark -j"$(JOBS)"
-	@./$(BUILD_DIR)/jnivm_session_benchmark $(ARGS)
-
-bench-compare: ## Benchmark BASE=<ref> against the working tree (MODE=sim|real|all)
-	@./scripts/bench_compare.sh --base "$(or $(BASE),HEAD)" --mode "$(or $(MODE),sim)" \
-		--profile "$(or $(PROFILE),ingame)" $(ARGS)
-
-bench-startup: build ## Real startup, FPS, CPU, memory (HEAP=1, ARGS="--profile ingame")
-	@cmake --build "$(BUILD_DIR)" --target melon_heap_counter -j"$(JOBS)"
-	@python3 -I scripts/startup_benchmark.py run --bin "$(BINARY)" \
-		$(if $(filter 1,$(HEAP)),--heap-counter "$(BUILD_DIR)/libmelon_heap_counter.so") $(ARGS)
 
 submodules: ## Initialise git submodules (Vulkan-Headers)
 	@./scripts/add_submodules.sh

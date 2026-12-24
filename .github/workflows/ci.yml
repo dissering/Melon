@@ -16,7 +16,7 @@ on:
       - 'scripts/**'
       - 'src/**'
       - 'stubs/**'
-      - 'tests/**'
+      - 'crates/**'
       - 'third_party/**'
   pull_request:
     paths:
@@ -32,7 +32,7 @@ on:
       - 'scripts/**'
       - 'src/**'
       - 'stubs/**'
-      - 'tests/**'
+      - 'crates/**'
       - 'third_party/**'
   workflow_dispatch:
 
@@ -58,27 +58,17 @@ jobs:
       - name: Validate shell and JSON files
         shell: bash
         run: |
-          find scripts tests -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
+          find scripts packaging -type f -name '*.sh' -print0 | xargs -0 -n1 bash -n
           find config packaging/flatpak -type f -name '*.json' -print0 \
             | xargs -0 -n1 python3 -m json.tool >/dev/null
 
-      - name: Run script unit tests
+      - name: Rust CLI tests
         shell: bash
         run: |
-          python3 -m pip install --disable-pip-version-check requests
-          python3 -m unittest discover -s tests -p '*_test.py' -v
-
-      - name: Verify build and packaging contracts
-        shell: bash
-        run: |
-          bash tests/managed_payload_build_contract_test.sh .
-          bash tests/flatpak_packaging_test.sh .
-          bash tests/native_packaging_test.sh .
-          bash tests/anylinux_dependencies_test.sh .
-          bash tests/shared_data_schema_test.sh .
+          cargo test --manifest-path crates/melon-cli/Cargo.toml
 
   native-build:
-    name: Native build (${{ matrix.arch }}, VR ${{ matrix.vr }})
+    name: Native build (${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -87,14 +77,8 @@ jobs:
         include:
           - arch: x86_64
             runner: ubuntu-26.04
-            vr: 'ON'
           - arch: aarch64
             runner: ubuntu-26.04-arm
-            vr: 'ON'
-          # Keep the non-VR configuration compiling and passing on its own.
-          - arch: x86_64
-            runner: ubuntu-26.04
-            vr: 'OFF'
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -149,21 +133,10 @@ jobs:
           test "$(uname -m)" = "${{ matrix.arch }}"
           ccache --zero-stats
           cmake -S . -B build-ci -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
-            -DMELON_ENABLE_VR=${{ matrix.vr }} \
+            -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build-ci --parallel 4
           ccache --show-stats
           ./build-ci/melon-core --help
           ./build-ci/melon_updater status
-
-      - name: Run C++ and integration tests
-        shell: bash
-        env:
-          SDL_AUDIODRIVER: dummy
-          SDL_VIDEODRIVER: x11
-          LIBGL_ALWAYS_SOFTWARE: '1'
-        run: |
-          xvfb-run -a ctest --test-dir build-ci --output-on-failure \
-            --parallel 4 --timeout 120

@@ -32,7 +32,6 @@ pkgbase = melon-git
 	depends = libyaml
 	depends = minizip
 	depends = openssl
-	depends = openxr
 	depends = sdl3>=3.4
 	depends = sdl3_ttf
 	depends = vulkan-icd-loader

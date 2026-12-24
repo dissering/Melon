@@ -39,8 +39,6 @@ from `config.yaml`, with `{place_name}`, `{place_icon}`, and
 `{creator_name}` placeholders.
 - `--profile` writes a Chrome-format trace of the Vulkan adapter's work,
 including shader and pipeline creation, readable in `ui.perfetto.dev`.
-[BENCHMARKING.md](BENCHMARKING.md) fixes the experiences to measure and
-`scripts/summarize_profile_trace.py` builds the before and after table.
 - Texture uploads no longer stall the frame they land on: ETC2 decode and
 resampling run on a persistent worker pool.
 - Less stutter while joining an experience and while textures load in. See
@@ -50,11 +48,9 @@ GameMode's core pinning is released, so Roblox's workers spread across
 every core. See [PERFORMANCE.md](PERFORMANCE.md).
 - Own app ID `io.github.dissering.Melon`, so Melon installs next to
 upstream.
-- AppImage and signed Flatpak releases on every `v*` tag, with the Flatpak
-repo on GitHub Pages.
 
 ## Not planned
 
-- Replacing the `melon-core` binary and config names. Keeping them makes
-upstream merges clean.
+- Publishing AppImage/Flatpak/distro releases. Build from source for
+now (see the README).
 
