@@ -1,20 +1,32 @@
-<img src="https://raw.githubusercontent.com/dissering/Melon/main/packaging/io.github.dissering.Melon.svg" width="96" alt="Melon logo">
+<div align="center">
+  <img src="packaging/io.github.dissering.Melon.svg" width="120" alt="Melon logo">
+  <h1>Melon</h1>
+  <p>
+    <a href="https://github.com/dissering/Melon/actions/workflows/ci.yml"><img src="https://github.com/dissering/Melon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="https://github.com/dissering/Melon/stargazers"><img src="https://img.shields.io/github/stars/dissering/Melon?style=flat" alt="Stars"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
+  </p>
+</div>
 
-# Melon
-
-Roblox on Linux, tuned for desktop play — as a simple CLI. A standalone
-fork of [Nightcap](https://github.com/CoderDayton/nightcap) (itself a
-Mocktail fork): the C++ core here is rebranded to Melon and no longer
-needs a Nightcap install, and the front-end is a Rust CLI (the core's
-upstream settings window remains available but is not needed).
+Melon is Roblox on Linux, tuned for desktop play and driven from a
+simple CLI. It is a standalone fork of
+[Nightcap](https://github.com/CoderDayton/nightcap) (itself a Mocktail
+fork) that keeps up with Roblox updates, with a Rust front-end,
+multi-instance support and more. It runs the Android `x86_64` Roblox
+client on Linux, including a Linux userspace hosted by FreeBSD's
+Linuxulator. It provides the Android ABI and JNI pieces the client
+expects, then connects them to SDL3 and Vulkan or OpenGL on the
+Linux side.
 
 ```
 Roblox APK -> signature and ABI checks -> Bionic + JNI -> SDL3 + Vulkan/OpenGL
 ```
 
-The APK is downloaded and verified on first launch and is not bundled.
-Melon is an independent community project, not affiliated with Roblox
-Corporation or VinegarHQ.
+Melon is an independent community project. It is not affiliated with
+Roblox Corporation or VinegarHQ and does not distribute the Roblox
+client.
+
+---
 
 ## Layout
 
