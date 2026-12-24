@@ -1,4 +1,4 @@
-<!-- Modified by vii from komaruworld/mocktail. See README "About this fork". -->
+<!-- Based on the upstream FAQ (vii). See README credits. -->
 # FAQ
 
 ## How does Melon run Roblox, and is it safe?
@@ -193,8 +193,8 @@ from the default instance. One process runs per named instance;
 see the README's Multi-instance section.
 Use at your own risk: the [Roblox Terms of Use](https://en.help.roblox.com/hc/en-us/articles/115004647846-Roblox-Terms-of-Use)
 restrict running several clients at once, and accounts can be
-suspended for it. Upstream Nightcap refused this feature on those
-grounds; Melon's CLI provides it anyway at the user's request.
+suspended for it. Upstream refused this feature on those grounds;
+Melon's CLI provides it anyway at the user's request.
 
 ## Can I play in VR?
 

@@ -9,9 +9,8 @@
 </div>
 
 Melon is Roblox on Linux, tuned for desktop play and driven from a
-simple CLI. It is a standalone fork of
-[Nightcap](https://github.com/CoderDayton/nightcap) (itself a Mocktail
-fork) that keeps up with Roblox updates, with a Rust front-end,
+simple CLI. It is a standalone fork that keeps up with Roblox
+updates, with a Rust front-end,
 multi-instance support and more. It runs the Android `x86_64` Roblox
 client on Linux, including a Linux userspace hosted by FreeBSD's
 Linuxulator. It provides the Android ABI and JNI pieces the client
