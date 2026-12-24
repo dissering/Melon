@@ -1,0 +1,17 @@
+[package]
+name = "abi-derive"
+version = "0.1.0"
+edition = "2021"
+description = "Derive a probationary Roblox HostAbi sidecar from a reference payload (Rust port of scripts/derive_roblox_host_abi_profile.py)"
+license = "Apache-2.0"
+
+[[bin]]
+name = "derive_roblox_host_abi_profile"
+path = "src/main.rs"
+
+[workspace]
+
+[dependencies]
+capstone = "0.14"
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
