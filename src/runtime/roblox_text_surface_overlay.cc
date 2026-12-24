@@ -866,7 +866,6 @@ extern "C" std::uint32_t melon_text_overlay_query_layers(
 
 extern "C" bool melon_text_overlay_copy(std::uint64_t revision, void* rgba,
                                            std::size_t rgba_capacity) {
-  }
   if ((revision & melon::runtime::HudPanelLayers::kRevisionBit) != 0) {
     return melon::runtime::HudPanelLayers::Copy(revision, rgba, rgba_capacity);
   }
