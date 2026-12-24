@@ -223,6 +223,7 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       "graphics.frame_rate_limit",
       "graphics.vsync",
       "graphics.resolution_scale",
+      "graphics.stretch",
       "graphics.texture_compression",
       "graphics.smooth_texture_loading",
       "assets.overlay",
@@ -543,6 +544,16 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       return false;
     }
     (*environment)["MELON_RESOLUTION_SCALE"] = *scale;
+  }
+  if (const auto stretch = value("graphics.stretch"); stretch.has_value()) {
+    char* stretch_end = nullptr;
+    const double parsed = std::strtod(stretch->c_str(), &stretch_end);
+    if (stretch_end == stretch->c_str() || *stretch_end != '\0' || parsed < 0.0 ||
+        parsed > 0.5) {
+      *error = "graphics.stretch must be a number from 0 to 0.5";
+      return false;
+    }
+    (*environment)["MELON_STRETCH"] = *stretch;
   }
   if (const auto compression = value("graphics.texture_compression");
       compression.has_value()) {
@@ -1176,6 +1187,8 @@ RuntimeConfigLoadResult Resolve(const Environment& environment, ValueMap yaml,
   } else if (result.config.resolution_scale() < 0.25 ||
              result.config.resolution_scale() > 1.0) {
     result.error = "graphics.resolution_scale must be from 0.25 to 1.0";
+  } else if (result.config.stretch() < 0.0 || result.config.stretch() > 0.5) {
+    result.error = "graphics.stretch must be from 0 to 0.5";
   } else if (!result.config.audio_output_device_valid()) {
     result.error = "audio output device is invalid";
   } else if (!result.config.audio_input_device_valid()) {
@@ -1225,6 +1238,10 @@ bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
   }
   if (config.resolution_scale() < 0.25 || config.resolution_scale() > 1.0) {
     if (error != nullptr) *error = "cannot export an invalid resolution scale";
+    return false;
+  }
+  if (config.stretch() < 0.0 || config.stretch() > 0.5) {
+    if (error != nullptr) *error = "cannot export an invalid stretch";
     return false;
   }
   if (!config.device_profile_valid()) {
@@ -1364,6 +1381,8 @@ bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
                           config.texture_overrides() ? "1" : "0", error) &&
       SetEnvironmentValue("MELON_RESOLUTION_SCALE",
                           std::to_string(config.resolution_scale()), error) &&
+      SetEnvironmentValue("MELON_STRETCH",
+                          std::to_string(config.stretch()), error) &&
       SetEnvironmentValue(
           "MELON_MULTITHREADED_RENDERING",
           config.performance().multithreaded_rendering ? "1" : "0", error) &&

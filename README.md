@@ -76,7 +76,9 @@ and smooth texture loading always on, and automatic present mode
 (follows the display refresh rate and the frame cap; the old
 present-mode/VSync override options are ignored if present in an
 old config). `resolution_scale` (0.25–1.0, also `--resolution-scale`
-on `play`) renders at a fraction of the window size and upscales.
+on `play`) renders at a fraction of the window size and upscales; `stretch`
+(0–0.5, also `--stretch`) renders games narrower and stretches
+them to the full window width.
 
 Highlights: renderer (`graphics_backend`/`use_opengl`), frame-rate
 cap/VSync/GameMode, window/HiDPI/close-on-leave, device presets

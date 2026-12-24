@@ -636,6 +636,19 @@ const std::vector<SettingsPage>& SettingsPages() {
                  },
                  "",
                  {}},
+                {"graphics.stretch",
+                 "Stretch",
+                 "Games render narrower and are stretched to the window's "
+                 "width. Requires a restart.",
+                 SettingKind::kChoice,
+                 {
+                     {"", "Off"},
+                     {"0.1", "10% narrower"},
+                     {"0.25", "25% narrower"},
+                     {"0.5", "50% narrower"},
+                 },
+                 "",
+                 {}},
                 ConfirmOff(
                   {"graphics.texture_compression",
                   "Compress Textures",

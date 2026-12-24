@@ -94,6 +94,7 @@ fn defaults() -> Value {
         "use_opengl": false,
         "frame_rate_limit": "unlimited",
         "resolution_scale": 1.0,
+        "stretch": 0.0,
         "roblox_library": "",
         "allow_unverified_build": false,
         "force_run_latest": false,
@@ -488,6 +489,15 @@ fn validate(cfg: &Value) -> Result<(), String> {
     if !cfg.get("graphics_backend").map(|v| v.is_null()).unwrap_or(true) {
         one_of("graphics_backend", &["auto", "direct-vulkan", "opengl", "system", "angle-vulkan"])?;
     }
+    match cfg.get("stretch") {
+        None | Some(Value::Null) => {}
+        Some(v) => {
+            let ok = v.as_f64().map(|n| (0.0..=0.5).contains(&n)).unwrap_or(false);
+            if !ok {
+                return Err("config 'stretch' must be a number from 0 to 0.5".to_string());
+            }
+        }
+    }
     one_of("device_preset", &["pc", "mobile", "console", "pc-windows-11", "mobile-pixel-7", "console-ps5"])?;
     match cfg.get("resolution_scale") {
         None | Some(Value::Null) => {}
@@ -744,6 +754,10 @@ fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
         vec!["graphics", "resolution_scale"],
         cfg.get("resolution_scale").cloned().unwrap_or_else(|| json!(1.0)),
     ));
+    pairs.push((
+        vec!["graphics", "stretch"],
+        cfg.get("stretch").cloned().unwrap_or_else(|| json!(0.0)),
+    ));
     pairs.into_iter().filter(|(_, v)| !v.is_null()).collect()
 }
 
@@ -986,7 +1000,7 @@ fn value_to_string(v: &Value) -> String {
     }
 }
 
-fn build_env(cfg: &Value, instance: &Instance, resolution_scale: Option<&str>) -> Vec<(String, String)> {
+fn build_env(cfg: &Value, instance: &Instance, resolution_scale: Option<&str>, stretch: Option<&str>) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = env::vars().collect();
     let set = |k: &str, v: String, env: &mut Vec<(String, String)>| {
         if let Some(slot) = env.iter_mut().find(|(ek, _)| ek == k) {
@@ -1008,6 +1022,9 @@ fn build_env(cfg: &Value, instance: &Instance, resolution_scale: Option<&str>) -
     if let Some(scale) = resolution_scale {
         set("MELON_RESOLUTION_SCALE", scale.to_string(), &mut env);
     }
+    if let Some(stretch) = stretch {
+        set("MELON_STRETCH", stretch.to_string(), &mut env);
+    }
     env
 }
 
@@ -1015,11 +1032,20 @@ struct ParsedPlay {
     profile: Option<String>,
     instance: Option<String>,
     resolution_scale: Option<String>,
+    stretch: Option<String>,
     detach: bool,
     dry_run: bool,
     no_sync: bool,
     uri: Option<String>,
     extra: Vec<String>,
+}
+
+fn parse_stretch_arg(s: &str) -> Result<f64, String> {
+    let v: f64 = s.parse().map_err(|_| format!("--stretch {s:?} is not a number"))?;
+    if !(0.0..=0.5).contains(&v) {
+        return Err(format!("--stretch {s:?} must be from 0 to 0.5"));
+    }
+    Ok(v)
 }
 
 fn parse_resolution_scale_arg(s: &str) -> Result<f64, String> {
@@ -1031,7 +1057,7 @@ fn parse_resolution_scale_arg(s: &str) -> Result<f64, String> {
 }
 
 fn parse_play(argv: &[String]) -> Result<ParsedPlay, String> {
-    let mut p = ParsedPlay { profile: None, instance: None, resolution_scale: None, detach: false, dry_run: false, no_sync: false, uri: None, extra: Vec::new() };
+    let mut p = ParsedPlay { profile: None, instance: None, resolution_scale: None, stretch: None, detach: false, dry_run: false, no_sync: false, uri: None, extra: Vec::new() };
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
@@ -1065,6 +1091,17 @@ fn parse_play(argv: &[String]) -> Result<ParsedPlay, String> {
                 let v = &arg["--resolution-scale=".len()..];
                 parse_resolution_scale_arg(v)?;
                 p.resolution_scale = Some(v.to_string());
+            }
+            "--stretch" => {
+                i += 1;
+                let v = argv.get(i).ok_or_else(|| "--stretch needs a value (0-0.5)".to_string())?;
+                parse_stretch_arg(v)?;
+                p.stretch = Some(v.clone());
+            }
+            _ if arg.starts_with("--stretch=") => {
+                let v = &arg["--stretch=".len()..];
+                parse_stretch_arg(v)?;
+                p.stretch = Some(v.to_string());
             }
             _ if p.uri.is_none() && !arg.starts_with('-') => p.uri = Some(arg.clone()),
             _ => p.extra.push(arg.clone()),
@@ -1165,7 +1202,7 @@ fn play(argv: &[String]) -> i32 {
             return 1;
         }
     };
-    let environ = build_env(&cfg, &instance, parsed.resolution_scale.as_deref());
+    let environ = build_env(&cfg, &instance, parsed.resolution_scale.as_deref(), parsed.stretch.as_deref());
 
     if parsed.dry_run {
         println!("config:  {}", config_path().display());
@@ -1187,6 +1224,9 @@ fn play(argv: &[String]) -> i32 {
         }
         if let Some(scale) = &parsed.resolution_scale {
             println!("env:     MELON_RESOLUTION_SCALE={scale}");
+        }
+        if let Some(stretch) = &parsed.stretch {
+            println!("env:     MELON_STRETCH={stretch}");
         }
         println!("command: {}", cmd.join(" "));
         return 0;
@@ -2750,6 +2790,11 @@ mod tests {
         assert!(parse_resolution_scale_arg("0.24").is_err());
         assert!(parse_resolution_scale_arg("1.5").is_err());
         assert!(parse_resolution_scale_arg("abc").is_err());
+        assert!(parse_stretch_arg("0").is_ok());
+        assert!(parse_stretch_arg("0.16").is_ok());
+        assert!(parse_stretch_arg("0.5").is_ok());
+        assert!(parse_stretch_arg("0.51").is_err());
+        assert!(parse_stretch_arg("-0.1").is_err());
     }
 
     #[test]

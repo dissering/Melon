@@ -400,6 +400,15 @@ RuntimeConfig RuntimeConfig::FromEnvironment(const Environment& environment) {
       config.resolution_scale_ = scale;
     }
   }
+  {
+    const std::string stretch_text =
+        environment.GetOr("MELON_STRETCH", "0");
+    char* stretch_end = nullptr;
+    const double stretch = std::strtod(stretch_text.c_str(), &stretch_end);
+    if (stretch_end != stretch_text.c_str() && stretch >= 0.0 && stretch <= 0.5) {
+      config.stretch_ = stretch;
+    }
+  }
   config.texture_compression_ =
       environment.GetOr("MELON_ETC2_BC_TRANSCODE", "1") != "0";
   config.smooth_texture_loading_ =
