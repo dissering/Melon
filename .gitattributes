@@ -2,3 +2,10 @@
 # snapshot. Local Melon sources remain subject to git diff --check.
 third_party/mcpelauncher-linker/core/** -whitespace
 packaging/freebsd/*.patch -whitespace
+# Upstream-inherited tooling (from Nightcap) and vendored dependencies:
+# not Melon-authored code. Melon-authored code lives in crates/ (Rust)
+# and src//include/ (C++ core).
+third_party/** linguist-vendored
+scripts/** linguist-vendored
+packaging/** linguist-vendored
+site/** linguist-documentation
