@@ -1550,13 +1550,13 @@ int main(int argc, char* argv[]) {
       sources[item.key()] = "melon";
     }
     setenv("MELON_FFLAG_SOURCES", sources.dump().c_str(), 1);
-    const std::string merged_flags = merged_flags.dump();
+    const std::string merged_flags_text = merged_flags.dump();
     std::string client_settings_overrides;
     std::vector<std::string> kept_fflag_overrides;
     if (!melon::runtime::MergeRuntimeClientSettingsOverrides(
             vr_active ? runtime_config.config.vr_frame_rate()
                       : runtime_config.config.frame_rate(),
-            runtime_config.config.performance(), merged_flags,
+            runtime_config.config.performance(), merged_flags_text,
             &client_settings_overrides, &command_line_error,
             &kept_fflag_overrides)) {
       std::cerr << "[FATAL] Cannot apply runtime client-settings policy: "
