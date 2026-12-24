@@ -535,16 +535,10 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
     (*environment)["MELON_VSYNC"] = *vsync;
   }
   if (const auto scale = value("graphics.resolution_scale"); scale.has_value()) {
-    double parsed = 0.0;
-    bool valid = false;
-    try {
-      std::size_t consumed = 0;
-      parsed = std::stod(*scale, &consumed);
-      valid = consumed == scale->size() && parsed >= 0.25 && parsed <= 1.0;
-    } catch (...) {
-      valid = false;
-    }
-    if (!valid) {
+    char* scale_end = nullptr;
+    const double parsed = std::strtod(scale->c_str(), &scale_end);
+    if (scale_end == scale->c_str() || *scale_end != '\0' || parsed < 0.25 ||
+        parsed > 1.0) {
       *error = "graphics.resolution_scale must be a number from 0.25 to 1.0";
       return false;
     }
