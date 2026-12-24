@@ -1,4 +1,4 @@
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
+# Modified by vii. See README credits.
 # Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");

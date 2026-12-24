@@ -1,4 +1,4 @@
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
+# Modified by vii. See README credits.
 .DEFAULT_GOAL := all
 .PHONY: all build release debug apk install register-url-handler release-runtime portable standalone appimage flatpak flatpak-build run-flatpak run run-smoke run-unlimited run-game run-input run-resize run-network auto-run run-gles run-angle update-roblox update-auto update-auto-launch payload-status payload-rollback clean submodules help
 

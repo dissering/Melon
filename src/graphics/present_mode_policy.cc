@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii. See README credits.
 #include "melon/graphics/present_mode_policy.h"
 
 #include <algorithm>

@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii. See README credits.
 #include <algorithm>
 #include <atomic>
 #include <cctype>

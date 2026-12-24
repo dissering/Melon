@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii. See README credits.
 #include "runtime/runtime_config_bootstrap.h"
 
 #include <fcntl.h>
@@ -17,7 +17,7 @@ namespace runtime {
 namespace {
 
 constexpr std::string_view kDefaultRuntimeConfig =
-    R"yaml(# Modified by vii from komaruworld/mocktail. See README "About this fork".
+    R"yaml(# Modified by vii. See README credits.
 # Melon configuration.
 # The file is created once with mode 0600. Melon never replaces your edits.
 

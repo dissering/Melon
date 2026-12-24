@@ -1,7 +1,7 @@
 //! Melon - a simple CLI-only Roblox launcher for Linux.
 //!
 //! Melon is a small Rust front-end around the Melon C++ core binary
-//! (`melon-core`, a standalone fork of the Nightcap/Mocktail core).
+//! (`melon-core`, the standalone Melon C++ core built from this repository).
 //! There is no settings UI: everything is edited in one JSON file:
 //!
 //!     ${XDG_CONFIG_HOME:-~/.config}/melon/config.json
@@ -272,7 +272,7 @@ fn resolve_instance_homes(
     let record = state_home.join("melon/instances").join(&name);
     let inst_cfg_home = record.join("config");
     // Isolated backend dir mirrors the main backend dir's folder name
-    // ("melon" for the standalone core, "mocktail" if pointed at Nightcap).
+    // ("melon" for the standalone core; the folder name follows the configured backend directory).
     let backend_folder = main_backend
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
@@ -1465,7 +1465,7 @@ fn cmd_assets(argv: &[String]) -> Result<i32, String> {
         println!("{}", directory.display());
         println!("{}", if directory.exists() { "exists" } else { "missing (run `melon assets --create`)" });
     }
-    println!("Put custom cursors/fonts/sounds in subfolders here, like Sober/Nightcap overlays.");
+    println!("Put custom cursors/fonts/sounds in subfolders here, in the Sober asset-overlay layout.");
     Ok(0)
 }
 
@@ -1727,14 +1727,14 @@ mod tests {
         let cfgh = Path::new("/x/config");
         let datah = Path::new("/x/data");
         let stateh = Path::new("/x/state");
-        let main_backend = Path::new("/x/config/mocktail");
+        let main_backend = Path::new("/x/config/backend");
         let def = resolve_instance_homes("main", true, cfgh, datah, stateh, main_backend).unwrap();
         assert!(!def.isolated);
         assert_eq!(def.name, "default");
         assert_eq!(def.backend_dir, main_backend);
         let alt = resolve_instance_homes("alt", true, cfgh, datah, stateh, main_backend).unwrap();
         assert!(alt.isolated);
-        assert_eq!(alt.backend_dir, Path::new("/x/state/melon/instances/alt/config/mocktail"));
+        assert_eq!(alt.backend_dir, Path::new("/x/state/melon/instances/alt/config/backend"));
         assert!(resolve_instance_homes("alt", false, cfgh, datah, stateh, main_backend).is_err());
         assert!(resolve_instance_homes("bad/name", true, cfgh, datah, stateh, main_backend).is_err());
         assert!(resolve_instance_homes("", true, cfgh, datah, stateh, main_backend).is_err());

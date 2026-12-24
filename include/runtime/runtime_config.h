@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii. See README credits.
 #ifndef MELON_RUNTIME_RUNTIME_CONFIG_H_
 #define MELON_RUNTIME_RUNTIME_CONFIG_H_
 

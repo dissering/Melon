@@ -145,8 +145,8 @@ build from source (above).
 
 ## Credits & license
 
-Melon is a fork of Nightcap, which is a fork of
-[komaruworld/mocktail](https://github.com/komaruworld/mocktail).
+Melon began as a fork of an Apache-2.0 upstream Roblox runtime;
+see LICENSE for the original copyright holders.
 Apache License 2.0 (see `LICENSE`); third-party components keep
 their own licenses.
 

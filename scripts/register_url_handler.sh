@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
+# Modified by vii. See README credits.
 # Copyright 2026 Melon Project Authors
 # SPDX-License-Identifier: Apache-2.0
 
