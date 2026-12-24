@@ -690,6 +690,20 @@ fn yaml_set(text: &str, path: &[&str], value: &Value) -> String {
 }
 
 fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
+    // The standalone core reads `updates.melon`; an upstream Nightcap
+    // backend pointed to by "backend" reads `updates.nightcap` and its
+    // updater rejects the unknown `melon` key, so match the backend.
+    let updates_key: &'static str =
+        if get_str(cfg, "backend").contains("mocktail")
+            || main_backend_dir(cfg)
+                .file_name()
+                .map(|n| n == "mocktail")
+                .unwrap_or(false)
+        {
+            "nightcap"
+        } else {
+            "melon"
+        };
     let mut pairs: Vec<(Vec<&'static str>, Value)> = vec![
         (vec!["device"], json!(resolve_device(cfg))),
         (vec!["auth", "use_libsecret"], json!(get_bool(cfg, "use_libsecret"))),
@@ -727,7 +741,7 @@ fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
         (vec!["assets", "texture_overrides"], json!(get_bool(cfg, "texture_overrides"))),
         (vec!["updates", "automatic"], json!(get_bool(cfg, "updates_automatic"))),
         (vec!["updates", "source"], json!(nonempty_or(&get_str(cfg, "updates_source"), "apk-pure"))),
-        (vec!["updates", "melon"], json!(nonempty_or(&get_str(cfg, "melon_updates"), "auto"))),
+        (vec!["updates", updates_key], json!(nonempty_or(&get_str(cfg, "melon_updates"), "auto"))),
     ];
     if let Some(g) = resolve_graphics(cfg) {
         pairs.insert(2, (vec!["graphics", "backend"], json!(g)));
@@ -2989,6 +3003,16 @@ mod tests {
         assert!(!is_newer("1.2.3", "v1.2.3"));
         assert!(!is_newer("v1.2", "1.2.0"));
         assert!(is_newer("v1.2.1", "1.2"));
+    }
+
+    #[test]
+    fn updates_key_matches_backend() {
+        let mut cfg = defaults();
+        assert!(sync_values(&cfg).iter().any(|(p, _)| p == &vec!["updates", "melon"]));
+        cfg["backend"] = json!("/usr/bin/mocktail");
+        let pairs = sync_values(&cfg);
+        assert!(pairs.iter().any(|(p, _)| p == &vec!["updates", "nightcap"]));
+        assert!(!pairs.iter().any(|(p, _)| p == &vec!["updates", "melon"]));
     }
 
     #[test]

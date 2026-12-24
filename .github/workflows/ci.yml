@@ -140,3 +140,12 @@ jobs:
           ccache --show-stats
           ./build-ci/melon-core --help
           ./build-ci/melon_updater status
+
+      - name: Upload core binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: melon-core-${{ matrix.arch }}
+          path: |
+            build-ci/melon-core
+            build-ci/melon_updater
+          if-no-files-found: error

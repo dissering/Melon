@@ -2845,8 +2845,7 @@ bool PumpEvents() {
 
 bool UnthrottledPresentationRequested() {
   const auto policy = graphics::CachedPresentModePolicy();
-  return policy == graphics::PresentModePolicy::kUnthrottled ||
-         policy == graphics::PresentModePolicy::kImmediate;
+  return policy == graphics::PresentModePolicy::kUnthrottled;
 }
 
 uint64_t PaceInputPump() {

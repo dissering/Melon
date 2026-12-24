@@ -65,8 +65,7 @@ FilterPresentModes(PresentModePolicy policy,
 int ResolveSwapInterval(PresentModePolicy policy, int requested) {
   switch (policy) {
   case PresentModePolicy::kHostDefault: return requested;
-  case PresentModePolicy::kUnthrottled:
-  case PresentModePolicy::kImmediate: return 0;
+  case PresentModePolicy::kUnthrottled: return 0;
   default: return 1;
   }
 }
