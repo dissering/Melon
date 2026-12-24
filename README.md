@@ -126,9 +126,12 @@ tarballs after `SHA256SUMS` verification; the core update is skipped
 while any instance is running. Modes: `update_mode`
 (`auto|notify|off`, default `auto`) for Melon itself, and
 `melon_updates` (`auto|notify|off`) synced to the core's
-`updates.melon`. Release assets are built by
-`.github/workflows/release.yml` on `v*` tags: CLI/core tarballs
-(installed by `melon update`), an AppImage, and a Flatpak bundle. Roblox payload updates stay with the core: automatic
+`updates.melon`. Release assets are built locally — this repo does
+not use GitHub Actions: `scripts/podman-build.sh` builds the core
+in a Fedora Podman container, `make appimage` / `make flatpak`
+package it, and CLI/core tarballs are what `melon update` installs
+from GitHub Releases when a release is published (e.g. with
+`gh release create` from a locally built `dist/`). Roblox payload updates stay with the core: automatic
 verified downloads with previous-good rollback.
 
 **Installing a specific Roblox build:** `melon install` shows
