@@ -696,7 +696,7 @@ Status ExternalLaunchBroker::ForwardToOwner(
       ErrnoMessage("external-launch owner is unavailable", last_error));
 }
 
-
+Status ExternalLaunchBroker::QueueInitialRequest(
     RobloxExperienceLaunchRequest request) {
   return impl_->QueueInitial(std::move(request));
 }

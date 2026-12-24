@@ -511,7 +511,7 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
     }
     (*environment)[std::string(option.variable)] = *configured;
   }
- backend.has_value()) {
+  if (const auto backend = value("graphics.backend"); backend.has_value()) {
     if (RuntimeConfig::ParseGraphicsBackend(*backend) ==
         GraphicsBackend::kUnknown) {
       *error = "graphics.backend is not supported: " + *backend;
