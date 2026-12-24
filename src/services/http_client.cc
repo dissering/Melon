@@ -11,7 +11,7 @@
 #include "runtime/curl_perform.h"
 #include "runtime/runtime_config.h"
 
-namespace mocktail {
+namespace melon {
 namespace services {
 namespace {
 
@@ -114,13 +114,13 @@ HttpResponse PerformRequest(const HttpRequest& request,
                    request.timeout_ms > 0 ? request.timeout_ms : 15000L);
   curl_easy_setopt(handle, CURLOPT_CONNECTTIMEOUT_MS, 5000L);
   curl_easy_setopt(handle, CURLOPT_ACCEPT_ENCODING, "");
-  curl_easy_setopt(handle, CURLOPT_USERAGENT, "Mocktail/0.1");
+  curl_easy_setopt(handle, CURLOPT_USERAGENT, "Melon/0.1");
   curl_easy_setopt(handle, CURLOPT_ERRORBUFFER, error_buffer.data());
   curl_easy_setopt(handle, CURLOPT_WRITEFUNCTION, WriteResponse);
   curl_easy_setopt(handle, CURLOPT_WRITEDATA, &writer);
   curl_easy_setopt(handle, CURLOPT_HEADERFUNCTION, WriteHeader);
   curl_easy_setopt(handle, CURLOPT_HEADERDATA, &response.headers);
-  const char* ca_override = std::getenv("MOCKTAIL_CA_BUNDLE");
+  const char* ca_override = std::getenv("MELON_CA_BUNDLE");
   const std::string ca_bundle =
       ca_override != nullptr ? ca_override : compat::FindHostCaBundle();
   if (!ca_bundle.empty()) {
@@ -170,4 +170,4 @@ HttpResponse CurlHttpClient::Post(const HttpRequest& request,
 }
 
 }  // namespace services
-}  // namespace mocktail
+}  // namespace melon

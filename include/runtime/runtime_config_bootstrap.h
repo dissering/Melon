@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_RUNTIME_RUNTIME_CONFIG_BOOTSTRAP_H_
-#define MOCKTAIL_RUNTIME_RUNTIME_CONFIG_BOOTSTRAP_H_
+#ifndef MELON_RUNTIME_RUNTIME_CONFIG_BOOTSTRAP_H_
+#define MELON_RUNTIME_RUNTIME_CONFIG_BOOTSTRAP_H_
 
 #include <filesystem>
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 enum class RuntimeConfigBootstrapStatus {
@@ -35,6 +35,6 @@ RuntimeConfigBootstrapResult EnsureRuntimeConfigFile(
     const std::filesystem::path& config_file);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_RUNTIME_CONFIG_BOOTSTRAP_H_
+#endif  // MELON_RUNTIME_RUNTIME_CONFIG_BOOTSTRAP_H_

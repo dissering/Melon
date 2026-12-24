@@ -2,8 +2,8 @@
 // game adds one when it joins a server. Writers take a lock and replace the
 // file whole.
 
-#ifndef NIGHTCAP_RUNTIME_SERVER_HISTORY_H_
-#define NIGHTCAP_RUNTIME_SERVER_HISTORY_H_
+#ifndef MELON_RUNTIME_SERVER_HISTORY_H_
+#define MELON_RUNTIME_SERVER_HISTORY_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +14,7 @@
 #include <string_view>
 #include <vector>
 
-namespace nightcap::session {
+namespace melon::session {
 
 struct PastServer {
   std::int64_t place_id = 0;
@@ -70,6 +70,6 @@ struct GameJoinLine {
 };
 std::optional<GameJoinLine> ParseGameJoinLog(std::string_view message);
 
-}  // namespace nightcap::session
+}  // namespace melon::session
 
-#endif  // NIGHTCAP_RUNTIME_SERVER_HISTORY_H_
+#endif  // MELON_RUNTIME_SERVER_HISTORY_H_

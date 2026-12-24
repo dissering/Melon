@@ -1,13 +1,13 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_LAUNCH_URI_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_LAUNCH_URI_H_
+#ifndef MELON_RUNTIME_ROBLOX_LAUNCH_URI_H_
+#define MELON_RUNTIME_ROBLOX_LAUNCH_URI_H_
 
 #include <cstddef>
 #include <string_view>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "runtime/roblox_experience_launch_bridge.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 inline constexpr std::size_t kMaximumRobloxLaunchUriBytes = 64 * 1024;
@@ -27,6 +27,6 @@ Status ParseRobloxWebViewLaunchGame(std::string_view command,
                                     RobloxExperienceLaunchRequest* request);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_LAUNCH_URI_H_
+#endif  // MELON_RUNTIME_ROBLOX_LAUNCH_URI_H_

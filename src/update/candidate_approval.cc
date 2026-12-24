@@ -22,7 +22,7 @@
 #include "compat/guest_abi.h"
 #include "update/payload_integrity.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 using Json = nlohmann::json;
@@ -577,4 +577,4 @@ bool ValidateCandidateApproval(const std::filesystem::path& store_root,
   return true;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

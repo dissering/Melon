@@ -16,10 +16,10 @@
 #include <system_error>
 #include <utility>
 
-#include "mocktail/scoped_file_descriptor.h"
+#include "melon/scoped_file_descriptor.h"
 #include "runtime/runtime_paths.h"
 
-namespace mocktail {
+namespace melon {
 namespace services {
 namespace {
 
@@ -67,7 +67,7 @@ bool AtomicWriteFile(const std::filesystem::path& path,
   const std::filesystem::path parent = path.parent_path().empty()
                                            ? std::filesystem::path(".")
                                            : path.parent_path();
-  if (!mocktail::runtime::RuntimePaths::EnsureDirectory(parent,
+  if (!melon::runtime::RuntimePaths::EnsureDirectory(parent,
                                                         &directory_error)) {
     if (error_message != nullptr) {
       *error_message = "could not create client settings cache directory: " +
@@ -202,18 +202,18 @@ ClientSettingsOptions ClientSettingsOptionsFromEnvironment(
   };
   ClientSettingsOptions options;
   options.explicit_json =
-      environment.GetOr("MOCKTAIL_CLIENT_SETTINGS_JSON", "");
+      environment.GetOr("MELON_CLIENT_SETTINGS_JSON", "");
   options.explicit_file =
-      environment.GetOr("MOCKTAIL_CLIENT_SETTINGS_JSON_FILE", "");
-  options.use_bundled = enabled("MOCKTAIL_USE_BUNDLED_CLIENT_SETTINGS", "0");
-  options.sober_mode = enabled("MOCKTAIL_SOBER_MODE", "1");
-  options.fetch = enabled("MOCKTAIL_FETCH_CLIENT_SETTINGS", "0");
-  options.auto_update = enabled("MOCKTAIL_CLIENT_SETTINGS_AUTO_UPDATE", "1");
+      environment.GetOr("MELON_CLIENT_SETTINGS_JSON_FILE", "");
+  options.use_bundled = enabled("MELON_USE_BUNDLED_CLIENT_SETTINGS", "0");
+  options.sober_mode = enabled("MELON_SOBER_MODE", "1");
+  options.fetch = enabled("MELON_FETCH_CLIENT_SETTINGS", "0");
+  options.auto_update = enabled("MELON_CLIENT_SETTINGS_AUTO_UPDATE", "1");
   options.application =
-      environment.GetOr("MOCKTAIL_CLIENT_SETTINGS_APP", "GoogleAndroidApp");
-  options.url = environment.GetOr("MOCKTAIL_CLIENT_SETTINGS_URL", "");
+      environment.GetOr("MELON_CLIENT_SETTINGS_APP", "GoogleAndroidApp");
+  options.url = environment.GetOr("MELON_CLIENT_SETTINGS_URL", "");
   options.cache_file = environment.GetOr(
-      "MOCKTAIL_CLIENT_SETTINGS_CACHE_FILE",
+      "MELON_CLIENT_SETTINGS_CACHE_FILE",
       (cache_root / "clientsettings" / (options.application + ".json"))
           .string());
   return options;
@@ -439,4 +439,4 @@ bool ClientSettingsService::IsValidJson(const std::string& content) {
 }
 
 }  // namespace services
-}  // namespace mocktail
+}  // namespace melon

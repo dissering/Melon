@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_SERVER_INFO_OVERLAY_H_
-#define MOCKTAIL_RUNTIME_SERVER_INFO_OVERLAY_H_
+#ifndef MELON_RUNTIME_SERVER_INFO_OVERLAY_H_
+#define MELON_RUNTIME_SERVER_INFO_OVERLAY_H_
 
 #include <atomic>
 #include <condition_variable>
@@ -12,12 +12,12 @@
 #include <thread>
 #include <vector>
 
-#include "mocktail/graphics/text_overlay_frame.h"
+#include "melon/graphics/text_overlay_frame.h"
 #include "runtime/runtime_config.h"
 #include "runtime/server_info.h"
 #include "runtime/server_monitor.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 class ServerInfoOverlay final {
  public:
@@ -39,7 +39,7 @@ class ServerInfoOverlay final {
   // Shows the location popup again for its usual time, when in a game.
   static void ShowLocationAgain();
   static bool MayPresent();
-  static bool QueryFrame(MocktailTextOverlayFrameInfo* frame);
+  static bool QueryFrame(MelonTextOverlayFrameInfo* frame);
   static bool CopyFrame(std::uint64_t revision, void* rgba,
                         std::size_t rgba_capacity);
 
@@ -83,7 +83,7 @@ class ServerInfoOverlay final {
   std::mutex frame_mutex_;
   Content shown_;
   std::vector<std::uint8_t> rgba_;
-  MocktailTextOverlayFrameInfo frame_{};
+  MelonTextOverlayFrameInfo frame_{};
   std::uint64_t revision_ = 0;
 };
 

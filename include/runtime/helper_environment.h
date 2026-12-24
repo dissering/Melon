@@ -1,15 +1,15 @@
-#ifndef MOCKTAIL_RUNTIME_HELPER_ENVIRONMENT_H_
-#define MOCKTAIL_RUNTIME_HELPER_ENVIRONMENT_H_
+#ifndef MELON_RUNTIME_HELPER_ENVIRONMENT_H_
+#define MELON_RUNTIME_HELPER_ENVIRONMENT_H_
 
 #include <cstring>
 #include <vector>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 // Helpers do not consume FFlag overrides, which may exceed exec's environment
 // string limit. Borrow the other entries without changing the parent process.
 inline std::vector<char*> BuildHelperEnvironment(char* const* inherited) {
-  constexpr char kOverrides[] = "MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON=";
+  constexpr char kOverrides[] = "MELON_CLIENT_SETTINGS_OVERRIDES_JSON=";
   std::vector<char*> result;
   for (char* const* entry = inherited; entry != nullptr && *entry != nullptr;
        ++entry) {
@@ -21,6 +21,6 @@ inline std::vector<char*> BuildHelperEnvironment(char* const* inherited) {
   return result;
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime
 
-#endif  // MOCKTAIL_RUNTIME_HELPER_ENVIRONMENT_H_
+#endif  // MELON_RUNTIME_HELPER_ENVIRONMENT_H_

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_APPIMAGE_MENU_ENTRY_H_
-#define MOCKTAIL_RUNTIME_APPIMAGE_MENU_ENTRY_H_
+#ifndef MELON_RUNTIME_APPIMAGE_MENU_ENTRY_H_
+#define MELON_RUNTIME_APPIMAGE_MENU_ENTRY_H_
 
 #include <filesystem>
 #include <functional>
@@ -11,11 +11,11 @@
 #include "runtime/environment.h"
 #include "runtime/runtime_paths.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 inline constexpr std::string_view kAppImageMenuEntryName =
-    "io.github.CoderDayton.nightcap.appimage.desktop";
+    "io.github.dissering.Melon.appimage.desktop";
 
 struct AppImageMenuPaths {
   std::filesystem::path applications_dir;

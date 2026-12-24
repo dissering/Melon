@@ -5,7 +5,7 @@
 #include <string_view>
 #include <utility>
 
-namespace nightcap::ui {
+namespace melon::ui {
 namespace {
 
 constexpr char kWatcher[] = "org.kde.StatusNotifierWatcher";
@@ -297,7 +297,7 @@ GVariant* TrayIcon::OnProperty(GDBusConnection*, const char*, const char*, const
   }
   const TrayOptions& options = tray->options_;
   if (property == "Category") return g_variant_new_string("ApplicationStatus");
-  if (property == "Id") return g_variant_new_string("nightcap");
+  if (property == "Id") return g_variant_new_string("melon");
   if (property == "Title") return g_variant_new_string(options.title.c_str());
   if (property == "Status") return g_variant_new_string("Active");
   if (property == "WindowId") return g_variant_new_int32(0);
@@ -335,4 +335,4 @@ bool RaiseFromTray(const std::string& bus_name, const std::string& activation_to
   return raised;
 }
 
-}  // namespace nightcap::ui
+}  // namespace melon::ui

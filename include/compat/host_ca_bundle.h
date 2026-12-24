@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_COMPAT_HOST_CA_BUNDLE_H_
-#define MOCKTAIL_COMPAT_HOST_CA_BUNDLE_H_
+#ifndef MELON_COMPAT_HOST_CA_BUNDLE_H_
+#define MELON_COMPAT_HOST_CA_BUNDLE_H_
 
 #include <fcntl.h>
 #include <limits.h>
@@ -10,7 +10,7 @@
 #include <array>
 #include <string>
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 inline constexpr std::array<const char*, 2> kDefaultHostCaBundles = {
     "/etc/ssl/cert.pem",
@@ -50,6 +50,6 @@ inline std::string FindHostCaBundle() {
   return FindHostCaBundle(kDefaultHostCaBundles);
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
-#endif  // MOCKTAIL_COMPAT_HOST_CA_BUNDLE_H_
+#endif  // MELON_COMPAT_HOST_CA_BUNDLE_H_

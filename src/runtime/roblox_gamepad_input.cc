@@ -8,7 +8,7 @@
 
 #include "runtime/roblox_input_router.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -409,4 +409,4 @@ Status RobloxInputRouter::DisconnectGamepadsLocked() {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

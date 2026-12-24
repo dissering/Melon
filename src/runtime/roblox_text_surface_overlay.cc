@@ -23,7 +23,7 @@
 #include "runtime/roblox_text_font_resolver.h"
 #include "runtime/server_info_overlay.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -118,7 +118,7 @@ SensitiveString VisibleTextWindow(
 std::vector<std::string> ResolveFontFiles(
     const RobloxTextFontSelection& selection) {
   std::vector<std::string> files;
-  const char* configured = std::getenv("MOCKTAIL_TEXT_FONT");
+  const char* configured = std::getenv("MELON_TEXT_FONT");
   if (configured != nullptr && configured[0] != '\0') {
     files.emplace_back(configured);
   } else if (!selection.primary_file.empty()) {
@@ -466,7 +466,7 @@ void RobloxTextSurfaceOverlay::ApplyUpdate(
   g_overlay_may_present.store(drawable, std::memory_order_release);
 }
 
-bool RobloxTextSurfaceOverlay::QueryFrame(MocktailTextOverlayFrameInfo* frame) {
+bool RobloxTextSurfaceOverlay::QueryFrame(MelonTextOverlayFrameInfo* frame) {
   if (frame == nullptr) {
     return false;
   }
@@ -816,60 +816,60 @@ void RobloxTextSurfaceOverlay::RecordFailureLocked(Status status) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-extern "C" bool mocktail_text_overlay_may_present() {
-  return mocktail::runtime::g_overlay_may_present.load(
+extern "C" bool melon_text_overlay_may_present() {
+  return melon::runtime::g_overlay_may_present.load(
              std::memory_order_acquire) ||
-         mocktail::runtime::ServerInfoOverlay::MayPresent() ||
-         mocktail::runtime::HudPanelLayers::Any();
+         melon::runtime::ServerInfoOverlay::MayPresent() ||
+         melon::runtime::HudPanelLayers::Any();
 }
 
-extern "C" bool mocktail_text_overlay_query(
-    MocktailTextOverlayFrameInfo* frame) {
+extern "C" bool melon_text_overlay_query(
+    MelonTextOverlayFrameInfo* frame) {
   {
     std::lock_guard<std::mutex> lock(
-        mocktail::runtime::g_active_overlay_mutex);
-    if (mocktail::runtime::g_active_overlay != nullptr &&
-        mocktail::runtime::g_active_overlay->QueryFrame(frame) &&
+        melon::runtime::g_active_overlay_mutex);
+    if (melon::runtime::g_active_overlay != nullptr &&
+        melon::runtime::g_active_overlay->QueryFrame(frame) &&
         frame->visible != 0) {
       return true;
     }
   }
-  MocktailTextOverlayFrameInfo server_info{};
-  if (mocktail::runtime::ServerInfoOverlay::QueryFrame(&server_info)) {
+  MelonTextOverlayFrameInfo server_info{};
+  if (melon::runtime::ServerInfoOverlay::QueryFrame(&server_info)) {
     *frame = server_info;
     return true;
   }
   return false;
 }
 
-extern "C" std::uint32_t nightcap_text_overlay_query_layers(
-    MocktailTextOverlayFrameInfo* frames, std::uint32_t capacity) {
+extern "C" std::uint32_t melon_text_overlay_query_layers(
+    MelonTextOverlayFrameInfo* frames, std::uint32_t capacity) {
   if (frames == nullptr || capacity == 0) {
     return 0;
   }
-  MocktailTextOverlayFrameInfo text{};
+  MelonTextOverlayFrameInfo text{};
   {
     std::lock_guard<std::mutex> lock(
-        mocktail::runtime::g_active_overlay_mutex);
-    if (mocktail::runtime::g_active_overlay == nullptr ||
-        !mocktail::runtime::g_active_overlay->QueryFrame(&text)) {
+        melon::runtime::g_active_overlay_mutex);
+    if (melon::runtime::g_active_overlay == nullptr ||
+        !melon::runtime::g_active_overlay->QueryFrame(&text)) {
       text.visible = 0;
     }
   }
   std::uint32_t count = 0;
   // While typing, the text box replaces the HUD, as the single query does.
-  MocktailTextOverlayFrameInfo server_info{};
+  MelonTextOverlayFrameInfo server_info{};
   if (text.visible == 0 &&
-      mocktail::runtime::ServerInfoOverlay::QueryFrame(&server_info) &&
+      melon::runtime::ServerInfoOverlay::QueryFrame(&server_info) &&
       server_info.visible != 0) {
     frames[count++] = server_info;
   }
   // The text box keeps the top slot even when panels fill the rest.
   const std::uint32_t text_slot = text.visible != 0 ? 1 : 0;
   if (count + text_slot < capacity) {
-    count += mocktail::runtime::HudPanelLayers::Query(
+    count += melon::runtime::HudPanelLayers::Query(
         frames + count, capacity - count - text_slot);
   }
   if (text.visible != 0 && count < capacity) {
@@ -878,17 +878,17 @@ extern "C" std::uint32_t nightcap_text_overlay_query_layers(
   return count;
 }
 
-extern "C" bool mocktail_text_overlay_copy(std::uint64_t revision, void* rgba,
+extern "C" bool melon_text_overlay_copy(std::uint64_t revision, void* rgba,
                                            std::size_t rgba_capacity) {
-  if ((revision & mocktail::runtime::ServerInfoOverlay::kRevisionBit) != 0) {
-    return mocktail::runtime::ServerInfoOverlay::CopyFrame(revision, rgba,
+  if ((revision & melon::runtime::ServerInfoOverlay::kRevisionBit) != 0) {
+    return melon::runtime::ServerInfoOverlay::CopyFrame(revision, rgba,
                                                           rgba_capacity);
   }
-  if ((revision & mocktail::runtime::HudPanelLayers::kRevisionBit) != 0) {
-    return mocktail::runtime::HudPanelLayers::Copy(revision, rgba, rgba_capacity);
+  if ((revision & melon::runtime::HudPanelLayers::kRevisionBit) != 0) {
+    return melon::runtime::HudPanelLayers::Copy(revision, rgba, rgba_capacity);
   }
-  std::lock_guard<std::mutex> lock(mocktail::runtime::g_active_overlay_mutex);
-  return mocktail::runtime::g_active_overlay != nullptr &&
-         mocktail::runtime::g_active_overlay->CopyFrame(revision, rgba,
+  std::lock_guard<std::mutex> lock(melon::runtime::g_active_overlay_mutex);
+  return melon::runtime::g_active_overlay != nullptr &&
+         melon::runtime::g_active_overlay->CopyFrame(revision, rgba,
                                                         rgba_capacity);
 }

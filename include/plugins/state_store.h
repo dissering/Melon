@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_STATE_STORE_H_
-#define NIGHTCAP_PLUGINS_STATE_STORE_H_
+#ifndef MELON_PLUGINS_STATE_STORE_H_
+#define MELON_PLUGINS_STATE_STORE_H_
 
 #include <filesystem>
 #include <functional>
@@ -11,7 +11,7 @@
 #include "plugins/capability.h"
 
 // plugins/state.json: what the user decided about each plugin.
-namespace nightcap::plugins {
+namespace melon::plugins {
 
 struct PluginState {
   bool enabled = false;

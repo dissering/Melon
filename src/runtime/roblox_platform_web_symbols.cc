@@ -8,7 +8,7 @@
 #include "compat/web_view_protocol_contract.h"
 #include "linker/linker.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -192,4 +192,4 @@ RobloxPlatformWebSymbols ResolveRobloxPlatformWebSymbols(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

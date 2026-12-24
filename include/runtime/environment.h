@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_RUNTIME_ENVIRONMENT_H_
-#define MOCKTAIL_RUNTIME_ENVIRONMENT_H_
+#ifndef MELON_RUNTIME_ENVIRONMENT_H_
+#define MELON_RUNTIME_ENVIRONMENT_H_
 
 #include <optional>
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Read-only environment abstraction. Production code uses ProcessEnvironment;
@@ -27,6 +27,6 @@ class ProcessEnvironment final : public Environment {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ENVIRONMENT_H_
+#endif  // MELON_RUNTIME_ENVIRONMENT_H_

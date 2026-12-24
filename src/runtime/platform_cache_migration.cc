@@ -14,12 +14,12 @@
 #include <string>
 #include <string_view>
 
-#include "mocktail/scoped_file_descriptor.h"
+#include "melon/scoped_file_descriptor.h"
 #include "runtime/environment.h"
 #include "runtime/json_file.h"
 #include "runtime/runtime_paths.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -69,7 +69,7 @@ bool AtomicWriteJson(const std::filesystem::path& path,
   return WriteJsonFileAtomically(
       path, value,
       {"platform cache metadata", "platform cache metadata target",
-       ".mocktail-platform-cache.tmp."},
+       ".melon-platform-cache.tmp."},
       error);
 }
 
@@ -104,16 +104,16 @@ PlatformCacheMigrationResult MigratePlatformProfileCaches(
   }
 
   const std::filesystem::path runtime_root =
-      environment.HasNonEmpty("MOCKTAIL_RUNTIME_ROOT")
+      environment.HasNonEmpty("MELON_RUNTIME_ROOT")
           ? std::filesystem::path(
-                environment.GetOr("MOCKTAIL_RUNTIME_ROOT", ""))
+                environment.GetOr("MELON_RUNTIME_ROOT", ""))
           : paths.android_runtime_root();
   const std::filesystem::path data_root = runtime_root / "data";
   std::filesystem::path files_root = data_root / "files";
-  if (environment.HasNonEmpty("MOCKTAIL_ANDROID_FILES_DIR")) {
+  if (environment.HasNonEmpty("MELON_ANDROID_FILES_DIR")) {
     const std::optional<std::filesystem::path> translated =
         TranslateAndroidFilesPath(
-            environment.GetOr("MOCKTAIL_ANDROID_FILES_DIR", ""), data_root);
+            environment.GetOr("MELON_ANDROID_FILES_DIR", ""), data_root);
     if (!translated.has_value()) {
       result.error = "configured Android files directory is not absolute";
       return result;
@@ -125,21 +125,21 @@ PlatformCacheMigrationResult MigratePlatformProfileCaches(
   const std::filesystem::path normalized_files = files_root.lexically_normal();
   if (!normalized_data.is_absolute() || !normalized_files.is_absolute() ||
       !HasPathPrefix(normalized_files, normalized_data)) {
-    result.error = "platform cache path escapes the Mocktail Android data root";
+    result.error = "platform cache path escapes the Melon Android data root";
     return result;
   }
 
   result.app_storage_file =
       normalized_files / "appData/LocalStorage/appStorage.json";
-  result.fingerprint_file = normalized_data / ".mocktail-platform-profile.json";
+  result.fingerprint_file = normalized_data / ".melon-platform-profile.json";
   std::error_code filesystem_error;
   if (!RuntimePaths::EnsureDirectory(normalized_data, &filesystem_error)) {
-    result.error = "cannot create Mocktail Android data root";
+    result.error = "cannot create Melon Android data root";
     return result;
   }
 
   const std::filesystem::path lock_path =
-      normalized_data / ".mocktail-platform-profile.lock";
+      normalized_data / ".melon-platform-profile.lock";
   const int lock_descriptor =
       open(lock_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
   if (lock_descriptor < 0) {
@@ -310,4 +310,4 @@ bool ApplyRobloxThemeCacheOverride(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

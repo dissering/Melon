@@ -7,12 +7,12 @@
 
 #include "runtime/roblox_presence_resolver.h"
 
-namespace nightcap::share_links {
+namespace melon::share_links {
 namespace {
 
-using mocktail::Status;
-using mocktail::StatusCode;
-using mocktail::runtime::HttpsReply;
+using melon::Status;
+using melon::StatusCode;
+using melon::runtime::HttpsReply;
 
 constexpr std::string_view kSharePath = "roblox://navigation/share_links?";
 constexpr char kResolveUrl[] = "https://apis.roblox.com/sharelinks/v1/resolve-link";
@@ -82,9 +82,9 @@ Status ResolveServerShareLink(std::string_view code, const PostSignedIn& post,
   if (reply && reply->status == 403 && !reply->csrf_token.empty()) {
     reply = post(kResolveUrl, body, reply->csrf_token);
   }
-  if (!reply) return Fail("Nightcap couldn't reach Roblox to open the share link.");
+  if (!reply) return Fail("Melon couldn't reach Roblox to open the share link.");
   if (reply->status == 401) {
-    return Fail("Sign in to Roblox in Nightcap to join from a share link.");
+    return Fail("Sign in to Roblox in Melon to join from a share link.");
   }
   if (reply->status != 200) {
     return Fail("Roblox didn't open the share link (HTTP " +
@@ -126,21 +126,21 @@ Status ResolveServerShareLink(std::string_view code, const PostSignedIn& post,
 }
 
 Status ResolveServerShareLink(std::string_view code, std::string* link) {
-  std::string cookie = mocktail::runtime::ReadStoredRoblosecurityCookie();
+  std::string cookie = melon::runtime::ReadStoredRoblosecurityCookie();
   if (cookie.empty()) {
-    return Fail("Sign in to Roblox in Nightcap to join from a share link.");
+    return Fail("Sign in to Roblox in Melon to join from a share link.");
   }
   const Status status = ResolveServerShareLink(
       code,
       [&cookie](const std::string& url, const std::string& body,
                 const std::string& csrf_token) {
-        return mocktail::runtime::PostHttpsJson(url, body, cookie, csrf_token);
+        return melon::runtime::PostHttpsJson(url, body, cookie, csrf_token);
       },
-      [](const std::string& url) { return mocktail::runtime::GetHttpsJson(url); },
+      [](const std::string& url) { return melon::runtime::GetHttpsJson(url); },
       link);
   volatile char* bytes = cookie.data();
   for (std::size_t i = 0; i < cookie.size(); ++i) bytes[i] = '\0';
   return status;
 }
 
-}  // namespace nightcap::share_links
+}  // namespace melon::share_links

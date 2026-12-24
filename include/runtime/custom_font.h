@@ -1,15 +1,15 @@
-#ifndef MOCKTAIL_RUNTIME_CUSTOM_FONT_H_
-#define MOCKTAIL_RUNTIME_CUSTOM_FONT_H_
+#ifndef MELON_RUNTIME_CUSTOM_FONT_H_
+#define MELON_RUNTIME_CUSTOM_FONT_H_
 
 #include <cstddef>
 #include <filesystem>
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
-inline constexpr std::string_view kCustomFontAssetStem = "NightcapCustomFont";
+inline constexpr std::string_view kCustomFontAssetStem = "MelonCustomFont";
 
 std::filesystem::path InstalledCustomFont(const std::filesystem::path& dir);
 

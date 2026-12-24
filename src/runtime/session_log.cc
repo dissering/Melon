@@ -32,32 +32,32 @@
 
 #include "runtime/write_all.h"
 
-#ifndef MOCKTAIL_PROJECT_VERSION
-#define MOCKTAIL_PROJECT_VERSION "unknown"
+#ifndef MELON_PROJECT_VERSION
+#define MELON_PROJECT_VERSION "unknown"
 #endif
-#ifndef MOCKTAIL_BUILD_GIT_COMMIT
-#define MOCKTAIL_BUILD_GIT_COMMIT "unknown"
+#ifndef MELON_BUILD_GIT_COMMIT
+#define MELON_BUILD_GIT_COMMIT "unknown"
 #endif
-#ifndef MOCKTAIL_BUILD_GIT_DIRTY
-#define MOCKTAIL_BUILD_GIT_DIRTY "unknown"
+#ifndef MELON_BUILD_GIT_DIRTY
+#define MELON_BUILD_GIT_DIRTY "unknown"
 #endif
-#ifndef MOCKTAIL_BUILD_TYPE
-#define MOCKTAIL_BUILD_TYPE "unknown"
+#ifndef MELON_BUILD_TYPE
+#define MELON_BUILD_TYPE "unknown"
 #endif
-#ifndef MOCKTAIL_BUILD_COMPILER_ID
-#define MOCKTAIL_BUILD_COMPILER_ID "unknown"
+#ifndef MELON_BUILD_COMPILER_ID
+#define MELON_BUILD_COMPILER_ID "unknown"
 #endif
-#ifndef MOCKTAIL_BUILD_COMPILER_VERSION
-#define MOCKTAIL_BUILD_COMPILER_VERSION "unknown"
+#ifndef MELON_BUILD_COMPILER_VERSION
+#define MELON_BUILD_COMPILER_VERSION "unknown"
 #endif
-#ifndef MOCKTAIL_BUILD_TARGET_SYSTEM
-#define MOCKTAIL_BUILD_TARGET_SYSTEM "unknown"
+#ifndef MELON_BUILD_TARGET_SYSTEM
+#define MELON_BUILD_TARGET_SYSTEM "unknown"
 #endif
-#ifndef MOCKTAIL_BUILD_TARGET_PROCESSOR
-#define MOCKTAIL_BUILD_TARGET_PROCESSOR "unknown"
+#ifndef MELON_BUILD_TARGET_PROCESSOR
+#define MELON_BUILD_TARGET_PROCESSOR "unknown"
 #endif
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -144,7 +144,7 @@ int CreateSessionFile(const std::filesystem::path& sessions,
       return -1;
     }
   }
-  *error = "too many Mocktail sessions started in the same second";
+  *error = "too many Melon sessions started in the same second";
   return -1;
 }
 
@@ -218,7 +218,7 @@ class TerminalWriter final {
       queued_bytes_ -= chunk.bytes.size();
       std::string notice;
       if (dropped_bytes_ != 0) {
-        notice = "[nightcap] terminal fell behind; " +
+        notice = "[melon] terminal fell behind; " +
                  std::to_string(dropped_bytes_) +
                  " bytes were left out here but are in the session log\n";
         dropped_bytes_ = 0;
@@ -583,15 +583,15 @@ GraphicsHardware DetectGraphicsHardware() {
 
 SessionBuildInformation CurrentSessionBuildInformation() {
   SessionBuildInformation information;
-  information.version = MOCKTAIL_PROJECT_VERSION;
-  information.revision = MOCKTAIL_BUILD_REVISION;
-  information.git_commit = MOCKTAIL_BUILD_GIT_COMMIT;
-  information.git_dirty = MOCKTAIL_BUILD_GIT_DIRTY;
-  information.build_type = MOCKTAIL_BUILD_TYPE;
-  information.compiler = std::string(MOCKTAIL_BUILD_COMPILER_ID) + " " +
-                         MOCKTAIL_BUILD_COMPILER_VERSION;
-  information.target = std::string(MOCKTAIL_BUILD_TARGET_SYSTEM) + "/" +
-                       MOCKTAIL_BUILD_TARGET_PROCESSOR;
+  information.version = MELON_PROJECT_VERSION;
+  information.revision = MELON_BUILD_REVISION;
+  information.git_commit = MELON_BUILD_GIT_COMMIT;
+  information.git_dirty = MELON_BUILD_GIT_DIRTY;
+  information.build_type = MELON_BUILD_TYPE;
+  information.compiler = std::string(MELON_BUILD_COMPILER_ID) + " " +
+                         MELON_BUILD_COMPILER_VERSION;
+  information.target = std::string(MELON_BUILD_TARGET_SYSTEM) + "/" +
+                       MELON_BUILD_TARGET_PROCESSOR;
   return information;
 }
 
@@ -640,8 +640,8 @@ SessionLog SessionLog::Start(const Environment& environment,
                              std::chrono::system_clock::time_point started_at) {
   SessionLog result;
   result.started_at_ = started_at;
-  if (Enabled(environment, "MOCKTAIL_DISABLE_SESSION_LOG") ||
-      Enabled(environment, "MOCKTAIL_ISOLATED_CANARY")) {
+  if (Enabled(environment, "MELON_DISABLE_SESSION_LOG") ||
+      Enabled(environment, "MELON_ISOLATED_CANARY")) {
     return result;
   }
   result.attempted_ = true;
@@ -682,9 +682,9 @@ SessionLog SessionLog::Start(const Environment& environment,
   }
   // 64 KiB pipes block every logging thread while the writer waits on disk.
   // Best effort: the kernel may refuse past the user's pipe quota.
-  constexpr int kNightcapLogPipeBytes = 1 << 20;
-  (void)fcntl(stdout_pipe[1], F_SETPIPE_SZ, kNightcapLogPipeBytes);
-  (void)fcntl(stderr_pipe[1], F_SETPIPE_SZ, kNightcapLogPipeBytes);
+  constexpr int kMelonLogPipeBytes = 1 << 20;
+  (void)fcntl(stdout_pipe[1], F_SETPIPE_SZ, kMelonLogPipeBytes);
+  (void)fcntl(stderr_pipe[1], F_SETPIPE_SZ, kMelonLogPipeBytes);
 
   const pid_t child = fork();
   if (child < 0) {
@@ -759,7 +759,7 @@ std::string SessionLog::Header(const Environment& environment,
   const unsigned int threads = std::thread::hardware_concurrency();
 
   std::ostringstream output;
-  output << "[nightcap] version=" << build.version
+  output << "[melon] version=" << build.version
          << " commit=" << build.git_commit;
   if (build.git_dirty == "true") {
     output << " dirty=true";
@@ -768,7 +768,7 @@ std::string SessionLog::Header(const Environment& environment,
   }
   output << " build=" << build.build_type << " compiler=\"" << build.compiler
          << "\"\n"
-         << "[nightcap] started=" << IsoLocalTimestamp(started_at_)
+         << "[melon] started=" << IsoLocalTimestamp(started_at_)
          << " package=" << PackageKind(environment, executable)
          << " target=" << build.target;
   if (has_system) {
@@ -776,7 +776,7 @@ std::string SessionLog::Header(const Environment& environment,
            << system.machine << '"';
   }
   output << " pid=" << getpid() << '\n'
-         << "[nightcap] cpu=\"" << CpuModel() << "\" threads=";
+         << "[melon] cpu=\"" << CpuModel() << "\" threads=";
   if (threads == 0) {
     output << "unknown";
   } else {
@@ -786,10 +786,10 @@ std::string SessionLog::Header(const Environment& environment,
          << "\" gpu_driver=\"" << graphics.drivers
          << "\" display=" << DisplayServer(environment) << " graphics="
          << (graphics_backend.empty() ? "unknown" : graphics_backend) << '\n'
-         << "[nightcap] executable=" << DisplayPath(executable, paths)
+         << "[melon] executable=" << DisplayPath(executable, paths)
          << " config=" << DisplayPath(paths.config_file(), paths) << '\n'
-         << "[nightcap] log=" << DisplayPath(path_, paths) << '\n';
-  if (!warning_.empty()) output << "[nightcap] warning=" << warning_ << '\n';
+         << "[melon] log=" << DisplayPath(path_, paths) << '\n';
+  if (!warning_.empty()) output << "[melon] warning=" << warning_ << '\n';
   return output.str();
 }
 
@@ -836,7 +836,7 @@ bool ReadLatestSessionLog(const std::filesystem::path& logs_root,
   const std::filesystem::path latest = logs_root / "latest.log";
   std::ifstream input(latest, std::ios::binary);
   if (!input) {
-    *error = errno == ENOENT ? "No log yet. Start Nightcap once, then copy it."
+    *error = errno == ENOENT ? "No log yet. Start Melon once, then copy it."
                              : "Cannot read " + latest.string() + ": " +
                                    std::strerror(errno);
     return false;
@@ -852,4 +852,4 @@ bool ReadLatestSessionLog(const std::filesystem::path& logs_root,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

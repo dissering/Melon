@@ -1,9 +1,9 @@
-#ifndef MOCKTAIL_COMPAT_CRASH_REPORTER_H_
-#define MOCKTAIL_COMPAT_CRASH_REPORTER_H_
+#ifndef MELON_COMPAT_CRASH_REPORTER_H_
+#define MELON_COMPAT_CRASH_REPORTER_H_
 
 #include <signal.h>
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 bool InstallCrashReporter();
 

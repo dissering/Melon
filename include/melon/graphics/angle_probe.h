@@ -1,0 +1,24 @@
+#ifndef MELON_GRAPHICS_ANGLE_PROBE_H_
+#define MELON_GRAPHICS_ANGLE_PROBE_H_
+
+#include <string>
+
+#include "melon/status.h"
+
+namespace melon {
+namespace graphics {
+
+struct AngleProbeOptions {
+  // Production callers provide paths from one pinned ANGLE distribution.
+  // This probe intentionally does not scan browser installation directories.
+  std::string egl_library_path;
+  std::string gles_library_path;
+};
+
+// Checks ANGLE entry points and client extensions without initializing a display.
+Status InspectAngleLibraries(const AngleProbeOptions& options);
+
+}  // namespace graphics
+}  // namespace melon
+
+#endif  // MELON_GRAPHICS_ANGLE_PROBE_H_

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_RUNTIME_CONFIG_FILE_H_
-#define MOCKTAIL_RUNTIME_RUNTIME_CONFIG_FILE_H_
+#ifndef MELON_RUNTIME_RUNTIME_CONFIG_FILE_H_
+#define MELON_RUNTIME_RUNTIME_CONFIG_FILE_H_
 
 #include <filesystem>
 #include <string>
@@ -9,7 +9,7 @@
 #include "runtime/environment.h"
 #include "runtime/runtime_config.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct IgnoredConfigKey {
@@ -53,6 +53,6 @@ bool ExportNetworkProxyEnvironment(const RuntimeConfig& config,
                                    std::string* error = nullptr);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_RUNTIME_CONFIG_FILE_H_
+#endif  // MELON_RUNTIME_RUNTIME_CONFIG_FILE_H_

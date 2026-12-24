@@ -1,5 +1,5 @@
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
-# Copyright 2026 Mocktail Project Authors
+# Modified by vii from komaruworld/melon. See README "About this fork".
+# Copyright 2026 Melon Project Authors
 # Licensed under the Apache License, Version 2.0.
 
 function(configure_stub TARGET SONAME)
@@ -64,15 +64,15 @@ configure_stub(stub_mediandk "libmediandk.so")
 # stays black.
 pkg_check_modules(FFMPEG IMPORTED_TARGET libavcodec libavutil)
 if(FFMPEG_FOUND)
-  target_compile_definitions(stub_mediandk PRIVATE MOCKTAIL_MEDIANDK_FFMPEG=1)
+  target_compile_definitions(stub_mediandk PRIVATE MELON_MEDIANDK_FFMPEG=1)
   # Headers only: the library opens libavcodec itself at runtime.
   target_include_directories(stub_mediandk PRIVATE ${FFMPEG_INCLUDE_DIRS})
   target_link_libraries(stub_mediandk PRIVATE ${CMAKE_DL_LIBS}
     Threads::Threads)
-  set(MOCKTAIL_MEDIANDK_FFMPEG ON PARENT_SCOPE)
-  set(MOCKTAIL_FFMPEG_INCLUDE_DIRS ${FFMPEG_INCLUDE_DIRS} PARENT_SCOPE)
+  set(MELON_MEDIANDK_FFMPEG ON PARENT_SCOPE)
+  set(MELON_FFMPEG_INCLUDE_DIRS ${FFMPEG_INCLUDE_DIRS} PARENT_SCOPE)
   string(REGEX MATCH "^[0-9]+" libavcodec_major "${FFMPEG_libavcodec_VERSION}")
-  set(MOCKTAIL_LIBAVCODEC_MAJOR ${libavcodec_major} PARENT_SCOPE)
+  set(MELON_LIBAVCODEC_MAJOR ${libavcodec_major} PARENT_SCOPE)
 else()
   message(WARNING "libavcodec not found: in-game video will stay black")
 endif()
@@ -80,7 +80,7 @@ endif()
 add_library(stub_openmax SHARED libopensl_stub.cc)
 configure_stub(stub_openmax "libOpenMAXAL.so")
 
-# Fake EGL handles require MOCKTAIL_ENABLE_TEST_GRAPHICS_STUBS=1.
+# Fake EGL handles require MELON_ENABLE_TEST_GRAPHICS_STUBS=1.
 add_library(stub_egl SHARED libegl_stub.cc)
 configure_stub(stub_egl "libEGL.so")
 target_link_libraries(stub_egl PRIVATE dl)
@@ -114,7 +114,7 @@ target_include_directories(stub_vulkan PRIVATE ${CMAKE_SOURCE_DIR}/include)
 pkg_check_modules(LIBPLACEBO REQUIRED IMPORTED_TARGET libplacebo)
 pkg_check_modules(LIBPNG REQUIRED IMPORTED_TARGET libpng)
 target_link_libraries(stub_vulkan PRIVATE
-  Mocktail::SdlVulkanWsi
+  Melon::SdlVulkanWsi
   PkgConfig::LIBPLACEBO
   PkgConfig::LIBPNG
   Threads::Threads
@@ -123,6 +123,6 @@ target_link_libraries(stub_vulkan PRIVATE
 
 add_custom_target(all_stubs DEPENDS
   stub_sys_m stub_sys_z stub_sys_dl stub_sys_c
-  stub_android stub_log stub_mediandk mocktail_opensles stub_openmax
+  stub_android stub_log stub_mediandk melon_opensles stub_openmax
   stub_egl stub_glesv2 stub_vulkan
 )

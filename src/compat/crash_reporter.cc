@@ -15,7 +15,7 @@
 #include <cstring>
 #include <ctime>
 
-namespace mocktail::compat {
+namespace melon::compat {
 namespace {
 
 constexpr int kSignals[] = {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT};

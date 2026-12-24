@@ -8,8 +8,8 @@
 #include <string>
 
 #include "compat/bionic_c_locale.h"
-#include "mocktail/platform/android_log_observer.h"
-#include "mocktail/platform/log_redaction.h"
+#include "melon/platform/android_log_observer.h"
+#include "melon/platform/log_redaction.h"
 
 // Android log priorities
 enum AndroidLogPriority {
@@ -38,12 +38,12 @@ static const char* PriorityChar(int prio) {
 
 namespace {
 
-std::atomic<MocktailAndroidLogObserver> g_log_observers[4] = {};
+std::atomic<MelonAndroidLogObserver> g_log_observers[4] = {};
 std::mutex g_log_observers_mutex;
 
 void NotifyObserver(int priority, const char* tag, const char* message) {
   for (auto& slot : g_log_observers) {
-    MocktailAndroidLogObserver observer = slot.load(std::memory_order_acquire);
+    MelonAndroidLogObserver observer = slot.load(std::memory_order_acquire);
     if (observer != nullptr) {
       observer(priority, tag, message);
     }
@@ -51,7 +51,7 @@ void NotifyObserver(int priority, const char* tag, const char* message) {
 }
 
 int Emit(int priority, const char* tag, const char* text) {
-  const std::string redacted = mocktail::platform::RedactJoinTickets(text);
+  const std::string redacted = melon::platform::RedactJoinTickets(text);
   return fprintf(stderr, "[%s/%s] %s\n", PriorityChar(priority),
                  tag ? tag : "?", redacted.c_str());
 }
@@ -60,7 +60,7 @@ int Emit(int priority, const char* tag, const char* text) {
 
 extern "C" {
 
-bool mocktail_android_log_add_observer(MocktailAndroidLogObserver observer) {
+bool melon_android_log_add_observer(MelonAndroidLogObserver observer) {
   if (observer == nullptr) {
     return false;
   }
@@ -71,7 +71,7 @@ bool mocktail_android_log_add_observer(MocktailAndroidLogObserver observer) {
     }
   }
   for (auto& slot : g_log_observers) {
-    MocktailAndroidLogObserver empty = nullptr;
+    MelonAndroidLogObserver empty = nullptr;
     if (slot.compare_exchange_strong(empty, observer,
                                      std::memory_order_acq_rel)) {
       return true;
@@ -80,10 +80,10 @@ bool mocktail_android_log_add_observer(MocktailAndroidLogObserver observer) {
   return false;
 }
 
-void mocktail_android_log_remove_observer(MocktailAndroidLogObserver observer) {
+void melon_android_log_remove_observer(MelonAndroidLogObserver observer) {
   std::lock_guard<std::mutex> lock(g_log_observers_mutex);
   for (auto& slot : g_log_observers) {
-    MocktailAndroidLogObserver expected = observer;
+    MelonAndroidLogObserver expected = observer;
     slot.compare_exchange_strong(expected, nullptr, std::memory_order_acq_rel);
   }
 }
@@ -91,7 +91,7 @@ void mocktail_android_log_remove_observer(MocktailAndroidLogObserver observer) {
 int __android_log_print(int prio, const char* tag, const char* fmt, ...) {
   std::string message;
   if (fmt != nullptr) {
-    const mocktail::compat::ScopedBionicCLocale c_locale;
+    const melon::compat::ScopedBionicCLocale c_locale;
     va_list args;
     va_start(args, fmt);
     va_list sized;
@@ -120,7 +120,7 @@ void __android_log_assert(const char* cond, const char* tag,
   fprintf(stderr, "[F/%s] Assert failed: %s\n", tag ? tag : "?",
           cond ? cond : "");
   if (fmt) {
-    const mocktail::compat::ScopedBionicCLocale c_locale;
+    const melon::compat::ScopedBionicCLocale c_locale;
     va_list args;
     va_start(args, fmt);
     vfprintf(stderr, fmt, args);

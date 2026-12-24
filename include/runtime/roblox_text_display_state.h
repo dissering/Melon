@@ -1,15 +1,15 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_TEXT_DISPLAY_STATE_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_TEXT_DISPLAY_STATE_H_
+#ifndef MELON_RUNTIME_ROBLOX_TEXT_DISPLAY_STATE_H_
+#define MELON_RUNTIME_ROBLOX_TEXT_DISPLAY_STATE_H_
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "runtime/roblox_text_editor.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct RobloxTextOverlayViewport {
@@ -115,6 +115,6 @@ class RobloxTextDisplayState final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_TEXT_DISPLAY_STATE_H_
+#endif  // MELON_RUNTIME_ROBLOX_TEXT_DISPLAY_STATE_H_

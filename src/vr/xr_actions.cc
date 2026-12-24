@@ -1,4 +1,4 @@
-#include "mocktail/vr/xr_actions.h"
+#include "melon/vr/xr_actions.h"
 
 #include <openxr/openxr.h>
 
@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 void Log(const char *format, ...) {
@@ -133,9 +133,9 @@ Status XrActions::Create(void *xr_instance) {
   try {
     auto set_info =
         XrInfo<XrActionSetCreateInfo>(XR_TYPE_ACTION_SET_CREATE_INFO);
-    std::strncpy(set_info.actionSetName, "mocktail_vr",
+    std::strncpy(set_info.actionSetName, "melon_vr",
                  XR_MAX_ACTION_SET_NAME_SIZE - 1);
-    std::strncpy(set_info.localizedActionSetName, "Mocktail VR controls",
+    std::strncpy(set_info.localizedActionSetName, "Melon VR controls",
                  XR_MAX_LOCALIZED_ACTION_SET_NAME_SIZE - 1);
     set_info.priority = 0;
     CheckXr(instance, xrCreateActionSet(instance, &set_info, &impl_->set),
@@ -934,4 +934,4 @@ bool XrActions::Sync(void *xr_session, std::uint64_t predicted_display_time,
   }
 }
 
-} // namespace mocktail::vr
+} // namespace melon::vr

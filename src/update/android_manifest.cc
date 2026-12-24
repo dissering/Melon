@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 constexpr std::uint16_t kStringPoolChunk = 0x0001;
@@ -291,4 +291,4 @@ AndroidManifestIdentity ParseAndroidManifest(std::string_view binary_xml) {
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

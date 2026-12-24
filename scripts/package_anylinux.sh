@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
-# Copyright 2026 Mocktail Project Authors
+# Modified by vii from komaruworld/melon. See README "About this fork".
+# Copyright 2026 Melon Project Authors
 # SPDX-License-Identifier: Apache-2.0
 
 set -Eeuo pipefail
@@ -13,8 +13,8 @@ ANYLINUX_WORK=""
 ANYLINUX_FREEBSD_HELPER=""
 ANYLINUX_SYSTEM_INSTALL=false
 ANYLINUX_DEPLOY_INSTALLED=false
-ANYLINUX_TOOL="${MOCKTAIL_ANYLINUX_PACKAGER:-quick-sharun}"
-ANYLINUX_APPIMAGETOOL="${MOCKTAIL_ANYLINUX_APPIMAGETOOL:-appimagetool}"
+ANYLINUX_TOOL="${MELON_ANYLINUX_PACKAGER:-quick-sharun}"
+ANYLINUX_APPIMAGETOOL="${MELON_ANYLINUX_APPIMAGETOOL:-appimagetool}"
 
 AnyLinuxDie() {
   printf '[anylinux] error: %s\n' "$*" >&2
@@ -38,8 +38,8 @@ the host installation is never modified. Requires an Arch Linux build host.
                     Refused outside Docker/Podman containers. Used by CI.
   --deploy-installed  Internal: package the already prepared /usr installation.
 
-MOCKTAIL_ANYLINUX_PACKAGER and MOCKTAIL_ANYLINUX_APPIMAGETOOL select the tools.
-MOCKTAIL_ANYLINUX_SHARUN and MOCKTAIL_ANYLINUX_C_SOURCE select verified local
+MELON_ANYLINUX_PACKAGER and MELON_ANYLINUX_APPIMAGETOOL select the tools.
+MELON_ANYLINUX_SHARUN and MELON_ANYLINUX_C_SOURCE select verified local
 upstream inputs; quick-sharun itself installs/builds them into the AppDir.
 EOF
 }
@@ -73,38 +73,38 @@ AnyLinuxParseArguments() {
 
 AnyLinuxVerifyInstalled() {
   local entry
-  for entry in /usr/bin/mocktail \
-      /usr/lib/mocktail/mocktail_updater \
-      /usr/lib/mocktail/mocktail_failure_dialog \
-      /usr/lib/mocktail/mocktail_settings \
-      /usr/lib/mocktail/mocktail_webview_helper \
-      /usr/lib/mocktail/mocktail_cookie_helper \
-      /usr/lib/mocktail/nightcap_plugins; do
+  for entry in /usr/bin/melon-core \
+      /usr/lib/melon/melon_updater \
+      /usr/lib/melon/melon_failure_dialog \
+      /usr/lib/melon/melon_settings \
+      /usr/lib/melon/melon_webview_helper \
+      /usr/lib/melon/melon_cookie_helper \
+      /usr/lib/melon/melon_plugins; do
     [[ -x "${entry}" ]] || AnyLinuxDie "missing installed executable: ${entry}"
   done
   for entry in libEGL.so libvulkan.so libmediandk.so; do
-    [[ -r "/usr/lib/mocktail/${entry}" ]] ||
+    [[ -r "/usr/lib/melon/${entry}" ]] ||
       AnyLinuxDie "missing installed Android adapter: ${entry}"
   done
   for entry in roblox_compatibility.json roblox_signing_certificates.json; do
-    [[ -r "/usr/share/mocktail/metadata/${entry}" ]] ||
+    [[ -r "/usr/share/melon/metadata/${entry}" ]] ||
       AnyLinuxDie "missing installed metadata: ${entry}"
   done
-  LC_ALL=C readelf -l /usr/bin/mocktail | grep -q 'ld-linux.*so' ||
+  LC_ALL=C readelf -l /usr/bin/melon-core | grep -q 'ld-linux.*so' ||
     AnyLinuxDie "AnyLinux requires a glibc runtime"
-  if [[ -f /usr/share/mocktail/helpers/mocktail_freebsd_socket_helper ]]; then
-    ANYLINUX_FREEBSD_HELPER=/usr/share/mocktail/helpers/mocktail_freebsd_socket_helper
+  if [[ -f /usr/share/melon/helpers/melon_freebsd_socket_helper ]]; then
+    ANYLINUX_FREEBSD_HELPER=/usr/share/melon/helpers/melon_freebsd_socket_helper
   fi
 }
 
 AnyLinuxVerifyAppDir() {
   local app_dir="$1" entry
   [[ ! -e "${app_dir}/usr" ]] || AnyLinuxDie "unexpected usr prefix in AppDir"
-  [[ ! -e "${app_dir}/share/mocktail-bundle" ]] ||
+  [[ ! -e "${app_dir}/share/melon-bundle" ]] ||
     AnyLinuxDie "a portable bundle was embedded in AppDir"
-  for entry in mocktail mocktail_updater mocktail_failure_dialog \
-      mocktail_settings mocktail_webview_helper mocktail_cookie_helper \
-      nightcap_plugins; do
+  for entry in melon melon_updater melon_failure_dialog \
+      melon_settings melon_webview_helper melon_cookie_helper \
+      melon_plugins; do
     [[ -x "${app_dir}/bin/${entry}" ]] ||
       AnyLinuxDie "quick-sharun did not deploy ${entry}"
   done
@@ -117,7 +117,7 @@ AnyLinuxVerifyAppDir() {
   [[ -f "${app_dir}/AppRun.sh" && -f "${app_dir}/AppRun.lib" ]] ||
     AnyLinuxDie "missing quick-sharun startup hooks"
   for entry in libEGL.so libvulkan.so libmediandk.so; do
-    [[ -r "${app_dir}/lib/mocktail/${entry}" ]] ||
+    [[ -r "${app_dir}/lib/melon/${entry}" ]] ||
       AnyLinuxDie "Android adapter was not deployed in its private directory: ${entry}"
   done
   for entry in libavcodec libavutil; do
@@ -125,12 +125,12 @@ AnyLinuxVerifyAppDir() {
       AnyLinuxDie "quick-sharun did not deploy ${entry} for in-game video"
   done
   for entry in roblox_compatibility.json roblox_signing_certificates.json; do
-    [[ -r "${app_dir}/share/mocktail/metadata/${entry}" ]] ||
+    [[ -r "${app_dir}/share/melon/metadata/${entry}" ]] ||
       AnyLinuxDie "quick-sharun did not deploy metadata: ${entry}"
   done
   if [[ -n "${ANYLINUX_FREEBSD_HELPER}" ]]; then
     cmp -s -- "${ANYLINUX_FREEBSD_HELPER}" \
-      "${app_dir}/share/mocktail/helpers/mocktail_freebsd_socket_helper" ||
+      "${app_dir}/share/melon/helpers/melon_freebsd_socket_helper" ||
       AnyLinuxDie "the static FreeBSD helper was changed or omitted"
   fi
 }
@@ -138,7 +138,7 @@ AnyLinuxVerifyAppDir() {
 # libmediandk opens FFmpeg itself when a game plays video, so neither the
 # library scan nor the --help strace run finds it. Prints the soname paths.
 AnyLinuxVideoLibraries() {
-  local dir="${MOCKTAIL_ANYLINUX_VIDEO_LIB_DIR:-/usr/lib}" name real version
+  local dir="${MELON_ANYLINUX_VIDEO_LIB_DIR:-/usr/lib}" name real version
   for name in libavcodec libavutil; do
     real="$(readlink -f -- "${dir}/${name}.so" || true)"
     [[ -f "${real}" ]] ||
@@ -153,10 +153,10 @@ AnyLinuxPrepareInstallTree() {
   # This static FreeBSD executable must not be turned into a Linux sharun
   # wrapper. Keep it as application data, outside the nested lib executables
   # that quick-sharun wraps. The native runtime uses its explicit .env path.
-  local helper="${prefix}/lib/mocktail/mocktail_freebsd_socket_helper"
+  local helper="${prefix}/lib/melon/melon_freebsd_socket_helper"
   if [[ -f "${helper}" ]]; then
-    install -d -- "${prefix}/share/mocktail/helpers"
-    mv -- "${helper}" "${prefix}/share/mocktail/helpers/"
+    install -d -- "${prefix}/share/melon/helpers"
+    mv -- "${helper}" "${prefix}/share/melon/helpers/"
   fi
 }
 
@@ -174,25 +174,25 @@ AnyLinuxDeploy() {
     "${app_dir}/.env"
 
   local -a deployment_environment=(
-    "APPDIR=${app_dir}" "MAIN_BIN=mocktail" "LIB_DIR=/usr/lib"
+    "APPDIR=${app_dir}" "MAIN_BIN=melon" "LIB_DIR=/usr/lib"
     "TMPDIR=${ANYLINUX_WORK}/tmp"
-    "DESKTOP=/usr/share/applications/io.github.CoderDayton.nightcap.desktop"
-    "ICON=/usr/share/icons/hicolor/scalable/apps/io.github.CoderDayton.nightcap.svg"
+    "DESKTOP=/usr/share/applications/io.github.dissering.Melon.desktop"
+    "ICON=/usr/share/icons/hicolor/scalable/apps/io.github.dissering.Melon.svg"
     "DEPLOY_DATADIR=0" "DEPLOY_LOCALE=0" "DEPLOY_VULKAN=0"
-    "STRACE_MODE=1" "STRACE_BINARY=mocktail" "STRACE_FLAGS=--help"
+    "STRACE_MODE=1" "STRACE_BINARY=melon" "STRACE_FLAGS=--help"
     "STRACE_TIME=1"
   )
-  if [[ -n "${MOCKTAIL_ANYLINUX_SHARUN:-}" ]]; then
-    [[ -x "${MOCKTAIL_ANYLINUX_SHARUN}" ]] || AnyLinuxDie "invalid sharun input"
-    deployment_environment+=("SHARUN_LINK=file://$(realpath -e -- "${MOCKTAIL_ANYLINUX_SHARUN}")")
+  if [[ -n "${MELON_ANYLINUX_SHARUN:-}" ]]; then
+    [[ -x "${MELON_ANYLINUX_SHARUN}" ]] || AnyLinuxDie "invalid sharun input"
+    deployment_environment+=("SHARUN_LINK=file://$(realpath -e -- "${MELON_ANYLINUX_SHARUN}")")
   fi
-  if [[ -n "${MOCKTAIL_ANYLINUX_C_SOURCE:-}" ]]; then
-    [[ -r "${MOCKTAIL_ANYLINUX_C_SOURCE}" ]] || AnyLinuxDie "invalid anylinux.c input"
-    deployment_environment+=("ANYLINUX_LIB_SOURCE=file://$(realpath -e -- "${MOCKTAIL_ANYLINUX_C_SOURCE}")")
+  if [[ -n "${MELON_ANYLINUX_C_SOURCE:-}" ]]; then
+    [[ -r "${MELON_ANYLINUX_C_SOURCE}" ]] || AnyLinuxDie "invalid anylinux.c input"
+    deployment_environment+=("ANYLINUX_LIB_SOURCE=file://$(realpath -e -- "${MELON_ANYLINUX_C_SOURCE}")")
   fi
   # Upstream prefers wget, which cannot fetch file:// inputs. Adapt only
   # those local tool downloads; all network downloads still use real wget.
-  if [[ -n "${MOCKTAIL_ANYLINUX_SHARUN:-}${MOCKTAIL_ANYLINUX_C_SOURCE:-}" ]] &&
+  if [[ -n "${MELON_ANYLINUX_SHARUN:-}${MELON_ANYLINUX_C_SOURCE:-}" ]] &&
       command -v wget >/dev/null; then
     local downloader_dir="${ANYLINUX_WORK}/download-tools"
     mkdir -p -- "${downloader_dir}"
@@ -202,26 +202,26 @@ set -Eeuo pipefail
 if [[ "$#" == 3 && "$1" == -qO && "$3" == file://* ]]; then
   cp -- "${3#file://}" "$2"
 else
-  exec "${MOCKTAIL_ANYLINUX_REAL_WGET}" "$@"
+  exec "${MELON_ANYLINUX_REAL_WGET}" "$@"
 fi
 EOF
     chmod 0755 -- "${downloader_dir}/wget"
     deployment_environment+=(
-      "MOCKTAIL_ANYLINUX_REAL_WGET=$(command -v wget)"
+      "MELON_ANYLINUX_REAL_WGET=$(command -v wget)"
       "PATH=${downloader_dir}:${PATH}"
     )
   fi
 
   printf '[anylinux] deploying the native /usr installation\n' >&2
   env "${deployment_environment[@]}" "${ANYLINUX_TOOL}" \
-    /usr/bin/mocktail \
-    /usr/lib/mocktail/mocktail_webview_helper \
-    /usr/lib/mocktail/mocktail_failure_dialog \
-    /usr/lib/mocktail/mocktail_settings \
-    /usr/lib/mocktail/mocktail_updater \
-    /usr/lib/mocktail /usr/share/mocktail /usr/bin/bash \
-    /usr/lib/mocktail/mocktail_cookie_helper \
-    /usr/lib/mocktail/nightcap_plugins \
+    /usr/bin/melon-core \
+    /usr/lib/melon/melon_webview_helper \
+    /usr/lib/melon/melon_failure_dialog \
+    /usr/lib/melon/melon_settings \
+    /usr/lib/melon/melon_updater \
+    /usr/lib/melon /usr/share/melon /usr/bin/bash \
+    /usr/lib/melon/melon_cookie_helper \
+    /usr/lib/melon/melon_plugins \
     "${video_libraries[@]}"
   AnyLinuxVerifyAppDir "${app_dir}"
 
@@ -253,10 +253,10 @@ AnyLinuxMain() {
   done
   ANYLINUX_TOOL="$(realpath -e -- "$(command -v "${ANYLINUX_TOOL}")")"
   ANYLINUX_APPIMAGETOOL="$(realpath -e -- "$(command -v "${ANYLINUX_APPIMAGETOOL}")")"
-  export MOCKTAIL_ANYLINUX_PACKAGER="${ANYLINUX_TOOL}"
-  export MOCKTAIL_ANYLINUX_APPIMAGETOOL="${ANYLINUX_APPIMAGETOOL}"
+  export MELON_ANYLINUX_PACKAGER="${ANYLINUX_TOOL}"
+  export MELON_ANYLINUX_APPIMAGETOOL="${ANYLINUX_APPIMAGETOOL}"
   mkdir -p -- "$(dirname -- "${ANYLINUX_OUTPUT}")"
-  ANYLINUX_WORK="$(mktemp -d "$(dirname -- "${ANYLINUX_OUTPUT}")/.mocktail-anylinux.XXXXXX")"
+  ANYLINUX_WORK="$(mktemp -d "$(dirname -- "${ANYLINUX_OUTPUT}")/.melon-anylinux.XXXXXX")"
   trap AnyLinuxCleanup EXIT
   if [[ "${ANYLINUX_DEPLOY_INSTALLED}" == true ]]; then
     AnyLinuxDeploy

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_FAILURE_DIALOG_H_
-#define MOCKTAIL_RUNTIME_FAILURE_DIALOG_H_
+#ifndef MELON_RUNTIME_FAILURE_DIALOG_H_
+#define MELON_RUNTIME_FAILURE_DIALOG_H_
 
 #include <filesystem>
 #include <optional>
@@ -7,7 +7,7 @@
 
 #include "runtime/environment.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Canaries and headless sessions remain non-interactive.
@@ -17,7 +17,7 @@ bool ShowFailureDialog(const Environment& environment,
                        std::string_view message);
 // The heading defaults to "Signed out". A `command` is shown under the
 // message with a button that copies it. The button says Close instead of
-// Continue when there is a command or Nightcap `quits` after the dialog.
+// Continue when there is a command or Melon `quits` after the dialog.
 bool ShowWarningDialog(const Environment& environment,
                        std::string_view message,
                        std::string_view heading = {},
@@ -62,6 +62,6 @@ class FailureDialogMonitor final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_FAILURE_DIALOG_H_
+#endif  // MELON_RUNTIME_FAILURE_DIALOG_H_

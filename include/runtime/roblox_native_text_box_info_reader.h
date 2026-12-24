@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_NATIVE_TEXT_BOX_INFO_READER_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_NATIVE_TEXT_BOX_INFO_READER_H_
+#ifndef MELON_RUNTIME_ROBLOX_NATIVE_TEXT_BOX_INFO_READER_H_
+#define MELON_RUNTIME_ROBLOX_NATIVE_TEXT_BOX_INFO_READER_H_
 
 #include <jni.h>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Host-owned NativeTextBoxInfo copy that outlives the JNI local reference.
@@ -47,6 +47,6 @@ Status QueryRobloxNativeTextBoxInfo(
     RobloxNativeTextBoxInfoQueryResult* result);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_NATIVE_TEXT_BOX_INFO_READER_H_
+#endif  // MELON_RUNTIME_ROBLOX_NATIVE_TEXT_BOX_INFO_READER_H_

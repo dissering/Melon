@@ -1,6 +1,6 @@
 #include "runtime/roblox_call_protocol_bridge.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 std::unique_ptr<RobloxMessageBusRequestBridge> MakeRobloxCallProtocolBridge(
@@ -23,4 +23,4 @@ std::unique_ptr<RobloxMessageBusRequestBridge> MakeRobloxCallProtocolBridge(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

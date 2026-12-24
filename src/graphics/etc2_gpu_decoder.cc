@@ -1,4 +1,4 @@
-#include "mocktail/graphics/etc2_gpu_decoder.h"
+#include "melon/graphics/etc2_gpu_decoder.h"
 
 #include <algorithm>
 #include <array>
@@ -15,9 +15,9 @@
 #include "generated/etc2_decode_spv.h"
 #include "generated/etc2_scale_spv.h"
 #include "generated/etc2_transcode_spv.h"
-#include "mocktail/graphics/bc_decoder.h"
+#include "melon/graphics/bc_decoder.h"
 
-namespace mocktail::graphics {
+namespace melon::graphics {
 
 struct Etc2GpuDecoder::Procs {
   PFN_vkCreateShaderModule create_shader_module = nullptr;

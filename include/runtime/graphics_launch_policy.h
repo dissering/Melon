@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_GRAPHICS_LAUNCH_POLICY_H_
-#define MOCKTAIL_RUNTIME_GRAPHICS_LAUNCH_POLICY_H_
+#ifndef MELON_RUNTIME_GRAPHICS_LAUNCH_POLICY_H_
+#define MELON_RUNTIME_GRAPHICS_LAUNCH_POLICY_H_
 
 #include <filesystem>
 #include <string>
@@ -8,7 +8,7 @@
 
 #include "runtime/runtime_config.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Readable ICD manifest for `vendor` that this build can actually load, or an
@@ -98,6 +98,6 @@ bool ApplyGraphicsLaunchPolicy(RuntimeConfig* config,
                                HostIcdLoader load_icds = LoadPinnedHostIcds);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_GRAPHICS_LAUNCH_POLICY_H_
+#endif  // MELON_RUNTIME_GRAPHICS_LAUNCH_POLICY_H_

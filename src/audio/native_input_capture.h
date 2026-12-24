@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_AUDIO_NATIVE_INPUT_CAPTURE_H_
-#define MOCKTAIL_AUDIO_NATIVE_INPUT_CAPTURE_H_
+#ifndef MELON_AUDIO_NATIVE_INPUT_CAPTURE_H_
+#define MELON_AUDIO_NATIVE_INPUT_CAPTURE_H_
 
 #include <algorithm>
 #include <array>
@@ -13,9 +13,9 @@
 #include <mutex>
 #include <vector>
 
-#include "mocktail/audio/sdl_audio_capture.h"
+#include "melon/audio/sdl_audio_capture.h"
 
-namespace mocktail::audio {
+namespace melon::audio {
 class NativeInputCapture;
 
 struct NativePcmFormat {
@@ -264,5 +264,5 @@ class NativeInputCapture {
 };
 
 
-}  // namespace mocktail::audio
+}  // namespace melon::audio
 #endif

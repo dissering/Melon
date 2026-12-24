@@ -12,7 +12,7 @@
 #include "runtime/runtime_paths.h"
 #include "runtime/status_factories.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -29,11 +29,11 @@ std::string ReadStoredRoblosecurityCookie(
   const RuntimePaths paths = RuntimePaths::FromEnvironment(environment);
   if (secrets == nullptr) secrets = OpenRobloxSecretStore();
   StoredCookie cookie;
-  if (environment.HasNonEmpty("MOCKTAIL_ROBLOX_COOKIES")) {
+  if (environment.HasNonEmpty("MELON_ROBLOX_COOKIES")) {
     cookie.status = StoredCookieStatus::kFound;
-    cookie.value = environment.GetOr("MOCKTAIL_ROBLOX_COOKIES", "");
-  } else if (environment.HasNonEmpty("MOCKTAIL_COOKIE_FILE")) {
-    cookie = ReadRobloxCookieFile(environment.GetOr("MOCKTAIL_COOKIE_FILE", ""),
+    cookie.value = environment.GetOr("MELON_ROBLOX_COOKIES", "");
+  } else if (environment.HasNonEmpty("MELON_COOKIE_FILE")) {
+    cookie = ReadRobloxCookieFile(environment.GetOr("MELON_COOKIE_FILE", ""),
                                   true);
   } else {
     cookie = LoadManagedRobloxCookie(paths.cookie_file(), *secrets);
@@ -145,4 +145,4 @@ Status ResolveFollowUserPlace(int64_t user_id, const std::string& auth_cookie,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

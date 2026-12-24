@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_WEBVIEW_HELPER_LAUNCHER_H_
-#define MOCKTAIL_RUNTIME_WEBVIEW_HELPER_LAUNCHER_H_
+#ifndef MELON_RUNTIME_WEBVIEW_HELPER_LAUNCHER_H_
+#define MELON_RUNTIME_WEBVIEW_HELPER_LAUNCHER_H_
 
 #include <sys/types.h>
 
@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 inline constexpr std::size_t kMaximumWebViewUrlBytes = 16 * 1024;
@@ -141,6 +141,6 @@ WebViewHelperLaunchResult LaunchWebViewHelper(
     WebViewHelperExitObserver exit_observer = {});
 
 } // namespace runtime
-} // namespace mocktail
+} // namespace melon
 
-#endif // MOCKTAIL_RUNTIME_WEBVIEW_HELPER_LAUNCHER_H_
+#endif // MELON_RUNTIME_WEBVIEW_HELPER_LAUNCHER_H_

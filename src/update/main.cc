@@ -17,20 +17,20 @@
 #include "update/background_update_process.h"
 #include "update/compatibility_catalog.h"
 #include "update/host_abi_deriver.h"
-#include "update/nightcap_self_update.h"
+#include "update/melon_self_update.h"
 #include "update/update_config.h"
-#include "nightcap_release_key.h"
+#include "melon_release_key.h"
 #include "update/payload_store.h"
 #include "update/update_coordinator.h"
 #include "update/zip_archive.h"
 
-#ifndef MOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST
-#define MOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST \
+#ifndef MELON_DEFAULT_COMPATIBILITY_MANIFEST
+#define MELON_DEFAULT_COMPATIBILITY_MANIFEST \
   "config/roblox_compatibility.json"
 #endif
 
-#ifndef MOCKTAIL_DEFAULT_SIGNING_TRUST_MANIFEST
-#define MOCKTAIL_DEFAULT_SIGNING_TRUST_MANIFEST \
+#ifndef MELON_DEFAULT_SIGNING_TRUST_MANIFEST
+#define MELON_DEFAULT_SIGNING_TRUST_MANIFEST \
   "config/roblox_signing_certificates.json"
 #endif
 
@@ -68,11 +68,11 @@ std::filesystem::path InstalledMetadataEntry(std::string_view name,
   if (!executable.empty()) {
     const std::filesystem::path directory = executable.parent_path();
     const auto parent = directory.parent_path();
-    const bool private_binary = directory.filename() == "mocktail" &&
+    const bool private_binary = directory.filename() == "melon" &&
         (parent.filename() == "lib" || parent.filename() == "lib64" ||
          parent.filename() == "libexec");
     const auto prefix = private_binary ? parent.parent_path() : parent;
-    for (const auto& metadata : {prefix / "share/mocktail/metadata",
+    for (const auto& metadata : {prefix / "share/melon/metadata",
                                  prefix / "metadata"}) {
       const auto candidate = metadata / name;
       std::error_code error;
@@ -89,51 +89,51 @@ std::filesystem::path InstalledMetadata(std::string_view filename) {
   return InstalledMetadataEntry(filename, false);
 }
 
-mocktail::update::UpdatePaths ResolvePaths() {
-  mocktail::update::UpdatePaths paths;
-  paths.config_file = Environment("MOCKTAIL_CONFIG_FILE")
+melon::update::UpdatePaths ResolvePaths() {
+  melon::update::UpdatePaths paths;
+  paths.config_file = Environment("MELON_CONFIG_FILE")
                           .value_or((XdgRoot("XDG_CONFIG_HOME", ".config") /
-                                     "mocktail/config.yaml")
+                                     "melon/config.yaml")
                                         .string());
   paths.data_root =
-      Environment("MOCKTAIL_DATA_ROOT")
+      Environment("MELON_DATA_ROOT")
           .value_or(
-              (XdgRoot("XDG_DATA_HOME", ".local/share") / "mocktail").string());
+              (XdgRoot("XDG_DATA_HOME", ".local/share") / "melon").string());
   paths.cache_root =
-      Environment("MOCKTAIL_CACHE_ROOT")
+      Environment("MELON_CACHE_ROOT")
           .value_or(
-              (XdgRoot("XDG_CACHE_HOME", ".cache") / "mocktail").string());
+              (XdgRoot("XDG_CACHE_HOME", ".cache") / "melon").string());
   paths.state_root =
-      Environment("MOCKTAIL_STATE_ROOT")
-          .value_or((XdgRoot("XDG_STATE_HOME", ".local/state") / "mocktail")
+      Environment("MELON_STATE_ROOT")
+          .value_or((XdgRoot("XDG_STATE_HOME", ".local/state") / "melon")
                         .string());
   const std::filesystem::path installed_compatibility =
       InstalledMetadata("roblox_compatibility.json");
   const std::filesystem::path installed_trust =
       InstalledMetadata("roblox_signing_certificates.json");
   paths.compatibility_manifest =
-      Environment("MOCKTAIL_UPDATE_COMPATIBILITY_PATH")
+      Environment("MELON_UPDATE_COMPATIBILITY_PATH")
           .value_or(installed_compatibility.empty()
-                        ? MOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST
+                        ? MELON_DEFAULT_COMPATIBILITY_MANIFEST
                         : installed_compatibility.string());
   paths.signing_trust_manifest =
-      Environment("MOCKTAIL_UPDATE_SIGNING_TRUST_PATH")
+      Environment("MELON_UPDATE_SIGNING_TRUST_PATH")
           .value_or(installed_trust.empty()
-                        ? MOCKTAIL_DEFAULT_SIGNING_TRUST_MANIFEST
+                        ? MELON_DEFAULT_SIGNING_TRUST_MANIFEST
                         : installed_trust.string());
-  const mocktail::update::RuntimeLocation runtime =
-      mocktail::update::LocateRuntime(ExecutablePath());
+  const melon::update::RuntimeLocation runtime =
+      melon::update::LocateRuntime(ExecutablePath());
   const std::optional<std::string> canary_bin =
-      Environment("MOCKTAIL_UPDATE_CANARY_BIN");
+      Environment("MELON_UPDATE_CANARY_BIN");
   paths.runtime_launcher = canary_bin.value_or(runtime.launcher.string());
   paths.runtime_binary =
-      Environment("MOCKTAIL_UPDATE_RUNTIME_BINARY")
+      Environment("MELON_UPDATE_RUNTIME_BINARY")
           .value_or(canary_bin ? *canary_bin : runtime.binary.string());
   return paths;
 }
 
 int ProgressDescriptor() {
-  const auto value = Environment("MOCKTAIL_UPDATE_PROGRESS_FD");
+  const auto value = Environment("MELON_UPDATE_PROGRESS_FD");
   if (!value.has_value()) return -1;
   int descriptor = -1;
   const auto parsed =
@@ -145,7 +145,7 @@ int ProgressDescriptor() {
 }
 
 void Usage(std::ostream& output) {
-  output << "Usage: mocktail_updater COMMAND [OPTIONS]\n\n"
+  output << "Usage: melon_updater COMMAND [OPTIONS]\n\n"
             "Commands:\n"
             "  update [--startup-preflight [--install-waiting]] "
             "[--no-latest-check] "
@@ -158,22 +158,22 @@ void Usage(std::ostream& output) {
             "[REF_COMPAT...]\n"
             "  status\n"
             "  rollback\n"
-            "  nightcap status [--force] [--offline]\n"
-            "  nightcap install\n"
-            "  nightcap auto\n";
+            "  melon status [--force] [--offline]\n"
+            "  melon install\n"
+            "  melon auto\n";
 }
 
-// Nightcap's own updates; the Roblox commands above never touch it.
-int NightcapCommand(const mocktail::update::UpdatePaths& paths, int argc,
+// Melon's own updates; the Roblox commands above never touch it.
+int MelonCommand(const melon::update::UpdatePaths& paths, int argc,
                     char** argv) {
   if (argc < 3) {
     Usage(std::cerr);
     return 2;
   }
   const std::string_view action = argv[2];
-  const auto environment = mocktail::update::SystemNightcapUpdaterEnvironment(
-      paths.data_root, paths.cache_root, MOCKTAIL_PROJECT_VERSION,
-      kNightcapReleasePublicKey);
+  const auto environment = melon::update::SystemMelonUpdaterEnvironment(
+      paths.data_root, paths.cache_root, MELON_PROJECT_VERSION,
+      kMelonReleasePublicKey);
   std::string error;
   if (action == "status") {
     bool force = false;
@@ -189,7 +189,7 @@ int NightcapCommand(const mocktail::update::UpdatePaths& paths, int argc,
         return 2;
       }
     }
-    const auto status = mocktail::update::CheckNightcapRelease(
+    const auto status = melon::update::CheckMelonRelease(
         environment, force, offline, &error);
     if (!status) {
       std::cerr << "[native-updater] " << error << '\n';
@@ -198,30 +198,30 @@ int NightcapCommand(const mocktail::update::UpdatePaths& paths, int argc,
     std::cout << status->ToJson() << '\n';
     return 0;
   }
-  // One launch-time pass: obeys updates.nightcap and only an AppImage
+  // One launch-time pass: obeys updates.melon and only an AppImage
   // installs without asking, since packages need an administrator prompt.
   if (action == "auto" && argc == 3) {
-    mocktail::update::CleanUpInterruptedInstall(environment);
-    const auto config = mocktail::update::LoadUpdateConfig(paths.config_file);
-    if (!config || config.config.nightcap == "off") return 0;
-    const auto status = mocktail::update::CheckNightcapRelease(
+    melon::update::CleanUpInterruptedInstall(environment);
+    const auto config = melon::update::LoadUpdateConfig(paths.config_file);
+    if (!config || config.config.melon == "off") return 0;
+    const auto status = melon::update::CheckMelonRelease(
         environment, false, false, &error);
     if (!status) {
-      std::cerr << "[native-updater] warning: Nightcap check: " << error
+      std::cerr << "[native-updater] warning: Melon check: " << error
                 << '\n';
       return 0;
     }
     if (!status->newer) return 0;
-    if (config.config.nightcap != "auto" || !status->can_install ||
-        status->method.kind != mocktail::update::InstallKind::kAppImage) {
-      std::cerr << "[native-updater] Nightcap " << *status->latest
+    if (config.config.melon != "auto" || !status->can_install ||
+        status->method.kind != melon::update::InstallKind::kAppImage) {
+      std::cerr << "[native-updater] Melon " << *status->latest
                 << " is out\n";
       return 0;
     }
     std::string message;
-    if (!mocktail::update::InstallNightcapRelease(environment, -1, &message,
+    if (!melon::update::InstallMelonRelease(environment, -1, &message,
                                                   &error)) {
-      std::cerr << "[native-updater] warning: Nightcap update: " << error
+      std::cerr << "[native-updater] warning: Melon update: " << error
                 << '\n';
       return 0;
     }
@@ -230,7 +230,7 @@ int NightcapCommand(const mocktail::update::UpdatePaths& paths, int argc,
   }
   if (action == "install" && argc == 3) {
     std::string message;
-    if (!mocktail::update::InstallNightcapRelease(
+    if (!melon::update::InstallMelonRelease(
             environment, ProgressDescriptor(), &message, &error)) {
       std::cerr << "[native-updater] " << error << '\n';
       return 1;
@@ -249,15 +249,15 @@ int main(int argc, char** argv) {
     Usage(std::cerr);
     return 2;
   }
-  const mocktail::update::UpdatePaths paths = ResolvePaths();
+  const melon::update::UpdatePaths paths = ResolvePaths();
   const std::string_view command = argv[1];
-  mocktail::update::PayloadStore store(
+  melon::update::PayloadStore store(
       paths.data_root, paths.compatibility_manifest, paths.runtime_binary);
-  if (command == "nightcap") return NightcapCommand(paths, argc, argv);
+  if (command == "melon") return MelonCommand(paths, argc, argv);
   if (command == "check-latest") {
     if (argc != 2) return 2;
-    const mocktail::update::ProviderVersion latest =
-        mocktail::update::ApkPureProvider().CheckLatest();
+    const melon::update::ProviderVersion latest =
+        melon::update::ApkPureProvider().CheckLatest();
     if (!latest) {
       std::cerr << "[native-updater] " << latest.error << '\n';
       return 1;
@@ -289,19 +289,19 @@ int main(int argc, char** argv) {
   if (command == "verify-apk") {
     if (argc != 3) return 2;
     const std::filesystem::path apk = argv[2];
-    const auto signature = mocktail::update::VerifyApkSignature(apk);
+    const auto signature = melon::update::VerifyApkSignature(apk);
     if (!signature) {
       std::cerr << "[native-updater] " << signature.error << '\n';
       return 1;
     }
-    const auto encoded_manifest = mocktail::update::ReadZipEntry(
+    const auto encoded_manifest = melon::update::ReadZipEntry(
         apk, "AndroidManifest.xml", 16U * 1024U * 1024U);
     if (!encoded_manifest) {
       std::cerr << "[native-updater] " << encoded_manifest.error << '\n';
       return 1;
     }
     const auto identity =
-        mocktail::update::ParseAndroidManifest(encoded_manifest.bytes);
+        melon::update::ParseAndroidManifest(encoded_manifest.bytes);
     if (!identity) {
       std::cerr << "[native-updater] " << identity.error << '\n';
       return 1;
@@ -320,29 +320,29 @@ int main(int argc, char** argv) {
     std::vector<std::filesystem::path> archives;
     for (int index = 3; index < argc; ++index)
       archives.emplace_back(argv[index]);
-    const auto encoded_manifest = mocktail::update::ReadZipEntry(
+    const auto encoded_manifest = melon::update::ReadZipEntry(
         archives.front(), "AndroidManifest.xml", 16U * 1024U * 1024U);
     if (!encoded_manifest) {
       std::cerr << "[native-updater] " << encoded_manifest.error << '\n';
       return 1;
     }
     const auto identity =
-        mocktail::update::ParseAndroidManifest(encoded_manifest.bytes);
-    const auto catalog = mocktail::update::LoadCompatibilityCatalog(
+        melon::update::ParseAndroidManifest(encoded_manifest.bytes);
+    const auto catalog = melon::update::LoadCompatibilityCatalog(
         paths.compatibility_manifest);
     if (!identity || !catalog) {
       std::cerr << "[native-updater] "
                 << (!identity ? identity.error : catalog.error) << '\n';
       return 1;
     }
-    const auto profile = mocktail::update::FindSupportedProfile(
+    const auto profile = melon::update::FindSupportedProfile(
         catalog.profiles, identity.version_name, identity.version_code);
     if (!profile.has_value()) {
       std::cerr << "[native-updater] APK is not exact-supported\n";
       return 1;
     }
-    const auto prepared = mocktail::update::PreparePayloadFromArchives(
-        archives, mocktail::update::ExactPayloadIdentity(*profile),
+    const auto prepared = melon::update::PreparePayloadFromArchives(
+        archives, melon::update::ExactPayloadIdentity(*profile),
         paths.signing_trust_manifest, argv[2], "native-local-import");
     if (!prepared) {
       std::cerr << "[native-updater] " << prepared.error << '\n';
@@ -363,7 +363,7 @@ int main(int argc, char** argv) {
   }
   if (command == "derive-host-abi") {
     if (argc < 6) return 2;
-    mocktail::update::HostAbiDerivationOptions options;
+    melon::update::HostAbiDerivationOptions options;
     options.output_directory = argv[2];
     options.reference_library = argv[3];
     options.reference_profile = argv[4];
@@ -371,7 +371,7 @@ int main(int argc, char** argv) {
     for (int index = 6; index < argc; ++index) {
       options.reference_compatibility_manifests.emplace_back(argv[index]);
     }
-    const auto derived = mocktail::update::DeriveHostAbiProfile(options);
+    const auto derived = melon::update::DeriveHostAbiProfile(options);
     if (!derived) {
       std::cerr << "[native-updater] " << derived.error << '\n';
       return 1;
@@ -384,11 +384,11 @@ int main(int argc, char** argv) {
     Usage(std::cerr);
     return 2;
   }
-  mocktail::update::UpdateRequest request;
+  melon::update::UpdateRequest request;
   request.progress_fd = ProgressDescriptor();
   const std::string graphics_backend =
-      Environment("MOCKTAIL_GRAPHICS_BACKEND").value_or("direct-vulkan");
-  if (!mocktail::update::ParseCanaryGraphicsBackend(
+      Environment("MELON_GRAPHICS_BACKEND").value_or("direct-vulkan");
+  if (!melon::update::ParseCanaryGraphicsBackend(
           graphics_backend, &request.canary_graphics_backend)) {
     std::cerr << "[native-updater] unsupported graphics backend: "
               << graphics_backend << '\n';
@@ -423,17 +423,17 @@ int main(int argc, char** argv) {
   }
   if (request.download_only) {
     int parent = 0;
-    if (const auto value = Environment("MOCKTAIL_UPDATE_PARENT_PID")) {
+    if (const auto value = Environment("MELON_UPDATE_PARENT_PID")) {
       std::from_chars(value->data(), value->data() + value->size(), parent);
     }
-    if (!mocktail::update::EnterBackgroundUpdateMode(parent)) return 0;
+    if (!melon::update::EnterBackgroundUpdateMode(parent)) return 0;
   }
   if (request.force_run_latest) {
     std::cerr << "[native-updater] WARNING: latest Roblox will run once without "
                  "approval and will not become the active payload\n";
   }
-  const mocktail::update::UpdateResult updated =
-      mocktail::update::RunUpdate(paths, request);
+  const melon::update::UpdateResult updated =
+      melon::update::RunUpdate(paths, request);
   for (const std::string& warning : updated.warnings) {
     std::cerr << "[native-updater] warning: " << warning << '\n';
   }
@@ -445,7 +445,7 @@ int main(int argc, char** argv) {
     std::cerr << "[native-updater] " << updated.message << '\n';
   }
   // Still exits zero so the session launches, but the user has to be told:
-  // it is the Roblox servers, not Mocktail, that will refuse the join.
+  // it is the Roblox servers, not Melon, that will refuse the join.
   if (updated.outdated) {
     std::cerr << "[native-updater] warning: the active Roblox payload is out "
                  "of date and joining an experience can be refused\n";

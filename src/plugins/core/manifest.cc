@@ -6,7 +6,7 @@
 
 #include "plugins/core/files.h"
 
-namespace nightcap::plugins {
+namespace melon::plugins {
 namespace {
 
 constexpr std::size_t kMaxNameLength = 64;
@@ -150,7 +150,7 @@ bool ParseHotkey(const nlohmann::json& value, Hotkey* out, std::string* error) {
         return false;
       }
       if (number == 11) {
-        *error = "the panel's hotkey can't use F11, Nightcap's fullscreen key";
+        *error = "the panel's hotkey can't use F11, Melon's fullscreen key";
         return false;
       }
       hotkey.function_key = number;
@@ -342,7 +342,7 @@ bool IsValidPluginId(std::string_view id) {
   if (id.size() < 2 || id.size() > 48) return false;
   if (id.front() == '-' || id.back() == '-') return false;
   if (id.find("--") != std::string_view::npos) return false;
-  if (id.substr(0, 8) == "nightcap") return false;
+  if (id.substr(0, 8) == "melon") return false;
   // These folders sit beside the plugins' and hold every plugin's files.
   if (id == "data" || id == "flags" || id == "prefs") return false;
   return std::all_of(id.begin(), id.end(), [](char c) {
@@ -369,7 +369,7 @@ ManifestResult ParseManifest(std::string_view text,
       !IsValidPluginId(id->get_ref<const std::string&>())) {
     return Refuse(
         "\"id\" must be 2 to 48 lowercase letters, digits or single hyphens, "
-        "not starting with \"nightcap\"");
+        "not starting with \"melon\"");
   }
   manifest.id = id->get<std::string>();
   if (manifest.id != folder_name) {
@@ -498,4 +498,4 @@ ManifestResult LoadManifest(const std::filesystem::path& folder) {
   return result;
 }
 
-}  // namespace nightcap::plugins
+}  // namespace melon::plugins

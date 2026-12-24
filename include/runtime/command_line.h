@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_COMMAND_LINE_H_
-#define MOCKTAIL_RUNTIME_COMMAND_LINE_H_
+#ifndef MELON_RUNTIME_COMMAND_LINE_H_
+#define MELON_RUNTIME_COMMAND_LINE_H_
 
 #include <functional>
 #include <optional>
@@ -7,9 +7,9 @@
 #include <string_view>
 #include <vector>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 enum class CommandMode {
@@ -32,7 +32,7 @@ struct CommandLineOptions {
   CommandMode mode = CommandMode::kRun;
   WindowMode window_mode = WindowMode::kUnspecified;
   std::optional<bool> vr_enabled;
-  std::string program_name = "mocktail";
+  std::string program_name = "melon";
   std::string roblox_library_path;
   std::string graphics_backend;
   // Raw browser/internal input exists only until the composition root creates
@@ -78,6 +78,6 @@ bool ApplyCommandLineEnvironment(const CommandLineOptions& options,
 std::string CommandLineUsage(const std::string& program_name);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_COMMAND_LINE_H_
+#endif  // MELON_RUNTIME_COMMAND_LINE_H_

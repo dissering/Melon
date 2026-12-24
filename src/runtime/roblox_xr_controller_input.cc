@@ -6,10 +6,10 @@
 #include <cmath>
 #include <cstdio>
 
-#include "mocktail/vr/xr_controller.h"
-#include "mocktail/vr/xr_controller_abi.h"
+#include "melon/vr/xr_controller.h"
+#include "melon/vr/xr_controller_abi.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -46,19 +46,19 @@ bool RobloxXrControllerInput::Initialize(EventSink sink, void *context) {
   // Resolve the XR controller ABI through dlsym so this module links and runs
   // in non-VR builds (symbols absent) and stays inert while no backend is
   // armed. Never a hard dependency on OpenXR here.
-  auto pop = reinterpret_cast<MocktailVrControllerPopFn>(
-      dlsym(RTLD_DEFAULT, "mocktail_vr_controller_pop_delivery"));
-  auto haptics = reinterpret_cast<MocktailVrControllerHapticsFn>(
-      dlsym(RTLD_DEFAULT, "mocktail_vr_controller_request_haptics"));
-  auto stop_haptics = reinterpret_cast<MocktailVrControllerStopHapticsFn>(
-      dlsym(RTLD_DEFAULT, "mocktail_vr_controller_stop_haptics"));
+  auto pop = reinterpret_cast<MelonVrControllerPopFn>(
+      dlsym(RTLD_DEFAULT, "melon_vr_controller_pop_delivery"));
+  auto haptics = reinterpret_cast<MelonVrControllerHapticsFn>(
+      dlsym(RTLD_DEFAULT, "melon_vr_controller_request_haptics"));
+  auto stop_haptics = reinterpret_cast<MelonVrControllerStopHapticsFn>(
+      dlsym(RTLD_DEFAULT, "melon_vr_controller_stop_haptics"));
   return InitializeWithAbi(sink, context, pop, haptics, stop_haptics);
 }
 
 bool RobloxXrControllerInput::InitializeWithAbi(
-    EventSink sink, void *context, MocktailVrControllerPopFn pop,
-    MocktailVrControllerHapticsFn haptics,
-    MocktailVrControllerStopHapticsFn stop_haptics) {
+    EventSink sink, void *context, MelonVrControllerPopFn pop,
+    MelonVrControllerHapticsFn haptics,
+    MelonVrControllerStopHapticsFn stop_haptics) {
   if (sink == nullptr || pop == nullptr) {
     // No XR controller layer (non-VR build or backend without controllers).
     // This is the normal case for --no-vr and must not be treated as failure.
@@ -101,7 +101,7 @@ void RobloxXrControllerInput::EmitConnection(bool connected) {
   }
   platform::GamepadDescriptor descriptor;
   descriptor.family = platform::GamepadFamily::kXbox;
-  descriptor.name = connected ? "Mocktail VR Controllers" : "";
+  descriptor.name = connected ? "Melon VR Controllers" : "";
   descriptor.ignores_window_focus = true;
   if (connected) {
     for (const std::uint8_t button :
@@ -175,9 +175,9 @@ void RobloxXrControllerInput::Drain() {
   if (!initialized_ || pop_ == nullptr || sink_ == nullptr) {
     return;
   }
-  auto pop = reinterpret_cast<MocktailVrControllerPopFn>(pop_);
+  auto pop = reinterpret_cast<MelonVrControllerPopFn>(pop_);
   for (int batch = 0; batch < kMaxDrainPerPump; ++batch) {
-    MocktailVrControllerDelivery delivery{};
+    MelonVrControllerDelivery delivery{};
     if (pop(&delivery) == 0) {
       return;
     }
@@ -214,7 +214,7 @@ void RobloxXrControllerInput::Drain() {
     for (int hand = 0; hand < 2; ++hand) {
       if (!delivery.connected[hand])
         continue;
-      for (int index = 0; index < MOCKTAIL_VR_CONTROLLER_BUTTON_COUNT;
+      for (int index = 0; index < MELON_VR_CONTROLLER_BUTTON_COUNT;
            ++index) {
         const int button = vr::ControllerButtonToSdlOrdinal(
             hand, static_cast<vr::ControllerButton>(index));
@@ -257,7 +257,7 @@ void RobloxXrControllerInput::RequestHaptics(int hand, float amplitude,
   if (haptics_ == nullptr || (hand != 0 && hand != 1)) {
     return;
   }
-  reinterpret_cast<MocktailVrControllerHapticsFn>(haptics_)(
+  reinterpret_cast<MelonVrControllerHapticsFn>(haptics_)(
       hand, amplitude, duration_ns, frequency_hz);
 }
 
@@ -265,8 +265,8 @@ void RobloxXrControllerInput::StopHaptics(int hand) {
   if (stop_haptics_ == nullptr || (hand != 0 && hand != 1)) {
     return;
   }
-  reinterpret_cast<MocktailVrControllerStopHapticsFn>(stop_haptics_)(hand);
+  reinterpret_cast<MelonVrControllerStopHapticsFn>(stop_haptics_)(hand);
 }
 
 } // namespace runtime
-} // namespace mocktail
+} // namespace melon

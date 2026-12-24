@@ -1,14 +1,14 @@
 #include "vulkan_etc2_policy.h"
 
-#include "mocktail/graphics/texture_override.h"
-#include "mocktail/graphics/vulkan_etc2_emulation.h"
+#include "melon/graphics/texture_override.h"
+#include "melon/graphics/vulkan_etc2_emulation.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
 
-namespace mocktail::graphics {
+namespace melon::graphics {
 
 bool LookupEmulatedEtc2Format(VkFormat format, Etc2EmulatedFormat* out) {
   Etc2EmulatedFormat mapped;
@@ -151,7 +151,7 @@ bool GpuBcTranscodeSupported(const VkPhysicalDeviceProperties& properties) {
 
 bool Etc2SupportAdvertised() {
   static const bool advertised =
-      Etc2SupportAdvertised(std::getenv("MOCKTAIL_ADVERTISE_ETC2"));
+      Etc2SupportAdvertised(std::getenv("MELON_ADVERTISE_ETC2"));
   return advertised;
 }
 
@@ -224,4 +224,4 @@ bool Etc2EncodeBudget::Take(double cost_ns, std::uint64_t now_ns) {
   return true;
 }
 
-}  // namespace mocktail::graphics
+}  // namespace melon::graphics

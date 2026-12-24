@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -12,7 +12,7 @@ set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 SOURCE="apk-pure"
 VERSION=""
-STAGING_ROOT="${XDG_CACHE_HOME:-${HOME}/.cache}/mocktail/apk-staging"
+STAGING_ROOT="${XDG_CACHE_HOME:-${HOME}/.cache}/melon/apk-staging"
 TEMP_DIR=""
 PUBLISHED_DIR=""
 COMMITTED=false
@@ -210,7 +210,7 @@ main() {
     apk-pure) provider="direct_apkpure" ;;
     *) die "unsupported download source: ${SOURCE}" ;;
   esac
-  local -r provider_path="${MOCKTAIL_APK_PROVIDER_COMMAND:-${SCRIPT_DIR}/apk_providers/${provider}.sh}"
+  local -r provider_path="${MELON_APK_PROVIDER_COMMAND:-${SCRIPT_DIR}/apk_providers/${provider}.sh}"
   [[ -x "${provider_path}" ]] || die "download provider is unavailable: ${provider_path}"
 
   mkdir -p -- "${STAGING_ROOT}"

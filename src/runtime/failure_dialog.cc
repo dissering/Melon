@@ -22,7 +22,7 @@
 
 extern char** environ;
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -53,8 +53,8 @@ bool HasNonEmpty(const Environment& environment, std::string_view name) {
 }
 
 std::filesystem::path DialogHelper(const Environment& environment) {
-  return FindHelperProgram(environment, "MOCKTAIL_FAILURE_DIALOG_HELPER",
-                           "mocktail_failure_dialog");
+  return FindHelperProgram(environment, "MELON_FAILURE_DIALOG_HELPER",
+                           "melon_failure_dialog");
 }
 
 void WaitForHelper(int helper_pid) {
@@ -153,9 +153,9 @@ bool SendPacket(int socket, char kind, std::string_view payload = {}) {
 }  // namespace
 
 bool FailureDialogsEnabled(const Environment& environment) {
-  if (Enabled(environment, "MOCKTAIL_DISABLE_FAILURE_DIALOG") ||
-      Enabled(environment, "MOCKTAIL_ISOLATED_CANARY") ||
-      Enabled(environment, "MOCKTAIL_HEADLESS")) {
+  if (Enabled(environment, "MELON_DISABLE_FAILURE_DIALOG") ||
+      Enabled(environment, "MELON_ISOLATED_CANARY") ||
+      Enabled(environment, "MELON_HEADLESS")) {
     return false;
   }
   return HasNonEmpty(environment, "DISPLAY") ||
@@ -304,4 +304,4 @@ void FailureDialogMonitor::Finish(char disposition) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

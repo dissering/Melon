@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_CODE_PATCH_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_CODE_PATCH_H_
+#ifndef MELON_RUNTIME_ROBLOX_CODE_PATCH_H_
+#define MELON_RUNTIME_ROBLOX_CODE_PATCH_H_
 
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // One loaded ELF segment, addressed as the code that runs from it sees it.
@@ -47,6 +47,6 @@ void EncodeAbsoluteJump(std::uintptr_t target, std::uint8_t* out);
 bool FitsRel32(std::uintptr_t from, std::uintptr_t target);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
 #endif

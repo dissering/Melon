@@ -1,4 +1,4 @@
-#include "mocktail/graphics/vulkan_text_overlay_compositor.h"
+#include "melon/graphics/vulkan_text_overlay_compositor.h"
 
 #include <dlfcn.h>
 #include <libplacebo/dispatch.h>
@@ -21,21 +21,21 @@
 #include <utility>
 #include <vector>
 
-#include "mocktail/graphics/text_overlay_frame.h"
+#include "melon/graphics/text_overlay_frame.h"
 #include "overlay_layer_slots.h"
 
-namespace mocktail {
+namespace melon {
 namespace graphics {
 namespace {
 
 constexpr std::uint64_t kMaximumOverlayBytes = 256ULL * 1024ULL * 1024ULL;
 
-using OverlayQueryFn = bool (*)(MocktailTextOverlayFrameInfo* frame);
+using OverlayQueryFn = bool (*)(MelonTextOverlayFrameInfo* frame);
 using OverlayCopyFn = bool (*)(std::uint64_t revision, void* rgba,
                                std::size_t rgba_capacity);
 using OverlayMayPresentFn = bool (*)();
 using OverlayQueryLayersFn =
-    std::uint32_t (*)(MocktailTextOverlayFrameInfo* frames, std::uint32_t capacity);
+    std::uint32_t (*)(MelonTextOverlayFrameInfo* frames, std::uint32_t capacity);
 
 template <typename Function>
 Function ResolveDeviceFunction(PFN_vkGetDeviceProcAddr get_device_proc_addr,
@@ -183,7 +183,7 @@ struct VulkanTextOverlayCompositor::Impl {
       std::uint32_t width = 0;
       std::uint32_t height = 0;
     };
-    std::array<Layer, kNightcapTextOverlayMaxLayers> layers{};
+    std::array<Layer, kMelonTextOverlayMaxLayers> layers{};
     // Reused for every upload; cleared after each, but keeps its capacity.
     std::vector<std::uint8_t> source_pixels;
     bool enabled = true;
@@ -201,7 +201,7 @@ struct VulkanTextOverlayCompositor::Impl {
   struct WorkItem {
     SwapchainState* swapchain = nullptr;
     ImageState* image = nullptr;
-    std::array<LayerDraw, kNightcapTextOverlayMaxLayers> draws{};
+    std::array<LayerDraw, kMelonTextOverlayMaxLayers> draws{};
     std::uint32_t draw_count = 0;
   };
 
@@ -210,7 +210,7 @@ struct VulkanTextOverlayCompositor::Impl {
   std::vector<std::unique_ptr<DeviceState>> devices;
   OverlayMayPresentFn overlay_may_present =
       reinterpret_cast<OverlayMayPresentFn>(
-          dlsym(RTLD_DEFAULT, "mocktail_text_overlay_may_present"));
+          dlsym(RTLD_DEFAULT, "melon_text_overlay_may_present"));
   OverlayQueryFn overlay_query = nullptr;
   OverlayCopyFn overlay_copy = nullptr;
   OverlayQueryLayersFn overlay_query_layers = nullptr;
@@ -265,15 +265,15 @@ struct VulkanTextOverlayCompositor::Impl {
   bool ResolveOverlayCallbacks() {
     if (overlay_query == nullptr) {
       overlay_query = reinterpret_cast<OverlayQueryFn>(
-          dlsym(RTLD_DEFAULT, "mocktail_text_overlay_query"));
+          dlsym(RTLD_DEFAULT, "melon_text_overlay_query"));
     }
     if (overlay_copy == nullptr) {
       overlay_copy = reinterpret_cast<OverlayCopyFn>(
-          dlsym(RTLD_DEFAULT, "mocktail_text_overlay_copy"));
+          dlsym(RTLD_DEFAULT, "melon_text_overlay_copy"));
     }
     if (overlay_query_layers == nullptr) {
       overlay_query_layers = reinterpret_cast<OverlayQueryLayersFn>(
-          dlsym(RTLD_DEFAULT, "nightcap_text_overlay_query_layers"));
+          dlsym(RTLD_DEFAULT, "melon_text_overlay_query_layers"));
     }
     return overlay_query != nullptr && overlay_copy != nullptr;
   }
@@ -392,7 +392,7 @@ struct VulkanTextOverlayCompositor::Impl {
   }
 
   bool EnsureSource(DeviceState* device, DeviceState::Layer* layer,
-                    const MocktailTextOverlayFrameInfo& frame) {
+                    const MelonTextOverlayFrameInfo& frame) {
     if (device == nullptr || device->vulkan == nullptr ||
         overlay_copy == nullptr) {
       return false;
@@ -458,7 +458,7 @@ struct VulkanTextOverlayCompositor::Impl {
     return true;
   }
 
-  static bool MapLayer(const MocktailTextOverlayFrameInfo& frame,
+  static bool MapLayer(const MelonTextOverlayFrameInfo& frame,
                        VkExtent2D extent, LayerDraw* draw) {
     if (frame.coordinate_width == 0 || frame.coordinate_height == 0) {
       return false;
@@ -517,7 +517,7 @@ struct VulkanTextOverlayCompositor::Impl {
 
   bool BuildWorkItems(DeviceState* device, QueueState* queue,
                       const VkPresentInfoKHR& present_info,
-                      const MocktailTextOverlayFrameInfo* frames,
+                      const MelonTextOverlayFrameInfo* frames,
                       const OverlaySlots& slots, std::uint32_t count,
                       std::vector<WorkItem>* work_items) {
     if (device == nullptr || queue == nullptr || work_items == nullptr ||
@@ -1023,25 +1023,25 @@ VkResult VulkanTextOverlayCompositor::QueuePresent(
   // global registry lock across a potentially blocking host queue call.
   std::lock_guard<std::mutex> overlay_lock(device->overlay_mutex);
 
-  std::array<MocktailTextOverlayFrameInfo, kNightcapTextOverlayMaxLayers>
+  std::array<MelonTextOverlayFrameInfo, kMelonTextOverlayMaxLayers>
       frames{};
   std::uint32_t queried = 0;
   if (impl_->overlay_query_layers != nullptr) {
     queried = std::min(impl_->overlay_query_layers(
-                           frames.data(), kNightcapTextOverlayMaxLayers),
-                       kNightcapTextOverlayMaxLayers);
+                           frames.data(), kMelonTextOverlayMaxLayers),
+                       kMelonTextOverlayMaxLayers);
   } else if (impl_->overlay_query(&frames[0])) {
     queried = 1;
   }
   std::uint32_t count = 0;
   for (std::uint32_t index = 0; index < queried; ++index) {
-    const MocktailTextOverlayFrameInfo& frame = frames[index];
-    if (frame.abi_version == MocktailTextOverlayFrameInfo::kAbiVersion &&
+    const MelonTextOverlayFrameInfo& frame = frames[index];
+    if (frame.abi_version == MelonTextOverlayFrameInfo::kAbiVersion &&
         frame.visible != 0 && frame.revision != 0) {
       frames[count++] = frame;
     }
   }
-  std::array<std::uint64_t, kNightcapTextOverlayMaxLayers> held{};
+  std::array<std::uint64_t, kMelonTextOverlayMaxLayers> held{};
   for (std::size_t slot = 0; slot < held.size(); ++slot) {
     held[slot] = device->layers[slot].texture != nullptr
                      ? device->layers[slot].revision
@@ -1208,4 +1208,4 @@ VkResult VulkanTextOverlayCompositor::QueuePresent(
 }
 
 }  // namespace graphics
-}  // namespace mocktail
+}  // namespace melon

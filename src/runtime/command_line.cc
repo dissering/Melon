@@ -10,7 +10,7 @@
 #include "runtime/roblox_launch_uri.h"
 #include "runtime/roblox_share_link.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -64,7 +64,7 @@ bool ParseLaunchLink(const std::string& argument,
                      std::string* error) {
   std::string resolved;
   std::string_view link = argument;
-  if (const auto code = nightcap::share_links::ServerShareLinkCode(argument)) {
+  if (const auto code = melon::share_links::ServerShareLinkCode(argument)) {
     const Status resolve_status = resolve_share_link(*code, &resolved);
     if (!resolve_status.ok()) {
       *error = "cannot open Roblox share link: " + resolve_status.message();
@@ -87,7 +87,7 @@ bool ParseLaunchLink(const std::string& argument,
 CommandLineParseResult ParseCommandLine(int argc, const char* const argv[]) {
   return ParseCommandLine(
       argc, argv, [](std::string_view code, std::string* link) {
-        return nightcap::share_links::ResolveServerShareLink(code, link);
+        return melon::share_links::ResolveServerShareLink(code, link);
       });
 }
 
@@ -247,7 +247,7 @@ void ScrubCommandLineLaunchArguments(CommandLineOptions* options, int argc,
 bool ApplyCommandLineEnvironment(const CommandLineOptions& options,
                                  std::string* error) {
   if (options.vr_enabled.has_value() &&
-      !SetEnvironment("MOCKTAIL_VR_ENABLED", *options.vr_enabled ? "1" : "0",
+      !SetEnvironment("MELON_VR_ENABLED", *options.vr_enabled ? "1" : "0",
                       error)) {
     return false;
   }
@@ -256,7 +256,7 @@ bool ApplyCommandLineEnvironment(const CommandLineOptions& options,
     return false;
   }
   if (!options.graphics_backend.empty() &&
-      !SetEnvironment("MOCKTAIL_GRAPHICS_BACKEND", options.graphics_backend,
+      !SetEnvironment("MELON_GRAPHICS_BACKEND", options.graphics_backend,
                       error)) {
     return false;
   }
@@ -266,7 +266,7 @@ bool ApplyCommandLineEnvironment(const CommandLineOptions& options,
     const std::filesystem::path trace_path =
         std::filesystem::absolute(options.profile_trace_path, absolute_error);
     if (absolute_error ||
-        !SetEnvironment("MOCKTAIL_PROFILE_TRACE", trace_path.string(),
+        !SetEnvironment("MELON_PROFILE_TRACE", trace_path.string(),
                         error)) {
       if (error != nullptr && absolute_error) {
         *error = "could not resolve --profile path";
@@ -275,10 +275,10 @@ bool ApplyCommandLineEnvironment(const CommandLineOptions& options,
     }
   }
   if (options.window_mode == WindowMode::kHeadless) {
-    return SetEnvironment("MOCKTAIL_HEADLESS", "1", error);
+    return SetEnvironment("MELON_HEADLESS", "1", error);
   }
   if (options.window_mode == WindowMode::kWindowed) {
-    return SetEnvironment("MOCKTAIL_HEADLESS", "0", error);
+    return SetEnvironment("MELON_HEADLESS", "0", error);
   }
   return true;
 }
@@ -286,7 +286,7 @@ bool ApplyCommandLineEnvironment(const CommandLineOptions& options,
 std::string CommandLineUsage(const std::string& program_name) {
   std::ostringstream usage;
   usage
-      << "Usage: " << (program_name.empty() ? "mocktail" : program_name)
+      << "Usage: " << (program_name.empty() ? "melon" : program_name)
       << " [options] [roblox-uri]\n\n"
       << "Normal startup downloads and activates a verified managed "
       << compat::kGuestAbi
@@ -318,15 +318,15 @@ std::string CommandLineUsage(const std::string& program_name) {
       << "Auth:\n"
       << "  When no saved Roblox session is found, Roblox's welcome screen "
          "opens with the native sign-in flow.\n"
-      << "  Set MOCKTAIL_NATIVE_LOGIN=0 to use the optional WebView sign-in "
+      << "  Set MELON_NATIVE_LOGIN=0 to use the optional WebView sign-in "
          "window.\n"
       << "  Roblox may still open a WebView for required verification "
          "challenges.\n"
       << "  New credentials are stored privately.\n\n"
-      << "Additional runtime options are available as MOCKTAIL_* environment "
+      << "Additional runtime options are available as MELON_* environment "
          "variables.\n";
   return usage.str();
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

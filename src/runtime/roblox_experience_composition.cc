@@ -17,7 +17,7 @@
 #include "runtime/webview_helper_launcher.h"
 #include "window/window.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -146,7 +146,7 @@ Status LaunchRobloxWebSurface(
     WebViewHelperExitObserver exit_observer = {},
     std::shared_ptr<WebViewHelperProcess>* process = nullptr) {
   std::filesystem::path helper;
-  const char* helper_override = std::getenv("MOCKTAIL_WEBVIEW_HELPER");
+  const char* helper_override = std::getenv("MELON_WEBVIEW_HELPER");
   if (helper_override != nullptr && helper_override[0] != '\0') {
     helper = helper_override;
   } else {
@@ -154,9 +154,9 @@ Status LaunchRobloxWebSurface(
     const std::filesystem::path executable =
         std::filesystem::read_symlink("/proc/self/exe", error);
     if (error || executable.empty()) {
-      return Unavailable("could not resolve Mocktail executable directory");
+      return Unavailable("could not resolve Melon executable directory");
     }
-    helper = executable.parent_path() / "mocktail_webview_helper";
+    helper = executable.parent_path() / "melon_webview_helper";
   }
   std::fprintf(stderr, "  [%s] opening validated Roblox web surface\n",
                transport);
@@ -584,8 +584,8 @@ Status RobloxExperienceComposition::OnLuaAppReady(
   if (status.ok()) {
     std::fprintf(stderr,
                  "  [theme] published SystemTheme.systemThemeUpdated (%s)\n",
-                 std::getenv("MOCKTAIL_RESOLVED_THEME_INTERNAL") != nullptr
-                     ? std::getenv("MOCKTAIL_RESOLVED_THEME_INTERNAL")
+                 std::getenv("MELON_RESOLVED_THEME_INTERNAL") != nullptr
+                     ? std::getenv("MELON_RESOLVED_THEME_INTERNAL")
                      : "Dark");
   }
   return status.ok() ? DrainExternalLaunchRequests() : status;
@@ -1388,7 +1388,7 @@ void RobloxExperienceComposition::DispatchLaunchKeptByMessageBus() {
 }
 
 bool RobloxExperienceComposition::CloseOnLeave() {
-  const char* value = std::getenv("NIGHTCAP_CLOSE_ON_LEAVE");
+  const char* value = std::getenv("MELON_CLOSE_ON_LEAVE");
   return value != nullptr && std::string_view(value) == "1";
 }
 
@@ -2148,7 +2148,7 @@ Status RobloxExperienceComposition::BuildLuaAppStartParams(
     app_starter_place = env->NewStringUTF("rbxasset://places/Mobile.rbxl");
     app_starter_script = env->NewStringUTF("LuaAppStarterScript");
     username = env->NewStringUTF(readiness.username.c_str());
-    const char* theme = std::getenv("MOCKTAIL_RESOLVED_THEME_INTERNAL");
+    const char* theme = std::getenv("MELON_RESOLVED_THEME_INTERNAL");
     selected_theme = env->NewStringUTF(theme != nullptr ? theme : "Dark");
     const bool populated =
         app_starter_place != nullptr && app_starter_script != nullptr &&
@@ -2369,4 +2369,4 @@ Status RobloxExperienceComposition::ReleaseLuaAppGlobalObjects() {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

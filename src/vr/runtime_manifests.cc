@@ -1,4 +1,4 @@
-#include "mocktail/vr/runtime_manifests.h"
+#include "melon/vr/runtime_manifests.h"
 
 #include <algorithm>
 #include <cctype>
@@ -10,7 +10,7 @@
 #define JSON_NOEXCEPTION 1
 #include <nlohmann/json.hpp>
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 bool IsFile(const std::string& path) {
@@ -214,7 +214,7 @@ std::vector<std::string> VrRuntimeManifestCandidates(
     return {"/usr/local/share/openxr/1/openxr_monado.json",
             "/usr/share/openxr/1/openxr_monado.json"};
   }
-  // Flathub WiVRn last: it is the only WiVRn the Nightcap Flatpak can load.
+  // Flathub WiVRn last: it is the only WiVRn the Melon Flatpak can load.
   const std::string flathub =
       "/app/io.github.wivrn.wivrn/current/active/files/share/openxr/1/"
       "openxr_wivrn.json";
@@ -414,4 +414,4 @@ std::string VrRuntimeMissing(const std::string& preference,
       .missing;
 }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_LEGACY_JNI_ONLOAD_WATCHDOG_H_
-#define MOCKTAIL_LEGACY_JNI_ONLOAD_WATCHDOG_H_
+#ifndef MELON_LEGACY_JNI_ONLOAD_WATCHDOG_H_
+#define MELON_LEGACY_JNI_ONLOAD_WATCHDOG_H_
 
 #include <pthread.h>
 #include <signal.h>
@@ -9,7 +9,7 @@
 #include <mutex>
 #include <string>
 
-namespace mocktail::legacy {
+namespace melon::legacy {
 
 inline constexpr int kJniOnLoadTimeoutExitCode = 124;
 inline constexpr int kJniOnLoadSlowWarningMs = 3000;

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_WRITE_ALL_H_
-#define MOCKTAIL_RUNTIME_WRITE_ALL_H_
+#ifndef MELON_RUNTIME_WRITE_ALL_H_
+#define MELON_RUNTIME_WRITE_ALL_H_
 
 #include <unistd.h>
 
@@ -7,7 +7,7 @@
 #include <cstddef>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // A zero-length write fails without setting errno.
@@ -31,6 +31,6 @@ inline bool WriteAll(int descriptor, std::string_view bytes) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
 #endif

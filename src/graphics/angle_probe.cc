@@ -1,4 +1,4 @@
-#include "mocktail/graphics/angle_probe.h"
+#include "melon/graphics/angle_probe.h"
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -8,7 +8,7 @@
 #include <string>
 #include <utility>
 
-namespace mocktail {
+namespace melon {
 namespace graphics {
 namespace {
 
@@ -113,4 +113,4 @@ Status InspectAngleLibraries(const AngleProbeOptions& options) {
 }
 
 }  // namespace graphics
-}  // namespace mocktail
+}  // namespace melon

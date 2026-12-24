@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_TEXT_SURFACE_OVERLAY_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_TEXT_SURFACE_OVERLAY_H_
+#ifndef MELON_RUNTIME_ROBLOX_TEXT_SURFACE_OVERLAY_H_
+#define MELON_RUNTIME_ROBLOX_TEXT_SURFACE_OVERLAY_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -7,13 +7,13 @@
 #include <string>
 #include <vector>
 
-#include "mocktail/graphics/text_overlay_frame.h"
-#include "mocktail/status.h"
+#include "melon/graphics/text_overlay_frame.h"
+#include "melon/status.h"
 #include "runtime/roblox_text_display_state.h"
 
 struct TTF_Font;
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Thread-safe bridge from Roblox's synchronous TextBox callback to the
@@ -33,7 +33,7 @@ class RobloxTextSurfaceOverlay final {
   Status Shutdown();
   RobloxTextDisplaySink sink();
 
-  bool QueryFrame(MocktailTextOverlayFrameInfo* frame);
+  bool QueryFrame(MelonTextOverlayFrameInfo* frame);
   bool CopyFrame(std::uint64_t revision, void* rgba, std::size_t rgba_capacity);
 
  private:
@@ -63,6 +63,6 @@ class RobloxTextSurfaceOverlay final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_TEXT_SURFACE_OVERLAY_H_
+#endif  // MELON_RUNTIME_ROBLOX_TEXT_SURFACE_OVERLAY_H_

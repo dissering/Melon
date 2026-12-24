@@ -9,7 +9,7 @@
 #include <sstream>
 #include <system_error>
 
-namespace mocktail::compat {
+namespace melon::compat {
 namespace {
 
 struct FileIdentity {

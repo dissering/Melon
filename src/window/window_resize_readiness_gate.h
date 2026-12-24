@@ -1,14 +1,14 @@
-#ifndef MOCKTAIL_WINDOW_WINDOW_RESIZE_READINESS_GATE_H_
-#define MOCKTAIL_WINDOW_WINDOW_RESIZE_READINESS_GATE_H_
+#ifndef MELON_WINDOW_WINDOW_RESIZE_READINESS_GATE_H_
+#define MELON_WINDOW_WINDOW_RESIZE_READINESS_GATE_H_
 
 #include <cstdint>
 #include <mutex>
 #include <string>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "window/window_surface_lifecycle.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 enum class WindowResizeReadinessState {
@@ -71,6 +71,6 @@ class WindowResizeReadinessGate final {
 };
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_WINDOW_RESIZE_READINESS_GATE_H_
+#endif  // MELON_WINDOW_WINDOW_RESIZE_READINESS_GATE_H_

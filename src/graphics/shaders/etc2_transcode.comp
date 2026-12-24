@@ -47,7 +47,7 @@ const uint kInvalid = 0xFFFFFFFFu;
 // Whether this pipeline encodes RGBA8 texels, one word each, as BC7, or
 // ETC2 and EAC blocks. One pipeline for both takes the driver twice as long
 // to compile.
-layout(constant_id = 0) const bool kNightcapTexels = false;
+layout(constant_id = 0) const bool kMelonTexels = false;
 // Opaque error below which mode 6 is not tried: an RMS of 2 levels per
 // channel over the block (16 texels x weight 256 x 3 channels x 2^2).
 const uint kGoodEnough = 16u * 256u * 12u;
@@ -940,7 +940,7 @@ void main() {
   uint out_word = job.dst_offset + layer * job.dst_layer_words +
                   (by * job.blocks_wide + bx) * out_words;
 
-  if (kNightcapTexels) {
+  if (kMelonTexels) {
     uint row = job.src_row_blocks * 4u;
     uint first = job.src_offset + layer * job.src_layer_blocks * 16u +
                  by * 4u * row + bx * 4u;

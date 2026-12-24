@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
-# Copyright 2026 Mocktail Project Authors
+# Modified by vii from komaruworld/melon. See README "About this fork".
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -23,23 +23,23 @@ TARGET_INTERPRETER=""
 PACKAGING_HOST_LIBC=unknown
 DRY_RUN=false
 APPIMAGE_OUTPUT=""
-ANDROID_BUILD_TOOLS_ROOT="${MOCKTAIL_ANDROID_BUILD_TOOLS_ROOT:-}"
-ANDROID_APKANALYZER_ROOT="${MOCKTAIL_ANDROID_APKANALYZER_ROOT:-}"
+ANDROID_BUILD_TOOLS_ROOT="${MELON_ANDROID_BUILD_TOOLS_ROOT:-}"
+ANDROID_APKANALYZER_ROOT="${MELON_ANDROID_APKANALYZER_ROOT:-}"
 STAGING=""
 APPDIR=""
 PACKAGING_LIBRARY_PATH=""
 ANDROID_TOOLS_ABI=""
-APPIMAGE_FORMAT="${MOCKTAIL_APPIMAGE_FORMAT:-classic}"
+APPIMAGE_FORMAT="${MELON_APPIMAGE_FORMAT:-classic}"
 
 readonly -a PROJECT_ARTIFACTS=(
-  mocktail
-  mocktail_updater
-  mocktail_failure_dialog
-  mocktail_settings
-  mocktail_webview_helper
-  mocktail_cookie_helper
-  nightcap_plugins
-  libmocktail_audio_sdl.so
+  melon
+  melon_updater
+  melon_failure_dialog
+  melon_settings
+  melon_webview_helper
+  melon_cookie_helper
+  melon_plugins
+  libmelon_audio_sdl.so
   libc.so
   libdl.so
   libm.so
@@ -53,7 +53,7 @@ readonly -a PROJECT_ARTIFACTS=(
   libGLESv2.so
   libvulkan.so
 )
-readonly FREEBSD_SOCKET_HELPER="mocktail_freebsd_socket_helper"
+readonly FREEBSD_SOCKET_HELPER="melon_freebsd_socket_helper"
 
 readonly -a RUNTIME_SCRIPTS=(
   collect_support_bundle.sh
@@ -79,7 +79,7 @@ Options:
   --mode MODE          standalone (default) or thin; aliases: full, static,
                        dynamic, and legacy minimal.
   --dry-run            Audit artifacts and dependency policy without writing.
-  --appimage FILE      Also build FILE. Set MOCKTAIL_APPIMAGE_FORMAT to
+  --appimage FILE      Also build FILE. Set MELON_APPIMAGE_FORMAT to
                        classic (default) or anylinux. AnyLinux uses a native
                        /usr install instead of producing a portable directory.
   -h, --help           Show this help.
@@ -88,11 +88,11 @@ standalone bundles the application userspace and support tools. thin omits
 copied dependency libraries and bootstraps host packages before launch.
 The physical GPU kernel driver and vendor ICD remain host-provided.
 
-Every Mocktail ELF build artifact must match --libc. Classic glibc bundles use
+Every Melon ELF build artifact must match --libc. Classic glibc bundles use
 compact native aapt plus the Java apksigner library. A musl standalone bundle uses the
 Java apkanalyzer backend instead of hiding a glibc runtime dependency.
 No Android SDK development tree is published. Public release artifacts are:
-Mocktail-x86_64-<libc>-<standalone|thin>.AppImage.
+Melon-x86_64-<libc>-<standalone|thin>.AppImage.
 EOF
 }
 
@@ -162,7 +162,7 @@ ParseArguments() {
     Die "--libc must be glibc or musl"
   [[ "${APPIMAGE_FORMAT}" == classic ||
      "${APPIMAGE_FORMAT}" == anylinux ]] ||
-    Die "MOCKTAIL_APPIMAGE_FORMAT must be classic or anylinux"
+    Die "MELON_APPIMAGE_FORMAT must be classic or anylinux"
   if [[ "${APPIMAGE_FORMAT}" == anylinux && "${TARGET_LIBC}" != glibc ]]; then
     Die "AnyLinux packaging requires a glibc build"
   fi
@@ -173,7 +173,7 @@ ParseArguments() {
     ANDROID_TOOLS_ABI=glibc
   fi
 
-  ARTIFACT_NAME="mocktail-linux-x86_64-${TARGET_LIBC}-${MODE}"
+  ARTIFACT_NAME="melon-linux-x86_64-${TARGET_LIBC}-${MODE}"
   if [[ "${OUTPUT_EXPLICIT}" == false ]]; then
     OUTPUT="${PROJECT_ROOT}/dist/${ARTIFACT_NAME}"
   fi
@@ -267,9 +267,9 @@ ValidateArtifacts() {
     ValidateElfLibc "${path}" "build artifact ${artifact}"
   done
 
-  TARGET_INTERPRETER="$(ReadElfInterpreter "${BUILD_DIR}/mocktail")"
+  TARGET_INTERPRETER="$(ReadElfInterpreter "${BUILD_DIR}/melon")"
   [[ -n "${TARGET_INTERPRETER}" ]] ||
-    Die "mocktail must be a dynamically linked ${TARGET_LIBC} executable"
+    Die "melon must be a dynamically linked ${TARGET_LIBC} executable"
 
   local freebsd_helper="${BUILD_DIR}/${FREEBSD_SOCKET_HELPER}"
   [[ -f "${freebsd_helper}" && ! -L "${freebsd_helper}" &&
@@ -428,7 +428,7 @@ QueueDependencies() {
       RecordHostRequirement "${soname}" thin-mode
       continue
     fi
-    destination="${STAGING}/mocktail/lib/${soname}"
+    destination="${STAGING}/melon/lib/${soname}"
     if [[ -n "${COPIED_SOURCES[${soname}]+present}" ]]; then
       existing_hash="$(sha256sum "${COPIED_SOURCES[${soname}]}" |
         awk '{print $1}')"
@@ -448,7 +448,7 @@ QueueDependencies() {
 AuditWebViewHostStack() {
   local dependencies dependency soname reason
   dependencies="$(ListElfDependencies \
-    "${BUILD_DIR}/mocktail_webview_helper")" ||
+    "${BUILD_DIR}/melon_webview_helper")" ||
     Die "cannot resolve host WebKit dependency closure"
   while IFS= read -r dependency; do
     [[ -n "${dependency}" ]] || continue
@@ -474,7 +474,7 @@ AuditThinDependencies() {
 }
 
 CopyRuntimeTree() {
-  local runtime_root="${STAGING}/mocktail"
+  local runtime_root="${STAGING}/melon"
   mkdir -p -- "${runtime_root}/bin" "${runtime_root}/lib" \
     "${runtime_root}/scripts" "${runtime_root}/metadata" \
     "${runtime_root}/runtime"
@@ -490,7 +490,7 @@ CopyRuntimeTree() {
     "${runtime_root}/bin/${FREEBSD_SOCKET_HELPER}"
 
   install -m 0755 -- "${PROJECT_ROOT}/packaging/run.sh" "${STAGING}/run.sh"
-  install -m 0755 -- "${PROJECT_ROOT}/packaging/mocktail-launcher.sh" \
+  install -m 0755 -- "${PROJECT_ROOT}/packaging/melon-launcher.sh" \
     "${runtime_root}/scripts/portable_launcher.sh"
   install -m 0755 -- "${PROJECT_ROOT}/scripts/install_thin_dependencies.sh" \
     "${runtime_root}/scripts/install_thin_dependencies.sh"
@@ -549,7 +549,7 @@ CopyApkAnalyzerClasspath() {
 }
 
 PackageAndroidRuntime() {
-  local android_root="${STAGING}/mocktail/runtime/android-tools"
+  local android_root="${STAGING}/melon/runtime/android-tools"
   install -d -m 0755 -- "${android_root}/bin" "${android_root}/lib" \
     "${android_root}/licenses"
   install -m 0755 -- "${ANDROID_BUILD_TOOLS_ROOT}/apksigner" \
@@ -590,12 +590,12 @@ PackageAndroidRuntime() {
 
 PackageStandaloneRuntime() {
   [[ "${MODE}" == standalone ]] || return 0
-  rmdir -- "${STAGING}/mocktail/runtime"
+  rmdir -- "${STAGING}/melon/runtime"
   "${STANDALONE_SUPPORT_PACKAGER}" \
-    --runtime-root "${STAGING}/mocktail" --libc "${TARGET_LIBC}"
+    --runtime-root "${STAGING}/melon" --libc "${TARGET_LIBC}"
   "${STANDALONE_WEBKIT_PACKAGER}" \
-    --runtime-root "${STAGING}/mocktail" --libc "${TARGET_LIBC}"
-  PACKAGING_LIBRARY_PATH="$(find "${STAGING}/mocktail" -type f \
+    --runtime-root "${STAGING}/melon" --libc "${TARGET_LIBC}"
+  PACKAGING_LIBRARY_PATH="$(find "${STAGING}/melon" -type f \
     \( -perm -0100 -o -name '*.so' -o -name '*.so.*' \) -print0 |
     while IFS= read -r -d '' path; do
       IsElfFile "${path}" || continue
@@ -605,26 +605,26 @@ PackageStandaloneRuntime() {
 
 BuildStandaloneNamespace() {
   [[ "${MODE}" == standalone ]] || return 0
-  local environment_file="${STAGING}/mocktail/webkit.env"
+  local environment_file="${STAGING}/melon/webkit.env"
   local webkit6_namespace namespace_root
   webkit6_namespace="$(sed -n \
-    's/^MOCKTAIL_WEBKITGTK6_NAMESPACE_DIR=//p' "${environment_file}")"
+    's/^MELON_WEBKITGTK6_NAMESPACE_DIR=//p' "${environment_file}")"
   [[ "${webkit6_namespace}" =~ ^/usr/(lib|lib64|libexec|lib/x86_64-linux-gnu)/webkitgtk-6\.0$ ]] ||
     Die "unsafe WebKitGTK 6 namespace directory: ${webkit6_namespace}"
 
-  namespace_root="${STAGING}/mocktail/namespace"
+  namespace_root="${STAGING}/melon/namespace"
   mkdir -p -- "${namespace_root}/usr/bin" \
     "${namespace_root}${webkit6_namespace}/injected-bundle"
   local process_name
   for process_name in WebKitGPUProcess WebKitNetworkProcess WebKitWebProcess; do
-    ln -- "${STAGING}/mocktail/libexec/webkitgtk-6.0/${process_name}" \
+    ln -- "${STAGING}/melon/libexec/webkitgtk-6.0/${process_name}" \
       "${namespace_root}${webkit6_namespace}/${process_name}"
   done
-  ln -- "${STAGING}/mocktail/lib/webkitgtk-6.0/injected-bundle/libwebkitgtkinjectedbundle.so" \
+  ln -- "${STAGING}/melon/lib/webkitgtk-6.0/injected-bundle/libwebkitgtkinjectedbundle.so" \
     "${namespace_root}${webkit6_namespace}/injected-bundle/libwebkitgtkinjectedbundle.so"
-  ln -- "$(readlink -f -- "${STAGING}/mocktail/runtime/bin/bwrap")" \
+  ln -- "$(readlink -f -- "${STAGING}/melon/runtime/bin/bwrap")" \
     "${namespace_root}/usr/bin/bwrap"
-  ln -- "$(readlink -f -- "${STAGING}/mocktail/runtime/bin/xdg-dbus-proxy")" \
+  ln -- "$(readlink -f -- "${STAGING}/melon/runtime/bin/xdg-dbus-proxy")" \
     "${namespace_root}/usr/bin/xdg-dbus-proxy"
 }
 
@@ -637,15 +637,15 @@ QueuePackagedRuntimeDependencies() {
   local source
   while IFS= read -r -d '' source; do
     IsElfFile "${source}" || continue
-    case "${source#${STAGING}/mocktail/}" in
+    case "${source#${STAGING}/melon/}" in
       bin/${FREEBSD_SOCKET_HELPER}) continue ;;
       runtime/android-tools/*) continue ;;
     esac
     QueueDependencies "${source}"
-  done < <(find "${STAGING}/mocktail/bin" \
-    "${STAGING}/mocktail/runtime" "${STAGING}/mocktail/libexec" \
-    "${STAGING}/mocktail/lib/plugins" \
-    "${STAGING}/mocktail/lib/webkitgtk-6.0" \
+  done < <(find "${STAGING}/melon/bin" \
+    "${STAGING}/melon/runtime" "${STAGING}/melon/libexec" \
+    "${STAGING}/melon/lib/plugins" \
+    "${STAGING}/melon/lib/webkitgtk-6.0" \
     -type f \( -perm -0100 -o -name '*.so' -o -name '*.so.*' \) \
     -print0 2>/dev/null)
 }
@@ -672,7 +672,7 @@ CollectDependencies() {
 
 WriteDependencyManifest() {
   {
-    printf 'Mocktail portable dependency contract\n'
+    printf 'Melon portable dependency contract\n'
     printf 'mode=%s\n' "${MODE}"
     printf 'architecture=x86_64\n'
     printf 'libc=%s\n' "${TARGET_LIBC}"
@@ -703,7 +703,7 @@ WriteDependencyManifest() {
     printf '\nThe Linux kernel and x86-64 %s ABI remain host-provided.\n' \
       "${TARGET_LIBC}"
     printf 'Only the physical GPU driver, Vulkan ICD, and GL/display driver stack are host-provided.\n'
-  } >"${STAGING}/mocktail/metadata/DEPENDENCIES.txt"
+  } >"${STAGING}/melon/metadata/DEPENDENCIES.txt"
 }
 
 WriteAbiManifest() {
@@ -714,21 +714,21 @@ WriteAbiManifest() {
     printf 'mode=%s\n' "${MODE}"
     printf 'interpreter=%s\n' "${TARGET_INTERPRETER}"
     printf 'android_tools_libc=%s\n' "${ANDROID_TOOLS_ABI}"
-  } >"${STAGING}/mocktail/metadata/ABI.txt"
+  } >"${STAGING}/melon/metadata/ABI.txt"
 }
 
 PatchRuntimePaths() {
   local artifact
   if [[ "${MODE}" == thin ]]; then
-    patchelf --set-rpath '$ORIGIN' "${STAGING}/mocktail/bin/mocktail"
+    patchelf --set-rpath '$ORIGIN' "${STAGING}/melon/bin/melon-core"
     patchelf --remove-rpath \
-      "${STAGING}/mocktail/bin/mocktail_webview_helper"
+      "${STAGING}/melon/bin/melon_webview_helper"
     for artifact in "${PROJECT_ARTIFACTS[@]}"; do
       case "${artifact}" in
-        mocktail|mocktail_webview_helper) continue ;;
+        melon|melon_webview_helper) continue ;;
       esac
       patchelf --set-rpath '$ORIGIN' \
-        "${STAGING}/mocktail/bin/${artifact}"
+        "${STAGING}/melon/bin/${artifact}"
     done
     return 0
   fi
@@ -738,12 +738,12 @@ PatchRuntimePaths() {
     IsElfFile "${elf}" || continue
     LC_ALL=C readelf -d "${elf}" 2>/dev/null |
       grep -q 'Dynamic section' || continue
-    case "${elf#${STAGING}/mocktail/}" in
+    case "${elf#${STAGING}/melon/}" in
       runtime/android-tools/*) continue ;;
     esac
     directory="$(dirname -- "${elf}")"
     relative_to_lib="$(realpath --relative-to="${directory}" -- \
-      "${STAGING}/mocktail/lib")"
+      "${STAGING}/melon/lib")"
     if [[ "${relative_to_lib}" == . ]]; then
       central_path='$ORIGIN'
     else
@@ -755,26 +755,26 @@ PatchRuntimePaths() {
       new_path+=":${existing_path}"
     fi
     patchelf --set-rpath "${new_path}" "${elf}"
-  done < <(find "${STAGING}/mocktail" -type f \
+  done < <(find "${STAGING}/melon" -type f \
     \( -perm -0100 -o -name '*.so' -o -name '*.so.*' \) -print0)
   patchelf --set-rpath '$ORIGIN:$ORIGIN/../lib' \
-    "${STAGING}/mocktail/bin/mocktail" \
-    "${STAGING}/mocktail/bin/mocktail_failure_dialog" \
-    "${STAGING}/mocktail/bin/mocktail_settings" \
-    "${STAGING}/mocktail/bin/mocktail_webview_helper"
+    "${STAGING}/melon/bin/melon-core" \
+    "${STAGING}/melon/bin/melon_failure_dialog" \
+    "${STAGING}/melon/bin/melon_settings" \
+    "${STAGING}/melon/bin/melon_webview_helper"
 }
 
 WriteBundleChecksums() {
-  touch "${STAGING}/mocktail/metadata/.mocktail-portable-bundle"
+  touch "${STAGING}/melon/metadata/.melon-portable-bundle"
   (
     cd -- "${STAGING}"
     find . -type f \
-      ! -path './mocktail/metadata/SHA256SUMS.txt' -print0 |
+      ! -path './melon/metadata/SHA256SUMS.txt' -print0 |
       LC_ALL=C sort -z |
       while IFS= read -r -d '' path; do
         sha256sum -- "${path}"
       done
-  ) >"${STAGING}/mocktail/metadata/SHA256SUMS.txt"
+  ) >"${STAGING}/melon/metadata/SHA256SUMS.txt"
 }
 
 VerifyBundle() {
@@ -786,12 +786,12 @@ VerifyBundle() {
   fi
   public_entries="$(find "${STAGING}" -mindepth 1 -maxdepth 1 \
     -printf '%f\n' | LC_ALL=C sort)"
-  [[ "${public_entries}" == $'mocktail\nrun.sh' ]] ||
-    Die "portable root must contain only run.sh and mocktail/"
+  [[ "${public_entries}" == $'melon\nrun.sh' ]] ||
+    Die "portable root must contain only run.sh and melon/"
   [[ -x "${STAGING}/run.sh" && ! -L "${STAGING}/run.sh" &&
-     -d "${STAGING}/mocktail" && ! -L "${STAGING}/mocktail" ]] ||
+     -d "${STAGING}/melon" && ! -L "${STAGING}/melon" ]] ||
     Die "portable public layout contains an invalid launcher or runtime root"
-  runtime_entries="$(find "${STAGING}/mocktail" -mindepth 1 -maxdepth 1 \
+  runtime_entries="$(find "${STAGING}/melon" -mindepth 1 -maxdepth 1 \
     -printf '%f\n' | LC_ALL=C sort)"
   if [[ "${MODE}" == standalone ]]; then
     [[ "${runtime_entries}" == \
@@ -807,43 +807,43 @@ VerifyBundle() {
         grep -F -- "${BUILD_DIR}" >/dev/null; then
       Die "absolute build path remains in packaged ELF: ${elf}"
     fi
-  done < <(find "${STAGING}/mocktail" -type f \
+  done < <(find "${STAGING}/melon" -type f \
     \( -perm -0100 -o -name '*.so' -o -name '*.so.*' \) -print0)
 
-  dynamic_path="$(LC_ALL=C readelf -d "${STAGING}/mocktail/bin/mocktail" |
+  dynamic_path="$(LC_ALL=C readelf -d "${STAGING}/melon/bin/melon-core" |
     sed -n 's/.*\(RPATH\|RUNPATH\).*\[\(.*\)\].*/\2/p')"
   [[ "${dynamic_path}" == "${expected_dynamic_path}" ]] ||
-    Die "unexpected packaged mocktail RUNPATH: ${dynamic_path}"
+    Die "unexpected packaged melon RUNPATH: ${dynamic_path}"
 
   packaged_interpreter="$(ReadElfInterpreter \
-    "${STAGING}/mocktail/bin/mocktail")"
+    "${STAGING}/melon/bin/melon-core")"
   [[ "${packaged_interpreter}" == "${TARGET_INTERPRETER}" ]] ||
-    Die "packaged mocktail interpreter changed unexpectedly"
-  packaged_libc="$(DetectElfLibc "${STAGING}/mocktail/bin/mocktail")"
+    Die "packaged melon interpreter changed unexpectedly"
+  packaged_libc="$(DetectElfLibc "${STAGING}/melon/bin/melon-core")"
   [[ "${packaged_libc}" == "${TARGET_LIBC}" ]] ||
-    Die "packaged mocktail libc ABI changed unexpectedly"
-  grep -Fxq 'schema=2' "${STAGING}/mocktail/metadata/ABI.txt" ||
+    Die "packaged melon libc ABI changed unexpectedly"
+  grep -Fxq 'schema=2' "${STAGING}/melon/metadata/ABI.txt" ||
     Die "portable ABI manifest has an invalid schema"
   grep -Fxq 'architecture=x86_64' \
-    "${STAGING}/mocktail/metadata/ABI.txt" ||
+    "${STAGING}/melon/metadata/ABI.txt" ||
     Die "portable ABI manifest has an invalid architecture"
   grep -Fxq "libc=${TARGET_LIBC}" \
-    "${STAGING}/mocktail/metadata/ABI.txt" ||
+    "${STAGING}/melon/metadata/ABI.txt" ||
     Die "portable ABI manifest has an invalid libc"
-  grep -Fxq "mode=${MODE}" "${STAGING}/mocktail/metadata/ABI.txt" ||
+  grep -Fxq "mode=${MODE}" "${STAGING}/melon/metadata/ABI.txt" ||
     Die "portable ABI manifest has an invalid packaging mode"
   grep -Fxq "interpreter=${TARGET_INTERPRETER}" \
-    "${STAGING}/mocktail/metadata/ABI.txt" ||
+    "${STAGING}/melon/metadata/ABI.txt" ||
     Die "portable ABI manifest has an invalid interpreter"
   grep -Fxq "android_tools_libc=${ANDROID_TOOLS_ABI}" \
-    "${STAGING}/mocktail/metadata/ABI.txt" ||
+    "${STAGING}/melon/metadata/ABI.txt" ||
     Die "portable ABI manifest has an invalid Android tools ABI"
   grep -Fxq "mode=${MODE}" \
-    "${STAGING}/mocktail/metadata/DEPENDENCIES.txt" ||
+    "${STAGING}/melon/metadata/DEPENDENCIES.txt" ||
     Die "portable dependency manifest has an invalid packaging mode"
 
   if [[ "${MODE}" == thin ]] &&
-      find "${STAGING}/mocktail/lib" -mindepth 1 -maxdepth 1 \
+      find "${STAGING}/melon/lib" -mindepth 1 -maxdepth 1 \
         -print -quit |
         grep -q .; then
     Die "thin bundle unexpectedly contains userspace dependency libraries"
@@ -853,11 +853,11 @@ VerifyBundle() {
   for artifact in "${PROJECT_ARTIFACTS[@]}"; do
     if [[ "${MODE}" == standalone ]]; then
       dependencies="$(ListElfDependencies \
-        "${STAGING}/mocktail/bin/${artifact}")" ||
+        "${STAGING}/melon/bin/${artifact}")" ||
         Die "packaged artifact has unresolved dependencies: ${artifact}"
     else
       ListElfNeededSonames \
-        "${STAGING}/mocktail/bin/${artifact}" >/dev/null ||
+        "${STAGING}/melon/bin/${artifact}" >/dev/null ||
         Die "cannot inspect packaged artifact dependencies: ${artifact}"
     fi
   done
@@ -868,16 +868,16 @@ VerifyBundle() {
         runtime/bin/bwrap runtime/bin/xdg-dbus-proxy \
         libexec/webkitgtk-6.0/WebKitWebProcess \
         libexec/gstreamer-1.0/gst-plugin-scanner; do
-      ListElfDependencies "${STAGING}/mocktail/${support_elf}" >/dev/null ||
+      ListElfDependencies "${STAGING}/melon/${support_elf}" >/dev/null ||
         Die "standalone support ELF has unresolved dependencies: ${support_elf}"
     done
   fi
-  local android_runtime="${STAGING}/mocktail/runtime/android-tools/bin"
+  local android_runtime="${STAGING}/melon/runtime/android-tools/bin"
   local verification_path="${android_runtime}:${PATH}"
   local verification_java_home="${JAVA_HOME:-}"
   if [[ "${MODE}" == standalone ]]; then
-    verification_path="${STAGING}/mocktail/runtime/bin:${verification_path}"
-    verification_java_home="${STAGING}/mocktail/runtime/jre"
+    verification_path="${STAGING}/melon/runtime/bin:${verification_path}"
+    verification_java_home="${STAGING}/melon/runtime/jre"
   fi
   if [[ "${ANDROID_TOOLS_ABI}" == java ]]; then
     JAVA_HOME="${verification_java_home}" PATH="${verification_path}" \
@@ -889,10 +889,10 @@ VerifyBundle() {
     "${android_runtime}/apksigner" \
     version >/dev/null
   (cd -- "${STAGING}" &&
-    sha256sum --quiet -c mocktail/metadata/SHA256SUMS.txt) ||
+    sha256sum --quiet -c melon/metadata/SHA256SUMS.txt) ||
     Die "packaged file checksum verification failed"
   if [[ "${PACKAGING_HOST_LIBC}" == "${TARGET_LIBC}" ]]; then
-    MOCKTAIL_SKIP_HOST_CHECK=1 MOCKTAIL_SKIP_NAMESPACE_CHECK=1 \
+    MELON_SKIP_HOST_CHECK=1 MELON_SKIP_NAMESPACE_CHECK=1 \
       "${STAGING}/run.sh" --help >/dev/null
   else
     Log "skipping cross-libc launcher execution during thin packaging"
@@ -902,8 +902,8 @@ VerifyBundle() {
 PublishBundle() {
   if [[ -e "${OUTPUT}" ]]; then
     [[ -d "${OUTPUT}" &&
-       ( -f "${OUTPUT}/mocktail/metadata/.mocktail-portable-bundle" ||
-         -f "${OUTPUT}/.mocktail-portable-bundle" ) ]] ||
+       ( -f "${OUTPUT}/melon/metadata/.melon-portable-bundle" ||
+         -f "${OUTPUT}/.melon-portable-bundle" ) ]] ||
       Die "refusing to replace unmarked output path: ${OUTPUT}"
     rm -rf -- "${OUTPUT}"
   fi
@@ -915,33 +915,33 @@ PublishBundle() {
 BuildAppImage() {
   local icon_path icon_relative_path
   [[ -n "${APPIMAGE_OUTPUT}" ]] || return 0
-  APPDIR="$(mktemp -d "${OUTPUT%/*}/.Mocktail.AppDir.XXXXXX")"
-  mkdir -p "${APPDIR}/usr/share/mocktail-bundle" \
+  APPDIR="$(mktemp -d "${OUTPUT%/*}/.Melon.AppDir.XXXXXX")"
+  mkdir -p "${APPDIR}/usr/share/melon-bundle" \
     "${APPDIR}/usr/share/applications" \
     "${APPDIR}/usr/share/icons/hicolor/scalable/apps"
-  cp -a -- "${OUTPUT}/." "${APPDIR}/usr/share/mocktail-bundle/"
-  ln -s "share/mocktail-bundle/run.sh" "${APPDIR}/usr/mocktail"
+  cp -a -- "${OUTPUT}/." "${APPDIR}/usr/share/melon-bundle/"
+  ln -s "share/melon-bundle/run.sh" "${APPDIR}/usr/melon"
   install -m 0755 -- "${PROJECT_ROOT}/packaging/AppRun" "${APPDIR}/AppRun"
   install -m 0644 -- \
-    "${PROJECT_ROOT}/packaging/io.github.CoderDayton.nightcap.desktop" \
-    "${APPDIR}/io.github.CoderDayton.nightcap.desktop"
+    "${PROJECT_ROOT}/packaging/io.github.dissering.Melon.desktop" \
+    "${APPDIR}/io.github.dissering.Melon.desktop"
   install -m 0644 -- \
-    "${PROJECT_ROOT}/packaging/io.github.CoderDayton.nightcap.desktop" \
-    "${APPDIR}/usr/share/applications/io.github.CoderDayton.nightcap.desktop"
+    "${PROJECT_ROOT}/packaging/io.github.dissering.Melon.desktop" \
+    "${APPDIR}/usr/share/applications/io.github.dissering.Melon.desktop"
   install -m 0644 -- \
-    "${PROJECT_ROOT}/packaging/io.github.CoderDayton.nightcap.svg" \
-    "${APPDIR}/io.github.CoderDayton.nightcap.svg"
+    "${PROJECT_ROOT}/packaging/io.github.dissering.Melon.svg" \
+    "${APPDIR}/io.github.dissering.Melon.svg"
   install -m 0644 -- \
-    "${PROJECT_ROOT}/packaging/io.github.CoderDayton.nightcap.svg" \
-    "${APPDIR}/usr/share/icons/hicolor/scalable/apps/io.github.CoderDayton.nightcap.svg"
+    "${PROJECT_ROOT}/packaging/io.github.dissering.Melon.svg" \
+    "${APPDIR}/usr/share/icons/hicolor/scalable/apps/io.github.dissering.Melon.svg"
   for icon_path in \
-      "${PROJECT_ROOT}"/packaging/icons/hicolor/*x*/apps/io.github.CoderDayton.nightcap.png; do
+      "${PROJECT_ROOT}"/packaging/icons/hicolor/*x*/apps/io.github.dissering.Melon.png; do
     [[ -f "${icon_path}" ]] || Die "hicolor icon set is incomplete"
     icon_relative_path="${icon_path#"${PROJECT_ROOT}/packaging/icons/hicolor/"}"
     install -D -m 0644 -- "${icon_path}" \
       "${APPDIR}/usr/share/icons/hicolor/${icon_relative_path}"
   done
-  ln -s io.github.CoderDayton.nightcap.svg "${APPDIR}/.DirIcon"
+  ln -s io.github.dissering.Melon.svg "${APPDIR}/.DirIcon"
   mkdir -p -- "$(dirname -- "${APPIMAGE_OUTPUT}")"
   ARCH=x86_64 appimagetool "${APPDIR}" "${APPIMAGE_OUTPUT}"
   rm -rf -- "${APPDIR}"
@@ -950,7 +950,7 @@ BuildAppImage() {
 }
 
 DryRun() {
-  STAGING="$(mktemp -d "${TMPDIR:-/tmp}/mocktail-portable-dry-run.XXXXXX")"
+  STAGING="$(mktemp -d "${TMPDIR:-/tmp}/melon-portable-dry-run.XXXXXX")"
   CollectDependencies
   printf 'mode=%s\n' "${MODE}"
   printf 'libc=%s\n' "${TARGET_LIBC}"
@@ -978,7 +978,7 @@ Main() {
     local -a anylinux_arguments=(
       --build-dir "${BUILD_DIR}" --appimage "${APPIMAGE_OUTPUT}"
     )
-    if [[ "${MOCKTAIL_ANYLINUX_SYSTEM_INSTALL:-0}" == 1 ]]; then
+    if [[ "${MELON_ANYLINUX_SYSTEM_INSTALL:-0}" == 1 ]]; then
       anylinux_arguments+=(--system-install)
     fi
     exec "${PROJECT_ROOT}/scripts/package_anylinux.sh" "${anylinux_arguments[@]}"

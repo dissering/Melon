@@ -1,13 +1,13 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_XR_CONTROLLER_INPUT_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_XR_CONTROLLER_INPUT_H_
+#ifndef MELON_RUNTIME_ROBLOX_XR_CONTROLLER_INPUT_H_
+#define MELON_RUNTIME_ROBLOX_XR_CONTROLLER_INPUT_H_
 
 #include <cstdint>
 
-#include "mocktail/platform/platform_runtime.h"
-#include "mocktail/status.h"
-#include "mocktail/vr/xr_controller_abi.h"
+#include "melon/platform/platform_runtime.h"
+#include "melon/status.h"
+#include "melon/vr/xr_controller_abi.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Delivers OpenXR tracked-controller input through the one authoritative
@@ -50,9 +50,9 @@ public:
   // resolving them through dlsym. A null pop makes the module inert, matching
   // the non-VR case. Production callers use Initialize().
   bool InitializeWithAbi(EventSink sink, void *context,
-                         MocktailVrControllerPopFn pop,
-                         MocktailVrControllerHapticsFn haptics,
-                         MocktailVrControllerStopHapticsFn stop_haptics);
+                         MelonVrControllerPopFn pop,
+                         MelonVrControllerHapticsFn haptics,
+                         MelonVrControllerStopHapticsFn stop_haptics);
   void Shutdown();
   bool active() const { return pop_ != nullptr; }
 
@@ -95,6 +95,6 @@ private:
 };
 
 } // namespace runtime
-} // namespace mocktail
+} // namespace melon
 
-#endif // MOCKTAIL_RUNTIME_ROBLOX_XR_CONTROLLER_INPUT_H_
+#endif // MELON_RUNTIME_ROBLOX_XR_CONTROLLER_INPUT_H_

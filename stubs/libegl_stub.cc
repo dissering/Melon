@@ -1,6 +1,6 @@
-// When Mocktail has an SDL window, this transitional shim exposes that
+// When Melon has an SDL window, this transitional shim exposes that
 // window's EGL display/surface/context to Android-side code. Deterministic
-// fake handles require MOCKTAIL_ENABLE_TEST_GRAPHICS_STUBS=1.
+// fake handles require MELON_ENABLE_TEST_GRAPHICS_STUBS=1.
 
 #include <atomic>
 #include <cstdint>
@@ -56,14 +56,14 @@ thread_local EGLSurface g_current_read_surface = nullptr;
 thread_local EGLint g_last_error = kEglSuccess;
 
 bool TraceEnabled() {
-  return std::getenv("MOCKTAIL_EGL_TRACE") != nullptr ||
-         std::getenv("MOCKTAIL_GL_TRACE") != nullptr ||
-         std::getenv("MOCKTAIL_TRACE_ALL") != nullptr ||
-         std::getenv("MOCKTAIL_FULL_TRACE") != nullptr;
+  return std::getenv("MELON_EGL_TRACE") != nullptr ||
+         std::getenv("MELON_GL_TRACE") != nullptr ||
+         std::getenv("MELON_TRACE_ALL") != nullptr ||
+         std::getenv("MELON_FULL_TRACE") != nullptr;
 }
 
 bool TestGraphicsStubsEnabled() {
-  const char* value = std::getenv("MOCKTAIL_ENABLE_TEST_GRAPHICS_STUBS");
+  const char* value = std::getenv("MELON_ENABLE_TEST_GRAPHICS_STUBS");
   return value != nullptr && std::strcmp(value, "1") == 0;
 }
 
@@ -99,70 +99,70 @@ EGLSurface FallbackSurface() {
 EGLDisplay WindowDisplay() {
   using Fn = void* (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_egl_display");
+  Fn fn = ResolveCached(&cached_fn, "melon_egl_display");
   return fn != nullptr ? fn() : nullptr;
 }
 
 EGLConfig WindowConfig() {
   using Fn = void* (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_egl_config");
+  Fn fn = ResolveCached(&cached_fn, "melon_egl_config");
   return fn != nullptr ? fn() : nullptr;
 }
 
 EGLContext WindowContext() {
   using Fn = void* (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_egl_context");
+  Fn fn = ResolveCached(&cached_fn, "melon_egl_context");
   return fn != nullptr ? fn() : nullptr;
 }
 
 EGLSurface WindowSurface() {
   using Fn = void* (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_egl_surface");
+  Fn fn = ResolveCached(&cached_fn, "melon_egl_surface");
   return fn != nullptr ? fn() : nullptr;
 }
 
 bool MakeWindowCurrent() {
   using Fn = bool (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_window_make_current");
+  Fn fn = ResolveCached(&cached_fn, "melon_window_make_current");
   return fn != nullptr && fn();
 }
 
 bool ReleaseWindowCurrent() {
   using Fn = bool (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_window_release_current");
+  Fn fn = ResolveCached(&cached_fn, "melon_window_release_current");
   return fn != nullptr && fn();
 }
 
 bool SwapWindowBuffers() {
   using Fn = bool (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_window_swap_buffers");
+  Fn fn = ResolveCached(&cached_fn, "melon_window_swap_buffers");
   return fn != nullptr && fn();
 }
 
 void* WindowGlProcAddress(const char* name) {
   using Fn = void* (*)(const char*);
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_gl_proc_address");
+  Fn fn = ResolveCached(&cached_fn, "melon_gl_proc_address");
   return fn != nullptr ? fn(name) : nullptr;
 }
 
 int WindowWidth() {
   using Fn = int (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_window_width");
+  Fn fn = ResolveCached(&cached_fn, "melon_window_width");
   return fn != nullptr ? fn() : 1280;
 }
 
 int WindowHeight() {
   using Fn = int (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_window_height");
+  Fn fn = ResolveCached(&cached_fn, "melon_window_height");
   return fn != nullptr ? fn() : 720;
 }
 
@@ -448,7 +448,7 @@ EGLBoolean eglSwapInterval(EGLDisplay display, EGLint interval) {
   }
   using Fn = bool (*)(int);
   static Fn cached_fn = nullptr;
-  const Fn fn = ResolveCached(&cached_fn, "mocktail_window_set_swap_interval");
+  const Fn fn = ResolveCached(&cached_fn, "melon_window_set_swap_interval");
   const bool applied = fn != nullptr && fn(interval);
   SetError(applied ? kEglSuccess : kEglBadMatch);
   return applied ? kEglTrue : kEglFalse;
@@ -481,9 +481,9 @@ const char* eglQueryString(EGLDisplay display, EGLint name) {
   SetError(kEglSuccess);
   switch (name) {
     case 0x3053:
-      return "1.5 Mocktail";
+      return "1.5 Melon";
     case 0x3054:
-      return "Mocktail";
+      return "Melon";
     case 0x3055:
       return "EGL_KHR_create_context EGL_KHR_surfaceless_context";
     case 0x308d:

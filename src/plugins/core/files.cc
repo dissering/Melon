@@ -11,7 +11,7 @@
 #include <thread>
 #include <vector>
 
-namespace nightcap::plugins::files {
+namespace melon::plugins::files {
 namespace {
 
 std::string Describe(const std::filesystem::path& path, const char* what) {
@@ -146,4 +146,4 @@ bool ExclusiveLock::Acquire(const std::filesystem::path& path,
   }
 }
 
-}  // namespace nightcap::plugins::files
+}  // namespace melon::plugins::files

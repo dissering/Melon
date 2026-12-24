@@ -1,17 +1,17 @@
-#ifndef MOCKTAIL_VR_ROBLOX_VR_DEVICE_BRIDGE_INTERNAL_H_
-#define MOCKTAIL_VR_ROBLOX_VR_DEVICE_BRIDGE_INTERNAL_H_
+#ifndef MELON_VR_ROBLOX_VR_DEVICE_BRIDGE_INTERNAL_H_
+#define MELON_VR_ROBLOX_VR_DEVICE_BRIDGE_INTERNAL_H_
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 
-#include "mocktail/vr/vr_pose_math.h"
-#include "mocktail/vr/xr_controller.h"
+#include "melon/vr/vr_pose_math.h"
+#include "melon/vr/xr_controller.h"
 #include "vr/roblox_vr_address_resolver.h"
 
-namespace mocktail::vr { struct ScriptedPoseSample; }
-namespace mocktail::vr::internal {
+namespace melon::vr { struct ScriptedPoseSample; }
+namespace melon::vr::internal {
 
 // Runs every machine-code, vtable and range check on resolved addresses.
 // Returns an empty string, or the first check that failed.
@@ -72,7 +72,7 @@ std::size_t SetMotorDescriptorSlot(std::uintptr_t image_base,
                                                    std::uintptr_t rva));
 
 // Computes the record orientation for a hand pose: the aim pose (or, with
-// MOCKTAIL_VR_HAND_POSE_SOURCE=grip, the grip pose) pitched by the engine's
+// MELON_VR_HAND_POSE_SOURCE=grip, the grip pose) pitched by the engine's
 // own hand pitch plus the configurable offset.
 pose::Quat ComputeHandRecordOrientation(const VrHandPose& source,
                                         float native_pitch_deg);
@@ -178,6 +178,6 @@ bool HasExpectedVrDebugDeviceVtable(const std::uintptr_t* vtable,
                                     std::uintptr_t image_base,
                                     const VrAddresses& addresses);
 
-} // namespace mocktail::vr::internal
+} // namespace melon::vr::internal
 
-#endif // MOCKTAIL_VR_ROBLOX_VR_DEVICE_BRIDGE_INTERNAL_H_
+#endif // MELON_VR_ROBLOX_VR_DEVICE_BRIDGE_INTERNAL_H_

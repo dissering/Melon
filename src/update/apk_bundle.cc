@@ -34,7 +34,7 @@
 #include "update/payload_integrity.h"
 #include "update/zip_archive.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 constexpr std::size_t kMaximumApkBytes = 1024ULL * 1024ULL * 1024ULL;
@@ -616,4 +616,4 @@ ExpectedPayloadIdentity ExactPayloadIdentity(
   return {profile.version_name, profile.version_code, profile.elf_build_id};
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

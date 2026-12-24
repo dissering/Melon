@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_DISCORD_RPC_H_
-#define MOCKTAIL_RUNTIME_DISCORD_RPC_H_
+#ifndef MELON_RUNTIME_DISCORD_RPC_H_
+#define MELON_RUNTIME_DISCORD_RPC_H_
 
 #include <cstdint>
 #include <memory>
@@ -9,7 +9,7 @@
 #include "runtime/roblox_experience_presence.h"
 #include "runtime/runtime_config.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct DiscordRpcActivity {
@@ -27,7 +27,7 @@ struct DiscordRpcActivity {
 
 // site/join.html: opens the place and server after its '#' as a roblox:// link.
 inline constexpr char kDiscordJoinPage[] =
-    "https://coderdayton.github.io/nightcap/join.html";
+    "https://dissering.github.io/melon/join.html";
 
 bool IsPublicDiscordJoin(const RobloxExperienceLaunchRequest& request);
 std::string BuildDiscordJoinUrl(const RobloxExperienceLaunchRequest& request);
@@ -54,7 +54,7 @@ class DiscordRpcSession final {
   void Reconfigure(const DiscordRpcConfig& config);
   RobloxExperiencePresenceObserver observer();
 
-  // A plugin's activity, only while Nightcap's own status is off. Starts the
+  // A plugin's activity, only while Melon's own status is off. Starts the
   // worker on first use; nullopt clears the activity.
   bool SetPluginActivity(std::optional<DiscordRpcActivity> activity,
                          std::string* error);
@@ -68,6 +68,6 @@ class DiscordRpcSession final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_DISCORD_RPC_H_
+#endif  // MELON_RUNTIME_DISCORD_RPC_H_

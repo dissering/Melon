@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii from komaruworld/melon. See README "About this fork".
 #include "runtime/runtime_paths.h"
 
 #define JSON_NOEXCEPTION 1
@@ -16,7 +16,7 @@
 
 #include "compat/guest_abi.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -247,7 +247,7 @@ bool PublishManagedPayloadBinding(const ManagedPayloadBinding& binding,
 
   static std::atomic_uint64_t sequence{0};
   const std::filesystem::path temporary_link =
-      binding.link.string() + ".mocktail-next-" +
+      binding.link.string() + ".melon-next-" +
       std::to_string(static_cast<unsigned long long>(getpid())) + "-" +
       std::to_string(sequence.fetch_add(1, std::memory_order_relaxed));
   const std::filesystem::file_status temporary_status =
@@ -305,12 +305,12 @@ RuntimePaths RuntimePaths::FromEnvironment(
       paths.home_ / ".var/app/org.vinegarhq.Sober/data/sober";
   paths.sober_cache_root_ =
       paths.home_ / ".var/app/org.vinegarhq.Sober/cache/sober";
-  if (environment.HasNonEmpty("MOCKTAIL_CONFIG_ROOT")) {
-    paths.config_root_ = environment.GetOr("MOCKTAIL_CONFIG_ROOT", "");
+  if (environment.HasNonEmpty("MELON_CONFIG_ROOT")) {
+    paths.config_root_ = environment.GetOr("MELON_CONFIG_ROOT", "");
   } else {
     paths.config_root_ =
         XdgHome(environment, "XDG_CONFIG_HOME", paths.home_ / ".config") /
-        "mocktail";
+        "melon";
   }
 
   const std::filesystem::path xdg_data_home =
@@ -320,20 +320,20 @@ RuntimePaths RuntimePaths::FromEnvironment(
   const std::filesystem::path xdg_state_home =
       XdgHome(environment, "XDG_STATE_HOME", paths.home_ / ".local/state");
   paths.data_root_ =
-      environment.HasNonEmpty("MOCKTAIL_DATA_ROOT")
-          ? std::filesystem::path(environment.GetOr("MOCKTAIL_DATA_ROOT", ""))
-          : xdg_data_home / "mocktail";
+      environment.HasNonEmpty("MELON_DATA_ROOT")
+          ? std::filesystem::path(environment.GetOr("MELON_DATA_ROOT", ""))
+          : xdg_data_home / "melon";
   paths.cache_root_ =
-      environment.HasNonEmpty("MOCKTAIL_CACHE_ROOT")
-          ? std::filesystem::path(environment.GetOr("MOCKTAIL_CACHE_ROOT", ""))
-          : xdg_cache_home / "mocktail";
+      environment.HasNonEmpty("MELON_CACHE_ROOT")
+          ? std::filesystem::path(environment.GetOr("MELON_CACHE_ROOT", ""))
+          : xdg_cache_home / "melon";
   paths.state_root_ =
-      environment.HasNonEmpty("MOCKTAIL_STATE_ROOT")
-          ? std::filesystem::path(environment.GetOr("MOCKTAIL_STATE_ROOT", ""))
-          : xdg_state_home / "mocktail";
+      environment.HasNonEmpty("MELON_STATE_ROOT")
+          ? std::filesystem::path(environment.GetOr("MELON_STATE_ROOT", ""))
+          : xdg_state_home / "melon";
   paths.auth_root_ =
-      environment.HasNonEmpty("MOCKTAIL_AUTH_ROOT")
-          ? std::filesystem::path(environment.GetOr("MOCKTAIL_AUTH_ROOT", ""))
+      environment.HasNonEmpty("MELON_AUTH_ROOT")
+          ? std::filesystem::path(environment.GetOr("MELON_AUTH_ROOT", ""))
           : paths.data_root_ / "auth";
   paths.payloads_root_ = paths.data_root_ / "payloads";
   paths.downloads_root_ = paths.cache_root_ / "downloads";
@@ -348,19 +348,19 @@ RuntimePaths RuntimePaths::FromEnvironment(
 
   paths.cookie_file_ = paths.auth_root_ / "roblox.cookie";
   paths.use_real_sober_paths_ =
-      LegacyEnabled(environment, "MOCKTAIL_USE_REAL_SOBER_PATHS");
-  if (environment.HasNonEmpty("MOCKTAIL_ASSET_OVERLAY_DIR")) {
+      LegacyEnabled(environment, "MELON_USE_REAL_SOBER_PATHS");
+  if (environment.HasNonEmpty("MELON_ASSET_OVERLAY_DIR")) {
     paths.asset_overlay_dir_ =
-        environment.GetOr("MOCKTAIL_ASSET_OVERLAY_DIR", "");
+        environment.GetOr("MELON_ASSET_OVERLAY_DIR", "");
   } else {
     paths.asset_overlay_dir_ = paths.DefaultSoberAwarePath(
         paths.sober_data_root_ / "asset_overlay",
         paths.data_root_ / "asset_overlay");
   }
   paths.texture_override_dir_ =
-      environment.HasNonEmpty("MOCKTAIL_TEXTURE_OVERRIDE_DIR")
+      environment.HasNonEmpty("MELON_TEXTURE_OVERRIDE_DIR")
           ? std::filesystem::path(
-                environment.GetOr("MOCKTAIL_TEXTURE_OVERRIDE_DIR", ""))
+                environment.GetOr("MELON_TEXTURE_OVERRIDE_DIR", ""))
           : paths.config_root_ / "textures";
   return paths;
 }
@@ -616,15 +616,15 @@ bool ExportRuntimePathEnvironment(const RuntimePaths& paths,
     }
   }
 
-  return SetEnvironmentDefault("MOCKTAIL_RUNTIME_ROOT",
+  return SetEnvironmentDefault("MELON_RUNTIME_ROOT",
                                paths.android_runtime_root(), error) &&
-         SetEnvironmentDefault("MOCKTAIL_ANDROID_CACHE_HOST_ROOT",
+         SetEnvironmentDefault("MELON_ANDROID_CACHE_HOST_ROOT",
                                paths.android_cache_root(), error) &&
-         SetEnvironmentDefault("MOCKTAIL_VULKAN_SHADER_CACHE_HOST_PATH",
+         SetEnvironmentDefault("MELON_VULKAN_SHADER_CACHE_HOST_PATH",
                                paths.vulkan_shader_cache_file(), error) &&
-         SetEnvironmentDefault("MOCKTAIL_TEXTURE_OVERRIDE_DIR",
+         SetEnvironmentDefault("MELON_TEXTURE_OVERRIDE_DIR",
                                paths.texture_override_dir(), error) &&
-         SetEnvironmentDefault("MOCKTAIL_ASSET_OVERLAY_DIR",
+         SetEnvironmentDefault("MELON_ASSET_OVERLAY_DIR",
                                paths.asset_overlay_dir(), error);
 }
 
@@ -702,4 +702,4 @@ std::filesystem::path ResolveAdjacentRobloxAssetPath(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

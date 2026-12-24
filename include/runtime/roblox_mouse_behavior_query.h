@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_MOUSE_BEHAVIOR_QUERY_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_MOUSE_BEHAVIOR_QUERY_H_
+#ifndef MELON_RUNTIME_ROBLOX_MOUSE_BEHAVIOR_QUERY_H_
+#define MELON_RUNTIME_ROBLOX_MOUSE_BEHAVIOR_QUERY_H_
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 // nativeGetMainWindowIsMouseLockedCenter returns MouseBehavior == LockCenter,
 // with MouseBehavior at *(*(getter(argument) + window) + behavior).

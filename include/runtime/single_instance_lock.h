@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_SINGLE_INSTANCE_LOCK_H_
-#define MOCKTAIL_RUNTIME_SINGLE_INSTANCE_LOCK_H_
+#ifndef MELON_RUNTIME_SINGLE_INSTANCE_LOCK_H_
+#define MELON_RUNTIME_SINGLE_INSTANCE_LOCK_H_
 
 #include <filesystem>
 #include <string>
@@ -8,7 +8,7 @@
 #include "runtime/environment.h"
 #include "runtime/runtime_paths.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Stable lowercase-hex namespace derived from the executable installation
@@ -23,15 +23,15 @@ std::filesystem::path CurrentUserInstanceLockPath();
 std::filesystem::path CurrentExecutableIdentityPath();
 
 // How far the holder of an instance lock got, kept in the lock file for the
-// launcher. A free lock left at kNightcapInstanceShown means it crashed.
-inline constexpr std::string_view kNightcapInstanceShown = "shown";
-inline constexpr std::string_view kNightcapInstanceClosed = "closed";
-inline constexpr std::string_view kNightcapInstanceRestarting = "restarting";
+// launcher. A free lock left at kMelonInstanceShown means it crashed.
+inline constexpr std::string_view kMelonInstanceShown = "shown";
+inline constexpr std::string_view kMelonInstanceClosed = "closed";
+inline constexpr std::string_view kMelonInstanceRestarting = "restarting";
 
 // Empty until the holder has shown its window.
-std::string ReadNightcapInstanceState(const std::filesystem::path& lock_file);
+std::string ReadMelonInstanceState(const std::filesystem::path& lock_file);
 
-// Holds a non-blocking advisory lock for one Mocktail game process. The
+// Holds a non-blocking advisory lock for one Melon game process. The
 // descriptor remains open for the lifetime of this object, so the kernel also
 // releases the lock after a crash or forced process termination.
 class SingleInstanceLock final {
@@ -48,7 +48,7 @@ class SingleInstanceLock final {
   static SingleInstanceLock AcquireForCurrentUser();
   // Updater canaries use fully isolated data/cache/state roots and an
   // isolated lock so they can validate a candidate while the user's current
-  // payload remains open. Normal launches use one lock per user and Mocktail
+  // payload remains open. Normal launches use one lock per user and Melon
   // installation path.
   static SingleInstanceLock AcquireForLaunch(const Environment& environment,
                                              const RuntimePaths& paths);
@@ -74,6 +74,6 @@ class SingleInstanceLock final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_SINGLE_INSTANCE_LOCK_H_
+#endif  // MELON_RUNTIME_SINGLE_INSTANCE_LOCK_H_

@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_PLATFORM_WEB_SYMBOLS_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_PLATFORM_WEB_SYMBOLS_H_
+#ifndef MELON_RUNTIME_ROBLOX_PLATFORM_WEB_SYMBOLS_H_
+#define MELON_RUNTIME_ROBLOX_PLATFORM_WEB_SYMBOLS_H_
 
 #include "runtime/roblox_account_bridge.h"
 #include "runtime/roblox_browser_service_bridge.h"
 #include "runtime/roblox_permissions_bridge.h"
 #include "runtime/roblox_web_view_bridge.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Exported web-platform entrypoints resolved as one capability. Keeping
@@ -30,6 +30,6 @@ RobloxPlatformWebSymbols ResolveRobloxPlatformWebSymbols(
     DeleteWebViewConnectionFn delete_connection);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_PLATFORM_WEB_SYMBOLS_H_
+#endif  // MELON_RUNTIME_ROBLOX_PLATFORM_WEB_SYMBOLS_H_

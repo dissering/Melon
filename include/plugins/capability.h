@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_CAPABILITY_H_
-#define NIGHTCAP_PLUGINS_CAPABILITY_H_
+#ifndef MELON_PLUGINS_CAPABILITY_H_
+#define MELON_PLUGINS_CAPABILITY_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -9,7 +9,7 @@
 
 // The one table of what a plugin may ask for. The method gate, the consent
 // sentences and the Settings switches all read it.
-namespace nightcap::plugins {
+namespace melon::plugins {
 
 enum class Capability : std::uint8_t {
   kGameRead,

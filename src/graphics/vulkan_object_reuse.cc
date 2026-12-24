@@ -1,11 +1,11 @@
-#include "mocktail/graphics/vulkan_object_reuse.h"
+#include "melon/graphics/vulkan_object_reuse.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
 
-namespace mocktail::graphics {
+namespace melon::graphics {
 namespace {
 
 void AppendBytes(std::string* key, const void* data, std::size_t size) {
@@ -33,56 +33,56 @@ void AppendNames(std::string* key, const char* const* names,
 
 // End of the last field of a known feature struct, so tail padding, which the
 // app may leave uninitialized, never reaches the key.
-#define MOCKTAIL_FEATURE_END(Type, Struct, last) \
+#define MELON_FEATURE_END(Type, Struct, last) \
   case Type:                                     \
     return offsetof(Struct, last) + sizeof(Struct::last);
 
 std::size_t FeatureStructEnd(VkStructureType type) {
   switch (type) {
-    MOCKTAIL_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
+    MELON_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
                          VkPhysicalDeviceFeatures2, features)
-    MOCKTAIL_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
+    MELON_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES,
                          VkPhysicalDeviceVulkan11Features, shaderDrawParameters)
-    MOCKTAIL_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
+    MELON_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                          VkPhysicalDeviceVulkan12Features,
                          subgroupBroadcastDynamicId)
-    MOCKTAIL_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
+    MELON_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
                          VkPhysicalDeviceVulkan13Features, maintenance4)
-    MOCKTAIL_FEATURE_END(
+    MELON_FEATURE_END(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES,
         VkPhysicalDeviceTimelineSemaphoreFeatures, timelineSemaphore)
-    MOCKTAIL_FEATURE_END(
+    MELON_FEATURE_END(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_HOST_QUERY_RESET_FEATURES,
         VkPhysicalDeviceHostQueryResetFeatures, hostQueryReset)
-    MOCKTAIL_FEATURE_END(
+    MELON_FEATURE_END(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SYNCHRONIZATION_2_FEATURES,
         VkPhysicalDeviceSynchronization2Features, synchronization2)
-    MOCKTAIL_FEATURE_END(
+    MELON_FEATURE_END(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_FEATURES,
         VkPhysicalDeviceDynamicRenderingFeatures, dynamicRendering)
-    MOCKTAIL_FEATURE_END(
+    MELON_FEATURE_END(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_FEATURES,
         VkPhysicalDeviceDescriptorIndexingFeatures, runtimeDescriptorArray)
-    MOCKTAIL_FEATURE_END(
+    MELON_FEATURE_END(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_BUFFER_DEVICE_ADDRESS_FEATURES,
         VkPhysicalDeviceBufferDeviceAddressFeatures,
         bufferDeviceAddressMultiDevice)
-    MOCKTAIL_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES,
+    MELON_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_16BIT_STORAGE_FEATURES,
                          VkPhysicalDevice16BitStorageFeatures,
                          storageInputOutput16)
-    MOCKTAIL_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_8BIT_STORAGE_FEATURES,
+    MELON_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_8BIT_STORAGE_FEATURES,
                          VkPhysicalDevice8BitStorageFeatures,
                          storagePushConstant8)
-    MOCKTAIL_FEATURE_END(
+    MELON_FEATURE_END(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_FLOAT16_INT8_FEATURES,
         VkPhysicalDeviceShaderFloat16Int8Features, shaderInt8)
-    MOCKTAIL_FEATURE_END(
+    MELON_FEATURE_END(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLER_YCBCR_CONVERSION_FEATURES,
         VkPhysicalDeviceSamplerYcbcrConversionFeatures, samplerYcbcrConversion)
-    MOCKTAIL_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTIVIEW_FEATURES,
+    MELON_FEATURE_END(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTIVIEW_FEATURES,
                          VkPhysicalDeviceMultiviewFeatures,
                          multiviewTessellationShader)
-    MOCKTAIL_FEATURE_END(
+    MELON_FEATURE_END(
         VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_DRAW_PARAMETERS_FEATURES,
         VkPhysicalDeviceShaderDrawParametersFeatures, shaderDrawParameters)
     default:
@@ -90,7 +90,7 @@ std::size_t FeatureStructEnd(VkStructureType type) {
   }
 }
 
-#undef MOCKTAIL_FEATURE_END
+#undef MELON_FEATURE_END
 
 }  // namespace
 
@@ -141,4 +141,4 @@ std::string VulkanDeviceKey(VkPhysicalDevice physical_device,
   return key;
 }
 
-}  // namespace mocktail::graphics
+}  // namespace melon::graphics

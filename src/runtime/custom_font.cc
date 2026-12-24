@@ -9,7 +9,7 @@
 #include <system_error>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -186,4 +186,4 @@ bool BuildCustomFontOverlay(const std::filesystem::path& font,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

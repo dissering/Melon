@@ -20,7 +20,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 bool Enabled(const Environment& environment, std::string_view name) {
@@ -105,7 +105,7 @@ bool SafeLogLine(std::string_view line) {
       "[compat]",
       "[window] first Roblox Vulkan frame presented",
       "[vulkan]",
-      "[nightcap][audio]",
+      "[melon][audio]",
       "[input]",
       "[lifecycle]",
       "[main] Roblox lifecycle shutdown: Stopped",
@@ -165,7 +165,7 @@ std::string PayloadSummary(const RuntimePaths& paths) {
 }
 
 std::size_t MaximumLogBytes(const Environment& environment) {
-  const auto value = environment.Get("MOCKTAIL_SUPPORT_MAX_LOG_BYTES");
+  const auto value = environment.Get("MELON_SUPPORT_MAX_LOG_BYTES");
   if (!value.has_value()) return 256U * 1024U;
   std::size_t parsed = 0;
   for (const unsigned char character : *value) {
@@ -181,7 +181,7 @@ void PruneBundles(const std::filesystem::path& root) {
   for (std::filesystem::directory_iterator iterator(root, error), end;
        !error && iterator != end; iterator.increment(error)) {
     if (iterator->is_directory(error) &&
-        iterator->path().filename().string().find("mocktail-support-") == 0) {
+        iterator->path().filename().string().find("melon-support-") == 0) {
       bundles.push_back(*iterator);
     }
   }
@@ -203,7 +203,7 @@ SupportBundleCollectionResult CollectFailureSupportBundle(
     std::string_view context, std::string_view reason, int exit_code,
     const std::filesystem::path& source_log) {
   SupportBundleCollectionResult result;
-  if (Enabled(environment, "MOCKTAIL_DISABLE_SUPPORT_BUNDLE")) return result;
+  if (Enabled(environment, "MELON_DISABLE_SUPPORT_BUNDLE")) return result;
   if (!IsDiagnosticToken(context) || !IsDiagnosticToken(reason) ||
       exit_code < 0 || exit_code > 255) {
     result.error = "invalid support bundle request";
@@ -211,9 +211,9 @@ SupportBundleCollectionResult CollectFailureSupportBundle(
   }
   result.attempted = true;
   const std::filesystem::path output_root =
-      environment.HasNonEmpty("MOCKTAIL_SUPPORT_OUTPUT_ROOT")
+      environment.HasNonEmpty("MELON_SUPPORT_OUTPUT_ROOT")
           ? std::filesystem::path(
-                environment.GetOr("MOCKTAIL_SUPPORT_OUTPUT_ROOT", ""))
+                environment.GetOr("MELON_SUPPORT_OUTPUT_ROOT", ""))
           : paths.state_root() / "support";
   if (!output_root.is_absolute() || output_root == paths.state_root() ||
       output_root == paths.data_root() || output_root == paths.cache_root()) {
@@ -232,7 +232,7 @@ SupportBundleCollectionResult CollectFailureSupportBundle(
                          std::chrono::system_clock::now().time_since_epoch())
                          .count();
   const std::filesystem::path bundle =
-      output_root / ("mocktail-support-" + std::to_string(epoch) + "-" +
+      output_root / ("melon-support-" + std::to_string(epoch) + "-" +
                      std::to_string(getpid()));
   if (!std::filesystem::create_directory(bundle, error)) {
     result.error = "cannot create native support bundle";
@@ -282,4 +282,4 @@ void FailureSupportBundleGuard::SetExitCode(int exit_code) {
 
 void FailureSupportBundleGuard::Disarm() { armed_ = false; }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

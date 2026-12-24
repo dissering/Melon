@@ -8,7 +8,7 @@
 #include "plugins/core/files.h"
 #include "plugins/manifest.h"
 
-namespace nightcap::plugins {
+namespace melon::plugins {
 namespace {
 
 constexpr int kFormatVersion = 1;
@@ -84,7 +84,7 @@ LoadedState Parse(const std::string& text, const std::filesystem::path& path) {
   if (version->get<std::int64_t>() != kFormatVersion) {
     return unreadable("written in format " +
                       std::to_string(version->get<std::int64_t>()) +
-                      ", which this Nightcap does not read");
+                      ", which this Melon does not read");
   }
   const auto plugins = document.find("plugins");
   if (plugins == document.end() || !plugins->is_object()) {
@@ -167,4 +167,4 @@ bool ResetState(const std::filesystem::path& path, std::string* error) {
   return files::WriteFileAtomically(path, Serialize({}), 0600, error);
 }
 
-}  // namespace nightcap::plugins
+}  // namespace melon::plugins

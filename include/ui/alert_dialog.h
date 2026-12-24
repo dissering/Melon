@@ -1,9 +1,9 @@
-#ifndef NIGHTCAP_UI_ALERT_DIALOG_H_
-#define NIGHTCAP_UI_ALERT_DIALOG_H_
+#ifndef MELON_UI_ALERT_DIALOG_H_
+#define MELON_UI_ALERT_DIALOG_H_
 
 #include <adwaita.h>
 
-namespace nightcap::ui {
+namespace melon::ui {
 
 // A two-button question, not yet presented. Closing it answers `cancel_id`.
 // Without `default_id`, Enter answers nothing.
@@ -26,6 +26,6 @@ inline AdwDialog* NewAlertDialog(const char* heading, const char* body,
   return dialog;
 }
 
-}  // namespace nightcap::ui
+}  // namespace melon::ui
 
-#endif  // NIGHTCAP_UI_ALERT_DIALOG_H_
+#endif  // MELON_UI_ALERT_DIALOG_H_

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_SESSION_LOG_H_
-#define MOCKTAIL_RUNTIME_SESSION_LOG_H_
+#ifndef MELON_RUNTIME_SESSION_LOG_H_
+#define MELON_RUNTIME_SESSION_LOG_H_
 
 #include <chrono>
 #include <filesystem>
@@ -9,7 +9,7 @@
 #include "runtime/environment.h"
 #include "runtime/runtime_paths.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct SessionBuildInformation {
@@ -77,6 +77,6 @@ class SessionLog final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_SESSION_LOG_H_
+#endif  // MELON_RUNTIME_SESSION_LOG_H_

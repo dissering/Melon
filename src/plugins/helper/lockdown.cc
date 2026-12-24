@@ -15,7 +15,7 @@
 #include <cstring>
 #include <vector>
 
-namespace nightcap::plugins::helper {
+namespace melon::plugins::helper {
 namespace {
 
 #if defined(__x86_64__)

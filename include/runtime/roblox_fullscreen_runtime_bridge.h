@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_H_
+#ifndef MELON_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_H_
+#define MELON_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_H_
 
 #include <cstdint>
 
 #include "compat/build_profile.h"
-#include "mocktail/status.h"
+#include "melon/status.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Composes the Android CoreScript fullscreen intent with SDL and the exact
@@ -38,6 +38,6 @@ class RobloxFullscreenRuntimeBridge final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_H_
+#endif  // MELON_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_H_

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -13,7 +13,7 @@ umask 077
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 source "${SCRIPT_DIR}/payload_integrity.sh"
 
-STORE_ROOT="${MOCKTAIL_PAYLOAD_STORE_ROOT:-${XDG_DATA_HOME:-${HOME}/.local/share}/mocktail}"
+STORE_ROOT="${MELON_PAYLOAD_STORE_ROOT:-${XDG_DATA_HOME:-${HOME}/.local/share}/melon}"
 COMPATIBILITY_PATH=""
 EXPECTED_CURRENT=""
 EXPECTED_PAYLOAD_FINGERPRINT=""

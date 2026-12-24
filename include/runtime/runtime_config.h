@@ -1,6 +1,6 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
-#ifndef MOCKTAIL_RUNTIME_RUNTIME_CONFIG_H_
-#define MOCKTAIL_RUNTIME_RUNTIME_CONFIG_H_
+// Modified by vii from komaruworld/melon. See README "About this fork".
+#ifndef MELON_RUNTIME_RUNTIME_CONFIG_H_
+#define MELON_RUNTIME_RUNTIME_CONFIG_H_
 
 #include <filesystem>
 #include <optional>
@@ -14,7 +14,7 @@
 #include "runtime/performance_policy.h"
 #include "runtime/server_history.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // VR is opt-in in every build (--vr or vr.enabled: true). A VR-capable build
@@ -83,10 +83,10 @@ inline constexpr double kMaximumVrHandPitchOffset = 90.0;
 
 // Variables the VR code reads itself. vr.* keys in config.yaml set them.
 inline constexpr std::string_view kVrOptionVariables[] = {
-    "MOCKTAIL_VR_RUNTIME",          "MOCKTAIL_VR_SRGB",
-    "MOCKTAIL_VR_RENDER_SCALE",     "MOCKTAIL_VR_DESKTOP_MIRROR",
-    "MOCKTAIL_VR_KEYBOARD",         "MOCKTAIL_VR_WORLD_SCALE",
-    "MOCKTAIL_VR_HAND_POSE_SOURCE", "MOCKTAIL_VR_HAND_PITCH_OFFSET",
+    "MELON_VR_RUNTIME",          "MELON_VR_SRGB",
+    "MELON_VR_RENDER_SCALE",     "MELON_VR_DESKTOP_MIRROR",
+    "MELON_VR_KEYBOARD",         "MELON_VR_WORLD_SCALE",
+    "MELON_VR_HAND_POSE_SOURCE", "MELON_VR_HAND_PITCH_OFFSET",
     "XR_RUNTIME_JSON",
 };
 
@@ -134,7 +134,7 @@ struct DiscordRpcImagesConfig {
   std::string small_text = "Roblox";
 };
 
-// Roblox's own Discord application. It has none of Nightcap's asset keys.
+// Roblox's own Discord application. It has none of Melon's asset keys.
 inline constexpr std::string_view kRobloxDiscordApplicationId =
     "363445589247131668";
 
@@ -158,7 +158,7 @@ std::optional<NetworkProxyConfig> ReadNetworkProxy(const Environment& environmen
 std::string BuildNetworkProxyUrl(const NetworkProxyConfig& proxy,
                                  bool include_credentials = false);
 
-// Immutable, supported runtime options. Advanced MOCKTAIL_PATCH_* controls
+// Immutable, supported runtime options. Advanced MELON_PATCH_* controls
 // intentionally do not belong here; they remain isolated in the legacy path.
 class RuntimeConfig {
  public:
@@ -166,7 +166,7 @@ class RuntimeConfig {
 
   bool headless() const { return headless_; }
   bool vr_enabled() const { return vr_enabled_; }
-  // MOCKTAIL_VR_ENABLED (--vr, --no-vr) wins over MOCKTAIL_VR_MODE.
+  // MELON_VR_ENABLED (--vr, --no-vr) wins over MELON_VR_MODE.
   VrMode vr_mode() const { return vr_mode_; }
   bool vr_valid() const { return vr_valid_; }
   // Servers kept in servers.json; 0 keeps none.
@@ -208,7 +208,7 @@ class RuntimeConfig {
   // OpenXR runtime's xrWaitFrame paces Roblox at the headset refresh rate.
   const FrameRatePolicy& vr_frame_rate() const { return vr_frame_rate_; }
   // vr.anti_aliasing: fxaa, smaa or off. The VR backend reads it from the
-  // exported MOCKTAIL_VR_ANTI_ALIASING.
+  // exported MELON_VR_ANTI_ALIASING.
   const std::string& vr_anti_aliasing() const { return vr_anti_aliasing_; }
   // vr.spatial_toolbar: use Quest's floating in-game toolbar in VR.
   bool vr_spatial_toolbar() const { return vr_spatial_toolbar_; }
@@ -268,7 +268,7 @@ class RuntimeConfig {
   bool vr_enabled_ = kDefaultVrEnabled;
   VrMode vr_mode_ = kDefaultVrEnabled ? VrMode::kOn : VrMode::kOff;
   bool vr_valid_ = true;
-  int server_history_ = nightcap::session::kServerHistoryDefault;
+  int server_history_ = melon::session::kServerHistoryDefault;
   bool open_game_directly_ = false;
   bool close_on_leave_ = false;
   bool use_libsecret_ = false;
@@ -309,6 +309,6 @@ class RuntimeConfig {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_RUNTIME_CONFIG_H_
+#endif  // MELON_RUNTIME_RUNTIME_CONFIG_H_

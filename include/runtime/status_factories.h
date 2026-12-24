@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_RUNTIME_STATUS_FACTORIES_H_
-#define MOCKTAIL_RUNTIME_STATUS_FACTORIES_H_
+#ifndef MELON_RUNTIME_STATUS_FACTORIES_H_
+#define MELON_RUNTIME_STATUS_FACTORIES_H_
 
 #include <string>
 #include <utility>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 inline Status Invalid(std::string message) {
@@ -30,6 +30,6 @@ inline Status PlatformError(std::string message) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_STATUS_FACTORIES_H_
+#endif  // MELON_RUNTIME_STATUS_FACTORIES_H_

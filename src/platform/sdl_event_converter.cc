@@ -1,11 +1,11 @@
-#include "mocktail/platform/sdl_event_converter.h"
+#include "melon/platform/sdl_event_converter.h"
 
 #include <SDL3/SDL_mouse.h>
 #include <SDL3/SDL_touch.h>
 
 #include <cstdint>
 
-namespace mocktail {
+namespace melon {
 namespace platform {
 namespace {
 
@@ -150,4 +150,4 @@ bool ConvertSdlEvent(SDL_Window* window, const SDL_Event& source,
 }
 
 }  // namespace platform
-}  // namespace mocktail
+}  // namespace melon

@@ -1,4 +1,4 @@
-import { media, panel, prefs, presence } from "nightcap:plugin";
+import { media, panel, prefs, presence } from "melon:plugin";
 
 const GREEN = "#1db954";
 const BARS = 5;

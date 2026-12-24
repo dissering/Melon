@@ -1,10 +1,10 @@
-#include "mocktail/graphics/vulkan_driver_pin.h"
+#include "melon/graphics/vulkan_driver_pin.h"
 
 #include <dlfcn.h>
 
 #include <cstdio>
 
-namespace mocktail::graphics {
+namespace melon::graphics {
 
 bool PinLoadedLibrary(const char* name) {
   return dlopen(name, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE) != nullptr;

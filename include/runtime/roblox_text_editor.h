@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_TEXT_EDITOR_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_TEXT_EDITOR_H_
+#ifndef MELON_RUNTIME_ROBLOX_TEXT_EDITOR_H_
+#define MELON_RUNTIME_ROBLOX_TEXT_EDITOR_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -7,11 +7,11 @@
 #include <mutex>
 #include <string>
 
-#include "mocktail/platform/platform_runtime.h"
-#include "mocktail/platform/text_clipboard.h"
-#include "mocktail/status.h"
+#include "melon/platform/platform_runtime.h"
+#include "melon/platform/text_clipboard.h"
+#include "melon/status.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct RobloxTextFocusSession {
@@ -211,6 +211,6 @@ class RobloxTextEditor final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_TEXT_EDITOR_H_
+#endif  // MELON_RUNTIME_ROBLOX_TEXT_EDITOR_H_

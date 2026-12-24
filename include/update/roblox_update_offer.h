@@ -1,18 +1,18 @@
-#ifndef MOCKTAIL_UPDATE_ROBLOX_UPDATE_OFFER_H_
-#define MOCKTAIL_UPDATE_ROBLOX_UPDATE_OFFER_H_
+#ifndef MELON_UPDATE_ROBLOX_UPDATE_OFFER_H_
+#define MELON_UPDATE_ROBLOX_UPDATE_OFFER_H_
 
 #include <cstdint>
 #include <filesystem>
 #include <string>
 #include <string_view>
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct RobloxUpdateOffer {
   std::string installed_name;
   std::uint64_t installed_code = 0;
   // The build an update would install. Empty when nothing newer is known, or
-  // when the newest already failed with this Nightcap (`runtime_build_id`).
+  // when the newest already failed with this Melon (`runtime_build_id`).
   std::string newer_name;
   std::uint64_t newer_code = 0;
   // What the pinned build downloads, while no Roblox is installed.

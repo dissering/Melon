@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_INPUT_ROUTER_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_INPUT_ROUTER_H_
+#ifndef MELON_RUNTIME_ROBLOX_INPUT_ROUTER_H_
+#define MELON_RUNTIME_ROBLOX_INPUT_ROUTER_H_
 
 #include <array>
 #include <cmath>
@@ -8,11 +8,11 @@
 #include <string>
 #include <vector>
 
-#include "mocktail/platform/platform_runtime.h"
-#include "mocktail/status.h"
+#include "melon/platform/platform_runtime.h"
+#include "melon/status.h"
 #include "runtime/roblox_text_editor.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct RobloxInputViewport {
@@ -136,7 +136,7 @@ struct RobloxInputDispatchResult {
   }
 };
 
-// One line for NIGHTCAP_INPUT_TRACE: the event's fields and what the router
+// One line for MELON_INPUT_TRACE: the event's fields and what the router
 // did with it.
 std::string FormatRobloxInputTrace(const platform::PlatformEvent& event,
                                    const RobloxInputDispatchResult& result);
@@ -273,6 +273,6 @@ class RobloxInputRouter final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_INPUT_ROUTER_H_
+#endif  // MELON_RUNTIME_ROBLOX_INPUT_ROUTER_H_

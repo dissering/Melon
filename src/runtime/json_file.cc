@@ -10,11 +10,11 @@
 #include <cstdint>
 #include <utility>
 
-#include "mocktail/scoped_file_descriptor.h"
+#include "melon/scoped_file_descriptor.h"
 #include "runtime/runtime_paths.h"
 #include "runtime/write_all.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -143,4 +143,4 @@ bool WriteFileAtomically(const std::filesystem::path& path,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

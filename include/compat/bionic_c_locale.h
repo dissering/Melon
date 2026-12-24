@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_COMPAT_BIONIC_C_LOCALE_H_
-#define MOCKTAIL_COMPAT_BIONIC_C_LOCALE_H_
+#ifndef MELON_COMPAT_BIONIC_C_LOCALE_H_
+#define MELON_COMPAT_BIONIC_C_LOCALE_H_
 
 #include <locale.h>
 
 #include <cerrno>
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 // Android's libc reads and writes numbers in the C locale whatever the user's
 // language, and treats text as UTF-8. glibc follows the host locale, where a
@@ -44,4 +44,4 @@ class ScopedBionicCLocale {
 
 }
 
-#endif  // MOCKTAIL_COMPAT_BIONIC_C_LOCALE_H_
+#endif  // MELON_COMPAT_BIONIC_C_LOCALE_H_

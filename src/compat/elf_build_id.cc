@@ -14,7 +14,7 @@
 #include <string>
 #include <utility>
 
-namespace mocktail::compat {
+namespace melon::compat {
 namespace {
 
 class FileDescriptor {
@@ -205,4 +205,4 @@ std::vector<std::string> ReadElfUndefinedImports(const std::string& path) {
   return imports;
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat

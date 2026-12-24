@@ -1,4 +1,4 @@
-#include "mocktail/audio/sdl_audio_capture.h"
+#include "melon/audio/sdl_audio_capture.h"
 
 #include <SDL3/SDL.h>
 #include <pthread.h>
@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace mocktail::audio {
+namespace melon::audio {
 namespace {
 
 class SdlAudioCapture;
@@ -554,7 +554,7 @@ Status ConfigureSdlRecordingDevice(
                                      &recording_device_id, resolved_name);
   // An unplugged or renamed mic must not stop the game from starting.
   if (status.code() == StatusCode::kUnavailable) {
-    std::fprintf(stderr, "[nightcap][audio] %s; using the default input\n",
+    std::fprintf(stderr, "[melon][audio] %s; using the default input\n",
                  status.message().c_str());
     status = ResolveSdlRecordingDevice("default", *available_devices,
                                        &recording_device_id, resolved_name);
@@ -762,4 +762,4 @@ std::mutex& SdlAudioDeviceOpenMutex() {
   return mutex;
 }
 
-}  // namespace mocktail::audio
+}  // namespace melon::audio

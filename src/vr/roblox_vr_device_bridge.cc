@@ -1,4 +1,4 @@
-#include "mocktail/vr/roblox_vr_device_bridge.h"
+#include "melon/vr/roblox_vr_device_bridge.h"
 
 #include <elf.h>
 #include <sys/mman.h>
@@ -11,8 +11,8 @@
 #include <chrono>
 #include <cinttypes>
 #include <cmath>
-#include "mocktail/vr/openxr_backend.h"
-#include "mocktail/vr/vr_pose_math.h"
+#include "melon/vr/openxr_backend.h"
+#include "melon/vr/vr_pose_math.h"
 #include <cstdarg>
 #include <cstddef>
 #include <cstdint>
@@ -27,7 +27,7 @@
 
 #include "vr/roblox_vr_device_bridge_internal.h"
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 using internal::kConstructorContractSize;
@@ -94,7 +94,7 @@ void AbsoluteJump(unsigned char *code, std::uintptr_t target) {
   std::memcpy(code + 6, &target, 8);
 }
 
-extern "C" void *mocktail_vr_pointer_frame(void *result, void *service) {
+extern "C" void *melon_vr_pointer_frame(void *result, void *service) {
   HookCall in_flight;
   auto original = g_pointer_original.load(std::memory_order_acquire);
   if (!original)
@@ -143,7 +143,7 @@ bool InstallPointerHook(std::uintptr_t base, std::uintptr_t pointer_rva) {
   g_pointer_original.store(reinterpret_cast<PointerFrameFn>(code),
                            std::memory_order_release);
   AbsoluteJump(target,
-               reinterpret_cast<std::uintptr_t>(&mocktail_vr_pointer_frame));
+               reinterpret_cast<std::uintptr_t>(&melon_vr_pointer_frame));
   target[14] = 0x90;
   if (!SetCodeWritable(base + pointer_rva, false)) {
     std::memcpy(target, kPointerPrologue.data(), kPointerPrologue.size());
@@ -158,7 +158,7 @@ bool InstallPointerHook(std::uintptr_t base, std::uintptr_t pointer_rva) {
 
 // Never rewrites the guest prologue: guest threads may be executing those
 // bytes, and a torn 15-byte store would crash them. The installed jump stays;
-// with no active bridge mocktail_vr_pointer_frame only forwards to the
+// with no active bridge melon_vr_pointer_frame only forwards to the
 // original code through the retained trampoline.
 bool RestorePointerHook() { return true; }
 
@@ -299,7 +299,7 @@ std::uintptr_t g_is_vr_app_build_original = 0;
 
 // Aligned: Roblox calls this through a C++ member function pointer, which
 // reads an odd address as a vtable offset. Unoptimized builds do not align.
-extern "C" __attribute__((aligned(16))) bool mocktail_vr_is_vr_app_build(
+extern "C" __attribute__((aligned(16))) bool melon_vr_is_vr_app_build(
     const void*) {
   HookCall in_flight;
   auto* bridge = g_active_bridge.load(std::memory_order_seq_cst);
@@ -371,7 +371,7 @@ void InstallIsVrAppBuildHook(std::uintptr_t image_base) {
         if (*slot == expected_fn) {
           g_is_vr_app_build_original = expected_fn;
           g_is_vr_app_build_slot = slot;
-          __atomic_store_n(slot, FunctionAddress(&mocktail_vr_is_vr_app_build),
+          __atomic_store_n(slot, FunctionAddress(&melon_vr_is_vr_app_build),
                            __ATOMIC_RELEASE);
           Log("  [vr-device] interposed VRService::IsVRAppBuild descriptor "
               "at +0x%" PRIxPTR "\n",
@@ -453,7 +453,7 @@ std::optional<float> ReadMotorIntensity(const void* values) {
 }
 
 // Aligned for the same member function pointer reason as IsVRAppBuild.
-extern "C" __attribute__((aligned(16))) void mocktail_vr_haptic_set_motor(
+extern "C" __attribute__((aligned(16))) void melon_vr_haptic_set_motor(
     void* service, std::int32_t input_type, std::int32_t motor,
     const void* values) {
   HookCall in_flight;
@@ -537,7 +537,7 @@ void InstallSetMotorHook(std::uintptr_t image_base) {
   g_set_motor_original.store(reinterpret_cast<SetMotorFn>(*slot),
                              std::memory_order_release);
   g_set_motor_slot = slot;
-  __atomic_store_n(slot, FunctionAddress(&mocktail_vr_haptic_set_motor),
+  __atomic_store_n(slot, FunctionAddress(&melon_vr_haptic_set_motor),
                    __ATOMIC_RELEASE);
   Log("  [vr-device] interposed HapticService::SetMotor descriptor at +0x%" PRIxPTR
       " (hand motors -> OpenXR, reader +0x%" PRIxPTR ")\n",
@@ -819,13 +819,13 @@ namespace {
 // result buffer, rsi = device object, returns the buffer) and the eye getter
 // takes (rdi = device object, esi = eye index) and returns the framebuffer
 // object pointer.
-extern "C" void mocktail_vr_debug_device_haptics(void* object, int hand, float amplitude) {
+extern "C" void melon_vr_debug_device_haptics(void* object, int hand, float amplitude) {
   HookCall in_flight;
   if (auto* bridge = g_active_bridge.load(std::memory_order_seq_cst))
     bridge->OnHapticsCall(object, hand, amplitude);
 }
 
-extern "C" void *mocktail_vr_debug_device_state_getter(void *result_buffer,
+extern "C" void *melon_vr_debug_device_state_getter(void *result_buffer,
                                                        void *device_object) {
   HookCall in_flight;
   RobloxVrDeviceBridge *bridge =
@@ -840,7 +840,7 @@ extern "C" void *mocktail_vr_debug_device_state_getter(void *result_buffer,
   return result_buffer;
 }
 
-extern "C" void *mocktail_vr_debug_device_eye_getter(void *device_object,
+extern "C" void *melon_vr_debug_device_eye_getter(void *device_object,
                                                      int eye_index) {
   HookCall in_flight;
   RobloxVrDeviceBridge *bridge =
@@ -856,11 +856,11 @@ extern "C" void *mocktail_vr_debug_device_eye_getter(void *device_object,
 
 } // namespace
 
-extern "C" void *mocktail_vr_initializing_object() {
+extern "C" void *melon_vr_initializing_object() {
   return g_initializing_object;
 }
 
-extern "C" bool mocktail_vr_current_eye(void **self, int *eye,
+extern "C" bool melon_vr_current_eye(void **self, int *eye,
                                         void **framebuffer) {
   *self = g_eye_object;
   *eye = g_eye_index;
@@ -869,13 +869,13 @@ extern "C" bool mocktail_vr_current_eye(void **self, int *eye,
          g_eye_framebuffer != nullptr;
 }
 
-extern "C" void mocktail_vr_consume_eye() {
+extern "C" void melon_vr_consume_eye() {
   g_eye_object = nullptr;
   g_eye_framebuffer = nullptr;
   g_eye_index = -1;
 }
 
-extern "C" void mocktail_vr_note_host_present_begin() {
+extern "C" void melon_vr_note_host_present_begin() {
   HookCall in_flight;
   RobloxVrDeviceBridge *bridge =
       g_active_bridge.load(std::memory_order_seq_cst);
@@ -1083,11 +1083,11 @@ std::size_t SetMotorDescriptorSlot(std::uintptr_t image_base,
 
 float GetHandPitchOffsetDeg() {
   static const float offset = [] {
-    if (const char* env = std::getenv("MOCKTAIL_VR_HAND_PITCH_OFFSET")) {
+    if (const char* env = std::getenv("MELON_VR_HAND_PITCH_OFFSET")) {
       char* end = nullptr;
       const float val = std::strtof(env, &end);
       if (end != env && std::isfinite(val)) {
-        Log("  [vr-device] hand pitch offset (MOCKTAIL_VR_HAND_PITCH_OFFSET): %.1f deg\n", val);
+        Log("  [vr-device] hand pitch offset (MELON_VR_HAND_PITCH_OFFSET): %.1f deg\n", val);
         return val;
       }
     }
@@ -1115,11 +1115,11 @@ float NativeHandPitchDeg() {
 float GetTotalHandPitchDeg(float native_pitch_deg) {
   static const std::optional<float> override_deg =
       []() -> std::optional<float> {
-    if (const char* env = std::getenv("MOCKTAIL_VR_HAND_PITCH")) {
+    if (const char* env = std::getenv("MELON_VR_HAND_PITCH")) {
       char* end = nullptr;
       const float val = std::strtof(env, &end);
       if (end != env && std::isfinite(val)) {
-        Log("  [vr-device] hand pitch override (MOCKTAIL_VR_HAND_PITCH): %.1f deg\n", val);
+        Log("  [vr-device] hand pitch override (MELON_VR_HAND_PITCH): %.1f deg\n", val);
         return val;
       }
     }
@@ -1136,7 +1136,7 @@ pose::Quat ComputeHandRecordOrientation(const VrHandPose& source,
   const float total_pitch_deg = GetTotalHandPitchDeg(native_pitch_deg);
 
   static const bool use_grip = [] {
-    if (const char* env = std::getenv("MOCKTAIL_VR_HAND_POSE_SOURCE")) {
+    if (const char* env = std::getenv("MELON_VR_HAND_POSE_SOURCE")) {
       if (std::strcmp(env, "grip") == 0) {
         Log("  [vr-device] hand pose source override: grip\n");
         return true;
@@ -1367,12 +1367,12 @@ Status RobloxVrDeviceBridge::Activate(std::uintptr_t image_base) {
       std::memory_order_release);
   g_original_eye_getter.store(reinterpret_cast<EyeGetterFn>(original_eye_slot_),
                               std::memory_order_release);
-  __atomic_store_n(&vtable_[3], FunctionAddress(&mocktail_vr_debug_device_haptics), __ATOMIC_RELEASE);
+  __atomic_store_n(&vtable_[3], FunctionAddress(&melon_vr_debug_device_haptics), __ATOMIC_RELEASE);
   __atomic_store_n(&vtable_[kStateGetterVtableSlot / 8],
-                   FunctionAddress(&mocktail_vr_debug_device_state_getter),
+                   FunctionAddress(&melon_vr_debug_device_state_getter),
                    __ATOMIC_RELEASE);
   __atomic_store_n(&vtable_[kEyeGetterVtableSlot / 8],
-                   FunctionAddress(&mocktail_vr_debug_device_eye_getter),
+                   FunctionAddress(&melon_vr_debug_device_eye_getter),
                    __ATOMIC_RELEASE);
   if (!SetVtableRangeWritable(first_slot, last_slot_exclusive, false)) {
     __atomic_store_n(&vtable_[3], original_haptic_slot_, __ATOMIC_RELEASE);
@@ -1502,7 +1502,7 @@ void RobloxVrDeviceBridge::NoteHostPresent() {
     if (g_set_motor_level[hand].load(std::memory_order_relaxed) > 0)
       ApplyHandHaptics(hand);
   }
-  mocktail_vr_consume_eye();
+  melon_vr_consume_eye();
 }
 
 bool RobloxVrDeviceBridge::ValidateObjectHeader(void *self) const {
@@ -1572,9 +1572,9 @@ float ReadGripAngleEnv(const char *name) {
 pose::Quat GripCorrection(int hand, bool *active) {
   static const GripCorrectionAngles angles = [] {
     GripCorrectionAngles result;
-    result.pitch = ReadGripAngleEnv("MOCKTAIL_VR_GRIP_PITCH_DEG");
-    result.yaw = ReadGripAngleEnv("MOCKTAIL_VR_GRIP_YAW_DEG");
-    result.roll = ReadGripAngleEnv("MOCKTAIL_VR_GRIP_ROLL_DEG");
+    result.pitch = ReadGripAngleEnv("MELON_VR_GRIP_PITCH_DEG");
+    result.yaw = ReadGripAngleEnv("MELON_VR_GRIP_YAW_DEG");
+    result.roll = ReadGripAngleEnv("MELON_VR_GRIP_ROLL_DEG");
     if (result.pitch != 0.f || result.yaw != 0.f || result.roll != 0.f)
       std::fprintf(stderr,
                    "  [vr-input] grip correction: pitch=%.2f yaw=%.2f "
@@ -1709,9 +1709,9 @@ bool internal::ApplyXrPose(void *state, const ScriptedPoseSample &pose) {
 
   // World scale factor: scales spatial tracking metrics (head, hands, floor,
   // eye separation). Defaults to 1.0f (raw metres, unscaled); configurable
-  // via MOCKTAIL_VR_WORLD_SCALE or MOCKTAIL_VR_EYE_OFFSET_SCALE.
+  // via MELON_VR_WORLD_SCALE or MELON_VR_EYE_OFFSET_SCALE.
   static const float world_scale = [] {
-    for (const char* var : {"MOCKTAIL_VR_WORLD_SCALE", "MOCKTAIL_VR_EYE_OFFSET_SCALE"}) {
+    for (const char* var : {"MELON_VR_WORLD_SCALE", "MELON_VR_EYE_OFFSET_SCALE"}) {
       if (const char *env = std::getenv(var)) {
         char *end = nullptr;
         const float value = std::strtof(env, &end);
@@ -2049,9 +2049,9 @@ bool NativeControllerInputActive() {
   return bridge && bridge->active() && ActiveVrBackend();
 }
 
-} // namespace mocktail::vr
+} // namespace melon::vr
 
-extern "C" bool mocktail_vr_native_controller_input_active() {
+extern "C" bool melon_vr_native_controller_input_active() {
   // Query through the bridge's public ownership API below.
-  return mocktail::vr::NativeControllerInputActive();
+  return melon::vr::NativeControllerInputActive();
 }

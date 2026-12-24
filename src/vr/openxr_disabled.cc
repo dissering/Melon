@@ -1,8 +1,8 @@
-#include "mocktail/vr/openxr_probe.h"
-#include "mocktail/vr/openxr_backend.h"
-#include "mocktail/vr/openxr_preview.h"
+#include "melon/vr/openxr_probe.h"
+#include "melon/vr/openxr_backend.h"
+#include "melon/vr/openxr_preview.h"
 
-namespace mocktail::vr {
+namespace melon::vr {
 OpenXrBackend::~OpenXrBackend() = default;
 // The backend's keyboard_raster_ member needs this destructor. No rasterizer
 // is ever created here, so SDL3_ttf and fontconfig stay out of this build.
@@ -25,7 +25,7 @@ PreviewResult RunOpenXrPreview(const PreviewOptions&) {
   PreviewResult result;
   result.message =
       "This build does not include OpenXR support. Use a VR-enabled build of "
-      "Mocktail.";
+      "Melon.";
   return result;
 }
 
@@ -36,8 +36,8 @@ ProbeReport ProbeOpenXr() {
   report.status = ProbeStatus::kBuildDisabled;
   report.message =
       "This build does not include OpenXR support. Use a "
-      "VR-enabled build of Mocktail.";
+      "VR-enabled build of Melon.";
   return report;
 }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr

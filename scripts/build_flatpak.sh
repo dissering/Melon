@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
-# Copyright 2026 Mocktail Project Authors
+# Modified by vii from komaruworld/melon. See README "About this fork".
+# Copyright 2026 Melon Project Authors
 # SPDX-License-Identifier: Apache-2.0
 
 set -Eeuo pipefail
@@ -9,15 +9,15 @@ readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd -P)"
 
 BUILD_DIR="${PROJECT_ROOT}/build-flatpak"
-MANIFEST="${PROJECT_ROOT}/packaging/flatpak/io.github.CoderDayton.nightcap.json"
-JOBS="${MOCKTAIL_FLATPAK_JOBS:-2}"
+MANIFEST="${PROJECT_ROOT}/packaging/flatpak/io.github.dissering.Melon.json"
+JOBS="${MELON_FLATPAK_JOBS:-2}"
 INSTALL=1
 
 Usage() {
   cat <<'EOF'
 Usage: scripts/build_flatpak.sh [OPTIONS]
 
-Build Mocktail as a Flatpak for the host architecture and install it for the
+Build Melon as a Flatpak for the host architecture and install it for the
 current user.
 
 Options:
@@ -30,7 +30,7 @@ EOF
 }
 
 Die() {
-  printf 'mocktail-flatpak: %s\n' "$*" >&2
+  printf 'melon-flatpak: %s\n' "$*" >&2
   exit 1
 }
 
@@ -57,7 +57,7 @@ CleanupStaleBuilderMounts() {
     mount_type="$(findmnt -rn -T "${mount_dir}" -o FSTYPE 2>/dev/null || true)"
     [[ "${mount_type}" == fuse* ]] || continue
     if ! timeout 2 stat -- "${mount_dir}" >/dev/null 2>&1; then
-      printf 'mocktail-flatpak: unmounting stale builder filesystem: %s\n' \
+      printf 'melon-flatpak: unmounting stale builder filesystem: %s\n' \
         "${mount_dir}" >&2
       "${unmount_command}" -uz "${mount_dir}" ||
         Die "cannot unmount stale builder filesystem: ${mount_dir}"
@@ -112,13 +112,13 @@ MANIFEST="$(realpath -e -- "${MANIFEST}")" ||
 [[ -f "${MANIFEST}" && ! -L "${MANIFEST}" ]] ||
   Die "manifest must be a regular non-symlink file"
 [[ "${MANIFEST}" == "${PROJECT_ROOT}/"* ]] ||
-  Die "manifest must be inside the Mocktail source tree"
+  Die "manifest must be inside the Melon source tree"
 
 BUILD_DIR="$(realpath -m -- "${BUILD_DIR}")" ||
   Die "cannot resolve build directory: ${BUILD_DIR}"
 [[ "${BUILD_DIR}" == "${PROJECT_ROOT}/"* &&
    "${BUILD_DIR}" != "${PROJECT_ROOT}" ]] ||
-  Die "build directory must be a child of the Mocktail source tree"
+  Die "build directory must be a child of the Melon source tree"
 
 builder=()
 if command -v flatpak-builder >/dev/null 2>&1; then

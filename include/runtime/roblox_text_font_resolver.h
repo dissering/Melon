@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_TEXT_FONT_RESOLVER_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_TEXT_FONT_RESOLVER_H_
+#ifndef MELON_RUNTIME_ROBLOX_TEXT_FONT_RESOLVER_H_
+#define MELON_RUNTIME_ROBLOX_TEXT_FONT_RESOLVER_H_
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Android's RbxKeyboard resolves the Roblox Font enum through
@@ -29,6 +29,6 @@ RobloxTextFontSelection ResolveRobloxTextFont(
 RobloxTextFontSelection ResolveRobloxTextFont(int32_t font);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_TEXT_FONT_RESOLVER_H_
+#endif  // MELON_RUNTIME_ROBLOX_TEXT_FONT_RESOLVER_H_

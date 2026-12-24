@@ -1,8 +1,8 @@
-#include "mocktail/platform/log_redaction.h"
+#include "melon/platform/log_redaction.h"
 
 #include <cstddef>
 
-namespace mocktail::platform {
+namespace melon::platform {
 namespace {
 
 constexpr std::string_view kTicket = "ticket=";

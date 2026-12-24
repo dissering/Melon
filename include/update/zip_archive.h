@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_ZIP_ARCHIVE_H_
-#define MOCKTAIL_UPDATE_ZIP_ARCHIVE_H_
+#ifndef MELON_UPDATE_ZIP_ARCHIVE_H_
+#define MELON_UPDATE_ZIP_ARCHIVE_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct ZipEntry {
   std::string name;
@@ -50,6 +50,6 @@ bool ExtractZipPrefix(const std::filesystem::path& archive,
 
 bool IsSafeArchivePath(std::string_view path);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_ZIP_ARCHIVE_H_
+#endif  // MELON_UPDATE_ZIP_ARCHIVE_H_

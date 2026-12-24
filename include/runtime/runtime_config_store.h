@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_RUNTIME_CONFIG_STORE_H_
-#define MOCKTAIL_RUNTIME_RUNTIME_CONFIG_STORE_H_
+#ifndef MELON_RUNTIME_RUNTIME_CONFIG_STORE_H_
+#define MELON_RUNTIME_RUNTIME_CONFIG_STORE_H_
 
 #include <cstddef>
 #include <filesystem>
@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct RuntimeConfigText {
@@ -31,7 +31,7 @@ RuntimeConfigText ReadRuntimeConfigText(
 // Replaces config.yaml with `text` in one step, with mode 0600. On any error
 // the file on disk is left byte for byte as it was.
 //
-// `text` is first written beside the file and loaded the way Nightcap loads
+// `text` is first written beside the file and loaded the way Melon loads
 // its configuration, with no environment overrides, so a value the loader
 // rejects is never saved. `original` is the text the caller read and edited:
 // when the file no longer holds it, something else changed the file and the
@@ -68,6 +68,6 @@ RuntimeConfigSaveResult SaveCheckedTextFile(const std::filesystem::path& file,
                                             const TextFileCheck& check);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_RUNTIME_CONFIG_STORE_H_
+#endif  // MELON_RUNTIME_RUNTIME_CONFIG_STORE_H_

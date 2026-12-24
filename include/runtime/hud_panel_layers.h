@@ -1,14 +1,14 @@
-#ifndef NIGHTCAP_RUNTIME_HUD_PANEL_LAYERS_H_
-#define NIGHTCAP_RUNTIME_HUD_PANEL_LAYERS_H_
+#ifndef MELON_RUNTIME_HUD_PANEL_LAYERS_H_
+#define MELON_RUNTIME_HUD_PANEL_LAYERS_H_
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-#include "mocktail/graphics/text_overlay_frame.h"
+#include "melon/graphics/text_overlay_frame.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 // Coordinates are device pixels of a `screen_width` x `screen_height` window.
 class HudPanelLayers {
@@ -23,7 +23,7 @@ class HudPanelLayers {
                       std::vector<std::uint8_t> rgba);
   static void Remove(const std::string& key);
   static bool Any();
-  static std::uint32_t Query(MocktailTextOverlayFrameInfo* frames,
+  static std::uint32_t Query(MelonTextOverlayFrameInfo* frames,
                              std::uint32_t capacity);
   static bool Copy(std::uint64_t revision, void* rgba, std::size_t capacity);
 };

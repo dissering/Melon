@@ -1,9 +1,9 @@
-#ifndef MOCKTAIL_RUNTIME_ENGINE_PUMP_REST_H_
-#define MOCKTAIL_RUNTIME_ENGINE_PUMP_REST_H_
+#ifndef MELON_RUNTIME_ENGINE_PUMP_REST_H_
+#define MELON_RUNTIME_ENGINE_PUMP_REST_H_
 
 #include <cstdint>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 // The engine posts its per-frame main-thread step at a time of its own
 // choosing, with no signal the host can block on, so the host main thread
@@ -37,7 +37,7 @@ const char* EnginePumpRestModeName(EnginePumpRestMode mode);
 struct EnginePumpRestInputs {
   bool governor_performance = false;
   bool cpu_has_waitpkg = false;
-  // MOCKTAIL_ENGINE_PUMP_REST: "sleep", "tpause", "mwaitx" or "spin". Null,
+  // MELON_ENGINE_PUMP_REST: "sleep", "tpause", "mwaitx" or "spin". Null,
   // empty, unknown, or an instruction the CPU lacks defers to the policy.
   const char* override = nullptr;
   bool cpu_has_mwaitx = false;
@@ -63,6 +63,6 @@ inline uint64_t RestAfterEnginePump() {
   return RestAfterEnginePump(ActiveEnginePumpRestMode());
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime
 
-#endif  // MOCKTAIL_RUNTIME_ENGINE_PUMP_REST_H_
+#endif  // MELON_RUNTIME_ENGINE_PUMP_REST_H_

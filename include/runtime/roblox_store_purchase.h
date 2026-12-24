@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_STORE_PURCHASE_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_STORE_PURCHASE_H_
+#ifndef MELON_RUNTIME_ROBLOX_STORE_PURCHASE_H_
+#define MELON_RUNTIME_ROBLOX_STORE_PURCHASE_H_
 
 #include <jni.h>
 
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 inline constexpr char kWebRobuxPurchaseUrl[] =

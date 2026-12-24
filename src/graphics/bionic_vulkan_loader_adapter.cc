@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii from komaruworld/melon. See README "About this fork".
 // Android Vulkan loader ABI -> host Vulkan loader + SDL3 WSI.
 
 #include <dlfcn.h>
@@ -25,21 +25,21 @@
 #include <utility>
 #include <vector>
 
-#include "mocktail/graphics/android_vulkan_wsi_adapter.h"
-#include "mocktail/graphics/chrome_trace_writer.h"
-#include "mocktail/graphics/deferred_teardown.h"
-#include "mocktail/graphics/swapchain_retirement.h"
-#include "mocktail/graphics/vulkan_object_reuse.h"
-#include "mocktail/graphics/vulkan_driver_pin.h"
-#include "mocktail/graphics/present_mode_policy.h"
-#include "mocktail/graphics/sdl_vulkan_wsi.h"
-#include "mocktail/graphics/vulkan_etc2_emulation.h"
-#include "mocktail/graphics/vulkan_text_overlay_compositor.h"
+#include "melon/graphics/android_vulkan_wsi_adapter.h"
+#include "melon/graphics/chrome_trace_writer.h"
+#include "melon/graphics/deferred_teardown.h"
+#include "melon/graphics/swapchain_retirement.h"
+#include "melon/graphics/vulkan_object_reuse.h"
+#include "melon/graphics/vulkan_driver_pin.h"
+#include "melon/graphics/present_mode_policy.h"
+#include "melon/graphics/sdl_vulkan_wsi.h"
+#include "melon/graphics/vulkan_etc2_emulation.h"
+#include "melon/graphics/vulkan_text_overlay_compositor.h"
 
 extern "C" {
 VKAPI_ATTR VkResult VKAPI_CALL
-mocktail_vulkan_idle_synchronized(PFN_vkDeviceWaitIdle raw, VkDevice device);
-VKAPI_ATTR VkResult VKAPI_CALL mocktail_vulkan_submit_synchronized(
+melon_vulkan_idle_synchronized(PFN_vkDeviceWaitIdle raw, VkDevice device);
+VKAPI_ATTR VkResult VKAPI_CALL melon_vulkan_submit_synchronized(
     PFN_vkQueueSubmit raw, VkDevice device, VkQueue queue, uint32_t count,
     const VkSubmitInfo *submits, VkFence fence);
 
@@ -271,7 +271,7 @@ struct AdapterState {
   };
 
   std::mutex mutex;
-  mocktail::graphics::SdlVulkanWsi host_wsi;
+  melon::graphics::SdlVulkanWsi host_wsi;
   PFN_vkGetInstanceProcAddr host_get_instance_proc_addr = nullptr;
   std::atomic<PFN_vkGetDeviceProcAddr> host_get_device_proc_addr{nullptr};
   std::vector<DeviceDispatch> device_dispatches;
@@ -290,8 +290,8 @@ struct AdapterState {
   // NVIDIA driver can take 12 s to destroy one that ran a game. Like the Mac
   // build's one shared device, the host objects are kept and handed back to
   // the next identical create instead.
-  mocktail::graphics::KeptVulkanObject<VkInstance> kept_instance;
-  mocktail::graphics::KeptVulkanObject<VkDevice> kept_device;
+  melon::graphics::KeptVulkanObject<VkInstance> kept_instance;
+  melon::graphics::KeptVulkanObject<VkDevice> kept_device;
   PFN_vkDestroyDevice kept_device_destroy = nullptr;
   // The instance the kept device was made from. It is never destroyed while
   // that device lives, so a stale kept device can still be destroyed later.
@@ -313,8 +313,8 @@ struct AdapterState {
   std::unordered_map<VkInstance, std::vector<VkPhysicalDevice>>
       nested_instances;
   std::unordered_set<VkDevice> nested_devices;
-  mocktail::graphics::VulkanTextOverlayCompositor text_overlay;
-  mocktail::graphics::VulkanEtc2Emulation etc2;
+  melon::graphics::VulkanTextOverlayCompositor text_overlay;
+  melon::graphics::VulkanEtc2Emulation etc2;
   std::atomic<NotePresentFn> note_present{nullptr};
   std::atomic<NoteHostPresentBeginFn> note_host_present_begin{nullptr};
   std::atomic<NoteHostPresentEndFn> note_host_present_end{nullptr};
@@ -348,18 +348,18 @@ AdapterState& State() {
   return state;
 }
 
-mocktail::graphics::DeferredTeardown& Teardown() {
-  static mocktail::graphics::DeferredTeardown teardown;
+melon::graphics::DeferredTeardown& Teardown() {
+  static melon::graphics::DeferredTeardown teardown;
   return teardown;
 }
 
-mocktail::graphics::SwapchainRetirement& Retirement() {
-  static mocktail::graphics::SwapchainRetirement retirement;
+melon::graphics::SwapchainRetirement& Retirement() {
+  static melon::graphics::SwapchainRetirement retirement;
   return retirement;
 }
 
-mocktail::graphics::SharedWindowSurface& WindowSurface() {
-  static mocktail::graphics::SharedWindowSurface surface;
+melon::graphics::SharedWindowSurface& WindowSurface() {
+  static melon::graphics::SharedWindowSurface surface;
   return surface;
 }
 
@@ -411,7 +411,7 @@ Function ResolveProcessFunction(const char* name) {
 // objects are left to the exit, as kept ones already are.
 bool AppExiting() {
   static const auto exiting =
-      ResolveProcessFunction<bool (*)()>("nightcap_window_app_exiting");
+      ResolveProcessFunction<bool (*)()>("melon_window_app_exiting");
   return exiting != nullptr && exiting();
 }
 
@@ -429,7 +429,7 @@ bool QueueSharingActive() {
   if (g_queue_sharing.load(std::memory_order_acquire))
     return true;
   static const auto requested = ResolveProcessFunction<bool (*)()>(
-      "mocktail_vr_xr_queue_sharing_requested");
+      "melon_vr_xr_queue_sharing_requested");
   if (requested == nullptr || !requested())
     return false;
   g_queue_sharing.store(true, std::memory_order_release);
@@ -494,7 +494,7 @@ private:
 void NoteVrSubmitted(VkQueue queue, uint32_t count,
                      const VkSubmitInfo *submits) {
   static const auto note = ResolveProcessFunction<void (*)(
-      VkQueue, unsigned, const VkCommandBuffer *)>("mocktail_vr_xr_submitted");
+      VkQueue, unsigned, const VkCommandBuffer *)>("melon_vr_xr_submitted");
   if (note && submits)
     for (uint32_t i = 0; i < count; ++i)
       note(queue, submits[i].commandBufferCount, submits[i].pCommandBuffers);
@@ -502,7 +502,7 @@ void NoteVrSubmitted(VkQueue queue, uint32_t count,
 void NoteVrSubmitted2(VkQueue queue, uint32_t count,
                       const VkSubmitInfo2 *submits) {
   static const auto note = ResolveProcessFunction<void (*)(
-      VkQueue, unsigned, const VkCommandBuffer *)>("mocktail_vr_xr_submitted");
+      VkQueue, unsigned, const VkCommandBuffer *)>("melon_vr_xr_submitted");
   if (note && submits)
     for (uint32_t i = 0; i < count; ++i)
       for (uint32_t j = 0; j < submits[i].commandBufferInfoCount; ++j)
@@ -519,95 +519,95 @@ bool EnsureInitialized() {
   const auto register_submit =
       ResolveProcessFunction<void (*)(VkResult(VKAPI_PTR *)(
           PFN_vkQueueSubmit, VkDevice, VkQueue, uint32_t, const VkSubmitInfo *,
-          VkFence))>("mocktail_vr_xr_queue_submit_adapter");
+          VkFence))>("melon_vr_xr_queue_submit_adapter");
   if (register_submit)
-    register_submit(mocktail_vulkan_submit_synchronized);
+    register_submit(melon_vulkan_submit_synchronized);
   const auto register_idle = ResolveProcessFunction<void (*)(
       VkResult(VKAPI_PTR *)(PFN_vkDeviceWaitIdle, VkDevice))>(
-      "mocktail_vr_xr_device_idle_adapter");
+      "melon_vr_xr_device_idle_adapter");
   if (register_idle)
-    register_idle(mocktail_vulkan_idle_synchronized);
+    register_idle(melon_vulkan_idle_synchronized);
 
   const BackendWindowFn backend_window =
-      ResolveProcessFunction<BackendWindowFn>("mocktail_window_backend_window");
+      ResolveProcessFunction<BackendWindowFn>("melon_window_backend_window");
   const UsesDirectVulkanFn uses_direct_vulkan =
       ResolveProcessFunction<UsesDirectVulkanFn>(
-          "mocktail_window_uses_direct_vulkan");
+          "melon_window_uses_direct_vulkan");
   state.note_present.store(ResolveProcessFunction<NotePresentFn>(
-                                "mocktail_window_note_vulkan_present"),
+                                "melon_window_note_vulkan_present"),
                            std::memory_order_release);
   state.note_host_present_begin.store(
       ResolveProcessFunction<NoteHostPresentBeginFn>(
-          "mocktail_window_note_vulkan_host_present_begin"),
+          "melon_window_note_vulkan_host_present_begin"),
       std::memory_order_release);
   state.note_host_present_end.store(
       ResolveProcessFunction<NoteHostPresentEndFn>(
-          "mocktail_window_note_vulkan_host_present_end"),
+          "melon_window_note_vulkan_host_present_end"),
       std::memory_order_release);
   state.note_vr_present_begin.store(
       ResolveProcessFunction<NoteVrPresentBeginFn>(
-          "mocktail_vr_note_host_present_begin"),
+          "melon_vr_note_host_present_begin"),
       std::memory_order_release);
   state.vr_create_instance.store(
       ResolveProcessFunction<VrXrCreateInstanceFn>(
-          "mocktail_vr_xr_create_vulkan_instance"),
+          "melon_vr_xr_create_vulkan_instance"),
       std::memory_order_release);
   state.vr_create_device.store(
       ResolveProcessFunction<VrXrCreateDeviceFn>(
-          "mocktail_vr_xr_create_vulkan_device"),
+          "melon_vr_xr_create_vulkan_device"),
       std::memory_order_release);
   state.vr_note_device_destroyed.store(
       ResolveProcessFunction<VrXrNoteDeviceDestroyedFn>(
-          "mocktail_vr_xr_note_device_destroyed"),
+          "melon_vr_xr_note_device_destroyed"),
       std::memory_order_release);
   state.vr_note_queue.store(
-      ResolveProcessFunction<VrXrNoteQueueFn>("mocktail_vr_xr_note_queue"),
+      ResolveProcessFunction<VrXrNoteQueueFn>("melon_vr_xr_note_queue"),
       std::memory_order_release);
   state.vr_record_image.store(
-      ResolveProcessFunction<VrXrRecordImageFn>("mocktail_vr_xr_record_image"),
+      ResolveProcessFunction<VrXrRecordImageFn>("melon_vr_xr_record_image"),
       std::memory_order_release);
   state.vr_record_image_view.store(
       ResolveProcessFunction<VrXrRecordImageViewFn>(
-          "mocktail_vr_xr_record_image_view"),
+          "melon_vr_xr_record_image_view"),
       std::memory_order_release);
   state.vr_record_framebuffer.store(
       ResolveProcessFunction<VrXrRecordFramebufferFn>(
-          "mocktail_vr_xr_record_framebuffer"),
+          "melon_vr_xr_record_framebuffer"),
       std::memory_order_release);
   state.vr_record_render_pass.store(
       ResolveProcessFunction<VrXrRecordRenderPassFn>(
-          "mocktail_vr_xr_record_render_pass"),
+          "melon_vr_xr_record_render_pass"),
       std::memory_order_release);
   state.vr_note_destroy_image.store(
       ResolveProcessFunction<VrXrNoteDestroyImageFn>(
-          "mocktail_vr_xr_note_destroy_image"),
+          "melon_vr_xr_note_destroy_image"),
       std::memory_order_release);
   state.vr_note_destroy_image_view.store(
       ResolveProcessFunction<VrXrNoteDestroyImageViewFn>(
-          "mocktail_vr_xr_note_destroy_image_view"),
+          "melon_vr_xr_note_destroy_image_view"),
       std::memory_order_release);
   state.vr_note_destroy_framebuffer.store(
       ResolveProcessFunction<VrXrNoteDestroyFramebufferFn>(
-          "mocktail_vr_xr_note_destroy_framebuffer"),
+          "melon_vr_xr_note_destroy_framebuffer"),
       std::memory_order_release);
   state.vr_note_render_pass_begin.store(
       ResolveProcessFunction<VrXrNoteRenderPassBeginFn>(
-          "mocktail_vr_xr_note_render_pass_begin"),
+          "melon_vr_xr_note_render_pass_begin"),
       std::memory_order_release);
   state.vr_note_present.store(
-      ResolveProcessFunction<VrXrNotePresentFn>("mocktail_vr_xr_note_present"),
+      ResolveProcessFunction<VrXrNotePresentFn>("melon_vr_xr_note_present"),
       std::memory_order_release);
   const auto call_begin = ResolveProcessFunction<NoteVulkanCallBeginFn>(
-      "mocktail_window_note_vulkan_call_begin");
+      "melon_window_note_vulkan_call_begin");
   const auto call_end = ResolveProcessFunction<NoteVulkanCallEndFn>(
-      "mocktail_window_note_vulkan_call_end");
+      "melon_window_note_vulkan_call_end");
   state.note_vulkan_call_begin.store(call_begin, std::memory_order_release);
   state.note_vulkan_call_end.store(call_end, std::memory_order_release);
   g_vulkan_call_observation_active.store(
       call_begin != nullptr && call_end != nullptr, std::memory_order_release);
   state.note_surface_out_of_date.store(
       ResolveProcessFunction<NoteSurfaceOutOfDateFn>(
-          "mocktail_window_note_vulkan_surface_out_of_date"),
+          "melon_window_note_vulkan_surface_out_of_date"),
       std::memory_order_release);
   if (backend_window == nullptr || uses_direct_vulkan == nullptr ||
       !uses_direct_vulkan() || backend_window() == nullptr) {
@@ -616,7 +616,7 @@ bool EnsureInitialized() {
     return false;
   }
 
-  const mocktail::Status status =
+  const melon::Status status =
       state.host_wsi.Initialize(static_cast<SDL_Window*>(backend_window()));
   if (!status.ok()) {
     std::fprintf(stderr, "  [vulkan] SDL WSI initialization failed: %s\n",
@@ -648,7 +648,7 @@ VkResult NormalizeSwapchainResult(VkResult result) {
   if (result == VK_SUBOPTIMAL_KHR) {
     NoteSuboptimalTranslation();
   }
-  return mocktail::graphics::NormalizeAndroidSwapchainResult(result);
+  return melon::graphics::NormalizeAndroidSwapchainResult(result);
 }
 
 PFN_vkVoidFunction HostInstanceProc(VkInstance instance, const char* name) {
@@ -809,7 +809,7 @@ const AdapterState::DeviceDispatch& HostDispatchForCommandBuffer(
 VkResult VKAPI_CALL LockedHostSubmit(VkQueue queue, uint32_t count,
                                      const VkSubmitInfo *submits,
                                      VkFence fence) {
-  return mocktail_vulkan_submit_synchronized(
+  return melon_vulkan_submit_synchronized(
       HostDispatchForQueue(queue).queue_submit,
       HostDispatchForQueue(queue).device, queue, count, submits, fence);
 }
@@ -841,7 +841,7 @@ VkResult VKAPI_CALL LockedHostQueueWaitIdle(VkQueue queue) {
 }
 
 VkResult VKAPI_CALL LockedHostDeviceWaitIdle(VkDevice device) {
-  return mocktail_vulkan_idle_synchronized(
+  return melon_vulkan_idle_synchronized(
       HostDispatchForDevice(device).device_wait_idle, device);
 }
 
@@ -1110,12 +1110,12 @@ std::vector<VkExtensionProperties> AndroidVisibleExtensions(
   const bool has_android =
       std::any_of(output.begin(), output.end(), [](const auto& property) {
         return std::strcmp(property.extensionName,
-                           mocktail::graphics::kAndroidSurfaceExtension) == 0;
+                           melon::graphics::kAndroidSurfaceExtension) == 0;
       });
   if (!has_android) {
     VkExtensionProperties android{};
     std::strncpy(android.extensionName,
-                 mocktail::graphics::kAndroidSurfaceExtension,
+                 melon::graphics::kAndroidSurfaceExtension,
                  sizeof(android.extensionName) - 1);
     android.specVersion = 6;
     output.push_back(android);
@@ -1128,123 +1128,123 @@ PFN_vkVoidFunction AdapterProc(const char* name) {
   if (name == nullptr) {
     return nullptr;
   }
-#define MOCKTAIL_VK_PROC(function)                                             \
+#define MELON_VK_PROC(function)                                             \
   if (std::strcmp(name, #function) == 0) {                                     \
     return reinterpret_cast<PFN_vkVoidFunction>(function);                     \
   }
-  MOCKTAIL_VK_PROC(vkCreateInstance)
-  MOCKTAIL_VK_PROC(vkDestroyInstance)
-  MOCKTAIL_VK_PROC(vkCreateAndroidSurfaceKHR)
-  MOCKTAIL_VK_PROC(vkDestroySurfaceKHR)
-  MOCKTAIL_VK_PROC(vkEnumerateInstanceExtensionProperties)
-  MOCKTAIL_VK_PROC(vkEnumerateInstanceLayerProperties)
-  MOCKTAIL_VK_PROC(vkGetInstanceProcAddr)
-  MOCKTAIL_VK_PROC(vkGetDeviceProcAddr)
-  MOCKTAIL_VK_PROC(vkCreateDevice)
-  MOCKTAIL_VK_PROC(vkDestroyDevice)
-  MOCKTAIL_VK_PROC(vkGetDeviceQueue)
-  MOCKTAIL_VK_PROC(vkGetDeviceQueue2)
-  MOCKTAIL_VK_PROC(vkCreateSwapchainKHR)
-  MOCKTAIL_VK_PROC(vkDestroySwapchainKHR)
-  MOCKTAIL_VK_PROC(vkAcquireNextImageKHR)
-  MOCKTAIL_VK_PROC(vkAcquireNextImage2KHR)
-  MOCKTAIL_VK_PROC(vkWaitForFences)
-  MOCKTAIL_VK_PROC(vkResetFences)
-  MOCKTAIL_VK_PROC(vkCreateCommandPool)
-  MOCKTAIL_VK_PROC(vkCmdPipelineBarrier)
-  MOCKTAIL_VK_PROC(vkCmdPipelineBarrier2)
-  MOCKTAIL_VK_PROC(vkCmdPipelineBarrier2KHR)
-  MOCKTAIL_VK_PROC(vkResetCommandPool)
-  MOCKTAIL_VK_PROC(vkGetQueryPoolResults)
-  MOCKTAIL_VK_PROC(vkAllocateCommandBuffers)
-  MOCKTAIL_VK_PROC(vkFreeCommandBuffers)
-  MOCKTAIL_VK_PROC(vkDestroyCommandPool)
-  MOCKTAIL_VK_PROC(vkBeginCommandBuffer)
-  MOCKTAIL_VK_PROC(vkEndCommandBuffer)
-  MOCKTAIL_VK_PROC(vkResetCommandBuffer)
-  MOCKTAIL_VK_PROC(vkWaitSemaphores)
-  MOCKTAIL_VK_PROC(vkWaitSemaphoresKHR)
-  MOCKTAIL_VK_PROC(vkQueueSubmit)
-  MOCKTAIL_VK_PROC(vkQueueSubmit2)
-  MOCKTAIL_VK_PROC(vkQueueSubmit2KHR)
-  MOCKTAIL_VK_PROC(vkQueueBindSparse)
-  MOCKTAIL_VK_PROC(vkQueueWaitIdle)
-  MOCKTAIL_VK_PROC(vkDeviceWaitIdle)
-  MOCKTAIL_VK_PROC(vkQueuePresentKHR)
-  MOCKTAIL_VK_PROC(vkGetPhysicalDeviceFeatures)
-  MOCKTAIL_VK_PROC(vkGetPhysicalDeviceFeatures2)
-  MOCKTAIL_VK_PROC(vkGetPhysicalDeviceFormatProperties)
-  MOCKTAIL_VK_PROC(vkGetPhysicalDeviceFormatProperties2)
-  MOCKTAIL_VK_PROC(vkGetPhysicalDeviceImageFormatProperties)
-  MOCKTAIL_VK_PROC(vkGetPhysicalDeviceImageFormatProperties2)
-  MOCKTAIL_VK_PROC(vkCreateImage)
-  MOCKTAIL_VK_PROC(vkDestroyImage)
-  MOCKTAIL_VK_PROC(vkCreateImageView)
-  MOCKTAIL_VK_PROC(vkCreateFramebuffer)
-  MOCKTAIL_VK_PROC(vkDestroyFramebuffer)
-  MOCKTAIL_VK_PROC(vkCreateRenderPass)
-  MOCKTAIL_VK_PROC(vkDestroyRenderPass)
-  MOCKTAIL_VK_PROC(vkCmdBeginRenderPass)
-  MOCKTAIL_VK_PROC(vkCreateSampler)
-  MOCKTAIL_VK_PROC(vkBindBufferMemory)
-  MOCKTAIL_VK_PROC(vkBindBufferMemory2)
-  MOCKTAIL_VK_PROC(vkMapMemory)
-  MOCKTAIL_VK_PROC(vkMapMemory2)
-  MOCKTAIL_VK_PROC(vkUnmapMemory)
-  MOCKTAIL_VK_PROC(vkUnmapMemory2)
-  MOCKTAIL_VK_PROC(vkFreeMemory)
-  MOCKTAIL_VK_PROC(vkDestroyBuffer)
-  MOCKTAIL_VK_PROC(vkCmdCopyBufferToImage)
-  MOCKTAIL_VK_PROC(vkCmdCopyImage)
-  MOCKTAIL_VK_PROC(vkCmdCopyImage2)
-  MOCKTAIL_VK_PROC(vkCmdCopyBufferToImage2)
-  MOCKTAIL_VK_PROC(vkCmdExecuteCommands)
-  MOCKTAIL_VK_PROC(vkCmdWaitEvents)
-  MOCKTAIL_VK_PROC(vkCmdWaitEvents2)
-  MOCKTAIL_VK_PROC(vkCmdSetEvent2)
-  MOCKTAIL_VK_PROC(vkCmdCopyImageToBuffer)
-  MOCKTAIL_VK_PROC(vkCmdCopyImageToBuffer2)
-  MOCKTAIL_VK_PROC(vkCmdBlitImage)
-  MOCKTAIL_VK_PROC(vkCmdBlitImage2)
-  MOCKTAIL_VK_PROC(vkDestroySampler)
-  MOCKTAIL_VK_PROC(vkCreateDescriptorSetLayout)
-  MOCKTAIL_VK_PROC(vkDestroyImageView)
-  MOCKTAIL_VK_PROC(vkUpdateDescriptorSets)
-  MOCKTAIL_VK_PROC(vkCmdPushDescriptorSetKHR)
-  MOCKTAIL_VK_PROC(vkCreateDescriptorUpdateTemplate)
-  MOCKTAIL_VK_PROC(vkDestroyDescriptorUpdateTemplate)
-  MOCKTAIL_VK_PROC(vkUpdateDescriptorSetWithTemplate)
-  MOCKTAIL_VK_PROC(vkCmdPushDescriptorSetWithTemplateKHR)
-#undef MOCKTAIL_VK_PROC
-#define MOCKTAIL_VK_ALIAS(alias, function)                 \
+  MELON_VK_PROC(vkCreateInstance)
+  MELON_VK_PROC(vkDestroyInstance)
+  MELON_VK_PROC(vkCreateAndroidSurfaceKHR)
+  MELON_VK_PROC(vkDestroySurfaceKHR)
+  MELON_VK_PROC(vkEnumerateInstanceExtensionProperties)
+  MELON_VK_PROC(vkEnumerateInstanceLayerProperties)
+  MELON_VK_PROC(vkGetInstanceProcAddr)
+  MELON_VK_PROC(vkGetDeviceProcAddr)
+  MELON_VK_PROC(vkCreateDevice)
+  MELON_VK_PROC(vkDestroyDevice)
+  MELON_VK_PROC(vkGetDeviceQueue)
+  MELON_VK_PROC(vkGetDeviceQueue2)
+  MELON_VK_PROC(vkCreateSwapchainKHR)
+  MELON_VK_PROC(vkDestroySwapchainKHR)
+  MELON_VK_PROC(vkAcquireNextImageKHR)
+  MELON_VK_PROC(vkAcquireNextImage2KHR)
+  MELON_VK_PROC(vkWaitForFences)
+  MELON_VK_PROC(vkResetFences)
+  MELON_VK_PROC(vkCreateCommandPool)
+  MELON_VK_PROC(vkCmdPipelineBarrier)
+  MELON_VK_PROC(vkCmdPipelineBarrier2)
+  MELON_VK_PROC(vkCmdPipelineBarrier2KHR)
+  MELON_VK_PROC(vkResetCommandPool)
+  MELON_VK_PROC(vkGetQueryPoolResults)
+  MELON_VK_PROC(vkAllocateCommandBuffers)
+  MELON_VK_PROC(vkFreeCommandBuffers)
+  MELON_VK_PROC(vkDestroyCommandPool)
+  MELON_VK_PROC(vkBeginCommandBuffer)
+  MELON_VK_PROC(vkEndCommandBuffer)
+  MELON_VK_PROC(vkResetCommandBuffer)
+  MELON_VK_PROC(vkWaitSemaphores)
+  MELON_VK_PROC(vkWaitSemaphoresKHR)
+  MELON_VK_PROC(vkQueueSubmit)
+  MELON_VK_PROC(vkQueueSubmit2)
+  MELON_VK_PROC(vkQueueSubmit2KHR)
+  MELON_VK_PROC(vkQueueBindSparse)
+  MELON_VK_PROC(vkQueueWaitIdle)
+  MELON_VK_PROC(vkDeviceWaitIdle)
+  MELON_VK_PROC(vkQueuePresentKHR)
+  MELON_VK_PROC(vkGetPhysicalDeviceFeatures)
+  MELON_VK_PROC(vkGetPhysicalDeviceFeatures2)
+  MELON_VK_PROC(vkGetPhysicalDeviceFormatProperties)
+  MELON_VK_PROC(vkGetPhysicalDeviceFormatProperties2)
+  MELON_VK_PROC(vkGetPhysicalDeviceImageFormatProperties)
+  MELON_VK_PROC(vkGetPhysicalDeviceImageFormatProperties2)
+  MELON_VK_PROC(vkCreateImage)
+  MELON_VK_PROC(vkDestroyImage)
+  MELON_VK_PROC(vkCreateImageView)
+  MELON_VK_PROC(vkCreateFramebuffer)
+  MELON_VK_PROC(vkDestroyFramebuffer)
+  MELON_VK_PROC(vkCreateRenderPass)
+  MELON_VK_PROC(vkDestroyRenderPass)
+  MELON_VK_PROC(vkCmdBeginRenderPass)
+  MELON_VK_PROC(vkCreateSampler)
+  MELON_VK_PROC(vkBindBufferMemory)
+  MELON_VK_PROC(vkBindBufferMemory2)
+  MELON_VK_PROC(vkMapMemory)
+  MELON_VK_PROC(vkMapMemory2)
+  MELON_VK_PROC(vkUnmapMemory)
+  MELON_VK_PROC(vkUnmapMemory2)
+  MELON_VK_PROC(vkFreeMemory)
+  MELON_VK_PROC(vkDestroyBuffer)
+  MELON_VK_PROC(vkCmdCopyBufferToImage)
+  MELON_VK_PROC(vkCmdCopyImage)
+  MELON_VK_PROC(vkCmdCopyImage2)
+  MELON_VK_PROC(vkCmdCopyBufferToImage2)
+  MELON_VK_PROC(vkCmdExecuteCommands)
+  MELON_VK_PROC(vkCmdWaitEvents)
+  MELON_VK_PROC(vkCmdWaitEvents2)
+  MELON_VK_PROC(vkCmdSetEvent2)
+  MELON_VK_PROC(vkCmdCopyImageToBuffer)
+  MELON_VK_PROC(vkCmdCopyImageToBuffer2)
+  MELON_VK_PROC(vkCmdBlitImage)
+  MELON_VK_PROC(vkCmdBlitImage2)
+  MELON_VK_PROC(vkDestroySampler)
+  MELON_VK_PROC(vkCreateDescriptorSetLayout)
+  MELON_VK_PROC(vkDestroyImageView)
+  MELON_VK_PROC(vkUpdateDescriptorSets)
+  MELON_VK_PROC(vkCmdPushDescriptorSetKHR)
+  MELON_VK_PROC(vkCreateDescriptorUpdateTemplate)
+  MELON_VK_PROC(vkDestroyDescriptorUpdateTemplate)
+  MELON_VK_PROC(vkUpdateDescriptorSetWithTemplate)
+  MELON_VK_PROC(vkCmdPushDescriptorSetWithTemplateKHR)
+#undef MELON_VK_PROC
+#define MELON_VK_ALIAS(alias, function)                 \
   if (std::strcmp(name, #alias) == 0) {                    \
     return reinterpret_cast<PFN_vkVoidFunction>(function); \
   }
-  MOCKTAIL_VK_ALIAS(vkGetPhysicalDeviceFeatures2KHR,
+  MELON_VK_ALIAS(vkGetPhysicalDeviceFeatures2KHR,
                     vkGetPhysicalDeviceFeatures2)
-  MOCKTAIL_VK_ALIAS(vkGetPhysicalDeviceFormatProperties2KHR,
+  MELON_VK_ALIAS(vkGetPhysicalDeviceFormatProperties2KHR,
                     vkGetPhysicalDeviceFormatProperties2)
-  MOCKTAIL_VK_ALIAS(vkGetPhysicalDeviceImageFormatProperties2KHR,
+  MELON_VK_ALIAS(vkGetPhysicalDeviceImageFormatProperties2KHR,
                     vkGetPhysicalDeviceImageFormatProperties2)
-  MOCKTAIL_VK_ALIAS(vkBindBufferMemory2KHR, vkBindBufferMemory2)
-  MOCKTAIL_VK_ALIAS(vkCmdCopyImage2KHR, vkCmdCopyImage2)
-  MOCKTAIL_VK_ALIAS(vkMapMemory2KHR, vkMapMemory2)
-  MOCKTAIL_VK_ALIAS(vkUnmapMemory2KHR, vkUnmapMemory2)
-  MOCKTAIL_VK_ALIAS(vkCmdCopyBufferToImage2KHR, vkCmdCopyBufferToImage2)
-  MOCKTAIL_VK_ALIAS(vkCmdWaitEvents2KHR, vkCmdWaitEvents2)
-  MOCKTAIL_VK_ALIAS(vkCmdSetEvent2KHR, vkCmdSetEvent2)
-  MOCKTAIL_VK_ALIAS(vkCmdCopyImageToBuffer2KHR, vkCmdCopyImageToBuffer2)
-  MOCKTAIL_VK_ALIAS(vkCmdBlitImage2KHR, vkCmdBlitImage2)
-  MOCKTAIL_VK_ALIAS(vkCmdPushDescriptorSet, vkCmdPushDescriptorSetKHR)
-  MOCKTAIL_VK_ALIAS(vkCreateDescriptorUpdateTemplateKHR,
+  MELON_VK_ALIAS(vkBindBufferMemory2KHR, vkBindBufferMemory2)
+  MELON_VK_ALIAS(vkCmdCopyImage2KHR, vkCmdCopyImage2)
+  MELON_VK_ALIAS(vkMapMemory2KHR, vkMapMemory2)
+  MELON_VK_ALIAS(vkUnmapMemory2KHR, vkUnmapMemory2)
+  MELON_VK_ALIAS(vkCmdCopyBufferToImage2KHR, vkCmdCopyBufferToImage2)
+  MELON_VK_ALIAS(vkCmdWaitEvents2KHR, vkCmdWaitEvents2)
+  MELON_VK_ALIAS(vkCmdSetEvent2KHR, vkCmdSetEvent2)
+  MELON_VK_ALIAS(vkCmdCopyImageToBuffer2KHR, vkCmdCopyImageToBuffer2)
+  MELON_VK_ALIAS(vkCmdBlitImage2KHR, vkCmdBlitImage2)
+  MELON_VK_ALIAS(vkCmdPushDescriptorSet, vkCmdPushDescriptorSetKHR)
+  MELON_VK_ALIAS(vkCreateDescriptorUpdateTemplateKHR,
                     vkCreateDescriptorUpdateTemplate)
-  MOCKTAIL_VK_ALIAS(vkDestroyDescriptorUpdateTemplateKHR,
+  MELON_VK_ALIAS(vkDestroyDescriptorUpdateTemplateKHR,
                     vkDestroyDescriptorUpdateTemplate)
-  MOCKTAIL_VK_ALIAS(vkUpdateDescriptorSetWithTemplateKHR,
+  MELON_VK_ALIAS(vkUpdateDescriptorSetWithTemplateKHR,
                     vkUpdateDescriptorSetWithTemplate)
-  MOCKTAIL_VK_ALIAS(vkCmdPushDescriptorSetWithTemplate,
+  MELON_VK_ALIAS(vkCmdPushDescriptorSetWithTemplate,
                     vkCmdPushDescriptorSetWithTemplateKHR)
-#undef MOCKTAIL_VK_ALIAS
+#undef MELON_VK_ALIAS
   return nullptr;
 }
 
@@ -1439,7 +1439,7 @@ VkResult WaitForSemaphoresObserved(const char* call_name,
     }
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        call_name, "wait");
   const VkResult result = host_wait(device, wait_info, timeout);
   if (observation != nullptr) {
@@ -1450,7 +1450,7 @@ VkResult WaitForSemaphoresObserved(const char* call_name,
 
 bool FpsTraceEnabled() {
   static const bool enabled = [] {
-    const char* value = std::getenv("MOCKTAIL_TRACE_FPS");
+    const char* value = std::getenv("MELON_TRACE_FPS");
     return value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
   }();
   return enabled;
@@ -1569,7 +1569,7 @@ ObservedHostQueuePresent(VkQueue queue, const VkPresentInfoKHR* present_info) {
   if (vr_note_present != nullptr) {
     static const auto prepare = ResolveProcessFunction<VkResult (*)(
         VkQueue, VkDevice, const VkPresentInfoKHR *, VkSemaphore *)>(
-        "mocktail_vr_xr_prepare_present");
+        "melon_vr_xr_prepare_present");
     // Mirror/overlay may have replaced waits; use the final dependency list.
     const VkResult prepared =
         prepare ? prepare(queue, HostDispatchForQueue(queue).device,
@@ -1590,8 +1590,8 @@ ObservedHostQueuePresent(VkQueue queue, const VkPresentInfoKHR* present_info) {
   const std::uint64_t present_start_ns = fps_trace ? MonotonicNanos() : 0;
   const VkResult result = [&] {
     const QueueCallGuard guard(HostDispatchForQueue(queue).device, queue);
-    mocktail::graphics::TraceScope scope(
-        mocktail::graphics::ActiveProfileTrace(), "host present", "present");
+    melon::graphics::TraceScope scope(
+        melon::graphics::ActiveProfileTrace(), "host present", "present");
     return host_present(queue, present_info);
   }();
   if (fps_trace) {
@@ -1607,20 +1607,20 @@ ObservedHostQueuePresent(VkQueue queue, const VkPresentInfoKHR* present_info) {
 
 // Samples the time between successive adapter present calls, and the CPU
 // time the presenting thread and the whole process used in it.
-void RecordProfiledFrame(mocktail::graphics::ChromeTraceWriter* trace,
+void RecordProfiledFrame(melon::graphics::ChromeTraceWriter* trace,
                          std::uint64_t present_start_ns) {
   static std::atomic<std::uint64_t> previous_start_ns{0};
-  static mocktail::graphics::FrameCpuSampler cpu_sampler;
+  static melon::graphics::FrameCpuSampler cpu_sampler;
   const std::uint64_t previous =
       previous_start_ns.exchange(present_start_ns, std::memory_order_relaxed);
   if (previous != 0 && present_start_ns > previous) {
     trace->Counter("frame interval (ms)", present_start_ns,
                    static_cast<double>(present_start_ns - previous) / 1e6);
   }
-  mocktail::graphics::FrameCpuSample cpu;
+  melon::graphics::FrameCpuSample cpu;
   if (cpu_sampler.Sample(static_cast<std::uint64_t>(pthread_self()),
-                         mocktail::graphics::TraceThreadCpuNanos(),
-                         mocktail::graphics::TraceProcessCpuNanos(), &cpu)) {
+                         melon::graphics::TraceThreadCpuNanos(),
+                         melon::graphics::TraceProcessCpuNanos(), &cpu)) {
     trace->Counter("process cpu (ms)", present_start_ns, cpu.process_ms);
     if (cpu.has_thread) {
       trace->Counter("present thread cpu (ms)", present_start_ns,
@@ -1640,7 +1640,7 @@ VkResult VKAPI_CALL ProfiledCreateGraphicsPipelines(
   if (host == nullptr) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkCreateGraphicsPipelines",
                                        "pipeline");
   const VkResult result =
@@ -1660,7 +1660,7 @@ VkResult VKAPI_CALL ProfiledCreateComputePipelines(
   if (host == nullptr) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkCreateComputePipelines",
                                        "pipeline");
   const VkResult result =
@@ -1679,7 +1679,7 @@ VkResult VKAPI_CALL ProfiledCreateShaderModule(
   if (host == nullptr) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkCreateShaderModule", "pipeline");
   const VkResult result = host(device, create_info, allocator, shader_module);
   scope.Arg("bytes", create_info != nullptr
@@ -1697,7 +1697,7 @@ VkResult VKAPI_CALL ProfiledCreatePipelineCache(
   if (host == nullptr) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkCreatePipelineCache", "pipeline");
   const VkResult result = host(device, create_info, allocator, cache);
   scope.Arg("initial_bytes",
@@ -1716,7 +1716,7 @@ VkResult VKAPI_CALL ProfiledAllocateMemory(
   if (host == nullptr) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkAllocateMemory", "memory");
   const VkResult result = host(device, allocate_info, allocator, memory);
   if (result == VK_SUCCESS && memory != nullptr) {
@@ -1738,7 +1738,7 @@ VkResult VKAPI_CALL ProfiledAllocateMemory(
 // These take precedence over the ETC2 wrappers, so a command both wrap is
 // timed inside its adapter function instead.
 PFN_vkVoidFunction ProfileAdapterProc(const char* name) {
-  if (name == nullptr || mocktail::graphics::ActiveProfileTrace() == nullptr) {
+  if (name == nullptr || melon::graphics::ActiveProfileTrace() == nullptr) {
     return nullptr;
   }
   if (std::strcmp(name, "vkCreateGraphicsPipelines") == 0) {
@@ -1851,7 +1851,7 @@ const VkSubmitInfo* PrepareEtc2Submit(VkQueue queue, std::uint32_t submit_count,
             nullptr ||
         FindFeature(original.pNext,
                     VK_STRUCTURE_TYPE_DEVICE_GROUP_SUBMIT_INFO) != nullptr;
-    const mocktail::graphics::Etc2SubmitWait wait = State().etc2.PrepareSubmit(
+    const melon::graphics::Etc2SubmitWait wait = State().etc2.PrepareSubmit(
         original.pCommandBuffers, original.commandBufferCount,
         !fixed_wait_list, queue);
     if (wait.semaphore == VK_NULL_HANDLE && wait.decode_commands.empty()) {
@@ -1934,7 +1934,7 @@ const VkSubmitInfo2* PrepareEtc2Submit2(VkQueue queue,
       command_buffers.push_back(
           original.pCommandBufferInfos[info].commandBuffer);
     }
-    const mocktail::graphics::Etc2SubmitWait wait = State().etc2.PrepareSubmit(
+    const melon::graphics::Etc2SubmitWait wait = State().etc2.PrepareSubmit(
         command_buffers.data(),
         static_cast<std::uint32_t>(command_buffers.size()), true, queue);
     if (wait.semaphore == VK_NULL_HANDLE && wait.decode_commands.empty()) {
@@ -2025,7 +2025,7 @@ bool KeepHostDevice(VkDevice device, AdapterState::DeviceRecord record,
   return true;
 }
 
-void PostSwapchainDestroy(const mocktail::graphics::HeldSwapchain& held);
+void PostSwapchainDestroy(const melon::graphics::HeldSwapchain& held);
 
 // Destroys a kept device that a create with a different key could not reuse,
 // in the background, so the slot is free for the device replacing it.
@@ -2130,7 +2130,7 @@ VkResult CreateNestedDevice(VkInstance owner, VkPhysicalDevice physical_device,
   return result;
 }
 
-void PostSwapchainDestroy(const mocktail::graphics::HeldSwapchain& held) {
+void PostSwapchainDestroy(const melon::graphics::HeldSwapchain& held) {
   if (!held) {
     return;
   }
@@ -2156,7 +2156,7 @@ void PostSwapchainDestroy(const mocktail::graphics::HeldSwapchain& held) {
     }
     ReleaseLibrary(library);
   });
-  const mocktail::graphics::KeptSurface kept =
+  const melon::graphics::KeptSurface kept =
       Retirement().SwapchainGone(held.surface);
   if (!kept) {
     return;
@@ -2194,7 +2194,7 @@ void RegisterOverlaySwapchain(VkDevice device, VkSwapchainKHR swapchain,
     static const auto record = ResolveProcessFunction<void (*)(
         VkDevice, VkSwapchainKHR, const VkSwapchainCreateInfoKHR*,
         const VkImage*, unsigned, bool)>(
-        "mocktail_vr_desktop_swapchain_shared");
+        "melon_vr_desktop_swapchain_shared");
     if (record) {
       record(device, swapchain, &create_info, images.data(), image_count,
              converted_to_concurrent);
@@ -2237,8 +2237,8 @@ vkCreateInstance(const VkInstanceCreateInfo* create_info,
     requested.emplace_back(extension);
   }
   std::vector<std::string> translated;
-  const mocktail::Status status =
-      mocktail::graphics::TranslateAndroidVulkanInstanceExtensions(
+  const melon::Status status =
+      melon::graphics::TranslateAndroidVulkanInstanceExtensions(
           requested, State().host_wsi.required_instance_extensions(),
           &translated);
   if (!status.ok()) {
@@ -2299,7 +2299,7 @@ vkCreateInstance(const VkInstanceCreateInfo* create_info,
   }
   std::string key;
   if (!vr_handled) {
-    key = mocktail::graphics::VulkanInstanceKey(host_info);
+    key = melon::graphics::VulkanInstanceKey(host_info);
     VkInstance kept = VK_NULL_HANDLE;
     if (!nested) {
       AdapterState& state = State();
@@ -2336,7 +2336,7 @@ vkCreateInstance(const VkInstanceCreateInfo* create_info,
                                                 "vkGetDeviceProcAddr")),
           std::memory_order_release);
       std::fprintf(stderr, "  [vulkan] host VkInstance created\n");
-      mocktail::graphics::PinLoadedVulkanDrivers();
+      melon::graphics::PinLoadedVulkanDrivers();
       if (host_application_info.apiVersion != requested_api) {
         std::fprintf(stderr,
                      "  [vulkan] instance API raised to 1.2 for imported "
@@ -2350,7 +2350,7 @@ vkCreateInstance(const VkInstanceCreateInfo* create_info,
 VKAPI_ATTR void VKAPI_CALL
 vkDestroyInstance(VkInstance instance, const VkAllocationCallbacks* allocator) {
   const auto note = ResolveProcessFunction<void (*)(VkInstance)>(
-      "mocktail_vr_xr_note_instance_destroyed");
+      "melon_vr_xr_note_instance_destroyed");
   if (note != nullptr) note(instance);
 
   const auto host_destroy = reinterpret_cast<PFN_vkDestroyInstance>(
@@ -2695,7 +2695,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(
   // feature stays on, so textures can still be BC once video memory runs low.
   bool bc_textures = false;
   VkBool32 requested_features2_bc = VK_FALSE;
-  const bool gpu_bc = mocktail::graphics::GpuBcTranscodeSupported(properties);
+  const bool gpu_bc = melon::graphics::GpuBcTranscodeSupported(properties);
   if (etc2_emulated && !gpu_bc &&
       properties.deviceType != VK_PHYSICAL_DEVICE_TYPE_CPU) {
     std::fprintf(stderr,
@@ -2778,7 +2778,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(
   VkAllocationCallbacks reused_allocator{};
   if (!vr_handled) {
     device_key =
-        mocktail::graphics::VulkanDeviceKey(physical_device, host_info);
+        melon::graphics::VulkanDeviceKey(physical_device, host_info);
     VkDevice stale = VK_NULL_HANDLE;
     PFN_vkDestroyDevice stale_destroy = nullptr;
     bool stale_has_allocator = false;
@@ -2855,8 +2855,8 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(
     host_memory_properties(physical_device, &memory_properties);
   }
   const bool bc_preferred =
-      bc_textures && mocktail::graphics::Etc2BcTranscodeEnabled(
-                         std::getenv("MOCKTAIL_ETC2_BC_TRANSCODE"));
+      bc_textures && melon::graphics::Etc2BcTranscodeEnabled(
+                         std::getenv("MELON_ETC2_BC_TRANSCODE"));
   State().etc2.RegisterDevice(*device, physical_device, etc2_emulated,
                               memory_properties, host_get_device_proc_addr,
                               enabled.vulkan12.timelineSemaphore == VK_TRUE,
@@ -3051,7 +3051,7 @@ vkDestroyDevice(VkDevice device, const VkAllocationCallbacks* allocator) {
     }
     RemoveHostDeviceDispatch(device);
   }
-  if (auto* trace = mocktail::graphics::ActiveProfileTrace();
+  if (auto* trace = melon::graphics::ActiveProfileTrace();
       trace != nullptr) {
     trace->Flush();
   }
@@ -3119,7 +3119,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
   bool converted_to_concurrent = false;
   static const auto shared_families =
       ResolveProcessFunction<unsigned (*)(VkDevice, unsigned, unsigned *)>(
-          "mocktail_vr_desktop_queue_families");
+          "melon_vr_desktop_queue_families");
   if (shared_families &&
       host_info.imageSharingMode == VK_SHARING_MODE_EXCLUSIVE) {
     const unsigned count = shared_families(device, 256, vr_families);
@@ -3131,7 +3131,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
     }
   }
   static const auto vr_desktop_enabled =
-      ResolveProcessFunction<bool (*)()>("mocktail_vr_desktop_enabled");
+      ResolveProcessFunction<bool (*)()>("melon_vr_desktop_enabled");
   if (vr_desktop_enabled && vr_desktop_enabled()) {
     PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR caps;
     { std::lock_guard<std::mutex> lock(State().mutex); caps = State().host_surface_capabilities; }
@@ -3141,11 +3141,11 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
         (supported.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
       host_info.imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
   }
-  const mocktail::graphics::PresentModePolicy present_policy =
-      mocktail::graphics::CachedPresentModePolicy();
-  const auto explicit_mode = mocktail::graphics::ExplicitPresentMode(present_policy);
+  const melon::graphics::PresentModePolicy present_policy =
+      melon::graphics::CachedPresentModePolicy();
+  const auto explicit_mode = melon::graphics::ExplicitPresentMode(present_policy);
   auto image_count_policy = present_policy;
-  if (present_policy != mocktail::graphics::PresentModePolicy::kHostDefault) {
+  if (present_policy != melon::graphics::PresentModePolicy::kHostDefault) {
     bool mode_selected = false;
     PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR host_caps = nullptr;
     PFN_vkGetPhysicalDeviceSurfacePresentModesKHR host_modes_query = nullptr;
@@ -3169,7 +3169,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
         if (modes_result == VK_SUCCESS || modes_result == VK_INCOMPLETE) {
           host_modes.resize(host_count);
           const std::vector<VkPresentModeKHR> selected =
-              mocktail::graphics::FilterPresentModes(present_policy,
+              melon::graphics::FilterPresentModes(present_policy,
                                                      host_modes);
           if (!selected.empty()) {
             static std::atomic<bool> mode_logged{false};
@@ -3177,17 +3177,17 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
               std::fprintf(
                   stderr,
                   "  [vulkan] present_mode=%s requested=%s applied=%s%s\n",
-                  mocktail::graphics::PresentModePolicyName(present_policy),
-                  mocktail::graphics::PresentModeKhrName(
+                  melon::graphics::PresentModePolicyName(present_policy),
+                  melon::graphics::PresentModeKhrName(
                       create_info->presentMode),
-                  mocktail::graphics::PresentModeKhrName(selected.front()),
+                  melon::graphics::PresentModeKhrName(selected.front()),
                   explicit_mode && selected.front() != *explicit_mode
                       ? " (requested mode unsupported; using FIFO)" : "");
             }
             host_info.presentMode = selected.front();
             mode_selected = true;
             if (explicit_mode && selected.front() != *explicit_mode) {
-              image_count_policy = mocktail::graphics::PresentModePolicy::kFifo;
+              image_count_policy = melon::graphics::PresentModePolicy::kFifo;
             }
           }
         }
@@ -3195,7 +3195,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
     }
     if (explicit_mode && !mode_selected) {
       std::fprintf(stderr, "  [vulkan] cannot resolve present_mode=%s for surface\n",
-                   mocktail::graphics::PresentModePolicyName(present_policy));
+                   melon::graphics::PresentModePolicyName(present_policy));
       observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
       return VK_ERROR_INITIALIZATION_FAILED;
     }
@@ -3204,7 +3204,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
         host_caps(physical_device, create_info->surface, &capabilities) ==
             VK_SUCCESS) {
       const std::uint32_t preferred =
-          mocktail::graphics::PreferSwapchainMinImageCount(
+          melon::graphics::PreferSwapchainMinImageCount(
               image_count_policy, create_info->minImageCount,
               capabilities.minImageCount, capabilities.maxImageCount);
       if (preferred != host_info.minImageCount) {
@@ -3214,7 +3214,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
           std::fprintf(stderr,
                        "  [vulkan] present policy=%s swapchain "
                        "minImageCount=%u (requested=%u max=%u)\n",
-                       mocktail::graphics::PresentModePolicyName(
+                       melon::graphics::PresentModePolicyName(
                            present_policy),
                        preferred, create_info->minImageCount,
                        capabilities.maxImageCount);
@@ -3222,8 +3222,8 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
       }
     }
   }
-  const std::optional<mocktail::graphics::SwapchainShape> shape =
-      mocktail::graphics::SwapchainShape::From(host_info);
+  const std::optional<melon::graphics::SwapchainShape> shape =
+      melon::graphics::SwapchainShape::From(host_info);
   if (shape) {
     const VkSwapchainKHR reused =
         Retirement().Reuse(device, create_info->oldSwapchain, *shape);
@@ -3239,7 +3239,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
       return VK_SUCCESS;
     }
   }
-  const mocktail::graphics::HeldSwapchain held =
+  const melon::graphics::HeldSwapchain held =
       Retirement().TakeForCreate(device, &host_info.oldSwapchain);
   const bool retires_held = held && host_info.oldSwapchain == held.swapchain;
   if (!retires_held) {
@@ -3247,7 +3247,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
   }
   bool first_attempt = true;
   const VkResult result =
-      mocktail::graphics::CreateSwapchainWithPresentModeFallback(
+      melon::graphics::CreateSwapchainWithPresentModeFallback(
           host_info, create_info->presentMode,
           [&](const VkSwapchainCreateInfoKHR& attempt) {
             VkSwapchainCreateInfoKHR info = attempt;
@@ -3293,10 +3293,10 @@ vkDestroySwapchainKHR(VkDevice device, VkSwapchainKHR swapchain,
   }
   static const auto record = ResolveProcessFunction<void (*)(
       VkDevice, VkSwapchainKHR, const VkSwapchainCreateInfoKHR*,
-      const VkImage*, unsigned)>("mocktail_vr_desktop_swapchain");
+      const VkImage*, unsigned)>("melon_vr_desktop_swapchain");
   if (record) record(device, swapchain, nullptr, nullptr, 0);
   State().text_overlay.DestroySwapchain(device, swapchain);
-  const mocktail::graphics::HeldSwapchain now =
+  const melon::graphics::HeldSwapchain now =
       Retirement().Destroyed(device, swapchain, allocator);
   if (!now) {
     return;
@@ -3328,7 +3328,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkAcquireNextImageKHR(
     observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkAcquireNextImageKHR", "wait");
   const bool fps_trace = FpsTraceEnabled();
   const std::uint64_t acquire_start_ns = fps_trace ? MonotonicNanos() : 0;
@@ -3355,7 +3355,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkAcquireNextImage2KHR(
     observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkAcquireNextImage2KHR", "wait");
   const VkResult host_result =
       host_acquire(device, acquire_info, image_index);
@@ -3376,7 +3376,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkWaitForFences(
     observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkWaitForFences", "wait");
   const bool fps_trace = FpsTraceEnabled();
   const std::uint64_t fence_start_ns = fps_trace ? MonotonicNanos() : 0;
@@ -3416,7 +3416,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkResetCommandPool(
   ReleaseEtc2PoolCommandBuffers(device, command_pool);
   const VkResult result = host_reset(device, command_pool, flags);
   static const auto note = ResolveProcessFunction<void (*)(VkCommandPool)>(
-      "mocktail_vr_xr_reset_pool");
+      "melon_vr_xr_reset_pool");
   if (result == VK_SUCCESS && note)
     note(command_pool);
   observation.SetResult(result);
@@ -3460,7 +3460,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkAllocateCommandBuffers(
                                command_buffers);
     static const auto note = ResolveProcessFunction<void (*)(
         VkDevice, VkCommandPool, unsigned, const VkCommandBuffer *)>(
-        "mocktail_vr_xr_command_buffers");
+        "melon_vr_xr_command_buffers");
     if (note)
       note(device, allocate_info->commandPool,
            allocate_info->commandBufferCount, command_buffers);
@@ -3487,7 +3487,7 @@ VKAPI_ATTR void VKAPI_CALL vkFreeCommandBuffers(
   }
   static const auto note = ResolveProcessFunction<void (*)(
       VkDevice, VkCommandPool, unsigned, const VkCommandBuffer *)>(
-      "mocktail_vr_xr_command_buffers");
+      "melon_vr_xr_command_buffers");
   if (note)
     note(device, VK_NULL_HANDLE, command_buffer_count, command_buffers);
   host_free(device, command_pool, command_buffer_count, command_buffers);
@@ -3509,7 +3509,7 @@ VKAPI_ATTR void VKAPI_CALL vkDestroyCommandPool(
   ReleaseEtc2PoolCommandBuffers(device, command_pool);
   static const auto note =
       ResolveProcessFunction<void (*)(VkDevice, VkCommandPool, unsigned)>(
-          "mocktail_vr_xr_command_pool");
+          "melon_vr_xr_command_pool");
   if (note)
     note(device, command_pool, UINT32_MAX);
   host_destroy(device, command_pool, allocator);
@@ -3530,7 +3530,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkBeginCommandBuffer(
   State().etc2.ReleaseCommandBuffer(command_buffer);
   const VkResult result = host_begin(command_buffer, begin_info);
   static const auto note = ResolveProcessFunction<void (*)(VkCommandBuffer)>(
-      "mocktail_vr_xr_reset_command");
+      "melon_vr_xr_reset_command");
   if (result == VK_SUCCESS && note)
     note(command_buffer);
   observation.SetResult(result);
@@ -3563,7 +3563,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkResetCommandBuffer(
   State().etc2.ReleaseCommandBuffer(command_buffer);
   const VkResult result = host_reset(command_buffer, flags);
   static const auto note = ResolveProcessFunction<void (*)(VkCommandBuffer)>(
-      "mocktail_vr_xr_reset_command");
+      "melon_vr_xr_reset_command");
   if (result == VK_SUCCESS && note)
     note(command_buffer);
   observation.SetResult(result);
@@ -3601,7 +3601,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkQueueSubmit(
     observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkQueueSubmit", "submit");
   scope.Arg("submits", submit_count);
   FinishEtc2Encoder(queue);
@@ -3626,7 +3626,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkQueueSubmit2(
     observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkQueueSubmit2", "submit");
   scope.Arg("submits", submit_count);
   FinishEtc2Encoder(queue);
@@ -3651,7 +3651,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkQueueSubmit2KHR(
     observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkQueueSubmit2KHR", "submit");
   scope.Arg("submits", submit_count);
   FinishEtc2Encoder(queue);
@@ -3690,7 +3690,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkQueueWaitIdle(VkQueue queue) {
     observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkQueueWaitIdle", "wait");
   const bool fps_trace = FpsTraceEnabled();
   const std::uint64_t idle_start_ns = fps_trace ? MonotonicNanos() : 0;
@@ -3711,7 +3711,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkDeviceWaitIdle(VkDevice device) {
     observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkDeviceWaitIdle", "wait");
   const VkResult result =
       State().text_overlay.DeviceWaitIdle(device, LockedHostDeviceWaitIdle);
@@ -3740,9 +3740,9 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
   }
 
   static const WindowDimensionFn window_width =
-      ResolveProcessFunction<WindowDimensionFn>("mocktail_window_width");
+      ResolveProcessFunction<WindowDimensionFn>("melon_window_width");
   static const WindowDimensionFn window_height =
-      ResolveProcessFunction<WindowDimensionFn>("mocktail_window_height");
+      ResolveProcessFunction<WindowDimensionFn>("melon_window_height");
   if (window_width == nullptr || window_height == nullptr) {
     return result;
   }
@@ -3798,16 +3798,16 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfacePresentModesKHR(
     }
     host_modes.resize(host_count);
   }
-  const mocktail::graphics::PresentModePolicy policy = mocktail::graphics::CachedPresentModePolicy();
+  const melon::graphics::PresentModePolicy policy = melon::graphics::CachedPresentModePolicy();
   const std::vector<VkPresentModeKHR> visible =
-      mocktail::graphics::FilterPresentModes(policy, host_modes);
+      melon::graphics::FilterPresentModes(policy, host_modes);
   {
     AdapterState& state = State();
     std::lock_guard<std::mutex> lock(state.mutex);
     if (!state.present_policy_logged) {
       state.present_policy_logged = true;
       std::fprintf(stderr, "  [vulkan] present policy=%s modes=%zu\n",
-                   mocktail::graphics::PresentModePolicyName(policy),
+                   melon::graphics::PresentModePolicyName(policy),
                    visible.size());
     }
   }
@@ -3836,15 +3836,15 @@ vkQueuePresentKHR(VkQueue queue, const VkPresentInfoKHR* present_info) {
     observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::ChromeTraceWriter* const trace =
-      mocktail::graphics::ActiveProfileTrace();
-  mocktail::graphics::TraceScope scope(trace, "vkQueuePresentKHR", "present");
+  melon::graphics::ChromeTraceWriter* const trace =
+      melon::graphics::ActiveProfileTrace();
+  melon::graphics::TraceScope scope(trace, "vkQueuePresentKHR", "present");
   if (trace != nullptr) {
-    RecordProfiledFrame(trace, mocktail::graphics::TraceClockNanos());
+    RecordProfiledFrame(trace, melon::graphics::TraceClockNanos());
   }
   static const auto mirror = ResolveProcessFunction<VkResult (*)(
       VkQueue, const VkPresentInfoKHR*, VkSemaphore*)>(
-      "mocktail_vr_desktop_present");
+      "melon_vr_desktop_present");
   VkPresentInfoKHR mirrored{};
   VkSemaphore mirror_ready = VK_NULL_HANDLE;
   if (mirror && present_info) {
@@ -3897,7 +3897,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFeatures(
   }
   host(physical_device, features);
   if (Etc2EmulatedPhysicalDevice(physical_device) &&
-      mocktail::graphics::Etc2SupportAdvertised()) {
+      melon::graphics::Etc2SupportAdvertised()) {
     features->textureCompressionETC2 = VK_TRUE;
   }
 }
@@ -3911,7 +3911,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFeatures2(
   }
   host(physical_device, features);
   if (Etc2EmulatedPhysicalDevice(physical_device) &&
-      mocktail::graphics::Etc2SupportAdvertised()) {
+      melon::graphics::Etc2SupportAdvertised()) {
     features->features.textureCompressionETC2 = VK_TRUE;
   }
 }
@@ -3925,8 +3925,8 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties(
   if (host == nullptr || properties == nullptr) {
     return;
   }
-  mocktail::graphics::Etc2EmulatedFormat mapped;
-  if (!mocktail::graphics::LookupEmulatedEtc2Format(format, &mapped) ||
+  melon::graphics::Etc2EmulatedFormat mapped;
+  if (!melon::graphics::LookupEmulatedEtc2Format(format, &mapped) ||
       !Etc2EmulatedPhysicalDevice(physical_device)) {
     host(physical_device, format, properties);
     return;
@@ -3934,7 +3934,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties(
   host(physical_device, mapped.host_format, properties);
   properties->linearTilingFeatures = 0;
   properties->optimalTilingFeatures =
-      mocktail::graphics::EmulatedEtc2FormatFeatures(
+      melon::graphics::EmulatedEtc2FormatFeatures(
           properties->optimalTilingFeatures);
   properties->bufferFeatures = 0;
 }
@@ -3949,8 +3949,8 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties2(
   if (host == nullptr || properties == nullptr) {
     return;
   }
-  mocktail::graphics::Etc2EmulatedFormat mapped;
-  if (!mocktail::graphics::LookupEmulatedEtc2Format(format, &mapped) ||
+  melon::graphics::Etc2EmulatedFormat mapped;
+  if (!melon::graphics::LookupEmulatedEtc2Format(format, &mapped) ||
       !Etc2EmulatedPhysicalDevice(physical_device)) {
     host(physical_device, format, properties);
     return;
@@ -3959,7 +3959,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties2(
   VkFormatProperties& base = properties->formatProperties;
   base.linearTilingFeatures = 0;
   base.optimalTilingFeatures =
-      mocktail::graphics::EmulatedEtc2FormatFeatures(base.optimalTilingFeatures);
+      melon::graphics::EmulatedEtc2FormatFeatures(base.optimalTilingFeatures);
   base.bufferFeatures = 0;
   if (auto* extended = const_cast<VkFormatProperties3*>(
           reinterpret_cast<const VkFormatProperties3*>(FindFeature(
@@ -3967,7 +3967,7 @@ VKAPI_ATTR void VKAPI_CALL vkGetPhysicalDeviceFormatProperties2(
       extended != nullptr) {
     extended->linearTilingFeatures = 0;
     extended->optimalTilingFeatures =
-        mocktail::graphics::EmulatedEtc2FormatFeatures(
+        melon::graphics::EmulatedEtc2FormatFeatures(
             static_cast<VkFormatFeatureFlags>(
                 extended->optimalTilingFeatures));
     extended->bufferFeatures = 0;
@@ -3984,8 +3984,8 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceImageFormatProperties(
   if (host == nullptr) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::Etc2EmulatedFormat mapped;
-  if (!mocktail::graphics::LookupEmulatedEtc2Format(format, &mapped) ||
+  melon::graphics::Etc2EmulatedFormat mapped;
+  if (!melon::graphics::LookupEmulatedEtc2Format(format, &mapped) ||
       !Etc2EmulatedPhysicalDevice(physical_device)) {
     return host(physical_device, format, type, tiling, usage, flags,
                 properties);
@@ -4010,8 +4010,8 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceImageFormatProperties2(
   if (host == nullptr || info == nullptr) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  mocktail::graphics::Etc2EmulatedFormat mapped;
-  if (!mocktail::graphics::LookupEmulatedEtc2Format(info->format, &mapped) ||
+  melon::graphics::Etc2EmulatedFormat mapped;
+  if (!melon::graphics::LookupEmulatedEtc2Format(info->format, &mapped) ||
       !Etc2EmulatedPhysicalDevice(physical_device)) {
     return host(physical_device, info, properties);
   }
@@ -4035,7 +4035,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceImageFormatProperties2(
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateImage(
     VkDevice device, const VkImageCreateInfo* create_info,
     const VkAllocationCallbacks* allocator, VkImage* image) {
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkCreateImage", "memory");
   const VkResult result =
       State().etc2.CreateImage(device, create_info, allocator, image);
@@ -4048,7 +4048,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateImage(
 
 VKAPI_ATTR void VKAPI_CALL vkDestroyImage(
     VkDevice device, VkImage image, const VkAllocationCallbacks* allocator) {
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkDestroyImage", "memory");
   const auto note = State().vr_note_destroy_image.load(std::memory_order_acquire);
   if (note != nullptr && image != VK_NULL_HANDLE) {
@@ -4096,7 +4096,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory(VkDevice device,
                                            VkDeviceSize size,
                                            VkMemoryMapFlags flags,
                                            void** data) {
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkMapMemory", "memory");
   return State().etc2.MapMemory(device, memory, offset, size, flags, data);
 }
@@ -4110,7 +4110,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory2(VkDevice device,
 VKAPI_ATTR void VKAPI_CALL vkUnmapMemory(VkDevice device,
                                          VkDeviceMemory memory) {
   // Includes waiting for ETC2 decodes that still read this memory.
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkUnmapMemory", "memory");
   State().etc2.UnmapMemory(device, memory);
 }
@@ -4124,7 +4124,7 @@ VKAPI_ATTR void VKAPI_CALL vkFreeMemory(
     VkDevice device, VkDeviceMemory memory,
     const VkAllocationCallbacks* allocator) {
   // Includes waiting for ETC2 decodes that still read this memory.
-  mocktail::graphics::TraceScope scope(mocktail::graphics::ActiveProfileTrace(),
+  melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkFreeMemory", "memory");
   State().etc2.FreeMemory(device, memory, allocator);
 }
@@ -4367,7 +4367,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateCommandPool(
   const VkResult result = create(device, info, allocator, pool);
   static const auto note =
       ResolveProcessFunction<void (*)(VkDevice, VkCommandPool, unsigned)>(
-          "mocktail_vr_xr_command_pool");
+          "melon_vr_xr_command_pool");
   if (result == VK_SUCCESS && note && info && pool)
     note(device, *pool, info->queueFamilyIndex);
   return result;
@@ -4383,7 +4383,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier(
     const VkImageMemoryBarrier *images) {
   static const auto normalize = ResolveProcessFunction<VkImageLayout (*)(
       VkCommandBuffer, VkImage, unsigned *, unsigned *, VkImageLayout *,
-      VkImageLayout)>("mocktail_vr_xr_desktop_barrier");
+      VkImageLayout)>("melon_vr_xr_desktop_barrier");
   std::vector<VkImageMemoryBarrier> adjusted;
   if (normalize && images && image_count) {
     adjusted.assign(images, images + image_count);
@@ -4403,7 +4403,7 @@ static void ForwardVrBarrier2(VkCommandBuffer command,
                               const VkDependencyInfo *info) {
   static const auto normalize = ResolveProcessFunction<VkImageLayout (*)(
       VkCommandBuffer, VkImage, unsigned *, unsigned *, VkImageLayout *,
-      VkImageLayout)>("mocktail_vr_xr_desktop_barrier");
+      VkImageLayout)>("melon_vr_xr_desktop_barrier");
   VkDependencyInfo adjusted_info{};
   std::vector<VkImageMemoryBarrier2> adjusted;
   if (normalize && info && info->pImageMemoryBarriers &&
@@ -4430,7 +4430,7 @@ VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier2KHR(
   ForwardVrBarrier2(command, info);
 }
 
-VKAPI_ATTR VkResult VKAPI_CALL mocktail_vulkan_submit_synchronized(
+VKAPI_ATTR VkResult VKAPI_CALL melon_vulkan_submit_synchronized(
     PFN_vkQueueSubmit raw, VkDevice device, VkQueue queue, uint32_t count,
     const VkSubmitInfo *submits, VkFence fence) {
   if (!raw)
@@ -4440,7 +4440,7 @@ VKAPI_ATTR VkResult VKAPI_CALL mocktail_vulkan_submit_synchronized(
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL
-mocktail_vulkan_idle_synchronized(PFN_vkDeviceWaitIdle raw, VkDevice device) {
+melon_vulkan_idle_synchronized(PFN_vkDeviceWaitIdle raw, VkDevice device) {
   if (!raw)
     return VK_ERROR_INITIALIZATION_FAILED;
   const DeviceIdleGuard guard(device);

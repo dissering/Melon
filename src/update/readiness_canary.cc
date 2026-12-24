@@ -23,7 +23,7 @@
 
 extern char** environ;
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 constexpr std::string_view kVulkanOverrides =
@@ -120,22 +120,22 @@ bool HasPositiveNumberAfter(std::string_view log, std::string_view marker) {
 
 bool ValidateAudio(std::string_view log, bool require_clean_shutdown,
                    std::string* error) {
-  if (log.find("[nightcap][audio] fmod_java init_failed") != log.npos ||
-      log.find("[nightcap][audio] fmod_java write_failed") != log.npos ||
-      log.find("[nightcap][audio] fmod_java close_failed") != log.npos) {
+  if (log.find("[melon][audio] fmod_java init_failed") != log.npos ||
+      log.find("[melon][audio] fmod_java write_failed") != log.npos ||
+      log.find("[melon][audio] fmod_java close_failed") != log.npos) {
     *error = "graphics canary observed an FMOD audio failure";
     return false;
   }
   const bool opensl = HasPositiveNumberAfter(
-      log, "[nightcap][audio] OpenSL playback activity: submitted_buffers=");
+      log, "[melon][audio] OpenSL playback activity: submitted_buffers=");
   const bool fmod = HasPositiveNumberAfter(
-      log, "[nightcap][audio] fmod_java first_submission submitted_buffers=");
+      log, "[melon][audio] fmod_java first_submission submitted_buffers=");
   if (opensl &&
       (!HasPositiveNumberAfter(
            log,
-           "[nightcap][audio] OpenSL playback evidence: consumed_buffers=") ||
+           "[melon][audio] OpenSL playback evidence: consumed_buffers=") ||
        (require_clean_shutdown &&
-        (log.find("[nightcap][audio] OpenSL player shutdown: submitted=") ==
+        (log.find("[melon][audio] OpenSL player shutdown: submitted=") ==
              log.npos ||
          log.find("clean=true") == log.npos)))) {
     *error =
@@ -146,7 +146,7 @@ bool ValidateAudio(std::string_view log, bool require_clean_shutdown,
       (!HasPositiveNumberAfter(log, "consumed_buffers=") ||
        (require_clean_shutdown &&
         (log.find(
-             "[nightcap][audio] fmod_java shutdown submitted_buffers=") ==
+             "[melon][audio] fmod_java shutdown submitted_buffers=") ==
              log.npos ||
          log.find("pending_buffers=0") == log.npos)))) {
     *error = "graphics canary submitted FMOD audio without clean consumption";
@@ -362,10 +362,10 @@ CanaryResult RunReadinessCanary(const CanaryOptions& options) {
            "XDG_SESSION_TYPE",
            "SDL_VIDEO_DRIVER",
            "SDL_VIDEODRIVER",
-           "MOCKTAIL_FORCE_WAYLAND",
-           "MOCKTAIL_FORCE_X11",
-           "MOCKTAIL_ANGLE_FORCE_X11",
-           "MOCKTAIL_PREFER_WAYLAND",
+           "MELON_FORCE_WAYLAND",
+           "MELON_FORCE_X11",
+           "MELON_ANGLE_FORCE_X11",
+           "MELON_PREFER_WAYLAND",
            "DBUS_SESSION_BUS_ADDRESS",
            "PULSE_SERVER",
            "PIPEWIRE_REMOTE",
@@ -394,10 +394,10 @@ CanaryResult RunReadinessCanary(const CanaryOptions& options) {
            "LD_LIBRARY_PATH",
            // AppImage executables can be relocated separately from the
            // exact Bionic EGL and Vulkan adapters in the original bundle.
-           "MOCKTAIL_RUNTIME_LIBRARY_DIR",
-           "MOCKTAIL_EGL_LIBRARY",
-           "MOCKTAIL_GLES_LIBRARY",
-           "MOCKTAIL_ANGLE_LIB_DIR",
+           "MELON_RUNTIME_LIBRARY_DIR",
+           "MELON_EGL_LIBRARY",
+           "MELON_GLES_LIBRARY",
+           "MELON_ANGLE_LIB_DIR",
            "GDK_PIXBUF_MODULE_FILE",
            "XDG_DATA_DIRS",
            "GSETTINGS_SCHEMA_DIR",
@@ -420,54 +420,54 @@ CanaryResult RunReadinessCanary(const CanaryOptions& options) {
   add("XDG_CACHE_HOME", isolated / "cache");
   add("XDG_STATE_HOME", isolated / "state");
   add("XDG_CONFIG_HOME", isolated / "config");
-  add("MOCKTAIL_DATA_ROOT", isolated / "data");
-  add("MOCKTAIL_CACHE_ROOT", isolated / "cache");
-  add("MOCKTAIL_STATE_ROOT", isolated / "state");
-  add("MOCKTAIL_CONFIG_ROOT", isolated / "config");
+  add("MELON_DATA_ROOT", isolated / "data");
+  add("MELON_CACHE_ROOT", isolated / "cache");
+  add("MELON_STATE_ROOT", isolated / "state");
+  add("MELON_CONFIG_ROOT", isolated / "config");
   add("ROBLOX_LIB_PATH", options.payload_directory / "libroblox.so");
-  add("MOCKTAIL_ASSET_ROOT", options.payload_directory / "assets");
-  add("MOCKTAIL_ASSET_PATH", options.payload_directory / "assets/content");
-  add("MOCKTAIL_COMPATIBILITY_MANIFEST", options.compatibility_manifest);
+  add("MELON_ASSET_ROOT", options.payload_directory / "assets");
+  add("MELON_ASSET_PATH", options.payload_directory / "assets/content");
+  add("MELON_COMPATIBILITY_MANIFEST", options.compatibility_manifest);
   if (options.probation_candidate()) {
-    add("MOCKTAIL_HOST_ABI_PROFILE_FILE", options.host_abi_profile);
-    environment.push_back("MOCKTAIL_HOST_ABI_CANARY=1");
-    environment.push_back("MOCKTAIL_ALLOW_CANDIDATE_HOST_ABI=1");
+    add("MELON_HOST_ABI_PROFILE_FILE", options.host_abi_profile);
+    environment.push_back("MELON_HOST_ABI_CANARY=1");
+    environment.push_back("MELON_ALLOW_CANDIDATE_HOST_ABI=1");
   }
   environment.insert(environment.end(),
                      {
                          "PATH=/usr/bin:/bin",
-                         "MOCKTAIL_SKIP_UPDATE_CHECK=1",
-                         "MOCKTAIL_ISOLATED_CANARY=1",
-                         "MOCKTAIL_ALLOW_NO_COOKIE_LUA_APP=1",
-                         "MOCKTAIL_SKIP_FIRST_LAUNCH_LOGIN=1",
-                         "MOCKTAIL_VALIDATE_ROBLOX_COOKIE=0",
-                         "MOCKTAIL_IGNORE_WINDOW_CLOSE=1",
-                         "MOCKTAIL_DISABLE_SUPPORT_BUNDLE=1",
-                         "MOCKTAIL_SKIP_LIBROBLOX_CTORS=0",
-                         "MOCKTAIL_ENGINE_TRACE=1",
-                         "MOCKTAIL_WINDOW_TRACE=1",
-                         "MOCKTAIL_EGL_TRACE=1",
-                         "MOCKTAIL_REQUIRE_REAL_GRAPHICS=1",
-                         "MOCKTAIL_AUTO_EXIT_AFTER_PRESENT_MS=5000",
-                         "MOCKTAIL_STARTUP_THREAD_TIMEOUT_MS=120000",
+                         "MELON_SKIP_UPDATE_CHECK=1",
+                         "MELON_ISOLATED_CANARY=1",
+                         "MELON_ALLOW_NO_COOKIE_LUA_APP=1",
+                         "MELON_SKIP_FIRST_LAUNCH_LOGIN=1",
+                         "MELON_VALIDATE_ROBLOX_COOKIE=0",
+                         "MELON_IGNORE_WINDOW_CLOSE=1",
+                         "MELON_DISABLE_SUPPORT_BUNDLE=1",
+                         "MELON_SKIP_LIBROBLOX_CTORS=0",
+                         "MELON_ENGINE_TRACE=1",
+                         "MELON_WINDOW_TRACE=1",
+                         "MELON_EGL_TRACE=1",
+                         "MELON_REQUIRE_REAL_GRAPHICS=1",
+                         "MELON_AUTO_EXIT_AFTER_PRESENT_MS=5000",
+                         "MELON_STARTUP_THREAD_TIMEOUT_MS=120000",
                      });
   if (options.graphics_backend == CanaryGraphicsBackend::kDirectVulkan) {
     environment.insert(
         environment.end(),
-        {"MOCKTAIL_GRAPHICS_BACKEND=direct-vulkan",
-         "MOCKTAIL_PRELOAD_VULKAN_SHIM=1",
-         "MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON=" +
+        {"MELON_GRAPHICS_BACKEND=direct-vulkan",
+         "MELON_PRELOAD_VULKAN_SHIM=1",
+         "MELON_CLIENT_SETTINGS_OVERRIDES_JSON=" +
              std::string(kVulkanOverrides)});
   } else {
     environment.insert(
         environment.end(),
-        {"MOCKTAIL_GRAPHICS_BACKEND=" +
+        {"MELON_GRAPHICS_BACKEND=" +
              std::string(CanaryGraphicsBackendName(options.graphics_backend)),
-         "MOCKTAIL_PRELOAD_VULKAN_SHIM=0",
-         "MOCKTAIL_SOFTWARE_WINDOW_FALLBACK=0",
-         "MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON={}"});
+         "MELON_PRELOAD_VULKAN_SHIM=0",
+         "MELON_SOFTWARE_WINDOW_FALLBACK=0",
+         "MELON_CLIENT_SETTINGS_OVERRIDES_JSON={}"});
     if (options.graphics_backend == CanaryGraphicsBackend::kOpenGlEs) {
-      environment.push_back("MOCKTAIL_DISABLE_AUTO_ANGLE_FALLBACK=1");
+      environment.push_back("MELON_DISABLE_AUTO_ANGLE_FALLBACK=1");
     }
   }
   std::vector<char*> environment_pointers;
@@ -576,4 +576,4 @@ CanaryResult RunReadinessCanary(const CanaryOptions& options) {
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

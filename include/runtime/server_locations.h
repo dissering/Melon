@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_RUNTIME_SERVER_LOCATIONS_H_
-#define NIGHTCAP_RUNTIME_SERVER_LOCATIONS_H_
+#ifndef MELON_RUNTIME_SERVER_LOCATIONS_H_
+#define MELON_RUNTIME_SERVER_LOCATIONS_H_
 
 #include <atomic>
 #include <cstdint>
@@ -11,12 +11,12 @@
 #include <string_view>
 #include <vector>
 
-namespace nightcap::servers {
+namespace melon::servers {
 
 // Server block lists, matched locally so no address leaves the machine.
-// Nightcap's list holds measured blocks; the community list covers the rest.
-inline constexpr std::string_view kNightcapServerListUrl =
-    "https://gist.githubusercontent.com/CoderDayton/74581a0fcf4ef7c20823161e1d7a43ef/raw/"
+// Melon's list holds measured blocks; the community list covers the rest.
+inline constexpr std::string_view kMelonServerListUrl =
+    "https://gist.githubusercontent.com/dissering/74581a0fcf4ef7c20823161e1d7a43ef/raw/"
     "server-locations.json";
 inline constexpr std::string_view kCommunityServerListUrl =
     "https://raw.githubusercontent.com/Maneetbal/roblox-server-locations/main/database.json";
@@ -32,8 +32,8 @@ struct ServerListSource {
   std::int64_t refresh_seconds = 0;
 };
 
-inline constexpr ServerListSource kNightcapServerList{
-    kNightcapServerListUrl, "nightcap server list", "nightcap", "nightcap-server-locations.json",
+inline constexpr ServerListSource kMelonServerList{
+    kMelonServerListUrl, "melon server list", "melon", "melon-server-locations.json",
     24 * 3600};
 inline constexpr ServerListSource kCommunityServerList{
     kCommunityServerListUrl, "community server list", "community", "server-locations.json",

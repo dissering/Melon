@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii from komaruworld/melon. See README "About this fork".
 #include "update/host_abi_deriver.h"
 
 #define JSON_NOEXCEPTION 1
@@ -34,7 +34,7 @@
 #include "compat/guest_abi.h"
 #include "update/payload_integrity.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 using Json = nlohmann::json;
@@ -2909,4 +2909,4 @@ HostAbiDerivationResult DeriveHostAbiProfile(
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

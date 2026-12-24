@@ -26,12 +26,12 @@
 #include <utility>
 
 #include "compat/file_digest_record.h"
-#include "mocktail/scoped_file_descriptor.h"
+#include "melon/scoped_file_descriptor.h"
 #include "update/candidate_approval.h"
 #include "update/compatibility_catalog.h"
 #include "update/payload_integrity.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 class StoreLock final {
@@ -1185,4 +1185,4 @@ std::string PayloadStore::StatusJson(std::string* output_error) const {
   return document.dump(2) + "\n";
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

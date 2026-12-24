@@ -15,20 +15,20 @@
 
 extern char** environ;
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 constexpr std::array<std::string_view, 10> kOverriddenVariables = {
     "ROBLOX_LIB_PATH",
-    "MOCKTAIL_ASSET_ROOT",
-    "MOCKTAIL_ASSET_PATH",
-    "MOCKTAIL_COMPATIBILITY_MANIFEST",
-    "MOCKTAIL_HOST_ABI_PROFILE_FILE",
-    "MOCKTAIL_HOST_ABI_CANARY",
-    "MOCKTAIL_ALLOW_CANDIDATE_HOST_ABI",
-    "MOCKTAIL_HOST_ABI_APPROVAL_RECEIPT",
-    "MOCKTAIL_SKIP_UPDATE_CHECK",
-    "MOCKTAIL_UNSAFE_LATEST",
+    "MELON_ASSET_ROOT",
+    "MELON_ASSET_PATH",
+    "MELON_COMPATIBILITY_MANIFEST",
+    "MELON_HOST_ABI_PROFILE_FILE",
+    "MELON_HOST_ABI_CANARY",
+    "MELON_ALLOW_CANDIDATE_HOST_ABI",
+    "MELON_HOST_ABI_APPROVAL_RECEIPT",
+    "MELON_SKIP_UPDATE_CHECK",
+    "MELON_UNSAFE_LATEST",
 };
 
 bool IsEnvironmentEntry(std::string_view entry, std::string_view name) {
@@ -80,15 +80,15 @@ std::vector<std::string> BuildEnvironment(
     result.push_back(std::string(name) + "=" + value.string());
   };
   add("ROBLOX_LIB_PATH", options.payload_directory / "libroblox.so");
-  add("MOCKTAIL_ASSET_ROOT", options.payload_directory / "assets");
-  add("MOCKTAIL_ASSET_PATH", options.payload_directory / "assets/content");
-  add("MOCKTAIL_COMPATIBILITY_MANIFEST", options.compatibility_manifest);
-  result.push_back("MOCKTAIL_SKIP_UPDATE_CHECK=1");
-  result.push_back("MOCKTAIL_UNSAFE_LATEST=1");
+  add("MELON_ASSET_ROOT", options.payload_directory / "assets");
+  add("MELON_ASSET_PATH", options.payload_directory / "assets/content");
+  add("MELON_COMPATIBILITY_MANIFEST", options.compatibility_manifest);
+  result.push_back("MELON_SKIP_UPDATE_CHECK=1");
+  result.push_back("MELON_UNSAFE_LATEST=1");
   if (!options.host_abi_profile.empty()) {
-    add("MOCKTAIL_HOST_ABI_PROFILE_FILE", options.host_abi_profile);
-    result.push_back("MOCKTAIL_HOST_ABI_CANARY=1");
-    result.push_back("MOCKTAIL_ALLOW_CANDIDATE_HOST_ABI=1");
+    add("MELON_HOST_ABI_PROFILE_FILE", options.host_abi_profile);
+    result.push_back("MELON_HOST_ABI_CANARY=1");
+    result.push_back("MELON_ALLOW_CANDIDATE_HOST_ABI=1");
   }
   return result;
 }
@@ -159,4 +159,4 @@ UnsafeLatestRunResult RunUnsafeLatestCandidate(
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

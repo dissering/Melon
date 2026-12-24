@@ -22,15 +22,15 @@
 
 extern char **environ;
 
-#ifndef MOCKTAIL_INSTALL_LIBDIR
-#define MOCKTAIL_INSTALL_LIBDIR "lib"
+#ifndef MELON_INSTALL_LIBDIR
+#define MELON_INSTALL_LIBDIR "lib"
 #endif
 
-namespace mocktail::compat {
+namespace melon::compat {
 namespace {
 
 constexpr const char kFreeBsdSocketHelper[] =
-    "mocktail_freebsd_socket_helper";
+    "melon_freebsd_socket_helper";
 
 #ifndef SOL_UDP
 constexpr int kSolUdp = 17;
@@ -205,12 +205,12 @@ std::string ResolveFreeBsdSocketHelperPath(const std::string &executable_path,
   const std::string adjacent = executable_directory + kFreeBsdSocketHelper;
   if (::access(adjacent.c_str(), X_OK) == 0) return adjacent;
 
-  constexpr const char kInstallLibDir[] = MOCKTAIL_INSTALL_LIBDIR;
+  constexpr const char kInstallLibDir[] = MELON_INSTALL_LIBDIR;
   const std::string installed =
       kInstallLibDir[0] == '/'
-          ? std::string(kInstallLibDir) + "/mocktail/" +
+          ? std::string(kInstallLibDir) + "/melon/" +
                 kFreeBsdSocketHelper
-          : executable_directory + "../" + kInstallLibDir + "/mocktail/" +
+          : executable_directory + "../" + kInstallLibDir + "/melon/" +
                 kFreeBsdSocketHelper;
   if (::access(installed.c_str(), X_OK) == 0) return installed;
   return {};
@@ -224,7 +224,7 @@ std::string FreeBsdSocketHelperPath() {
   executable[static_cast<std::size_t>(length)] = '\0';
   return ResolveFreeBsdSocketHelperPath(
       std::string(executable.data(), static_cast<std::size_t>(length)),
-      std::getenv("MOCKTAIL_FREEBSD_SOCKET_HELPER"));
+      std::getenv("MELON_FREEBSD_SOCKET_HELPER"));
 }
 
 int ApplyFreeBsdPathMtuDiscovery(int socket, int discovery_mode) noexcept {
@@ -255,7 +255,7 @@ int ApplyFreeBsdPathMtuDiscovery(int socket, int discovery_mode) noexcept {
       nullptr};
   pid_t child = -1;
   const auto child_environment =
-      mocktail::runtime::BuildHelperEnvironment(environ);
+      melon::runtime::BuildHelperEnvironment(environ);
   const int spawn_status =
       ::posix_spawn(&child, helper.c_str(), nullptr, nullptr, arguments,
                     child_environment.data());
@@ -369,23 +369,23 @@ ssize_t BionicSendmsg(int socket, const msghdr *message, int flags) noexcept {
   return static_cast<ssize_t>(sent_total);
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
-extern "C" int mocktail_bionic_setsockopt(int socket, int level,
+extern "C" int melon_bionic_setsockopt(int socket, int level,
                                           int option_name,
                                           const void *option_value,
                                           socklen_t option_length) {
-  return mocktail::compat::BionicSetsockopt(socket, level, option_name,
+  return melon::compat::BionicSetsockopt(socket, level, option_name,
                                             option_value, option_length);
 }
 
 namespace {
 
-std::atomic<MocktailDatagramObserver> g_datagram_observer{nullptr};
+std::atomic<MelonDatagramObserver> g_datagram_observer{nullptr};
 
 void NotifyDatagram(bool outgoing, const struct sockaddr *peer,
                     socklen_t peer_length, ssize_t bytes, const char *call) {
-  const MocktailDatagramObserver observer =
+  const MelonDatagramObserver observer =
       g_datagram_observer.load(std::memory_order_acquire);
   if (observer == nullptr || bytes < 0 || peer == nullptr) {
     return;
@@ -431,20 +431,20 @@ void NotifyMessage(bool outgoing, int socket, const msghdr *message,
 
 }
 
-extern "C" void mocktail_bionic_set_datagram_observer(
-    MocktailDatagramObserver observer) {
+extern "C" void melon_bionic_set_datagram_observer(
+    MelonDatagramObserver observer) {
   g_datagram_observer.store(observer, std::memory_order_release);
 }
 
-extern "C" ssize_t mocktail_bionic_sendmsg(int socket,
+extern "C" ssize_t melon_bionic_sendmsg(int socket,
                                             const struct msghdr *message,
                                             int flags) {
-  const ssize_t sent = mocktail::compat::BionicSendmsg(socket, message, flags);
+  const ssize_t sent = melon::compat::BionicSendmsg(socket, message, flags);
   if (sent >= 0) NotifyMessage(true, socket, message, sent, "sendmsg");
   return sent;
 }
 
-extern "C" ssize_t mocktail_bionic_sendto(int socket, const void *buffer,
+extern "C" ssize_t melon_bionic_sendto(int socket, const void *buffer,
                                            size_t length, int flags,
                                            const struct sockaddr *destination,
                                            socklen_t destination_length) {
@@ -458,7 +458,7 @@ extern "C" ssize_t mocktail_bionic_sendto(int socket, const void *buffer,
   return sent;
 }
 
-extern "C" ssize_t mocktail_bionic_sendto_chk(
+extern "C" ssize_t melon_bionic_sendto_chk(
     int socket, const void *buffer, size_t length, size_t buffer_length,
     int flags, const struct sockaddr *destination,
     socklen_t destination_length) {
@@ -466,11 +466,11 @@ extern "C" ssize_t mocktail_bionic_sendto_chk(
     errno = ERANGE;
     length = buffer_length;
   }
-  return mocktail_bionic_sendto(socket, buffer, length, flags, destination,
+  return melon_bionic_sendto(socket, buffer, length, flags, destination,
                                 destination_length);
 }
 
-extern "C" ssize_t mocktail_bionic_recvfrom(int socket, void *buffer,
+extern "C" ssize_t melon_bionic_recvfrom(int socket, void *buffer,
                                              size_t length, int flags,
                                              struct sockaddr *source,
                                              socklen_t *source_length) {
@@ -486,14 +486,14 @@ extern "C" ssize_t mocktail_bionic_recvfrom(int socket, void *buffer,
   return received;
 }
 
-extern "C" ssize_t mocktail_bionic_recvmsg(int socket, struct msghdr *message,
+extern "C" ssize_t melon_bionic_recvmsg(int socket, struct msghdr *message,
                                             int flags) {
   const ssize_t received = ::recvmsg(socket, message, flags);
   if (received >= 0) NotifyMessage(false, socket, message, received, "recvmsg");
   return received;
 }
 
-extern "C" int mocktail_bionic_sendmmsg(int socket, struct mmsghdr *messages,
+extern "C" int melon_bionic_sendmmsg(int socket, struct mmsghdr *messages,
                                         unsigned int count, int flags) {
   const int sent = ::sendmmsg(socket, messages, count, flags);
   for (int index = 0; index < sent; ++index) {
@@ -503,7 +503,7 @@ extern "C" int mocktail_bionic_sendmmsg(int socket, struct mmsghdr *messages,
   return sent;
 }
 
-extern "C" int mocktail_bionic_recvmmsg(int socket, struct mmsghdr *messages,
+extern "C" int melon_bionic_recvmmsg(int socket, struct mmsghdr *messages,
                                         unsigned int count, int flags,
                                         const struct timespec *timeout) {
   const int received = ::recvmmsg(socket, messages, count, flags,

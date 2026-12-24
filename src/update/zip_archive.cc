@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 struct ArchiveCloser {
@@ -345,4 +345,4 @@ bool ExtractZipPrefix(const std::filesystem::path& archive_path,
   return true;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

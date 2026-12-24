@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -35,7 +35,7 @@ from typing import Any, Sequence
 
 
 def _load_solver():
-    name = "mocktail_roblox_abi_solver"
+    name = "melon_roblox_abi_solver"
     if name in sys.modules:
         return sys.modules[name]
     path = Path(__file__).resolve().with_name("roblox_abi_solver.py")
@@ -158,7 +158,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--candidate-lib", required=True, metavar="LIB")
     parser.add_argument(
         "--cache-dir",
-        default=str(Path.home() / ".cache" / "mocktail" / "function_index"),
+        default=str(Path.home() / ".cache" / "melon" / "function_index"),
         help="where function indexes are kept; empty to disable",
     )
     arguments = parser.parse_args(sys.argv[1:] if argv is None else argv)

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_HTTPS_JSON_H_
-#define MOCKTAIL_RUNTIME_HTTPS_JSON_H_
+#ifndef MELON_RUNTIME_HTTPS_JSON_H_
+#define MELON_RUNTIME_HTTPS_JSON_H_
 
 #include <atomic>
 #include <cstddef>
@@ -9,7 +9,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 void EnsureCurlInitialized();
 // The body of a 200 answer, or nothing when it fails or passes `limit` bytes.

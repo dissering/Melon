@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_CAPABILITY_RESOLVER_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_CAPABILITY_RESOLVER_H_
+#ifndef MELON_RUNTIME_ROBLOX_CAPABILITY_RESOLVER_H_
+#define MELON_RUNTIME_ROBLOX_CAPABILITY_RESOLVER_H_
 
 #include <jni.h>
 
@@ -10,7 +10,7 @@
 
 #include "runtime/roblox_mouse_behavior_query.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Non-owning callback used to look up exported symbols. The resolver invokes
@@ -246,6 +246,6 @@ const char* RobloxCapabilityResolutionStatusName(
     RobloxCapabilityResolutionStatus status);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_CAPABILITY_RESOLVER_H_
+#endif  // MELON_RUNTIME_ROBLOX_CAPABILITY_RESOLVER_H_

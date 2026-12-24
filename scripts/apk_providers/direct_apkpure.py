@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -82,7 +82,7 @@ def _session() -> requests.Session:
         respect_retry_after_header=False,
     )
     session = requests.Session()
-    session.headers["User-Agent"] = "Mocktail-direct-apkpure/1"
+    session.headers["User-Agent"] = "Melon-direct-apkpure/1"
     session.mount("https://", HTTPAdapter(max_retries=retry))
     return session
 

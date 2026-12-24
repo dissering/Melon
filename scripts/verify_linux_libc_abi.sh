@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 # SPDX-License-Identifier: Apache-2.0
 
 set -Eeuo pipefail

@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <string>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Empty when the file or key is missing or unreadable.

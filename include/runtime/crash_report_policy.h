@@ -1,10 +1,10 @@
-#ifndef MOCKTAIL_RUNTIME_CRASH_REPORT_POLICY_H_
-#define MOCKTAIL_RUNTIME_CRASH_REPORT_POLICY_H_
+#ifndef MELON_RUNTIME_CRASH_REPORT_POLICY_H_
+#define MELON_RUNTIME_CRASH_REPORT_POLICY_H_
 
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Disables Roblox crash uploads while preserving unrelated overrides.
@@ -18,6 +18,6 @@ bool MergeCrashReportFastFlagsOverrides(std::string_view base_json,
                                         std::string* error);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_CRASH_REPORT_POLICY_H_
+#endif  // MELON_RUNTIME_CRASH_REPORT_POLICY_H_

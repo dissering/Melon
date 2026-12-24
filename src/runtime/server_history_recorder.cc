@@ -4,14 +4,14 @@
 #include <iostream>
 #include <utility>
 
-#include "mocktail/platform/android_log_observer.h"
+#include "melon/platform/android_log_observer.h"
 
-namespace nightcap::session {
+namespace melon::session {
 namespace {
 
-using mocktail::runtime::RobloxExperienceLaunchRequest;
-using mocktail::runtime::RobloxExperiencePresenceObserver;
-using mocktail::runtime::RobloxExperiencePresencePhase;
+using melon::runtime::RobloxExperienceLaunchRequest;
+using melon::runtime::RobloxExperiencePresenceObserver;
+using melon::runtime::RobloxExperiencePresencePhase;
 
 // The log hook takes no context. Removing it doesn't wait for a call already
 // running, so the recorder is reached only under this lock.
@@ -62,7 +62,7 @@ void ServerHistoryRecorder::Start() {
       }
     }
     // Only the owner registers, since only the owner removes it in Stop.
-    if (owner && !mocktail_android_log_add_observer(&ObserveLog)) {
+    if (owner && !melon_android_log_add_observer(&ObserveLog)) {
       std::cerr << "  [server-history] no log observer slot; joins not saved\n";
     }
   }
@@ -73,7 +73,7 @@ void ServerHistoryRecorder::Stop() {
     std::lock_guard<std::mutex> lock(g_hook_mutex);
     if (g_hooked == this) {
       g_hooked = nullptr;
-      mocktail_android_log_remove_observer(&ObserveLog);
+      melon_android_log_remove_observer(&ObserveLog);
     }
   }
   {
@@ -178,4 +178,4 @@ void ServerHistoryRecorder::Run() {
   idle_.notify_all();
 }
 
-}  // namespace nightcap::session
+}  // namespace melon::session

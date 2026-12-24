@@ -150,13 +150,13 @@ jobs:
           ccache --zero-stats
           cmake -S . -B build-ci -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON \
-            -DMOCKTAIL_ENABLE_VR=${{ matrix.vr }} \
+            -DMELON_ENABLE_VR=${{ matrix.vr }} \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build-ci --parallel 4
           ccache --show-stats
-          ./build-ci/mocktail --help
-          ./build-ci/mocktail_updater status
+          ./build-ci/melon-core --help
+          ./build-ci/melon_updater status
 
       - name: Run C++ and integration tests
         shell: bash

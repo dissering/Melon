@@ -12,7 +12,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 constexpr std::size_t kHeaderBytes = 20;
@@ -173,4 +173,4 @@ std::vector<PingReply> StunSocket::Drain() {
   return replies;
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

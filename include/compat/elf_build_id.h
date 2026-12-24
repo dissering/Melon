@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_COMPAT_ELF_BUILD_ID_H_
-#define MOCKTAIL_COMPAT_ELF_BUILD_ID_H_
+#ifndef MELON_COMPAT_ELF_BUILD_ID_H_
+#define MELON_COMPAT_ELF_BUILD_ID_H_
 
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 struct BuildIdResult {
   std::string build_id;
@@ -24,6 +24,6 @@ bool IsValidBuildId(std::string_view build_id) noexcept;
 // file is missing or is not a well-formed ELF64 file.
 std::vector<std::string> ReadElfUndefinedImports(const std::string& path);
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
-#endif  // MOCKTAIL_COMPAT_ELF_BUILD_ID_H_
+#endif  // MELON_COMPAT_ELF_BUILD_ID_H_

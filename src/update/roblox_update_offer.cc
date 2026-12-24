@@ -8,7 +8,7 @@
 #include "update/compatibility_catalog.h"
 #include "update/state_file.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 struct Version {
@@ -61,7 +61,7 @@ std::uint64_t ArchiveBytes(const std::filesystem::path& catalog,
 std::filesystem::path RobloxCatalogPath(const std::filesystem::path& executable,
                                         const std::filesystem::path& fallback) {
   for (const char* name :
-       {"MOCKTAIL_UPDATE_COMPATIBILITY_PATH", "MOCKTAIL_COMPATIBILITY_MANIFEST"}) {
+       {"MELON_UPDATE_COMPATIBILITY_PATH", "MELON_COMPATIBILITY_MANIFEST"}) {
     if (const char* value = std::getenv(name); value != nullptr && value[0] != '\0') {
       return value;
     }
@@ -69,11 +69,11 @@ std::filesystem::path RobloxCatalogPath(const std::filesystem::path& executable,
   const std::filesystem::path directory = executable.parent_path();
   const std::filesystem::path parent = directory.parent_path();
   const bool private_binary =
-      directory.filename() == "mocktail" &&
+      directory.filename() == "melon" &&
       (parent.filename() == "lib" || parent.filename() == "lib64" ||
        parent.filename() == "libexec");
   const std::filesystem::path prefix = private_binary ? parent.parent_path() : parent;
-  for (const auto& metadata : {prefix / "share/mocktail/metadata", prefix / "metadata"}) {
+  for (const auto& metadata : {prefix / "share/melon/metadata", prefix / "metadata"}) {
     const std::filesystem::path candidate = metadata / "roblox_compatibility.json";
     std::error_code error;
     if (std::filesystem::is_regular_file(candidate, error)) return candidate;
@@ -119,4 +119,4 @@ RobloxUpdateOffer ReadRobloxUpdateOffer(const std::filesystem::path& data_root,
   return offer;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

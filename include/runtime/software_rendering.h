@@ -1,9 +1,9 @@
-#ifndef NIGHTCAP_RUNTIME_SOFTWARE_RENDERING_H_
-#define NIGHTCAP_RUNTIME_SOFTWARE_RENDERING_H_
+#ifndef MELON_RUNTIME_SOFTWARE_RENDERING_H_
+#define MELON_RUNTIME_SOFTWARE_RENDERING_H_
 
 #include <string>
 
-namespace nightcap {
+namespace melon {
 
 struct SoftwareRendering {
   bool applied = false;
@@ -16,6 +16,6 @@ struct SoftwareRendering {
 // Call before GTK starts.
 SoftwareRendering UseSoftwareRendering();
 
-}  // namespace nightcap
+}  // namespace melon
 
-#endif  // NIGHTCAP_RUNTIME_SOFTWARE_RENDERING_H_
+#endif  // MELON_RUNTIME_SOFTWARE_RENDERING_H_

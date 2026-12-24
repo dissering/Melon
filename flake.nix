@@ -51,10 +51,10 @@
 
             desktopItems = [
               (pkgs.makeDesktopItem {
-                name = "Nightcap";
-                exec = "mocktail";
-                icon = "io.github.CoderDayton.nightcap";
-                desktopName = "Nightcap";
+                name = "Melon";
+                exec = "melon";
+                icon = "io.github.dissering.Melon";
+                desktopName = "Melon";
                 comment = "Experimental Roblox compatibility runtime for Linux and FreeBSD";
                 categories = [ "Game" ];
               })
@@ -63,8 +63,8 @@
             shellHook = ''
               export LD_LIBRARY_PATH="$LD_LIBRARY_PATH:${pkgs.lib.makeLibraryPath package.buildInputs}"
 
-              # nix packages graphics drivers differently, and mocktail will still work if it cannot guarantee symbols
-              export MOCKTAIL_REQUIRE_REAL_GRAPHICS=0
+              # nix packages graphics drivers differently, and melon will still work if it cannot guarantee symbols
+              export MELON_REQUIRE_REAL_GRAPHICS=0
             '';
           };
         };

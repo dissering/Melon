@@ -22,7 +22,7 @@
 #include "runtime/server_info.h"
 #include "window/window.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 constexpr std::int64_t kSecondUs = 1000000;
@@ -815,7 +815,7 @@ bool ServerInfoOverlay::MayPresent() {
   return g_may_present.load(std::memory_order_acquire);
 }
 
-bool ServerInfoOverlay::QueryFrame(MocktailTextOverlayFrameInfo* frame) {
+bool ServerInfoOverlay::QueryFrame(MelonTextOverlayFrameInfo* frame) {
   std::lock_guard<std::mutex> lock(g_instance_mutex);
   if (g_instance == nullptr || frame == nullptr) {
     return false;

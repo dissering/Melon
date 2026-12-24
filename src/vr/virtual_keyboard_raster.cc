@@ -1,6 +1,6 @@
-#include "mocktail/vr/virtual_keyboard.h"
+#include "melon/vr/virtual_keyboard.h"
 
-#include "mocktail/vr/emoji_catalog.h"
+#include "melon/vr/emoji_catalog.h"
 
 #include <SDL3/SDL_pixels.h>
 #include <SDL3/SDL_surface.h>
@@ -16,7 +16,7 @@
 #include <string>
 #include <utility>
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 struct Rgb {
@@ -76,10 +76,10 @@ std::string ResolveFontconfigSans() {
   return file;
 }
 
-// The payload's content directory (MOCKTAIL_ASSET_PATH), without a trailing
+// The payload's content directory (MELON_ASSET_PATH), without a trailing
 // slash so parent_path() is the assets directory.
 std::filesystem::path PayloadContent() {
-  const char* content = std::getenv("MOCKTAIL_ASSET_PATH");
+  const char* content = std::getenv("MELON_ASSET_PATH");
   if (content == nullptr || content[0] == '\0') return {};
   std::filesystem::path path(content);
   if (!path.has_filename()) path = path.parent_path();
@@ -93,10 +93,10 @@ std::string ExistingFile(const std::filesystem::path& path) {
              : std::string();
 }
 
-// MOCKTAIL_TEXT_FONT wins like the TextBox overlay, then Roblox's Builder
+// MELON_TEXT_FONT wins like the TextBox overlay, then Roblox's Builder
 // Sans from the payload, then fontconfig's best sans face.
 std::string ResolveSansFont() {
-  const char* configured = std::getenv("MOCKTAIL_TEXT_FONT");
+  const char* configured = std::getenv("MELON_TEXT_FONT");
   if (configured != nullptr && configured[0] != '\0') return configured;
   const std::filesystem::path content = PayloadContent();
   if (!content.empty()) {
@@ -615,4 +615,4 @@ bool VirtualKeyboardRasterizer::Draw(const VirtualKeyboard& keyboard,
   return labelled;
 }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr

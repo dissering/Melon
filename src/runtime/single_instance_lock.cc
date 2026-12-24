@@ -18,7 +18,7 @@
 #include <string_view>
 #include <utility>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -28,7 +28,7 @@ std::string ExecutableIdentityPath() {
   do {
     length = readlink("/proc/self/exe", path.data(), path.size() - 1);
   } while (length < 0 && errno == EINTR);
-  if (length <= 0) return "mocktail";
+  if (length <= 0) return "melon";
   path[static_cast<std::size_t>(length)] = '\0';
 
   const std::filesystem::path executable = path.data();
@@ -79,7 +79,7 @@ std::filesystem::path CurrentUserLockPath() {
   const uid_t user_id = getuid();
   const std::string instance_key = CurrentExecutableInstanceKey();
   const std::string filename =
-      "mocktail." + instance_key + ".instance.lock";
+      "melon." + instance_key + ".instance.lock";
   const std::filesystem::path runtime_directory =
       std::filesystem::path("/run/user") / std::to_string(user_id);
   struct stat directory_status{};
@@ -88,7 +88,7 @@ std::filesystem::path CurrentUserLockPath() {
     return runtime_directory / filename;
   }
   return std::filesystem::path("/tmp") /
-         ("mocktail-" + std::to_string(user_id) + "." +
+         ("melon-" + std::to_string(user_id) + "." +
           instance_key + ".instance.lock");
 }
 
@@ -117,7 +117,7 @@ std::filesystem::path CurrentExecutableIdentityPath() {
   return ExecutableIdentityPath();
 }
 
-std::string ReadNightcapInstanceState(const std::filesystem::path& lock_file) {
+std::string ReadMelonInstanceState(const std::filesystem::path& lock_file) {
   std::ifstream input(lock_file);
   std::string state;
   input >> state;
@@ -199,7 +199,7 @@ SingleInstanceLock SingleInstanceLock::AcquireForCurrentUser() {
 SingleInstanceLock SingleInstanceLock::AcquireForLaunch(
     const Environment& environment, const RuntimePaths& paths) {
   const std::optional<std::string> canary =
-      environment.Get("MOCKTAIL_ISOLATED_CANARY");
+      environment.Get("MELON_ISOLATED_CANARY");
   if (!canary.has_value() || canary->empty() || *canary == "0") {
     return AcquireForCurrentUser();
   }
@@ -207,14 +207,14 @@ SingleInstanceLock SingleInstanceLock::AcquireForLaunch(
     return SingleInstanceLock(-1, Status::kError, {}, std::move(error));
   };
   if (*canary != "1" ||
-      !environment.HasNonEmpty("MOCKTAIL_DATA_ROOT") ||
-      !environment.HasNonEmpty("MOCKTAIL_CACHE_ROOT") ||
-      !environment.HasNonEmpty("MOCKTAIL_STATE_ROOT") ||
+      !environment.HasNonEmpty("MELON_DATA_ROOT") ||
+      !environment.HasNonEmpty("MELON_CACHE_ROOT") ||
+      !environment.HasNonEmpty("MELON_STATE_ROOT") ||
       !environment.HasNonEmpty("ROBLOX_LIB_PATH") ||
-      !environment.HasNonEmpty("MOCKTAIL_ASSET_PATH") ||
-      environment.GetOr("MOCKTAIL_SKIP_UPDATE_CHECK", "0") != "1" ||
+      !environment.HasNonEmpty("MELON_ASSET_PATH") ||
+      environment.GetOr("MELON_SKIP_UPDATE_CHECK", "0") != "1" ||
       !IsPositiveDecimal(
-          environment.GetOr("MOCKTAIL_AUTO_EXIT_AFTER_PRESENT_MS", ""))) {
+          environment.GetOr("MELON_AUTO_EXIT_AFTER_PRESENT_MS", ""))) {
     return reject("isolated canary requires explicit payload, XDG roots, "
                   "update bypass, and a bounded present timer");
   }
@@ -290,4 +290,4 @@ SingleInstanceLock SingleInstanceLock::Acquire(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

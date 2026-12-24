@@ -1,4 +1,4 @@
-#include "mocktail/vr/emoji_catalog.h"
+#include "melon/vr/emoji_catalog.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -9,7 +9,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 // Unicode emoji components: they build other emoji and are not offered on
@@ -352,7 +352,7 @@ EmojiCatalog LoadEmojiCatalog(const std::vector<std::filesystem::path>& fonts) {
 
 std::vector<std::filesystem::path> PayloadEmojiFonts() {
   std::vector<std::pair<std::size_t, std::filesystem::path>> found;
-  const char* content = std::getenv("MOCKTAIL_ASSET_PATH");
+  const char* content = std::getenv("MELON_ASSET_PATH");
   if (content == nullptr || content[0] == '\0') return {};
   std::error_code error;
   std::filesystem::directory_iterator it(
@@ -373,4 +373,4 @@ std::vector<std::filesystem::path> PayloadEmojiFonts() {
   return fonts;
 }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr

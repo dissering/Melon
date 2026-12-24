@@ -5,7 +5,7 @@
 #include "runtime/json_file.h"
 #include "runtime/place_metadata.h"
 
-namespace nightcap::places {
+namespace melon::places {
 namespace {
 
 constexpr std::string_view kPngSignature("\x89PNG\r\n\x1a\n", 8);
@@ -25,10 +25,10 @@ std::filesystem::path PlaceCacheDir(const std::filesystem::path& cache_root) {
 std::optional<CachedPlace> ReadCachedPlace(const std::filesystem::path& dir,
                                            std::int64_t place_id) {
   if (place_id <= 0) return std::nullopt;
-  const mocktail::runtime::JsonFileReadResult entry =
-      mocktail::runtime::ReadJsonObjectFile(EntryPath(dir, place_id, ".json"),
+  const melon::runtime::JsonFileReadResult entry =
+      melon::runtime::ReadJsonObjectFile(EntryPath(dir, place_id, ".json"),
                                             "place cache");
-  if (entry.status != mocktail::runtime::JsonFileStatus::kReady) {
+  if (entry.status != melon::runtime::JsonFileStatus::kReady) {
     return std::nullopt;
   }
   const nlohmann::json& value = entry.value;
@@ -67,7 +67,7 @@ bool StoreCachedPlace(const std::filesystem::path& dir, std::int64_t place_id,
     return false;
   }
   const bool png = icon.substr(0, kPngSignature.size()) == kPngSignature;
-  if (png && !mocktail::runtime::WriteFileAtomically(
+  if (png && !melon::runtime::WriteFileAtomically(
                  EntryPath(dir, place_id, ".png"), icon,
                  {"place icon", std::to_string(place_id) + ".png", ".icon-"}, error)) {
     return false;
@@ -84,9 +84,9 @@ bool StoreCachedPlace(const std::filesystem::path& dir, std::int64_t place_id,
   const nlohmann::json entry = {
       {"name", TruncateUtf8(std::move(kept), kMaximumNameBytes)},
       {"fetched", fetched}};
-  return mocktail::runtime::WriteJsonFileAtomically(
+  return melon::runtime::WriteJsonFileAtomically(
       EntryPath(dir, place_id, ".json"), entry,
       {"place cache", std::to_string(place_id) + ".json", ".place-"}, error);
 }
 
-}  // namespace nightcap::places
+}  // namespace melon::places

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
-# Copyright 2026 Mocktail Project Authors
+# Modified by vii from komaruworld/melon. See README "About this fork".
+# Copyright 2026 Melon Project Authors
 # SPDX-License-Identifier: Apache-2.0
 
 set -Eeuo pipefail
@@ -10,8 +10,8 @@ readonly REPOSITORY="${1:?Flatpak repository path is required}"
 readonly BUNDLE="${2:?Flatpak bundle path is required}"
 readonly PUBLIC_KEY="${3:?GPG public key path is required}"
 readonly OUTPUT="${4:?Pages output path is required}"
-readonly BASE_URL="https://coderdayton.github.io/nightcap"
-readonly APP_ID="io.github.CoderDayton.nightcap"
+readonly BASE_URL="https://dissering.github.io/melon"
+readonly APP_ID="io.github.dissering.Melon"
 readonly SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 readonly PROJECT_DIR="$(dirname -- "${SCRIPT_DIR}")"
 
@@ -34,23 +34,23 @@ readonly PROJECT_DIR="$(dirname -- "${SCRIPT_DIR}")"
 
 mkdir -p -- "${OUTPUT}"
 cp -a -- "${REPOSITORY}" "${OUTPUT}/repo"
-install -m 0644 -- "${BUNDLE}" "${OUTPUT}/Nightcap-x86_64.flatpak"
-install -m 0644 -- "${PUBLIC_KEY}" "${OUTPUT}/nightcap-flatpak.gpg"
+install -m 0644 -- "${BUNDLE}" "${OUTPUT}/Melon-x86_64.flatpak"
+install -m 0644 -- "${PUBLIC_KEY}" "${OUTPUT}/melon-flatpak.gpg"
 install -m 0644 -- \
   "${PROJECT_DIR}/packaging/${APP_ID}.svg" \
-  "${OUTPUT}/nightcap.svg"
+  "${OUTPUT}/melon.svg"
 touch -- "${OUTPUT}/.nojekyll"
 
 readonly GPG_KEY="$(base64 --wrap=0 "${PUBLIC_KEY}")"
 
-cat >"${OUTPUT}/nightcap.flatpakrepo" <<EOF
+cat >"${OUTPUT}/melon.flatpakrepo" <<EOF
 [Flatpak Repo]
-Title=Nightcap
+Title=Melon
 Url=${BASE_URL}/repo/
-Homepage=https://github.com/CoderDayton/nightcap
-Comment=Nightcap releases
-Description=Signed x86_64 release builds of Nightcap
-Icon=${BASE_URL}/nightcap.svg
+Homepage=https://github.com/dissering/Melon
+Comment=Melon releases
+Description=Signed x86_64 release builds of Melon
+Icon=${BASE_URL}/melon.svg
 GPGKey=${GPG_KEY}
 EOF
 
@@ -62,16 +62,16 @@ Name=${APP_ID}
 Branch=$3
 Url=${BASE_URL}/repo/
 RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
-Homepage=https://github.com/CoderDayton/nightcap
+Homepage=https://github.com/dissering/Melon
 Comment=Roblox on Linux, tuned for desktop play
-Icon=${BASE_URL}/nightcap.svg
+Icon=${BASE_URL}/melon.svg
 GPGKey=${GPG_KEY}
 IsRuntime=false
 EOF
 }
 
-WriteFlatpakRef "${OUTPUT}/nightcap.flatpakref" "Nightcap" stable
-WriteFlatpakRef "${OUTPUT}/nightcap-nightly.flatpakref" "Nightcap Nightly" nightly
+WriteFlatpakRef "${OUTPUT}/melon.flatpakref" "Melon" stable
+WriteFlatpakRef "${OUTPUT}/melon-nightly.flatpakref" "Melon Nightly" nightly
 
 install -m 0644 -- "${PROJECT_DIR}/site/index.html" "${OUTPUT}/index.html"
 install -m 0644 -- "${PROJECT_DIR}/site/styles.css" "${OUTPUT}/styles.css"

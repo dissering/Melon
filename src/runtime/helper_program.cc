@@ -6,11 +6,11 @@
 #include <string>
 #include <system_error>
 
-#ifndef MOCKTAIL_INSTALL_LIBDIR
-#define MOCKTAIL_INSTALL_LIBDIR "lib"
+#ifndef MELON_INSTALL_LIBDIR
+#define MELON_INSTALL_LIBDIR "lib"
 #endif
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -35,7 +35,7 @@ std::filesystem::path FindHelperProgram(const Environment& environment,
   }
 
   const std::optional<std::string> project_root =
-      environment.Get("MOCKTAIL_PROJECT_ROOT");
+      environment.Get("MELON_PROJECT_ROOT");
   if (project_root.has_value()) {
     const std::filesystem::path root(*project_root);
     if (root.is_absolute()) {
@@ -56,8 +56,8 @@ std::filesystem::path FindHelperProgram(const Environment& environment,
   const std::filesystem::path install_root = executable_dir.parent_path();
   for (const std::filesystem::path& candidate :
        {executable_dir / name,
-        install_root / MOCKTAIL_INSTALL_LIBDIR / "mocktail" / name,
-        install_root / "libexec" / "mocktail" / name}) {
+        install_root / MELON_INSTALL_LIBDIR / "melon" / name,
+        install_root / "libexec" / "melon" / name}) {
     if (IsExecutableRegularFile(candidate)) {
       return candidate;
     }
@@ -66,4 +66,4 @@ std::filesystem::path FindHelperProgram(const Environment& environment,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

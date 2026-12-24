@@ -19,7 +19,7 @@
 #include <utility>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -762,4 +762,4 @@ Status ParseRobloxWebViewLaunchGame(std::string_view command,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

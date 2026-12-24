@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -14,9 +14,9 @@ PROJECT_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd -P)"
 source "${SCRIPT_DIR}/payload_integrity.sh"
 RBX_BIN_DIR="${PROJECT_ROOT}/rbx_bin"
 VERSIONS_DIR="${RBX_BIN_DIR}/versions"
-METADATA_PATH="${MOCKTAIL_UPDATE_PAYLOAD_METADATA_PATH:-${RBX_BIN_DIR}/roblox_payload.json}"
-COMPATIBILITY_PATH="${MOCKTAIL_UPDATE_COMPATIBILITY_PATH:-${PROJECT_ROOT}/config/roblox_compatibility.json}"
-SIGNING_TRUST_PATH="${MOCKTAIL_UPDATE_SIGNING_TRUST_PATH:-${PROJECT_ROOT}/config/roblox_signing_certificates.json}"
+METADATA_PATH="${MELON_UPDATE_PAYLOAD_METADATA_PATH:-${RBX_BIN_DIR}/roblox_payload.json}"
+COMPATIBILITY_PATH="${MELON_UPDATE_COMPATIBILITY_PATH:-${PROJECT_ROOT}/config/roblox_compatibility.json}"
+SIGNING_TRUST_PATH="${MELON_UPDATE_SIGNING_TRUST_PATH:-${PROJECT_ROOT}/config/roblox_signing_certificates.json}"
 PAYLOAD_STORE_SCRIPT="${PROJECT_ROOT}/scripts/payload_store.sh"
 
 BASE_APK=""

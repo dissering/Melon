@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_SERVER_INFO_H_
-#define MOCKTAIL_RUNTIME_SERVER_INFO_H_
+#ifndef MELON_RUNTIME_SERVER_INFO_H_
+#define MELON_RUNTIME_SERVER_INFO_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +12,7 @@
 
 #include "runtime/runtime_config.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 struct GameServerEndpoint {
   std::string address;

@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_WINDOW_HOST_SURFACE_COMMIT_GATE_H_
-#define MOCKTAIL_WINDOW_HOST_SURFACE_COMMIT_GATE_H_
+#ifndef MELON_WINDOW_HOST_SURFACE_COMMIT_GATE_H_
+#define MELON_WINDOW_HOST_SURFACE_COMMIT_GATE_H_
 
 #include <atomic>
 #include <chrono>
 #include <mutex>
 #include <thread>
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 // Keeps main-thread wl_surface commits out of a host vkQueuePresentKHR call.
@@ -71,6 +71,6 @@ inline HostSurfaceCommitGate& ProcessHostSurfaceCommitGate() {
 }
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_HOST_SURFACE_COMMIT_GATE_H_
+#endif  // MELON_WINDOW_HOST_SURFACE_COMMIT_GATE_H_

@@ -1,14 +1,14 @@
-#ifndef MOCKTAIL_RUNTIME_EXTERNAL_LAUNCH_BROKER_H_
-#define MOCKTAIL_RUNTIME_EXTERNAL_LAUNCH_BROKER_H_
+#ifndef MELON_RUNTIME_EXTERNAL_LAUNCH_BROKER_H_
+#define MELON_RUNTIME_EXTERNAL_LAUNCH_BROKER_H_
 
 #include <cstddef>
 #include <filesystem>
 #include <memory>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "runtime/roblox_experience_launch_bridge.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 inline constexpr std::size_t kMaximumPendingExternalLaunches = 8;
@@ -88,6 +88,6 @@ Status DrainActiveExternalLaunchRequests(const ExternalLaunchSink& sink,
                                          std::size_t maximum_requests);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_EXTERNAL_LAUNCH_BROKER_H_
+#endif  // MELON_RUNTIME_EXTERNAL_LAUNCH_BROKER_H_

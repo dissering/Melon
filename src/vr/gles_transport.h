@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_VR_GLES_TRANSPORT_H_
-#define MOCKTAIL_VR_GLES_TRANSPORT_H_
+#ifndef MELON_VR_GLES_TRANSPORT_H_
+#define MELON_VR_GLES_TRANSPORT_H_
 
 #include <cstdint>
 #include <string>
 #include <unordered_map>
 
-namespace mocktail::vr {
+namespace melon::vr {
 // One guest EGL context. GL callbacks and copies run on its current thread.
 // Only framebuffers created inside the verified DebugDeviceVR initializer
 // can become eyes; a live eye-getter request supplies the eye index.
@@ -67,5 +67,5 @@ private:
   std::unordered_map<unsigned, StorageInfo> renderbuffers_;
   Eye eyes_[2];
 };
-} // namespace mocktail::vr
+} // namespace melon::vr
 #endif

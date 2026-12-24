@@ -1,6 +1,6 @@
-# Nightcap roadmap
+# Melon roadmap
 
-What Nightcap is working toward, in priority order. Items move to
+What Melon is working toward, in priority order. Items move to
 [Shipped](#shipped) when they land on `main`. Open an issue to propose a
 change to this list.
 
@@ -13,10 +13,10 @@ Overrides would then draw at the original texture's size.
 
 ## Shipped
 
-- Settings window, from the app menu or `mocktail --settings`: graphics,
+- Settings window, from the app menu or `melon-core --settings`: graphics,
 input, performance, audio, and Discord options, and a text editor for
 `fflags.json`. It edits the same `config.yaml`, keeps your comments, and
-does not save a value Nightcap could not start with. Overlay changes apply
+does not save a value Melon could not start with. Overlay changes apply
 at once; the rest apply on the next launch.
 - Lower input latency: frames are presented as soon as they are ready.
 - Controllers hot-plug without a restart, and a pad that is unplugged mid-game
@@ -26,7 +26,7 @@ the pointer travels back from past the screen edge.
 - Optional raw mouse input: `input.raw_mouse` in `config.yaml` sends look
 deltas in host units, so fractional display scaling no longer changes
 first-person sensitivity.
-- PNG texture overrides in `~/.config/mocktail/textures`.
+- PNG texture overrides in `~/.config/melon/textures`.
 - ETC2 textures decoded on desktop GPUs without stutter.
 - No more error 319 kicks after joining a server.
 - Roblox sees the real host RAM and screen size.
@@ -48,13 +48,13 @@ the [changelog](../CHANGELOG.md) for the numbers.
 - The host main thread rests between engine polls instead of spinning, and
 GameMode's core pinning is released, so Roblox's workers spread across
 every core. See [PERFORMANCE.md](PERFORMANCE.md).
-- Own app ID `io.github.CoderDayton.nightcap`, so Nightcap installs next to
+- Own app ID `io.github.dissering.Melon`, so Melon installs next to
 upstream.
 - AppImage and signed Flatpak releases on every `v*` tag, with the Flatpak
 repo on GitHub Pages.
 
 ## Not planned
 
-- Replacing the `mocktail` binary and config names. Keeping them makes
+- Replacing the `melon-core` binary and config names. Keeping them makes
 upstream merges clean.
 

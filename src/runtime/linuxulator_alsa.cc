@@ -11,11 +11,11 @@
 #include <string_view>
 #include <system_error>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 constexpr std::string_view kOssAlsaConfig =
-    "# Written by Nightcap on FreeBSD's Linuxulator. Set ALSA_CONFIG_PATH or\n"
+    "# Written by Melon on FreeBSD's Linuxulator. Set ALSA_CONFIG_PATH or\n"
     "# create ~/.asoundrc to use your own ALSA configuration instead.\n"
     "pcm.!default {\n"
     "    type oss\n"
@@ -122,4 +122,4 @@ std::optional<std::filesystem::path> WriteLinuxulatorOssAlsaConfig(
   return path;
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

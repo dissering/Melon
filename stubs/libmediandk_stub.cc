@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#if MOCKTAIL_MEDIANDK_FFMPEG
+#if MELON_MEDIANDK_FFMPEG
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavutil/mem.h>
@@ -63,7 +63,7 @@ constexpr size_t kMinInputBytes = size_t{4} << 20;
 
 }
 
-#if MOCKTAIL_MEDIANDK_FFMPEG
+#if MELON_MEDIANDK_FFMPEG
 
 namespace {
 
@@ -692,7 +692,7 @@ AMediaFormat* AMediaCodec_getOutputFormat(AMediaCodec* c) {
 
 }  // extern "C"
 
-#else  // !MOCKTAIL_MEDIANDK_FFMPEG
+#else  // !MELON_MEDIANDK_FFMPEG
 
 struct AMediaCodec {};
 

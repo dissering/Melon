@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_SERVICES_HTTP_CLIENT_H_
-#define MOCKTAIL_SERVICES_HTTP_CLIENT_H_
+#ifndef MELON_SERVICES_HTTP_CLIENT_H_
+#define MELON_SERVICES_HTTP_CLIENT_H_
 
 #include <atomic>
 #include <cstddef>
@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace services {
 
 struct HttpRequest {
@@ -60,6 +60,6 @@ class CurlHttpClient final : public HttpClient {
 };
 
 }  // namespace services
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_SERVICES_HTTP_CLIENT_H_
+#endif  // MELON_SERVICES_HTTP_CLIENT_H_

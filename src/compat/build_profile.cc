@@ -15,7 +15,7 @@
 #include <string_view>
 #include <utility>
 
-namespace mocktail::compat {
+namespace melon::compat {
 namespace {
 
 using Json = nlohmann::json;
@@ -287,4 +287,4 @@ ProfileLookupResult FindBuildProfile(const std::string& manifest_path,
   return ProfileLookupResult{std::move(matched_profile), {}};
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat

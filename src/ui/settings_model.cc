@@ -9,7 +9,7 @@
 #include <set>
 #include <system_error>
 
-#include "mocktail/graphics/present_mode_resolve.h"
+#include "melon/graphics/present_mode_resolve.h"
 #include "runtime/device_profile.h"
 #include "runtime/frame_rate_policy.h"
 #include "runtime/runtime_config.h"
@@ -18,7 +18,7 @@
 #include "runtime/runtime_config_store.h"
 #include "services/client_settings_service.h"
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 namespace {
 
@@ -527,7 +527,7 @@ const std::vector<SettingsPage>& SettingsPages() {
   static std::vector<SettingsPage> built = {
       {"game",
        "Game",
-       "nightcap-game-symbolic",
+       "melon-game-symbolic",
        "Display & input",
        {
            {"Window",
@@ -567,7 +567,7 @@ const std::vector<SettingsPage>& SettingsPages() {
            {"Leaving a game",
             {
                 {"window.close_on_leave",
-                 "Close Nightcap",
+                 "Close Melon",
                  "Instead of going back to the Roblox home screen. Switching "
                  "games does not count.",
                  SettingKind::kToggle,
@@ -635,7 +635,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"graphics",
        "Graphics",
-       "nightcap-display-symbolic",
+       "melon-display-symbolic",
        "Display & input",
        {
            {"Rendering",
@@ -728,7 +728,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"input",
        "Input",
-       "nightcap-mouse-symbolic",
+       "melon-mouse-symbolic",
        "Display & input",
        {
            {"Mouse and touch",
@@ -813,7 +813,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"vr",
        "VR",
-       "nightcap-vr-symbolic",
+       "melon-vr-symbolic",
        "Display & input",
        {
            {"Headset",
@@ -908,7 +908,7 @@ const std::vector<SettingsPage>& SettingsPages() {
                  {}},
                 {"vr.desktop_mirror",
                  "Show on desktop",
-                 "Copy the left eye to the Nightcap window. Off saves a "
+                 "Copy the left eye to the Melon window. Off saves a "
                  "little GPU time.",
                  SettingKind::kToggle,
                  {},
@@ -973,7 +973,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"appearance",
        "Appearance",
-       "nightcap-look-symbolic",
+       "melon-look-symbolic",
        "Customize",
        {
            {"Font",
@@ -990,7 +990,7 @@ const std::vector<SettingsPage>& SettingsPages() {
             {},
             false,
             "One font for Roblox's menus and games. Emoji and other scripts "
-            "keep Roblox's fonts. A new pick shows the next time Nightcap "
+            "keep Roblox's fonts. A new pick shows the next time Melon "
             "starts."},
            {"Cursors",
             {
@@ -1006,7 +1006,7 @@ const std::vector<SettingsPage>& SettingsPages() {
             {},
             false,
             "Click one to pick a PNG, right-click it for Roblox's. A new pick "
-            "shows the next time Nightcap starts."},
+            "shows the next time Melon starts."},
            {"Launcher",
             {
                 {"launcher.home_background",
@@ -1014,11 +1014,11 @@ const std::vector<SettingsPage>& SettingsPages() {
                  "The banner at the top of Home.",
                  SettingKind::kChoice,
                  {
-                     {"nightcap", "Nightcap"},
+                     {"melon", "Melon"},
                      {"off", "Off"},
                      {"custom", "Custom"},
                  },
-                 "nightcap",
+                 "melon",
                  {}},
                 {"launcher.home_background_image", "Custom picture", "",
                  SettingKind::kFile, {}, "", {}},
@@ -1041,7 +1041,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"sounds",
        "Sounds",
-       "nightcap-music-symbolic",
+       "melon-music-symbolic",
        "Customize",
        {
            {"Character sounds",
@@ -1059,12 +1059,12 @@ const std::vector<SettingsPage>& SettingsPages() {
             {},
             false,
             "Pick an OGG, MP3 or WAV for any of these. A new pick plays the "
-            "next time Nightcap starts. Games that bring their own sounds "
+            "next time Melon starts. Games that bring their own sounds "
             "keep them."},
        }},
       {"files",
        "Files",
-       "nightcap-folder-symbolic",
+       "melon-folder-symbolic",
        "Customize",
        {
            {"Custom files",
@@ -1102,7 +1102,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"performance",
        "Performance",
-       "nightcap-gauge-symbolic",
+       "melon-gauge-symbolic",
        "System",
        {
            {"Processor",
@@ -1150,7 +1150,7 @@ const std::vector<SettingsPage>& SettingsPages() {
             {
                 {"performance.memory_limit_mb",
                  "Memory limit",
-                 "Hard cap in MiB for Nightcap and Roblox.",
+                 "Hard cap in MiB for Melon and Roblox.",
                  SettingKind::kNumber,
                  {},
                  "0",
@@ -1163,7 +1163,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"audio",
        "Audio",
-       "nightcap-sound-symbolic",
+       "melon-sound-symbolic",
        "System",
        {
            {"Devices",
@@ -1186,7 +1186,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"network",
        "Network",
-       "nightcap-network-symbolic",
+       "melon-network-symbolic",
        "System",
        {
            {"Proxy",
@@ -1228,7 +1228,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"discord",
        "Discord",
-       "nightcap-discord-symbolic",
+       "melon-discord-symbolic",
        "Integrations",
        {
            {"Rich Presence",
@@ -1250,8 +1250,8 @@ const std::vector<SettingsPage>& SettingsPages() {
                  "Discord app",
                  "Roblox shows your activity as Roblox itself.",
                  SettingKind::kChoice,
-                 {{"nightcap", "Nightcap"}, {"roblox", "Roblox"}},
-                 "nightcap",
+                 {{"melon", "Melon"}, {"roblox", "Roblox"}},
+                 "melon",
                  {}},
                 {"integrations.discord_rpc.application_id",
                  "Application ID", "", SettingKind::kText, {}, "", {}},
@@ -1323,10 +1323,10 @@ const std::vector<SettingsPage>& SettingsPages() {
             "{place_name}."},
        }},
       // Built by plugins_page.cc from plugins/, not from config.yaml.
-      {"plugins", "Plugins", "nightcap-addons-symbolic", "Integrations", {}},
+      {"plugins", "Plugins", "melon-addons-symbolic", "Integrations", {}},
       {"advanced",
        "Advanced",
-       "nightcap-system-symbolic",
+       "melon-system-symbolic",
        "Other",
        {
            {"Fast flags",
@@ -1389,7 +1389,7 @@ const std::vector<SettingsPage>& SettingsPages() {
                  "Keep the sign-in in the keyring",
                  "Saves the Roblox sign-in with libsecret, such as GNOME "
                  "Keyring or KWallet, instead of a private file. Applies the "
-                 "next time Nightcap starts. Turning it off signs you out.",
+                 "next time Melon starts. Turning it off signs you out.",
                  SettingKind::kToggle,
                  {},
                  "false",
@@ -1412,7 +1412,7 @@ const std::vector<SettingsPage>& SettingsPages() {
             {},
             false,
             "Leave the Roblox library empty to run the verified build "
-            "Nightcap downloads."},
+            "Melon downloads."},
            {"Launcher",
             {
                 {"launcher.open_game_directly",
@@ -1447,13 +1447,13 @@ const std::vector<SettingsPage>& SettingsPages() {
                  "Servers to remember",
                  "Kept in servers.json in the state folder, with the codes "
                  "of private servers. Off keeps none and empties the list "
-                 "when Nightcap next starts.",
+                 "when Melon next starts.",
                  SettingKind::kNumber,
                  {},
                  "20",
                  {},
                  0,
-                 nightcap::session::kServerHistoryMax,
+                 melon::session::kServerHistoryMax,
                  1,
                  "Off"},
                 {"launcher.check_servers",
@@ -1467,7 +1467,7 @@ const std::vector<SettingsPage>& SettingsPages() {
                 {"roblox_links",
                  "Open Roblox links",
                  "Play buttons and server links on the Roblox website open "
-                 "Nightcap. Off gives them back to the desktop's default.",
+                 "Melon. Off gives them back to the desktop's default.",
                  SettingKind::kLinkHandler,
                  {},
                  "",
@@ -1493,19 +1493,19 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"about",
        "About",
-       "nightcap-info-symbolic",
+       "melon-info-symbolic",
        "Other",
        {
            {"Updates",
             {
-                {"nightcap_release",
+                {"melon_release",
                  "Newest release",
                  "",
-                 SettingKind::kNightcapRelease,
+                 SettingKind::kMelonRelease,
                  {},
                  "",
                  {}},
-                {"updates.nightcap",
+                {"updates.melon",
                  "Install updates",
                  "Automatic updates an AppImage by itself. Off never checks "
                  "GitHub.",
@@ -1624,7 +1624,7 @@ std::string PresentModeDefaultLabel(std::string_view vsync,
 }
 
 FrameRate ParseFrameRate(std::string_view value) {
-  // The loader's own reading of the key, so the window and Nightcap cannot
+  // The loader's own reading of the key, so the window and Melon cannot
   // disagree about what a value means.
   const runtime::FrameRatePolicy policy = runtime::ParseFrameRatePolicy(value);
   FrameRate rate;
@@ -1864,7 +1864,7 @@ bool SettingsDocument::IsChanged(const Setting& setting) const {
     case SettingKind::kEditor:
     case SettingKind::kFolder:
     case SettingKind::kCache:
-    case SettingKind::kNightcapRelease:
+    case SettingKind::kMelonRelease:
     case SettingKind::kFont:
     case SettingKind::kCursor:
     case SettingKind::kSound:
@@ -1945,7 +1945,7 @@ bool SettingsDocument::Save(runtime::RuntimeConfigEdit edit,
     return false;
   }
   std::string edited = std::move(edit.text);
-  // Nightcap refuses a file without keys, which taking out the last one
+  // Melon refuses a file without keys, which taking out the last one
   // leaves. An empty mapping stands for every default.
   if (!HasYamlContent(edited)) {
     if (!edited.empty() && edited.back() != '\n') {
@@ -2022,7 +2022,7 @@ bool FFlagsDocument::Save(std::string_view text, std::string* error) {
     *error = std::move(content_error);
     return false;
   }
-  // Nightcap refuses to start on a file its loader rejects, so the loader
+  // Melon refuses to start on a file its loader rejects, so the loader
   // itself checks the text.
   const runtime::RuntimeConfigSaveResult saved = runtime::SaveCheckedTextFile(
       file_, disk_, text, [](const std::filesystem::path& candidate) {
@@ -2046,4 +2046,4 @@ bool FFlagsDocument::Save(std::string_view text, std::string* error) {
 }
 
 }  // namespace ui
-}  // namespace mocktail
+}  // namespace melon

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_PINNED_APK_PROVIDER_H_
-#define MOCKTAIL_UPDATE_PINNED_APK_PROVIDER_H_
+#ifndef MELON_UPDATE_PINNED_APK_PROVIDER_H_
+#define MELON_UPDATE_PINNED_APK_PROVIDER_H_
 
 #include <filesystem>
 #include <functional>
@@ -9,7 +9,7 @@
 #include "update/apk_provider.h"
 #include "update/http_download.h"
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct PinnedApkArchive {
   std::string filename;
@@ -50,6 +50,6 @@ class PinnedApkProvider final : public ApkProvider {
   Downloader download_;
 };
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
 #endif

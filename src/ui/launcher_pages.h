@@ -1,6 +1,6 @@
 // The launcher's Home and Servers pages and the Play bar under them.
-#ifndef NIGHTCAP_UI_LAUNCHER_PAGES_H_
-#define NIGHTCAP_UI_LAUNCHER_PAGES_H_
+#ifndef MELON_UI_LAUNCHER_PAGES_H_
+#define MELON_UI_LAUNCHER_PAGES_H_
 
 #include <gtk/gtk.h>
 
@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-namespace nightcap::ui {
+namespace melon::ui {
 
 // Shared by the launcher and settings pages, so content stays put between them.
 inline constexpr int kPageMaxWidth = 900;
@@ -37,7 +37,7 @@ struct LauncherHost {
   // Plays without joining, in VR.
   std::function<void()> play_vr;
   std::function<void(const std::string& text)> toast;
-  // The Nightcap artwork at `size` pixels, or null.
+  // The Melon artwork at `size` pixels, or null.
   std::function<GtkWidget*(int size)> logo;
 };
 
@@ -65,6 +65,6 @@ struct LauncherPages {
 
 LauncherPages BuildLauncherPages(LauncherHost host);
 
-}  // namespace nightcap::ui
+}  // namespace melon::ui
 
-#endif  // NIGHTCAP_UI_LAUNCHER_PAGES_H_
+#endif  // MELON_UI_LAUNCHER_PAGES_H_

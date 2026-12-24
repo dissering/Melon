@@ -10,7 +10,7 @@
 
 #include "runtime/status_factories.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -234,4 +234,4 @@ Status RobloxAccountBridge::ShutdownLocked() {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

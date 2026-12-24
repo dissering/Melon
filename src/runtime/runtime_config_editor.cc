@@ -11,7 +11,7 @@
 #include <utility>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -1256,4 +1256,4 @@ RuntimeConfigValue GetRuntimeConfigValue(std::string_view text,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_RUNTIME_DESKTOP_NOTIFICATION_H_
-#define MOCKTAIL_RUNTIME_DESKTOP_NOTIFICATION_H_
+#ifndef MELON_RUNTIME_DESKTOP_NOTIFICATION_H_
+#define MELON_RUNTIME_DESKTOP_NOTIFICATION_H_
 
 #include <string>
 #include <string_view>
 
 typedef struct _GVariant GVariant;
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct DesktopNotificationCall {

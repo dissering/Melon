@@ -11,7 +11,7 @@
 #include <string>
 #include <unordered_set>
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 constexpr std::size_t kMaximumConfigBytes = 1024U * 1024U;
@@ -168,12 +168,12 @@ UpdateConfigResult LoadUpdateConfig(const std::filesystem::path& path) {
       }
       result.warnings.emplace_back(
           "updates.launch_after_update is no longer supported and is ignored");
-    } else if (key == "nightcap") {
-      result.config.nightcap = Scalar(value);
-      if (result.config.nightcap != "auto" &&
-          result.config.nightcap != "notify" &&
-          result.config.nightcap != "off") {
-        result.error = "updates.nightcap must be auto, notify or off";
+    } else if (key == "melon") {
+      result.config.melon = Scalar(value);
+      if (result.config.melon != "auto" &&
+          result.config.melon != "notify" &&
+          result.config.melon != "off") {
+        result.error = "updates.melon must be auto, notify or off";
         break;
       }
     } else if (key == "source") {
@@ -195,4 +195,4 @@ UpdateConfigResult LoadUpdateConfig(const std::filesystem::path& path) {
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

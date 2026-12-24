@@ -1,4 +1,4 @@
-#include "mocktail/audio/opensl_playback_runtime.h"
+#include "melon/audio/opensl_playback_runtime.h"
 
 #include <algorithm>
 #include <atomic>
@@ -14,11 +14,11 @@
 #include <utility>
 #include <vector>
 
-#include "mocktail/audio/audio_sink.h"
-#include "mocktail/audio/opensl_simple_buffer_queue.h"
-#include "mocktail/audio/sdl_audio_sink.h"
+#include "melon/audio/audio_sink.h"
+#include "melon/audio/opensl_simple_buffer_queue.h"
+#include "melon/audio/sdl_audio_sink.h"
 
-namespace mocktail::audio {
+namespace melon::audio {
 namespace {
 
 namespace abi = opensl_abi;
@@ -170,7 +170,7 @@ struct RuntimeObject {
 // Destroyed objects stay allocated here so a guest call through a stale
 // handle reads live memory and fails the magic check. Guarded by
 // g_active_objects_mutex.
-constexpr std::size_t kNightcapRetiredObjectLimit = 64;
+constexpr std::size_t kMelonRetiredObjectLimit = 64;
 std::deque<std::unique_ptr<RuntimeObject>> g_retired_objects;
 
 RuntimeObject* ResolveActiveObject(RuntimeObject* object) {
@@ -392,7 +392,7 @@ void OnQueueEvent(void* context, OpenSlBufferQueueEvent event,
         if (player->submission_reported.compare_exchange_strong(
                 expected, true, std::memory_order_relaxed)) {
           std::fprintf(stderr,
-                       "[nightcap][audio] OpenSL playback activity: "
+                       "[melon][audio] OpenSL playback activity: "
                        "submitted_buffers=1\n");
         }
       }
@@ -405,7 +405,7 @@ void OnQueueEvent(void* context, OpenSlBufferQueueEvent event,
       if (player->consumption_reported.compare_exchange_strong(
               expected, true, std::memory_order_relaxed)) {
         std::fprintf(stderr,
-                     "[nightcap][audio] OpenSL playback evidence: "
+                     "[melon][audio] OpenSL playback evidence: "
                      "consumed_buffers=%llu\n",
                      static_cast<unsigned long long>(consumed));
       }
@@ -462,7 +462,7 @@ abi::Result ObjectRealize(abi::Object self, abi::Boolean async) {
     std::unique_ptr<AudioSink> sink;
     Status status = CreateSdlAudioSink(sink_options, &sink);
     if (!status.ok()) {
-      std::fprintf(stderr, "[nightcap][audio] OpenSL player realize failed: %s\n",
+      std::fprintf(stderr, "[melon][audio] OpenSL player realize failed: %s\n",
                    status.message().c_str());
       return ToOpenSlResult(status);
     }
@@ -474,12 +474,12 @@ abi::Result ObjectRealize(abi::Object self, abi::Boolean async) {
     status = OpenSlSimpleBufferQueueAdapter::Create(
         std::move(sink), queue_options, &object->queue_adapter);
     if (!status.ok()) {
-      std::fprintf(stderr, "[nightcap][audio] OpenSL queue realize failed: %s\n",
+      std::fprintf(stderr, "[melon][audio] OpenSL queue realize failed: %s\n",
                    status.message().c_str());
       return ToOpenSlResult(status);
     }
     std::fprintf(stderr,
-                 "[nightcap][audio] OpenSL player realized: rate_hz=%d "
+                 "[melon][audio] OpenSL player realized: rate_hz=%d "
                  "channels=%u format=%s queue_capacity=%u\n",
                  object->pcm_spec.sample_rate_hz,
                  static_cast<unsigned>(object->pcm_spec.channels),
@@ -626,7 +626,7 @@ void ObjectDestroy(abi::Object self) {
     }
     std::fprintf(
         stderr,
-        "[nightcap][audio] OpenSL player shutdown: submitted=%llu "
+        "[melon][audio] OpenSL player shutdown: submitted=%llu "
         "consumed=%llu discarded=%llu clean=%s\n",
         static_cast<unsigned long long>(stats.submitted_buffers),
         static_cast<unsigned long long>(stats.consumed_buffers),
@@ -634,14 +634,14 @@ void ObjectDestroy(abi::Object self) {
         clean ? "true" : "false");
   } else if (is_player) {
     std::fprintf(stderr,
-                 "[nightcap][audio] OpenSL unrealized player destroyed\n");
+                 "[melon][audio] OpenSL unrealized player destroyed\n");
   }
   object->magic = 0;
   std::unique_ptr<RuntimeObject> expired;
   {
     std::lock_guard<std::mutex> lock(g_active_objects_mutex);
     g_retired_objects.emplace_back(object);
-    if (g_retired_objects.size() > kNightcapRetiredObjectLimit) {
+    if (g_retired_objects.size() > kMelonRetiredObjectLimit) {
       expired = std::move(g_retired_objects.front());
       g_retired_objects.pop_front();
     }
@@ -1319,41 +1319,41 @@ abi::Result QuerySupportedEngineInterface(abi::Uint32 index,
 }
 
 }  // namespace
-}  // namespace mocktail::audio
+}  // namespace melon::audio
 
 extern "C" {
 
-MOCKTAIL_OPENSL_EXPORT extern const
-    mocktail::audio::opensl_abi::InterfaceId SL_IID_ANDROIDCONFIGURATION =
-        &mocktail::audio::kAndroidConfigurationId;
-MOCKTAIL_OPENSL_EXPORT extern const
-    mocktail::audio::opensl_abi::InterfaceId SL_IID_ANDROIDSIMPLEBUFFERQUEUE =
-        &mocktail::audio::kAndroidSimpleBufferQueueId;
-MOCKTAIL_OPENSL_EXPORT extern const
-    mocktail::audio::opensl_abi::InterfaceId SL_IID_BUFFERQUEUE =
-        &mocktail::audio::kBufferQueueId;
-MOCKTAIL_OPENSL_EXPORT extern const
-    mocktail::audio::opensl_abi::InterfaceId SL_IID_ENGINE =
-        &mocktail::audio::kEngineId;
-MOCKTAIL_OPENSL_EXPORT extern const
-    mocktail::audio::opensl_abi::InterfaceId SL_IID_PLAY =
-        &mocktail::audio::kPlayId;
-MOCKTAIL_OPENSL_EXPORT extern const
-    mocktail::audio::opensl_abi::InterfaceId SL_IID_RECORD =
-        &mocktail::audio::kRecordId;
-MOCKTAIL_OPENSL_EXPORT extern const
-    mocktail::audio::opensl_abi::InterfaceId SL_IID_VOLUME =
-        &mocktail::audio::kVolumeId;
+MELON_OPENSL_EXPORT extern const
+    melon::audio::opensl_abi::InterfaceId SL_IID_ANDROIDCONFIGURATION =
+        &melon::audio::kAndroidConfigurationId;
+MELON_OPENSL_EXPORT extern const
+    melon::audio::opensl_abi::InterfaceId SL_IID_ANDROIDSIMPLEBUFFERQUEUE =
+        &melon::audio::kAndroidSimpleBufferQueueId;
+MELON_OPENSL_EXPORT extern const
+    melon::audio::opensl_abi::InterfaceId SL_IID_BUFFERQUEUE =
+        &melon::audio::kBufferQueueId;
+MELON_OPENSL_EXPORT extern const
+    melon::audio::opensl_abi::InterfaceId SL_IID_ENGINE =
+        &melon::audio::kEngineId;
+MELON_OPENSL_EXPORT extern const
+    melon::audio::opensl_abi::InterfaceId SL_IID_PLAY =
+        &melon::audio::kPlayId;
+MELON_OPENSL_EXPORT extern const
+    melon::audio::opensl_abi::InterfaceId SL_IID_RECORD =
+        &melon::audio::kRecordId;
+MELON_OPENSL_EXPORT extern const
+    melon::audio::opensl_abi::InterfaceId SL_IID_VOLUME =
+        &melon::audio::kVolumeId;
 
-MOCKTAIL_OPENSL_EXPORT mocktail::audio::opensl_abi::Result
-MOCKTAIL_OPENSL_API_ENTRY slCreateEngine(
-    mocktail::audio::opensl_abi::Object* engine,
-    mocktail::audio::opensl_abi::Uint32 num_options,
-    const mocktail::audio::opensl_abi::EngineOption* options,
-    mocktail::audio::opensl_abi::Uint32 num_interfaces,
-    const mocktail::audio::opensl_abi::InterfaceId* interface_ids,
-    const mocktail::audio::opensl_abi::Boolean* interface_required) {
-  namespace abi = mocktail::audio::opensl_abi;
+MELON_OPENSL_EXPORT melon::audio::opensl_abi::Result
+MELON_OPENSL_API_ENTRY slCreateEngine(
+    melon::audio::opensl_abi::Object* engine,
+    melon::audio::opensl_abi::Uint32 num_options,
+    const melon::audio::opensl_abi::EngineOption* options,
+    melon::audio::opensl_abi::Uint32 num_interfaces,
+    const melon::audio::opensl_abi::InterfaceId* interface_ids,
+    const melon::audio::opensl_abi::Boolean* interface_required) {
+  namespace abi = melon::audio::opensl_abi;
   if (engine == nullptr) {
     return abi::kResultParameterInvalid;
   }
@@ -1365,13 +1365,13 @@ MOCKTAIL_OPENSL_API_ENTRY slCreateEngine(
   if (num_options == 1 && (options[0].feature != 1 || options[0].data == 0)) {
     return abi::kResultFeatureUnsupported;
   }
-  const abi::Result validation = mocktail::audio::ValidateInterfaceArray(
+  const abi::Result validation = melon::audio::ValidateInterfaceArray(
       num_interfaces, interface_ids, interface_required);
   if (validation != abi::kResultSuccess) {
     return validation;
   }
   for (abi::Uint32 index = 0; index < num_interfaces; ++index) {
-    if (!mocktail::audio::InterfaceIdEquals(interface_ids[index],
+    if (!melon::audio::InterfaceIdEquals(interface_ids[index],
                                             SL_IID_ENGINE) &&
         interface_required[index] != abi::kBooleanFalse) {
       return abi::kResultFeatureUnsupported;
@@ -1379,8 +1379,8 @@ MOCKTAIL_OPENSL_API_ENTRY slCreateEngine(
   }
 
   auto* object = new (std::nothrow)
-      mocktail::audio::RuntimeObject(
-          mocktail::audio::RuntimeObjectKind::kEngine);
+      melon::audio::RuntimeObject(
+          melon::audio::RuntimeObjectKind::kEngine);
   if (object == nullptr) {
     return abi::kResultMemoryFailure;
   }
@@ -1388,34 +1388,34 @@ MOCKTAIL_OPENSL_API_ENTRY slCreateEngine(
   return abi::kResultSuccess;
 }
 
-MOCKTAIL_OPENSL_EXPORT mocktail::audio::opensl_abi::Result
-MOCKTAIL_OPENSL_API_ENTRY slQueryNumSupportedEngineInterfaces(
-    mocktail::audio::opensl_abi::Uint32* count) {
+MELON_OPENSL_EXPORT melon::audio::opensl_abi::Result
+MELON_OPENSL_API_ENTRY slQueryNumSupportedEngineInterfaces(
+    melon::audio::opensl_abi::Uint32* count) {
   if (count == nullptr) {
-    return mocktail::audio::opensl_abi::kResultParameterInvalid;
+    return melon::audio::opensl_abi::kResultParameterInvalid;
   }
   *count = 1;
-  return mocktail::audio::opensl_abi::kResultSuccess;
+  return melon::audio::opensl_abi::kResultSuccess;
 }
 
-MOCKTAIL_OPENSL_EXPORT mocktail::audio::opensl_abi::Result
-MOCKTAIL_OPENSL_API_ENTRY slQuerySupportedEngineInterfaces(
-    mocktail::audio::opensl_abi::Uint32 index,
-    mocktail::audio::opensl_abi::InterfaceId* iid) {
-  return mocktail::audio::QuerySupportedEngineInterface(index, iid);
+MELON_OPENSL_EXPORT melon::audio::opensl_abi::Result
+MELON_OPENSL_API_ENTRY slQuerySupportedEngineInterfaces(
+    melon::audio::opensl_abi::Uint32 index,
+    melon::audio::opensl_abi::InterfaceId* iid) {
+  return melon::audio::QuerySupportedEngineInterface(index, iid);
 }
 
-MOCKTAIL_OPENSL_EXPORT mocktail::audio::opensl_abi::Result
-mocktailOpenSlGetRuntimeStats(MocktailOpenSlRuntimeStats* stats,
+MELON_OPENSL_EXPORT melon::audio::opensl_abi::Result
+melonOpenSlGetRuntimeStats(MelonOpenSlRuntimeStats* stats,
                               std::uint32_t stats_size) {
-  namespace abi = mocktail::audio::opensl_abi;
-  if (stats == nullptr || stats_size < sizeof(MocktailOpenSlRuntimeStats)) {
+  namespace abi = melon::audio::opensl_abi;
+  if (stats == nullptr || stats_size < sizeof(MelonOpenSlRuntimeStats)) {
     return abi::kResultParameterInvalid;
   }
-  *stats = MocktailOpenSlRuntimeStats{
-      mocktail::audio::g_submitted_buffers.load(std::memory_order_relaxed),
-      mocktail::audio::g_consumed_buffers.load(std::memory_order_relaxed),
-      mocktail::audio::g_clean_player_shutdowns.load(
+  *stats = MelonOpenSlRuntimeStats{
+      melon::audio::g_submitted_buffers.load(std::memory_order_relaxed),
+      melon::audio::g_consumed_buffers.load(std::memory_order_relaxed),
+      melon::audio::g_clean_player_shutdowns.load(
           std::memory_order_relaxed)};
   return abi::kResultSuccess;
 }

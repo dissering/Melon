@@ -1,4 +1,4 @@
-#include "mocktail/audio/fmod_java_audio_runtime.h"
+#include "melon/audio/fmod_java_audio_runtime.h"
 
 #include <algorithm>
 #include <atomic>
@@ -13,9 +13,9 @@
 #include <unordered_set>
 #include <utility>
 
-#include "mocktail/audio/sdl_audio_sink.h"
+#include "melon/audio/sdl_audio_sink.h"
 
-namespace mocktail::audio {
+namespace melon::audio {
 namespace {
 
 struct RuntimeCounters {
@@ -731,4 +731,4 @@ void FmodJavaAudioRuntime::Shutdown() {
   state->shutdown_cv.notify_all();
 }
 
-}  // namespace mocktail::audio
+}  // namespace melon::audio

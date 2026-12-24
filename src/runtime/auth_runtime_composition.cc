@@ -24,7 +24,7 @@
 #include <vector>
 
 #include "jnivm/jnivm.h"
-#include "mocktail/scoped_file_descriptor.h"
+#include "melon/scoped_file_descriptor.h"
 #include "runtime/environment.h"
 #include "runtime/roblox_cookie_jar.h"
 #include "runtime/roblox_cookie_store.h"
@@ -32,7 +32,7 @@
 #include "runtime/write_all.h"
 #include "services/auth_service.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -195,7 +195,7 @@ bool WriteAllAt(int descriptor, const char* data, size_t size, off_t offset) {
 
 int OpenCookieWriterLock(int directory_descriptor, std::string_view filename) {
   const std::string lock_name =
-      "." + std::string(filename) + ".mocktail-writer.lock";
+      "." + std::string(filename) + ".melon-writer.lock";
   const int lock_descriptor =
       openat(directory_descriptor, lock_name.c_str(),
              O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR);
@@ -404,11 +404,11 @@ std::shared_ptr<CookiePersistenceContext> InstallCredentialPersistence(
           ? std::filesystem::path(environment.GetOr("XDG_DATA_HOME", ""))
           : paths.home() / ".local/share";
   auto context = std::make_shared<CookiePersistenceContext>(
-      paths.cookie_file(), std::move(secrets), data / "mocktail/webview");
+      paths.cookie_file(), std::move(secrets), data / "melon/webview");
   std::error_code error;
-  if (environment.HasNonEmpty("MOCKTAIL_COOKIE_FILE"))
+  if (environment.HasNonEmpty("MELON_COOKIE_FILE"))
     context->preserve_managed_file = std::filesystem::equivalent(
-        environment.GetOr("MOCKTAIL_COOKIE_FILE", ""), paths.cookie_file(),
+        environment.GetOr("MELON_COOKIE_FILE", ""), paths.cookie_file(),
         error);
   context->vm = vm.get();
   context->live_auth_http_client = std::move(live_auth_http_client);
@@ -757,7 +757,7 @@ CookieLoadResult LoadSavedCookie(const Environment& environment,
                                  const RuntimePaths& paths,
                                  RobloxSecretStore& secrets) {
   std::optional<std::string> environment_cookie =
-      environment.Get("MOCKTAIL_ROBLOX_COOKIES");
+      environment.Get("MELON_ROBLOX_COOKIES");
   if (environment_cookie.has_value() && !environment_cookie->empty()) {
     CookieLoadResult result;
     result.status = CookieLoadStatus::kFound;
@@ -767,7 +767,7 @@ CookieLoadResult LoadSavedCookie(const Environment& environment,
   }
 
   const std::optional<std::string> explicit_file =
-      environment.Get("MOCKTAIL_COOKIE_FILE");
+      environment.Get("MELON_COOKIE_FILE");
   if (explicit_file.has_value() && !explicit_file->empty()) {
     return ReadCookieSource(*explicit_file, true, CookieSource::kExplicitFile);
   }
@@ -896,7 +896,7 @@ bool PersistRobloxCookie(const std::filesystem::path& path,
                   "file. You may need to sign in again.");
   else if (secrets->enabled())
     secrets->Warn("Secure storage is unavailable. The Roblox cookie is stored "
-                  "unencrypted in Mocktail's private cookie file.");
+                  "unencrypted in Melon's private cookie file.");
   return stored;
 }
 
@@ -988,7 +988,7 @@ AuthRuntimeComposition ComposeAuthRuntime(
     ClearSensitiveString(&cookie_value);
   }
   const bool allow_guest =
-      Enabled(environment, "MOCKTAIL_ALLOW_NO_COOKIE_LUA_APP", false);
+      Enabled(environment, "MELON_ALLOW_NO_COOKIE_LUA_APP", false);
   const services::AuthSession session = auth_service.ResolveSession(
       credential.empty() ? std::string_view(cookie.value) : credential.view(),
       allow_guest);
@@ -1078,4 +1078,4 @@ AuthRuntimeComposition ComposeAuthRuntime(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

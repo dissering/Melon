@@ -1,8 +1,8 @@
 // Adds each server the game joins to the server history, on a worker thread.
 // A join without its own request is a teleport and keeps no codes.
 
-#ifndef NIGHTCAP_RUNTIME_SERVER_HISTORY_RECORDER_H_
-#define NIGHTCAP_RUNTIME_SERVER_HISTORY_RECORDER_H_
+#ifndef MELON_RUNTIME_SERVER_HISTORY_RECORDER_H_
+#define MELON_RUNTIME_SERVER_HISTORY_RECORDER_H_
 
 #include <condition_variable>
 #include <cstddef>
@@ -20,7 +20,7 @@
 #include "runtime/roblox_experience_presence.h"
 #include "runtime/server_history.h"
 
-namespace nightcap::session {
+namespace melon::session {
 
 class ServerHistoryRecorder final {
  public:
@@ -41,8 +41,8 @@ class ServerHistoryRecorder final {
   void Start();
   void Stop();
 
-  mocktail::runtime::RobloxExperiencePresenceObserver observer(
-      mocktail::runtime::RobloxExperiencePresenceObserver next);
+  melon::runtime::RobloxExperiencePresenceObserver observer(
+      melon::runtime::RobloxExperiencePresenceObserver next);
 
   // Called on Roblox's logging threads, so the write goes to a worker.
   void NoteLog(std::string_view message);
@@ -50,8 +50,8 @@ class ServerHistoryRecorder final {
 
  private:
   static void Notify(void* context,
-                     mocktail::runtime::RobloxExperiencePresencePhase phase,
-                     const mocktail::runtime::RobloxExperienceLaunchRequest*
+                     melon::runtime::RobloxExperiencePresencePhase phase,
+                     const melon::runtime::RobloxExperienceLaunchRequest*
                          request);
   struct Request {
     std::int64_t place_id = 0;
@@ -64,7 +64,7 @@ class ServerHistoryRecorder final {
   void Run();
 
   Options options_;
-  mocktail::runtime::RobloxExperiencePresenceObserver next_;
+  melon::runtime::RobloxExperiencePresenceObserver next_;
   std::mutex mutex_;
   std::condition_variable wake_;
   std::condition_variable idle_;
@@ -76,6 +76,6 @@ class ServerHistoryRecorder final {
   std::thread worker_;
 };
 
-}  // namespace nightcap::session
+}  // namespace melon::session
 
-#endif  // NIGHTCAP_RUNTIME_SERVER_HISTORY_RECORDER_H_
+#endif  // MELON_RUNTIME_SERVER_HISTORY_RECORDER_H_

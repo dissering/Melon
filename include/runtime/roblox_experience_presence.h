@@ -1,9 +1,9 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_EXPERIENCE_PRESENCE_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_EXPERIENCE_PRESENCE_H_
+#ifndef MELON_RUNTIME_ROBLOX_EXPERIENCE_PRESENCE_H_
+#define MELON_RUNTIME_ROBLOX_EXPERIENCE_PRESENCE_H_
 
 #include "runtime/roblox_experience_launch_bridge.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 enum class RobloxExperiencePresencePhase {
@@ -26,6 +26,6 @@ struct RobloxExperiencePresenceObserver {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_EXPERIENCE_PRESENCE_H_
+#endif  // MELON_RUNTIME_ROBLOX_EXPERIENCE_PRESENCE_H_

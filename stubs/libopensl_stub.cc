@@ -1,5 +1,5 @@
 // Test fixture for libOpenSLES.so and libOpenMAXAL.so. Engine creation requires
-// MOCKTAIL_ENABLE_TEST_AUDIO_STUBS=1; audio capture is not implemented.
+// MELON_ENABLE_TEST_AUDIO_STUBS=1; audio capture is not implemented.
 
 #include <cstdint>
 #include <cstdlib>
@@ -217,7 +217,7 @@ SLAndroidSimpleBufferQueueCallback g_simple_queue_callback = nullptr;
 void* g_simple_queue_context = nullptr;
 
 bool TestAudioStubsEnabled() {
-  const char* enabled = std::getenv("MOCKTAIL_ENABLE_TEST_AUDIO_STUBS");
+  const char* enabled = std::getenv("MELON_ENABLE_TEST_AUDIO_STUBS");
   return enabled != nullptr && std::strcmp(enabled, "1") == 0;
 }
 

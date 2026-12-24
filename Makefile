@@ -1,10 +1,10 @@
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
+# Modified by vii from komaruworld/melon. See README "About this fork".
 .DEFAULT_GOAL := all
 .PHONY: all build release debug test apk install register-url-handler release-runtime portable portable-test standalone appimage flatpak flatpak-build run-flatpak run run-smoke run-unlimited run-game run-input run-resize run-network auto-run run-gles run-angle update-roblox update-auto update-auto-launch payload-status payload-rollback support-bundle bench bench-startup bench-compare clean submodules help
 
 BUILD_DIR  := build
 TEST_BUILD_DIR ?= build-test
-BINARY     := $(BUILD_DIR)/mocktail
+BINARY     := $(BUILD_DIR)/melon
 JOBS       := $(shell nproc)
 BUILD_TYPE ?= Release
 LIBC ?= auto
@@ -14,14 +14,14 @@ CMAKE_SYSROOT ?=
 RELEASE_BUILD_DIR ?=
 PORTABLE_MODE ?= standalone
 PORTABLE_CANONICAL_MODE := $(if $(filter dynamic minimal,$(PORTABLE_MODE)),thin,$(if $(filter full static,$(PORTABLE_MODE)),standalone,$(PORTABLE_MODE)))
-PORTABLE_DIR ?= dist/mocktail-linux-x86_64-glibc-$(PORTABLE_CANONICAL_MODE)
-APPIMAGE ?= dist/Mocktail-x86_64.AppImage
+PORTABLE_DIR ?= dist/melon-linux-x86_64-glibc-$(PORTABLE_CANONICAL_MODE)
+APPIMAGE ?= dist/Melon-x86_64.AppImage
 APPIMAGE_FORMAT ?= classic
 ANYLINUX_PACKAGER ?= quick-sharun
 ANYLINUX_APPIMAGETOOL ?= appimagetool
 PREFIX ?= /usr
 FLATPAK_BUILD_DIR ?= build-flatpak
-FLATPAK_MANIFEST ?= packaging/flatpak/io.github.CoderDayton.nightcap.json
+FLATPAK_MANIFEST ?= packaging/flatpak/io.github.dissering.Melon.json
 FLATPAK_JOBS ?= 2
 
 define build_native_runtime
@@ -41,9 +41,9 @@ build: ## Build the dynamic Release runtime in build/
 	$(call build_native_runtime,$(BUILD_TYPE),OFF,$(BUILD_DIR))
 
 release: ## Build AppImage (LIBC=auto|glibc|musl MODE=standalone|thin)
-	@MOCKTAIL_BUILD_JOBS="$(JOBS)" \
-		MOCKTAIL_BUILD_TYPE="$(BUILD_TYPE)" \
-		MOCKTAIL_RELEASE_BUILD_DIR="$(RELEASE_BUILD_DIR)" \
+	@MELON_BUILD_JOBS="$(JOBS)" \
+		MELON_BUILD_TYPE="$(BUILD_TYPE)" \
+		MELON_RELEASE_BUILD_DIR="$(RELEASE_BUILD_DIR)" \
 		CMAKE_TOOLCHAIN_FILE="$(CMAKE_TOOLCHAIN_FILE)" \
 		CMAKE_SYSROOT="$(CMAKE_SYSROOT)" \
 		./scripts/build_release.sh --libc "$(LIBC)" --mode "$(MODE)"
@@ -57,7 +57,7 @@ install: ## Install an already-built dynamic runtime (use: sudo make install)
 register-url-handler: build ## Select this build for Roblox website links
 	@./scripts/register_url_handler.sh --set-default \
 		--executable "$(abspath $(BINARY))" \
-		--desktop-file "$(abspath packaging/io.github.CoderDayton.nightcap.desktop)"
+		--desktop-file "$(abspath packaging/io.github.dissering.Melon.desktop)"
 
 test: ## Build and run all unit tests in build-test/
 	$(call build_native_runtime,Debug,ON,$(TEST_BUILD_DIR))
@@ -79,9 +79,9 @@ portable-test: release-runtime ## Verify portable packaging and relocation
 standalone: appimage ## Build the standalone x86-64 AppImage
 
 appimage: release-runtime ## Build AppImage (APPIMAGE_FORMAT=classic|anylinux)
-	@MOCKTAIL_APPIMAGE_FORMAT="$(APPIMAGE_FORMAT)" \
-		MOCKTAIL_ANYLINUX_PACKAGER="$(ANYLINUX_PACKAGER)" \
-		MOCKTAIL_ANYLINUX_APPIMAGETOOL="$(ANYLINUX_APPIMAGETOOL)" \
+	@MELON_APPIMAGE_FORMAT="$(APPIMAGE_FORMAT)" \
+		MELON_ANYLINUX_PACKAGER="$(ANYLINUX_PACKAGER)" \
+		MELON_ANYLINUX_APPIMAGETOOL="$(ANYLINUX_APPIMAGETOOL)" \
 		./scripts/package_portable.sh --build-dir "$(BUILD_DIR)" \
 		--libc glibc --output "$(PORTABLE_DIR)" --mode "$(PORTABLE_MODE)" \
 		--appimage "$(APPIMAGE)"
@@ -100,19 +100,19 @@ flatpak-build: ## Build the local Flatpak without installing it
 		--jobs "$(FLATPAK_JOBS)"
 
 run-flatpak: ## Run the installed Flatpak
-	@flatpak run io.github.CoderDayton.nightcap
+	@flatpak run io.github.dissering.Melon
 
-run: export MOCKTAIL_AUTO_EXIT_AFTER_PRESENT_MS = 0
+run: export MELON_AUTO_EXIT_AFTER_PRESENT_MS = 0
 run: build ## Run the native binary interactively until the window is closed
 	@$(BINARY)
 
-run-smoke: export MOCKTAIL_AUTO_EXIT_AFTER_PRESENT_MS = 3000
+run-smoke: export MELON_AUTO_EXIT_AFTER_PRESENT_MS = 3000
 run-smoke: release-runtime ## Run the short Vulkan lifecycle readiness gate
 	@./scripts/real_bringup_smoke.sh C
 
-run-unlimited: export MOCKTAIL_FRAME_RATE_LIMIT = unlimited
-run-unlimited: export MOCKTAIL_VSYNC = off
-run-unlimited: export MOCKTAIL_AUTO_EXIT_AFTER_PRESENT_MS = 5000
+run-unlimited: export MELON_FRAME_RATE_LIMIT = unlimited
+run-unlimited: export MELON_VSYNC = off
+run-unlimited: export MELON_AUTO_EXIT_AFTER_PRESENT_MS = 5000
 run-unlimited: release-runtime ## Run 240-FPS/unthrottled Vulkan diagnostic mode
 	@./scripts/real_bringup_smoke.sh C
 
@@ -125,7 +125,7 @@ run-input: release-runtime ## Run local GAME gate and route SDL mouse/touch thro
 run-resize: release-runtime ## Run real SDL compositor resize and typed JNI surface-rebind gate
 	@./scripts/real_bringup_smoke.sh RESIZE
 
-run-network: export MOCKTAIL_PLACE_ID = $(PLACE_ID)
+run-network: export MELON_PLACE_ID = $(PLACE_ID)
 run-network: release-runtime ## Run authenticated public-place gate (usage: make run-network PLACE_ID=...)
 ifndef PLACE_ID
 	$(error PLACE_ID variable not set. Usage: make run-network PLACE_ID=positive-place-id)
@@ -145,17 +145,17 @@ update-roblox: ## Validate and import the current x86_64 Roblox bundle cached by
 	@./scripts/update_roblox_payload.sh
 
 update-auto: build ## Download latest Roblox, derive its ABI, run two canaries, then activate
-	@./$(BUILD_DIR)/mocktail_updater update
+	@./$(BUILD_DIR)/melon_updater update
 
 update-auto-launch: build ## Update Roblox and launch the verified current payload
-	@./$(BUILD_DIR)/mocktail_updater update
+	@./$(BUILD_DIR)/melon_updater update
 	@./$(BINARY)
 
 payload-status: build ## Show current and previous-good immutable payloads
-	@./$(BUILD_DIR)/mocktail_updater status
+	@./$(BUILD_DIR)/melon_updater status
 
 payload-rollback: build ## Atomically restore the previous-good payload
-	@./$(BUILD_DIR)/mocktail_updater rollback
+	@./$(BUILD_DIR)/melon_updater rollback
 
 support-bundle: ## Create a private sanitized diagnostics archive
 	@./scripts/collect_support_bundle.sh --context manual --reason manual-request
@@ -169,9 +169,9 @@ bench-compare: ## Benchmark BASE=<ref> against the working tree (MODE=sim|real|a
 		--profile "$(or $(PROFILE),ingame)" $(ARGS)
 
 bench-startup: build ## Real startup, FPS, CPU, memory (HEAP=1, ARGS="--profile ingame")
-	@cmake --build "$(BUILD_DIR)" --target mocktail_heap_counter -j"$(JOBS)"
+	@cmake --build "$(BUILD_DIR)" --target melon_heap_counter -j"$(JOBS)"
 	@python3 -I scripts/startup_benchmark.py run --bin "$(BINARY)" \
-		$(if $(filter 1,$(HEAP)),--heap-counter "$(BUILD_DIR)/libmocktail_heap_counter.so") $(ARGS)
+		$(if $(filter 1,$(HEAP)),--heap-counter "$(BUILD_DIR)/libmelon_heap_counter.so") $(ARGS)
 
 submodules: ## Initialise git submodules (Vulkan-Headers)
 	@./scripts/add_submodules.sh

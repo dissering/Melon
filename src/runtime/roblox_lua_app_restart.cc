@@ -2,7 +2,7 @@
 
 #include <string>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -55,4 +55,4 @@ Status RestartLuaApp(JNIEnv* env, jclass native_gl_class,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

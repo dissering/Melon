@@ -32,7 +32,7 @@
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan_core.h>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -316,10 +316,10 @@ void SilenceChildOutput() {
 }
 
 #if defined(__x86_64__)
-#define NIGHTCAP_LIBRARY_TRIPLET "x86_64-linux-gnu"
+#define MELON_LIBRARY_TRIPLET "x86_64-linux-gnu"
 constexpr std::uint16_t kElfMachine = EM_X86_64;
 #elif defined(__aarch64__)
-#define NIGHTCAP_LIBRARY_TRIPLET "aarch64-linux-gnu"
+#define MELON_LIBRARY_TRIPLET "aarch64-linux-gnu"
 constexpr std::uint16_t kElfMachine = EM_AARCH64;
 #else
 #error "unsupported architecture"
@@ -328,8 +328,8 @@ constexpr std::uint16_t kElfMachine = EM_AARCH64;
 constexpr const char* kHostLibraryDirectories[] = {
     "/lib64",
     "/usr/lib64",
-    "/lib/" NIGHTCAP_LIBRARY_TRIPLET,
-    "/usr/lib/" NIGHTCAP_LIBRARY_TRIPLET,
+    "/lib/" MELON_LIBRARY_TRIPLET,
+    "/usr/lib/" MELON_LIBRARY_TRIPLET,
     "/lib",
     "/usr/lib",
 };
@@ -867,17 +867,17 @@ bool ApplyGraphicsLaunchPolicy(RuntimeConfig* runtime_config,
 
   const bool direct_vulkan =
       config.graphics_backend() == GraphicsBackend::kVulkan;
-  if (!SetValue("MOCKTAIL_GRAPHICS_BACKEND",
+  if (!SetValue("MELON_GRAPHICS_BACKEND",
                 config.graphics_backend_name(), error) ||
-      !SetValue("MOCKTAIL_PRELOAD_VULKAN_SHIM",
+      !SetValue("MELON_PRELOAD_VULKAN_SHIM",
                 direct_vulkan ? "1" : "0", error) ||
-      !SetDefault("MOCKTAIL_REQUIRE_REAL_GRAPHICS", "1", error)) {
+      !SetDefault("MELON_REQUIRE_REAL_GRAPHICS", "1", error)) {
     return false;
   }
 
   if (IsStrictOpenGlName(config.graphics_backend_name()) &&
-      (!SetValue("MOCKTAIL_DISABLE_AUTO_ANGLE_FALLBACK", "1", error) ||
-       !SetValue("MOCKTAIL_SOFTWARE_WINDOW_FALLBACK", "0", error))) {
+      (!SetValue("MELON_DISABLE_AUTO_ANGLE_FALLBACK", "1", error) ||
+       !SetValue("MELON_SOFTWARE_WINDOW_FALLBACK", "0", error))) {
     return false;
   }
 
@@ -918,7 +918,7 @@ bool ApplyGraphicsLaunchPolicy(RuntimeConfig* runtime_config,
   // iGPU+dGPU pair on one Mesa ICD; keep it for a pinned AMD or Intel ICD.
   const bool mesa_pinned =
       icd.vendor == kPciVendorAmd || icd.vendor == kPciVendorIntel;
-  return SetDefault("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON",
+  return SetDefault("MELON_CLIENT_SETTINGS_OVERRIDES_JSON",
                     kVulkanClientSettingsOverrides, error) &&
          (!intel ||
           SetDefault("ANV_SYS_MEM_LIMIT", AnvSysMemLimitPercent(), error)) &&
@@ -933,4 +933,4 @@ bool ApplyGraphicsLaunchPolicy(RuntimeConfig* runtime_config,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

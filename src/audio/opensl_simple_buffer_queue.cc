@@ -1,4 +1,4 @@
-#include "mocktail/audio/opensl_simple_buffer_queue.h"
+#include "melon/audio/opensl_simple_buffer_queue.h"
 
 #include <pthread.h>
 
@@ -14,7 +14,7 @@
 #include <string>
 #include <utility>
 
-namespace mocktail::audio {
+namespace melon::audio {
 namespace {
 
 using opensl_abi::AndroidSimpleBufferQueue;
@@ -84,7 +84,7 @@ struct OpenSlSimpleBufferQueueAdapter::State
     return handle->state;
   }
 
-  static Result MOCKTAIL_OPENSL_API_ENTRY
+  static Result MELON_OPENSL_API_ENTRY
   AbiEnqueue(AndroidSimpleBufferQueue self, const void* buffer, Uint32 size) {
     State* raw_state = FromInterface(self);
     if (raw_state == nullptr || buffer == nullptr || size == 0) {
@@ -135,7 +135,7 @@ struct OpenSlSimpleBufferQueueAdapter::State
     return ToOpenSlResult(status);
   }
 
-  static Result MOCKTAIL_OPENSL_API_ENTRY
+  static Result MELON_OPENSL_API_ENTRY
   AbiClear(AndroidSimpleBufferQueue self) {
     State* raw_state = FromInterface(self);
     if (raw_state == nullptr) {
@@ -161,7 +161,7 @@ struct OpenSlSimpleBufferQueueAdapter::State
     return ToOpenSlResult(status);
   }
 
-  static Result MOCKTAIL_OPENSL_API_ENTRY AbiGetState(
+  static Result MELON_OPENSL_API_ENTRY AbiGetState(
       AndroidSimpleBufferQueue self, AndroidSimpleBufferQueueState* output) {
     State* state = FromInterface(self);
     if (state == nullptr || output == nullptr) {
@@ -176,7 +176,7 @@ struct OpenSlSimpleBufferQueueAdapter::State
     return opensl_abi::kResultSuccess;
   }
 
-  static Result MOCKTAIL_OPENSL_API_ENTRY AbiRegisterCallback(
+  static Result MELON_OPENSL_API_ENTRY AbiRegisterCallback(
       AndroidSimpleBufferQueue self,
       AndroidSimpleBufferQueueCallback registered_callback, void* context) {
     State* state = FromInterface(self);
@@ -536,4 +536,4 @@ void OpenSlSimpleBufferQueueAdapter::Shutdown() {
   state->shutdown_cv.notify_all();
 }
 
-}  // namespace mocktail::audio
+}  // namespace melon::audio

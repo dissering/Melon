@@ -11,10 +11,10 @@
 #include <limits>
 
 #include "linker/linker.h"
-#include "mocktail/platform/android_log_observer.h"
+#include "melon/platform/android_log_observer.h"
 #include "window/window.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -121,7 +121,7 @@ Status RobloxFullscreenRuntimeBridge::Install(
         StatusCode::kFailedPrecondition,
         "fullscreen state synchronizer already has an owner");
   }
-  (void)mocktail_android_log_add_observer(&ObserveAndroidLog);
+  (void)melon_android_log_add_observer(&ObserveAndroidLog);
   installed_ = true;
   std::fprintf(stderr,
                "  [fullscreen] Roblox menu bridge armed for Build ID %s\n",
@@ -133,7 +133,7 @@ void RobloxFullscreenRuntimeBridge::Shutdown() {
   if (!installed_) {
     return;
   }
-  mocktail_android_log_remove_observer(&ObserveAndroidLog);
+  melon_android_log_remove_observer(&ObserveAndroidLog);
   window::ClearFullscreenStateSyncCallback();
   installed_ = false;
   setter_validated_ = false;
@@ -192,4 +192,4 @@ bool RobloxFullscreenRuntimeBridge::ApplyState(bool fullscreen) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

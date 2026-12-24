@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_COMPAT_BIONIC_HOST_LIBC_RUNTIME_H_
-#define MOCKTAIL_COMPAT_BIONIC_HOST_LIBC_RUNTIME_H_
+#ifndef MELON_COMPAT_BIONIC_HOST_LIBC_RUNTIME_H_
+#define MELON_COMPAT_BIONIC_HOST_LIBC_RUNTIME_H_
 
 #include <sys/sysinfo.h>
 #include <sys/types.h>
@@ -13,7 +13,7 @@
 #include <ctime>
 #include <cstdint>
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 // glibc's atoi is (int)strtol(), exactly like Bionic's, so the host symbol is
 // used as-is there. Other libcs (musl) differ on overflow and need the shim.
@@ -91,57 +91,57 @@ long long BionicStrToLongLongLocale(const char* text, char** end, int base,
 unsigned long long BionicStrToUnsignedLongLongLocale(
     const char* text, char** end, int base, BionicLocale locale) noexcept;
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
 extern "C" {
 
-mocktail::compat::BionicControlMessageHeader* mocktail_bionic_cmsg_nxthdr(
-    mocktail::compat::BionicMessageHeader* message,
-    mocktail::compat::BionicControlMessageHeader* current);
-int mocktail_bionic_cxa_thread_atexit_impl(
-    mocktail::compat::BionicThreadDestructor destructor, void* argument,
+melon::compat::BionicControlMessageHeader* melon_bionic_cmsg_nxthdr(
+    melon::compat::BionicMessageHeader* message,
+    melon::compat::BionicControlMessageHeader* current);
+int melon_bionic_cxa_thread_atexit_impl(
+    melon::compat::BionicThreadDestructor destructor, void* argument,
     void* dso_handle);
-void mocktail_bionic_arc4random_buf(void* buffer, size_t size);
-int mocktail_bionic_atoi(const char* text);
-mocktail::compat::BionicMallinfoSnapshot mocktail_bionic_mallinfo();
-int mocktail_bionic_sysinfo(struct sysinfo* info);
-int mocktail_bionic_uname(struct utsname* name);
-uid_t mocktail_bionic_getuid();
-uid_t mocktail_bionic_geteuid();
-int mocktail_bionic_strerror_r(int error_number, char* buffer,
+void melon_bionic_arc4random_buf(void* buffer, size_t size);
+int melon_bionic_atoi(const char* text);
+melon::compat::BionicMallinfoSnapshot melon_bionic_mallinfo();
+int melon_bionic_sysinfo(struct sysinfo* info);
+int melon_bionic_uname(struct utsname* name);
+uid_t melon_bionic_getuid();
+uid_t melon_bionic_geteuid();
+int melon_bionic_strerror_r(int error_number, char* buffer,
                                size_t buffer_size);
-long long mocktail_bionic_strtoll_l(const char* text, char** end, int base,
-                                    mocktail::compat::BionicLocale locale);
-unsigned long long mocktail_bionic_strtoull_l(
+long long melon_bionic_strtoll_l(const char* text, char** end, int base,
+                                    melon::compat::BionicLocale locale);
+unsigned long long melon_bionic_strtoull_l(
     const char* text, char** end, int base,
-    mocktail::compat::BionicLocale locale);
+    melon::compat::BionicLocale locale);
 // Bionic reads decimals with a dot whatever the host locale.
-double mocktail_bionic_strtod(const char* text, char** end);
-float mocktail_bionic_strtof(const char* text, char** end);
-double mocktail_bionic_atof(const char* text);
-int mocktail_bionic_sscanf(const char* text, const char* format, ...);
-int mocktail_bionic_vsscanf(const char* text, const char* format,
+double melon_bionic_strtod(const char* text, char** end);
+float melon_bionic_strtof(const char* text, char** end);
+double melon_bionic_atof(const char* text);
+int melon_bionic_sscanf(const char* text, const char* format, ...);
+int melon_bionic_vsscanf(const char* text, const char* format,
                             va_list arguments);
-int mocktail_bionic_snprintf(char* buffer, size_t size, const char* format,
+int melon_bionic_snprintf(char* buffer, size_t size, const char* format,
                              ...);
-int mocktail_bionic_vsnprintf(char* buffer, size_t size, const char* format,
+int melon_bionic_vsnprintf(char* buffer, size_t size, const char* format,
                               va_list arguments);
-int mocktail_bionic___vsnprintf_chk(char* buffer, size_t size, int flags,
+int melon_bionic___vsnprintf_chk(char* buffer, size_t size, int flags,
                                     size_t buffer_size, const char* format,
                                     va_list arguments);
-int mocktail_bionic___vsprintf_chk(char* buffer, int flags, size_t buffer_size,
+int melon_bionic___vsprintf_chk(char* buffer, int flags, size_t buffer_size,
                                    const char* format, va_list arguments);
-int mocktail_bionic_vasprintf(char** result, const char* format,
+int melon_bionic_vasprintf(char** result, const char* format,
                               va_list arguments);
-int mocktail_bionic_printf(const char* format, ...);
-size_t mocktail_bionic_strftime(char* buffer, size_t size, const char* format,
+int melon_bionic_printf(const char* format, ...);
+size_t melon_bionic_strftime(char* buffer, size_t size, const char* format,
                                 const struct tm* time);
-size_t mocktail_bionic_strftime_l(char* buffer, size_t size, const char* format,
+size_t melon_bionic_strftime_l(char* buffer, size_t size, const char* format,
                                   const struct tm* time, locale_t locale);
-struct lconv* mocktail_bionic_localeconv();
-locale_t mocktail_bionic_newlocale(int category_mask, const char* name,
+struct lconv* melon_bionic_localeconv();
+locale_t melon_bionic_newlocale(int category_mask, const char* name,
                                    locale_t base);
 
 }  // extern "C"
 
-#endif  // MOCKTAIL_COMPAT_BIONIC_HOST_LIBC_RUNTIME_H_
+#endif  // MELON_COMPAT_BIONIC_HOST_LIBC_RUNTIME_H_

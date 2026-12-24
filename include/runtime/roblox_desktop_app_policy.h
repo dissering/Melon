@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_DESKTOP_APP_POLICY_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_DESKTOP_APP_POLICY_H_
+#ifndef MELON_RUNTIME_ROBLOX_DESKTOP_APP_POLICY_H_
+#define MELON_RUNTIME_ROBLOX_DESKTOP_APP_POLICY_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct DesktopAppPolicyResult {
@@ -73,6 +73,6 @@ std::size_t CountUnrecordedOtaPatches(
     const std::vector<OtaPatchSeed>& patches);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_DESKTOP_APP_POLICY_H_
+#endif  // MELON_RUNTIME_ROBLOX_DESKTOP_APP_POLICY_H_

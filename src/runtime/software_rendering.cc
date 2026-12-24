@@ -2,7 +2,7 @@
 
 #include <cstdlib>
 
-namespace nightcap {
+namespace melon {
 
 SoftwareRendering UseSoftwareRendering() {
   const char* chosen = std::getenv("GSK_RENDERER");
@@ -17,4 +17,4 @@ SoftwareRendering UseSoftwareRendering() {
   return rendering;
 }
 
-}  // namespace nightcap
+}  // namespace melon

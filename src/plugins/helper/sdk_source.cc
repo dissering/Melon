@@ -1,9 +1,9 @@
 #include "plugins/helper/sdk_source.h"
 
-namespace nightcap::plugins::helper {
+namespace melon::plugins::helper {
 
 const char kInternalModule[] = R"js(
-import * as native from "nightcap:native";
+import * as native from "melon:native";
 
 export class PermissionError extends Error {
   constructor(capability, method) {
@@ -202,7 +202,7 @@ native.setDispatcher((kind, data) => {
 
 const char kPluginModule[] = R"js(
 import { call, info, on, subscriber, bodyOf, fromBase64, decodeText,
-         PermissionError, RequestError } from "nightcap:internal";
+         PermissionError, RequestError } from "melon:internal";
 
 export { PermissionError, RequestError };
 
@@ -236,7 +236,7 @@ const mediaEvents = subscriber("media", ["track"]);
 
 export const media = Object.freeze({
   now: () => call("media.now"),
-  // Nightcap watches players only once someone asks.
+  // Melon watches players only once someone asks.
   on(name, handler) {
     const off = mediaEvents(name, handler);
     call("media.now").catch(() => {});

@@ -11,7 +11,7 @@
 #include "update/compatibility_catalog.h"
 #include "update/payload_integrity.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 constexpr std::size_t kMaximumArchiveBytes = 1024ULL * 1024ULL * 1024ULL;
@@ -161,4 +161,4 @@ ProviderDownloadResult PinnedApkProvider::DownloadExact(
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

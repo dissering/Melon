@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -36,12 +36,12 @@ Usage() {
   cat <<'EOF'
 Usage: scripts/package_standalone_webkit.sh --runtime-root DIR --libc ABI [OPTIONS]
 
-Copy the native WebKitGTK 6 process resources needed by a standalone Mocktail
+Copy the native WebKitGTK 6 process resources needed by a standalone Melon
 runtime. Shared-library closure and ELF path patching are handled by the parent
 packager.
 
 Required options:
-  --runtime-root DIR  Existing Mocktail runtime directory to populate.
+  --runtime-root DIR  Existing Melon runtime directory to populate.
   --libc ABI          Native source ABI: glibc or musl.
 
 Optional:
@@ -438,7 +438,7 @@ CopyGdkPixbufResources() {
   local executable config
   while IFS= read -r -d '' executable; do
     # Arch ships the HEIF loader even when its optional libheif dependency is
-    # absent. Mocktail's WebKit UI does not require HEIF/AVIF decoding.
+    # absent. Melon's WebKit UI does not require HEIF/AVIF decoding.
     [[ "${executable##*/}" != glycin-heif ]] || continue
     ValidateElf "${executable}" "glycin image loader"
     install -m 0755 -- "${executable}" \
@@ -503,12 +503,12 @@ WriteEnvironmentFile() {
     fontconfig_rel=share/fontconfig/fonts.conf
   fi
   cat >"${STAGING}/webkit.env" <<EOF
-# Relative to the packaged Mocktail runtime root. The launcher must prefix
+# Relative to the packaged Melon runtime root. The launcher must prefix
 # path-valued *_REL entries with the resolved runtime root before exporting
 # them. Namespace directories are fixed paths used inside the WebKit sandbox.
-MOCKTAIL_WEBKITGTK6_NAMESPACE_DIR=${WEBKITGTK6_NAMESPACE_DIR}
-MOCKTAIL_WEBKITGTK6_EXEC_DIR_REL=libexec/webkitgtk-6.0
-MOCKTAIL_WEBKITGTK6_INJECTED_BUNDLE_REL=lib/webkitgtk-6.0/injected-bundle/libwebkitgtkinjectedbundle.so
+MELON_WEBKITGTK6_NAMESPACE_DIR=${WEBKITGTK6_NAMESPACE_DIR}
+MELON_WEBKITGTK6_EXEC_DIR_REL=libexec/webkitgtk-6.0
+MELON_WEBKITGTK6_INJECTED_BUNDLE_REL=lib/webkitgtk-6.0/injected-bundle/libwebkitgtkinjectedbundle.so
 GST_PLUGIN_PATH_1_0_REL=lib/plugins/gstreamer-1.0
 GST_PLUGIN_SYSTEM_PATH_1_0=
 GST_PLUGIN_SCANNER_REL=libexec/gstreamer-1.0/gst-plugin-scanner
@@ -531,7 +531,7 @@ VerifyEnvironmentFile() {
     key="${line%%=*}"
     value="${line#*=}"
     case "${key}" in
-      MOCKTAIL_WEBKITGTK6_NAMESPACE_DIR)
+      MELON_WEBKITGTK6_NAMESPACE_DIR)
         [[ "${value}" == "${WEBKITGTK6_NAMESPACE_DIR}" ]] ||
           Die "WebKitGTK 6 namespace directory changed during staging"
         ValidateNamespaceDirectory "${value}" webkitgtk6
@@ -654,7 +654,7 @@ Main() {
   else
     staging_parent="$(dirname -- "${RUNTIME_ROOT}")"
   fi
-  STAGING="$(mktemp -d "${staging_parent}/.mocktail-webkit.XXXXXX")"
+  STAGING="$(mktemp -d "${staging_parent}/.melon-webkit.XXXXXX")"
   trap Cleanup EXIT
   StageResources
   VerifyStaging

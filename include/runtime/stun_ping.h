@@ -1,12 +1,12 @@
-#ifndef NIGHTCAP_RUNTIME_STUN_PING_H_
-#define NIGHTCAP_RUNTIME_STUN_PING_H_
+#ifndef MELON_RUNTIME_STUN_PING_H_
+#define MELON_RUNTIME_STUN_PING_H_
 
 #include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 struct PingReply {
   // Network byte order.

@@ -10,7 +10,7 @@
 #include "runtime/json_file.h"
 #include "runtime/runtime_paths.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -29,7 +29,7 @@ bool AtomicWriteJson(const std::filesystem::path& path,
                      const nlohmann::json& value, std::string* error) {
   return WriteJsonFileAtomically(
       path, value,
-      {"Roblox appStorage", "Roblox appStorage", ".mocktail-desktop-policy.tmp."},
+      {"Roblox appStorage", "Roblox appStorage", ".melon-desktop-policy.tmp."},
       error);
 }
 
@@ -444,4 +444,4 @@ std::size_t CountUnrecordedOtaPatches(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

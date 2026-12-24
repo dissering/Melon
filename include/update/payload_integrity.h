@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_PAYLOAD_INTEGRITY_H_
-#define MOCKTAIL_UPDATE_PAYLOAD_INTEGRITY_H_
+#ifndef MELON_UPDATE_PAYLOAD_INTEGRITY_H_
+#define MELON_UPDATE_PAYLOAD_INTEGRITY_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -9,7 +9,7 @@
 
 struct evp_md_ctx_st;
 
-namespace mocktail::update {
+namespace melon::update {
 
 class FileDigest final {
  public:
@@ -73,6 +73,6 @@ PayloadIntegrityResult VerifyPreparedPayload(
 PayloadIntegrityResult InspectPreparedPayload(
     const std::filesystem::path& directory);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_PAYLOAD_INTEGRITY_H_
+#endif  // MELON_UPDATE_PAYLOAD_INTEGRITY_H_

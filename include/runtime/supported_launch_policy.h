@@ -1,9 +1,9 @@
-#ifndef MOCKTAIL_RUNTIME_SUPPORTED_LAUNCH_POLICY_H_
-#define MOCKTAIL_RUNTIME_SUPPORTED_LAUNCH_POLICY_H_
+#ifndef MELON_RUNTIME_SUPPORTED_LAUNCH_POLICY_H_
+#define MELON_RUNTIME_SUPPORTED_LAUNCH_POLICY_H_
 
 #include <string>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Publishes relocatable installed-resource paths and backend-independent
@@ -12,6 +12,6 @@ namespace runtime {
 bool ApplySupportedLaunchPolicy(bool interactive, std::string* error = nullptr);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_SUPPORTED_LAUNCH_POLICY_H_
+#endif  // MELON_RUNTIME_SUPPORTED_LAUNCH_POLICY_H_

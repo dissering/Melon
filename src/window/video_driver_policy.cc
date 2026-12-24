@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 VideoDriverChoice ResolveVideoDriverChoice(
@@ -56,4 +56,4 @@ bool HasAvailableVideoDriverCandidate(
 }
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon

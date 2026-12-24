@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii from komaruworld/melon. See README "About this fork".
 #include "runtime/runtime_config_bootstrap.h"
 
 #include <fcntl.h>
@@ -12,14 +12,14 @@
 #include <string>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
 constexpr std::string_view kDefaultRuntimeConfig =
-    R"yaml(# Modified by vii from komaruworld/mocktail. See README "About this fork".
-# Mocktail configuration.
-# The file is created once with mode 0600. Mocktail never replaces your edits.
+    R"yaml(# Modified by vii from komaruworld/melon. See README "About this fork".
+# Melon configuration.
+# The file is created once with mode 0600. Melon never replaces your edits.
 
 # Integer: configuration schema version. Only version 1 is supported.
 version: 1
@@ -66,8 +66,8 @@ launcher:
   reopen_after_game: false
   # Up to 4 setting keys, comma-separated: the quick settings on the launcher's Home.
   # quick_settings: graphics.frame_rate_limit,overlay.fps
-  # String (default: nightcap): Home's banner. nightcap, off, or custom.
-  home_background: nightcap
+  # String (default: melon): Home's banner. melon, off, or custom.
+  home_background: melon
   # home_background_image: /home/you/Pictures/dusk.jpg
   # Integer 50-100 (default: 100): the launcher window's opacity in percent.
   window_opacity: 100
@@ -85,7 +85,7 @@ graphics:
   # without a working Vulkan driver; OpenGL ES 3.0 or newer is required.
   # Recommended values: direct-vulkan, opengl, system, angle-vulkan.
   backend: direct-vulkan
-  # Optional string or integer: Mocktail frame-rate override. Leave commented
+  # Optional string or integer: Melon frame-rate override. Leave commented
   # (or use -1) to let Roblox Basic Settings own the cap. Supported overrides:
   # display, unlimited, or any positive integer. Values up to 240 are forwarded
   # to DFIntTaskSchedulerTargetFps; unlimited and higher values set FramerateCap
@@ -117,7 +117,7 @@ assets:
   # headset (ALVR included), and on the desktop otherwise. auto never starts
   # SteamVR. --vr and --no-vr override this for one launch. The older
   # enabled: true/false still works as on/off; set one or the other.
-  # Standalone OpenXR test scene: mocktail-vr-probe --scene.
+  # Standalone OpenXR test scene: melon-vr-probe --scene.
   # mode: off
   # play_button: false (true adds Play VR next to Play in the launcher)
   # String (default: fxaa): smooth jagged edges in the headset. Roblox draws
@@ -159,7 +159,7 @@ performance:
   # available to Roblox worker pools; `latency` preserves Roblox-managed pool
   # sizes and coalesces midphase work. Supported: auto, latency, throughput.
   physics_worker_mode: throughput
-  # Integer MiB (default: 0): hard RAM cap for the Mocktail process tree.
+  # Integer MiB (default: 0): hard RAM cap for the Melon process tree.
   # 0 disables the cap. cgroup v2 also disables swap; other Linux systems use
   # an RSS+swap watchdog. 6144 is a conservative starting point for 32 GiB RAM.
   memory_limit_mb: 0
@@ -215,7 +215,7 @@ overlay:
 
 integrations:
   discord_rpc:
-    # Boolean (default: true): publish Nightcap activity to Discord Desktop.
+    # Boolean (default: true): publish Melon activity to Discord Desktop.
     # This never signs in to Discord and never reads an account token.
     enabled: true
     # Boolean (default: true): show the current Roblox experience name.
@@ -248,9 +248,9 @@ integrations:
     #   large_text: "{place_name}"
     #   small: roblox_small
     #   small_text: Roblox
-    # nightcap (default) or roblox: which Discord app shows your activity.
+    # melon (default) or roblox: which Discord app shows your activity.
     # Roblox's app has no asset keys, so only image URLs show with it.
-    # app: nightcap
+    # app: melon
     # Advanced: your own Discord application. It replaces app.
     # application_id: 123456789012345678
 
@@ -264,7 +264,7 @@ window:
   # Boolean (default: false): render at physical display-pixel density instead
   # of the logical desktop resolution. Enable only for sharper high-DPI output.
   high_dpi: false
-  # Boolean (default: false): close Nightcap when you leave a game, instead of
+  # Boolean (default: false): close Melon when you leave a game, instead of
   # going back to the Roblox home screen. Switching games does not count.
   close_on_leave: false
 
@@ -281,9 +281,9 @@ network:
   # proxy_port: 8080
   # proxy_username: "user"
   # proxy_password: "password"
-  # Absolute path (optional): custom PEM CA bundle. Mocktail reads this file
+  # Absolute path (optional): custom PEM CA bundle. Melon reads this file
   # directly and does not replace it during Roblox payload updates.
-  # ca_bundle: /home/user/.config/mocktail/cacert.pem
+  # ca_bundle: /home/user/.config/melon/cacert.pem
 
 updates:
   # Boolean (default: true): check the latest Roblox version, derive an exact
@@ -295,11 +295,11 @@ updates:
   # accepted values resolve the provider chain, which currently starts with
   # APKPure. Supported values: auto, apk-pure.
   source: apk-pure
-  # String (default: auto): Nightcap's own updates. auto checks GitHub at
+  # String (default: auto): Melon's own updates. auto checks GitHub at
   # most every 6 hours and an AppImage installs a new release by itself;
   # notify only checks; off never asks GitHub. A Roblox build that needs
-  # a newer Nightcap still shows the update dialog.
-  nightcap: auto
+  # a newer Melon still shows the update dialog.
+  melon: auto
 )yaml";
 
 std::string ErrorMessage(std::string_view action, int error_number) {
@@ -469,4 +469,4 @@ RuntimeConfigBootstrapResult EnsureRuntimeConfigFile(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

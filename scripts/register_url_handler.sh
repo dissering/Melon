@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
-# Copyright 2026 Mocktail Project Authors
+# Modified by vii from komaruworld/melon. See README "About this fork".
+# Copyright 2026 Melon Project Authors
 # SPDX-License-Identifier: Apache-2.0
 
 set -Eeuo pipefail
 umask 077
 
-readonly DESKTOP_ID="io.github.CoderDayton.nightcap.desktop"
+readonly DESKTOP_ID="io.github.dissering.Melon.desktop"
 readonly ROBLOX_SCHEME="x-scheme-handler/roblox"
 readonly ROBLOX_PLAYER_SCHEME="x-scheme-handler/roblox-player"
 
 Die() {
-  printf 'mocktail-url-handler: %s\n' "$*" >&2
+  printf 'melon-url-handler: %s\n' "$*" >&2
   exit 1
 }
 
@@ -19,17 +19,17 @@ Usage() {
   cat <<'EOF'
 Usage: register_url_handler.sh MODE [OPTIONS]
 
-Install a per-user Mocktail desktop entry for Roblox links.
+Install a per-user Melon desktop entry for Roblox links.
 
 Modes:
   --install-only          Install the desktop entry without changing defaults.
-  --set-default           Install it and explicitly select Mocktail for both
+  --set-default           Install it and explicitly select Melon for both
                           roblox and roblox-player URL schemes.
 
 Options:
-  --executable PATH       Mocktail ELF or AppImage to launch. By default the
+  --executable PATH       Melon ELF or AppImage to launch. By default the
                           script finds the matching build or installed binary.
-  --desktop-file PATH     Mocktail desktop template. By default the source-tree
+  --desktop-file PATH     Melon desktop template. By default the source-tree
                           or installed template beside this script is used.
   -h, --help              Show this help.
 
@@ -56,13 +56,13 @@ ResolveRegularFile() {
 ResolveExecutable() {
   local path="$1"
   [[ -f "${path}" && -x "${path}" ]] ||
-    Die "Mocktail executable is not a regular executable file: ${path}"
+    Die "Melon executable is not a regular executable file: ${path}"
   realpath -e -- "${path}" 2>/dev/null ||
-    Die "cannot resolve Mocktail executable: ${path}"
+    Die "cannot resolve Melon executable: ${path}"
 }
 
 mode=""
-mocktail_executable=""
+melon_executable=""
 desktop_source=""
 while (( $# > 0 )); do
   case "$1" in
@@ -73,7 +73,7 @@ while (( $# > 0 )); do
       ;;
     --executable)
       RequireValue "$1" "${2:-}"
-      mocktail_executable="$2"
+      melon_executable="$2"
       shift 2
       ;;
     --desktop-file)
@@ -93,26 +93,26 @@ done
 (( EUID != 0 )) || Die "run this command as the desktop user, not root"
 
 script_dir="$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-if [[ -z "${mocktail_executable}" ]]; then
+if [[ -z "${melon_executable}" ]]; then
   for candidate in \
-      "${script_dir}/mocktail" \
-      "${script_dir}/../build/mocktail"; do
+      "${script_dir}/melon" \
+      "${script_dir}/../build/melon-core"; do
     if [[ -f "${candidate}" && -x "${candidate}" ]]; then
-      mocktail_executable="${candidate}"
+      melon_executable="${candidate}"
       break
     fi
   done
-  if [[ -z "${mocktail_executable}" ]]; then
-    mocktail_executable="$(command -v mocktail 2>/dev/null || true)"
+  if [[ -z "${melon_executable}" ]]; then
+    melon_executable="$(command -v melon 2>/dev/null || true)"
   fi
 fi
-[[ -n "${mocktail_executable}" ]] ||
-  Die "build or install Mocktail, or pass --executable PATH"
-mocktail_executable="$(ResolveExecutable "${mocktail_executable}")"
+[[ -n "${melon_executable}" ]] ||
+  Die "build or install Melon, or pass --executable PATH"
+melon_executable="$(ResolveExecutable "${melon_executable}")"
 source_tree_root="$(cd -P -- "${script_dir}/.." && pwd)"
 launch_working_directory=""
-if [[ "${mocktail_executable}" == \
-      "${source_tree_root}/build/mocktail" ]]; then
+if [[ "${melon_executable}" == \
+      "${source_tree_root}/build/melon-core" ]]; then
   launch_working_directory="${source_tree_root}"
 fi
 
@@ -120,8 +120,8 @@ fi
 # conservative Desktop Entry token set so an unusual path cannot create an
 # additional argument or field code. Users can move an AppImage to such a path
 # before registering it.
-if [[ ! "${mocktail_executable}" =~ ^/[[:alnum:]_./+:,@=-]+$ ]]; then
-  Die "Mocktail executable path contains unsupported desktop-entry characters"
+if [[ ! "${melon_executable}" =~ ^/[[:alnum:]_./+:,@=-]+$ ]]; then
+  Die "Melon executable path contains unsupported desktop-entry characters"
 fi
 
 if [[ -z "${desktop_source}" ]]; then
@@ -135,21 +135,21 @@ if [[ -z "${desktop_source}" ]]; then
   done
 fi
 [[ -n "${desktop_source}" ]] ||
-  Die "cannot find the Mocktail desktop template; pass --desktop-file PATH"
+  Die "cannot find the Melon desktop template; pass --desktop-file PATH"
 desktop_source="$(ResolveRegularFile "${desktop_source}" "desktop template")"
 
 [[ "$(grep -Fxc '[Desktop Entry]' "${desktop_source}")" == 1 &&
    "$(grep -Fxc 'Type=Application' "${desktop_source}")" == 1 &&
-   "$(grep -Fxc 'Icon=io.github.CoderDayton.nightcap' "${desktop_source}")" == 1 &&
-   "$(grep -Fxc 'Exec=env SDL_VIDEODRIVER=wayland,x11 mocktail %u' \
+   "$(grep -Fxc 'Icon=io.github.dissering.Melon' "${desktop_source}")" == 1 &&
+   "$(grep -Fxc 'Exec=env SDL_VIDEODRIVER=wayland,x11 melon %u' \
        "${desktop_source}")" == 1 &&
    "$(grep -Fxc 'MimeType=x-scheme-handler/roblox;x-scheme-handler/roblox-player;' \
        "${desktop_source}")" == 1 &&
-   "$(grep -Fxc 'X-Mocktail-Managed=true' "${desktop_source}")" == 1 &&
-   "$(grep -Fxc 'Exec=mocktail --settings' "${desktop_source}")" == 1 &&
-   "$(grep -Fxc 'Exec=mocktail --show-location' "${desktop_source}")" == 1 &&
+   "$(grep -Fxc 'X-Melon-Managed=true' "${desktop_source}")" == 1 &&
+   "$(grep -Fxc 'Exec=melon-core --settings' "${desktop_source}")" == 1 &&
+   "$(grep -Fxc 'Exec=melon-core --show-location' "${desktop_source}")" == 1 &&
    "$(grep -c '^Exec=' "${desktop_source}")" == 3 ]] ||
-  Die "desktop template does not match the Mocktail URL-handler contract"
+  Die "desktop template does not match the Melon URL-handler contract"
 
 [[ -n "${HOME:-}" && "${HOME}" == /* ]] ||
   Die "HOME must be an absolute desktop-user path"
@@ -169,19 +169,19 @@ if [[ -e "${desktop_target}" || -L "${desktop_target}" ]]; then
   [[ -f "${desktop_target}" && ! -L "${desktop_target}" &&
      "$(stat -c '%u' -- "${desktop_target}")" == "$(id -u)" ]] ||
     Die "refusing to replace an unsafe desktop entry: ${desktop_target}"
-  grep -Fxq 'X-Mocktail-Managed=true' "${desktop_target}" ||
+  grep -Fxq 'X-Melon-Managed=true' "${desktop_target}" ||
     Die "refusing to replace an unmanaged desktop entry: ${desktop_target}"
 fi
 
 temporary="$(mktemp "${applications_dir}/.${DESKTOP_ID}.XXXXXX.desktop")"
 trap 'rm -f -- "${temporary}"' EXIT
 while IFS= read -r line || [[ -n "${line}" ]]; do
-  if [[ "${line}" == 'Exec=mocktail '* ]]; then
+  if [[ "${line}" == 'Exec=melon '* ]]; then
     # An action. Path is a key of the main entry only.
-    printf 'Exec=%s %s\n' "${mocktail_executable}" "${line#Exec=mocktail }"
+    printf 'Exec=%s %s\n' "${melon_executable}" "${line#Exec=melon }"
   elif [[ "${line}" == Exec=* ]]; then
     printf 'Exec=env SDL_VIDEODRIVER=wayland,x11 %s %%u\n' \
-      "${mocktail_executable}"
+      "${melon_executable}"
     if [[ -n "${launch_working_directory}" ]]; then
       printf 'Path=%s\n' "${launch_working_directory}"
     fi
@@ -201,7 +201,7 @@ if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database -q "${applications_dir}" ||
     Die "could not refresh the per-user desktop database"
 else
-  printf 'mocktail-url-handler: warning: update-desktop-database is unavailable\n' \
+  printf 'melon-url-handler: warning: update-desktop-database is unavailable\n' \
     >&2
 fi
 
@@ -210,13 +210,13 @@ if [[ "${mode}" == --set-default ]]; then
     Die "xdg-mime is required to select the URL handler"
   xdg-mime default "${DESKTOP_ID}" \
     "${ROBLOX_SCHEME}" "${ROBLOX_PLAYER_SCHEME}" ||
-    Die "could not select Mocktail as the Roblox URL handler"
+    Die "could not select Melon as the Roblox URL handler"
   for scheme in "${ROBLOX_SCHEME}" "${ROBLOX_PLAYER_SCHEME}"; do
     selected="$(xdg-mime query default "${scheme}" 2>/dev/null || true)"
     [[ "${selected}" == "${DESKTOP_ID}" ]] ||
-      Die "desktop environment did not retain Mocktail for ${scheme}"
+      Die "desktop environment did not retain Melon for ${scheme}"
   done
-  printf 'Mocktail now handles roblox and roblox-player links.\n'
+  printf 'Melon now handles roblox and roblox-player links.\n'
 else
   printf 'Installed %s without changing URL-handler defaults.\n' \
     "${desktop_target}"

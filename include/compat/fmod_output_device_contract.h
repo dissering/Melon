@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_COMPAT_FMOD_OUTPUT_DEVICE_CONTRACT_H_
-#define MOCKTAIL_COMPAT_FMOD_OUTPUT_DEVICE_CONTRACT_H_
+#ifndef MELON_COMPAT_FMOD_OUTPUT_DEVICE_CONTRACT_H_
+#define MELON_COMPAT_FMOD_OUTPUT_DEVICE_CONTRACT_H_
 
 #include <algorithm>
 #include <cstddef>
 #include <initializer_list>
 #include <string_view>
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 // The 2.738 integer-index selector adds a feature-flag dispatch before the
 // count/clamp/setDriver path. Keep the calling convention, count slot (5),
@@ -70,6 +70,6 @@ inline bool HasFmodDeviceListsSelectContract(std::string_view code) {
              {24, 39, 48, 66, 89, 107, 127});
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
-#endif  // MOCKTAIL_COMPAT_FMOD_OUTPUT_DEVICE_CONTRACT_H_
+#endif  // MELON_COMPAT_FMOD_OUTPUT_DEVICE_CONTRACT_H_

@@ -1,10 +1,10 @@
-#include "mocktail/graphics/vulkan_etc2_emulation.h"
+#include "melon/graphics/vulkan_etc2_emulation.h"
 
 #include "vulkan_etc2_policy.h"
-#include "mocktail/graphics/bc_decoder.h"
-#include "mocktail/graphics/chrome_trace_writer.h"
-#include "mocktail/graphics/etc2_gpu_decoder.h"
-#include "mocktail/graphics/texture_override.h"
+#include "melon/graphics/bc_decoder.h"
+#include "melon/graphics/chrome_trace_writer.h"
+#include "melon/graphics/etc2_gpu_decoder.h"
+#include "melon/graphics/texture_override.h"
 
 #include <algorithm>
 #include <limits>
@@ -33,20 +33,20 @@
 #include <immintrin.h>
 #endif
 
-namespace mocktail::graphics {
+namespace melon::graphics {
 
 namespace {
 
 bool EmulationDisabledByEnvironment() {
   static const bool disabled = [] {
-    const char* value = std::getenv("MOCKTAIL_DISABLE_ETC2_EMULATION");
+    const char* value = std::getenv("MELON_DISABLE_ETC2_EMULATION");
     return value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
   }();
   return disabled;
 }
 
 bool GpuDecodeDisabledByEnvironment() {
-  const char* value = std::getenv("MOCKTAIL_ETC2_GPU_DECODE");
+  const char* value = std::getenv("MELON_ETC2_GPU_DECODE");
   return value != nullptr && std::strcmp(value, "0") == 0;
 }
 
@@ -112,7 +112,7 @@ constexpr std::uint64_t kVideoFreeRefreshNs = 250'000'000;
 // Crosshairs and cursors: cheap enough to keep 4x until the budget is full.
 constexpr std::uint32_t kSharpestMaxExtent = 32;
 
-// MiB from MOCKTAIL_ETC2_VIDEO_MEMORY_MB, or 0 when unset or not a number.
+// MiB from MELON_ETC2_VIDEO_MEMORY_MB, or 0 when unset or not a number.
 std::uint64_t VideoMemoryOverrideMib(const char* value) {
   if (value == nullptr || value[0] < '0' || value[0] > '9') {
     return 0;
@@ -1708,11 +1708,11 @@ struct VulkanEtc2Emulation::State {
   std::vector<std::uint8_t> scratch_decoded;
   TextureOverrides overrides = TextureOverrides::FromEnvironment();
   const std::uint32_t upscale =
-      SmallTextureUpscale(std::getenv("MOCKTAIL_SMALL_TEXTURE_UPSCALE"));
+      SmallTextureUpscale(std::getenv("MELON_SMALL_TEXTURE_UPSCALE"));
   // Whether any image can have top levels.
   const bool upscales = upscale > 1 || overrides.upscales();
   const bool encode_budget =
-      OnUnlessZero(std::getenv("MOCKTAIL_ETC2_ENCODE_BUDGET"));
+      OnUnlessZero(std::getenv("MELON_ETC2_ENCODE_BUDGET"));
   std::uint64_t memory_log_ns = 0;
 
   // What emulated textures cost, at the first image and then every
@@ -3958,7 +3958,7 @@ void VulkanEtc2Emulation::RegisterDevice(
     // Lets a large card act as a small one; the driver's free memory is then
     // not read.
     const std::uint64_t overridden =
-        VideoMemoryOverrideMib(std::getenv("MOCKTAIL_ETC2_VIDEO_MEMORY_MB"));
+        VideoMemoryOverrideMib(std::getenv("MELON_ETC2_VIDEO_MEMORY_MB"));
     if (overridden != 0) {
       video_memory = overridden << 20;
     }
@@ -6090,7 +6090,7 @@ bool VulkanEtc2Emulation::EnableGpuDecode(VkDevice device, VkQueue queue,
   };
   if (GpuDecodeDisabledByEnvironment()) {
     std::fprintf(stderr,
-                 "  [vulkan] ETC2 GPU decode off (MOCKTAIL_ETC2_GPU_DECODE=0)\n");
+                 "  [vulkan] ETC2 GPU decode off (MELON_ETC2_GPU_DECODE=0)\n");
     return false;
   }
   if (dev->copy_buffer == nullptr || dev->create_command_pool == nullptr ||
@@ -6658,4 +6658,4 @@ void VulkanEtc2Emulation::ReleaseCommandBuffer(VkCommandBuffer command_buffer) {
   }
 }
 
-}  // namespace mocktail::graphics
+}  // namespace melon::graphics

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UI_FFLAG_EDITOR_H_
-#define MOCKTAIL_UI_FFLAG_EDITOR_H_
+#ifndef MELON_UI_FFLAG_EDITOR_H_
+#define MELON_UI_FFLAG_EDITOR_H_
 
 #include <gtk/gtk.h>
 
@@ -9,7 +9,7 @@
 
 #include "ui/settings_model.h"
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 
 struct FFlagEditorHost {
@@ -29,6 +29,6 @@ struct FFlagEditorHost {
 void PresentFFlagEditor(const FFlagEditorHost& host);
 
 }  // namespace ui
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_UI_FFLAG_EDITOR_H_
+#endif  // MELON_UI_FFLAG_EDITOR_H_

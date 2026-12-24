@@ -11,7 +11,7 @@
 #include <utility>
 
 #include "compat/bionic_socket_runtime.h"
-#include "mocktail/platform/android_log_observer.h"
+#include "melon/platform/android_log_observer.h"
 #include "runtime/environment.h"
 #include "runtime/https_json.h"
 #include "runtime/runtime_paths.h"
@@ -19,7 +19,7 @@
 #include "runtime/server_locations.h"
 #include "window/window.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 constexpr std::int64_t kSecondUs = 1000000;
@@ -132,24 +132,24 @@ void ObserveDatagram(bool outgoing, const sockaddr* peer, socklen_t peer_length,
   if (!outgoing) Packet(false, MonotonicMicros());
 }
 
-nightcap::servers::ServerLocationList* NewServerList(
-    const nightcap::servers::ServerListSource& source) {
-  return new nightcap::servers::ServerLocationList(
+melon::servers::ServerLocationList* NewServerList(
+    const melon::servers::ServerListSource& source) {
+  return new melon::servers::ServerLocationList(
       source,
       RuntimePaths::FromEnvironment(ProcessEnvironment()).cache_root() /
           std::string(source.cache_file),
       [](const std::string& url, const std::atomic<bool>* cancel) {
-        return GetHttpsBytes(url, nightcap::servers::kMaximumListBytes, cancel);
+        return GetHttpsBytes(url, melon::servers::kMaximumListBytes, cancel);
       },
       [] { return static_cast<std::int64_t>(::time(nullptr)); });
 }
 
 ServerPlace LookupPlace(const std::string& address, const std::atomic<bool>* cancel) {
   // In lookup order.
-  static nightcap::servers::ServerLocationList* const lists[] = {
-      NewServerList(nightcap::servers::kNightcapServerList),
-      NewServerList(nightcap::servers::kCommunityServerList)};
-  for (nightcap::servers::ServerLocationList* list : lists) {
+  static melon::servers::ServerLocationList* const lists[] = {
+      NewServerList(melon::servers::kMelonServerList),
+      NewServerList(melon::servers::kCommunityServerList)};
+  for (melon::servers::ServerLocationList* list : lists) {
     std::string listed = list->Find(address, cancel);
     if (listed.empty()) continue;
     ServerPlace place{std::move(listed), std::string(list->source().tag)};
@@ -196,8 +196,8 @@ void ServerMonitor::Start() {
   stopping_ = false;
   cancel_lookup_.store(false, std::memory_order_relaxed);
   if (options_.hook) {
-    (void)mocktail_android_log_add_observer(&ObserveLog);
-    mocktail_bionic_set_datagram_observer(&ObserveDatagram);
+    (void)melon_android_log_add_observer(&ObserveLog);
+    melon_bionic_set_datagram_observer(&ObserveDatagram);
   }
   if (options_.hook && !options_.ping_send) {
     stun_socket_ = std::make_unique<StunSocket>();
@@ -220,8 +220,8 @@ void ServerMonitor::Start() {
 void ServerMonitor::Stop() {
   if (!started_) return;
   if (options_.hook) {
-    mocktail_android_log_remove_observer(&ObserveLog);
-    mocktail_bionic_set_datagram_observer(nullptr);
+    melon_android_log_remove_observer(&ObserveLog);
+    melon_bionic_set_datagram_observer(nullptr);
   }
   cancel_lookup_.store(true, std::memory_order_relaxed);
   {
@@ -417,4 +417,4 @@ void ServerMonitor::Run() {
   }
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

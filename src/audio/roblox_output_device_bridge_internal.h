@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_AUDIO_ROBLOX_OUTPUT_DEVICE_BRIDGE_INTERNAL_H_
-#define MOCKTAIL_AUDIO_ROBLOX_OUTPUT_DEVICE_BRIDGE_INTERNAL_H_
+#ifndef MELON_AUDIO_ROBLOX_OUTPUT_DEVICE_BRIDGE_INTERNAL_H_
+#define MELON_AUDIO_ROBLOX_OUTPUT_DEVICE_BRIDGE_INTERNAL_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -8,7 +8,7 @@
 
 #include "compat/build_profile.h"
 
-namespace mocktail::audio::internal {
+namespace melon::audio::internal {
 
 bool HasExpectedFmodStringConstructorContract(const std::uint8_t* code,
                                               std::size_t size);
@@ -20,6 +20,6 @@ bool HasExpectedFmodOutputDeviceVtable(
 std::string MakeOutputDeviceGuid(std::uint32_t playback_device_id,
                                  std::string_view name);
 
-}  // namespace mocktail::audio::internal
+}  // namespace melon::audio::internal
 
-#endif  // MOCKTAIL_AUDIO_ROBLOX_OUTPUT_DEVICE_BRIDGE_INTERNAL_H_
+#endif  // MELON_AUDIO_ROBLOX_OUTPUT_DEVICE_BRIDGE_INTERNAL_H_

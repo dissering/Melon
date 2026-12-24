@@ -1,7 +1,7 @@
 // The launcher's tray icon: a StatusNotifierItem with a D-Bus menu, since GTK 4
 // has no tray of its own.
-#ifndef NIGHTCAP_UI_TRAY_ICON_H_
-#define NIGHTCAP_UI_TRAY_ICON_H_
+#ifndef MELON_UI_TRAY_ICON_H_
+#define MELON_UI_TRAY_ICON_H_
 
 #include <gtk/gtk.h>
 
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace nightcap::ui {
+namespace melon::ui {
 
 struct TrayItem {
   std::string label;
@@ -69,6 +69,6 @@ class TrayIcon {
 
 bool RaiseFromTray(const std::string& bus_name, const std::string& activation_token);
 
-}  // namespace nightcap::ui
+}  // namespace melon::ui
 
-#endif  // NIGHTCAP_UI_TRAY_ICON_H_
+#endif  // MELON_UI_TRAY_ICON_H_

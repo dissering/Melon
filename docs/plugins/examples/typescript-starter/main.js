@@ -1,4 +1,4 @@
-import { game, panel, prefs } from "nightcap:plugin";
+import { game, panel, prefs } from "melon:plugin";
 function body(state) {
     return {
         type: "column",

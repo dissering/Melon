@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_UI_PLUGINS_PAGE_MODEL_H_
-#define NIGHTCAP_UI_PLUGINS_PAGE_MODEL_H_
+#ifndef MELON_UI_PLUGINS_PAGE_MODEL_H_
+#define MELON_UI_PLUGINS_PAGE_MODEL_H_
 
 #include <filesystem>
 #include <functional>
@@ -16,7 +16,7 @@
 #include "plugins/manifest.h"
 #include "plugins/state_store.h"
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 
 // The Settings window's Plugins page, without GTK. It reads plugin folders
@@ -37,16 +37,16 @@ std::string_view PluginStatusLabel(PluginStatus status);
 struct PluginEntry {
   std::string id;
   std::filesystem::path folder;
-  std::optional<nightcap::plugins::Manifest> manifest;
+  std::optional<melon::plugins::Manifest> manifest;
   std::string error;
-  nightcap::plugins::PluginState state;
+  melon::plugins::PluginState state;
   PluginStatus status = PluginStatus::kOff;
   std::string status_detail;
   std::vector<std::string> log;
 
   std::string name() const;
   // Requested and not yet granted or decided for this version.
-  std::vector<nightcap::plugins::Capability> undecided() const;
+  std::vector<melon::plugins::Capability> undecided() const;
 };
 
 struct CodeFinding {
@@ -62,7 +62,7 @@ std::vector<CodeFinding> ScanPluginCode(const std::map<std::string, std::string>
 // An unpacked plugin waiting for the user's yes, in a dot folder the game skips.
 struct StagedPlugin {
   std::filesystem::path folder;
-  nightcap::plugins::Manifest manifest;
+  melon::plugins::Manifest manifest;
   std::vector<CodeFinding> findings;
   // Files a removed plugin with this id left behind. Install deletes them.
   bool leftovers = false;
@@ -86,7 +86,7 @@ class PluginsDocument {
   bool SetEnabled(std::string_view id, bool enabled, std::string* error);
   bool SetHudHidden(std::string_view id, bool hidden, std::string* error);
   bool Decide(std::string_view id,
-              const std::vector<nightcap::plugins::Capability>& granted,
+              const std::vector<melon::plugins::Capability>& granted,
               std::string* error);
 
   nlohmann::json Preferences(std::string_view id) const;
@@ -109,7 +109,7 @@ class PluginsDocument {
 
  private:
   bool Change(std::string_view id,
-              const std::function<void(nightcap::plugins::PluginState&)>& change,
+              const std::function<void(melon::plugins::PluginState&)>& change,
               std::string* error);
   bool ForgetState(std::string_view id, std::string* error);
   bool ClearLeftovers(std::string_view id, std::string* error) const;

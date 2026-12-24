@@ -1,12 +1,12 @@
 # Plugins
 
-Plugins add small features to Nightcap: a panel that shows the song you're
+Plugins add small features to Melon: a panel that shows the song you're
 listening to, your Discord status for the game you're in, a notification
 when a friend comes online, and so on.
 
 Plugins are an early feature. There's no plugin store: you get a plugin as a
 folder or a `.zip` from someone you trust, and manage it on the **Plugins**
-page in Settings (`mocktail --settings`).
+page in Settings (`melon-core --settings`).
 
 - [What a plugin can and can't do](#what-a-plugin-can-and-cant-do)
 - [Install a plugin](#install-a-plugin)
@@ -18,14 +18,14 @@ page in Settings (`mocktail --settings`).
 
 ## What a plugin can and can't do
 
-A plugin is a small JavaScript program. Nightcap runs every plugin in a
+A plugin is a small JavaScript program. Melon runs every plugin in a
 locked sandbox:
 
 - It can't read your files, run programs or reach the internet on its own.
 - It can only do what you agreed to when you installed it. See
   [Permissions](#permissions).
 - It gets a fixed slice of memory and CPU, so a broken plugin can't slow your
-  game down. If it misbehaves, Nightcap stops that plugin and keeps the
+  game down. If it misbehaves, Melon stops that plugin and keeps the
   others running.
 
 ## Install a plugin
@@ -37,11 +37,11 @@ folder. Here's how to install one:
 2. Under **Add plugins**, pick **Import a plugin**, then **Folder…** for a
    plugin folder or **Zip…** for a `.zip`. In the zip, `plugin.json` can be at
    the top or inside one folder.
-3. Nightcap checks it and shows what it can do. Pick **Install** to add it,
+3. Melon checks it and shows what it can do. Pick **Install** to add it,
    switched on with those permissions, or **Cancel** to leave nothing behind.
-4. Start Nightcap. The plugin starts with it.
+4. Start Melon. The plugin starts with it.
 
-Import refuses a plugin that Nightcap couldn't start: a missing or invalid
+Import refuses a plugin that Melon couldn't start: a missing or invalid
 `plugin.json`, a missing entry script, or more than 1 MiB of code. It also
 refuses a plugin whose id is already installed, and a zip with links, paths
 that leave its folder, more than 4096 files or more than 64 MiB. If a plugin
@@ -55,14 +55,14 @@ file and line, and **Cancel** becomes the default. The check catches careless
 or copied payloads, not a determined author; the sandbox is what holds either
 way.
 
-To install by hand instead, copy the folder into `~/.config/mocktail/plugins/`
+To install by hand instead, copy the folder into `~/.config/melon/plugins/`
 (its name must match `id` in its `plugin.json`). It starts **Off**. Switch on
 **Use this plugin** on its page in Settings, and it shows **Needs approval**:
 it runs without its permissions until you pick **Review…** and allow them.
 Your folder looks like this:
 
 ```text
-~/.config/mocktail/
+~/.config/melon/
 ├── config.yaml
 └── plugins/
     ├── state.json
@@ -77,7 +77,7 @@ Settings keeps which plugins are on, and what each may do, in
 > [!TIP]
 > Each plugin's row on the Plugins page shows whether it's running, and its
 > page shows its last lines of output. The full log has lines that start with
-> `[plugins]`, in `~/.local/state/mocktail/logs/sessions/`.
+> `[plugins]`, in `~/.local/state/melon/logs/sessions/`.
 
 ## Permissions
 
@@ -98,8 +98,8 @@ running with what it had until you pick **Review…** on its page and
 | `server.read` | Sees the game server's address and location, your ping and your frame rate. |
 | `panels` | Shows panels over the game, styled by the plugin, so they may not show its name. |
 | `notify.send` | Shows desktop notifications. |
-| `presence.set` | Sets your Discord status. Other people can see it. Works only while Nightcap's own Discord status is off. |
-| `config.read` | Sees the Nightcap settings that apply while Roblox runs. |
+| `presence.set` | Sets your Discord status. Other people can see it. Works only while Melon's own Discord status is off. |
+| `config.read` | Sees the Melon settings that apply while Roblox runs. |
 | `config.write` | Changes and saves those settings, including what your Discord status shows. |
 | `data` | Keeps its own small data file. |
 | `storage` | Keeps its own files, up to 50 MiB. It can't see yours. |
@@ -117,7 +117,7 @@ running with what it had until you pick **Review…** on its page and
 
 Open the plugin's page under **Plugins** in Settings:
 
-- **Turn it off:** switch off **Use this plugin**, then restart Nightcap.
+- **Turn it off:** switch off **Use this plugin**, then restart Melon.
 - **Hide its panels but keep it running:** switch on **Hide its HUD panels**.
 - **Remove it:** pick **Remove…**. This deletes its folder, preferences,
   saved data, files and the FastFlags it set.
@@ -145,7 +145,7 @@ with two files.
 **`plugins/hello-world/main.js`** is the code:
 
 ```js
-import { panel } from "nightcap:plugin";
+import { panel } from "melon:plugin";
 
 await panel.hud({
   anchor: "top-right",
@@ -154,9 +154,9 @@ await panel.hud({
 console.log("hello-world is running");
 ```
 
-Switch it on and allow `panels` on its page in Settings, start Nightcap, and a
+Switch it on and allow `panels` on its page in Settings, start Melon, and a
 small panel shows in
-the top-right corner. The `console.log` line shows in Nightcap's log as
+the top-right corner. The `console.log` line shows in Melon's log as
 `[plugins] hello-world: hello-world is running`.
 
 Where to go next:
@@ -168,13 +168,13 @@ Where to go next:
 ## Writing in TypeScript
 
 TypeScript gives you autocomplete for every call and catches mistakes, such as
-a misspelled anchor, before Nightcap runs anything. Nightcap runs JavaScript,
+a misspelled anchor, before Melon runs anything. Melon runs JavaScript,
 so you write `main.ts` and compile it to `main.js`.
 
 The [TypeScript starter](examples/typescript-starter/) has everything set up:
 
 1. In Settings, go to **Plugins → New plugin → Create…**, give it a name, and
-   Nightcap writes the starter into its own folder and opens it. Or copy the
+   Melon writes the starter into its own folder and opens it. Or copy the
    `typescript-starter` folder into `plugins/` by hand, rename it to your
    plugin's id, and change `id` and `name` in its `plugin.json` to match.
 2. Edit `main.ts`.
@@ -185,19 +185,19 @@ The [TypeScript starter](examples/typescript-starter/) has everything set up:
    ```
 
    Run this inside the plugin's folder. It writes `main.js`.
-4. Restart Nightcap.
+4. Restart Melon.
 
 The types are in
-[`nightcap-plugin.d.ts`](examples/typescript-starter/nightcap-plugin.d.ts).
+[`melon-plugin.d.ts`](examples/typescript-starter/melon-plugin.d.ts).
 With that file next to your code, editors such as VS Code show what each call
 takes and which permission it needs.
 
-It works for plain JavaScript too. Put `nightcap-plugin.d.ts` next to
+It works for plain JavaScript too. Put `melon-plugin.d.ts` next to
 `main.js`, and start `main.js` with these two lines:
 
 ```js
 // @ts-check
-/// <reference path="nightcap-plugin.d.ts" />
+/// <reference path="melon-plugin.d.ts" />
 ```
 
 ## Examples

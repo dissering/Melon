@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_COMPAT_HOST_ABI_PROFILE_H_
-#define MOCKTAIL_COMPAT_HOST_ABI_PROFILE_H_
+#ifndef MELON_COMPAT_HOST_ABI_PROFILE_H_
+#define MELON_COMPAT_HOST_ABI_PROFILE_H_
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 enum class HostBridgeKind {
   kAllocate,
@@ -125,6 +125,6 @@ const HostAbiProfile *FindHostAbiProfile(std::string_view build_id) noexcept;
 // saved.
 bool IsRetiredRobloxBuild(std::string_view build_id) noexcept;
 
-} // namespace mocktail::compat
+} // namespace melon::compat
 
-#endif // MOCKTAIL_COMPAT_HOST_ABI_PROFILE_H_
+#endif // MELON_COMPAT_HOST_ABI_PROFILE_H_

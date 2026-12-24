@@ -1,0 +1,283 @@
+# Modified by vii from komaruworld/melon. See README "About this fork".
+# Melon configuration.
+# The file is created once with mode 0600. Melon never replaces your edits.
+
+# Integer: configuration schema version. Only version 1 is supported.
+version: 1
+
+# One-line device preset. Short aliases pc, mobile, and console are accepted.
+# Presets: pc-windows-11, mobile-pixel-7, console-ps5.
+# Use the mapping below for a custom profile.
+device: pc-windows-11
+
+# Detailed alternative (replace the scalar device line above):
+# device:
+#   type: mobile
+#   platform: Android
+#   name: Google Pixel 9 Pro
+#   manufacturer: Google
+#   model: Pixel 9 Pro
+#   brand: google
+#   code: komodo
+#   sku: pixel-9-pro
+#   soc_model: Google Tensor G4
+#   touch: true
+#   mouse: false
+#   keyboard: false
+
+runtime:
+  # Boolean (default: false): start without a visible SDL window.
+  headless: false
+  # String (optional): use a specific x86_64 libroblox.so instead of the
+  # active verified payload.
+  # roblox_library: /absolute/path/to/libroblox.so
+
+launcher:
+  # Integer 0-100 (default: 20): servers kept in servers.json in the state
+  # folder. 0 keeps none and empties the list.
+  server_history: 20
+  # Boolean (default: true): Rejoin asks Roblox, with your sign-in, whether a public server still runs.
+  check_servers: true
+  # Boolean (default: false): start the game without showing the launcher.
+  open_game_directly: false
+  # String (default: keep): what the launcher does once the game window shows.
+  # keep, minimize (to the tray when the desktop has one), or close.
+  after_play: keep
+  # Boolean (default: false): bring the launcher back when the game closes, after minimize or close.
+  reopen_after_game: false
+  # Up to 4 setting keys, comma-separated: the quick settings on the launcher's Home.
+  # quick_settings: graphics.frame_rate_limit,overlay.fps
+  # String (default: melon): Home's banner. melon, off, or custom.
+  home_background: melon
+  # home_background_image: /home/you/Pictures/dusk.jpg
+  # Integer 50-100 (default: 100): the launcher window's opacity in percent.
+  window_opacity: 100
+
+auth:
+  use_libsecret: false
+
+appearance:
+  # String (default: roblox): use Roblox's saved account theme. Supported
+  # overrides: dark, light, or system (follow the desktop color scheme).
+  theme: roblox
+
+graphics:
+  # String (default: direct-vulkan): graphics backend. Use opengl on hardware
+  # without a working Vulkan driver; OpenGL ES 3.0 or newer is required.
+  # Recommended values: direct-vulkan, opengl, system, angle-vulkan.
+  backend: direct-vulkan
+  # Optional string or integer: Melon frame-rate override. Leave commented
+  # (or use -1) to let Roblox Basic Settings own the cap. Supported overrides:
+  # display, unlimited, or any positive integer. Values up to 240 are forwarded
+  # to DFIntTaskSchedulerTargetFps; unlimited and higher values set FramerateCap
+  # in Roblox's own settings, since Roblox stops the scheduler flag at 240.
+  # frame_rate_limit: -1
+  # Optional presentation synchronization override: auto, on, or off. auto
+  # presents through the lowest-latency synchronized mode the driver offers
+  # unless frame_rate_limit is unlimited.
+  # vsync: off
+  # Boolean (default: true): keep ETC2/EAC textures compressed as BC7/BC4/BC5
+  # on the GPU to use less video memory. Set false if textures look wrong;
+  # new textures are then still compressed while video memory is low.
+  # texture_compression: true
+  # Boolean (default: true): use a faster texture encoder while many textures
+  # load, to avoid stutter. Only applies with texture_compression on. Set false
+  # if textures turn black on a low-memory GPU.
+  # smooth_texture_loading: true
+
+assets:
+  # Boolean (default: true): use asset_overlay's cursors, fonts and sounds.
+  overlay: true
+  # Boolean (default: true): use the PNGs in the textures folder.
+  texture_overrides: true
+
+# vr:
+  # String (default: off): experimental VR through OpenXR on supported Roblox
+  # builds. off always starts on the desktop. on always starts in VR, like
+  # --vr. auto starts in VR when SteamVR is already running with a connected
+  # headset (ALVR included), and on the desktop otherwise. auto never starts
+  # SteamVR. --vr and --no-vr override this for one launch. The older
+  # enabled: true/false still works as on/off; set one or the other.
+  # Standalone OpenXR test scene: melon-vr-probe --scene.
+  # mode: off
+  # play_button: false (true adds Play VR next to Play in the launcher)
+  # String (default: fxaa): smooth jagged edges in the headset. Roblox draws
+  # the VR eyes without anti-aliasing, so each eye is filtered on its way to
+  # the headset. fxaa is the cheapest. smaa finds edges more precisely and
+  # keeps text and fine detail sharper, at a little more GPU time. off sends
+  # the eyes as rendered.
+  # anti_aliasing: fxaa
+  # Optional string or integer: frame-rate limit used instead of
+  # graphics.frame_rate_limit while VR is active. Same values: -1 (Roblox's
+  # own cap, usually 60), display, unlimited, or any positive integer. The
+  # default, unlimited, lets the OpenXR runtime pace frames at the headset's
+  # refresh rate.
+  # frame_rate_limit: unlimited
+  # Boolean (default: true): use the Quest app's floating in-game toolbar,
+  # which you can drag, instead of the older bottom bar. A value for its
+  # FFlags in fflags.json still wins.
+  # spatial_toolbar: true
+  # runtime: auto (or system, wivrn, steamvr, alvr; XR_RUNTIME_JSON wins)
+  # Number (default: 1.0): scales each side of the eye size the runtime asks
+  # for, from 0.25 to 2.0. Lower is faster and blurrier.
+  # render_scale: 1.0
+  # Boolean (default: true): copy the left eye to the desktop window.
+  # desktop_mirror: true
+  # Number (default: 1.0): scales head, hand and eye offsets, from 0.1 to 10.
+  # world_scale: 1.0
+  # String (default: aim): aim points hands where the controller points; grip
+  # follows how it is held.
+  # hand_pose_source: aim
+  # Number (default: -20): degrees added to Roblox's own hand pitch, from -90
+  # to 90.
+  # hand_pitch_offset: -20
+
+performance:
+  # Boolean (default: false): size Roblox scheduler/render queues from every
+  # physical CPU core. A place's Lua/main thread can still remain serial.
+  multithreaded_rendering: false
+  # String (default: throughput): `throughput` makes every physical core
+  # available to Roblox worker pools; `latency` preserves Roblox-managed pool
+  # sizes and coalesces midphase work. Supported: auto, latency, throughput.
+  physics_worker_mode: throughput
+  # Integer MiB (default: 0): hard RAM cap for the Melon process tree.
+  # 0 disables the cap. cgroup v2 also disables swap; other Linux systems use
+  # an RSS+swap watchdog. 6144 is a conservative starting point for 32 GiB RAM.
+  memory_limit_mb: 0
+  # String (default: auto): request Feral GameMode when its host daemon and
+  # client library are available. Supported values: auto, on, off.
+  gamemode: auto
+  mangohud: false
+
+audio:
+  # String (default: default): `default` follows the host system output.
+  # To pin output, copy an exact SDL device name printed during startup.
+  output_device: default
+  # String (default: default): input device name, `id:<number>` printed during
+  # startup, or `disabled`. IDs disambiguate duplicate names but may change
+  # between boots; prefer the exact device name when it is unique.
+  input_device: default
+
+input:
+  # Boolean (default: false): send mouse look deltas in the host's own units.
+  # They are otherwise scaled by the window's pixel density divided by the
+  # desktop display scale, which cancels to 1.0 unless fractional scaling makes
+  # the two disagree. Turn this on when first-person aiming feels too slow or
+  # too fast under fractional scaling. The pointer position is unaffected.
+  raw_mouse: false
+  # Boolean (default: false): use the desktop's cursor theme for the arrow,
+  # hand and text cursors instead of Roblox's pictures.
+  system_cursor: false
+  # Boolean (default: false): only for desktop cursor effects, like Hyprland
+  # plugins. The desktop draws a game's own cursor instead of Roblox; the
+  # shift lock cursor stays Roblox's. Most people should leave this off.
+  hardware_cursor: false
+  # Whole number from 0 to 50 (default: 5): how far a controller stick moves,
+  # in percent, before it counts. 0 turns the deadzone off.
+  controller_deadzone: 5
+
+overlay:
+  # Boolean (default: false): show the game server's location for a few
+  # seconds after each join, at the top center. Downloads the community
+  # server list, and asks ipinfo.io about servers not on it, only while
+  # this is on.
+  location: false
+  # Boolean (default: false): show the country's flag instead of its code.
+  location_flag: false
+  # Integer (default: 12, 0-200): the location popup's distance from the top,
+  # in pixels. 12 lines it up with Roblox's top bar.
+  location_offset: 12
+  # Booleans (default: false): keep the frame rate and ping on screen in game.
+  fps: false
+  ping: false
+  # String (default: bottom_left): where the frame rate and ping go:
+  # top_center, top_right, bottom_left, bottom_center, or bottom_right.
+  position: bottom_left
+
+integrations:
+  discord_rpc:
+    # Boolean (default: true): publish Melon activity to Discord Desktop.
+    # This never signs in to Discord and never reads an account token.
+    enabled: true
+    # Boolean (default: true): show the current Roblox experience name.
+    show_place_name: true
+    # Boolean (default: true): show how long the current session has run.
+    show_elapsed_time: true
+    join:
+      # Boolean (default: true): let friends open the current experience. When
+      # Roblox provides a public server ID, the button targets that server.
+      enabled: true
+      # Boolean (default: true): never expose private or reserved joins.
+      public_servers_only: true
+      # button_label: Join Server
+    # English defaults. Uncomment only the lines you want to customize.
+    # Text and image fields accept {place_name}, {place_icon}, and
+    # {creator_name}. A field that expands an empty placeholder is left out,
+    # and a "" title shows the app name.
+    # title, state, and the images fields may be "" to hide them.
+    # text:
+    #   browsing: Browsing experiences
+    #   joining: Joining an experience
+    #   playing: "Playing {place_name}"
+    #   state: "by {creator_name}"
+    #   unknown_place: Unknown experience
+    #   title: Roblox
+    # Images take an https:// URL, or an asset key uploaded to application_id.
+    # large: "" hides both images; the small image needs a large one.
+    # images:
+    #   large: "{place_icon}"
+    #   large_text: "{place_name}"
+    #   small: roblox_small
+    #   small_text: Roblox
+    # melon (default) or roblox: which Discord app shows your activity.
+    # Roblox's app has no asset keys, so only image URLs show with it.
+    # app: melon
+    # Advanced: your own Discord application. It replaces app.
+    # application_id: 123456789012345678
+
+window:
+  # Integer (default: 1280): initial window width in logical desktop units.
+  width: 1280
+  # Integer (default: 720): initial window height in logical desktop units.
+  height: 720
+  # String (default: Roblox): window title.
+  title: Roblox
+  # Boolean (default: false): render at physical display-pixel density instead
+  # of the logical desktop resolution. Enable only for sharper high-DPI output.
+  high_dpi: false
+  # Boolean (default: false): close Melon when you leave a game, instead of
+  # going back to the Roblox home screen. Switching games does not count.
+  close_on_leave: false
+
+network:
+  # Boolean (default: false): follow the host HTTP/SOCKS5 proxy and
+  # automatically use its current port. Do not combine with a fixed proxy.
+  use_system_proxy: false
+  # Optional fixed HTTP/SOCKS5 proxy. Uncomment host and port together.
+  # The host must not contain a scheme such as http://.
+  # proxy_scheme: http
+  # String (optional, default: disabled): proxy host name or IP address.
+  # proxy_host: 127.0.0.1
+  # Integer (optional, default: disabled): proxy TCP port from 1 to 65535.
+  # proxy_port: 8080
+  # proxy_username: "user"
+  # proxy_password: "password"
+  # Absolute path (optional): custom PEM CA bundle. Melon reads this file
+  # directly and does not replace it during Roblox payload updates.
+  # ca_bundle: /home/user/.config/melon/cacert.pem
+
+updates:
+  # Boolean (default: true): check the latest Roblox version, derive an exact
+  # HostAbi profile, run two isolated canaries with the selected graphics
+  # backend, and promote only on success. An existing current payload is
+  # preserved when probation fails.
+  automatic: true
+  # String (default: apk-pure): direct x86_64 APK provider selection. Both
+  # accepted values resolve the provider chain, which currently starts with
+  # APKPure. Supported values: auto, apk-pure.
+  source: apk-pure
+  # String (default: auto): Melon's own updates. auto checks GitHub at
+  # most every 6 hours and an AppImage installs a new release by itself;
+  # notify only checks; off never asks GitHub. A Roblox build that needs
+  # a newer Melon still shows the update dialog.
+  melon: auto

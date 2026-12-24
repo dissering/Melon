@@ -22,7 +22,7 @@
 #include "update/payload_integrity.h"
 #include "update/state_file.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 std::once_flag g_curl_once;
@@ -367,7 +367,7 @@ bool Configure(CURL* handle, const HttpTransferRequest& request,
                           request.low_speed_seconds) == CURLE_OK &&
          curl_easy_setopt(handle, CURLOPT_ACCEPT_ENCODING, "") == CURLE_OK &&
          curl_easy_setopt(handle, CURLOPT_USERAGENT,
-                          "Mocktail-native-updater/1") == CURLE_OK &&
+                          "Melon-native-updater/1") == CURLE_OK &&
          curl_easy_setopt(handle, CURLOPT_ERRORBUFFER, error_buffer->data()) ==
              CURLE_OK &&
          SetCaBundle(handle, request) &&
@@ -821,4 +821,4 @@ HttpDownloadResult DownloadFile(const HttpTransferRequest& request,
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

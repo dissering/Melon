@@ -11,11 +11,11 @@
 #include <utility>
 #include <vector>
 
-#ifndef MOCKTAIL_INSTALL_LIBDIR
-#define MOCKTAIL_INSTALL_LIBDIR "lib"
+#ifndef MELON_INSTALL_LIBDIR
+#define MELON_INSTALL_LIBDIR "lib"
 #endif
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -51,9 +51,9 @@ bool ApplyInstalledResourceDefaults(std::string* error) {
     return true;
   }
   std::filesystem::path runtime_directory = executable.parent_path();
-  const std::filesystem::path library_directory = MOCKTAIL_INSTALL_LIBDIR;
+  const std::filesystem::path library_directory = MELON_INSTALL_LIBDIR;
   std::filesystem::path prefix = runtime_directory.parent_path();
-  if (runtime_directory.filename() == "mocktail") {
+  if (runtime_directory.filename() == "melon") {
     for (auto component = library_directory.end();
          component != library_directory.begin();) {
       if (prefix.filename() != *--component) {
@@ -62,17 +62,17 @@ bool ApplyInstalledResourceDefaults(std::string* error) {
       prefix = prefix.parent_path();
     }
   } else if (runtime_directory.filename() == "bin") {
-    runtime_directory = prefix / library_directory / "mocktail";
+    runtime_directory = prefix / library_directory / "melon";
   } else {
     return true;
   }
   const std::filesystem::path helper =
-      runtime_directory / "mocktail_webview_helper";
+      runtime_directory / "melon_webview_helper";
   const std::filesystem::path progress_helper =
-      runtime_directory / "mocktail_failure_dialog";
+      runtime_directory / "melon_failure_dialog";
   const std::filesystem::path update_helper =
-      runtime_directory / "mocktail_updater";
-  const std::filesystem::path data_directory = prefix / "share/mocktail";
+      runtime_directory / "melon_updater";
+  const std::filesystem::path data_directory = prefix / "share/melon";
   const std::filesystem::path metadata_directory = data_directory / "metadata";
   std::error_code filesystem_error;
   if (!std::filesystem::is_directory(metadata_directory, filesystem_error)) {
@@ -80,18 +80,18 @@ bool ApplyInstalledResourceDefaults(std::string* error) {
   }
 
   const std::vector<std::pair<const char*, std::filesystem::path>> defaults = {
-      {"MOCKTAIL_PROJECT_ROOT", data_directory},
-      {"MOCKTAIL_COMPATIBILITY_MANIFEST",
+      {"MELON_PROJECT_ROOT", data_directory},
+      {"MELON_COMPATIBILITY_MANIFEST",
        metadata_directory / "roblox_compatibility.json"},
-      {"MOCKTAIL_UPDATE_COMPATIBILITY_PATH",
+      {"MELON_UPDATE_COMPATIBILITY_PATH",
        metadata_directory / "roblox_compatibility.json"},
-      {"MOCKTAIL_UPDATE_SIGNING_TRUST_PATH",
+      {"MELON_UPDATE_SIGNING_TRUST_PATH",
        metadata_directory / "roblox_signing_certificates.json"},
-      {"MOCKTAIL_UPDATE_CANARY_BIN", executable},
-      {"MOCKTAIL_UPDATE_HELPER", update_helper},
-      {"MOCKTAIL_RUNTIME_LIBRARY_DIR", runtime_directory},
-      {"MOCKTAIL_WEBVIEW_HELPER", helper},
-      {"MOCKTAIL_UPDATE_PROGRESS_HELPER", progress_helper},
+      {"MELON_UPDATE_CANARY_BIN", executable},
+      {"MELON_UPDATE_HELPER", update_helper},
+      {"MELON_RUNTIME_LIBRARY_DIR", runtime_directory},
+      {"MELON_WEBVIEW_HELPER", helper},
+      {"MELON_UPDATE_PROGRESS_HELPER", progress_helper},
   };
   for (const auto& [name, value] : defaults) {
     if (!SetDefault(name, value.string(), error)) {
@@ -114,9 +114,9 @@ bool ApplySupportedLaunchPolicy(bool interactive, std::string* error) {
   // Keep the bundled default separate from the updater's per-candidate
   // manifest, which must survive both normal launches and isolated canaries.
   const char* packaged_manifest =
-      std::getenv("MOCKTAIL_PACKAGED_COMPATIBILITY_MANIFEST");
+      std::getenv("MELON_PACKAGED_COMPATIBILITY_MANIFEST");
   if (packaged_manifest != nullptr && packaged_manifest[0] != '\0' &&
-      !SetDefault("MOCKTAIL_COMPATIBILITY_MANIFEST", packaged_manifest, error)) {
+      !SetDefault("MELON_COMPATIBILITY_MANIFEST", packaged_manifest, error)) {
     return false;
   }
   if (!ApplyInstalledResourceDefaults(error)) {
@@ -127,33 +127,33 @@ bool ApplySupportedLaunchPolicy(bool interactive, std::string* error) {
   }
 
   const std::vector<std::pair<const char*, std::string>> defaults = {
-      {"MOCKTAIL_ALLOW_NO_COOKIE_LUA_APP", "1"},
-      {"MOCKTAIL_VALIDATE_ROBLOX_COOKIE", "0"},
-      {"MOCKTAIL_ENGINE_DETACH", "0"},
-      {"MOCKTAIL_CALL_REAL_APP_BRIDGE_INIT", "1"},
-      {"MOCKTAIL_CALL_REAL_APP_BRIDGE_INIT_THREAD", "0"},
-      {"MOCKTAIL_SKIP_LIBROBLOX_CTORS", "0"},
-      {"MOCKTAIL_INIT_CLIENT_SETTINGS", "1"},
-      {"MOCKTAIL_HEADLESS", "0"},
-      {"MOCKTAIL_STARTUP_THREAD_TIMEOUT_MS", "120000"},
-      {"MOCKTAIL_CALL_REAL_APP_BRIDGE_START", "1"},
-      {"MOCKTAIL_STEP_START_APP_WITH_PARAMS", "1"},
-      {"MOCKTAIL_UPDATE_SURFACE_APP_AFTER_START_APP", "1"},
-      {"MOCKTAIL_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE", "1"},
-      {"MOCKTAIL_START_LUA_APP_DM", "1"},
-      {"MOCKTAIL_STEP_START_LUA_APP_DM", "1"},
-      {"MOCKTAIL_POST_CLIENT_SETTINGS", "1"},
-      {"MOCKTAIL_STEP_POST_CLIENT_SETTINGS", "1"},
-      {"MOCKTAIL_FETCH_CLIENT_SETTINGS", "1"},
-      {"MOCKTAIL_START_LUA_APP_DM_AFTER_START_APP", "0"},
-      {"MOCKTAIL_START_LUA_APP_DM_INLINE", "1"},
-      {"MOCKTAIL_START_LUA_APP_DM_DELAY_MS", "0"},
-      {"MOCKTAIL_START_GAME_WITH_PARAM", "0"},
-      {"MOCKTAIL_RESUME_GAME_WITH_PLATFORM_PARAMS_AFTER_START_GAME", "0"},
-      {"MOCKTAIL_SEND_APP_READY", "0"},
-      {"MOCKTAIL_SEND_GAME_LOADED", "0"},
-      {"MOCKTAIL_MAIN_THREAD_MESSAGE_PUMP", "1"},
-      {"MOCKTAIL_AUTO_EXIT_AFTER_PRESENT_MS", "0"},
+      {"MELON_ALLOW_NO_COOKIE_LUA_APP", "1"},
+      {"MELON_VALIDATE_ROBLOX_COOKIE", "0"},
+      {"MELON_ENGINE_DETACH", "0"},
+      {"MELON_CALL_REAL_APP_BRIDGE_INIT", "1"},
+      {"MELON_CALL_REAL_APP_BRIDGE_INIT_THREAD", "0"},
+      {"MELON_SKIP_LIBROBLOX_CTORS", "0"},
+      {"MELON_INIT_CLIENT_SETTINGS", "1"},
+      {"MELON_HEADLESS", "0"},
+      {"MELON_STARTUP_THREAD_TIMEOUT_MS", "120000"},
+      {"MELON_CALL_REAL_APP_BRIDGE_START", "1"},
+      {"MELON_STEP_START_APP_WITH_PARAMS", "1"},
+      {"MELON_UPDATE_SURFACE_APP_AFTER_START_APP", "1"},
+      {"MELON_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE", "1"},
+      {"MELON_START_LUA_APP_DM", "1"},
+      {"MELON_STEP_START_LUA_APP_DM", "1"},
+      {"MELON_POST_CLIENT_SETTINGS", "1"},
+      {"MELON_STEP_POST_CLIENT_SETTINGS", "1"},
+      {"MELON_FETCH_CLIENT_SETTINGS", "1"},
+      {"MELON_START_LUA_APP_DM_AFTER_START_APP", "0"},
+      {"MELON_START_LUA_APP_DM_INLINE", "1"},
+      {"MELON_START_LUA_APP_DM_DELAY_MS", "0"},
+      {"MELON_START_GAME_WITH_PARAM", "0"},
+      {"MELON_RESUME_GAME_WITH_PLATFORM_PARAMS_AFTER_START_GAME", "0"},
+      {"MELON_SEND_APP_READY", "0"},
+      {"MELON_SEND_GAME_LOADED", "0"},
+      {"MELON_MAIN_THREAD_MESSAGE_PUMP", "1"},
+      {"MELON_AUTO_EXIT_AFTER_PRESENT_MS", "0"},
   };
   for (const auto& [name, value] : defaults) {
     if (!SetDefault(name, value, error)) {
@@ -164,4 +164,4 @@ bool ApplySupportedLaunchPolicy(bool interactive, std::string* error) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

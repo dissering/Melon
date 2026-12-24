@@ -4,7 +4,7 @@
 
 #include "plugins/manifest.h"
 
-namespace nightcap::plugins {
+namespace melon::plugins {
 namespace {
 
 // A plugin can put invalid UTF-8 in a string; with exceptions off a plain
@@ -417,4 +417,4 @@ std::optional<std::string> FrameReader::Next() {
   return frame;
 }
 
-}  // namespace nightcap::plugins
+}  // namespace melon::plugins

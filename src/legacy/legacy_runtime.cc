@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii from komaruworld/melon. See README "About this fork".
 #include <algorithm>
 #include <atomic>
 #include <cctype>
@@ -60,19 +60,19 @@
 #include "legacy/registered_symbols.h"
 #include "libc_shim/libc_shim.h"
 #include "linker/linker.h"
-#include "mocktail/audio/roblox_output_device_bridge.h"
+#include "melon/audio/roblox_output_device_bridge.h"
 #include "runtime/runtime_config_store.h"
-#include "mocktail/audio/sdl_audio_capture.h"
-#include "mocktail/audio/sdl_audio_sink.h"
-#include "mocktail/graphics/bionic_egl_bridge.h"
-#include "mocktail/graphics/chrome_trace_writer.h"
-#include "mocktail/vr/roblox_vr_device_bridge.h"
+#include "melon/audio/sdl_audio_capture.h"
+#include "melon/audio/sdl_audio_sink.h"
+#include "melon/graphics/bionic_egl_bridge.h"
+#include "melon/graphics/chrome_trace_writer.h"
+#include "melon/vr/roblox_vr_device_bridge.h"
 #include "runtime/engine_pump_rest.h"
 #include "runtime/device_memory_profile.h"
 #include "runtime/display_size.h"
 #include "runtime/environment.h"
 #include "runtime/discord_rpc.h"
-#include "plugins/nightcap/nightcap_plugins.h"
+#include "plugins/melon/melon_plugins.h"
 #include "runtime/failure_dialog.h"
 #include "runtime/server_history_recorder.h"
 #include "runtime/server_info_overlay.h"
@@ -107,8 +107,8 @@
 
 #include <mcpelauncher/linker.h>
 
-#ifndef MOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST
-#define MOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST \
+#ifndef MELON_DEFAULT_COMPATIBILITY_MANIFEST
+#define MELON_DEFAULT_COMPATIBILITY_MANIFEST \
   "config/roblox_compatibility.json"
 #endif
 
@@ -118,7 +118,7 @@ std::atomic<bool> g_allow_host_constructor_replay{false};
 // loads.
 std::atomic<bool> g_system_cursor_requested{false};
 std::atomic<bool> g_hardware_cursor_requested{false};
-std::atomic<const mocktail::compat::HostAbiProfile*>
+std::atomic<const melon::compat::HostAbiProfile*>
     g_active_host_abi_profile{nullptr};
 
 namespace {
@@ -139,7 +139,7 @@ void RestoreGameSessionJniEnvironment(void* context) {
 }
 
 volatile uintptr_t g_libroblox_base = 0;
-extern "C" void* mocktail_gameactivity_on_trim_memory_native;
+extern "C" void* melon_gameactivity_on_trim_memory_native;
 volatile sig_atomic_t g_jni_onload_soft_timeout = 0;
 thread_local sigjmp_buf g_init_with_params_jmp_buf;
 thread_local volatile sig_atomic_t g_init_with_params_recovery_in_progress = 0;
@@ -230,8 +230,8 @@ NativeNoArgFn g_pending_main_thread_start_lua_app_dm = nullptr;
 jclass g_native_gl_class_for_main_thread = nullptr;
 jnivm::VM* g_vm_for_main_thread_pump = nullptr;
 std::atomic<int> g_main_thread_message_pump_ready{0};
-mocktail::runtime::RobloxStorePurchaseQueue g_store_purchases;
-std::atomic<mocktail::runtime::RobloxInGamePurchaseFinishedFn>
+melon::runtime::RobloxStorePurchaseQueue g_store_purchases;
+std::atomic<melon::runtime::RobloxInGamePurchaseFinishedFn>
     g_in_game_purchase_finished{nullptr};
 
 void QueueStorePurchase(void*, jlong player_id,
@@ -288,11 +288,11 @@ struct EngineStartupContext {
   jnivm::VM* vm;
   JavaVM* java_vm;
   jnivm::RobloxAuthIdentity account_identity;
-  const mocktail::runtime::SecureRobloxCredential* roblox_credential;
-  const mocktail::runtime::SecureRobloxCredential* startup_cookies;
-  const std::optional<mocktail::services::ClientSettingsResult>*
+  const melon::runtime::SecureRobloxCredential* roblox_credential;
+  const melon::runtime::SecureRobloxCredential* startup_cookies;
+  const std::optional<melon::services::ClientSettingsResult>*
       client_settings;
-  mocktail::runtime::RobloxGameSessionRuntime* game_session_runtime;
+  melon::runtime::RobloxGameSessionRuntime* game_session_runtime;
   bool run_prepare_jni;
   bool run_set_asset_path;
   bool call_real_set_asset_path;
@@ -460,12 +460,12 @@ SymbolResolveResult ResolveSymbolForBionic(const char* name, bool has_window,
                                           const std::vector<void*>& stub_handles) {
   const bool is_gl_symbol = IsGlSymbol(name);
   const bool prefer_real_gles =
-      is_gl_symbol && has_window && !IsEnabled("MOCKTAIL_GLES_FORCE_STUB") &&
-      !IsEnabled("MOCKTAIL_GLES_NOOP_DRAW_CALLS");
+      is_gl_symbol && has_window && !IsEnabled("MELON_GLES_FORCE_STUB") &&
+      !IsEnabled("MELON_GLES_NOOP_DRAW_CALLS");
   SymbolResolveResult result;
 
   if (prefer_real_gles) {
-    result.address = mocktail::window::GetGLProcAddress(name);
+    result.address = melon::window::GetGLProcAddress(name);
     if (result.address != nullptr) {
       result.source = SymbolResolveSource::kWindow;
       return result;
@@ -496,15 +496,15 @@ SymbolResolveResult ResolveSymbolForBionic(const char* name, bool has_window,
 }
 
 bool TraceAllEnabled() {
-  return IsEnabled("MOCKTAIL_TRACE_ALL") || IsEnabled("MOCKTAIL_FULL_TRACE");
+  return IsEnabled("MELON_TRACE_ALL") || IsEnabled("MELON_FULL_TRACE");
 }
 
 bool VerboseOutputEnabled() {
-  return IsEnabled("MOCKTAIL_VERBOSE") || TraceAllEnabled();
+  return IsEnabled("MELON_VERBOSE") || TraceAllEnabled();
 }
 
 bool LibRobloxConstructorTraceEnabled() {
-  return IsEnabled("MOCKTAIL_TRACE_LIBROBLOX_CONSTRUCTORS") ||
+  return IsEnabled("MELON_TRACE_LIBROBLOX_CONSTRUCTORS") ||
          TraceAllEnabled();
 }
 
@@ -513,18 +513,18 @@ void EnableFullTraceIfRequested() {
     return;
   }
   const char* kTraceEnvNames[] = {
-      "MOCKTAIL_ENGINE_TRACE",
-      "MOCKTAIL_JNI_TRACE",
-      "MOCKTAIL_JNI_VM_TRACE",
-      "MOCKTAIL_JNI_STRING_TRACE",
-      "MOCKTAIL_DNS_TRACE",
-      "MOCKTAIL_GL_TRACE",
-      "MOCKTAIL_EGL_TRACE",
-      "MOCKTAIL_WINDOW_TRACE",
-      "MOCKTAIL_ANDROID_TRACE",
-      "MOCKTAIL_ASSET_TRACE",
-      "MOCKTAIL_TRACE_POST_CLIENT_SETTINGS_JNI",
-      "MOCKTAIL_TRACE_START_LUA_JNI",
+      "MELON_ENGINE_TRACE",
+      "MELON_JNI_TRACE",
+      "MELON_JNI_VM_TRACE",
+      "MELON_JNI_STRING_TRACE",
+      "MELON_DNS_TRACE",
+      "MELON_GL_TRACE",
+      "MELON_EGL_TRACE",
+      "MELON_WINDOW_TRACE",
+      "MELON_ANDROID_TRACE",
+      "MELON_ASSET_TRACE",
+      "MELON_TRACE_POST_CLIENT_SETTINGS_JNI",
+      "MELON_TRACE_START_LUA_JNI",
   };
   for (const char* name : kTraceEnvNames) {
     setenv(name, "1", 1);
@@ -541,7 +541,7 @@ void SetEnvDefault(const char* name, const char* value) {
   }
 }
 
-bool IsMocktailStubGlesPath(const char* path) {
+bool IsMelonStubGlesPath(const char* path) {
   if (path == nullptr || path[0] == '\0') {
     return true;
   }
@@ -551,7 +551,7 @@ bool IsMocktailStubGlesPath(const char* path) {
 }
 
 void* OpenRealGlesLibrary() {
-  const char* env_library = std::getenv("MOCKTAIL_GLES_LIBRARY");
+  const char* env_library = std::getenv("MELON_GLES_LIBRARY");
   const char* candidates[] = {
       env_library,
       "/usr/lib/libGLESv2.so.2",
@@ -566,7 +566,7 @@ void* OpenRealGlesLibrary() {
       "/usr/lib/cef/libGLESv2.so",
   };
   for (const char* candidate : candidates) {
-    if (IsMocktailStubGlesPath(candidate)) {
+    if (IsMelonStubGlesPath(candidate)) {
       continue;
     }
     void* handle = ::dlopen(candidate, RTLD_LAZY | RTLD_LOCAL);
@@ -575,77 +575,77 @@ void* OpenRealGlesLibrary() {
       return handle;
     }
   }
-  std::cerr << "  [gles] real libGLESv2 not found; using Mocktail GLES shim\n";
+  std::cerr << "  [gles] real libGLESv2 not found; using Melon GLES shim\n";
   return nullptr;
 }
 
 void ApplyRuntimeDefaults() {
-  SetEnvDefault("MOCKTAIL_SOBER_MODE", "1");
-  SetEnvDefault("MOCKTAIL_HEADLESS", "0");
+  SetEnvDefault("MELON_SOBER_MODE", "1");
+  SetEnvDefault("MELON_HEADLESS", "0");
   // Startup worker ownership is joined. Returning while it still references
   // JNI, runtime, or stack state is never supported.
-  SetEnvDefault("MOCKTAIL_ENGINE_DETACH", "0");
-  SetEnvDefault("MOCKTAIL_INIT_CLIENT_SETTINGS", "0");
-  SetEnvDefault("MOCKTAIL_POST_CLIENT_SETTINGS", "0");
-  SetEnvDefault("MOCKTAIL_ALLOW_NO_COOKIE_LUA_APP", "1");
+  SetEnvDefault("MELON_ENGINE_DETACH", "0");
+  SetEnvDefault("MELON_INIT_CLIENT_SETTINGS", "0");
+  SetEnvDefault("MELON_POST_CLIENT_SETTINGS", "0");
+  SetEnvDefault("MELON_ALLOW_NO_COOKIE_LUA_APP", "1");
   // nativeAppBridgeAppStart runs Roblox's StartupController, which builds the
   // experimentation protocol that writes ClientSettings/IxpSettings.json. It
   // runs inline before V2 init; on its own thread it can block V2 init.
-  SetEnvDefault("MOCKTAIL_APP_BRIDGE_APP_START", "1");
-  SetEnvDefault("MOCKTAIL_APP_BRIDGE_APP_START_THREAD", "0");
-  SetEnvDefault("MOCKTAIL_START_LUA_APP_DM", "1");
-  SetEnvDefault("MOCKTAIL_START_LUA_APP_DM_INLINE", "0");
+  SetEnvDefault("MELON_APP_BRIDGE_APP_START", "1");
+  SetEnvDefault("MELON_APP_BRIDGE_APP_START_THREAD", "0");
+  SetEnvDefault("MELON_START_LUA_APP_DM", "1");
+  SetEnvDefault("MELON_START_LUA_APP_DM_INLINE", "0");
   // The shipped APK drives these callbacks in a mostly synchronous ASMA flow.
   // Keep the background worker path opt-in so the default mirrors release
   // ordering and avoids racing heap-sensitive V2 startup state.
-  SetEnvDefault("MOCKTAIL_START_LUA_APP_DM_THREAD", "0");
-  SetEnvDefault("MOCKTAIL_START_LUA_APP_DM_AFTER_START_APP", "1");
-  SetEnvDefault("MOCKTAIL_START_LUA_APP_DM_DELAY_MS", "500");
-  SetEnvDefault("MOCKTAIL_APP_BRIDGE_HEADLESS_INIT_PARAMS", "0");
-  SetEnvDefault("MOCKTAIL_PLACE_ID", "0");
-  SetEnvDefault("MOCKTAIL_CALL_REAL_APP_BRIDGE_INIT", "1");
-  SetEnvDefault("MOCKTAIL_CALL_REAL_APP_BRIDGE_INIT_THREAD", "0");
-  SetEnvDefault("MOCKTAIL_APP_BRIDGE_INIT_THREAD_TIMEOUT_MS", "1500");
-  SetEnvDefault("MOCKTAIL_CALL_REAL_APP_BRIDGE_START", "1");
-  SetEnvDefault("MOCKTAIL_START_GAME_WITH_PARAM", "0");
-  SetEnvDefault("MOCKTAIL_SET_APP_BRIDGE_NOTIFICATION_LISTENER", "1");
+  SetEnvDefault("MELON_START_LUA_APP_DM_THREAD", "0");
+  SetEnvDefault("MELON_START_LUA_APP_DM_AFTER_START_APP", "1");
+  SetEnvDefault("MELON_START_LUA_APP_DM_DELAY_MS", "500");
+  SetEnvDefault("MELON_APP_BRIDGE_HEADLESS_INIT_PARAMS", "0");
+  SetEnvDefault("MELON_PLACE_ID", "0");
+  SetEnvDefault("MELON_CALL_REAL_APP_BRIDGE_INIT", "1");
+  SetEnvDefault("MELON_CALL_REAL_APP_BRIDGE_INIT_THREAD", "0");
+  SetEnvDefault("MELON_APP_BRIDGE_INIT_THREAD_TIMEOUT_MS", "1500");
+  SetEnvDefault("MELON_CALL_REAL_APP_BRIDGE_START", "1");
+  SetEnvDefault("MELON_START_GAME_WITH_PARAM", "0");
+  SetEnvDefault("MELON_SET_APP_BRIDGE_NOTIFICATION_LISTENER", "1");
   // APK ASMA calls nativeAppBridgeV2StartAppWithParams synchronously before
   // driving post-start surface/Lua callbacks. Keep the worker path opt-in so
   // those follow-up callbacks cannot race native StartApp construction.
-  SetEnvDefault("MOCKTAIL_CALL_REAL_APP_BRIDGE_START_THREAD", "0");
-  SetEnvDefault("MOCKTAIL_ASMA_START_TASK_SCHEDULER_FOREGROUND", "1");
-  SetEnvDefault("MOCKTAIL_TASK_SCHEDULER_FOREGROUND_ON_MAIN_THREAD", "1");
-  SetEnvDefault("MOCKTAIL_NATIVE_FRAGMENT_START", "1");
-  SetEnvDefault("MOCKTAIL_PASS_CURRENT_DISPLAY_REFRESH_RATE", "1");
-  SetEnvDefault("MOCKTAIL_PASS_SUPPORTED_REFRESH_RATES", "1");
-  SetEnvDefault("MOCKTAIL_PASS_ACTIVITY_TO_GAME_SURFACE_PARAMS", "0");
+  SetEnvDefault("MELON_CALL_REAL_APP_BRIDGE_START_THREAD", "0");
+  SetEnvDefault("MELON_ASMA_START_TASK_SCHEDULER_FOREGROUND", "1");
+  SetEnvDefault("MELON_TASK_SCHEDULER_FOREGROUND_ON_MAIN_THREAD", "1");
+  SetEnvDefault("MELON_NATIVE_FRAGMENT_START", "1");
+  SetEnvDefault("MELON_PASS_CURRENT_DISPLAY_REFRESH_RATE", "1");
+  SetEnvDefault("MELON_PASS_SUPPORTED_REFRESH_RATES", "1");
+  SetEnvDefault("MELON_PASS_ACTIVITY_TO_GAME_SURFACE_PARAMS", "0");
   // APK ASMA publishes queued ready events after the Lua app startup path has
   // run. Keep this inline by default; the detached worker can outlive teardown.
-  SetEnvDefault("MOCKTAIL_SEND_APP_READY", "1");
-  SetEnvDefault("MOCKTAIL_SEND_APP_READY_THREAD", "0");
-  SetEnvDefault("MOCKTAIL_SEND_GAME_LOADED", "0");
-  SetEnvDefault("MOCKTAIL_SEND_GAME_LOADED_THREAD", "0");
-  SetEnvDefault("MOCKTAIL_UPDATE_SCREEN_ORIENTATION", "0");
-  SetEnvDefault("MOCKTAIL_STEP_UPDATE_SURFACE_APP", "0");
-  SetEnvDefault("MOCKTAIL_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE", "0");
-  SetEnvDefault("MOCKTAIL_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE_THREAD", "0");
+  SetEnvDefault("MELON_SEND_APP_READY", "1");
+  SetEnvDefault("MELON_SEND_APP_READY_THREAD", "0");
+  SetEnvDefault("MELON_SEND_GAME_LOADED", "0");
+  SetEnvDefault("MELON_SEND_GAME_LOADED_THREAD", "0");
+  SetEnvDefault("MELON_UPDATE_SCREEN_ORIENTATION", "0");
+  SetEnvDefault("MELON_STEP_UPDATE_SURFACE_APP", "0");
+  SetEnvDefault("MELON_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE", "0");
+  SetEnvDefault("MELON_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE_THREAD", "0");
   // Keep the ASMA/V2 NativeGL path as the default. GameActivity's native app
   // glue currently stalls V2 init on surface flags; leave it available opt-in.
-  SetEnvDefault("MOCKTAIL_STEP_GAME_ACTIVITY_INIT", "0");
-  SetEnvDefault("MOCKTAIL_STEP_GAME_ACTIVITY_SURFACE", "0");
+  SetEnvDefault("MELON_STEP_GAME_ACTIVITY_INIT", "0");
+  SetEnvDefault("MELON_STEP_GAME_ACTIVITY_SURFACE", "0");
   // GameActivity lifecycle callbacks can block on android_app_set_activity_state
   // in some Linux shims; keep them opt-in to avoid startup dead-ends.
-  SetEnvDefault("MOCKTAIL_GAME_ACTIVITY_LIFECYCLE_CALLBACKS", "0");
-  SetEnvDefault("MOCKTAIL_NATIVE_SET_USER_ID", "0");
-  SetEnvDefault("MOCKTAIL_MAIN_THREAD_MESSAGE_PUMP", "0");
-  SetEnvDefault("MOCKTAIL_IGNORE_WINDOW_CLOSE", "0");
-  SetEnvDefault("MOCKTAIL_WIN_TITLE", "Roblox");
-  SetEnvDefault("MOCKTAIL_GRAPHICS_BACKEND", "angle-vulkan");
-  SetEnvDefault("MOCKTAIL_REQUIRE_REAL_GRAPHICS", "0");
+  SetEnvDefault("MELON_GAME_ACTIVITY_LIFECYCLE_CALLBACKS", "0");
+  SetEnvDefault("MELON_NATIVE_SET_USER_ID", "0");
+  SetEnvDefault("MELON_MAIN_THREAD_MESSAGE_PUMP", "0");
+  SetEnvDefault("MELON_IGNORE_WINDOW_CLOSE", "0");
+  SetEnvDefault("MELON_WIN_TITLE", "Roblox");
+  SetEnvDefault("MELON_GRAPHICS_BACKEND", "angle-vulkan");
+  SetEnvDefault("MELON_REQUIRE_REAL_GRAPHICS", "0");
 }
 
 bool IsHeadlessMode() {
-  return IsEnabled("MOCKTAIL_HEADLESS");
+  return IsEnabled("MELON_HEADLESS");
 }
 
 bool ShouldRunStartupStep(const char* step_env, bool default_value) {
@@ -722,7 +722,7 @@ JNIEnv* AttachMainThreadJniEnv(bool* attached = nullptr) {
       if (attached != nullptr) {
         *attached = true;
       }
-    } else if (IsEnabled("MOCKTAIL_TRACE_MAIN_THREAD_PUMP")) {
+    } else if (IsEnabled("MELON_TRACE_MAIN_THREAD_PUMP")) {
       std::cerr << "  [main] AttachCurrentThread failed in pump: "
                 << attach_result << '\n'
                 << std::flush;
@@ -812,8 +812,8 @@ void RunPendingMainThreadTaskSchedulerForeground() {
 bool RunTaskSchedulerForegroundOnMainThread(
     NativeSetTaskSchedulerBackgroundModeFn native_set_task_scheduler_background_mode,
     jclass native_gl_class) {
-  if (IsDisabled("MOCKTAIL_TASK_SCHEDULER_FOREGROUND_ON_MAIN_THREAD") ||
-      IsEnabled("MOCKTAIL_ENGINE_INLINE") || !mocktail::window::IsInitialised()) {
+  if (IsDisabled("MELON_TASK_SCHEDULER_FOREGROUND_ON_MAIN_THREAD") ||
+      IsEnabled("MELON_ENGINE_INLINE") || !melon::window::IsInitialised()) {
     return false;
   }
   if (native_set_task_scheduler_background_mode == nullptr ||
@@ -833,7 +833,7 @@ bool RunTaskSchedulerForegroundOnMainThread(
             << std::flush;
 
   const int timeout_ms = GetEnvInt(
-      "MOCKTAIL_TASK_SCHEDULER_FOREGROUND_MAIN_THREAD_TIMEOUT_MS", 3000);
+      "MELON_TASK_SCHEDULER_FOREGROUND_MAIN_THREAD_TIMEOUT_MS", 3000);
   const uint64_t start_ms = MonotonicMillis();
   while (true) {
     const int state = g_pending_main_thread_task_scheduler_state.load(
@@ -877,11 +877,11 @@ bool RunTaskSchedulerForegroundOnMainThread(
 // dlopens RTLD_GLOBAL, so the pump slice goes through symbols resolved from it.
 // Until the adapter is loaded there is no writer and nothing is recorded.
 struct PumpTraceHooks {
-  using ActiveFn = mocktail::graphics::ChromeTraceWriter* (*)();
+  using ActiveFn = melon::graphics::ChromeTraceWriter* (*)();
   using ClockFn = std::uint64_t (*)();
-  using SliceFn = void (*)(mocktail::graphics::ChromeTraceWriter*, const char*,
+  using SliceFn = void (*)(melon::graphics::ChromeTraceWriter*, const char*,
                            const char*, std::uint64_t, std::uint64_t,
-                           const mocktail::graphics::TraceArg*, std::size_t);
+                           const melon::graphics::TraceArg*, std::size_t);
   ActiveFn active = nullptr;
   ClockFn clock = nullptr;
   SliceFn slice = nullptr;
@@ -895,12 +895,12 @@ const PumpTraceHooks& PumpTrace() {
   if (hooks.active == nullptr && attempts++ < 1000) {
     PumpTraceHooks resolved;
     resolved.active = reinterpret_cast<PumpTraceHooks::ActiveFn>(
-        ::dlsym(RTLD_DEFAULT, "_ZN8mocktail8graphics18ActiveProfileTraceEv"));
+        ::dlsym(RTLD_DEFAULT, "_ZN8melon8graphics18ActiveProfileTraceEv"));
     resolved.clock = reinterpret_cast<PumpTraceHooks::ClockFn>(
-        ::dlsym(RTLD_DEFAULT, "_ZN8mocktail8graphics15TraceClockNanosEv"));
+        ::dlsym(RTLD_DEFAULT, "_ZN8melon8graphics15TraceClockNanosEv"));
     resolved.slice = reinterpret_cast<PumpTraceHooks::SliceFn>(::dlsym(
         RTLD_DEFAULT,
-        "_ZN8mocktail8graphics17ChromeTraceWriter5SliceEPKcS3_mmPKNS0_"
+        "_ZN8melon8graphics17ChromeTraceWriter5SliceEPKcS3_mmPKNS0_"
         "8TraceArgEm"));
     if (resolved.active != nullptr && resolved.clock != nullptr &&
         resolved.slice != nullptr) {
@@ -912,13 +912,13 @@ const PumpTraceHooks& PumpTrace() {
 
 void PumpRobloxMainThreadMessagesOnce() {
   static const bool force_early =
-      IsEnabled("MOCKTAIL_FORCE_EARLY_MAIN_THREAD_MESSAGE_PUMP");
+      IsEnabled("MELON_FORCE_EARLY_MAIN_THREAD_MESSAGE_PUMP");
   static const bool pump_disabled =
-      IsDisabled("MOCKTAIL_MAIN_THREAD_MESSAGE_PUMP");
+      IsDisabled("MELON_MAIN_THREAD_MESSAGE_PUMP");
   static const bool trace_pump =
-      IsEnabled("MOCKTAIL_TRACE_MAIN_THREAD_PUMP");
+      IsEnabled("MELON_TRACE_MAIN_THREAD_PUMP");
   static const int pump_limit =
-      GetEnvInt("MOCKTAIL_MAIN_THREAD_MESSAGE_PUMP_LIMIT", 0);
+      GetEnvInt("MELON_MAIN_THREAD_MESSAGE_PUMP_LIMIT", 0);
   if (g_main_thread_message_pump_ready.load() == 0 && !force_early) {
     static bool logged_not_ready = false;
     if (!logged_not_ready && trace_pump) {
@@ -972,7 +972,7 @@ void PumpRobloxMainThreadMessagesOnce() {
     }
   }
   const PumpTraceHooks& hooks = PumpTrace();
-  mocktail::graphics::ChromeTraceWriter* trace =
+  melon::graphics::ChromeTraceWriter* trace =
       hooks.active != nullptr ? hooks.active() : nullptr;
   const std::uint64_t pump_start_ns = trace != nullptr ? hooks.clock() : 0;
   // CPU time separates a step that computes from one that waits.
@@ -991,17 +991,17 @@ void PumpRobloxMainThreadMessagesOnce() {
     // calls that ran a message are recorded.
     const std::uint64_t pump_end_ns = hooks.clock();
     if (pump_end_ns - pump_start_ns >= 20'000) {
-      const mocktail::graphics::TraceArg args[] = {
+      const melon::graphics::TraceArg args[] = {
           {"cpu_us", static_cast<std::int64_t>(
                          (thread_cpu_ns() - pump_start_cpu_ns) / 1000)}};
       hooks.slice(trace, "nativeCallMessagesFromMainThread", "pump",
                   pump_start_ns, pump_end_ns, args, 1);
     }
   }
-  mocktail::runtime::FinishStorePurchasesInBrowser(
+  melon::runtime::FinishStorePurchasesInBrowser(
       g_store_purchases.Take(), env, g_native_gl_class_for_main_thread,
       g_in_game_purchase_finished.load(),
-      &mocktail::runtime::HandOffRobuxPurchaseToBrowser);
+      &melon::runtime::HandOffRobuxPurchaseToBrowser);
   if (__builtin_expect(trace_pump, 0)) {
     if (pump_count <= 10 || pump_count % 100 == 0) {
       std::cerr << "  [main] nativeCallMessagesFromMainThread returned #"
@@ -1044,7 +1044,7 @@ static_assert(sizeof(BionicAddrInfo) == 48,
               "unexpected bionic addrinfo size");
 
 bool DnsTraceEnabled() {
-  return IsEnabled("MOCKTAIL_DNS_TRACE");
+  return IsEnabled("MELON_DNS_TRACE");
 }
 
 addrinfo HostHintsFromBionic(const BionicAddrInfo* hints) {
@@ -1092,7 +1092,7 @@ BionicAddrInfo* BionicAddrInfoFromHost(const addrinfo* host) {
   return head;
 }
 
-extern "C" int mocktail_getaddrinfo(const char* node, const char* service,
+extern "C" int melon_getaddrinfo(const char* node, const char* service,
                                     const BionicAddrInfo* hints,
                                     BionicAddrInfo** result) {
   if (!result) {
@@ -1120,7 +1120,7 @@ extern "C" int mocktail_getaddrinfo(const char* node, const char* service,
   return *result ? 0 : EAI_MEMORY;
 }
 
-extern "C" void mocktail_freeaddrinfo(BionicAddrInfo* info) {
+extern "C" void melon_freeaddrinfo(BionicAddrInfo* info) {
   while (info) {
     BionicAddrInfo* next = info->ai_next;
     std::free(info->ai_canonname);
@@ -1130,7 +1130,7 @@ extern "C" void mocktail_freeaddrinfo(BionicAddrInfo* info) {
   }
 }
 
-extern "C" hostent* mocktail_gethostbyname(const char* name) {
+extern "C" hostent* melon_gethostbyname(const char* name) {
   hostent* result = ::gethostbyname(name);
   if (DnsTraceEnabled()) {
     std::cout << "  [dns] gethostbyname name=" << (name ? name : "(null)")
@@ -1139,7 +1139,7 @@ extern "C" hostent* mocktail_gethostbyname(const char* name) {
   return result;
 }
 
-extern "C" int mocktail_mprotect(void* addr, size_t len, int prot) {
+extern "C" int melon_mprotect(void* addr, size_t len, int prot) {
   if (addr == nullptr || len == 0) {
     errno = EINVAL;
     return -1;
@@ -1168,36 +1168,36 @@ extern "C" int mocktail_mprotect(void* addr, size_t len, int prot) {
 
 void RegisterBionicDnsWrappers() {
   linker::RegisterSymbol("getaddrinfo",
-                         reinterpret_cast<void*>(mocktail_getaddrinfo));
+                         reinterpret_cast<void*>(melon_getaddrinfo));
   linker::RegisterSymbol("freeaddrinfo",
-                         reinterpret_cast<void*>(mocktail_freeaddrinfo));
+                         reinterpret_cast<void*>(melon_freeaddrinfo));
   linker::RegisterSymbol("gethostbyname",
-                         reinterpret_cast<void*>(mocktail_gethostbyname));
+                         reinterpret_cast<void*>(melon_gethostbyname));
 }
 
 void RegisterBionicPathWrappers() {
-  linker::RegisterSymbol("open", reinterpret_cast<void*>(mocktail_open));
-  linker::RegisterSymbol("__open_2", reinterpret_cast<void*>(mocktail___open_2));
-  linker::RegisterSymbol("fopen", reinterpret_cast<void*>(mocktail_fopen));
-  linker::RegisterSymbol("access", reinterpret_cast<void*>(mocktail_access));
-  linker::RegisterSymbol("stat", reinterpret_cast<void*>(mocktail_stat));
-  linker::RegisterSymbol("lstat", reinterpret_cast<void*>(mocktail_lstat));
-  linker::RegisterSymbol("statvfs", reinterpret_cast<void*>(mocktail_statvfs));
-  linker::RegisterSymbol("statfs", reinterpret_cast<void*>(mocktail_statfs));
-  linker::RegisterSymbol("mkdir", reinterpret_cast<void*>(mocktail_mkdir));
-  linker::RegisterSymbol("opendir", reinterpret_cast<void*>(mocktail_opendir));
-  linker::RegisterSymbol("rename", reinterpret_cast<void*>(mocktail_rename));
-  linker::RegisterSymbol("unlink", reinterpret_cast<void*>(mocktail_unlink));
-  linker::RegisterSymbol("rmdir", reinterpret_cast<void*>(mocktail_rmdir));
-  linker::RegisterSymbol("realpath", reinterpret_cast<void*>(mocktail_realpath));
-  linker::RegisterSymbol("readlink", reinterpret_cast<void*>(mocktail_readlink));
+  linker::RegisterSymbol("open", reinterpret_cast<void*>(melon_open));
+  linker::RegisterSymbol("__open_2", reinterpret_cast<void*>(melon___open_2));
+  linker::RegisterSymbol("fopen", reinterpret_cast<void*>(melon_fopen));
+  linker::RegisterSymbol("access", reinterpret_cast<void*>(melon_access));
+  linker::RegisterSymbol("stat", reinterpret_cast<void*>(melon_stat));
+  linker::RegisterSymbol("lstat", reinterpret_cast<void*>(melon_lstat));
+  linker::RegisterSymbol("statvfs", reinterpret_cast<void*>(melon_statvfs));
+  linker::RegisterSymbol("statfs", reinterpret_cast<void*>(melon_statfs));
+  linker::RegisterSymbol("mkdir", reinterpret_cast<void*>(melon_mkdir));
+  linker::RegisterSymbol("opendir", reinterpret_cast<void*>(melon_opendir));
+  linker::RegisterSymbol("rename", reinterpret_cast<void*>(melon_rename));
+  linker::RegisterSymbol("unlink", reinterpret_cast<void*>(melon_unlink));
+  linker::RegisterSymbol("rmdir", reinterpret_cast<void*>(melon_rmdir));
+  linker::RegisterSymbol("realpath", reinterpret_cast<void*>(melon_realpath));
+  linker::RegisterSymbol("readlink", reinterpret_cast<void*>(melon_readlink));
   linker::RegisterSymbol("__readlink_chk",
-                         reinterpret_cast<void*>(mocktail___readlink_chk));
+                         reinterpret_cast<void*>(melon___readlink_chk));
 }
 
-mocktail::runtime::RuntimePaths CurrentRuntimePaths() {
-  const mocktail::runtime::ProcessEnvironment environment;
-  return mocktail::runtime::RuntimePaths::FromEnvironment(environment);
+melon::runtime::RuntimePaths CurrentRuntimePaths() {
+  const melon::runtime::ProcessEnvironment environment;
+  return melon::runtime::RuntimePaths::FromEnvironment(environment);
 }
 
 std::string SoberDataRoot() {
@@ -1208,11 +1208,11 @@ std::string SoberCacheRoot() {
   return CurrentRuntimePaths().sober_cache_root().string();
 }
 
-std::string MocktailCacheRoot() {
+std::string MelonCacheRoot() {
   return CurrentRuntimePaths().cache_root().string();
 }
 
-std::string MocktailConfigRoot() {
+std::string MelonConfigRoot() {
   return CurrentRuntimePaths().config_root().string();
 }
 
@@ -1230,7 +1230,7 @@ std::string DefaultAssetPath() {
 
 // Empty while config.yaml's assets.overlay is off.
 std::filesystem::path ActiveAssetOverlayDir() {
-  const char* overlay = std::getenv("MOCKTAIL_ASSET_OVERLAY");
+  const char* overlay = std::getenv("MELON_ASSET_OVERLAY");
   if (overlay != nullptr && std::string_view(overlay) == "0") {
     return {};
   }
@@ -1238,18 +1238,18 @@ std::filesystem::path ActiveAssetOverlayDir() {
 }
 
 bool RegisterFreshGamePresentObserver(
-    void* context, mocktail::runtime::FreshLaunchPresentObserver observer,
+    void* context, melon::runtime::FreshLaunchPresentObserver observer,
     void* observer_context) {
   if (context == nullptr) {
     return false;
   }
-  return static_cast<mocktail::window::ScopedPresentObserver*>(context)
+  return static_cast<melon::window::ScopedPresentObserver*>(context)
       ->Register(observer, observer_context);
 }
 
 void ClearFreshGamePresentObserver(void* context) {
   if (context != nullptr) {
-    static_cast<mocktail::window::ScopedPresentObserver*>(context)->Reset();
+    static_cast<melon::window::ScopedPresentObserver*>(context)->Reset();
   }
 }
 
@@ -1322,14 +1322,14 @@ void ClearAsyncMessageBusRequestHandler(void* context, jobject handler) {
 }
 
 struct ExperienceLifecycleTarget {
-  std::weak_ptr<mocktail::runtime::RobloxExperienceComposition> composition;
+  std::weak_ptr<melon::runtime::RobloxExperienceComposition> composition;
 };
 
 void NotifyLuaAppDidReturn(void* context) {
   if (context == nullptr) {
     return;
   }
-  const std::shared_ptr<mocktail::runtime::RobloxExperienceComposition>
+  const std::shared_ptr<melon::runtime::RobloxExperienceComposition>
       composition =
           static_cast<ExperienceLifecycleTarget*>(context)->composition.lock();
   if (composition != nullptr) {
@@ -1337,21 +1337,21 @@ void NotifyLuaAppDidReturn(void* context) {
   }
 }
 
-mocktail::runtime::GameSessionUpdateResult ExperienceSurfaceCreated(
+melon::runtime::GameSessionUpdateResult ExperienceSurfaceCreated(
     void* context, uint64_t generation) {
-  return static_cast<mocktail::runtime::RobloxExperienceComposition*>(context)
+  return static_cast<melon::runtime::RobloxExperienceComposition*>(context)
       ->SurfaceCreated(generation);
 }
 
-mocktail::runtime::GameSessionUpdateResult ExperienceSurfaceChanged(
-    void* context, mocktail::runtime::GameSurface surface) {
-  return static_cast<mocktail::runtime::RobloxExperienceComposition*>(context)
+melon::runtime::GameSessionUpdateResult ExperienceSurfaceChanged(
+    void* context, melon::runtime::GameSurface surface) {
+  return static_cast<melon::runtime::RobloxExperienceComposition*>(context)
       ->SurfaceChanged(std::move(surface));
 }
 
-mocktail::runtime::GameSessionUpdateResult ExperienceSurfaceDestroyed(
+melon::runtime::GameSessionUpdateResult ExperienceSurfaceDestroyed(
     void* context, uint64_t generation) {
-  return static_cast<mocktail::runtime::RobloxExperienceComposition*>(context)
+  return static_cast<melon::runtime::RobloxExperienceComposition*>(context)
       ->SurfaceDestroyed(generation);
 }
 
@@ -1365,20 +1365,20 @@ std::string GetEnvStringDefaultPath(const char* name,
 }
 
 bool EnsureDirectory(const std::string& path) {
-  return mocktail::runtime::RuntimePaths::EnsureDirectory(path);
+  return melon::runtime::RuntimePaths::EnsureDirectory(path);
 }
 
 void EnsureAndroidDirectory(const std::string& android_path) {
   std::string host_path = libc_shim::TranslatePath(android_path);
   if (EnsureDirectory(host_path) && host_path != android_path &&
-      IsEnabled("MOCKTAIL_ENGINE_TRACE")) {
+      IsEnabled("MELON_ENGINE_TRACE")) {
     std::cerr << "  [engine] directory " << android_path << " -> "
               << host_path << '\n';
   }
 }
 
 size_t GetEngineStackSize() {
-  const char* value = std::getenv("MOCKTAIL_ENGINE_STACK_MB");
+  const char* value = std::getenv("MELON_ENGINE_STACK_MB");
   if (value == nullptr || value[0] == '\0') {
     return kDefaultEngineStackSize;
   }
@@ -1406,20 +1406,20 @@ void PublishCurrentJniEnv(JNIEnv* env) {
   // address is fixed for the life of the process.
   static SetCurrentJniEnvFn set_current_jni_env =
       reinterpret_cast<SetCurrentJniEnvFn>(
-          ::dlsym(RTLD_DEFAULT, "mocktail_set_current_jni_env"));
+          ::dlsym(RTLD_DEFAULT, "melon_set_current_jni_env"));
   if (set_current_jni_env) {
     set_current_jni_env(env);
   }
 }
 
 bool EngineTraceEnabled() {
-  return IsEnabled("MOCKTAIL_ENGINE_TRACE");
+  return IsEnabled("MELON_ENGINE_TRACE");
 }
 
 void PreloadPthreadSymbols() {
   using PreloadPthreadSymbolsFn = void (*)();
   auto* preload_pthread_symbols = reinterpret_cast<PreloadPthreadSymbolsFn>(
-      ::dlsym(RTLD_DEFAULT, "mocktail_preload_pthread_symbols"));
+      ::dlsym(RTLD_DEFAULT, "melon_preload_pthread_symbols"));
   if (preload_pthread_symbols) {
     preload_pthread_symbols();
   }
@@ -1457,12 +1457,12 @@ void PrintNativeBypass(const char* name, const char* flag) {
 }
 
 
-mocktail::compat::HostAbiExperimentResult g_host_abi_install_result;
+melon::compat::HostAbiExperimentResult g_host_abi_install_result;
 bool g_host_abi_install_attempted = false;
 
 bool HostAbiExperimentRequested() {
   return g_allow_host_abi_bridges.load(std::memory_order_acquire) &&
-         !IsDisabled("MOCKTAIL_HOST_ABI_BRIDGES");
+         !IsDisabled("MELON_HOST_ABI_BRIDGES");
 }
 
 // Roblox's own mimalloc is in use exactly when the profile installed.
@@ -1482,7 +1482,7 @@ bool InstallActiveHostAbiExperiment(uintptr_t libroblox_base) {
     return false;
   }
 
-  const mocktail::compat::HostAbiProfile* profile =
+  const melon::compat::HostAbiProfile* profile =
       g_active_host_abi_profile.load(std::memory_order_acquire);
   if (libroblox_base == 0 || profile == nullptr) {
     std::cerr << "  [compat] host ABI install has no active profile/base\n"
@@ -1491,7 +1491,7 @@ bool InstallActiveHostAbiExperiment(uintptr_t libroblox_base) {
   }
 
   g_host_abi_install_result =
-      mocktail::compat::InstallHostAbiExperiment(libroblox_base, *profile);
+      melon::compat::InstallHostAbiExperiment(libroblox_base, *profile);
   return static_cast<bool>(g_host_abi_install_result);
 }
 
@@ -1499,12 +1499,12 @@ bool InitializeActiveHostAbiThread() {
   if (!HostAbiExperimentRequested()) {
     return true;
   }
-  const mocktail::compat::HostAbiProfile* profile =
+  const melon::compat::HostAbiProfile* profile =
       g_active_host_abi_profile.load(std::memory_order_acquire);
   if (profile == nullptr || g_libroblox_base == 0) {
     return false;
   }
-  return mocktail::compat::InitializeHostAbiThread(g_libroblox_base, *profile);
+  return melon::compat::InitializeHostAbiThread(g_libroblox_base, *profile);
 }
 
 bool OffsetListContains(const char* skip_list, uintptr_t offset) {
@@ -1533,7 +1533,7 @@ bool OffsetListContains(const char* skip_list, uintptr_t offset) {
   return false;
 }
 
-extern "C" int mocktail_recover_stack_chk_fail() {
+extern "C" int melon_recover_stack_chk_fail() {
   if (g_init_with_params_recovery_in_progress != 0) {
     g_init_with_params_recovery_in_progress = 0;
     siglongjmp(g_init_with_params_jmp_buf, 1);
@@ -1618,8 +1618,8 @@ struct LibRobloxConstructorEnv {
 
 const LibRobloxConstructorEnv& LibRobloxConstructorEnvironment() {
   static const LibRobloxConstructorEnv env{
-      std::getenv("MOCKTAIL_SKIP_LIBROBLOX_CTOR_OFFSETS"),
-      std::getenv("MOCKTAIL_SKIP_LIBROBLOX_CTOR_INDEX_RANGES"),
+      std::getenv("MELON_SKIP_LIBROBLOX_CTOR_OFFSETS"),
+      std::getenv("MELON_SKIP_LIBROBLOX_CTOR_INDEX_RANGES"),
       LibRobloxConstructorTraceEnabled(),
   };
   return env;
@@ -1667,7 +1667,7 @@ void MaybePrintLibRobloxConstructorSummary(size_t idx) {
             << std::flush;
 }
 
-extern "C" void MocktailConstructorWrapper() {
+extern "C" void MelonConstructorWrapper() {
   if (g_current_ctor_index >= g_original_ctors.size()) {
     std::cerr << "  [ctor] Warning: constructor index " << g_current_ctor_index
               << " out of bounds!\n" << std::flush;
@@ -1692,7 +1692,7 @@ extern "C" void MocktailConstructorWrapper() {
     MaybePrintLibRobloxConstructorSummary(idx);
     return;
   }
-  const mocktail::compat::HostAbiProfile* active_host_profile =
+  const melon::compat::HostAbiProfile* active_host_profile =
       g_active_host_abi_profile.load(std::memory_order_acquire);
   const bool use_native_mimalloc = HostAbiInstalled();
   if (g_allow_host_constructor_replay.load(std::memory_order_acquire) &&
@@ -1731,16 +1731,16 @@ extern "C" void MocktailConstructorWrapper() {
   void (*fn)() = reinterpret_cast<void(*)()>(orig);
   fn();
   if (use_native_mimalloc && active_host_profile != nullptr) {
-    const mocktail::compat::NativeMimallocBootstrapStatus bootstrap_status =
-        mocktail::compat::CompleteNativeMimallocConstructor(
+    const melon::compat::NativeMimallocBootstrapStatus bootstrap_status =
+        melon::compat::CompleteNativeMimallocConstructor(
             g_libroblox_base_static, *active_host_profile, idx);
     if (bootstrap_status ==
-        mocktail::compat::NativeMimallocBootstrapStatus::kInitialized) {
+        melon::compat::NativeMimallocBootstrapStatus::kInitialized) {
       std::cout << "  [ctor] Native mimalloc thread state initialized after ["
                 << idx << "]\n"
                 << std::flush;
     } else if (bootstrap_status ==
-               mocktail::compat::NativeMimallocBootstrapStatus::kFailed) {
+               melon::compat::NativeMimallocBootstrapStatus::kFailed) {
       std::cerr << "  [ctor] Native mimalloc thread state initialization "
                    "failed after ["
                 << idx << "]\n"
@@ -1757,10 +1757,10 @@ extern "C" void MocktailConstructorWrapper() {
 // Rebuilds the font overlay from the font picked in Settings and exports it
 // to the asset lookup. Empty without a pick or while custom assets are off.
 std::filesystem::path PrepareCustomFontOverlay() {
-  unsetenv("MOCKTAIL_FONT_OVERLAY_DIR");
-  const mocktail::runtime::RuntimePaths& paths = CurrentRuntimePaths();
+  unsetenv("MELON_FONT_OVERLAY_DIR");
+  const melon::runtime::RuntimePaths& paths = CurrentRuntimePaths();
   const std::filesystem::path font =
-      mocktail::runtime::InstalledCustomFont(paths.custom_font_dir());
+      melon::runtime::InstalledCustomFont(paths.custom_font_dir());
   if (ActiveAssetOverlayDir().empty() || font.empty()) {
     return {};
   }
@@ -1768,14 +1768,14 @@ std::filesystem::path PrepareCustomFontOverlay() {
   const auto started = std::chrono::steady_clock::now();
   std::size_t replaced = 0;
   std::string error;
-  if (!mocktail::runtime::BuildCustomFontOverlay(
+  if (!melon::runtime::BuildCustomFontOverlay(
           font, std::filesystem::path(DefaultAssetPath()) / "fonts",
           out, &replaced, &error)) {
     std::cerr << "  [asset] custom font not applied: " << error << '\n'
               << std::flush;
     return {};
   }
-  setenv("MOCKTAIL_FONT_OVERLAY_DIR", out.c_str(), 1);
+  setenv("MELON_FONT_OVERLAY_DIR", out.c_str(), 1);
   std::cout << "  [asset] custom font " << font.filename().string()
             << " replaces " << replaced
             << " Roblox font file(s) and families in "
@@ -1792,23 +1792,23 @@ std::filesystem::path PrepareCustomFontOverlay() {
 // before any libroblox code does: the segment loses PROT_EXEC while it is
 // written.
 void DisableOverlaidAssetMappings(uintptr_t base) {
-  const char* asset_root = std::getenv("MOCKTAIL_ASSET_ROOT");
+  const char* asset_root = std::getenv("MELON_ASSET_ROOT");
   const std::filesystem::path shipped_root =
       asset_root != nullptr ? asset_root : DefaultAssetPath();
-  std::vector<std::string> names = mocktail::runtime::WithoutShippedAssets(
-      mocktail::runtime::OverlayRbxAssetNames(ActiveAssetOverlayDir()),
+  std::vector<std::string> names = melon::runtime::WithoutShippedAssets(
+      melon::runtime::OverlayRbxAssetNames(ActiveAssetOverlayDir()),
       shipped_root);
-  for (std::string& name : mocktail::runtime::WithoutShippedAssets(
-           mocktail::runtime::OverlayRbxAssetNames(PrepareCustomFontOverlay()),
+  for (std::string& name : melon::runtime::WithoutShippedAssets(
+           melon::runtime::OverlayRbxAssetNames(PrepareCustomFontOverlay()),
            shipped_root)) {
     if (std::find(names.begin(), names.end(), name) == names.end()) {
       names.push_back(std::move(name));
     }
   }
   // Stock cursors become transparent local files under the system theme.
-  if (mocktail::runtime::RobloxCursorThemeActive()) {
+  if (melon::runtime::RobloxCursorThemeActive()) {
     for (std::string& name :
-         mocktail::runtime::StockSystemCursorAssetNames()) {
+         melon::runtime::StockSystemCursorAssetNames()) {
       if (std::find(names.begin(), names.end(), name) == names.end()) {
         names.push_back(std::move(name));
       }
@@ -1839,7 +1839,7 @@ void DisableOverlaidAssetMappings(uintptr_t base) {
                  PROT_READ | PROT_WRITE) != 0) {
       continue;
     }
-    changed += mocktail::runtime::DisableAssetNameMappings(
+    changed += melon::runtime::DisableAssetNameMappings(
         reinterpret_cast<std::uint8_t*>(begin), segment.p_filesz, names);
     mprotect(reinterpret_cast<void*>(page_begin), span, original);
   }
@@ -1850,11 +1850,11 @@ void DisableOverlaidAssetMappings(uintptr_t base) {
 }
 
 void PublishRobloxCursor(
-    mocktail::runtime::RobloxCursorKind kind,
-    const std::shared_ptr<const mocktail::CursorImage>& image) {
-  using mocktail::runtime::RobloxCursorKind;
-  using mocktail::window::CursorShape;
-  mocktail::window::PublishRobloxCursor(
+    melon::runtime::RobloxCursorKind kind,
+    const std::shared_ptr<const melon::CursorImage>& image) {
+  using melon::runtime::RobloxCursorKind;
+  using melon::window::CursorShape;
+  melon::window::PublishRobloxCursor(
       kind == RobloxCursorKind::kArrow     ? CursorShape::kArrow
       : kind == RobloxCursorKind::kPointer ? CursorShape::kPointer
       : kind == RobloxCursorKind::kText    ? CursorShape::kText
@@ -1864,16 +1864,16 @@ void PublishRobloxCursor(
 }
 
 std::string FetchCursorPicture(void* context, const std::string& content) {
-  return static_cast<mocktail::services::CursorPictureSource*>(context)->Fetch(
+  return static_cast<melon::services::CursorPictureSource*>(context)->Fetch(
       content);
 }
 
 // An input of "disabled" is the microphone switch, which waits for a restart.
 void ApplyLiveAudioDevice(const std::string& name, bool input) {
-  using namespace mocktail::audio;
+  using namespace melon::audio;
   std::uint32_t id = 0;
   std::string resolved;
-  mocktail::Status status;
+  melon::Status status;
   if (input) {
     std::vector<SdlRecordingDevice> devices;
     status = ListSdlRecordingDevices(&devices);
@@ -1900,10 +1900,10 @@ void ApplyLiveAudioDevice(const std::string& name, bool input) {
 }
 
 void ApplyLiveConfig(
-    const mocktail::runtime::LiveConfigChange& change,
-    mocktail::runtime::RobloxWindowInputRuntime* input,
-    mocktail::runtime::DiscordRpcSession* discord,
-    mocktail::runtime::MemoryLimitWatchdog* watchdog) {
+    const melon::runtime::LiveConfigChange& change,
+    melon::runtime::RobloxWindowInputRuntime* input,
+    melon::runtime::DiscordRpcSession* discord,
+    melon::runtime::MemoryLimitWatchdog* watchdog) {
   const auto& before = change.before;
   const auto& after = change.after;
   const auto& capabilities = after.input_capabilities();
@@ -1916,7 +1916,7 @@ void ApplyLiveConfig(
                  capabilities.controller_deadzone);
   }
   if (after.window().title != before.window().title) {
-    mocktail::window::SetTitle(after.window().title.c_str());
+    melon::window::SetTitle(after.window().title.c_str());
   }
   if (watchdog != nullptr && after.performance().memory_limit_mb !=
                                  before.performance().memory_limit_mb) {
@@ -1931,7 +1931,7 @@ void ApplyLiveConfig(
                        after.performance().memory_limit_mb));
     }
   }
-  if (!mocktail::runtime::SameDiscordDisplay(before.discord_rpc(),
+  if (!melon::runtime::SameDiscordDisplay(before.discord_rpc(),
                                              after.discord_rpc())) {
     discord->Reconfigure(after.discord_rpc());
   }
@@ -1946,7 +1946,7 @@ void ApplyLiveConfig(
 
 // Must run before any libroblox code does: it patches the cursor draw.
 void InstallCursorHooks(uintptr_t base) {
-  mocktail::runtime::RobloxCursorOptions options;
+  melon::runtime::RobloxCursorOptions options;
   options.system_theme =
       g_system_cursor_requested.load(std::memory_order_acquire);
   options.hardware = g_hardware_cursor_requested.load(std::memory_order_acquire);
@@ -1955,11 +1955,11 @@ void InstallCursorHooks(uintptr_t base) {
   }
   if (options.hardware) {
     // Lives as long as the process: the picture worker never stops.
-    static auto* http = new mocktail::services::CurlHttpClient;
+    static auto* http = new melon::services::CurlHttpClient;
     // The sign-in is in its file, or in the keyring with auth.use_libsecret.
     // Re-read at most once a minute, so a rotated cookie is picked up without
     // starting the keyring helper for every download.
-    static auto* pictures = new mocktail::services::CursorPictureSource(
+    static auto* pictures = new melon::services::CursorPictureSource(
         http,
         [path = CurrentRuntimePaths().cookie_file()] {
           static std::mutex mutex;
@@ -1970,26 +1970,26 @@ void InstallCursorHooks(uintptr_t base) {
           if (saved.empty() || now - read_at >= std::chrono::minutes(1)) {
             read_at = now;
             static const auto secrets =
-                mocktail::runtime::OpenRobloxSecretStore();
-            mocktail::runtime::StoredCookie cookie =
-                mocktail::runtime::LoadManagedRobloxCookie(path, *secrets);
-            if (cookie.status == mocktail::runtime::StoredCookieStatus::kFound)
+                melon::runtime::OpenRobloxSecretStore();
+            melon::runtime::StoredCookie cookie =
+                melon::runtime::LoadManagedRobloxCookie(path, *secrets);
+            if (cookie.status == melon::runtime::StoredCookieStatus::kFound)
               saved = std::move(cookie.value);
           }
           return saved;
         },
         ActiveAssetOverlayDir(), [] {
           // Roblox reports its asset folder once it starts.
-          const char* root = std::getenv("MOCKTAIL_ASSET_ROOT");
+          const char* root = std::getenv("MELON_ASSET_ROOT");
           return std::filesystem::path(root != nullptr ? root
                                                        : DefaultAssetPath());
         });
     options.fetch = &FetchCursorPicture;
     options.fetch_context = pictures;
-    options.desktop_shows_cursor = &mocktail::window::DesktopShowsRobloxCursor;
+    options.desktop_shows_cursor = &melon::window::DesktopShowsRobloxCursor;
   }
   std::string error;
-  if (!mocktail::runtime::InstallRobloxCursorHooks(
+  if (!melon::runtime::InstallRobloxCursorHooks(
           base, options, &PublishRobloxCursor, &error)) {
     std::cerr << "  [cursor] cursor settings unavailable for this Roblox "
                  "version, Roblox keeps drawing its cursors: "
@@ -2000,7 +2000,7 @@ void InstallCursorHooks(uintptr_t base) {
 
 void InstallHttpFailureBodyHook(uintptr_t base) {
   std::string error;
-  if (!mocktail::runtime::InstallRobloxHttpFailureBodyHook(base, &error)) {
+  if (!melon::runtime::InstallRobloxHttpFailureBodyHook(base, &error)) {
     std::cerr << "  [http] failed-response bodies not logged for this Roblox "
                  "version: "
               << error << '\n'
@@ -2008,7 +2008,7 @@ void InstallHttpFailureBodyHook(uintptr_t base) {
   }
 }
 
-extern "C" void mocktail_before_soinfo_constructors(const char* realpath,
+extern "C" void melon_before_soinfo_constructors(const char* realpath,
                                                     uintptr_t base) {
   if (realpath == nullptr || std::strstr(realpath, "libroblox.so") == nullptr ||
       base == 0) {
@@ -2019,10 +2019,10 @@ extern "C" void mocktail_before_soinfo_constructors(const char* realpath,
   InstallCursorHooks(base);
   InstallHttpFailureBodyHook(base);
   DisableOverlaidAssetMappings(base);
-  g_mocktail_abort_libroblox_base = base;
+  g_melon_abort_libroblox_base = base;
   g_libroblox_base_static = base;
 
-  const mocktail::compat::HostAbiProfile* host_abi =
+  const melon::compat::HostAbiProfile* host_abi =
       g_active_host_abi_profile.load(std::memory_order_acquire);
 
   // Host alloc bridges must be in place before any constructor executes.
@@ -2032,20 +2032,20 @@ extern "C" void mocktail_before_soinfo_constructors(const char* realpath,
     return;
   }
 
-  const char* skip_constructors = std::getenv("MOCKTAIL_SKIP_LIBROBLOX_CTORS");
+  const char* skip_constructors = std::getenv("MELON_SKIP_LIBROBLOX_CTORS");
   const bool force_run_ctors =
       skip_constructors != nullptr && std::strcmp(skip_constructors, "0") == 0;
   const bool want_light_wrap =
-      IsEnabled("MOCKTAIL_WRAP_LIBROBLOX_CTORS") || force_run_ctors;
+      IsEnabled("MELON_WRAP_LIBROBLOX_CTORS") || force_run_ctors;
   const bool use_native_mimalloc = HostAbiInstalled();
-  mocktail::compat::NativeThreadInitializer thread_initializer = nullptr;
+  melon::compat::NativeThreadInitializer thread_initializer = nullptr;
   if (use_native_mimalloc && host_abi != nullptr &&
       host_abi->data_seeds.allocator_thread_initializer != 0) {
     thread_initializer =
-        reinterpret_cast<mocktail::compat::NativeThreadInitializer>(
+        reinterpret_cast<melon::compat::NativeThreadInitializer>(
             base + host_abi->data_seeds.allocator_thread_initializer);
   }
-  mocktail::compat::ConfigureBionicPthreadThreadInitializer(
+  melon::compat::ConfigureBionicPthreadThreadInitializer(
       thread_initializer);
   libc_shim::GuestAllocator guest_allocator = nullptr;
   if (use_native_mimalloc && host_abi != nullptr &&
@@ -2083,13 +2083,13 @@ extern "C" void mocktail_before_soinfo_constructors(const char* realpath,
       host_abi->NativeMimallocConstructorRangeEndExclusive();
   g_libroblox_ctor_start_index = std::max(
       profile_ctor_start,
-      GetCtorIndexEnv("MOCKTAIL_LIBROBLOX_CTOR_START_INDEX",
+      GetCtorIndexEnv("MELON_LIBROBLOX_CTOR_START_INDEX",
                       profile_ctor_start, kCtorCount));
   g_libroblox_ctor_end_index = std::min(
       profile_ctor_end,
-      GetCtorIndexEnv("MOCKTAIL_LIBROBLOX_CTOR_END_INDEX", profile_ctor_end,
+      GetCtorIndexEnv("MELON_LIBROBLOX_CTOR_END_INDEX", profile_ctor_end,
                       kCtorCount));
-  int max_ctors = GetEnvInt("MOCKTAIL_MAX_LIBROBLOX_CTORS", -1);
+  int max_ctors = GetEnvInt("MELON_MAX_LIBROBLOX_CTORS", -1);
   if (max_ctors >= 0) {
     g_libroblox_ctor_end_index =
         std::min(g_libroblox_ctor_end_index,
@@ -2127,12 +2127,12 @@ static bool RunCopiedLibRobloxConstructors() {
     return false;
   }
   while (g_current_ctor_index < g_original_ctors.size()) {
-    MocktailConstructorWrapper();
+    MelonConstructorWrapper();
   }
   return true;
 }
 
-extern "C" bool mocktail_should_skip_soinfo_constructors(const char* realpath) {
+extern "C" bool melon_should_skip_soinfo_constructors(const char* realpath) {
   if (realpath == nullptr ||
       std::strstr(realpath, "libroblox.so") == nullptr) {
     return false;
@@ -2154,34 +2154,34 @@ extern "C" bool mocktail_should_skip_soinfo_constructors(const char* realpath) {
   // non-patched profiles so name-based JNI startup remains reachable.
   //
   // Controls:
-  //   MOCKTAIL_SKIP_LIBROBLOX_CTORS=1  force skip
-  //   MOCKTAIL_SKIP_LIBROBLOX_CTORS=0  force run
-  //   MOCKTAIL_RUN_LIBROBLOX_CTORS=1   force run (legacy name)
-  const char* skip_constructors = std::getenv("MOCKTAIL_SKIP_LIBROBLOX_CTORS");
+  //   MELON_SKIP_LIBROBLOX_CTORS=1  force skip
+  //   MELON_SKIP_LIBROBLOX_CTORS=0  force run
+  //   MELON_RUN_LIBROBLOX_CTORS=1   force run (legacy name)
+  const char* skip_constructors = std::getenv("MELON_SKIP_LIBROBLOX_CTORS");
   if (skip_constructors != nullptr) {
     if (std::strcmp(skip_constructors, "0") == 0) {
       std::cout << "  [compat] running libroblox static constructors "
-                   "(MOCKTAIL_SKIP_LIBROBLOX_CTORS=0)\n"
+                   "(MELON_SKIP_LIBROBLOX_CTORS=0)\n"
                 << std::flush;
       return RunCopiedLibRobloxConstructors();
     }
     std::cout << "  [compat] skipping libroblox static constructors "
-                 "(MOCKTAIL_SKIP_LIBROBLOX_CTORS)\n"
+                 "(MELON_SKIP_LIBROBLOX_CTORS)\n"
               << std::flush;
     return true;
   }
 
-  const char* run_constructors = std::getenv("MOCKTAIL_RUN_LIBROBLOX_CTORS");
+  const char* run_constructors = std::getenv("MELON_RUN_LIBROBLOX_CTORS");
   if (run_constructors != nullptr && std::strcmp(run_constructors, "0") != 0) {
     std::cout << "  [compat] running libroblox static constructors "
-                 "(MOCKTAIL_RUN_LIBROBLOX_CTORS)\n"
+                 "(MELON_RUN_LIBROBLOX_CTORS)\n"
               << std::flush;
     return RunCopiedLibRobloxConstructors();
   }
 
   std::cout
       << "  [compat] skipping libroblox static constructors for host load "
-         "(set MOCKTAIL_SKIP_LIBROBLOX_CTORS=0 to force native .init_array)\n"
+         "(set MELON_SKIP_LIBROBLOX_CTORS=0 to force native .init_array)\n"
       << std::flush;
   return true;
 }
@@ -2200,32 +2200,32 @@ std::string JStringToString(JNIEnv* env, jstring value) {
   return result;
 }
 
-void MocktailSetAssetPath(JNIEnv* env, jstring asset_path) {
+void MelonSetAssetPath(JNIEnv* env, jstring asset_path) {
   std::string path = JStringToString(env, asset_path);
   if (path.empty()) {
     path = DefaultAssetPath();
   }
-  setenv("MOCKTAIL_ASSET_ROOT", path.c_str(), 1);
+  setenv("MELON_ASSET_ROOT", path.c_str(), 1);
   std::cout << "  [engine] asset root set to " << path << '\n' << std::flush;
 }
 
-void MocktailAppBridgeInit(JNIEnv* env, jstring app_params) {
+void MelonAppBridgeInit(JNIEnv* env, jstring app_params) {
   std::string params = JStringToString(env, app_params);
   if (params.empty()) {
     params = "{}";
   }
-  setenv("MOCKTAIL_APP_BRIDGE_PARAMS", params.c_str(), 1);
-  setenv("MOCKTAIL_APP_BRIDGE_INIT", "1", 1);
+  setenv("MELON_APP_BRIDGE_PARAMS", params.c_str(), 1);
+  setenv("MELON_APP_BRIDGE_INIT", "1", 1);
   std::cout << "  [engine] app bridge params staged\n" << std::flush;
 }
 
-void MocktailAppBridgeStart(JNIEnv* env, jstring app_params) {
+void MelonAppBridgeStart(JNIEnv* env, jstring app_params) {
   std::string params = JStringToString(env, app_params);
   if (params.empty()) {
     params = "{}";
   }
-  setenv("MOCKTAIL_APP_BRIDGE_START_PARAMS", params.c_str(), 1);
-  setenv("MOCKTAIL_APP_STARTED", "1", 1);
+  setenv("MELON_APP_BRIDGE_START_PARAMS", params.c_str(), 1);
+  setenv("MELON_APP_STARTED", "1", 1);
   std::cout << "  [engine] app bridge marked started\n" << std::flush;
 }
 
@@ -2238,8 +2238,8 @@ jstring NewStringFromEnvDefault(JNIEnv* env, const char* env_name,
   return env->NewStringUTF(value);
 }
 
-std::string MocktailCookiePath() {
-  return MocktailConfigRoot() + "/cookie";
+std::string MelonCookiePath() {
+  return MelonConfigRoot() + "/cookie";
 }
 
 bool CookieHasAttribute(const std::string& cookie, const char* attribute) {
@@ -2284,7 +2284,7 @@ void ApplyAuthStartupDefaults(bool credential_available,
     std::cout << "  [auth] typed Roblox credential ready for native startup\n";
     return;
   }
-  if (IsEnabled("MOCKTAIL_ALLOW_NO_COOKIE_LUA_APP")) {
+  if (IsEnabled("MELON_ALLOW_NO_COOKIE_LUA_APP")) {
     std::cout << "  [auth] no Roblox cookie found; continuing in no-cookie mode\n"
               << std::flush;
     return;
@@ -2294,34 +2294,34 @@ void ApplyAuthStartupDefaults(bool credential_available,
             << std::flush;
 
   if (!user_overrode_start_lua_app_dm) {
-    setenv("MOCKTAIL_START_LUA_APP_DM", "0", 1);
+    setenv("MELON_START_LUA_APP_DM", "0", 1);
   }
   if (!user_overrode_start_lua_step) {
-    setenv("MOCKTAIL_STEP_START_LUA_APP_DM", "0", 1);
+    setenv("MELON_STEP_START_LUA_APP_DM", "0", 1);
   }
   if (!user_overrode_start_app_step) {
-    setenv("MOCKTAIL_STEP_START_APP_WITH_PARAMS", "0", 1);
+    setenv("MELON_STEP_START_APP_WITH_PARAMS", "0", 1);
   }
   if (!user_overrode_call_start_app) {
-    setenv("MOCKTAIL_CALL_REAL_APP_BRIDGE_START", "0", 1);
+    setenv("MELON_CALL_REAL_APP_BRIDGE_START", "0", 1);
   }
 }
 
 std::string ResolveClientSettingsJson(
-    const std::optional<mocktail::services::ClientSettingsResult>& resolved) {
-  const mocktail::services::ClientSettingsOptions options =
-      mocktail::services::ClientSettingsOptionsFromEnvironment(
-          mocktail::runtime::ProcessEnvironment{}, MocktailCacheRoot());
-  mocktail::services::ClientSettingsResult result;
+    const std::optional<melon::services::ClientSettingsResult>& resolved) {
+  const melon::services::ClientSettingsOptions options =
+      melon::services::ClientSettingsOptionsFromEnvironment(
+          melon::runtime::ProcessEnvironment{}, MelonCacheRoot());
+  melon::services::ClientSettingsResult result;
   if (resolved.has_value()) {
     result = *resolved;
   } else {
-    mocktail::services::CurlHttpClient http_client;
-    result = mocktail::services::ClientSettingsService(http_client)
+    melon::services::CurlHttpClient http_client;
+    result = melon::services::ClientSettingsService(http_client)
                  .Resolve(options);
   }
 
-  using mocktail::services::ClientSettingsSource;
+  using melon::services::ClientSettingsSource;
   switch (result.source) {
     case ClientSettingsSource::kExplicitJson:
       break;
@@ -2369,7 +2369,7 @@ std::string ResolveClientSettingsJson(
 
 jstring NewClientSettingsString(
     JNIEnv* env,
-    const std::optional<mocktail::services::ClientSettingsResult>& resolved) {
+    const std::optional<melon::services::ClientSettingsResult>& resolved) {
   std::string content = ResolveClientSettingsJson(resolved);
   return env->NewStringUTF(content.c_str());
 }
@@ -2483,7 +2483,7 @@ jobject NewObject(JNIEnv* env, const char* class_name) {
 }
 
 void InstallNativeGlJavaImplementation(JNIEnv* env, jclass native_gl_java_class) {
-  if (IsDisabled("MOCKTAIL_SET_NATIVE_GL_JAVA_IMPLEMENTATION")) {
+  if (IsDisabled("MELON_SET_NATIVE_GL_JAVA_IMPLEMENTATION")) {
     return;
   }
   if (env == nullptr || native_gl_java_class == nullptr) {
@@ -2522,21 +2522,21 @@ void InstallNativeGlJavaImplementation(JNIEnv* env, jclass native_gl_java_class)
 
 jobject BuildPlatformParams(JNIEnv* env, jobject surface, bool is_headless);
 
-mocktail::runtime::DisplaySize HostDisplaySize() {
-  return mocktail::runtime::ParseDisplaySize(
-      std::getenv(mocktail::runtime::kDisplaySizeEnvironment));
+melon::runtime::DisplaySize HostDisplaySize() {
+  return melon::runtime::ParseDisplaySize(
+      std::getenv(melon::runtime::kDisplaySizeEnvironment));
 }
 
 // Live window pixels once the host window exists; the initial window size
 // handoff otherwise.
-mocktail::runtime::DisplaySize HostWindowPixelSize() {
-  const mocktail::window::WindowViewportSnapshot viewport =
-      mocktail::window::GetWindowViewportSnapshot();
+melon::runtime::DisplaySize HostWindowPixelSize() {
+  const melon::window::WindowViewportSnapshot viewport =
+      melon::window::GetWindowViewportSnapshot();
   if (viewport.valid()) {
     return {viewport.pixel_width, viewport.pixel_height};
   }
-  return mocktail::runtime::ParseDisplaySize(
-      std::getenv(mocktail::runtime::kWindowSizeEnvironment));
+  return melon::runtime::ParseDisplaySize(
+      std::getenv(melon::runtime::kWindowSizeEnvironment));
 }
 
 jobject BuildDeviceParams(JNIEnv* env) {
@@ -2546,25 +2546,25 @@ jobject BuildDeviceParams(JNIEnv* env) {
   }
 
   const std::string device_name =
-      GetEnvString("MOCKTAIL_DEVICE_NAME", "Mocktail Linux");
+      GetEnvString("MELON_DEVICE_NAME", "Melon Linux");
   const std::string manufacturer =
-      GetEnvString("MOCKTAIL_DEVICE_MANUFACTURER", "Mocktail");
+      GetEnvString("MELON_DEVICE_MANUFACTURER", "Melon");
   const std::string device_sku = GetEnvString(
-      "MOCKTAIL_DEVICE_SKU",
-      ("mocktail-" + std::string(mocktail::compat::kGuestCpuName)).c_str());
+      "MELON_DEVICE_SKU",
+      ("melon-" + std::string(melon::compat::kGuestCpuName)).c_str());
   const std::string soc_model =
-      GetEnvString("MOCKTAIL_DEVICE_SOC_MODEL",
-                   std::string(mocktail::compat::kGuestCpuName).c_str());
+      GetEnvString("MELON_DEVICE_SOC_MODEL",
+                   std::string(melon::compat::kGuestCpuName).c_str());
   SetStringField(env, params, "osVersion", "33");
   SetStringField(env, params, "deviceName", device_name.c_str());
   const std::string app_version =
-      GetEnvString("MOCKTAIL_ROBLOX_VERSION", "unknown");
+      GetEnvString("MELON_ROBLOX_VERSION", "unknown");
   SetStringField(env, params, "appVersion", app_version.c_str());
   SetStringField(env, params, "country", "US");
   SetStringField(env, params, "manufacturer", manufacturer.c_str());
-  const mocktail::runtime::DisplaySize display_size =
-      mocktail::runtime::ParseDisplaySize(
-          std::getenv(mocktail::runtime::kDisplaySizeEnvironment));
+  const melon::runtime::DisplaySize display_size =
+      melon::runtime::ParseDisplaySize(
+          std::getenv(melon::runtime::kDisplaySizeEnvironment));
   const std::string display_resolution = std::to_string(display_size.width) +
                                          "x" +
                                          std::to_string(display_size.height);
@@ -2575,15 +2575,15 @@ jobject BuildDeviceParams(JNIEnv* env) {
   SetStringField(env, params, "appBuildVariant", "googleProdRelease");
   SetStringField(env, params, "testDeviceName", device_name.c_str());
 
-  // MOCKTAIL_DISABLE_LOW_RAM_DEVICE forces the normal-RAM profile even when
+  // MELON_DISABLE_LOW_RAM_DEVICE forces the normal-RAM profile even when
   // the host total cannot be read or is below 4 GiB.
-  std::uint64_t host_memory_bytes = mocktail::runtime::DetectHostMemoryBytes();
-  if (IsEnabled("MOCKTAIL_DISABLE_LOW_RAM_DEVICE")) {
+  std::uint64_t host_memory_bytes = melon::runtime::DetectHostMemoryBytes();
+  if (IsEnabled("MELON_DISABLE_LOW_RAM_DEVICE")) {
     host_memory_bytes =
         std::max<std::uint64_t>(host_memory_bytes, 4096ULL * 1024ULL * 1024ULL);
   }
-  const mocktail::runtime::DeviceMemoryProfile memory =
-      mocktail::runtime::BuildDeviceMemoryProfile(host_memory_bytes);
+  const melon::runtime::DeviceMemoryProfile memory =
+      melon::runtime::BuildDeviceMemoryProfile(host_memory_bytes);
   SetIntField(env, params, "deviceTotalMemoryMB", memory.total_memory_mb);
   SetIntField(env, params, "displayPhysicalWidthPixels", display_size.width);
   SetIntField(env, params, "displayPhysicalHeightPixels",
@@ -2628,19 +2628,19 @@ jobject BuildAppBridgeInitParams(JNIEnv* env, jstring client_settings,
                  "Lcom/roblox/engine/jni/model/PlatformParams;",
                  platform_params);
   jobject start_game_device_params =
-      IsEnabled("MOCKTAIL_START_GAME_DEVICE_PARAMS_NON_NULL") ? device_params
+      IsEnabled("MELON_START_GAME_DEVICE_PARAMS_NON_NULL") ? device_params
                                                              : nullptr;
   SetObjectField(env, params, "deviceParams",
                  "Lcom/roblox/engine/jni/model/DeviceParams;",
                  start_game_device_params);
   SetStringField(env, params, "baseURL", "https://www.roblox.com");
   const std::string user_agent = GetEnvString(
-      "MOCKTAIL_USER_AGENT", "Roblox/unknown (Linux; Android 33; Mocktail)");
+      "MELON_USER_AGENT", "Roblox/unknown (Linux; Android 33; Melon)");
   SetStringField(env, params, "userAgent", user_agent.c_str());
   SetBooleanField(env, params, "isTablet", JNI_FALSE);
   SetBooleanField(env, params, "isPotato", JNI_FALSE);
   SetBooleanField(env, params, "isVrDevice",
-                  IsEnabled("MOCKTAIL_VR_ENABLED") ? JNI_TRUE : JNI_FALSE);
+                  IsEnabled("MELON_VR_ENABLED") ? JNI_TRUE : JNI_FALSE);
   SetStringField(env, params, "buildVariant", "googleProdRelease");
   SetObjectField(env, params, "vrContext", "Landroid/app/Activity;",
                  activity);
@@ -2690,15 +2690,15 @@ jobject BuildAppBridgeInitParams(JNIEnv* env, jstring client_settings,
   SetStringField(env, params, "packageName", "com.roblox.client");
   SetStringField(env, params, "platformName", "Android");
   const std::string init_app_version =
-      GetEnvString("MOCKTAIL_ROBLOX_VERSION", "unknown");
+      GetEnvString("MELON_ROBLOX_VERSION", "unknown");
   SetStringField(env, params, "appVersion", init_app_version.c_str());
   const std::string init_device_name =
-      GetEnvString("MOCKTAIL_DEVICE_NAME", "Mocktail Headless");
+      GetEnvString("MELON_DEVICE_NAME", "Melon Headless");
   SetStringField(env, params, "deviceName", init_device_name.c_str());
   SetStringField(env, params, "locale", "en_us");
   SetRobloxServiceUrlFields(env, params);
 
-  const mocktail::runtime::DisplaySize init_display = HostDisplaySize();
+  const melon::runtime::DisplaySize init_display = HostDisplaySize();
   SetIntField(env, params, "screenWidth", init_display.width);
   SetIntField(env, params, "screenHeight", init_display.height);
   SetIntField(env, params, "densityDpi", 160);
@@ -2730,35 +2730,35 @@ jobject BuildPlatformParams(JNIEnv* env, jobject surface, bool is_headless) {
   SetObjectField(env, params, "surface", "Landroid/view/Surface;", surface);
   SetStringField(env, params, "platform", "Android");
   const std::string platform_device_name =
-      GetEnvString("MOCKTAIL_DEVICE_NAME", "Mocktail Headless");
+      GetEnvString("MELON_DEVICE_NAME", "Melon Headless");
   SetStringField(env, params, "deviceName", platform_device_name.c_str());
   SetStringField(env, params, "locale", "en_us");
   SetStringField(env, params, "assetFolderPath", DefaultAssetPath().c_str());
-  const mocktail::runtime::DisplaySize platform_window = HostWindowPixelSize();
-  const mocktail::runtime::DisplaySize platform_display = HostDisplaySize();
+  const melon::runtime::DisplaySize platform_window = HostWindowPixelSize();
+  const melon::runtime::DisplaySize platform_display = HostDisplaySize();
   SetIntField(env, params, "width", platform_window.width);
   SetIntField(env, params, "height", platform_window.height);
   SetIntField(env, params, "screenWidth", platform_display.width);
   SetIntField(env, params, "screenHeight", platform_display.height);
   SetIntField(env, params, "densityDpi", 160);
   SetIntField(env, params, "viewportWidthMm",
-              mocktail::runtime::PixelsToMillimetersAtDesktopDpi(
+              melon::runtime::PixelsToMillimetersAtDesktopDpi(
                   platform_display.width));
   SetIntField(env, params, "viewportHeightMm",
-              mocktail::runtime::PixelsToMillimetersAtDesktopDpi(
+              melon::runtime::PixelsToMillimetersAtDesktopDpi(
                   platform_display.height));
-  const mocktail::window::WindowViewportSnapshot viewport =
-      mocktail::window::GetWindowViewportSnapshot();
+  const melon::window::WindowViewportSnapshot viewport =
+      melon::window::GetWindowViewportSnapshot();
   SetFloatField(env, params, "dpiScale", viewport.dpi_scale);
   SetBooleanField(
       env, params, "isKeyboardDevice",
-      IsEnabled("MOCKTAIL_KEYBOARD_ENABLED_INTERNAL") ? JNI_TRUE : JNI_FALSE);
+      IsEnabled("MELON_KEYBOARD_ENABLED_INTERNAL") ? JNI_TRUE : JNI_FALSE);
   SetBooleanField(
       env, params, "isMouseDevice",
-      IsEnabled("MOCKTAIL_MOUSE_ENABLED_INTERNAL") ? JNI_TRUE : JNI_FALSE);
+      IsEnabled("MELON_MOUSE_ENABLED_INTERNAL") ? JNI_TRUE : JNI_FALSE);
   SetBooleanField(
       env, params, "isTouchDevice",
-      IsEnabled("MOCKTAIL_TOUCH_ENABLED_INTERNAL") ? JNI_TRUE : JNI_FALSE);
+      IsEnabled("MELON_TOUCH_ENABLED_INTERNAL") ? JNI_TRUE : JNI_FALSE);
   SetBooleanField(env, params, "isLuaHomePageEnabled", JNI_TRUE);
   SetBooleanField(env, params, "isLuaGamesPageEnabled", JNI_TRUE);
   SetBooleanField(env, params, "isLuaChatEnabled", JNI_TRUE);
@@ -2801,8 +2801,8 @@ jobject BuildStartAppParams(JNIEnv* env, jstring app_params,
   SetBooleanField(env, params, "isUnder13", JNI_FALSE);
   SetStringField(env, params, "username", identity.username.c_str());
   SetIntField(env, params, "membershipType",
-              GetEnvInt("MOCKTAIL_ROBLOX_MEMBERSHIP_TYPE", 0));
-  const char* theme = std::getenv("MOCKTAIL_RESOLVED_THEME_INTERNAL");
+              GetEnvInt("MELON_ROBLOX_MEMBERSHIP_TYPE", 0));
+  const char* theme = std::getenv("MELON_RESOLVED_THEME_INTERNAL");
   SetStringField(env, params, "selectedTheme",
                  theme != nullptr ? theme : "Dark");
   SetObjectField(env, params, "vrContext", "Landroid/app/Activity;",
@@ -2848,15 +2848,15 @@ jobject BuildStartAppParams(JNIEnv* env, jstring app_params,
   SetStringField(env, params, "packageName", "com.roblox.client");
   SetStringField(env, params, "platformName", "Android");
   const std::string start_app_version =
-      GetEnvString("MOCKTAIL_ROBLOX_VERSION", "unknown");
+      GetEnvString("MELON_ROBLOX_VERSION", "unknown");
   SetStringField(env, params, "appVersion", start_app_version.c_str());
   const std::string start_device_name =
-      GetEnvString("MOCKTAIL_DEVICE_NAME", "Mocktail Linux");
+      GetEnvString("MELON_DEVICE_NAME", "Melon Linux");
   SetStringField(env, params, "deviceName", start_device_name.c_str());
   SetStringField(env, params, "locale", "en_us");
   SetRobloxServiceUrlFields(env, params);
-  const mocktail::runtime::DisplaySize start_window = HostWindowPixelSize();
-  const mocktail::runtime::DisplaySize start_display = HostDisplaySize();
+  const melon::runtime::DisplaySize start_window = HostWindowPixelSize();
+  const melon::runtime::DisplaySize start_display = HostDisplaySize();
   SetIntField(env, params, "width", start_window.width);
   SetIntField(env, params, "height", start_window.height);
   SetIntField(env, params, "screenWidth", start_display.width);
@@ -2888,40 +2888,40 @@ jobject BuildStartGameParams(JNIEnv* env, jobject platform_params,
               << std::flush;
     return nullptr;
   }
-  const jlong place_id = GetEnvLong("MOCKTAIL_PLACE_ID", 0);
+  const jlong place_id = GetEnvLong("MELON_PLACE_ID", 0);
   const jlong join_target_user_id =
-      GetEnvLong("MOCKTAIL_GAME_JOIN_USER_ID", 0);
+      GetEnvLong("MELON_GAME_JOIN_USER_ID", 0);
   const jlong conversation_id =
-      GetEnvLong("MOCKTAIL_GAME_CONVERSATION_ID", 0);
+      GetEnvLong("MELON_GAME_CONVERSATION_ID", 0);
   const jlong referred_by_player_id =
-      GetEnvLong("MOCKTAIL_REFERRED_BY_PLAYER_ID", 0);
+      GetEnvLong("MELON_REFERRED_BY_PLAYER_ID", 0);
   const jint join_request_type =
-      GetEnvInt("MOCKTAIL_GAME_JOIN_REQUEST_TYPE", -1);
+      GetEnvInt("MELON_GAME_JOIN_REQUEST_TYPE", -1);
   const std::string access_code_value =
-      GetEnvString("MOCKTAIL_GAME_ACCESS_CODE", "");
+      GetEnvString("MELON_GAME_ACCESS_CODE", "");
   const std::string link_code_value =
-      GetEnvString("MOCKTAIL_GAME_LINK_CODE", "");
+      GetEnvString("MELON_GAME_LINK_CODE", "");
   const std::string reserved_server_access_code_value =
-      GetEnvString("MOCKTAIL_GAME_RESERVED_SERVER_ACCESS_CODE", "");
-  const std::string call_id_value = GetEnvString("MOCKTAIL_GAME_CALL_ID", "");
-  const std::string event_id_value = GetEnvString("MOCKTAIL_GAME_EVENT_ID", "");
+      GetEnvString("MELON_GAME_RESERVED_SERVER_ACCESS_CODE", "");
+  const std::string call_id_value = GetEnvString("MELON_GAME_CALL_ID", "");
+  const std::string event_id_value = GetEnvString("MELON_GAME_EVENT_ID", "");
   const std::string join_attempt_id_value =
-      GetEnvString("MOCKTAIL_GAME_JOIN_ATTEMPT_ID", "");
+      GetEnvString("MELON_GAME_JOIN_ATTEMPT_ID", "");
   const std::string join_attempt_origin_value =
-      GetEnvString("MOCKTAIL_GAME_JOIN_ATTEMPT_ORIGIN", "");
+      GetEnvString("MELON_GAME_JOIN_ATTEMPT_ORIGIN", "");
   const std::string iso_context_value =
-      GetEnvString("MOCKTAIL_GAME_ISO_CONTEXT", "");
+      GetEnvString("MELON_GAME_ISO_CONTEXT", "");
   const std::string& username_value = identity.username;
   const std::string launch_data_value =
       GetEnvString(launch_data_env != nullptr ? launch_data_env
-                                              : "MOCKTAIL_GAME_PARAMS_JSON",
+                                              : "MELON_GAME_PARAMS_JSON",
                    "");
   const std::string game_id_value =
-      GetEnvString("MOCKTAIL_GAME_ID", "");
+      GetEnvString("MELON_GAME_ID", "");
   const std::string referral_page_value =
-      GetEnvString("MOCKTAIL_REFERRAL_PAGE", "");
+      GetEnvString("MELON_REFERRAL_PAGE", "");
   const std::string game_join_context_value =
-      GetEnvString("MOCKTAIL_GAME_JOIN_CONTEXT", "");
+      GetEnvString("MELON_GAME_JOIN_CONTEXT", "");
   if (EngineTraceEnabled()) {
     std::cout << "  [engine] StartGame params: place_id=" << place_id
               << " join_target_user_id=" << join_target_user_id
@@ -2988,7 +2988,7 @@ jobject BuildMockSurface(JNIEnv* env) {
   if (!surface) {
     return nullptr;
   }
-  const mocktail::runtime::DisplaySize surface_size = HostWindowPixelSize();
+  const melon::runtime::DisplaySize surface_size = HostWindowPixelSize();
   SetIntField(env, surface, "width", surface_size.width);
   SetIntField(env, surface, "height", surface_size.height);
   SetBooleanField(env, surface, "valid", JNI_TRUE);
@@ -3010,15 +3010,15 @@ AndroidDirectories ResolveAndroidDirectories() {
   const std::string data_root = SoberDataRoot();
   return {
       GetEnvStringDefaultPath(
-          "MOCKTAIL_ANDROID_DATA_DIR",
+          "MELON_ANDROID_DATA_DIR",
           DefaultSoberAwarePath(data_root.c_str(),
                                 "/data/user/0/com.roblox.client")),
       GetEnvStringDefaultPath(
-          "MOCKTAIL_ANDROID_FILES_DIR",
+          "MELON_ANDROID_FILES_DIR",
           DefaultSoberAwarePath((data_root + "/files").c_str(),
                                 "/data/user/0/com.roblox.client/files")),
       GetEnvStringDefaultPath(
-          "MOCKTAIL_ANDROID_CACHE_DIR",
+          "MELON_ANDROID_CACHE_DIR",
           DefaultSoberAwarePath((SoberCacheRoot() + "/cache").c_str(),
                                 "/data/user/0/com.roblox.client/cache"))};
 }
@@ -3033,46 +3033,46 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
   const std::string sober_cache_root = SoberCacheRoot();
   const auto [data_dir, files_dir, cache_dir] = ResolveAndroidDirectories();
   std::string settings_cache_dir = GetEnvStringDefaultPath(
-      "MOCKTAIL_ANDROID_SETTINGS_CACHE_DIR",
+      "MELON_ANDROID_SETTINGS_CACHE_DIR",
       DefaultSoberAwarePath(sober_cache_root.c_str(),
                             "/data/user/0/com.roblox.client"));
   std::string external_base = GetEnvStringDefaultPath(
-      "MOCKTAIL_ANDROID_EXTERNAL_BASE_DIR",
+      "MELON_ANDROID_EXTERNAL_BASE_DIR",
       DefaultSoberAwarePath((sober_data_root + "/sdcard/Android/data/"
                              "com.roblox.client")
                                 .c_str(),
                             "/sdcard/Android/data/com.roblox.client"));
   std::string external_dir = GetEnvStringDefaultPath(
-      "MOCKTAIL_ANDROID_EXTERNAL_DIR",
+      "MELON_ANDROID_EXTERNAL_DIR",
       DefaultSoberAwarePath((external_base + "/files").c_str(),
                             "/sdcard/Android/data/com.roblox.client/files"));
-  std::string preferences_file = GetEnvString("MOCKTAIL_ANDROID_PREFERENCES_FILE",
+  std::string preferences_file = GetEnvString("MELON_ANDROID_PREFERENCES_FILE",
                                               "prefs");
   std::string default_policy_file = GetEnvString(
-      "MOCKTAIL_DEFAULT_APP_POLICY_FILE",
+      "MELON_DEFAULT_APP_POLICY_FILE",
       "content/guac/defaultConfigs/GuacDefaultPolicy-GlobalDist.json");
   std::string base_url =
-      GetEnvString("MOCKTAIL_BASE_URL", "https://www.roblox.com/");
+      GetEnvString("MELON_BASE_URL", "https://www.roblox.com/");
   std::string api_url =
-      GetEnvString("MOCKTAIL_API_URL", "https://api.roblox.com/");
+      GetEnvString("MELON_API_URL", "https://api.roblox.com/");
   std::string roblox_channel =
-      GetEnvString("MOCKTAIL_ROBLOX_CHANNEL", "production");
+      GetEnvString("MELON_ROBLOX_CHANNEL", "production");
   std::string channel_platform_name =
-      GetEnvString("MOCKTAIL_CHANNEL_PLATFORM_NAME", "GoogleAndroidApp");
+      GetEnvString("MELON_CHANNEL_PLATFORM_NAME", "GoogleAndroidApp");
   std::string roblox_version =
-      GetEnvString("MOCKTAIL_ROBLOX_VERSION", "unknown");
+      GetEnvString("MELON_ROBLOX_VERSION", "unknown");
   std::string exception_reason_filename =
-      GetEnvString("MOCKTAIL_EXCEPTION_REASON_FILENAME",
+      GetEnvString("MELON_EXCEPTION_REASON_FILENAME",
                    "exception_reason.txt");
   std::string http_proxy_host =
-      GetEnvString("MOCKTAIL_HTTP_PROXY_HOST", "");
+      GetEnvString("MELON_HTTP_PROXY_HOST", "");
   jlong http_proxy_port =
-      static_cast<jlong>(GetEnvInt("MOCKTAIL_HTTP_PROXY_PORT", 0));
+      static_cast<jlong>(GetEnvInt("MELON_HTTP_PROXY_PORT", 0));
   std::string cookie_base_url =
-      GetEnvString("MOCKTAIL_COOKIE_BASE_URL", "https://www.roblox.com/");
+      GetEnvString("MELON_COOKIE_BASE_URL", "https://www.roblox.com/");
   std::string cookie_domain =
-      GetEnvString("MOCKTAIL_COOKIE_DOMAIN", "roblox.com");
-  const mocktail::runtime::SecureRobloxCredential* credential =
+      GetEnvString("MELON_COOKIE_DOMAIN", "roblox.com");
+  const melon::runtime::SecureRobloxCredential* credential =
       context->roblox_credential;
   const std::string_view roblox_cookies =
       credential != nullptr ? credential->view() : std::string_view();
@@ -3082,18 +3082,18 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
     std::cout << "  [engine] typed credential prepared bytes="
               << roblox_cookies.size() << '\n'
               << std::flush;
-  } else if (IsEnabled("MOCKTAIL_ALLOW_NO_COOKIE_LUA_APP")) {
+  } else if (IsEnabled("MELON_ALLOW_NO_COOKIE_LUA_APP")) {
     std::cout << "  [engine] no Roblox cookie found; proceeding without login\n"
               << std::flush;
   } else {
     std::cout << "  [engine] WARNING: no Roblox cookie found at "
-              << MocktailCookiePath() << '\n'
+              << MelonCookiePath() << '\n'
               << std::flush;
   }
   std::string android_id =
-      GetEnvString("MOCKTAIL_ANDROID_ID", "0000000000000000");
+      GetEnvString("MELON_ANDROID_ID", "0000000000000000");
   std::string advertising_id =
-      GetEnvString("MOCKTAIL_ADVERTISING_ID", "");
+      GetEnvString("MELON_ADVERTISING_ID", "");
   const jnivm::RobloxAuthIdentity& account_identity =
       context->account_identity;
   std::string account_user_id = std::to_string(account_identity.user_id);
@@ -3137,7 +3137,7 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
   jstring http_proxy_host_string = env->NewStringUTF(http_proxy_host.c_str());
   jstring cookie_base_url_string = env->NewStringUTF(cookie_base_url.c_str());
   jstring cookie_domain_string = env->NewStringUTF(cookie_domain.c_str());
-  const mocktail::runtime::SecureRobloxCredential* startup_cookies =
+  const melon::runtime::SecureRobloxCredential* startup_cookies =
       context->startup_cookies != nullptr ? context->startup_cookies
                                           : credential;
   if (startup_cookies != nullptr && credential != nullptr &&
@@ -3156,7 +3156,7 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
   jstring user_id_string = env->NewStringUTF(account_user_id.c_str());
 
   if (context->native_set_http_client_proxy &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_HTTP_CLIENT_PROXY", false)) {
+      ShouldRunStartupStep("MELON_NATIVE_SET_HTTP_CLIENT_PROXY", false)) {
     std::cout << "  [engine] NativeSettings httpClientProxy host="
               << http_proxy_host << " port=" << http_proxy_port << '\n'
               << std::flush;
@@ -3164,7 +3164,7 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
         env, settings_class, http_proxy_host_string, http_proxy_port);
   }
   if (context->native_set_exception_reason_filename &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_EXCEPTION_REASON_FILENAME",
+      ShouldRunStartupStep("MELON_NATIVE_SET_EXCEPTION_REASON_FILENAME",
                            true)) {
     std::cout << "  [engine] NativeSettings exceptionReasonFilename="
               << exception_reason_filename << '\n'
@@ -3173,14 +3173,14 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
         env, settings_class, exception_reason_filename_string);
   }
   if (context->native_set_base_url &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_BASE_URL", true)) {
+      ShouldRunStartupStep("MELON_NATIVE_SET_BASE_URL", true)) {
     std::cout << "  [engine] NativeSettings baseUrl=" << base_url
               << " apiUrl=" << api_url << '\n' << std::flush;
     context->native_set_base_url(env, settings_class, base_url_string,
                                  api_url_string);
   }
   if (context->native_set_roblox_channel &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_ROBLOX_CHANNEL", true)) {
+      ShouldRunStartupStep("MELON_NATIVE_SET_ROBLOX_CHANNEL", true)) {
     std::cout << "  [engine] NativeSettings robloxChannel=" << roblox_channel
               << '\n'
               << std::flush;
@@ -3188,7 +3188,7 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
                                        roblox_channel_string);
   }
   if (context->native_override_channel_platform_name &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_OVERRIDE_CHANNEL_PLATFORM_NAME",
+      ShouldRunStartupStep("MELON_NATIVE_OVERRIDE_CHANNEL_PLATFORM_NAME",
                            true)) {
     std::cout << "  [engine] NativeSettings channelPlatformName="
               << channel_platform_name << '\n' << std::flush;
@@ -3196,44 +3196,44 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
         env, settings_class, channel_platform_name_string);
   }
   if (context->native_set_roblox_version &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_ROBLOX_VERSION", true)) {
+      ShouldRunStartupStep("MELON_NATIVE_SET_ROBLOX_VERSION", true)) {
     std::cout << "  [engine] NativeSettings robloxVersion=" << roblox_version
               << '\n' << std::flush;
     context->native_set_roblox_version(env, settings_class,
                                        roblox_version_string);
   }
   if (context->native_set_device_info &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_DEVICE_INFO", true)) {
+      ShouldRunStartupStep("MELON_NATIVE_SET_DEVICE_INFO", true)) {
     std::cout << "  [engine] NativeSettings deviceInfo\n" << std::flush;
     jobject device_params = BuildDeviceParams(env);
     context->native_set_device_info(env, settings_class, device_params);
   }
 
-  if (ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_BASE_DATA_DIRS", true)) {
+  if (ShouldRunStartupStep("MELON_NATIVE_SET_BASE_DATA_DIRS", true)) {
     context->native_set_base_data_directories(
         env, settings_class, data_dir_string, external_base_string);
   }
-  if (ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_CACHE_DIR", true)) {
+  if (ShouldRunStartupStep("MELON_NATIVE_SET_CACHE_DIR", true)) {
     context->native_set_cache_directory(env, settings_class,
                                         settings_cache_dir_string);
   }
-  if (ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_FILES_DIR", true)) {
+  if (ShouldRunStartupStep("MELON_NATIVE_SET_FILES_DIR", true)) {
     context->native_set_files_directory(env, settings_class, files_dir_string);
   }
-  if (ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_EXTERNAL_DIR", true)) {
+  if (ShouldRunStartupStep("MELON_NATIVE_SET_EXTERNAL_DIR", true)) {
     context->native_set_external_directory(env, settings_class,
                                            external_dir_string);
   }
-  if (ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_PREFERENCES_FILE", true)) {
+  if (ShouldRunStartupStep("MELON_NATIVE_SET_PREFERENCES_FILE", true)) {
     context->native_set_preferences_file(env, settings_class,
                                          preferences_file_string);
   }
-  if (ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_DEFAULT_POLICY_FILE", false)) {
+  if (ShouldRunStartupStep("MELON_NATIVE_SET_DEFAULT_POLICY_FILE", false)) {
     context->native_set_default_app_policy_file(env, settings_class,
                                                 default_policy_file_string);
   }
   if (context->native_init_fast_log &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_INIT_FAST_LOG", true)) {
+      ShouldRunStartupStep("MELON_NATIVE_INIT_FAST_LOG", true)) {
     std::cout << "  [engine] NativeSettings initFastLog\n" << std::flush;
     context->native_init_fast_log(env, settings_class);
   }
@@ -3249,21 +3249,21 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
   if (context->native_cookie_manager_set_cookie &&
       !cookie_manager_cookies.empty() &&
       // This native path expects Roblox's full cookie backend singleton. In
-      // Mocktail it currently reaches heap function pointers, so keep it opt-in.
-      ShouldRunStartupStep("MOCKTAIL_JNI_COOKIE_MANAGER_SET_COOKIE", false)) {
+      // Melon it currently reaches heap function pointers, so keep it opt-in.
+      ShouldRunStartupStep("MELON_JNI_COOKIE_MANAGER_SET_COOKIE", false)) {
     jclass cls = find_cookie_manager_class();
     if (cls != nullptr) {
       std::cout << "  [engine] JNICookieManager.setCookie domain="
                 << cookie_domain << " bytes=" << cookie_manager_cookies.size()
                 << '\n' << std::flush;
-      if (IsEnabled("MOCKTAIL_UNSAFE_NATIVE_COOKIE_SETTER")) {
+      if (IsEnabled("MELON_UNSAFE_NATIVE_COOKIE_SETTER")) {
         context->native_cookie_manager_set_cookie(
             env, cls, cookie_domain_string, cookie_manager_cookies_string);
         std::cout << "  [engine] JNICookieManager.setCookie returned\n"
                   << std::flush;
       } else {
         std::cerr << "  [engine] JNICookieManager.setCookie blocked; set "
-                  << "MOCKTAIL_UNSAFE_NATIVE_COOKIE_SETTER=1 to run the "
+                  << "MELON_UNSAFE_NATIVE_COOKIE_SETTER=1 to run the "
                   << "known-crashing native path\n"
                   << std::flush;
       }
@@ -3271,7 +3271,7 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
   } else if (!cookie_manager_cookies.empty() &&
              context->native_cookie_manager_set_cookie != nullptr) {
     std::cout << "  [engine] JNICookieManager.setCookie skipped; set "
-              << "MOCKTAIL_JNI_COOKIE_MANAGER_SET_COOKIE=1 to force\n"
+              << "MELON_JNI_COOKIE_MANAGER_SET_COOKIE=1 to force\n"
               << std::flush;
   } else if (!cookie_manager_cookies.empty() &&
              context->native_cookie_manager_set_cookie == nullptr) {
@@ -3283,7 +3283,7 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
   // once the user signs in.
   if (context->native_set_multiple_cookies && startup_cookies != nullptr &&
       !startup_cookies->view().empty() &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_MULTIPLE_COOKIES", true)) {
+      ShouldRunStartupStep("MELON_NATIVE_SET_MULTIPLE_COOKIES", true)) {
     std::cout << "  [engine] NativeSettings multipleCookies base="
               << cookie_base_url << " bytes=" << startup_cookies->size() << '\n'
               << std::flush;
@@ -3293,7 +3293,7 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
               << std::flush;
   }
   if (context->native_set_platform_headers_with_idfa &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_PLATFORM_HEADERS", false)) {
+      ShouldRunStartupStep("MELON_NATIVE_SET_PLATFORM_HEADERS", false)) {
     std::cout << "  [engine] NativeSettings platformHeaders androidId="
               << android_id << '\n'
               << std::flush;
@@ -3302,12 +3302,12 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
         advertising_id_string);
   }
   if (context->native_set_user_id &&
-      ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_USER_ID", false)) {
+      ShouldRunStartupStep("MELON_NATIVE_SET_USER_ID", false)) {
     std::cout << "  [engine] NativeSettings userId=" << account_user_id << '\n'
               << std::flush;
     context->native_set_user_id(env, settings_class, user_id_string);
   }
-  mocktail::runtime::SecurelyClearString(&cookie_manager_cookies);
+  melon::runtime::SecurelyClearString(&cookie_manager_cookies);
 }
 
 void ConfigureLocalStorage(JNIEnv* env, const EngineStartupContext* context) {
@@ -3335,7 +3335,7 @@ void ConfigureLocalStorage(JNIEnv* env, const EngineStartupContext* context) {
   };
 
   if (context->native_init_asset_manager &&
-      ShouldRunStartupStep("MOCKTAIL_JNI_ASSET_MANAGER_SETUP", true)) {
+      ShouldRunStartupStep("MELON_JNI_ASSET_MANAGER_SETUP", true)) {
     jclass asset_manager_setup_class =
         env->FindClass("com/roblox/client/JNIAAssetManagerSetup");
     std::cout << "  [engine] JNIAAssetManagerSetup.initNative\n"
@@ -3347,7 +3347,7 @@ void ConfigureLocalStorage(JNIEnv* env, const EngineStartupContext* context) {
   }
 
   if (context->native_local_storage_set_platform_impl &&
-      ShouldRunStartupStep("MOCKTAIL_LOCAL_STORAGE_SET_PLATFORM_IMPL", false)) {
+      ShouldRunStartupStep("MELON_LOCAL_STORAGE_SET_PLATFORM_IMPL", false)) {
     jobject platform_handler = NewObject(
         env,
         "com/roblox/protocols/localstorageplatforminterface/generated/"
@@ -3376,7 +3376,7 @@ void ConfigureLocalStorage(JNIEnv* env, const EngineStartupContext* context) {
   }
 
   if (!context->native_init_storage_manager ||
-      !ShouldRunStartupStep("MOCKTAIL_LOCAL_STORAGE_INIT_STORAGE_MANAGER",
+      !ShouldRunStartupStep("MELON_LOCAL_STORAGE_INIT_STORAGE_MANAGER",
                             true)) {
     return;
   }
@@ -3400,7 +3400,7 @@ void ConfigureLocalStorage(JNIEnv* env, const EngineStartupContext* context) {
 // relocates the executable. Host libraries with the same unversioned SONAME
 // do not implement the Android ABI (notably VK_KHR_android_surface).
 static std::string RuntimeBionicAdapterPath(const char* name) {
-  const char* override_dir = std::getenv("MOCKTAIL_RUNTIME_LIBRARY_DIR");
+  const char* override_dir = std::getenv("MELON_RUNTIME_LIBRARY_DIR");
   std::string directory;
   if (override_dir != nullptr && override_dir[0] != '\0') {
     directory = override_dir;
@@ -3431,9 +3431,9 @@ struct GuestLuaAppRestartState {
   bool is_headless = false;
   std::string launch_mode;
   jnivm::RobloxAuthIdentity account_identity;
-  mocktail::runtime::GameSurface engine_surface;
+  melon::runtime::GameSurface engine_surface;
   std::chrono::steady_clock::time_point engine_surface_time;
-  mocktail::runtime::LuaAppRestartSymbols symbols;
+  melon::runtime::LuaAppRestartSymbols symbols;
 };
 
 GuestLuaAppRestartState g_guest_lua_app_restart;
@@ -3477,8 +3477,8 @@ void RetainGuestLuaAppRestartInputs(
   state.is_headless = is_headless;
   state.launch_mode = launch_mode != nullptr ? launch_mode : "";
   state.account_identity = account_identity;
-  const mocktail::window::WindowSurfaceSnapshot snapshot =
-      mocktail::window::GetWindowSurfaceSnapshot();
+  const melon::window::WindowSurfaceSnapshot snapshot =
+      melon::window::GetWindowSurfaceSnapshot();
   state.engine_surface = {snapshot.generation, snapshot.native_window,
                           snapshot.width, snapshot.height, snapshot.dpi_scale};
   state.engine_surface_time = std::chrono::steady_clock::now();
@@ -3491,18 +3491,18 @@ void RetainGuestLuaAppRestartInputs(
 // Guest-session counterpart of
 // RobloxExperienceComposition::RestartLuaAppSurface. The new Surface is created
 // before the old one is released so the engine never sees a reused identity.
-mocktail::Status RestartGuestLuaAppSurface(
-    void*, const mocktail::runtime::GameSurface& host_surface) {
+melon::Status RestartGuestLuaAppSurface(
+    void*, const melon::runtime::GameSurface& host_surface) {
   GuestLuaAppRestartState& state = g_guest_lua_app_restart;
   if (!state.ready.load(std::memory_order_acquire)) {
-    return mocktail::Status::Error(
-        mocktail::StatusCode::kFailedPrecondition,
+    return melon::Status::Error(
+        melon::StatusCode::kFailedPrecondition,
         "guest LuaApp restart inputs were not retained");
   }
   const auto restart_started = std::chrono::steady_clock::now();
   JNIEnv* env = AttachMainThreadJniEnv();
   if (env == nullptr) {
-    return mocktail::Status::Error(mocktail::StatusCode::kUnavailable,
+    return melon::Status::Error(melon::StatusCode::kUnavailable,
                                    "main-thread JNIEnv is unavailable");
   }
 
@@ -3513,7 +3513,7 @@ mocktail::Status RestartGuestLuaAppSurface(
     env->DeleteLocalRef(surface_local);
   }
   if (new_surface == nullptr) {
-    return mocktail::Status::Error(mocktail::StatusCode::kUnavailable,
+    return melon::Status::Error(melon::StatusCode::kUnavailable,
                                    "could not create a recreated Surface");
   }
   jobject platform_params =
@@ -3531,11 +3531,11 @@ mocktail::Status RestartGuestLuaAppSurface(
     env->ExceptionDescribe();
     env->ExceptionClear();
   }
-  const mocktail::Status status =
+  const melon::Status status =
       exception_pending || start_app_params == nullptr
-          ? mocktail::Status::Error(mocktail::StatusCode::kUnavailable,
+          ? melon::Status::Error(melon::StatusCode::kUnavailable,
                                     "could not build guest LuaApp start params")
-          : mocktail::runtime::RestartLuaApp(env, state.native_gl_class,
+          : melon::runtime::RestartLuaApp(env, state.native_gl_class,
                                              state.symbols, start_app_params);
 
   if (start_app_params != nullptr) env->DeleteLocalRef(start_app_params);
@@ -3560,7 +3560,7 @@ mocktail::Status RestartGuestLuaAppSurface(
                    std::chrono::duration_cast<std::chrono::milliseconds>(
                        state.engine_surface_time - restart_started)
                        .count()));
-  return mocktail::Status::Ok();
+  return melon::Status::Ok();
 }
 
 void* EngineStartupThread(void* arg) {
@@ -3583,9 +3583,9 @@ void* EngineStartupThread(void* arg) {
             << " shared_vm=" << context->vm << '\n' << std::flush;
   bool attached_to_thread = false;
   JNIEnv* env = nullptr;
-  const bool skip_attach = IsEnabled("MOCKTAIL_ENGINE_SKIP_ATTACH");
+  const bool skip_attach = IsEnabled("MELON_ENGINE_SKIP_ATTACH");
   if (skip_attach) {
-    std::cout << "  [engine] skipping AttachCurrentThread (MOCKTAIL_ENGINE_SKIP_ATTACH)\n"
+    std::cout << "  [engine] skipping AttachCurrentThread (MELON_ENGINE_SKIP_ATTACH)\n"
               << std::flush;
     EngineLog("AttachCurrentThread skipped");
   } else if (context->java_vm) {
@@ -3633,11 +3633,11 @@ void* EngineStartupThread(void* arg) {
   // Keep EGL unbound by default so the worker that runs real Roblox surface
   // calls can become the first owner of the context. Binding here makes later
   // worker MakeCurrent fail with EGL_BAD_ACCESS on Mesa/Wayland.
-  if (mocktail::window::IsInitialised() &&
-      IsEnabled("MOCKTAIL_BIND_EGL_ON_STARTUP_THREAD")) {
+  if (melon::window::IsInitialised() &&
+      IsEnabled("MELON_BIND_EGL_ON_STARTUP_THREAD")) {
     std::cout << "  [engine] binding EGL context on engine thread\n"
               << std::flush;
-    mocktail::window::MakeCurrentOnThread();
+    melon::window::MakeCurrentOnThread();
   }
   // JNI_OnLoad replaces env->functions; Stage 6 needs the pseudo-VM table.
   if (env && context->vm) {
@@ -3689,26 +3689,26 @@ void* EngineStartupThread(void* arg) {
   jstring empty_string = env->NewStringUTF("");
   jstring base_url = env->NewStringUTF("https://www.roblox.com/");
   jstring user_agent = NewStringFromEnvDefault(
-      env, "MOCKTAIL_USER_AGENT",
-      "Roblox/unknown (Linux; Android 33; Mocktail)");
+      env, "MELON_USER_AGENT",
+      "Roblox/unknown (Linux; Android 33; Melon)");
   jstring android_id =
-      NewStringFromEnvDefault(env, "MOCKTAIL_ANDROID_ID", "0000000000000000");
+      NewStringFromEnvDefault(env, "MELON_ANDROID_ID", "0000000000000000");
   jstring launch_source =
-      NewStringFromEnvDefault(env, "MOCKTAIL_LAUNCH_SOURCE", "AppAndroidV");
+      NewStringFromEnvDefault(env, "MELON_LAUNCH_SOURCE", "AppAndroidV");
   jstring client_settings =
       NewClientSettingsString(env, *context->client_settings);
   jstring client_settings_overrides =
-      NewStringFromEnvDefault(env, "MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON",
+      NewStringFromEnvDefault(env, "MELON_CLIENT_SETTINGS_OVERRIDES_JSON",
                               "{}");
   jstring client_settings_signature =
-      NewStringFromEnvDefault(env, "MOCKTAIL_CLIENT_SETTINGS_SIGNATURE", "");
+      NewStringFromEnvDefault(env, "MELON_CLIENT_SETTINGS_SIGNATURE", "");
   jstring client_settings_group =
-      NewStringFromEnvDefault(env, "MOCKTAIL_CLIENT_SETTINGS_GROUP",
+      NewStringFromEnvDefault(env, "MELON_CLIENT_SETTINGS_GROUP",
                               "GoogleAndroidApp");
   jstring fast_flags =
-      NewStringFromEnvDefault(env, "MOCKTAIL_FAST_FLAGS_JSON", "{}");
+      NewStringFromEnvDefault(env, "MELON_FAST_FLAGS_JSON", "{}");
   const bool is_headless = IsHeadlessMode();
-  const char* launch_mode = std::getenv("MOCKTAIL_LAUNCH_MODE");
+  const char* launch_mode = std::getenv("MELON_LAUNCH_MODE");
   const char* default_launch_mode = is_headless ? "headless" : "normal";
   std::string default_app_params =
       std::string("{\"launchMode\":\"") + (launch_mode != nullptr &&
@@ -3717,10 +3717,10 @@ void* EngineStartupThread(void* arg) {
                                               : default_launch_mode) +
       "\",\"placeId\":0}";
   jstring app_params = NewStringFromEnvDefault(
-      env, "MOCKTAIL_APP_PARAMS_JSON", default_app_params.c_str());
+      env, "MELON_APP_PARAMS_JSON", default_app_params.c_str());
   EngineLogPtr("JNIEnv.functions", env ? env->functions : nullptr);
   jstring asset_path =
-      env->NewStringUTF(GetEnvStringDefaultPath("MOCKTAIL_ASSET_PATH",
+      env->NewStringUTF(GetEnvStringDefaultPath("MELON_ASSET_PATH",
                                                 DefaultAssetPath())
                             .c_str());
   std::string asset_path_value = JStringToString(env, asset_path);
@@ -3729,13 +3729,13 @@ void* EngineStartupThread(void* arg) {
     asset_path = env->NewStringUTF(asset_path_value.c_str());
   }
   const bool app_bridge_init_headless =
-      is_headless || IsEnabled("MOCKTAIL_APP_BRIDGE_HEADLESS_INIT_PARAMS");
+      is_headless || IsEnabled("MELON_APP_BRIDGE_HEADLESS_INIT_PARAMS");
   if (app_bridge_init_headless != is_headless) {
     std::cout << "  [engine] AppBridge init uses headless params while "
               << "windowed surface/start stay enabled\n"
               << std::flush;
   }
-  if (IsEnabled("MOCKTAIL_ENGINE_TRACE")) {
+  if (IsEnabled("MELON_ENGINE_TRACE")) {
     std::cout << "  [engine] asset path prepared: " << asset_path_value
               << '\n'
               << std::flush;
@@ -3743,7 +3743,7 @@ void* EngineStartupThread(void* arg) {
   jobject surface = BuildMockSurface(env);
   jobject game_activity = NewObject(env, "com/roblox/client/startup/MainGameActivity");
   jobject game_surface_activity =
-      IsEnabled("MOCKTAIL_PASS_ACTIVITY_TO_GAME_SURFACE_PARAMS")
+      IsEnabled("MELON_PASS_ACTIVITY_TO_GAME_SURFACE_PARAMS")
           ? game_activity
           : nullptr;
   jobject app_bridge_notification_listener =
@@ -3758,7 +3758,7 @@ void* EngineStartupThread(void* arg) {
       context->account_identity;
   jobject start_game_params =
       BuildStartGameParams(env, platform_params, device_params, surface,
-                           game_activity, "MOCKTAIL_GAME_PARAMS_JSON",
+                           game_activity, "MELON_GAME_PARAMS_JSON",
                            account_identity);
   jobject start_app_params = BuildStartAppParams(env, app_params, platform_params,
                                                  surface, is_headless,
@@ -3793,7 +3793,7 @@ void* EngineStartupThread(void* arg) {
               << game_activity_handle << '\n'
               << std::flush;
     if (game_activity_handle != 0 &&
-        IsEnabled("MOCKTAIL_DUMP_GAME_ACTIVITY_HANDLE")) {
+        IsEnabled("MELON_DUMP_GAME_ACTIVITY_HANDLE")) {
       auto** game_activity_slots = reinterpret_cast<void**>(
           static_cast<uintptr_t>(game_activity_handle));
       std::cout << "  [engine] GameActivity handle slots:";
@@ -3821,7 +3821,7 @@ void* EngineStartupThread(void* arg) {
       }
       context->native_set_asset_path(env, startup_activity_class, asset_path);
     } else {
-      MocktailSetAssetPath(env, asset_path);
+      MelonSetAssetPath(env, asset_path);
     }
     std::cout << "  [engine] nativeSetAssetPath returned\n" << std::flush;
   }
@@ -3861,7 +3861,7 @@ void* EngineStartupThread(void* arg) {
   }
 
   if (context->native_update_adapter_init &&
-      !IsDisabled("MOCKTAIL_UPDATE_ADAPTER_INIT")) {
+      !IsDisabled("MELON_UPDATE_ADAPTER_INIT")) {
     env = ensure_env();
     std::cout << "  [engine] nativeUpdateAdapterInit\n" << std::flush;
     context->native_update_adapter_init(env, native_gl_class);
@@ -3872,7 +3872,7 @@ void* EngineStartupThread(void* arg) {
       context->native_update_screen_orientation != nullptr) {
     env = ensure_env();
     const jint orientation =
-        static_cast<jint>(GetEnvInt("MOCKTAIL_SCREEN_ORIENTATION", 2));
+        static_cast<jint>(GetEnvInt("MELON_SCREEN_ORIENTATION", 2));
     std::cout << "  [engine] nativeUpdateScreenOrientation orientation="
               << orientation << '\n'
               << std::flush;
@@ -3887,7 +3887,7 @@ void* EngineStartupThread(void* arg) {
     std::cout << "  [engine] nativeInitClientSettings\n" << std::flush;
     if (sigsetjmp(g_init_client_settings_jmp_buf, 1) == 0) {
       g_init_client_settings_recovery_in_progress = 1;
-      const char* variant = std::getenv("MOCKTAIL_INIT_CLIENT_SETTINGS_VARIANT");
+      const char* variant = std::getenv("MELON_INIT_CLIENT_SETTINGS_VARIANT");
       if (variant == nullptr || variant[0] == '\0') {
         variant = "classic";
       }
@@ -3928,7 +3928,7 @@ void* EngineStartupThread(void* arg) {
                 << settings_result << " via " << variant << '\n'
                 << std::flush;
       if (context->run_native_settings &&
-          ShouldRunStartupStep("MOCKTAIL_REAPPLY_NATIVE_SETTINGS_AFTER_INIT",
+          ShouldRunStartupStep("MELON_REAPPLY_NATIVE_SETTINGS_AFTER_INIT",
                                true)) {
         std::cout << "  [engine] reapplying NativeSettings after "
                   << "nativeInitClientSettings\n"
@@ -3945,8 +3945,8 @@ void* EngineStartupThread(void* arg) {
     env = ensure_env();
     std::cout << "  [engine] nativePostClientSettingsLoadedInitialization3\n"
               << std::flush;
-    if (IsEnabled("MOCKTAIL_TRACE_POST_CLIENT_SETTINGS_JNI")) {
-      setenv("MOCKTAIL_JNI_TRACE", "1", 1);
+    if (IsEnabled("MELON_TRACE_POST_CLIENT_SETTINGS_JNI")) {
+      setenv("MELON_JNI_TRACE", "1", 1);
     }
     if (sigsetjmp(g_post_client_settings_jmp_buf, 1) == 0) {
       g_post_client_settings_recovery_in_progress = 1;
@@ -3965,7 +3965,7 @@ void* EngineStartupThread(void* arg) {
   }
 
   if (context->native_initialize_native_flags != nullptr &&
-      ShouldRunStartupStep("MOCKTAIL_INITIALIZE_NATIVE_FLAGS", false)) {
+      ShouldRunStartupStep("MELON_INITIALIZE_NATIVE_FLAGS", false)) {
     env = ensure_env();
     std::cout << "  [engine] nativeInitializeNativeFlags\n" << std::flush;
     jclass flag_jni_class =
@@ -3983,7 +3983,7 @@ void* EngineStartupThread(void* arg) {
   if (context->run_set_init_params) {
     env = ensure_env();
     if (!context->run_native_settings && context->native_set_device_info &&
-        ShouldRunStartupStep("MOCKTAIL_NATIVE_SET_DEVICE_INFO", true)) {
+        ShouldRunStartupStep("MELON_NATIVE_SET_DEVICE_INFO", true)) {
       std::cout << "  [engine] NativeSettings deviceInfo\n" << std::flush;
       jobject device_params = BuildDeviceParams(env);
       context->native_set_device_info(env, native_settings_class,
@@ -3998,7 +3998,7 @@ void* EngineStartupThread(void* arg) {
     context->native_set_init_params(env, startup_activity_class, init_params);
     std::cout << "  [engine] nativeAppBridgeSetInitParams returned\n"
               << std::flush;
-    if (context->native_retry_init && IsEnabled("MOCKTAIL_RETRY_INIT")) {
+    if (context->native_retry_init && IsEnabled("MELON_RETRY_INIT")) {
       std::cout << "  [engine] nativeRetryInit\n" << std::flush;
       context->native_retry_init(env, startup_activity_class);
       std::cout << "  [engine] nativeRetryInit returned\n" << std::flush;
@@ -4024,15 +4024,15 @@ void* EngineStartupThread(void* arg) {
   };
 
   if (!context->run_app_bridge_app_start &&
-      IsEnabled("MOCKTAIL_SET_APP_BRIDGE_NOTIFICATION_LISTENER")) {
+      IsEnabled("MELON_SET_APP_BRIDGE_NOTIFICATION_LISTENER")) {
     set_notification_listener();
   }
 
   if (context->run_app_bridge_app_start &&
       context->native_app_bridge_app_start) {
     env = ensure_env();
-    if (IsEnabled("MOCKTAIL_TRACE_APP_BRIDGE_APP_START_JNI")) {
-      setenv("MOCKTAIL_JNI_TRACE", "1", 1);
+    if (IsEnabled("MELON_TRACE_APP_BRIDGE_APP_START_JNI")) {
+      setenv("MELON_JNI_TRACE", "1", 1);
     }
     if (context->native_set_is_first_install) {
       std::cout << "  [engine] NativeAppBridgeInterface.setIsFirstInstall\n"
@@ -4043,7 +4043,7 @@ void* EngineStartupThread(void* arg) {
                 << "returned\n"
                 << std::flush;
     }
-    if (ShouldRunStartupStep("MOCKTAIL_SET_APP_BRIDGE_NOTIFICATION_LISTENER",
+    if (ShouldRunStartupStep("MELON_SET_APP_BRIDGE_NOTIFICATION_LISTENER",
                              true)) {
       set_notification_listener();
     }
@@ -4069,15 +4069,15 @@ void* EngineStartupThread(void* arg) {
       } else {
 std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
                   << std::flush;
-        MocktailAppBridgeInit(env, app_params);
+        MelonAppBridgeInit(env, app_params);
       }
     } else {
-      MocktailAppBridgeInit(env, app_params);
+      MelonAppBridgeInit(env, app_params);
     }
     std::cout << "  [engine] nativeAppBridgeV2InitWithParams returned\n"
               << std::flush;
     g_main_thread_message_pump_ready.store(1);
-    if (IsEnabled("MOCKTAIL_TRACE_MAIN_THREAD_PUMP")) {
+    if (IsEnabled("MELON_TRACE_MAIN_THREAD_PUMP")) {
       std::cerr << "  [engine] nativeCallMessagesFromMainThread pump ready\n"
                 << std::flush;
     }
@@ -4087,7 +4087,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
     env = ensure_env();
     jlong handle = run_game_activity_initialize();
     if (context->run_game_activity_surface && handle != 0) {
-      if (!IsDisabled("MOCKTAIL_GAME_ACTIVITY_CLEAR_APP_CMD_SLOT")) {
+      if (!IsDisabled("MELON_GAME_ACTIVITY_CLEAR_APP_CMD_SLOT")) {
         auto** game_activity_slots = reinterpret_cast<void**>(
             static_cast<uintptr_t>(handle));
         std::cout << "  [engine] GameActivity slot[1] before clear="
@@ -4096,16 +4096,16 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
         game_activity_slots[1] = nullptr;
       }
       auto* on_start = reinterpret_cast<GameActivityLifecycleFn>(
-          mocktail_gameactivity_on_start_native);
+          melon_gameactivity_on_start_native);
       auto* on_resume = reinterpret_cast<GameActivityLifecycleFn>(
-          mocktail_gameactivity_on_resume_native);
+          melon_gameactivity_on_resume_native);
       auto* on_surface_created = reinterpret_cast<GameActivitySurfaceCreatedFn>(
-          mocktail_gameactivity_on_surface_created_native);
+          melon_gameactivity_on_surface_created_native);
       auto* on_surface_changed = reinterpret_cast<GameActivitySurfaceChangedFn>(
-          mocktail_gameactivity_on_surface_changed_native);
+          melon_gameactivity_on_surface_changed_native);
       auto* on_surface_redraw_needed =
           reinterpret_cast<GameActivitySurfaceCreatedFn>(
-              mocktail_gameactivity_on_surface_redraw_needed_native);
+              melon_gameactivity_on_surface_redraw_needed_native);
       std::cout << "  [engine] GameActivity callbacks:"
                 << " start=" << reinterpret_cast<void*>(on_start)
                 << " resume=" << reinterpret_cast<void*>(on_resume)
@@ -4115,7 +4115,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
                 << reinterpret_cast<void*>(on_surface_redraw_needed) << '\n'
                 << std::flush;
       const bool run_lifecycle_callbacks =
-          IsEnabled("MOCKTAIL_GAME_ACTIVITY_LIFECYCLE_CALLBACKS");
+          IsEnabled("MELON_GAME_ACTIVITY_LIFECYCLE_CALLBACKS");
       if (run_lifecycle_callbacks && on_start) {
         on_start(env, game_activity, handle);
       }
@@ -4126,7 +4126,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
         on_surface_created(env, game_activity, handle, surface);
       }
       if (run_lifecycle_callbacks && on_surface_changed) {
-        const mocktail::runtime::DisplaySize changed_size =
+        const melon::runtime::DisplaySize changed_size =
             HostWindowPixelSize();
         on_surface_changed(env, game_activity, handle, surface, 4,
                            changed_size.width, changed_size.height);
@@ -4151,7 +4151,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
                   "com/roblox/universalapp/activitylifecyclecallbacks/"
                   "JNIActivityLifecycleCallbacks");
     const char* activity_name_env =
-        std::getenv("MOCKTAIL_ACTIVITY_LIFECYCLE_ACTIVITY_NAME");
+        std::getenv("MELON_ACTIVITY_LIFECYCLE_ACTIVITY_NAME");
     const char* activity_name =
         activity_name_env != nullptr && activity_name_env[0] != '\0'
             ? activity_name_env
@@ -4219,8 +4219,8 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
               << std::flush;
   }
 
-  const mocktail::platform::DisplayRefreshCapabilities display_refresh =
-      mocktail::window::GetDisplayRefreshCapabilities();
+  const melon::platform::DisplayRefreshCapabilities display_refresh =
+      melon::window::GetDisplayRefreshCapabilities();
   if (context->run_display_refresh_rate && display_refresh.valid() &&
       context->native_pass_current_display_refresh_rate) {
     env = ensure_env();
@@ -4236,7 +4236,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
 
   if (context->run_display_refresh_rate && display_refresh.valid() &&
       context->native_pass_supported_refresh_rates &&
-      IsEnabled("MOCKTAIL_PASS_SUPPORTED_REFRESH_RATES")) {
+      IsEnabled("MELON_PASS_SUPPORTED_REFRESH_RATES")) {
     env = ensure_env();
     std::cout << "  [engine] NativeGLInterface.nativePassSupportedRefreshRates"
               << " count=" << display_refresh.supported_hz.size() << '\n'
@@ -4256,10 +4256,10 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
   }
 
   if (context->native_update_app_ui_sizes &&
-      ShouldRunStartupStep("MOCKTAIL_UPDATE_APP_UI_SIZES", false)) {
+      ShouldRunStartupStep("MELON_UPDATE_APP_UI_SIZES", false)) {
     env = ensure_env();
     std::cout << "  [engine] updateAppUISizes\n" << std::flush;
-    const mocktail::runtime::DisplaySize ui_size = HostWindowPixelSize();
+    const melon::runtime::DisplaySize ui_size = HostWindowPixelSize();
     context->native_update_app_ui_sizes(env, native_gl_class, ui_size.width,
                                         ui_size.height, 0, 0, 0);
     std::cout << "  [engine] updateAppUISizes returned\n" << std::flush;
@@ -4270,7 +4270,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
     std::cout << "  [engine] NativeGLInterface.nativeUpdateMobileHapticsState\n"
               << std::flush;
     const std::string motors_json =
-        mocktail::runtime::RobloxHapticProtocolBridge::GetMotorsJson();
+        melon::runtime::RobloxHapticProtocolBridge::GetMotorsJson();
     jstring motors_str = env->NewStringUTF(motors_json.c_str());
     if (motors_str != nullptr) {
       context->native_update_mobile_haptics_state(env, native_gl_class,
@@ -4282,7 +4282,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
         << std::flush;
   }
 
-  int init_delay_ms = GetEnvInt("MOCKTAIL_APPBRIDGE_INIT_DELAY_MS", 0);
+  int init_delay_ms = GetEnvInt("MELON_APPBRIDGE_INIT_DELAY_MS", 0);
   if (init_delay_ms > 0) {
     std::cout << "  [engine] wait after AppBridge init: " << init_delay_ms
               << " ms\n"
@@ -4298,8 +4298,8 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
       usleep(static_cast<useconds_t>(delay_ms) * 1000);
     }
     env = ensure_env();
-    if (IsEnabled("MOCKTAIL_TRACE_START_LUA_JNI")) {
-      setenv("MOCKTAIL_JNI_TRACE", "1", 1);
+    if (IsEnabled("MELON_TRACE_START_LUA_JNI")) {
+      setenv("MELON_JNI_TRACE", "1", 1);
     }
     std::cout << "  [engine] " << phase << "nativeAppBridgeStartLuaAppDM\n"
               << std::flush;
@@ -4319,9 +4319,9 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
   };
 
   if (context->run_start_lua_app_dm && context->native_start_lua_app_dm &&
-      !IsEnabled("MOCKTAIL_START_LUA_APP_DM_AFTER_START_APP")) {
-    int delay_ms = GetEnvInt("MOCKTAIL_START_LUA_APP_DM_DELAY_MS", 1500);
-    if (IsEnabled("MOCKTAIL_START_LUA_APP_DM_INLINE")) {
+      !IsEnabled("MELON_START_LUA_APP_DM_AFTER_START_APP")) {
+    int delay_ms = GetEnvInt("MELON_START_LUA_APP_DM_DELAY_MS", 1500);
+    if (IsEnabled("MELON_START_LUA_APP_DM_INLINE")) {
       start_lua_app_dm("", delay_ms);
     } else {
       g_pending_main_thread_start_lua_app_dm =
@@ -4353,7 +4353,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
       }
 	  }
 
-  if (IsEnabled("MOCKTAIL_ASMA_START_TASK_SCHEDULER_FOREGROUND") &&
+  if (IsEnabled("MELON_ASMA_START_TASK_SCHEDULER_FOREGROUND") &&
       context->native_set_task_scheduler_background_mode) {
     env = ensure_env();
     if (!RunTaskSchedulerForegroundOnMainThread(
@@ -4387,7 +4387,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
                     << std::flush;
       }
     } else {
-      MocktailAppBridgeStart(env, app_params);
+      MelonAppBridgeStart(env, app_params);
     }
     std::cout << "  [engine] nativeAppBridgeV2StartAppWithParams returned\n"
               << std::flush;
@@ -4407,19 +4407,19 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
 	  }
 
 
-  if (IsEnabled("MOCKTAIL_START_LUA_APP_DM_AFTER_START_APP") &&
+  if (IsEnabled("MELON_START_LUA_APP_DM_AFTER_START_APP") &&
       context->run_start_lua_app_dm && context->native_start_lua_app_dm) {
     start_lua_app_dm("post-StartApp ",
-                     GetEnvInt("MOCKTAIL_START_LUA_APP_DM_DELAY_MS", 0));
+                     GetEnvInt("MELON_START_LUA_APP_DM_DELAY_MS", 0));
   }
 
   if (context->game_session_runtime != nullptr) {
     env = ensure_env();
-    mocktail::runtime::GameSessionPrincipal principal;
+    melon::runtime::GameSessionPrincipal principal;
     principal.kind = context->account_identity.user_id > 0
-                         ? mocktail::runtime::GameSessionPrincipalKind::
+                         ? melon::runtime::GameSessionPrincipalKind::
                                kAuthenticated
-                         : mocktail::runtime::GameSessionPrincipalKind::
+                         : melon::runtime::GameSessionPrincipalKind::
                                kLocalGuest;
     principal.generation = 1;
     principal.principal_id = context->account_identity.user_id > 0
@@ -4428,29 +4428,29 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
                                  : std::string();
     principal.base_url = "https://www.roblox.com/";
     std::string launch_parameters =
-        GetEnvString("MOCKTAIL_GAME_PARAMS_JSON", "{}");
+        GetEnvString("MELON_GAME_PARAMS_JSON", "{}");
     if (launch_parameters.empty()) {
       launch_parameters = "{}";
     }
-    mocktail::runtime::GameJoinRequest request{
-        1, GetEnvLong("MOCKTAIL_PLACE_ID", 0), std::move(launch_parameters)};
-    const mocktail::window::WindowSurfaceSnapshot window_surface =
-        mocktail::window::GetWindowSurfaceSnapshot();
+    melon::runtime::GameJoinRequest request{
+        1, GetEnvLong("MELON_PLACE_ID", 0), std::move(launch_parameters)};
+    const melon::window::WindowSurfaceSnapshot window_surface =
+        melon::window::GetWindowSurfaceSnapshot();
     if (!window_surface.available) {
       std::cerr << "  [game-session] initial typed window surface is "
                    "unavailable\n";
       return nullptr;
     }
-    mocktail::runtime::GameSurface game_surface{
+    melon::runtime::GameSurface game_surface{
         window_surface.generation, window_surface.native_window,
         window_surface.width, window_surface.height, window_surface.dpi_scale};
-    mocktail::runtime::RobloxGameSessionBinding binding{
+    melon::runtime::RobloxGameSessionBinding binding{
         {native_gl_class, surface, platform_params, game_surface_activity,
          start_game_params},
         principal,
         request,
         game_surface};
-    const mocktail::Status status =
+    const melon::Status status =
         context->game_session_runtime->InitializeAndStart(
             binding, std::move(principal), std::move(request), game_surface);
     if (!status.ok()) {
@@ -4460,14 +4460,14 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
       return nullptr;
     }
     std::cout << "  [game-session] typed lifecycle startup completed: "
-              << mocktail::runtime::GameSessionStateName(
+              << melon::runtime::GameSessionStateName(
                      context->game_session_runtime->Snapshot().state)
               << '\n'
               << std::flush;
   }
 
   if (context->native_send_app_ready &&
-      ShouldRunStartupStep("MOCKTAIL_SEND_APP_READY", false)) {
+      ShouldRunStartupStep("MELON_SEND_APP_READY", false)) {
     env = ensure_env();
     std::cout << "  [engine] nativeAppBridgeV2SendAppEventOnAppReady\n"
               << std::flush;
@@ -4482,7 +4482,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
   }
 
   if (context->native_send_game_loaded &&
-      ShouldRunStartupStep("MOCKTAIL_SEND_GAME_LOADED", false)) {
+      ShouldRunStartupStep("MELON_SEND_GAME_LOADED", false)) {
     env = ensure_env();
     std::cout << "  [engine] nativeAppBridgeV2SendAppEventOnGameLoaded\n"
               << std::flush;
@@ -4496,7 +4496,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
         << std::flush;
     if (context->native_update_mobile_haptics_state) {
       const std::string motors_json =
-          mocktail::runtime::RobloxHapticProtocolBridge::GetMotorsJson();
+          melon::runtime::RobloxHapticProtocolBridge::GetMotorsJson();
       jstring motors_str = env->NewStringUTF(motors_json.c_str());
       if (motors_str != nullptr) {
         context->native_update_mobile_haptics_state(env, native_gl_class,
@@ -4506,7 +4506,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
     }
   }
 
-  int keepalive_ms = GetEnvInt("MOCKTAIL_KEEPALIVE_MS", 0);
+  int keepalive_ms = GetEnvInt("MELON_KEEPALIVE_MS", 0);
   if (keepalive_ms > 0) {
     std::cout << "  [engine] keepalive: " << keepalive_ms << " ms\n"
               << std::flush;
@@ -4514,7 +4514,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
     std::cout << "  [engine] keepalive returned\n" << std::flush;
   }
 
-  if (IsEnabled("MOCKTAIL_KEEPALIVE")) {
+  if (IsEnabled("MELON_KEEPALIVE")) {
     std::cout << "  [engine] keepalive: forever\n" << std::flush;
     while (true) {
       sleep(1);
@@ -4536,31 +4536,31 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
 
 }  // namespace
 
-int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
+int melon::legacy::Run(const runtime::CommandLineOptions& options,
                           RuntimeDependencies dependencies) {
   const bool user_overrode_start_lua_app_dm =
-      HasEnvValue("MOCKTAIL_START_LUA_APP_DM");
+      HasEnvValue("MELON_START_LUA_APP_DM");
   const bool user_overrode_start_lua_step =
-      HasEnvValue("MOCKTAIL_STEP_START_LUA_APP_DM");
+      HasEnvValue("MELON_STEP_START_LUA_APP_DM");
   const bool user_overrode_start_app_step =
-      HasEnvValue("MOCKTAIL_STEP_START_APP_WITH_PARAMS");
+      HasEnvValue("MELON_STEP_START_APP_WITH_PARAMS");
   const bool user_overrode_call_start_app =
-      HasEnvValue("MOCKTAIL_CALL_REAL_APP_BRIDGE_START");
+      HasEnvValue("MELON_CALL_REAL_APP_BRIDGE_START");
   const bool user_overrode_call_update_surface =
-      HasEnvValue("MOCKTAIL_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE");
+      HasEnvValue("MELON_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE");
   const bool user_overrode_main_thread_message_pump =
-      HasEnvValue("MOCKTAIL_MAIN_THREAD_MESSAGE_PUMP");
+      HasEnvValue("MELON_MAIN_THREAD_MESSAGE_PUMP");
 
   std::cout << "======================================================\n"
-            << "  Mocktail Roblox Compatibility Layer\n"
+            << "  Melon Roblox Compatibility Layer\n"
             << "======================================================\n"
             << std::flush;
 
   ApplyRuntimeDefaults();
-  const mocktail::runtime::ProcessEnvironment process_environment;
-  const mocktail::runtime::RuntimeConfig runtime_config =
-      mocktail::runtime::RuntimeConfig::FromEnvironment(process_environment);
-  mocktail::runtime::DiscordRpcSession discord_rpc(
+  const melon::runtime::ProcessEnvironment process_environment;
+  const melon::runtime::RuntimeConfig runtime_config =
+      melon::runtime::RuntimeConfig::FromEnvironment(process_environment);
+  melon::runtime::DiscordRpcSession discord_rpc(
       runtime_config.discord_rpc());
   if (runtime_config.discord_rpc().enabled) {
     std::string discord_rpc_detail;
@@ -4571,52 +4571,52 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                 << "; continuing without Rich Presence\n";
     }
   }
-  mocktail::runtime::ServerMonitor server_monitor;
+  melon::runtime::ServerMonitor server_monitor;
   server_monitor.Start();
-  mocktail::runtime::ServerInfoOverlay server_info(
+  melon::runtime::ServerInfoOverlay server_info(
       server_monitor, runtime_config.overlay(),
       CurrentRuntimePaths().config_file(), dependencies.overlay_baseline());
   if (!runtime_config.headless()) {
     server_info.Start();
   }
-  nightcap::session::ServerHistoryRecorder::Options server_history_options;
+  melon::session::ServerHistoryRecorder::Options server_history_options;
   server_history_options.file =
-      nightcap::session::ServerHistoryFile(CurrentRuntimePaths().state_root());
+      melon::session::ServerHistoryFile(CurrentRuntimePaths().state_root());
   server_history_options.keep =
       static_cast<std::size_t>(runtime_config.server_history());
-  nightcap::session::ServerHistoryRecorder server_history(
+  melon::session::ServerHistoryRecorder server_history(
       std::move(server_history_options));
   server_history.Start();
-  mocktail::audio::RobloxOutputDeviceBridge::SetInputPickObserver(
+  melon::audio::RobloxOutputDeviceBridge::SetInputPickObserver(
       +[](const std::string& target) {
-        const auto saved = mocktail::runtime::SaveRuntimeConfigString(
+        const auto saved = melon::runtime::SaveRuntimeConfigString(
             CurrentRuntimePaths().config_file(), "audio.input_device", target);
         if (!saved) {
           std::fprintf(stderr, "  [audio-menu] microphone pick not saved: %s\n",
                        saved.error.c_str());
         }
       });
-  nightcap::plugins::NightcapPlugins plugins(
+  melon::plugins::MelonPlugins plugins(
       process_environment, CurrentRuntimePaths().config_root(),
       CurrentRuntimePaths().config_file(), CurrentRuntimePaths().data_root(),
       dependencies.account_identity().user_id, discord_rpc, server_monitor);
   const auto presence_observer =
       plugins.observer(server_history.observer(discord_rpc.observer()));
-  const mocktail::runtime::InputCapabilityConfig& input_capabilities =
+  const melon::runtime::InputCapabilityConfig& input_capabilities =
       runtime_config.input_capabilities();
   if (!runtime_config.frame_rate().valid()) {
-    std::cerr << "[FATAL] Invalid MOCKTAIL_FRAME_RATE_LIMIT; expected "
+    std::cerr << "[FATAL] Invalid MELON_FRAME_RATE_LIMIT; expected "
                  "-1, display, unlimited, or a positive integer\n";
     return EXIT_FAILURE;
   }
   if (!runtime_config.vr_frame_rate().valid()) {
-    std::cerr << "[FATAL] Invalid MOCKTAIL_VR_FRAME_RATE_LIMIT; expected "
+    std::cerr << "[FATAL] Invalid MELON_VR_FRAME_RATE_LIMIT; expected "
                  "-1, display, unlimited, or a positive integer\n";
     return EXIT_FAILURE;
   }
   if (!runtime_config.theme_mode_valid()) {
     std::cerr
-        << "[FATAL] Invalid MOCKTAIL_THEME; expected roblox, system, light, "
+        << "[FATAL] Invalid MELON_THEME; expected roblox, system, light, "
            "or dark\n";
     return EXIT_FAILURE;
   }
@@ -4624,11 +4624,11 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                                   std::memory_order_release);
   g_hardware_cursor_requested.store(input_capabilities.hardware_cursor,
                                     std::memory_order_release);
-  setenv("MOCKTAIL_TOUCH_ENABLED_INTERNAL",
+  setenv("MELON_TOUCH_ENABLED_INTERNAL",
          input_capabilities.touch_enabled ? "1" : "0", 1);
-  setenv("MOCKTAIL_MOUSE_ENABLED_INTERNAL",
+  setenv("MELON_MOUSE_ENABLED_INTERNAL",
          input_capabilities.mouse_enabled ? "1" : "0", 1);
-  setenv("MOCKTAIL_KEYBOARD_ENABLED_INTERNAL",
+  setenv("MELON_KEYBOARD_ENABLED_INTERNAL",
          input_capabilities.keyboard_enabled ? "1" : "0", 1);
   if (runtime_config.has_unsafe_detached_thread_overrides()) {
     std::cerr << "[FATAL] Unsupported detached legacy thread overrides:\n";
@@ -4649,8 +4649,8 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
   const std::string library_path =
       runtime_config.roblox_library_path().string();
 
-  const mocktail::compat::BuildIdResult build_id_result =
-      mocktail::compat::ReadElfBuildId(library_path);
+  const melon::compat::BuildIdResult build_id_result =
+      melon::compat::ReadElfBuildId(library_path);
   if (!build_id_result) {
     std::cerr << "[FATAL] Cannot identify Roblox library '" << library_path
               << "': " << build_id_result.error << '\n';
@@ -4658,13 +4658,13 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
   }
 
   const char* manifest_override =
-      std::getenv("MOCKTAIL_COMPATIBILITY_MANIFEST");
+      std::getenv("MELON_COMPATIBILITY_MANIFEST");
   const std::string compatibility_manifest =
       manifest_override != nullptr && manifest_override[0] != '\0'
           ? manifest_override
-          : MOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST;
-  const mocktail::compat::ProfileLookupResult profile_result =
-      mocktail::compat::FindBuildProfile(compatibility_manifest,
+          : MELON_DEFAULT_COMPATIBILITY_MANIFEST;
+  const melon::compat::ProfileLookupResult profile_result =
+      melon::compat::FindBuildProfile(compatibility_manifest,
                                          build_id_result.build_id);
   if (!profile_result) {
     std::cerr << "[FATAL] Cannot read Roblox compatibility profile: "
@@ -4679,10 +4679,10 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     return EXIT_FAILURE;
   }
 
-  const mocktail::compat::BuildProfile& build_profile =
+  const melon::compat::BuildProfile& build_profile =
       *profile_result.profile;
-  const mocktail::compat::HostAbiProfile* host_abi_profile =
-      mocktail::compat::FindHostAbiProfile(build_profile.elf_build_id);
+  const melon::compat::HostAbiProfile* host_abi_profile =
+      melon::compat::FindHostAbiProfile(build_profile.elf_build_id);
   const bool experiment_allowed =
       build_profile.default_allowed || options.allow_unverified_build;
   const bool allow_host_abi_bridges =
@@ -4701,22 +4701,22 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                                   std::memory_order_release);
   g_host_abi_install_attempted = false;
   g_host_abi_install_result = {};
-  SetEnvDefault("MOCKTAIL_ROBLOX_VERSION",
+  SetEnvDefault("MELON_ROBLOX_VERSION",
                 build_profile.version_name.c_str());
   const std::string roblox_version_code =
       std::to_string(build_profile.version_code);
-  SetEnvDefault("MOCKTAIL_ROBLOX_VERSION_CODE",
+  SetEnvDefault("MELON_ROBLOX_VERSION_CODE",
                 roblox_version_code.c_str());
   plugins.Publish("session.roblox",
-                  {{"version", GetEnvString("MOCKTAIL_ROBLOX_VERSION", "")},
+                  {{"version", GetEnvString("MELON_ROBLOX_VERSION", "")},
                    {"versionCode", build_profile.version_code}});
   const std::string default_user_agent =
       "Roblox/" + build_profile.version_name +
-      " (Linux; Android 33; Mocktail)";
-  SetEnvDefault("MOCKTAIL_USER_AGENT", default_user_agent.c_str());
+      " (Linux; Android 33; Melon)";
+  SetEnvDefault("MELON_USER_AGENT", default_user_agent.c_str());
   std::cout << "  [compat] Roblox " << build_profile.version_name
             << " Build ID " << build_profile.elf_build_id << " ("
-            << mocktail::compat::BuildStatusName(build_profile.status) << ")\n";
+            << melon::compat::BuildStatusName(build_profile.status) << ")\n";
   std::cout << "  [compat] legacy binary patches: disabled\n";
   std::cout << "  [compat] Build-ID host ABI profile: "
             << (allow_host_abi_bridges ? "allowed" : "denied")
@@ -4757,8 +4757,8 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
   std::cout << "  [compat] signal-recovery handler disabled for this Build "
                "ID\n";
   const bool is_headless = runtime_config.headless();
-  if (!HasEnvValue("MOCKTAIL_APP_BRIDGE_HEADLESS_INIT_PARAMS")) {
-    setenv("MOCKTAIL_APP_BRIDGE_HEADLESS_INIT_PARAMS", is_headless ? "1" : "0",
+  if (!HasEnvValue("MELON_APP_BRIDGE_HEADLESS_INIT_PARAMS")) {
+    setenv("MELON_APP_BRIDGE_HEADLESS_INIT_PARAMS", is_headless ? "1" : "0",
            1);
   }
   PrintStage(1, "Initialising Bionic linker + Pseudo-JVM");
@@ -4873,7 +4873,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     std::cout << "  [window] Creating " << win_w << "x" << win_h
               << " window...\n"
               << std::flush;
-    window_initialised = mocktail::window::Init(win_w, win_h, win_title);
+    window_initialised = melon::window::Init(win_w, win_h, win_title);
     if (!window_initialised) {
       std::cerr << "[FATAL] The game window could not be opened. Check that "
                    "DISPLAY or WAYLAND_DISPLAY is set and the graphics driver "
@@ -4887,7 +4887,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
   }
   if (window_initialised) {
     auto* sdl_window =
-        static_cast<SDL_Window*>(mocktail::window::GetBackendWindow());
+        static_cast<SDL_Window*>(melon::window::GetBackendWindow());
     const SDL_DisplayID display =
         sdl_window != nullptr ? SDL_GetDisplayForWindow(sdl_window) : 0;
     const SDL_DisplayMode* mode =
@@ -4900,20 +4900,20 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       const std::string display_size =
           std::to_string(std::lround(mode->w * density)) + "x" +
           std::to_string(std::lround(mode->h * density));
-      setenv(mocktail::runtime::kDisplaySizeEnvironment, display_size.c_str(),
+      setenv(melon::runtime::kDisplaySizeEnvironment, display_size.c_str(),
              1);
       std::cout << "  [window] host display " << display_size << " pixels\n"
                 << std::flush;
     }
   }
   if (window_initialised) {
-    const mocktail::window::WindowViewportSnapshot viewport =
-        mocktail::window::GetWindowViewportSnapshot();
+    const melon::window::WindowViewportSnapshot viewport =
+        melon::window::GetWindowViewportSnapshot();
     if (viewport.valid()) {
       const std::string window_size = std::to_string(viewport.pixel_width) +
                                       "x" +
                                       std::to_string(viewport.pixel_height);
-      setenv(mocktail::runtime::kWindowSizeEnvironment, window_size.c_str(),
+      setenv(melon::runtime::kWindowSizeEnvironment, window_size.c_str(),
              1);
     }
   }
@@ -4921,15 +4921,15 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       window_initialised ? SDL_GetSystemTheme() : SDL_SYSTEM_THEME_UNKNOWN;
   const bool system_dark_theme = system_theme == SDL_SYSTEM_THEME_DARK;
   const char* app_storage_file =
-      std::getenv("MOCKTAIL_APP_STORAGE_FILE_INTERNAL");
+      std::getenv("MELON_APP_STORAGE_FILE_INTERNAL");
   bool dark_theme = runtime_config.theme_mode() != "light";
   bool roblox_theme_found = false;
   if (runtime_config.theme_mode() == "system") {
     dark_theme = system_dark_theme;
   } else if (runtime_config.theme_mode() == "roblox" &&
              app_storage_file != nullptr) {
-    const mocktail::runtime::RobloxThemeCacheResult saved_theme =
-        mocktail::runtime::ReadRobloxThemeCache(
+    const melon::runtime::RobloxThemeCacheResult saved_theme =
+        melon::runtime::ReadRobloxThemeCache(
             app_storage_file, dependencies.account_identity().user_id);
     if (!saved_theme) {
       std::cerr << "  [theme] Cannot read Roblox theme cache; using default: "
@@ -4940,7 +4940,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       roblox_theme_found = true;
     }
   }
-  setenv("MOCKTAIL_RESOLVED_THEME_INTERNAL", dark_theme ? "Dark" : "Light", 1);
+  setenv("MELON_RESOLVED_THEME_INTERNAL", dark_theme ? "Dark" : "Light", 1);
   if (runtime_config.theme_mode() == "roblox") {
     std::cout << "  [theme] "
               << (roblox_theme_found ? "Roblox saved theme="
@@ -4949,7 +4949,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
               << std::flush;
   } else if (app_storage_file != nullptr) {
     std::string theme_error;
-    if (!mocktail::runtime::ApplyRobloxThemeCacheOverride(
+    if (!melon::runtime::ApplyRobloxThemeCacheOverride(
             app_storage_file, dependencies.account_identity().user_id,
             dark_theme, &theme_error)) {
       std::cerr << "  [theme] Cannot persist Roblox theme override: "
@@ -4964,15 +4964,15 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     std::cout << "  [window] GUI-bound startup steps disabled (no SDL window)\n"
               << std::flush;
   } else {
-    if (!HasEnvValue("MOCKTAIL_APP_LIFECYCLE_ACTIVE") &&
-        !HasEnvValue("MOCKTAIL_STEP_APP_LIFECYCLE_ACTIVE")) {
-      setenv("MOCKTAIL_APP_LIFECYCLE_ACTIVE", "1", 1);
+    if (!HasEnvValue("MELON_APP_LIFECYCLE_ACTIVE") &&
+        !HasEnvValue("MELON_STEP_APP_LIFECYCLE_ACTIVE")) {
+      setenv("MELON_APP_LIFECYCLE_ACTIVE", "1", 1);
       std::cout << "  [window] windowed startup: auto-enabled "
                 << "AppLifecycleNativeAdapter.setActive\n"
                 << std::flush;
     }
     if (!user_overrode_main_thread_message_pump) {
-      setenv("MOCKTAIL_MAIN_THREAD_MESSAGE_PUMP", "1", 1);
+      setenv("MELON_MAIN_THREAD_MESSAGE_PUMP", "1", 1);
       std::cout << "  [window] windowed startup: auto-enabled main-thread "
                 << "message pump\n"
                 << std::flush;
@@ -4982,8 +4982,8 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                 << std::flush;
     }
     if (!user_overrode_call_start_app &&
-        IsEnabled("MOCKTAIL_STEP_START_APP_WITH_PARAMS")) {
-      setenv("MOCKTAIL_CALL_REAL_APP_BRIDGE_START", "1", 1);
+        IsEnabled("MELON_STEP_START_APP_WITH_PARAMS")) {
+      setenv("MELON_CALL_REAL_APP_BRIDGE_START", "1", 1);
       std::cout << "  [window] windowed startup: auto-enabled real "
                 << "StartAppWithParams when auth allows it\n"
                 << std::flush;
@@ -5006,16 +5006,16 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
   linker::RegisterSymbol("dl_iterate_phdr", bionic_dl_iterate_phdr);
 
   // SDL owns the host window and surface. Android libroblox must instead see
-  // Mocktail's libEGL adapter, which reuses that surface. Do not resolve this
+  // Melon's libEGL adapter, which reuses that surface. Do not resolve this
   // by SONAME: Chromium ANGLE also calls itself libEGL.so and would otherwise
   // win once the SDL backend has loaded it.
-  mocktail::graphics::BionicEglBridge bionic_egl_bridge;
+  melon::graphics::BionicEglBridge bionic_egl_bridge;
   if (has_window) {
     if (!bionic_egl_bridge.Load()) {
       std::cerr << "  [graphics] exact Bionic EGL adapter unavailable: "
                 << bionic_egl_bridge.error() << '\n';
-      if (IsEnabled("MOCKTAIL_REQUIRE_REAL_GRAPHICS")) {
-        std::cerr << "[FATAL] Windowed mode requires Mocktail's exact "
+      if (IsEnabled("MELON_REQUIRE_REAL_GRAPHICS")) {
+        std::cerr << "[FATAL] Windowed mode requires Melon's exact "
                      "Bionic EGL adapter.\n";
         return EXIT_FAILURE;
       }
@@ -5036,7 +5036,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       "libOpenSLES.so", "libOpenMAXAL.so",
       "libEGL.so", "libGLESv2.so",
   };
-  if (IsEnabled("MOCKTAIL_PRELOAD_VULKAN_SHIM")) {
+  if (IsEnabled("MELON_PRELOAD_VULKAN_SHIM")) {
     stub_names.push_back("libvulkan.so");
   }
 
@@ -5063,7 +5063,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     if (h) {
       std::cout << "  [stubs] Preloaded " << name;
       if (exact_adapter) {
-        std::cout << " via exact Mocktail adapter";
+        std::cout << " via exact Melon adapter";
       }
       std::cout << '\n';
       stub_handles.push_back(h);
@@ -5071,11 +5071,11 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
         bionic_vulkan_adapter_handle = h;
       }
     } else if (std::strcmp(name, "libvulkan.so") == 0) {
-      std::cerr << "[FATAL] Nightcap's Vulkan adapter could not load: "
+      std::cerr << "[FATAL] Melon's Vulkan adapter could not load: "
                 << ::dlerror()
                 << ". A system library it needs is missing or newer than "
-                   "the one Nightcap was built against; update or rebuild "
-                   "Nightcap, or switch the renderer to OpenGL.\n";
+                   "the one Melon was built against; update or rebuild "
+                   "Melon, or switch the renderer to OpenGL.\n";
       return EXIT_FAILURE;
     } else {
       std::cerr << "  [warn]  Could not preload " << name
@@ -5083,8 +5083,8 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     }
   }
   void* real_gles_handle = nullptr;
-  if (has_window && !IsEnabled("MOCKTAIL_GLES_FORCE_STUB") &&
-      !IsEnabled("MOCKTAIL_GLES_NOOP_DRAW_CALLS")) {
+  if (has_window && !IsEnabled("MELON_GLES_FORCE_STUB") &&
+      !IsEnabled("MELON_GLES_NOOP_DRAW_CALLS")) {
     real_gles_handle = OpenRealGlesLibrary();
   }
 
@@ -5168,109 +5168,109 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
   RegisterBionicDnsWrappers();
   RegisterBionicPathWrappers();
   linker::RegisterSymbol("prctl",
-                         reinterpret_cast<void*>(mocktail_bionic_prctl));
+                         reinterpret_cast<void*>(melon_bionic_prctl));
   linker::RegisterSymbol(
-      "setsockopt", reinterpret_cast<void*>(mocktail_bionic_setsockopt));
+      "setsockopt", reinterpret_cast<void*>(melon_bionic_setsockopt));
   linker::RegisterSymbol("sendmsg",
-                         reinterpret_cast<void*>(mocktail_bionic_sendmsg));
+                         reinterpret_cast<void*>(melon_bionic_sendmsg));
   linker::RegisterSymbol("sendto",
-                         reinterpret_cast<void*>(mocktail_bionic_sendto));
+                         reinterpret_cast<void*>(melon_bionic_sendto));
   linker::RegisterSymbol("__sendto_chk",
-                         reinterpret_cast<void*>(mocktail_bionic_sendto_chk));
+                         reinterpret_cast<void*>(melon_bionic_sendto_chk));
   linker::RegisterSymbol("recvfrom",
-                         reinterpret_cast<void*>(mocktail_bionic_recvfrom));
+                         reinterpret_cast<void*>(melon_bionic_recvfrom));
   linker::RegisterSymbol("recvmsg",
-                         reinterpret_cast<void*>(mocktail_bionic_recvmsg));
+                         reinterpret_cast<void*>(melon_bionic_recvmsg));
   linker::RegisterSymbol("sendmmsg",
-                         reinterpret_cast<void*>(mocktail_bionic_sendmmsg));
+                         reinterpret_cast<void*>(melon_bionic_sendmmsg));
   linker::RegisterSymbol("recvmmsg",
-                         reinterpret_cast<void*>(mocktail_bionic_recvmmsg));
-  linker::RegisterSymbol("mprotect", reinterpret_cast<void*>(mocktail_mprotect));
+                         reinterpret_cast<void*>(melon_bionic_recvmmsg));
+  linker::RegisterSymbol("mprotect", reinterpret_cast<void*>(melon_mprotect));
   linker::RegisterSymbol("pthread_condattr_init",
-                         reinterpret_cast<void*>(mocktail_pthread_condattr_init));
+                         reinterpret_cast<void*>(melon_pthread_condattr_init));
   linker::RegisterSymbol("pthread_condattr_destroy",
-                         reinterpret_cast<void*>(mocktail_pthread_condattr_destroy));
+                         reinterpret_cast<void*>(melon_pthread_condattr_destroy));
   linker::RegisterSymbol("pthread_condattr_setclock",
-                         reinterpret_cast<void*>(mocktail_pthread_condattr_setclock));
+                         reinterpret_cast<void*>(melon_pthread_condattr_setclock));
   linker::RegisterSymbol("pthread_cond_init",
-                         reinterpret_cast<void*>(mocktail_pthread_cond_init));
+                         reinterpret_cast<void*>(melon_pthread_cond_init));
   linker::RegisterSymbol("pthread_cond_destroy",
-                         reinterpret_cast<void*>(mocktail_pthread_cond_destroy));
+                         reinterpret_cast<void*>(melon_pthread_cond_destroy));
   linker::RegisterSymbol("pthread_cond_signal",
-                         reinterpret_cast<void*>(mocktail_pthread_cond_signal));
+                         reinterpret_cast<void*>(melon_pthread_cond_signal));
   linker::RegisterSymbol("pthread_cond_broadcast",
-                         reinterpret_cast<void*>(mocktail_pthread_cond_broadcast));
+                         reinterpret_cast<void*>(melon_pthread_cond_broadcast));
   linker::RegisterSymbol("pthread_cond_wait",
-                         reinterpret_cast<void*>(mocktail_pthread_cond_wait));
+                         reinterpret_cast<void*>(melon_pthread_cond_wait));
   linker::RegisterSymbol("pthread_cond_timedwait",
-                         reinterpret_cast<void*>(mocktail_pthread_cond_timedwait));
+                         reinterpret_cast<void*>(melon_pthread_cond_timedwait));
   linker::RegisterSymbol("pthread_mutexattr_init",
-                         reinterpret_cast<void*>(mocktail_pthread_mutexattr_init));
+                         reinterpret_cast<void*>(melon_pthread_mutexattr_init));
   linker::RegisterSymbol("pthread_mutexattr_destroy",
-                         reinterpret_cast<void*>(mocktail_pthread_mutexattr_destroy));
+                         reinterpret_cast<void*>(melon_pthread_mutexattr_destroy));
   linker::RegisterSymbol("pthread_mutexattr_settype",
-                         reinterpret_cast<void*>(mocktail_pthread_mutexattr_settype));
+                         reinterpret_cast<void*>(melon_pthread_mutexattr_settype));
   linker::RegisterSymbol("pthread_mutex_init",
-                         reinterpret_cast<void*>(mocktail_pthread_mutex_init));
+                         reinterpret_cast<void*>(melon_pthread_mutex_init));
   linker::RegisterSymbol("pthread_mutex_destroy",
-                         reinterpret_cast<void*>(mocktail_pthread_mutex_destroy));
+                         reinterpret_cast<void*>(melon_pthread_mutex_destroy));
   linker::RegisterSymbol("pthread_mutex_lock",
-                         reinterpret_cast<void*>(mocktail_pthread_mutex_lock));
+                         reinterpret_cast<void*>(melon_pthread_mutex_lock));
   linker::RegisterSymbol("pthread_mutex_trylock",
-                         reinterpret_cast<void*>(mocktail_pthread_mutex_trylock));
+                         reinterpret_cast<void*>(melon_pthread_mutex_trylock));
   linker::RegisterSymbol("pthread_mutex_unlock",
-                         reinterpret_cast<void*>(mocktail_pthread_mutex_unlock));
+                         reinterpret_cast<void*>(melon_pthread_mutex_unlock));
   linker::RegisterSymbol("pthread_once",
-                         reinterpret_cast<void*>(mocktail_pthread_once));
+                         reinterpret_cast<void*>(melon_pthread_once));
   linker::RegisterSymbol("pthread_spin_init",
-                         reinterpret_cast<void*>(mocktail_pthread_spin_init));
+                         reinterpret_cast<void*>(melon_pthread_spin_init));
   linker::RegisterSymbol("pthread_spin_destroy",
-                         reinterpret_cast<void*>(mocktail_pthread_spin_destroy));
+                         reinterpret_cast<void*>(melon_pthread_spin_destroy));
   linker::RegisterSymbol("pthread_spin_lock",
-                         reinterpret_cast<void*>(mocktail_pthread_spin_lock));
+                         reinterpret_cast<void*>(melon_pthread_spin_lock));
   linker::RegisterSymbol("pthread_spin_trylock",
-                         reinterpret_cast<void*>(mocktail_pthread_spin_trylock));
+                         reinterpret_cast<void*>(melon_pthread_spin_trylock));
   linker::RegisterSymbol("pthread_spin_unlock",
-                         reinterpret_cast<void*>(mocktail_pthread_spin_unlock));
+                         reinterpret_cast<void*>(melon_pthread_spin_unlock));
   linker::RegisterSymbol(
       "pthread_attr_init",
-      reinterpret_cast<void*>(mocktail_pthread_attr_init));
+      reinterpret_cast<void*>(melon_pthread_attr_init));
   linker::RegisterSymbol(
       "pthread_attr_destroy",
-      reinterpret_cast<void*>(mocktail_pthread_attr_destroy));
+      reinterpret_cast<void*>(melon_pthread_attr_destroy));
   linker::RegisterSymbol(
       "pthread_attr_setstacksize",
-      reinterpret_cast<void*>(mocktail_pthread_attr_setstacksize));
+      reinterpret_cast<void*>(melon_pthread_attr_setstacksize));
   linker::RegisterSymbol(
       "pthread_attr_setdetachstate",
-      reinterpret_cast<void*>(mocktail_pthread_attr_setdetachstate));
+      reinterpret_cast<void*>(melon_pthread_attr_setdetachstate));
   linker::RegisterSymbol(
       "pthread_attr_setschedparam",
-      reinterpret_cast<void*>(mocktail_pthread_attr_setschedparam));
+      reinterpret_cast<void*>(melon_pthread_attr_setschedparam));
   linker::RegisterSymbol(
       "pthread_getattr_np",
-      reinterpret_cast<void*>(mocktail_pthread_getattr_np));
+      reinterpret_cast<void*>(melon_pthread_getattr_np));
   linker::RegisterSymbol(
       "pthread_attr_getstack",
-      reinterpret_cast<void*>(mocktail_pthread_attr_getstack));
+      reinterpret_cast<void*>(melon_pthread_attr_getstack));
   linker::RegisterSymbol("pthread_barrier_init",
-                         reinterpret_cast<void*>(mocktail_pthread_barrier_init));
+                         reinterpret_cast<void*>(melon_pthread_barrier_init));
   linker::RegisterSymbol(
       "pthread_barrier_destroy",
-      reinterpret_cast<void*>(mocktail_pthread_barrier_destroy));
+      reinterpret_cast<void*>(melon_pthread_barrier_destroy));
   linker::RegisterSymbol("pthread_barrier_wait",
-                         reinterpret_cast<void*>(mocktail_pthread_barrier_wait));
+                         reinterpret_cast<void*>(melon_pthread_barrier_wait));
   linker::RegisterSymbol(
       "pthread_create",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_create));
+      reinterpret_cast<void*>(melon_bionic_pthread_create));
   linker::RegisterSymbol(
       "pthread_setschedparam",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_setschedparam));
+      reinterpret_cast<void*>(melon_bionic_pthread_setschedparam));
   linker::RegisterSymbol(
       "sched_setscheduler",
-      reinterpret_cast<void*>(mocktail_bionic_sched_setscheduler));
-  linker::RegisterSymbol("abort", reinterpret_cast<void*>(mocktail_abort));
-  linker::RegisterSymbol("__stack_chk_fail", reinterpret_cast<void*>(mocktail_recover_stack_chk_fail));
+      reinterpret_cast<void*>(melon_bionic_sched_setscheduler));
+  linker::RegisterSymbol("abort", reinterpret_cast<void*>(melon_abort));
+  linker::RegisterSymbol("__stack_chk_fail", reinterpret_cast<void*>(melon_recover_stack_chk_fail));
   (void)registered;
   std::cout << "  [linker] Registered " << registered << " / " << total_symbols
             << " known symbols.\n";
@@ -5279,20 +5279,20 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
             << ", real_gles=" << gl_from_real_gles
             << ", stub=" << gl_from_stub << ", host=" << gl_from_host
             << ", unresolved=" << gl_unresolved << '\n';
-  if (IsEnabled("MOCKTAIL_REQUIRE_REAL_GRAPHICS") && has_window &&
-      !IsEnabled("MOCKTAIL_GLES_FORCE_STUB") &&
-      !IsEnabled("MOCKTAIL_GLES_NOOP_DRAW_CALLS")) {
+  if (IsEnabled("MELON_REQUIRE_REAL_GRAPHICS") && has_window &&
+      !IsEnabled("MELON_GLES_FORCE_STUB") &&
+      !IsEnabled("MELON_GLES_NOOP_DRAW_CALLS")) {
     if (gl_from_stub > 0 || gl_unresolved > 0 || (gl_from_window == 0 &&
                                                   gl_from_real_gles == 0 &&
                                                   gl_from_host == 0)) {
-      std::cerr << "[FATAL] Mocktail cannot guarantee real GL symbols for "
+      std::cerr << "[FATAL] Melon cannot guarantee real GL symbols for "
                    "windowed mode.\n"
-                << "  Set MOCKTAIL_GLES_FORCE_STUB=1 or "
-                   "MOCKTAIL_GLES_NOOP_DRAW_CALLS=1 to continue with stubs.\n"
-                   "  Or clear MOCKTAIL_REQUIRE_REAL_GRAPHICS and inspect "
+                << "  Set MELON_GLES_FORCE_STUB=1 or "
+                   "MELON_GLES_NOOP_DRAW_CALLS=1 to continue with stubs.\n"
+                   "  Or clear MELON_REQUIRE_REAL_GRAPHICS and inspect "
                    "logs above.\n"
-                << "  Consider setting MOCKTAIL_GRAPHICS_BACKEND=angle-vulkan and "
-                   "MOCKTAIL_GLES_LIBRARY=<path-to-real-libGLESv2.so>.\n";
+                << "  Consider setting MELON_GRAPHICS_BACKEND=angle-vulkan and "
+                   "MELON_GLES_LIBRARY=<path-to-real-libGLESv2.so>.\n";
       return EXIT_FAILURE;
     }
   }
@@ -5370,8 +5370,8 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
   // interposes the DebugDeviceVR vtable slots after relocations and before
   // guest startup can create the object. A no-op success while no bridge is
   // armed.
-  if (const mocktail::Status vr_activation =
-          mocktail::vr::NotifyRobloxVrImageLoaded(
+  if (const melon::Status vr_activation =
+          melon::vr::NotifyRobloxVrImageLoaded(
               linker::FindLoadedAndroidLibraryBase("libroblox"));
       !vr_activation.ok()) {
     std::cerr << "\n[FATAL] Experimental Roblox VR bridge activation "
@@ -5404,19 +5404,19 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     return EXIT_FAILURE;
   }
 
-  const mocktail::compat::HostAbiProfile* stage5_host_profile =
+  const melon::compat::HostAbiProfile* stage5_host_profile =
       g_active_host_abi_profile.load(std::memory_order_acquire);
   if (HostAbiInstalled() &&
       stage5_host_profile != nullptr) {
-    const mocktail::compat::NativePreJniBootstrapStatus bootstrap_status =
-        mocktail::compat::InitializeNativePreJniRegistry(
+    const melon::compat::NativePreJniBootstrapStatus bootstrap_status =
+        melon::compat::InitializeNativePreJniRegistry(
             g_libroblox_base_static, *stage5_host_profile);
     if (bootstrap_status ==
-        mocktail::compat::NativePreJniBootstrapStatus::kInitialized) {
+        melon::compat::NativePreJniBootstrapStatus::kInitialized) {
       std::cout << "  [compat] native pre-JNI registry initialized\n"
                 << std::flush;
     } else if (bootstrap_status ==
-               mocktail::compat::NativePreJniBootstrapStatus::kFailed) {
+               melon::compat::NativePreJniBootstrapStatus::kFailed) {
       std::cerr << "\n[FATAL] native pre-JNI registry initialization failed\n";
       return EXIT_FAILURE;
     }
@@ -5425,15 +5425,15 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
   JavaVM* raw_vm = jni_vm->GetJavaVM();
   PublishCurrentJniEnv(jni_vm->GetJNIEnv());
   int jni_timeout_ms =
-      GetEnvInt("MOCKTAIL_JNI_ONLOAD_TIMEOUT_MS", 30000);
-  bool soft_timeout_enabled = IsEnabled("MOCKTAIL_JNI_ONLOAD_SOFT_TIMEOUT");
+      GetEnvInt("MELON_JNI_ONLOAD_TIMEOUT_MS", 30000);
+  bool soft_timeout_enabled = IsEnabled("MELON_JNI_ONLOAD_SOFT_TIMEOUT");
   bool soft_timeout_forced =
-      IsEnabled("MOCKTAIL_JNI_ONLOAD_SOFT_TIMEOUT_FORCE");
+      IsEnabled("MELON_JNI_ONLOAD_SOFT_TIMEOUT_FORCE");
 
   if (soft_timeout_enabled && !soft_timeout_forced) {
     std::cerr
         << "  [jvm] JNI_OnLoad soft timeout disabled in safe mode (set "
-        << "MOCKTAIL_JNI_ONLOAD_SOFT_TIMEOUT_FORCE=1 to enable).\n"
+        << "MELON_JNI_ONLOAD_SOFT_TIMEOUT_FORCE=1 to enable).\n"
         << std::flush;
   }
   g_jni_onload_soft_timeout = soft_timeout_enabled && soft_timeout_forced;
@@ -5445,23 +5445,23 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
               << jni_timeout_ms << "ms\n"
               << std::flush;
     JniOnLoadAsyncContext async_context{jni_onload, JNI_ERR, jni_vm.get()};
-    mocktail::runtime::OwnedPthread onload_thread;
+    melon::runtime::OwnedPthread onload_thread;
     const int create_result =
         onload_thread.Start(&RunJniOnLoadWorker, &async_context, 0);
     if (create_result != 0) {
       std::cout << "  [jvm] JNI_OnLoad worker thread creation failed: "
                 << create_result << "\n"
                 << std::flush;
-      const mocktail::legacy::JniOnLoadWatchdog watchdog(
-          jni_timeout_ms, mocktail::legacy::kJniOnLoadSlowWarningMs);
+      const melon::legacy::JniOnLoadWatchdog watchdog(
+          jni_timeout_ms, melon::legacy::kJniOnLoadSlowWarningMs);
       jni_version = jni_onload(raw_vm, nullptr);
     } else {
       const int warn_ms =
-          std::min(mocktail::legacy::kJniOnLoadSlowWarningMs, jni_timeout_ms);
-      mocktail::runtime::OwnedPthreadWaitResult wait_result =
+          std::min(melon::legacy::kJniOnLoadSlowWarningMs, jni_timeout_ms);
+      melon::runtime::OwnedPthreadWaitResult wait_result =
           onload_thread.WaitFor(warn_ms, 10);
       if (!wait_result.joined() && warn_ms < jni_timeout_ms) {
-        std::cerr << mocktail::legacy::JniOnLoadSlowWarning(warn_ms,
+        std::cerr << melon::legacy::JniOnLoadSlowWarning(warn_ms,
                                                             jni_timeout_ms)
                   << std::flush;
         wait_result = onload_thread.WaitFor(jni_timeout_ms - warn_ms, 10);
@@ -5473,20 +5473,20 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                      "without allowing runtime unwind\n"
                   << std::flush;
         const int cancel_join_grace_ms = std::clamp(
-            GetEnvInt("MOCKTAIL_JNI_ONLOAD_CANCEL_JOIN_GRACE_MS", 5000), 100,
+            GetEnvInt("MELON_JNI_ONLOAD_CANCEL_JOIN_GRACE_MS", 5000), 100,
             60000);
-        const mocktail::runtime::OwnedPthreadCancelResult cancel_result =
+        const melon::runtime::OwnedPthreadCancelResult cancel_result =
             onload_thread.CancelAndJoinFor(cancel_join_grace_ms, 10);
         std::cerr << "[FATAL] JNI_OnLoad did not complete before its timeout; "
                   << "cancel=" << cancel_result.cancel_error << " join="
-                  << mocktail::runtime::OwnedPthreadWaitStatusName(
+                  << melon::runtime::OwnedPthreadWaitStatusName(
                          cancel_result.wait.status)
                   << " error=" << cancel_result.wait.platform_error
                   << "; terminating without RAII unwind\n"
                   << std::flush;
-        mocktail::runtime::PrepareSignalSafeFailureMessage(
-            mocktail::legacy::JniOnLoadTimeoutDialogMessage(jni_timeout_ms));
-        mocktail::runtime::SendPreparedFailureMessage();
+        melon::runtime::PrepareSignalSafeFailureMessage(
+            melon::legacy::JniOnLoadTimeoutDialogMessage(jni_timeout_ms));
+        melon::runtime::SendPreparedFailureMessage();
         std::_Exit(EXIT_FAILURE);
       }
     }
@@ -5496,8 +5496,8 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                 << "ms\n"
                 << std::flush;
     }
-    const mocktail::legacy::JniOnLoadWatchdog watchdog(
-        jni_timeout_ms, mocktail::legacy::kJniOnLoadSlowWarningMs);
+    const melon::legacy::JniOnLoadWatchdog watchdog(
+        jni_timeout_ms, melon::legacy::kJniOnLoadSlowWarningMs);
     jni_version = jni_onload(raw_vm, nullptr);
   }
   const long long jni_onload_ms =
@@ -5531,7 +5531,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       return EXIT_FAILURE;
     }
     g_libroblox_base = base_addr;
-    g_mocktail_abort_libroblox_base = base_addr;
+    g_melon_abort_libroblox_base = base_addr;
     std::cout << "  [compat] skipped all fixed-offset post-JNI patches\n"
               << std::flush;
   }
@@ -5548,37 +5548,37 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                 << std::flush;
     }
   }
-  std::unique_ptr<mocktail::runtime::RobloxGameSessionRuntime>
+  std::unique_ptr<melon::runtime::RobloxGameSessionRuntime>
       game_session_runtime;
-  std::unique_ptr<mocktail::runtime::RobloxGameSessionSymbols>
+  std::unique_ptr<melon::runtime::RobloxGameSessionSymbols>
       experience_game_symbols;
-  std::shared_ptr<mocktail::runtime::RobloxExperienceComposition>
+  std::shared_ptr<melon::runtime::RobloxExperienceComposition>
       experience_composition;
-  std::unique_ptr<mocktail::runtime::RobloxMessageBusRequestBridge>
+  std::unique_ptr<melon::runtime::RobloxMessageBusRequestBridge>
       eager_permissions_bridge;
-  std::unique_ptr<mocktail::runtime::RobloxMessageBusRequestBridge>
+  std::unique_ptr<melon::runtime::RobloxMessageBusRequestBridge>
       eager_call_protocol_bridge;
-  std::unique_ptr<mocktail::runtime::RobloxHapticProtocolBridge>
+  std::unique_ptr<melon::runtime::RobloxHapticProtocolBridge>
       eager_haptic_protocol_bridge;
   std::shared_ptr<ExperienceLifecycleTarget> experience_lifecycle_target;
-  std::shared_ptr<mocktail::runtime::RobloxWindowInputRuntime>
+  std::shared_ptr<melon::runtime::RobloxWindowInputRuntime>
       window_input_runtime;
-  std::unique_ptr<mocktail::runtime::RobloxTextInputJniBridge>
+  std::unique_ptr<melon::runtime::RobloxTextInputJniBridge>
       text_input_bridge;
-  mocktail::window::ScopedPresentObserver game_present_observer;
-  if (!IsDisabled("MOCKTAIL_START_ENGINE")) {
+  melon::window::ScopedPresentObserver game_present_observer;
+  if (!IsDisabled("MELON_START_ENGINE")) {
     PrintStage(6, is_headless ? "Invoking headless Roblox startup entry points"
                               : "Invoking Roblox startup entry points");
 
-    const mocktail::runtime::RobloxSymbolLookup capability_lookup(
+    const melon::runtime::RobloxSymbolLookup capability_lookup(
         &ResolveRobloxCapabilitySymbol, &roblox_handle);
-    const mocktail::runtime::RobloxCapabilityResolution capability_resolution =
-        mocktail::runtime::ResolveRobloxCapabilities(
+    const melon::runtime::RobloxCapabilityResolution capability_resolution =
+        melon::runtime::ResolveRobloxCapabilities(
             capability_lookup,
-            mocktail::runtime::RobloxCapabilityRequirements{has_window});
+            melon::runtime::RobloxCapabilityRequirements{has_window});
     if (!capability_resolution.ok()) {
       std::cerr << "\n[FATAL] Roblox startup capability resolution failed: "
-                << mocktail::runtime::RobloxCapabilityResolutionStatusName(
+                << melon::runtime::RobloxCapabilityResolutionStatusName(
                        capability_resolution.status())
                 << '\n';
       for (const std::string& symbol_name :
@@ -5588,16 +5588,16 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       return EXIT_FAILURE;
     }
 
-    const mocktail::runtime::RobloxCapabilities& roblox_capabilities =
+    const melon::runtime::RobloxCapabilities& roblox_capabilities =
         *capability_resolution.capabilities();
-    const mocktail::runtime::RobloxStartupSymbols& startup_symbols =
+    const melon::runtime::RobloxStartupSymbols& startup_symbols =
         roblox_capabilities.startup;
     if (has_window) {
-      const mocktail::runtime::RobloxGameSessionResolution game_resolution =
-          mocktail::runtime::ResolveRobloxGameSessionSymbols(capability_lookup);
+      const melon::runtime::RobloxGameSessionResolution game_resolution =
+          melon::runtime::ResolveRobloxGameSessionSymbols(capability_lookup);
       if (!game_resolution.ok()) {
         std::cerr << "\n[FATAL] GAME lifecycle symbol resolution failed: "
-                  << mocktail::runtime::RobloxGameSessionResolutionStatusName(
+                  << melon::runtime::RobloxGameSessionResolutionStatusName(
                          game_resolution.status())
                   << '\n';
         for (const std::string& symbol_name :
@@ -5606,26 +5606,26 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
         }
         return EXIT_FAILURE;
       }
-      if (IsEnabled("MOCKTAIL_START_GAME_WITH_PARAM")) {
-        mocktail::runtime::JniEnvironmentProvider environment{
+      if (IsEnabled("MELON_START_GAME_WITH_PARAM")) {
+        melon::runtime::JniEnvironmentProvider environment{
             raw_vm, jni_vm.get(), &RestoreGameSessionJniEnvironment};
-        mocktail::runtime::RobloxGameSurfaceJniConfig surface_config;
+        melon::runtime::RobloxGameSurfaceJniConfig surface_config;
         surface_config.asset_folder_path = DefaultAssetPath();
         surface_config.dpi_scale =
-            mocktail::window::GetWindowViewportSnapshot().dpi_scale;
+            melon::window::GetWindowViewportSnapshot().dpi_scale;
         surface_config.is_touch_device = input_capabilities.touch_enabled;
         surface_config.is_mouse_device = input_capabilities.mouse_enabled;
         surface_config.is_keyboard_device =
             input_capabilities.keyboard_enabled;
         game_session_runtime =
-            std::make_unique<mocktail::runtime::RobloxGameSessionRuntime>(
+            std::make_unique<melon::runtime::RobloxGameSessionRuntime>(
                 environment, *game_resolution.symbols(),
                 std::move(surface_config));
         std::cout << "  [game-session] eager typed GAME symbols ready\n"
                   << std::flush;
       } else {
         experience_game_symbols =
-            std::make_unique<mocktail::runtime::RobloxGameSessionSymbols>(
+            std::make_unique<melon::runtime::RobloxGameSessionSymbols>(
                 *game_resolution.symbols());
         std::cout << "  [experience] dynamic GAME symbols ready\n"
                   << std::flush;
@@ -5848,7 +5848,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                 "setTaskSchedulerBackgroundMode"));
     // Written before the engine startup thread exists, read only afterwards.
     g_guest_lua_app_restart.symbols.pause_app =
-        reinterpret_cast<mocktail::runtime::NativeAppBridgeV2PauseAppFn>(
+        reinterpret_cast<melon::runtime::NativeAppBridgeV2PauseAppFn>(
         linker::ResolveSymbol(roblox_handle,
                               "Java_com_roblox_engine_jni_NativeGLInterface_"
                               "nativeAppBridgeV2PauseApp"));
@@ -5863,7 +5863,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
             "Java_com_roblox_engine_jni_NativeGLInterface_"
             "nativeAppBridgeV2SendAppEventOnGameLoaded"));
     auto* native_update_mobile_haptics_state =
-        mocktail::runtime::RobloxHapticProtocolBridge::EnabledForThisSession()
+        melon::runtime::RobloxHapticProtocolBridge::EnabledForThisSession()
             ? reinterpret_cast<NativeUpdateMobileHapticsStateFn>(
                   linker::ResolveSymbol(
                       roblox_handle,
@@ -5907,7 +5907,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     g_native_call_messages_from_main_thread =
         native_call_messages_from_main_thread;
     g_in_game_purchase_finished.store(
-        reinterpret_cast<mocktail::runtime::RobloxInGamePurchaseFinishedFn>(
+        reinterpret_cast<melon::runtime::RobloxInGamePurchaseFinishedFn>(
             linker::ResolveSymbol(
                 roblox_handle,
                 "Java_com_roblox_engine_jni_NativeGLInterface_"
@@ -6092,86 +6092,86 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     std::cout << "  [compat] skipped fixed-offset Stage 6 patch set\n"
               << std::flush;
     // Real startup calls run by default; signal recovery falls back to the
-    // Mocktail implementations.
+    // Melon implementations.
     const bool run_set_asset_path =
-        ShouldRunStartupStep("MOCKTAIL_STEP_SET_ASSET_PATH", true);
+        ShouldRunStartupStep("MELON_STEP_SET_ASSET_PATH", true);
     const bool call_real_set_asset_path =
         run_set_asset_path &&
-        !IsDisabled("MOCKTAIL_CALL_REAL_NATIVE_SET_ASSET_PATH");
+        !IsDisabled("MELON_CALL_REAL_NATIVE_SET_ASSET_PATH");
     const bool run_global_init =
-        ShouldRunStartupStep("MOCKTAIL_STEP_GAME_GLOBAL_INIT",
-                             !IsDisabled("MOCKTAIL_GAME_GLOBAL_INIT"));
+        ShouldRunStartupStep("MELON_STEP_GAME_GLOBAL_INIT",
+                             !IsDisabled("MELON_GAME_GLOBAL_INIT"));
     const bool run_init_client_settings =
-        ShouldRunStartupStep("MOCKTAIL_STEP_INIT_CLIENT_SETTINGS",
-                             !IsDisabled("MOCKTAIL_INIT_CLIENT_SETTINGS"));
+        ShouldRunStartupStep("MELON_STEP_INIT_CLIENT_SETTINGS",
+                             !IsDisabled("MELON_INIT_CLIENT_SETTINGS"));
     const bool run_post_client_settings =
-        ShouldRunStartupStep("MOCKTAIL_STEP_POST_CLIENT_SETTINGS",
-                             IsEnabled("MOCKTAIL_POST_CLIENT_SETTINGS"));
+        ShouldRunStartupStep("MELON_STEP_POST_CLIENT_SETTINGS",
+                             IsEnabled("MELON_POST_CLIENT_SETTINGS"));
     const bool run_app_bridge_app_start =
-        ShouldRunStartupStep("MOCKTAIL_STEP_APP_BRIDGE_APP_START",
-                             IsEnabled("MOCKTAIL_APP_BRIDGE_APP_START")) &&
+        ShouldRunStartupStep("MELON_STEP_APP_BRIDGE_APP_START",
+                             IsEnabled("MELON_APP_BRIDGE_APP_START")) &&
         native_app_bridge_app_start != nullptr;
     const bool run_init_with_params =
-        ShouldRunStartupStep("MOCKTAIL_STEP_INIT_WITH_PARAMS", true);
+        ShouldRunStartupStep("MELON_STEP_INIT_WITH_PARAMS", true);
     const bool call_real_init_with_params =
         run_init_with_params &&
-        !IsDisabled("MOCKTAIL_CALL_REAL_APP_BRIDGE_INIT");
+        !IsDisabled("MELON_CALL_REAL_APP_BRIDGE_INIT");
     const bool run_update_screen_orientation =
-        ShouldRunStartupStep("MOCKTAIL_STEP_UPDATE_SCREEN_ORIENTATION",
-                             IsEnabled("MOCKTAIL_UPDATE_SCREEN_ORIENTATION")) &&
+        ShouldRunStartupStep("MELON_STEP_UPDATE_SCREEN_ORIENTATION",
+                             IsEnabled("MELON_UPDATE_SCREEN_ORIENTATION")) &&
         native_update_screen_orientation != nullptr;
     const bool run_update_surface_app =
-        ShouldRunStartupStep("MOCKTAIL_STEP_UPDATE_SURFACE_APP",
-                             IsEnabled("MOCKTAIL_UPDATE_SURFACE_APP"));
+        ShouldRunStartupStep("MELON_STEP_UPDATE_SURFACE_APP",
+                             IsEnabled("MELON_UPDATE_SURFACE_APP"));
     const bool call_real_update_surface_app =
         run_update_surface_app &&
-        IsEnabled("MOCKTAIL_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE");
+        IsEnabled("MELON_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE");
     const bool run_activity_lifecycle =
-        ShouldRunStartupStep("MOCKTAIL_STEP_ACTIVITY_LIFECYCLE",
-                             IsEnabled("MOCKTAIL_ACTIVITY_LIFECYCLE"));
+        ShouldRunStartupStep("MELON_STEP_ACTIVITY_LIFECYCLE",
+                             IsEnabled("MELON_ACTIVITY_LIFECYCLE"));
     const bool run_game_activity_init =
-        ShouldRunStartupStep("MOCKTAIL_STEP_GAME_ACTIVITY_INIT",
-                             has_window || IsEnabled("MOCKTAIL_GAME_ACTIVITY_INIT"));
+        ShouldRunStartupStep("MELON_STEP_GAME_ACTIVITY_INIT",
+                             has_window || IsEnabled("MELON_GAME_ACTIVITY_INIT"));
     const bool run_set_init_params =
-        ShouldRunStartupStep("MOCKTAIL_STEP_SET_INIT_PARAMS",
-                             IsEnabled("MOCKTAIL_SET_INIT_PARAMS") ||
+        ShouldRunStartupStep("MELON_STEP_SET_INIT_PARAMS",
+                             IsEnabled("MELON_SET_INIT_PARAMS") ||
                                  (run_game_activity_init &&
                                   !run_init_with_params));
     const bool run_game_activity_surface =
         ShouldRunStartupStep(
-            "MOCKTAIL_STEP_GAME_ACTIVITY_SURFACE",
+            "MELON_STEP_GAME_ACTIVITY_SURFACE",
             has_window && run_game_activity_init &&
-                IsEnabled("MOCKTAIL_GAME_ACTIVITY_SURFACE"));
+                IsEnabled("MELON_GAME_ACTIVITY_SURFACE"));
     const bool run_app_lifecycle_active =
-        ShouldRunStartupStep("MOCKTAIL_STEP_APP_LIFECYCLE_ACTIVE",
-                             has_window && IsEnabled("MOCKTAIL_APP_LIFECYCLE_ACTIVE"));
+        ShouldRunStartupStep("MELON_STEP_APP_LIFECYCLE_ACTIVE",
+                             has_window && IsEnabled("MELON_APP_LIFECYCLE_ACTIVE"));
     const bool run_native_fragment_start =
-        ShouldRunStartupStep("MOCKTAIL_STEP_NATIVE_FRAGMENT_START",
+        ShouldRunStartupStep("MELON_STEP_NATIVE_FRAGMENT_START",
                              has_window &&
-                                 IsEnabled("MOCKTAIL_NATIVE_FRAGMENT_START")) &&
+                                 IsEnabled("MELON_NATIVE_FRAGMENT_START")) &&
         native_on_fragment_start != nullptr;
     const bool run_display_refresh_rate =
         ShouldRunStartupStep(
-            "MOCKTAIL_STEP_PASS_CURRENT_DISPLAY_REFRESH_RATE",
+            "MELON_STEP_PASS_CURRENT_DISPLAY_REFRESH_RATE",
             has_window &&
-                IsEnabled("MOCKTAIL_PASS_CURRENT_DISPLAY_REFRESH_RATE")) &&
+                IsEnabled("MELON_PASS_CURRENT_DISPLAY_REFRESH_RATE")) &&
         (native_pass_current_display_refresh_rate != nullptr ||
          native_pass_supported_refresh_rates != nullptr);
     const bool run_start_app_with_params =
-        ShouldRunStartupStep("MOCKTAIL_STEP_START_APP_WITH_PARAMS", true);
+        ShouldRunStartupStep("MELON_STEP_START_APP_WITH_PARAMS", true);
     // Keep the real call opt-in because it can block before rendering starts.
     const bool call_real_start_app_with_params =
         run_start_app_with_params &&
-        IsEnabled("MOCKTAIL_CALL_REAL_APP_BRIDGE_START");
+        IsEnabled("MELON_CALL_REAL_APP_BRIDGE_START");
     const bool run_start_lua_app_dm =
-        ShouldRunStartupStep("MOCKTAIL_STEP_START_LUA_APP_DM",
-                             IsEnabled("MOCKTAIL_START_LUA_APP_DM"));
+        ShouldRunStartupStep("MELON_STEP_START_LUA_APP_DM",
+                             IsEnabled("MELON_START_LUA_APP_DM"));
     const bool run_native_settings =
-        ShouldRunStartupStep("MOCKTAIL_STEP_NATIVE_SETTINGS",
+        ShouldRunStartupStep("MELON_STEP_NATIVE_SETTINGS",
                              run_init_with_params ||
                                  run_start_app_with_params);
     const bool run_prepare_jni =
-        ShouldRunStartupStep("MOCKTAIL_STEP_PREP_JNI",
+        ShouldRunStartupStep("MELON_STEP_PREP_JNI",
                                  run_set_asset_path || run_global_init ||
                                      run_init_client_settings ||
                                      run_post_client_settings ||
@@ -6220,19 +6220,19 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                       run_start_app_with_params);
     if (run_set_asset_path && !call_real_set_asset_path) {
       PrintNativeBypass("nativeSetAssetPath",
-                        "MOCKTAIL_CALL_REAL_NATIVE_SET_ASSET_PATH");
+                        "MELON_CALL_REAL_NATIVE_SET_ASSET_PATH");
     }
     if (run_init_with_params && !call_real_init_with_params) {
       PrintNativeBypass("nativeAppBridgeV2InitWithParams",
-                        "MOCKTAIL_CALL_REAL_APP_BRIDGE_INIT");
+                        "MELON_CALL_REAL_APP_BRIDGE_INIT");
     }
     if (run_update_surface_app && !call_real_update_surface_app) {
       PrintNativeBypass("nativeAppBridgeV2UpdateSurfaceAppWithPlatformParams",
-                        "MOCKTAIL_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE");
+                        "MELON_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE");
     }
     if (run_start_app_with_params && !call_real_start_app_with_params) {
       PrintNativeBypass("nativeAppBridgeV2StartAppWithParams",
-                        "MOCKTAIL_CALL_REAL_APP_BRIDGE_START");
+                        "MELON_CALL_REAL_APP_BRIDGE_START");
     }
     std::cout << "  [engine] startup decisions resolved. "
               << "run_prepare_jni=" << (run_prepare_jni ? 1 : 0) << '\n'
@@ -6243,7 +6243,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     // The direct GAME path still runs CoreScripts that query app protocols.
     // Install these independently of ExperienceProtocol's dynamic launch path.
     if (game_session_runtime != nullptr) {
-      mocktail::runtime::JniEnvironmentProvider environment{
+      melon::runtime::JniEnvironmentProvider environment{
           raw_vm, jni_vm.get(), &RestoreGameSessionJniEnvironment};
       JNIEnv* env = nullptr;
       auto status = environment.Acquire(&env);
@@ -6251,13 +6251,13 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
         std::cerr << "[FATAL] GAME protocol JNI environment unavailable\n";
         return EXIT_FAILURE;
       }
-      const auto symbols = mocktail::runtime::ResolveRobloxPlatformWebSymbols(
+      const auto symbols = melon::runtime::ResolveRobloxPlatformWebSymbols(
           roblox_handle,
-          reinterpret_cast<mocktail::runtime::SubscribeExperienceLaunchRawFn>(
+          reinterpret_cast<melon::runtime::SubscribeExperienceLaunchRawFn>(
               linker::ResolveSymbol(roblox_handle,
                                     "Java_com_roblox_universalapp_messagebus_"
                                     "MessageBus_doSubscribeRaw")),
-          reinterpret_cast<mocktail::runtime::DeleteMessageBusConnectionFn>(
+          reinterpret_cast<melon::runtime::DeleteMessageBusConnectionFn>(
               linker::ResolveSymbol(roblox_handle,
                                     "Java_com_roblox_universalapp_messagebus_"
                                     "Connection_deleteSharedPtr")));
@@ -6281,7 +6281,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
         std::cerr << "[FATAL] GAME platform MessageBus is unavailable\n";
         return EXIT_FAILURE;
       }
-      const mocktail::runtime::RobloxMessageBusObjects objects{
+      const melon::runtime::RobloxMessageBusObjects objects{
           bus,
           jni_vm.get(),
           &CreateExperienceRawCallback,
@@ -6289,16 +6289,16 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
           &CreateAsyncMessageBusRequestHandler,
           &ClearAsyncMessageBusRequestHandler};
       eager_permissions_bridge =
-          mocktail::runtime::MakeRobloxPermissionsBridge(
+          melon::runtime::MakeRobloxPermissionsBridge(
               environment, symbols.permissions, objects,
               runtime_config.microphone_enabled());
       eager_call_protocol_bridge =
-          mocktail::runtime::MakeRobloxCallProtocolBridge(
+          melon::runtime::MakeRobloxCallProtocolBridge(
               environment, symbols.permissions, objects);
-      if (mocktail::runtime::RobloxHapticProtocolBridge::
+      if (melon::runtime::RobloxHapticProtocolBridge::
               EnabledForThisSession()) {
         eager_haptic_protocol_bridge =
-            std::make_unique<mocktail::runtime::RobloxHapticProtocolBridge>(
+            std::make_unique<melon::runtime::RobloxHapticProtocolBridge>(
                 environment, symbols.permissions, objects);
       }
       status = eager_permissions_bridge->Initialize();
@@ -6318,35 +6318,35 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     }
 
     if (experience_game_symbols != nullptr) {
-      mocktail::runtime::RobloxExperienceMessageBusSymbols message_bus_symbols;
+      melon::runtime::RobloxExperienceMessageBusSymbols message_bus_symbols;
       message_bus_symbols.get_launch_id =
-          reinterpret_cast<mocktail::runtime::GetExperienceLaunchIdFn>(
+          reinterpret_cast<melon::runtime::GetExperienceLaunchIdFn>(
               linker::ResolveSymbol(roblox_handle,
                                     "Java_com_roblox_universalapp_experience_"
                                     "JNIExperienceProtocol_getLaunchId"));
       message_bus_symbols.subscribe_raw =
-          reinterpret_cast<mocktail::runtime::SubscribeExperienceLaunchRawFn>(
+          reinterpret_cast<melon::runtime::SubscribeExperienceLaunchRawFn>(
               linker::ResolveSymbol(
                   roblox_handle,
                   "Java_com_roblox_universalapp_messagebus_MessageBus_"
                   "doSubscribeRaw"));
       message_bus_symbols.delete_connection =
-          reinterpret_cast<mocktail::runtime::DeleteMessageBusConnectionFn>(
+          reinterpret_cast<melon::runtime::DeleteMessageBusConnectionFn>(
               linker::ResolveSymbol(
                   roblox_handle,
                   "Java_com_roblox_universalapp_messagebus_Connection_"
                   "deleteSharedPtr"));
       message_bus_symbols.get_last_raw =
-          reinterpret_cast<mocktail::runtime::GetMessageBusLastRawFn>(
+          reinterpret_cast<melon::runtime::GetMessageBusLastRawFn>(
               linker::ResolveSymbol(
                   roblox_handle,
                   "Java_com_roblox_universalapp_messagebus_MessageBus_"
                   "getLastRaw"));
-      const mocktail::runtime::RobloxPlatformWebSymbols platform_web_symbols =
-          mocktail::runtime::ResolveRobloxPlatformWebSymbols(
+      const melon::runtime::RobloxPlatformWebSymbols platform_web_symbols =
+          melon::runtime::ResolveRobloxPlatformWebSymbols(
               roblox_handle, message_bus_symbols.subscribe_raw,
               message_bus_symbols.delete_connection);
-      mocktail::runtime::RobloxExperienceJniFactory jni_factory{
+      melon::runtime::RobloxExperienceJniFactory jni_factory{
           jni_vm.get(),
           &CreateExperienceRawCallback,
           &ClearExperienceRawCallback,
@@ -6354,35 +6354,35 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
           &ClearMessageBusRequestHandler,
           &CreateBrowserServiceMemStorageCallback,
           &ClearBrowserServiceMemStorageCallback,
-          &mocktail::runtime::SetJnivmPlatformWebCallbacks,
-          &mocktail::runtime::ClearJnivmPlatformWebCallbacks,
+          &melon::runtime::SetJnivmPlatformWebCallbacks,
+          &melon::runtime::ClearJnivmPlatformWebCallbacks,
           &CreateAsyncMessageBusRequestHandler,
           &ClearAsyncMessageBusRequestHandler};
-      mocktail::runtime::RobloxFreshLaunchPresentBoundary present_boundary{
+      melon::runtime::RobloxFreshLaunchPresentBoundary present_boundary{
           &game_present_observer, &RegisterFreshGamePresentObserver,
           &ClearFreshGamePresentObserver};
-      mocktail::runtime::RobloxGameSurfaceJniConfig surface_config;
+      melon::runtime::RobloxGameSurfaceJniConfig surface_config;
       surface_config.asset_folder_path = DefaultAssetPath();
       surface_config.dpi_scale =
-          mocktail::window::GetWindowViewportSnapshot().dpi_scale;
+          melon::window::GetWindowViewportSnapshot().dpi_scale;
       surface_config.is_touch_device = input_capabilities.touch_enabled;
       surface_config.is_mouse_device = input_capabilities.mouse_enabled;
       surface_config.is_keyboard_device = input_capabilities.keyboard_enabled;
-      mocktail::runtime::JniEnvironmentProvider environment{
+      melon::runtime::JniEnvironmentProvider environment{
           raw_vm, jni_vm.get(), &RestoreGameSessionJniEnvironment};
       experience_composition =
-          std::make_shared<mocktail::runtime::RobloxExperienceComposition>(
+          std::make_shared<melon::runtime::RobloxExperienceComposition>(
               environment, message_bus_symbols, platform_web_symbols.web_view,
               platform_web_symbols.browser_service,
               platform_web_symbols.permissions, *experience_game_symbols,
               jni_factory, present_boundary, std::move(surface_config),
               &dependencies.roblox_credential(),
-              mocktail::runtime::RobloxExperienceSurfaceProvider{},
+              melon::runtime::RobloxExperienceSurfaceProvider{},
               presence_observer,
               dependencies.clear_persisted_web_view_cookie(),
               runtime_config.microphone_enabled(),
               platform_web_symbols.account);
-      const mocktail::Status platform_protocol_status =
+      const melon::Status platform_protocol_status =
           experience_composition->InitializePlatformProtocols();
       if (!platform_protocol_status.ok()) {
         std::cerr << "[FATAL] Roblox platform protocols did not initialize: "
@@ -6479,7 +6479,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
         native_update_mobile_haptics_state};
     if (game_session_runtime != nullptr) {
       if (!game_present_observer.Register(
-              &mocktail::runtime::RobloxGameSessionRuntime::
+              &melon::runtime::RobloxGameSessionRuntime::
                   SuccessfulPresentCallback,
               game_session_runtime.get())) {
         std::cerr << "[FATAL] Could not register the GAME host present "
@@ -6489,20 +6489,20 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       std::cout << "  [game-session] host present observer registered\n"
                 << std::flush;
     }
-    if (IsEnabled("MOCKTAIL_ENGINE_DETACH")) {
+    if (IsEnabled("MELON_ENGINE_DETACH")) {
       std::cerr << "[FATAL] Detached startup workers are unsupported because "
                    "their runtime ownership cannot be proven\n";
       return EXIT_FAILURE;
     }
     EngineStartupContext* startup_context = &startup_context_value;
 
-    if (IsEnabled("MOCKTAIL_ENGINE_INLINE")) {
+    if (IsEnabled("MELON_ENGINE_INLINE")) {
       std::cout << "  [engine] starting inline startup path\n" << std::flush;
       EngineStartupThread(startup_context);
     } else {
       std::cout << "  [engine] starting pthread startup path\n" << std::flush;
       std::cout << "  [engine] creating startup thread\n" << std::flush;
-      mocktail::runtime::OwnedPthread startup_thread;
+      melon::runtime::OwnedPthread startup_thread;
       const int create_result = startup_thread.Start(
           &EngineStartupThread, startup_context, GetEngineStackSize());
       std::cout << "  [engine] startup thread create result=" << create_result
@@ -6514,7 +6514,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       }
 
       const int startup_timeout_ms =
-          GetEnvInt("MOCKTAIL_STARTUP_THREAD_TIMEOUT_MS", 0);
+          GetEnvInt("MELON_STARTUP_THREAD_TIMEOUT_MS", 0);
       if (startup_timeout_ms <= 0) {
         std::cout << "  [engine] joining startup thread\n" << std::flush;
       } else {
@@ -6523,13 +6523,13 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                   << std::flush;
       }
 
-      const mocktail::runtime::OwnedPthreadWaitResult wait_result =
+      const melon::runtime::OwnedPthreadWaitResult wait_result =
           startup_thread.WaitFor(startup_timeout_ms > 0 ? startup_timeout_ms
                                                         : -1,
                                  10, &PumpStartupOwnerThread);
       if (!wait_result.joined()) {
         if (wait_result.status ==
-            mocktail::runtime::OwnedPthreadWaitStatus::kTimedOut) {
+            melon::runtime::OwnedPthreadWaitStatus::kTimedOut) {
           std::cerr << "  [engine] startup thread timed out after "
                     << startup_timeout_ms
                     << "ms, cancelling and requiring a physical join\n"
@@ -6545,9 +6545,9 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
         }
 
         const int cancel_join_grace_ms = std::clamp(
-            GetEnvInt("MOCKTAIL_STARTUP_CANCEL_JOIN_GRACE_MS", 5000), 100,
+            GetEnvInt("MELON_STARTUP_CANCEL_JOIN_GRACE_MS", 5000), 100,
             60000);
-        const mocktail::runtime::OwnedPthreadCancelResult cancel_result =
+        const melon::runtime::OwnedPthreadCancelResult cancel_result =
             startup_thread.CancelAndJoinFor(
                 cancel_join_grace_ms, 10, &PumpStartupOwnerThread);
         if (cancel_result.cancel_error != 0) {
@@ -6557,7 +6557,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
         }
         std::cerr << "[FATAL] Startup worker did not complete normally; "
                   << cancel_join_grace_ms << "ms cancel/join grace result: "
-                  << mocktail::runtime::OwnedPthreadWaitStatusName(
+                  << melon::runtime::OwnedPthreadWaitStatusName(
                          cancel_result.wait.status)
                   << " error=" << cancel_result.wait.platform_error
                   << ". Native rollback is unproven even after a physical "
@@ -6574,11 +6574,11 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     }
     if (experience_composition != nullptr &&
         dependencies.account_identity().user_id > 0) {
-      const mocktail::window::WindowSurfaceSnapshot window_surface =
-          mocktail::window::GetWindowSurfaceSnapshot();
-      mocktail::runtime::RobloxLuaAppExperienceReadiness readiness;
+      const melon::window::WindowSurfaceSnapshot window_surface =
+          melon::window::GetWindowSurfaceSnapshot();
+      melon::runtime::RobloxLuaAppExperienceReadiness readiness;
       readiness.principal.kind =
-          mocktail::runtime::GameSessionPrincipalKind::kAuthenticated;
+          melon::runtime::GameSessionPrincipalKind::kAuthenticated;
       readiness.principal.generation = 1;
       readiness.principal.principal_id =
           std::to_string(dependencies.account_identity().user_id);
@@ -6587,7 +6587,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                            window_surface.native_window, window_surface.width,
                            window_surface.height, window_surface.dpi_scale};
       readiness.username = dependencies.account_identity().username;
-      const mocktail::Status experience_status =
+      const melon::Status experience_status =
           experience_composition->OnLuaAppReady(std::move(readiness));
       if (!experience_status.ok()) {
         std::cerr << "[FATAL] Dynamic ExperienceProtocol did not initialize: "
@@ -6606,13 +6606,13 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                    "authenticated identity\n"
                 << std::flush;
     }
-    if (mocktail::window::IsInitialised()) {
-      mocktail::runtime::JniEnvironmentProvider input_environment{
+    if (melon::window::IsInitialised()) {
+      melon::runtime::JniEnvironmentProvider input_environment{
           raw_vm, jni_vm.get(), &RestoreGameSessionJniEnvironment};
-      mocktail::runtime::RobloxInputSymbols input_symbols =
+      melon::runtime::RobloxInputSymbols input_symbols =
           roblox_capabilities.input;
       input_symbols.mouse_behavior =
-          mocktail::runtime::FindMouseBehaviorRead(reinterpret_cast<void*>(
+          melon::runtime::FindMouseBehaviorRead(reinterpret_cast<void*>(
               input_symbols.get_main_window_is_mouse_locked_center));
       if (input_symbols.mouse_behavior.has_value()) {
         std::fprintf(stderr,
@@ -6626,21 +6626,21 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                   << std::flush;
       }
       window_input_runtime =
-          std::make_shared<mocktail::runtime::RobloxWindowInputRuntime>(
+          std::make_shared<melon::runtime::RobloxWindowInputRuntime>(
               input_environment, input_symbols);
       window_input_runtime->SetRawMouseEnabled(input_capabilities.raw_mouse);
       window_input_runtime->SetGamepadStickDeadzone(
           static_cast<float>(input_capabilities.controller_deadzone) / 100.0F);
       std::fprintf(stderr, "[gamepad] stick deadzone %d%%\n",
                    input_capabilities.controller_deadzone);
-      const mocktail::Status input_status = window_input_runtime->Initialize();
+      const melon::Status input_status = window_input_runtime->Initialize();
       if (!input_status.ok()) {
         std::cerr << "[FATAL] Typed production input did not initialize: "
                   << input_status.message() << '\n';
         return EXIT_FAILURE;
       }
-      const mocktail::Status text_input_status =
-          mocktail::runtime::RobloxTextInputJniBridge::Create(
+      const melon::Status text_input_status =
+          melon::runtime::RobloxTextInputJniBridge::Create(
               jni_vm.get(), window_input_runtime, &text_input_bridge);
       if (!text_input_status.ok()) {
         std::cerr << "[FATAL] Typed Roblox text input did not initialize: "
@@ -6662,48 +6662,48 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
   bool input_shutdown_completed = window_input_runtime == nullptr;
   bool resize_readiness_completed = true;
   bool window_quit_failed = false;
-  if (mocktail::window::IsInitialised()) {
+  if (melon::window::IsInitialised()) {
     std::cout << "  [main] engine pump rest: "
-              << mocktail::runtime::EnginePumpRestModeName(
-                     mocktail::runtime::ActiveEnginePumpRestMode())
-              << " (MOCKTAIL_ENGINE_PUMP_REST=sleep|tpause|mwaitx|spin)\n";
+              << melon::runtime::EnginePumpRestModeName(
+                     melon::runtime::ActiveEnginePumpRestMode())
+              << " (MELON_ENGINE_PUMP_REST=sleep|tpause|mwaitx|spin)\n";
     std::cout << "  [main] entering SDL event loop (close the window to quit)\n"
               << std::flush;
-    std::unique_ptr<mocktail::window::WindowGameSurfaceBridge> surface_bridge;
+    std::unique_ptr<melon::window::WindowGameSurfaceBridge> surface_bridge;
     if (game_session_runtime != nullptr) {
       surface_bridge =
-          std::make_unique<mocktail::window::WindowGameSurfaceBridge>(
-              mocktail::window::MakeWindowGameSurfaceEventSource(),
-              mocktail::window::MakeWindowGameSurfaceConsumer(
+          std::make_unique<melon::window::WindowGameSurfaceBridge>(
+              melon::window::MakeWindowGameSurfaceEventSource(),
+              melon::window::MakeWindowGameSurfaceConsumer(
                   game_session_runtime.get()),
-              mocktail::window::MakeWindowResizeReadinessCommitObserver());
+              melon::window::MakeWindowResizeReadinessCommitObserver());
     } else if (experience_composition != nullptr &&
                experience_composition->subscribed()) {
-      mocktail::window::WindowGameSurfaceConsumer experience_consumer{
+      melon::window::WindowGameSurfaceConsumer experience_consumer{
           experience_composition.get(), &ExperienceSurfaceCreated,
           &ExperienceSurfaceChanged, &ExperienceSurfaceDestroyed};
       surface_bridge =
-          std::make_unique<mocktail::window::WindowGameSurfaceBridge>(
-              mocktail::window::MakeWindowGameSurfaceEventSource(),
+          std::make_unique<melon::window::WindowGameSurfaceBridge>(
+              melon::window::MakeWindowGameSurfaceEventSource(),
               experience_consumer,
-              mocktail::window::MakeWindowResizeReadinessCommitObserver());
+              melon::window::MakeWindowResizeReadinessCommitObserver());
     }
     // The login screen has no game session or subscribed composition, so
     // nothing else consumes surface events there.
-    std::unique_ptr<mocktail::window::GuestLuaAppSurfaceRecovery>
+    std::unique_ptr<melon::window::GuestLuaAppSurfaceRecovery>
         guest_surface_recovery;
-    std::unique_ptr<mocktail::window::WindowGameSurfaceBridge>
+    std::unique_ptr<melon::window::WindowGameSurfaceBridge>
         guest_surface_bridge;
     if (surface_bridge == nullptr &&
         g_guest_lua_app_restart.ready.load(std::memory_order_acquire)) {
       guest_surface_recovery =
-          std::make_unique<mocktail::window::GuestLuaAppSurfaceRecovery>(
+          std::make_unique<melon::window::GuestLuaAppSurfaceRecovery>(
               nullptr, &RestartGuestLuaAppSurface,
               g_guest_lua_app_restart.engine_surface,
               g_guest_lua_app_restart.engine_surface_time);
       guest_surface_bridge =
-          std::make_unique<mocktail::window::WindowGameSurfaceBridge>(
-              mocktail::window::MakeWindowGameSurfaceEventSource(),
+          std::make_unique<melon::window::WindowGameSurfaceBridge>(
+              melon::window::MakeWindowGameSurfaceEventSource(),
               guest_surface_recovery->Consumer());
     }
     const auto drain_game_surface_events = [&]() {
@@ -6715,7 +6715,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
           guest_surface_recovery.reset();
           return true;
         }
-        const mocktail::window::WindowGameSurfaceDrainResult guest_result =
+        const melon::window::WindowGameSurfaceDrainResult guest_result =
             guest_surface_bridge->Drain();
         if (!guest_result.ok()) {
           // Best effort: never end the session over a failed recovery.
@@ -6730,7 +6730,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       if (surface_bridge == nullptr) {
         return true;
       }
-      const mocktail::window::WindowGameSurfaceDrainResult result =
+      const melon::window::WindowGameSurfaceDrainResult result =
           surface_bridge->Drain();
       if (!result.ok()) {
         std::cerr << "[FATAL] Typed GAME surface bridge rejected an event: "
@@ -6738,7 +6738,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
         return false;
       }
       if (result.drained_events != 0) {
-        const mocktail::window::WindowGameSurfaceBridgeSnapshot snapshot =
+        const melon::window::WindowGameSurfaceBridgeSnapshot snapshot =
             surface_bridge->Snapshot();
         std::cout << "  [game-session] typed window surface events committed="
                   << result.drained_events
@@ -6748,8 +6748,8 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       return true;
     };
     int main_loop_ticks = 0;
-    const bool fps_trace = IsEnabled("MOCKTAIL_TRACE_FPS");
-    const bool trace_main_loop = IsEnabled("MOCKTAIL_TRACE_MAIN_LOOP");
+    const bool fps_trace = IsEnabled("MELON_TRACE_FPS");
+    const bool trace_main_loop = IsEnabled("MELON_TRACE_MAIN_LOOP");
     uint64_t fps_window_start_ns = fps_trace ? MonotonicNanos() : 0;
     uint64_t fps_samples = 0;
     uint64_t fps_tick_ns = 0;
@@ -6769,7 +6769,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                           dependencies.memory_watchdog());
         }
       }
-      const bool keep_window_open = mocktail::window::PumpEvents();
+      const bool keep_window_open = melon::window::PumpEvents();
       // Deliver XR tracked-controller input on the same thread and through the
       // same router as SDL input, once per loop iteration after the SDL pump.
       // Inert in non-VR builds or while no OpenXR controller layer is active.
@@ -6799,8 +6799,8 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
         if (env == nullptr) {
           continue;
         }
-        if (IsEnabled("MOCKTAIL_TRACE_START_LUA_JNI")) {
-          setenv("MOCKTAIL_JNI_TRACE", "1", 1);
+        if (IsEnabled("MELON_TRACE_START_LUA_JNI")) {
+          setenv("MELON_JNI_TRACE", "1", 1);
         }
         std::cout << "  [main] delayed nativeAppBridgeStartLuaAppDM\n"
                   << std::flush;
@@ -6810,7 +6810,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
                   << std::flush;
       }
       if (experience_composition != nullptr) {
-        const mocktail::Status platform_event_status =
+        const melon::Status platform_event_status =
             experience_composition->DrainPlatformEvents();
         if (!platform_event_status.ok()) {
           std::cerr << "[FATAL] Roblox platform event delivery failed: "
@@ -6825,7 +6825,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       const uint64_t fps_after_engine_ns = fps_trace ? MonotonicNanos() : 0;
       if (experience_composition != nullptr &&
           experience_composition->subscribed()) {
-        const mocktail::Status launch_status =
+        const melon::Status launch_status =
             experience_composition->DrainLaunchRequests();
         if (!launch_status.ok()) {
           std::cerr << "[FATAL] Dynamic experience launch failed: "
@@ -6838,10 +6838,10 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       // The pacer sleeps only under throttled presentation. Unthrottled, the
       // engine pump above is a poll, and the rest between polls is what keeps
       // it from spinning.
-      uint64_t fps_pace_ns = mocktail::window::PaceInputPump();
+      uint64_t fps_pace_ns = melon::window::PaceInputPump();
       if (fps_pace_ns == 0 &&
-          mocktail::window::UnthrottledPresentationRequested()) {
-        fps_pace_ns = mocktail::runtime::RestAfterEnginePump();
+          melon::window::UnthrottledPresentationRequested()) {
+        fps_pace_ns = melon::runtime::RestAfterEnginePump();
       }
       if (fps_trace) {
         const uint64_t fps_tick_end_ns = MonotonicNanos();
@@ -6883,13 +6883,13 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       }
     }
     std::cout << "  [main] window closed, shutting down\n" << std::flush;
-    mocktail::window::NoteAppExiting();
-    if (const mocktail::Status mute_status = mocktail::audio::MuteSdlPlayback();
+    melon::window::NoteAppExiting();
+    if (const melon::Status mute_status = melon::audio::MuteSdlPlayback();
         !mute_status.ok()) {
       std::cerr << "  [main] muting audio for shutdown failed: "
                 << mute_status.message() << '\n';
     }
-    real_frame_presented = mocktail::window::HasPresentedFrame();
+    real_frame_presented = melon::window::HasPresentedFrame();
     if (text_input_bridge != nullptr) {
       input_shutdown_completed = text_input_bridge->Shutdown().ok();
     }
@@ -6913,12 +6913,12 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
     if (experience_composition != nullptr) {
       jni_vm->ClearRobloxExperienceLifecycleCallbacks();
       experience_lifecycle_target.reset();
-      const mocktail::runtime::GameSessionSnapshot snapshot =
+      const melon::runtime::GameSessionSnapshot snapshot =
           experience_composition->Snapshot();
       experience_destroyed_app =
           snapshot.game_running || snapshot.game_paused ||
           snapshot.game_present_pending;
-      const mocktail::Status experience_shutdown =
+      const melon::Status experience_shutdown =
           experience_composition->Shutdown();
       if (experience_destroyed_app) {
         lifecycle_shutdown_completed = experience_shutdown.ok();
@@ -6929,84 +6929,84 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
       }
     }
     if (game_session_runtime != nullptr) {
-      const mocktail::runtime::GameSessionUpdateResult shutdown_result =
+      const melon::runtime::GameSessionUpdateResult shutdown_result =
           game_session_runtime->Shutdown();
       lifecycle_shutdown_completed =
           shutdown_result.ok() &&
-          shutdown_result.state == mocktail::runtime::GameSessionState::kStopped;
+          shutdown_result.state == melon::runtime::GameSessionState::kStopped;
       std::cout << "  [main] Roblox lifecycle shutdown: "
-                << mocktail::runtime::GameSessionStateName(shutdown_result.state)
+                << melon::runtime::GameSessionStateName(shutdown_result.state)
                 << " (" << shutdown_result.message << ")\n"
                 << std::flush;
       game_present_observer.Reset();
     } else if (!experience_destroyed_app) {
-      const mocktail::runtime::RobloxSymbolLookup lifecycle_lookup(
+      const melon::runtime::RobloxSymbolLookup lifecycle_lookup(
           &ResolveRobloxCapabilitySymbol, &roblox_handle);
-      const mocktail::runtime::RobloxAppLifecycleResolution
+      const melon::runtime::RobloxAppLifecycleResolution
           lifecycle_resolution =
-              mocktail::runtime::ResolveRobloxAppLifecycleSymbols(
+              melon::runtime::ResolveRobloxAppLifecycleSymbols(
                   lifecycle_lookup);
       if (lifecycle_resolution.ok()) {
         JNIEnv* shutdown_env = AttachMainThreadJniEnv();
-        mocktail::runtime::RobloxAppLifecycle lifecycle(
+        melon::runtime::RobloxAppLifecycle lifecycle(
             *lifecycle_resolution.symbols());
-        const mocktail::runtime::RobloxAppShutdownResult shutdown_result =
+        const melon::runtime::RobloxAppShutdownResult shutdown_result =
             lifecycle.Shutdown(shutdown_env,
                                g_native_gl_class_for_main_thread);
         lifecycle_shutdown_completed = shutdown_result.ok();
         std::cout << "  [main] Roblox lifecycle shutdown: "
-                  << mocktail::runtime::RobloxAppShutdownStatusName(
+                  << melon::runtime::RobloxAppShutdownStatusName(
                          shutdown_result.status)
                   << " (" << shutdown_result.message << ")\n"
                   << std::flush;
       } else {
         std::cerr << "  [main] Roblox lifecycle resolution failed: "
-                  << mocktail::runtime::RobloxAppLifecycleResolutionStatusName(
+                  << melon::runtime::RobloxAppLifecycleResolutionStatusName(
                          lifecycle_resolution.status())
                   << '\n'
                   << std::flush;
       }
     }
     if (lifecycle_shutdown_completed) {
-      mocktail::window::HideForShutdown();
+      melon::window::HideForShutdown();
     }
-    const mocktail::Status resize_stop_status =
+    const melon::Status resize_stop_status =
         lifecycle_shutdown_completed
-            ? mocktail::window::StopResizeReadiness()
-            : mocktail::window::ResizeReadinessCompletionStatus();
-    const mocktail::Status resize_completion_status =
-        mocktail::window::ResizeReadinessCompletionStatus();
+            ? melon::window::StopResizeReadiness()
+            : melon::window::ResizeReadinessCompletionStatus();
+    const melon::Status resize_completion_status =
+        melon::window::ResizeReadinessCompletionStatus();
     resize_readiness_completed =
         resize_stop_status.ok() && resize_completion_status.ok();
     if (!resize_readiness_completed) {
-      const mocktail::Status& failure =
+      const melon::Status& failure =
           resize_stop_status.ok() ? resize_completion_status
                                   : resize_stop_status;
       std::cerr << "[FATAL] Real resize readiness failed: "
                 << failure.message() << '\n';
     }
-    const mocktail::Status window_quit_status =
-        mocktail::window::QuitFailureStatus();
+    const melon::Status window_quit_status =
+        melon::window::QuitFailureStatus();
     if (!window_quit_status.ok()) {
       window_quit_failed = true;
       std::cerr << "[FATAL] " << window_quit_status.message() << '\n';
     }
-    const mocktail::Status audio_shutdown_status =
+    const melon::Status audio_shutdown_status =
         dependencies.ShutdownBeforePlatform();
     if (!audio_shutdown_status.ok()) {
       std::cerr << "  [main] audio shutdown blocked SDL teardown: "
                 << audio_shutdown_status.message() << '\n';
       lifecycle_shutdown_completed = false;
     } else {
-      mocktail::window::Shutdown();
+      melon::window::Shutdown();
     }
   } else {
-    int keepalive_ms = GetEnvInt("MOCKTAIL_KEEPALIVE_MS", 0);
+    int keepalive_ms = GetEnvInt("MELON_KEEPALIVE_MS", 0);
     if (keepalive_ms > 0) {
       std::cout << "  [main] headless keepalive: " << keepalive_ms << " ms\n"
                 << std::flush;
-      if (IsEnabled("MOCKTAIL_MAIN_THREAD_MESSAGE_PUMP") ||
-          IsEnabled("MOCKTAIL_HEADLESS_KEEPALIVE_PUMP")) {
+      if (IsEnabled("MELON_MAIN_THREAD_MESSAGE_PUMP") ||
+          IsEnabled("MELON_HEADLESS_KEEPALIVE_PUMP")) {
         int waited_ms = 0;
         constexpr int kHeadlessKeepalivePumpIntervalMs = 10;
         while (waited_ms < keepalive_ms) {
@@ -7021,7 +7021,7 @@ int mocktail::legacy::Run(const runtime::CommandLineOptions& options,
         usleep(static_cast<useconds_t>(keepalive_ms) * 1000);
       }
       std::cout << "  [main] headless keepalive returned\n" << std::flush;
-    } else if (IsEnabled("MOCKTAIL_KEEPALIVE")) {
+    } else if (IsEnabled("MELON_KEEPALIVE")) {
       std::cout << "  [main] headless keepalive: forever\n" << std::flush;
       while (true) {
         pause();

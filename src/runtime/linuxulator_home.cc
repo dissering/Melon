@@ -8,7 +8,7 @@
 #include <sstream>
 #include <string_view>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 constexpr std::string_view kCompatRoot = "/compat/linux";
@@ -103,8 +103,8 @@ LinuxulatorHomeHost ReadLinuxulatorHomeHost() {
 std::string LinuxulatorShadowHomeWarning(const std::string& home,
                                          const std::string& shadow) {
   return "FreeBSD's Linux layer has a separate copy of your home folder at " +
-         shadow + ". New files Nightcap and Roblox create go there instead of " +
-         home + ", so Nightcap's data splits between the two and Roblox can " +
+         shadow + ". New files Melon and Roblox create go there instead of " +
+         home + ", so Melon's data splits between the two and Roblox can " +
          "fail to load.\n\nAs root, mount your real home over it:\n\n"
          "mount -t nullfs " + home + " " + shadow +
          "\n\nAdd a matching nullfs line with rw,late to /etc/fstab to keep it "
@@ -112,4 +112,4 @@ std::string LinuxulatorShadowHomeWarning(const std::string& home,
          " until it is unmounted; move anything you need out of it first.";
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

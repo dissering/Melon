@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_CACHE_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_CACHE_H_
+#ifndef MELON_RUNTIME_ROBLOX_CACHE_H_
+#define MELON_RUNTIME_ROBLOX_CACHE_H_
 
 #include <chrono>
 #include <cstdint>
@@ -9,7 +9,7 @@
 #include "runtime/runtime_paths.h"
 #include "runtime/single_instance_lock.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 struct RobloxCacheClear {
   std::uintmax_t bytes = 0;

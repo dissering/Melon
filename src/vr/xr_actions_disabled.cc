@@ -2,9 +2,9 @@
 // OpenXR-free (opaque Impl pointer), so these definitions let OpenXrBackend
 // hold an XrActions member and link without the OpenXR SDK. Every entry point
 // is a no-op: a non-VR build has no session, no runtime and no controllers.
-#include "mocktail/vr/xr_actions.h"
+#include "melon/vr/xr_actions.h"
 
-namespace mocktail::vr {
+namespace melon::vr {
 
 struct XrActions::Impl {};
 
@@ -50,4 +50,4 @@ void XrActions::NoteProfileChanged() {}
 
 std::string XrActions::ActiveProfile(int) const { return {}; }
 
-} // namespace mocktail::vr
+} // namespace melon::vr

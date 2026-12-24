@@ -15,7 +15,7 @@
 
 #include "compat/guest_abi.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 constexpr std::size_t kMaximumManifestBytes = 4U * 1024U * 1024U;
@@ -207,4 +207,4 @@ std::vector<CatalogReference> LoadCatalogReferences(
   return references;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

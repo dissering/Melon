@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 # SPDX-License-Identifier: Apache-2.0
 
 set -Eeuo pipefail
@@ -140,7 +140,7 @@ AnyLinuxDependenciesMain() (
     *) AnyLinuxDependencyDie "unsupported AppImage architecture: ${host_arch}" ;;
   esac
   readonly MANIFEST="${ROOT}/packaging/${manifest_name}"
-  readonly DOWNLOADS="$(mktemp -d "${TMPDIR:-/tmp}/mocktail-debloated.XXXXXX")"
+  readonly DOWNLOADS="$(mktemp -d "${TMPDIR:-/tmp}/melon-debloated.XXXXXX")"
   trap 'rm -rf -- "${DOWNLOADS}"' EXIT
   AnyLinuxDownloadDependencies "${MANIFEST}" "${DOWNLOADS}"
   local digest filename url

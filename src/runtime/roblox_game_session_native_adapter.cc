@@ -8,7 +8,7 @@
 #include "runtime/owned_pthread.h"
 #include "runtime/status_factories.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -915,4 +915,4 @@ const char* RobloxGameSessionResolutionStatusName(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

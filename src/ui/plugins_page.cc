@@ -14,14 +14,14 @@
 #include "ui/alert_dialog.h"
 #include "ui/plugins_page_model.h"
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 namespace {
 
-namespace plugins = nightcap::plugins;
+namespace plugins = melon::plugins;
 using nlohmann::json;
 
-constexpr char kPageKey[] = "nightcap-plugins-page";
+constexpr char kPageKey[] = "melon-plugins-page";
 
 struct Page {
   PluginsPageHost host;
@@ -59,13 +59,13 @@ struct Target {
 
 Target* Attach(gpointer object, Target target) {
   auto* data = new Target(std::move(target));
-  g_object_set_data_full(G_OBJECT(object), "nightcap-target", data,
+  g_object_set_data_full(G_OBJECT(object), "melon-target", data,
                          [](gpointer p) { delete static_cast<Target*>(p); });
   return data;
 }
 
 Target* TargetOf(gpointer object) {
-  return static_cast<Target*>(g_object_get_data(G_OBJECT(object), "nightcap-target"));
+  return static_cast<Target*>(g_object_get_data(G_OBJECT(object), "melon-target"));
 }
 
 void Clear(GtkWidget* box) {
@@ -131,14 +131,14 @@ GtkWidget* Button(const char* label, GCallback clicked, gpointer data) {
 
 // Scrolls `box` in the same clamp as the other pages.
 GtkWidget* Scroller(GtkWidget* box) {
-  gtk_widget_set_margin_top(box, nightcap::ui::kPageMarginTop);
-  gtk_widget_set_margin_bottom(box, nightcap::ui::kPageMarginTop);
-  gtk_widget_set_margin_start(box, nightcap::ui::kPageMargin);
-  gtk_widget_set_margin_end(box, nightcap::ui::kPageMargin);
+  gtk_widget_set_margin_top(box, melon::ui::kPageMarginTop);
+  gtk_widget_set_margin_bottom(box, melon::ui::kPageMarginTop);
+  gtk_widget_set_margin_start(box, melon::ui::kPageMargin);
+  gtk_widget_set_margin_end(box, melon::ui::kPageMargin);
   GtkWidget* clamp = adw_clamp_new();
-  adw_clamp_set_maximum_size(ADW_CLAMP(clamp), nightcap::ui::kPageMaxWidth);
+  adw_clamp_set_maximum_size(ADW_CLAMP(clamp), melon::ui::kPageMaxWidth);
   adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp),
-                                     nightcap::ui::kPageMaxWidth);
+                                     melon::ui::kPageMaxWidth);
   adw_clamp_set_child(ADW_CLAMP(clamp), box);
   GtkWidget* scroller = gtk_scrolled_window_new();
   gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroller), GTK_POLICY_NEVER,
@@ -264,8 +264,8 @@ void OnNewResponse(AdwAlertDialog* dialog, const char* response, gpointer) {
 
 void OnNewPlugin(GtkButton*, gpointer data) {
   auto* page = static_cast<Page*>(data);
-  AdwDialog* dialog = nightcap::ui::NewAlertDialog(
-      "New plugin", "Nightcap writes the TypeScript starter into its own folder.",
+  AdwDialog* dialog = melon::ui::NewAlertDialog(
+      "New plugin", "Melon writes the TypeScript starter into its own folder.",
       "cancel", "Cancel", "create", "Create", ADW_RESPONSE_SUGGESTED, "create");
   auto* form = new NewPlugin{page, adw_entry_row_new(), adw_entry_row_new()};
   g_object_set_data_full(G_OBJECT(dialog), "form", form,
@@ -392,7 +392,7 @@ void OnResetResponse(AdwAlertDialog*, const char* response, gpointer data) {
 
 void OnReset(GtkButton*, gpointer data) {
   auto* page = static_cast<Page*>(data);
-  AdwDialog* dialog = nightcap::ui::NewAlertDialog(
+  AdwDialog* dialog = melon::ui::NewAlertDialog(
       "Reset plugin settings?",
       "Every plugin is switched off and its permissions are forgotten. Their files, "
       "preferences and saved data stay.",
@@ -431,7 +431,7 @@ void FillList(Page* page) {
     Titled(row, entry.name(), subtitle);
     adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 1);
     adw_action_row_add_suffix(ADW_ACTION_ROW(row), Chip(entry.status));
-    adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("nightcap-go-next-symbolic"));
+    adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("melon-go-next-symbolic"));
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
     Attach(row, {page, entry.id});
     g_signal_connect(row, "activated", G_CALLBACK(OnPluginActivated), nullptr);
@@ -482,7 +482,7 @@ void OnInstallResponse(AdwAlertDialog* dialog, const char* response, gpointer) {
   std::string error;
   prompt->installed = prompt->page->document.Install(prompt->staged, &error);
   Report(prompt->page, prompt->installed, error);
-  if (prompt->installed) prompt->page->host.toast("Installed. It starts with Nightcap.");
+  if (prompt->installed) prompt->page->host.toast("Installed. It starts with Melon.");
   RefreshSoon(prompt->page);
 }
 
@@ -533,7 +533,7 @@ void ShowInstall(Page* page, StagedPlugin staged) {
     body += "\n\nA plugin removed earlier left data under " + manifest.id +
             ". Installing clears it.";
   }
-  AdwDialog* dialog = nightcap::ui::NewAlertDialog(
+  AdwDialog* dialog = melon::ui::NewAlertDialog(
       heading.c_str(), body.c_str(), "cancel", "Cancel", "install", "Install",
       suspicious ? ADW_RESPONSE_DESTRUCTIVE : ADW_RESPONSE_SUGGESTED,
       suspicious ? "cancel" : "install");
@@ -563,7 +563,7 @@ void ShowApproval(Page* page, const std::string& id) {
   const std::string heading = entry->name() + " asks for more";
   const std::string body =
       "New in this version:" + CanDoList(entry->undecided());
-  AdwDialog* dialog = nightcap::ui::NewAlertDialog(
+  AdwDialog* dialog = melon::ui::NewAlertDialog(
       heading.c_str(), body.c_str(), "later", "Not now", "allow", "Allow",
       ADW_RESPONSE_SUGGESTED, "allow");
   Attach(dialog, {page, id});
@@ -725,7 +725,7 @@ void OnRemove(AdwButtonRow* row, gpointer) {
   const PluginEntry* entry = target->page->document.Find(target->id);
   if (entry == nullptr) return;
   const std::string heading = "Remove " + entry->name() + "?";
-  AdwDialog* dialog = nightcap::ui::NewAlertDialog(
+  AdwDialog* dialog = melon::ui::NewAlertDialog(
       heading.c_str(),
       "Deletes its folder, preferences, saved data and the FastFlags it set. This can't be "
       "undone.",
@@ -760,7 +760,7 @@ void FillDetail(Page* page) {
 
   GtkWidget* back = gtk_button_new();
   GtkWidget* back_content = adw_button_content_new();
-  adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(back_content), "nightcap-go-previous-symbolic");
+  adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(back_content), "melon-go-previous-symbolic");
   adw_button_content_set_label(ADW_BUTTON_CONTENT(back_content), "Plugins");
   gtk_button_set_child(GTK_BUTTON(back), back_content);
   gtk_widget_add_css_class(back, "flat");
@@ -938,7 +938,7 @@ GtkWidget* BuildPluginsPage(PluginsPageHost host) {
 
   GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   GtkWidget* banner = adw_banner_new(
-      "Changes here apply the next time Nightcap starts. Preferences apply right away.");
+      "Changes here apply the next time Melon starts. Preferences apply right away.");
   adw_banner_set_revealed(ADW_BANNER(banner), TRUE);
   gtk_box_append(GTK_BOX(content), banner);
   page->list = gtk_box_new(GTK_ORIENTATION_VERTICAL, 24);

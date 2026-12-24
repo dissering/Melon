@@ -10,7 +10,7 @@
 
 #include "plugins/manifest.h"
 
-namespace nightcap::plugins::panel {
+namespace melon::plugins::panel {
 namespace {
 
 using nlohmann::json;

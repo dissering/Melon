@@ -10,7 +10,7 @@
 #include <string>
 #include <system_error>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -147,7 +147,7 @@ bool SetRobloxSetting(std::string *text, const std::string &type,
 bool ReplaceRobloxSettings(const std::filesystem::path &file,
                            const std::string &text, std::string *error) {
   namespace fs = std::filesystem;
-  const fs::path temporary = file.string() + ".nightcap";
+  const fs::path temporary = file.string() + ".melon";
   {
     std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
     output << text;
@@ -236,4 +236,4 @@ std::string DescribeRobloxQualitySettings(
 }
 
 } // namespace runtime
-} // namespace mocktail
+} // namespace melon

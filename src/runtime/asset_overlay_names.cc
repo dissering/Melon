@@ -4,7 +4,7 @@
 #include <cstring>
 #include <system_error>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 std::vector<std::string> OverlayRbxAssetNames(
@@ -90,4 +90,4 @@ std::size_t DisableAssetNameMappings(std::uint8_t* data, std::size_t size,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

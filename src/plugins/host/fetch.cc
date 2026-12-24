@@ -10,7 +10,7 @@
 #include "plugins/host/base64.h"
 #include "plugins/manifest.h"
 
-namespace nightcap::plugins::host {
+namespace melon::plugins::host {
 namespace {
 
 using Clock = std::chrono::steady_clock;

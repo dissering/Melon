@@ -1,10 +1,10 @@
-#ifndef NIGHTCAP_UI_PLUGIN_STARTER_H_
-#define NIGHTCAP_UI_PLUGIN_STARTER_H_
+#ifndef MELON_UI_PLUGIN_STARTER_H_
+#define MELON_UI_PLUGIN_STARTER_H_
 
 #include <string_view>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 
 struct StarterFile {

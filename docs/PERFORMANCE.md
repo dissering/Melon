@@ -1,11 +1,11 @@
 # Performance and CPU load
 
-What Nightcap does to your CPU and GPU, which knobs change it, and how to
+What Melon does to your CPU and GPU, which knobs change it, and how to
 measure rather than guess.
 
 ## GameMode core pinning
 
-Nightcap asks Feral GameMode for a performance session at startup
+Melon asks Feral GameMode for a performance session at startup
 (`performance.gamemode`, default `auto`). GameMode raises the CPU governor and
 the process priority, which helps.
 
@@ -19,8 +19,8 @@ near their boost ceiling and run hot while the rest of the chip idles.
 GameMode re-applies the pin roughly every 5 seconds, so widening the mask from
 inside the process does not hold. Releasing the request does release the pin.
 
-Under `auto`, Nightcap therefore checks its CPU affinity immediately after the
-request. If GameMode narrowed it, Nightcap ends the request and prints:
+Under `auto`, Melon therefore checks its CPU affinity immediately after the
+request. If GameMode narrowed it, Melon ends the request and prints:
 
 ```
   [gamemode] released: it pinned this process to a subset of the CPUs, ...
@@ -54,7 +54,7 @@ instead of 3% — because `sleep` is only chosen when the governor reads
 177% CPU to 42% and the package from 70°C to 53-63°C, at the same frame rate.
 
 GameMode reads `$XDG_CONFIG_HOME`, `/usr/share/gamemode` and `/etc`, in that
-order. It does not read anything under Nightcap's own config directory, so this
+order. It does not read anything under Melon's own config directory, so this
 file has to live in one of those three places. The daemon reads it when it
 starts, so restart it after editing: `systemctl --user restart gamemoded`.
 
@@ -82,7 +82,7 @@ sudo usermod -aG gamemode "$USER"
 Fedora and Arch allow any logged-in local user.
 
 Setting `performance.gamemode: on` accepts the pinning instead: `on` is an
-explicit request for GameMode, and Nightcap keeps the session whatever it does
+explicit request for GameMode, and Melon keeps the session whatever it does
 to the affinity. `off` never contacts the daemon.
 
 To see which CPUs the process may use:
@@ -93,7 +93,7 @@ for t in /proc/$pid/task/*; do taskset -pc "${t##*/}"; done
 ```
 
 Two traps here. The engine process reports its name as `Main`, not
-`mocktail`; `pgrep -x mocktail` finds only the launcher, which sits near 0%
+`melon-core`; `pgrep -x melon` finds only the launcher, which sits near 0%
 CPU and tells you nothing. And `taskset -p` reads one thread, not the whole
 process, so a single call reports the main thread's mask and says nothing
 about the workers — which is where the game's load actually is.
@@ -123,10 +123,10 @@ frames. That is why `sleep` is not the default there. Startup prints the
 chosen mode:
 
 ```
-  [main] engine pump rest: tpause (MOCKTAIL_ENGINE_PUMP_REST=sleep|tpause|mwaitx|spin)
+  [main] engine pump rest: tpause (MELON_ENGINE_PUMP_REST=sleep|tpause|mwaitx|spin)
 ```
 
-`MOCKTAIL_ENGINE_PUMP_REST` forces a mode. `sleep` without the governor's help
+`MELON_ENGINE_PUMP_REST` forces a mode. `sleep` without the governor's help
 runs cooler for a few frames per second less; measure before keeping it.
 
 ## Small texture upscaling
@@ -158,7 +158,7 @@ its own size, so it stays as sharp as memory allows:
   the budget.
 
 The session log says the first time textures step down to each size.
-`MOCKTAIL_ETC2_VIDEO_MEMORY_MB` sets the video memory for one run, so a large
+`MELON_ETC2_VIDEO_MEMORY_MB` sets the video memory for one run, so a large
 card acts as a small one; the driver's free memory is then not read.
 
 A texture of 64px or less with an override file is sized at least to its
@@ -167,12 +167,12 @@ PNG: the smaller axis's ratio, rounded down to a power of two, up to 8×. A
 colour texture of that size, not only the one the override replaces, which
 is why larger textures don't take it. The session log names each size once.
 
-`MOCKTAIL_SMALL_TEXTURE_UPSCALE` sets the factor for one run: 1 turns it off
+`MELON_SMALL_TEXTURE_UPSCALE` sets the factor for one run: 1 turns it off
 for textures without an override, and 2, 4 or 8 apply, with other numbers
 rounded down to a power of two. There is no config setting; an old
 `graphics.small_texture_upscale` is ignored.
 
-At startup Nightcap times the card's BC7 encoder on a few textures, minus the
+At startup Melon times the card's BC7 encoder on a few textures, minus the
 round trip of an empty submit, in both its full and fast modes. An RTX 4090
 measures about 9 ns per block, and about 5 ns fast; llvmpipe measures about
 700 ns. Half the timed blocks are opaque and half have alpha, since the fast
@@ -189,7 +189,7 @@ under 1 dB on random blocks. It is not a hard cap: a burst of new textures
 still encodes in the frames that load them, only cheaper. Those textures
 keep the fast encode for their life. The budget goes into debt for the fast
 cost, at most four bursts deep, so it refills within 0.64 s of a burst.
-`MOCKTAIL_ETC2_ENCODE_BUDGET=0`, or `graphics.smooth_texture_loading: false`
+`MELON_ETC2_ENCODE_BUDGET=0`, or `graphics.smooth_texture_loading: false`
 (Smooth Texture Loading in Settings), turns the budget off and skips the
 startup measurement; the log then says `[vulkan] BC encode budget off`.
 
@@ -222,7 +222,7 @@ memory for later copies:
 Upscaling adds no new detail. Textures grow with a sharpened bicubic filter,
 and texels between just two flat colours stay nearest-neighbour so hard edges
 stay hard. The extra size matters most when a replacement PNG in
-`~/.config/mocktail/textures` has more detail than the original.
+`~/.config/melon/textures` has more detail than the original.
 
 The cost lands in two places. With GPU decode on, the graphics card decodes
 and scales them, and on cards with BC support keeps them compressed as BC7.
@@ -247,41 +247,41 @@ device without that feature decodes inline as before.
 Set it for one run:
 
 ```bash
-MOCKTAIL_SMALL_TEXTURE_UPSCALE=1 mocktail
+MELON_SMALL_TEXTURE_UPSCALE=1 melon
 ```
 
 ## Frame rate and present mode
 
 `graphics.frame_rate_limit` (default `-1`) leaves Roblox's own in-game
-framerate cap in charge; Nightcap sets no `DFIntTaskSchedulerTargetFps`
+framerate cap in charge; Melon sets no `DFIntTaskSchedulerTargetFps`
 override. A fixed value up to 240 forwards that number to the scheduler.
 Roblox stops the scheduler flag at 240, so `unlimited` and higher values write
 `FramerateCap` into Roblox's `GlobalBasicSettings_13.xml` at launch instead
 (`unlimited` writes 9999).
 
-In VR, `vr.frame_rate_limit` (`MOCKTAIL_VR_FRAME_RATE_LIMIT`) replaces
+In VR, `vr.frame_rate_limit` (`MELON_VR_FRAME_RATE_LIMIT`) replaces
 `graphics.frame_rate_limit` and takes the same values. Its default is
 `unlimited`: the scheduler target goes to 240 and the headset shows the newest
 frame at each refresh, so frames past the refresh rate cost GPU time without
 being shown. Set `-1` to restore Roblox's own cap, or the headset's refresh
 rate, such as `90`, to pin it there.
 
-`MOCKTAIL_VR_RENDER_SCALE` (default `1.0`, range `0.25`–`2.0`) scales each
+`MELON_VR_RENDER_SCALE` (default `1.0`, range `0.25`–`2.0`) scales each
 axis of the OpenXR runtime's recommended eye size. SteamVR's recommendation
 already includes its own supersampling, so on a Quest 2 at 90 Hz it is about
 2244x2352 per eye. If a frame misses the 11.1 ms budget, the runtime halves
 the rate to 45 FPS; `0.75` renders about 56% of the pixels.
 
-By default (`MOCKTAIL_VR_UNPACED=1`) Roblox does not wait for the headset
+By default (`MELON_VR_UNPACED=1`) Roblox does not wait for the headset
 between frames. A pacer thread blocks in `xrWaitFrame`; the next present after
 it wakes begins that XR frame and submits the newest eyes at once. Every Roblox
-frame renders with a fresh head pose. `MOCKTAIL_VR_UNPACED=0` makes each Roblox
+frame renders with a fresh head pose. `MELON_VR_UNPACED=0` makes each Roblox
 frame wait for the headset's next frame slot, so a frame that runs a little
 over one refresh drops to half rate. To find the maximum rate, raise the
 scheduler target and turn vsync off:
 
 ```bash
-MOCKTAIL_VR_FRAME_RATE_LIMIT=9999 MOCKTAIL_VSYNC=off mocktail --vr
+MELON_VR_FRAME_RATE_LIMIT=9999 MELON_VSYNC=off melon-core --vr
 ```
 
 `graphics.vsync` (default `auto`) selects the presentation mode. `auto` and
@@ -297,15 +297,15 @@ you cannot see. Lower the in-game cap to your refresh rate first.
 ## Measuring
 
 Shift+F4 in game shows Roblox's own scheduler jobs, with a millisecond cost and
-a percentage for each. It does not show Nightcap's threads — the Vulkan
+a percentage for each. It does not show Melon's threads — the Vulkan
 adapter, the ETC2 decode workers, the libc shim — so it is a reading on the
 game, not on the process.
 
 For the whole process:
 
 ```bash
-top -H -p $(pgrep -x mocktail)      # per-thread CPU, sorted
-ps -L -o psr=,pcpu=,comm= -p $(pgrep -x mocktail)   # which core each thread is on
+top -H -p $(pgrep -x melon)      # per-thread CPU, sorted
+ps -L -o psr=,pcpu=,comm= -p $(pgrep -x melon)   # which core each thread is on
 nvidia-smi --query-gpu=utilization.gpu,temperature.gpu,power.draw --format=csv
 ```
 

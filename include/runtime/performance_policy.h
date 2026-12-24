@@ -1,6 +1,6 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
-#ifndef MOCKTAIL_RUNTIME_PERFORMANCE_POLICY_H_
-#define MOCKTAIL_RUNTIME_PERFORMANCE_POLICY_H_
+// Modified by vii from komaruworld/melon. See README "About this fork".
+#ifndef MELON_RUNTIME_PERFORMANCE_POLICY_H_
+#define MELON_RUNTIME_PERFORMANCE_POLICY_H_
 
 #include <cstdint>
 #include <string>
@@ -10,7 +10,7 @@
 #include "runtime/frame_rate_policy.h"
 #include "runtime/game_mode.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 enum class PhysicsWorkerMode {
@@ -82,6 +82,6 @@ bool MergeAudioCaptureClientSettingsOverrides(bool microphone_enabled,
                                               std::string* error);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_PERFORMANCE_POLICY_H_
+#endif  // MELON_RUNTIME_PERFORMANCE_POLICY_H_

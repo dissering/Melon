@@ -2,7 +2,7 @@
 
 #include <utility>
 
-namespace mocktail {
+namespace melon {
 namespace window {
 namespace {
 
@@ -107,4 +107,4 @@ WindowGameSurfaceConsumer GuestLuaAppSurfaceRecovery::Consumer() {
 }
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon

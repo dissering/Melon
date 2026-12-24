@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_RUNTIME_FRAME_RATE_POLICY_H_
-#define MOCKTAIL_RUNTIME_FRAME_RATE_POLICY_H_
+#ifndef MELON_RUNTIME_FRAME_RATE_POLICY_H_
+#define MELON_RUNTIME_FRAME_RATE_POLICY_H_
 
 #include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 inline constexpr int kMaximumSupportedRobloxSchedulerFps = 240;
@@ -30,7 +30,7 @@ struct FrameRatePolicy {
 FrameRatePolicy ParseFrameRatePolicy(std::string_view value);
 
 // Enables Roblox's Basic Settings frame-rate control and, when explicitly
-// requested, merges a Mocktail scheduler policy into client settings.
+// requested, merges a Melon scheduler policy into client settings.
 // Unmanaged (-1) does not add a scheduler target, so Roblox owns the cap.
 // With VSync auto/off, graphics policy separately requests an unthrottled
 // Vulkan present mode when the host exposes one.
@@ -55,6 +55,6 @@ std::string DescribeRobloxQualitySettings(
     const std::filesystem::path &android_data_root);
 
 } // namespace runtime
-} // namespace mocktail
+} // namespace melon
 
-#endif // MOCKTAIL_RUNTIME_FRAME_RATE_POLICY_H_
+#endif // MELON_RUNTIME_FRAME_RATE_POLICY_H_

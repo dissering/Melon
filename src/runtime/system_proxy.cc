@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -87,4 +87,4 @@ SystemProxyResult ResolveSystemProxy() {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

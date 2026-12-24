@@ -1,9 +1,9 @@
-#include "mocktail/vr/openxr_probe.h"
-#include "mocktail/vr/openxr_preview.h"
+#include "melon/vr/openxr_probe.h"
+#include "melon/vr/openxr_preview.h"
 
 #include <sstream>
 
-namespace mocktail::vr {
+namespace melon::vr {
 
 std::string FormatPreviewResult(const PreviewResult& result) {
   std::ostringstream output;
@@ -41,7 +41,7 @@ int ProbeExitCode(ProbeStatus status) {
 
 std::string FormatProbeReport(const ProbeReport& report) {
   std::ostringstream output;
-  output << "Mocktail OpenXR discovery\n";
+  output << "Melon OpenXR discovery\n";
   if (!report.sdk_version.empty())
     output << "SDK: " << report.sdk_version << '\n';
   if (!report.runtime_name.empty()) {
@@ -67,9 +67,9 @@ std::string FormatProbeReport(const ProbeReport& report) {
   for (const auto& extension : report.extensions)
     output << "  " << extension << '\n';
   output << "Discovery: " << report.message << '\n'
-         << "Roblox VR rendering: run mocktail --vr with a supported client.\n"
+         << "Roblox VR rendering: run melon-core --vr with a supported client.\n"
          << "This probe does not create an XR session or render frames.\n";
   return output.str();
 }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr

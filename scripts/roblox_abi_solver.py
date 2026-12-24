@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -56,8 +56,8 @@ def _load_sibling(name: str, file_name: str):
     return module
 
 
-INDEX = _load_sibling("mocktail_roblox_function_index", "roblox_function_index.py")
-TARGETS = _load_sibling("mocktail_roblox_abi_targets", "roblox_abi_targets.py")
+INDEX = _load_sibling("melon_roblox_function_index", "roblox_function_index.py")
+TARGETS = _load_sibling("melon_roblox_abi_targets", "roblox_abi_targets.py")
 DERIVER = INDEX.DERIVER
 FunctionIndex = INDEX.FunctionIndex
 Instruction = INDEX.Instruction

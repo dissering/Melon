@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_RUNTIME_DISPLAY_SIZE_H_
-#define MOCKTAIL_RUNTIME_DISPLAY_SIZE_H_
+#ifndef MELON_RUNTIME_DISPLAY_SIZE_H_
+#define MELON_RUNTIME_DISPLAY_SIZE_H_
 
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Host display or window size in physical pixels, published to the Android
@@ -18,9 +18,9 @@ struct DisplaySize {
 // Environment handoffs written after the host window exists, as
 // "WIDTHxHEIGHT": the window's display mode and the window's initial pixels.
 inline constexpr const char* kDisplaySizeEnvironment =
-    "MOCKTAIL_DISPLAY_SIZE_INTERNAL";
+    "MELON_DISPLAY_SIZE_INTERNAL";
 inline constexpr const char* kWindowSizeEnvironment =
-    "MOCKTAIL_WINDOW_SIZE_INTERNAL";
+    "MELON_WINDOW_SIZE_INTERNAL";
 
 // Parses "WIDTHxHEIGHT". A null, malformed or non-positive value, or one that
 // does not fit a Java int, yields the 1920x1080 fallback.
@@ -77,6 +77,6 @@ inline DisplaySize HostDisplayMillimeters() {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_DISPLAY_SIZE_H_
+#endif  // MELON_RUNTIME_DISPLAY_SIZE_H_

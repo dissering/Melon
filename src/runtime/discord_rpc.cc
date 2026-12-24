@@ -30,15 +30,15 @@
 #include "runtime/place_metadata.h"
 #include "runtime/roblox_universe.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
 using Json = nlohmann::json;
-using nightcap::places::IsSafeExternalImageUrl;
-using nightcap::places::PlaceMetadata;
-using nightcap::places::ResolvePlaceMetadata;
-using nightcap::places::TruncateUtf8;
+using melon::places::IsSafeExternalImageUrl;
+using melon::places::PlaceMetadata;
+using melon::places::ResolvePlaceMetadata;
+using melon::places::TruncateUtf8;
 
 constexpr std::size_t kMaximumDiscordFrameBytes = 1024U * 1024U;
 constexpr std::size_t kDiscordWorkerStackBytes = 16U * 1024U * 1024U;
@@ -551,7 +551,7 @@ class DiscordRpcSession::Impl final {
   bool SetPluginActivity(std::optional<DiscordRpcActivity> activity,
                          std::string* error) {
     if (config_.enabled) {
-      *error = "Nightcap's own Discord status is on; turn it off in Settings "
+      *error = "Melon's own Discord status is on; turn it off in Settings "
                "to let plugins set it";
       return false;
     }
@@ -923,4 +923,4 @@ void DiscordRpcSession::Notify(void* context,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

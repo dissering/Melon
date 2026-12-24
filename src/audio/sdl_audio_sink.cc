@@ -1,6 +1,6 @@
-#include "mocktail/audio/sdl_audio_sink.h"
+#include "melon/audio/sdl_audio_sink.h"
 
-#include "mocktail/audio/sdl_audio_capture.h"
+#include "melon/audio/sdl_audio_capture.h"
 
 #include <SDL3/SDL.h>
 
@@ -19,10 +19,10 @@
 #include <vector>
 
 #if !SDL_VERSION_ATLEAST(3, 4, 0)
-#error "Mocktail borrowed audio buffers require SDL 3.4 or newer"
+#error "Melon borrowed audio buffers require SDL 3.4 or newer"
 #endif
 
-namespace mocktail::audio {
+namespace melon::audio {
 namespace {
 
 class SdlAudioSink;
@@ -152,7 +152,7 @@ SDL_AudioDeviceID OpenPlaybackDevice(SDL_AudioDeviceID device, int rate_hz) {
   int frames = 0;
   if (opened != 0 && SDL_GetAudioDeviceFormat(opened, &actual, &frames)) {
     std::fprintf(stderr,
-                 "[nightcap][audio] SDL playback device rate_hz=%d "
+                 "[melon][audio] SDL playback device rate_hz=%d "
                  "channels=%d frames=%d\n",
                  actual.freq, actual.channels, frames);
   }
@@ -430,7 +430,7 @@ class SdlAudioSink final : public AudioSink {
       ReleaseHeld(&held);
       if (started_.load(std::memory_order_acquire)) {
         std::fprintf(stderr,
-                     "[nightcap][audio] SDL playback underruns=%llu "
+                     "[melon][audio] SDL playback underruns=%llu "
                      "missing_ms=%.1f lead_ms=%.1f\n",
                      static_cast<unsigned long long>(
                          underrun_pulls_.load(std::memory_order_relaxed)),
@@ -709,7 +709,7 @@ Status ConfigureSdlPlaybackDevice(
   // An unplugged or renamed device must not stop the game from starting.
   if (status.code() == StatusCode::kUnavailable) {
     std::fprintf(stderr,
-                 "[nightcap][audio] %s; using the default output\n",
+                 "[melon][audio] %s; using the default output\n",
                  status.message().c_str());
     status = ResolveSdlPlaybackDevice("default", *available_devices,
                                       &playback_device_id, resolved_name);
@@ -931,4 +931,4 @@ Status CreateSdlAudioSink(const SdlAudioSinkOptions& options,
   return Status::Ok();
 }
 
-}  // namespace mocktail::audio
+}  // namespace melon::audio

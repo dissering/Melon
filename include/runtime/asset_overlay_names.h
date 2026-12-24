@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ASSET_OVERLAY_NAMES_H_
-#define MOCKTAIL_RUNTIME_ASSET_OVERLAY_NAMES_H_
+#ifndef MELON_RUNTIME_ASSET_OVERLAY_NAMES_H_
+#define MELON_RUNTIME_ASSET_OVERLAY_NAMES_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // The rbxasset:// name of every regular file under <overlay_dir>/content, such

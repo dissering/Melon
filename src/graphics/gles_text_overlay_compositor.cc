@@ -1,4 +1,4 @@
-#include "mocktail/graphics/gles_text_overlay_compositor.h"
+#include "melon/graphics/gles_text_overlay_compositor.h"
 
 #include <GLES3/gl3.h>
 #include <SDL3/SDL.h>
@@ -11,7 +11,7 @@
 
 #include "overlay_layer_slots.h"
 
-namespace mocktail::graphics {
+namespace melon::graphics {
 namespace {
 
 constexpr std::uint64_t kMaximumOverlayBytes = 64ULL * 1024ULL * 1024ULL;
@@ -159,10 +159,10 @@ struct PixelCopy {
   std::vector<std::uint8_t> pixels;
 };
 
-bool ValidFrame(const MocktailTextOverlayFrameInfo &frame) {
+bool ValidFrame(const MelonTextOverlayFrameInfo &frame) {
   const std::uint64_t row_bytes = std::uint64_t{frame.width} * 4;
   const std::uint64_t bytes = row_bytes * frame.height;
-  return frame.abi_version == MocktailTextOverlayFrameInfo::kAbiVersion &&
+  return frame.abi_version == MelonTextOverlayFrameInfo::kAbiVersion &&
          frame.coordinate_width != 0 && frame.coordinate_height != 0 &&
          frame.width != 0 && frame.height != 0 &&
          row_bytes <= kMaximumOverlayBytes && bytes <= kMaximumOverlayBytes &&
@@ -276,7 +276,7 @@ void main() { color = texture(image, uv); }
     std::uint32_t width = 0, height = 0;
   };
 
-  bool Upload(Layer &layer, const MocktailTextOverlayFrameInfo &frame) {
+  bool Upload(Layer &layer, const MelonTextOverlayFrameInfo &frame) {
     gl.BindTexture(GL_TEXTURE_2D, layer.texture);
     if (layer.uploaded && layer.revision == frame.revision &&
         layer.width == frame.width && layer.height == frame.height)
@@ -306,7 +306,7 @@ void main() { color = texture(image, uv); }
   GLint bounds_location = -1, image_location = -1, max_texture_size = 0;
   bool initialized = false, failed = false, failure_logged = false;
   bool ready_logged = false;
-  std::array<Layer, kNightcapTextOverlayMaxLayers> layers{};
+  std::array<Layer, kMelonTextOverlayMaxLayers> layers{};
 };
 
 GlesTextOverlayCompositor::GlesTextOverlayCompositor(
@@ -322,12 +322,12 @@ bool GlesTextOverlayCompositor::Draw(SDL_Window *window) {
   if ((source.query == nullptr && source.query_layers == nullptr) ||
       source.copy == nullptr)
     return true;
-  std::array<MocktailTextOverlayFrameInfo, kNightcapTextOverlayMaxLayers>
+  std::array<MelonTextOverlayFrameInfo, kMelonTextOverlayMaxLayers>
       frames{};
   std::uint32_t count = 0;
   if (source.query_layers != nullptr)
     count = std::min(source.query_layers(frames.data(), frames.size()),
-                     kNightcapTextOverlayMaxLayers);
+                     kMelonTextOverlayMaxLayers);
   else if (source.query(&frames[0]))
     count = 1;
   bool ok = true;
@@ -374,11 +374,11 @@ bool GlesTextOverlayCompositor::Draw(SDL_Window *window) {
   gl.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
   gl.PixelStorei(GL_UNPACK_SKIP_ROWS, 0);
   gl.PixelStorei(GL_UNPACK_SKIP_PIXELS, 0);
-  std::array<std::uint64_t, kNightcapTextOverlayMaxLayers> held{};
+  std::array<std::uint64_t, kMelonTextOverlayMaxLayers> held{};
   for (std::size_t slot = 0; slot < held.size(); ++slot)
     held[slot] = state.layers[slot].uploaded ? state.layers[slot].revision : 0;
   const OverlaySlots slots = AssignOverlaySlots(held, frames.data(), shown);
-  std::array<bool, kNightcapTextOverlayMaxLayers> ready{};
+  std::array<bool, kMelonTextOverlayMaxLayers> ready{};
   for (std::uint32_t i = 0; i < shown; ++i) {
     const auto max_side = static_cast<std::uint32_t>(state.max_texture_size);
     if (frames[i].width > max_side || frames[i].height > max_side) {
@@ -406,7 +406,7 @@ bool GlesTextOverlayCompositor::Draw(SDL_Window *window) {
     if (!ready[i])
       continue;
     drew = true;
-    const MocktailTextOverlayFrameInfo &frame = frames[i];
+    const MelonTextOverlayFrameInfo &frame = frames[i];
     const double x_scale = 2.0 / frame.coordinate_width;
     const double y_scale = 2.0 / frame.coordinate_height;
     gl.BindTexture(GL_TEXTURE_2D, state.layers[slots[i]].texture);
@@ -424,4 +424,4 @@ bool GlesTextOverlayCompositor::Draw(SDL_Window *window) {
   return ok;
 }
 
-} // namespace mocktail::graphics
+} // namespace melon::graphics

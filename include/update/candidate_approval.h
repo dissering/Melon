@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_CANDIDATE_APPROVAL_H_
-#define MOCKTAIL_UPDATE_CANDIDATE_APPROVAL_H_
+#ifndef MELON_UPDATE_CANDIDATE_APPROVAL_H_
+#define MELON_UPDATE_CANDIDATE_APPROVAL_H_
 
 #include <array>
 #include <filesystem>
@@ -8,7 +8,7 @@
 
 #include "update/payload_integrity.h"
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct CandidateApprovalOptions {
   std::filesystem::path store_root;
@@ -45,6 +45,6 @@ std::string PayloadRuntimeFingerprint(
     const std::filesystem::path& payload_directory,
     const PayloadIntegrityResult& payload, std::string* error);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_CANDIDATE_APPROVAL_H_
+#endif  // MELON_UPDATE_CANDIDATE_APPROVAL_H_

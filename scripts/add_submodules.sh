@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 # Apache 2.0 License
 #
 # scripts/add_submodules.sh — Initialises pinned upstream dependencies.
@@ -26,7 +26,7 @@ git submodule update --init --recursive
 
 info "Verifying submodule and vendored-linker provenance…"
 cmake \
-  -DMOCKTAIL_SOURCE_DIR="${PROJECT_ROOT}" \
+  -DMELON_SOURCE_DIR="${PROJECT_ROOT}" \
   -P "${PROJECT_ROOT}/tests/upstream_dependency_provenance_test.cmake"
 
 success "Pinned upstream dependencies are ready"

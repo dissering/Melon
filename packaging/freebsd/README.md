@@ -1,4 +1,4 @@
-<!-- Modified by vii from komaruworld/mocktail. See the top-level README "About this fork". -->
+<!-- Modified by vii from komaruworld/melon. See the top-level README "About this fork". -->
 # FreeBSD Linuxulator
 
 Linuxulator support is experimental. The original setup was tested on FreeBSD
@@ -17,7 +17,7 @@ original tested source revision was `aadd58dddcbc78f4d5594827b46b5633552b15ce`.
 As root, for an amd64 `GENERIC` kernel:
 
 ```sh
-fetch -o /root/linuxulator.patch https://raw.githubusercontent.com/CoderDayton/nightcap/main/packaging/freebsd/linuxulator.patch
+fetch -o /root/linuxulator.patch https://raw.githubusercontent.com/dissering/Melon/main/packaging/freebsd/linuxulator.patch
 cd /usr/src
 git apply --check /root/linuxulator.patch
 git apply /root/linuxulator.patch
@@ -30,10 +30,10 @@ available. First inspect the destination and back it up if it already exists;
 `install` overwrites it. Keep console access and a known-good boot environment.
 
 ```sh
-ls -l /boot/modules/linux64-mocktail.ko
-install -o root -g wheel -m 0444 /usr/obj/usr/src/amd64.amd64/sys/GENERIC/modules/usr/src/sys/modules/linux64/linux64.ko /boot/modules/linux64-mocktail.ko
+ls -l /boot/modules/linux64-melon.ko
+install -o root -g wheel -m 0444 /usr/obj/usr/src/amd64.amd64/sys/GENERIC/modules/usr/src/sys/modules/linux64/linux64.ko /boot/modules/linux64-melon.ko
 sysrc -f /boot/loader.conf linux64_load=YES
-sysrc -f /boot/loader.conf linux64_name=/boot/modules/linux64-mocktail.ko
+sysrc -f /boot/loader.conf linux64_name=/boot/modules/linux64-melon.ko
 reboot
 ```
 
@@ -51,16 +51,16 @@ provide the same `linux64elf` identity; do not load them together. Rebuild the
 custom module after kernel updates. Live module reloads can disrupt Linux
 processes or crash the system; rebooting is safer.
 
-## Run Nightcap
+## Run Melon
 
-Run the Nightcap AppImage from the
-[latest release](https://github.com/CoderDayton/nightcap/releases/latest) using
+Run the Melon AppImage from the
+[latest release](https://github.com/dissering/Melon/releases/latest) using
 the Linux userspace.
 
 ## Audio
 
 For Fedora, install `alsa-lib` and `alsa-plugins-oss` in the Linux userspace.
-Nightcap plays through `/dev/dsp`, FreeBSD's default sound device. To use
+Melon plays through `/dev/dsp`, FreeBSD's default sound device. To use
 another one, find its number in `cat /dev/sndstat` and run
 `sysctl hw.snd.default_unit=N`.
 
@@ -79,7 +79,7 @@ source, preserve the stock module, and select the alternate at boot:
 
 ```conf
 linsysfs_load="YES"
-linsysfs_name="/boot/modules/linsysfs-mocktail.ko"
+linsysfs_name="/boot/modules/linsysfs-melon.ko"
 ```
 
 After reboot, verify the loaded path with `kldstat -v`, inspect the sysfs paths,
@@ -92,12 +92,12 @@ failure. Its effect was not established. If trying it, preserve the `/proc`
 patch when rebuilding the module.
 
 If Linux Vulkan tries to load FreeBSD ICD libraries, scope the correct **Linux**
-ICD to Nightcap. This example is for the tested Manjaro AMD setup:
+ICD to Melon. This example is for the tested Manjaro AMD setup:
 
 ```sh
 VK_DRIVER_FILES=/compat/linux/usr/share/vulkan/icd.d/radeon_icd.json \
 VK_ICD_FILENAMES=/compat/linux/usr/share/vulkan/icd.d/radeon_icd.json \
-  ./Nightcap-x86_64.AppImage
+  ./Melon-x86_64.AppImage
 ```
 
 Use the path for your GPU and distribution; do not export it globally.
@@ -106,8 +106,8 @@ Use the path for your GPU and distribution; do not export it globally.
 
 When `/compat/linux/home/USER` exists as its own directory, Linuxulator creates
 new files and directories there whenever their parent exists there, even if
-they already exist in `/home/USER`. Nightcap's data then splits between the two
-trees. Nightcap shows a warning at startup when it finds this.
+they already exist in `/home/USER`. Melon's data then splits between the two
+trees. Melon shows a warning at startup when it finds this.
 
 Mount the real home over the copy so both paths are the same directory:
 

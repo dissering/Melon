@@ -7,7 +7,7 @@
 #include <tuple>
 #include <utility>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 class CopiedEnvironment final : public Environment {
@@ -84,4 +84,4 @@ std::optional<LiveConfigChange> LiveConfigReloader::Poll() {
   return change;
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

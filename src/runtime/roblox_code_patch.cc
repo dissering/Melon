@@ -8,7 +8,7 @@
 #include <cstring>
 #include <limits>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 std::vector<CursorHookSegment> LoadedImageSegments(std::uintptr_t image_base,
@@ -139,4 +139,4 @@ bool FitsRel32(std::uintptr_t from, std::uintptr_t target) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

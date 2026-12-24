@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_RUNTIME_LINUXULATOR_ALSA_H_
-#define MOCKTAIL_RUNTIME_LINUXULATOR_ALSA_H_
+#ifndef MELON_RUNTIME_LINUXULATOR_ALSA_H_
+#define MELON_RUNTIME_LINUXULATOR_ALSA_H_
 
 #include <filesystem>
 #include <optional>
 #include <string>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 // What the ALSA setup decision needs to know about the host.
 struct LinuxulatorAlsaHost {
@@ -36,6 +36,6 @@ LinuxulatorAlsaHost ReadLinuxulatorAlsaHost();
 std::optional<std::filesystem::path> WriteLinuxulatorOssAlsaConfig(
     const std::filesystem::path& directory, std::string* error);
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime
 
-#endif  // MOCKTAIL_RUNTIME_LINUXULATOR_ALSA_H_
+#endif  // MELON_RUNTIME_LINUXULATOR_ALSA_H_

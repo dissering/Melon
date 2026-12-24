@@ -1,9 +1,9 @@
-#ifndef MOCKTAIL_RUNTIME_DEVICE_MEMORY_PROFILE_H_
-#define MOCKTAIL_RUNTIME_DEVICE_MEMORY_PROFILE_H_
+#ifndef MELON_RUNTIME_DEVICE_MEMORY_PROFILE_H_
+#define MELON_RUNTIME_DEVICE_MEMORY_PROFILE_H_
 
 #include <cstdint>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Android ActivityManager memory values published through DeviceParams.
@@ -23,6 +23,6 @@ struct DeviceMemoryProfile {
 DeviceMemoryProfile BuildDeviceMemoryProfile(std::uint64_t host_memory_bytes);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_DEVICE_MEMORY_PROFILE_H_
+#endif  // MELON_RUNTIME_DEVICE_MEMORY_PROFILE_H_

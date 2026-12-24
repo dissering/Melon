@@ -43,7 +43,7 @@
 #include "update/update_config.h"
 #include "update/zip_archive.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 class UpdateLock final {
@@ -89,9 +89,9 @@ bool TraceFlagEnabled(const char* name) {
 }
 
 bool UpdateTraceEnabled() {
-  static const bool enabled = TraceFlagEnabled("MOCKTAIL_UPDATE_TRACE") ||
-                              TraceFlagEnabled("MOCKTAIL_TRACE_ALL") ||
-                              TraceFlagEnabled("MOCKTAIL_FULL_TRACE");
+  static const bool enabled = TraceFlagEnabled("MELON_UPDATE_TRACE") ||
+                              TraceFlagEnabled("MELON_TRACE_ALL") ||
+                              TraceFlagEnabled("MELON_FULL_TRACE");
   return enabled;
 }
 
@@ -710,7 +710,7 @@ std::vector<std::string> ReferencePayloadIds(
 // Called only once an install is known good; keeps the rollback target.
 std::string CollectSupersededPayloads(PayloadStore* store,
                                       const std::vector<std::string>& keep) {
-  if (TraceFlagEnabled("MOCKTAIL_KEEP_OLD_PAYLOADS")) return {};
+  if (TraceFlagEnabled("MELON_KEEP_OLD_PAYLOADS")) return {};
   const PayloadGarbageResult collected = store->CollectGarbage(keep);
   if (!collected || collected.removed.empty()) return {};
   return "; freed " +
@@ -895,12 +895,12 @@ PayloadStoreResult AddMissingVoiceLibrary(
 RuntimeLocation LocateRuntime(const std::filesystem::path& updater) {
   const std::filesystem::path directory = updater.parent_path();
   RuntimeLocation location;
-  location.launcher = directory / "mocktail";
+  location.launcher = directory / "melon";
   const std::string library = directory.parent_path().filename().string();
-  if (directory.filename() == "mocktail" &&
+  if (directory.filename() == "melon" &&
       (library == "lib" || library == "lib64" || library == "libexec")) {
     const std::filesystem::path public_runtime =
-        directory.parent_path().parent_path() / "bin/mocktail";
+        directory.parent_path().parent_path() / "bin/melon";
     std::error_code error;
     if (std::filesystem::is_regular_file(public_runtime, error)) {
       location.launcher = public_runtime;
@@ -908,8 +908,8 @@ RuntimeLocation LocateRuntime(const std::filesystem::path& updater) {
   }
   // The runtime beside the updater is the same build without any wrapper.
   std::error_code error;
-  location.binary = std::filesystem::is_regular_file(directory / "mocktail", error)
-                        ? directory / "mocktail"
+  location.binary = std::filesystem::is_regular_file(directory / "melon", error)
+                        ? directory / "melon"
                         : location.launcher;
   return location;
 }
@@ -1168,8 +1168,8 @@ UpdateResult RunUpdate(const UpdatePaths& paths, const UpdateRequest& request,
     std::filesystem::remove_all(workspace, filesystem_error);
   };
 
-  // Read at launch: a newer Roblox that this Nightcap build failed to run
-  // means Nightcap itself needs updating.
+  // Read at launch: a newer Roblox that this Melon build failed to run
+  // means Melon itself needs updating.
   const auto note_rejected = [&](const Candidate& candidate) {
     const compat::BuildIdResult runtime =
         compat::ReadElfBuildId(paths.runtime_binary.string());
@@ -1280,19 +1280,19 @@ UpdateResult RunUpdate(const UpdatePaths& paths, const UpdateRequest& request,
     }
     if (rejected) {
       note_rejected(candidate);
-      block(description + " cannot run with this Nightcap");
+      block(description + " cannot run with this Melon");
       continue;
     }
 
     save_phase("verifying");
     std::string candidate_error;
-    // Only a build Nightcap cannot run at all; a failed test launch is not.
+    // Only a build Melon cannot run at all; a failed test launch is not.
     bool candidate_rejected = false;
     const auto check_libraries = [&](const std::filesystem::path& reference) {
       const std::vector<std::string> added = NewNativeLibraries(
           reference, candidate.staged.payload_directory, &candidate_error);
       if (added.empty()) return;
-      candidate_error = "it ships native libraries Nightcap does not load:";
+      candidate_error = "it ships native libraries Melon does not load:";
       for (const std::string& name : added) candidate_error += " " + name;
       candidate_rejected = true;
     };
@@ -1407,4 +1407,4 @@ UpdateResult RunUpdate(const UpdatePaths& paths, const UpdateRequest& request,
   return finish();
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

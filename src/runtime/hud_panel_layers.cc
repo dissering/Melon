@@ -5,12 +5,12 @@
 #include <cstring>
 #include <mutex>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 struct Layer {
   std::string key;
-  MocktailTextOverlayFrameInfo frame;
+  MelonTextOverlayFrameInfo frame;
   std::vector<std::uint8_t> rgba;
 };
 
@@ -36,7 +36,7 @@ bool HudPanelLayers::Publish(const std::string& key, int screen_width,
     g_layers.push_back({key, {}, {}});
     found = g_layers.end() - 1;
   }
-  MocktailTextOverlayFrameInfo& frame = found->frame;
+  MelonTextOverlayFrameInfo& frame = found->frame;
   frame = {};
   frame.visible = 1;
   frame.revision = kRevisionBit | ++g_revision;
@@ -63,7 +63,7 @@ void HudPanelLayers::Remove(const std::string& key) {
 
 bool HudPanelLayers::Any() { return g_any.load(std::memory_order_acquire); }
 
-std::uint32_t HudPanelLayers::Query(MocktailTextOverlayFrameInfo* frames,
+std::uint32_t HudPanelLayers::Query(MelonTextOverlayFrameInfo* frames,
                                     std::uint32_t capacity) {
   std::lock_guard<std::mutex> lock(g_mutex);
   std::uint32_t count = 0;

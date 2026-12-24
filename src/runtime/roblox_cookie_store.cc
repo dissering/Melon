@@ -23,11 +23,11 @@
 
 extern char** environ;
 
-#ifndef MOCKTAIL_INSTALL_LIBDIR
-#define MOCKTAIL_INSTALL_LIBDIR "lib"
+#ifndef MELON_INSTALL_LIBDIR
+#define MELON_INSTALL_LIBDIR "lib"
 #endif
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 constexpr size_t kMaximumCookieBytes = 1024 * 1024;
@@ -61,18 +61,18 @@ std::filesystem::path CookieHelper() {
       std::filesystem::read_symlink("/proc/self/exe", error);
   if (error) return {};
   const auto directory = executable.parent_path();
-  const char* override = std::getenv("MOCKTAIL_COOKIE_HELPER");
+  const char* override = std::getenv("MELON_COOKIE_HELPER");
   std::vector<std::filesystem::path> candidates;
   if (override != nullptr) {
     candidates.emplace_back(override);
   } else {
     candidates = {
-        directory / "mocktail_cookie_helper",
-        directory.parent_path() / MOCKTAIL_INSTALL_LIBDIR /
-            "mocktail/mocktail_cookie_helper",
-        directory.parent_path() / "libexec/mocktail/mocktail_cookie_helper"};
+        directory / "melon_cookie_helper",
+        directory.parent_path() / MELON_INSTALL_LIBDIR /
+            "melon/melon_cookie_helper",
+        directory.parent_path() / "libexec/melon/melon_cookie_helper"};
     if (directory.filename() == "tests")
-      candidates.push_back(directory.parent_path() / "mocktail_cookie_helper");
+      candidates.push_back(directory.parent_path() / "melon_cookie_helper");
   }
   for (const auto& path : candidates) {
     if (path.is_absolute() && std::filesystem::is_regular_file(path, error) &&
@@ -363,4 +363,4 @@ bool RemoveLegacyWebViewCookies(const std::filesystem::path& directory) {
   return removed;
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

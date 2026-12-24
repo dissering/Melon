@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_COMPATIBILITY_CATALOG_H_
-#define MOCKTAIL_UPDATE_COMPATIBILITY_CATALOG_H_
+#ifndef MELON_UPDATE_COMPATIBILITY_CATALOG_H_
+#define MELON_UPDATE_COMPATIBILITY_CATALOG_H_
 
 #include <cstdint>
 #include <filesystem>
@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct SupportedPayloadProfile {
   std::string version_name;
@@ -52,6 +52,6 @@ struct CatalogReference {
 std::vector<CatalogReference> LoadCatalogReferences(
     const std::filesystem::path& catalog, std::string* error);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_COMPATIBILITY_CATALOG_H_
+#endif  // MELON_UPDATE_COMPATIBILITY_CATALOG_H_

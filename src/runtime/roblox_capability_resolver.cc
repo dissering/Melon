@@ -2,7 +2,7 @@
 
 #include <utility>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -335,4 +335,4 @@ const char* RobloxCapabilityResolutionStatusName(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

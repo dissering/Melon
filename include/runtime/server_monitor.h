@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_SERVER_MONITOR_H_
-#define MOCKTAIL_RUNTIME_SERVER_MONITOR_H_
+#ifndef MELON_RUNTIME_SERVER_MONITOR_H_
+#define MELON_RUNTIME_SERVER_MONITOR_H_
 
 #include <atomic>
 #include <condition_variable>
@@ -17,7 +17,7 @@
 #include "runtime/server_info.h"
 #include "runtime/stun_ping.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 struct ServerSnapshot {
   // Game packets arrived in the last few seconds.
@@ -42,7 +42,7 @@ struct ServerPlace {
   std::uint32_t stun_block = 0;
 };
 
-// The server's location is looked up in Nightcap's server list, the community
+// The server's location is looked up in Melon's server list, the community
 // server list, else at ipinfo.io, and the ping measured with
 // STUN requests to Roblox, only while someone wants each.
 class ServerMonitor final {

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_PAYLOAD_UPDATE_PREFLIGHT_H_
-#define MOCKTAIL_RUNTIME_PAYLOAD_UPDATE_PREFLIGHT_H_
+#ifndef MELON_RUNTIME_PAYLOAD_UPDATE_PREFLIGHT_H_
+#define MELON_RUNTIME_PAYLOAD_UPDATE_PREFLIGHT_H_
 
 #include <atomic>
 #include <chrono>
@@ -16,7 +16,7 @@
 #include "runtime/environment.h"
 #include "runtime/runtime_paths.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct PayloadUpdatePreflightResult {
@@ -40,7 +40,7 @@ struct LatestRoblox {
   std::uint64_t version_code = 0;
 };
 
-// MOCKTAIL_SKIP_UPDATE_CHECK, or a Roblox of the user's own.
+// MELON_SKIP_UPDATE_CHECK, or a Roblox of the user's own.
 bool RobloxUpdateChecksOff(const Environment& environment);
 
 // Asks the mirror for its newest Roblox. Downloads nothing and takes no update
@@ -70,7 +70,7 @@ using UpgradeActionQuery = std::function<std::string(
 // The installed Roblox version, e.g. "2.746.123"; empty when none is.
 std::string ActiveVersionName(const RuntimePaths& paths);
 
-struct NightcapUpdateNeed {
+struct MelonUpdateNeed {
   bool required = false;
   std::string installed_roblox;
   std::string newest_roblox;
@@ -78,11 +78,11 @@ struct NightcapUpdateNeed {
 
 // Required when this build rejected the newest Roblox and Roblox refuses the
 // installed one. Roblox is asked only when such a rejection is on record.
-NightcapUpdateNeed AssessNightcapUpdateNeed(const RuntimePaths& paths,
+MelonUpdateNeed AssessMelonUpdateNeed(const RuntimePaths& paths,
                                             std::string_view runtime_build_id,
                                             const UpgradeActionQuery& ask_roblox);
 
-struct NightcapUpdaterStatus {
+struct MelonUpdaterStatus {
   std::string error;
   std::string installed;
   std::string installed_pending;
@@ -96,14 +96,14 @@ struct NightcapUpdaterStatus {
 
 // kCached asks GitHub only when the last answer is 6 hours old; kOffline
 // never asks; kForce always does.
-enum class NightcapCheck { kCached, kOffline, kForce };
+enum class MelonCheck { kCached, kOffline, kForce };
 
-NightcapUpdaterStatus ReadNightcapUpdaterStatus(const Environment& environment,
+MelonUpdaterStatus ReadMelonUpdaterStatus(const Environment& environment,
                                                 const RuntimePaths& paths,
-                                                NightcapCheck check);
+                                                MelonCheck check);
 
-// `mocktail_updater nightcap install` behind the update progress window.
-PayloadUpdatePreflightResult RunNightcapInstall(const Environment& environment,
+// `melon_updater melon install` behind the update progress window.
+PayloadUpdatePreflightResult RunMelonInstall(const Environment& environment,
                                                 const RuntimePaths& paths);
 
 class BackgroundPayloadUpdate final {
@@ -126,6 +126,6 @@ class BackgroundPayloadUpdate final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_PAYLOAD_UPDATE_PREFLIGHT_H_
+#endif  // MELON_RUNTIME_PAYLOAD_UPDATE_PREFLIGHT_H_

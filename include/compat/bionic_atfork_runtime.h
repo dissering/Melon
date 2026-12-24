@@ -1,7 +1,7 @@
-#ifndef MOCKTAIL_COMPAT_BIONIC_ATFORK_RUNTIME_H_
-#define MOCKTAIL_COMPAT_BIONIC_ATFORK_RUNTIME_H_
+#ifndef MELON_COMPAT_BIONIC_ATFORK_RUNTIME_H_
+#define MELON_COMPAT_BIONIC_ATFORK_RUNTIME_H_
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 using BionicAtForkCallback = void (*)(void);
 
@@ -11,15 +11,15 @@ int RegisterBionicAtFork(BionicAtForkCallback prepare,
                          BionicAtForkCallback parent,
                          BionicAtForkCallback child, void* dso_handle) noexcept;
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
 extern "C" {
 
-int mocktail_bionic_register_atfork(
-    mocktail::compat::BionicAtForkCallback prepare,
-    mocktail::compat::BionicAtForkCallback parent,
-    mocktail::compat::BionicAtForkCallback child, void* dso_handle);
+int melon_bionic_register_atfork(
+    melon::compat::BionicAtForkCallback prepare,
+    melon::compat::BionicAtForkCallback parent,
+    melon::compat::BionicAtForkCallback child, void* dso_handle);
 
 }  // extern "C"
 
-#endif  // MOCKTAIL_COMPAT_BIONIC_ATFORK_RUNTIME_H_
+#endif  // MELON_COMPAT_BIONIC_ATFORK_RUNTIME_H_

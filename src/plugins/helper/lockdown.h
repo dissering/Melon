@@ -1,9 +1,9 @@
-#ifndef NIGHTCAP_PLUGINS_HELPER_LOCKDOWN_H_
-#define NIGHTCAP_PLUGINS_HELPER_LOCKDOWN_H_
+#ifndef MELON_PLUGINS_HELPER_LOCKDOWN_H_
+#define MELON_PLUGINS_HELPER_LOCKDOWN_H_
 
 #include <string>
 
-namespace nightcap::plugins::helper {
+namespace melon::plugins::helper {
 
 // Closes every descriptor above stderr, then installs a seccomp filter on the
 // calling thread and every thread it starts afterwards: opening or changing

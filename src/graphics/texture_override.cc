@@ -1,4 +1,4 @@
-#include "mocktail/graphics/texture_override.h"
+#include "melon/graphics/texture_override.h"
 
 #include <png.h>
 
@@ -12,7 +12,7 @@
 #include <emmintrin.h>
 #endif
 
-namespace mocktail::graphics {
+namespace melon::graphics {
 
 std::uint64_t HashBytes(const std::uint8_t* data, std::size_t size) {
   std::uint64_t hash = 0xcbf29ce484222325ULL;
@@ -552,7 +552,7 @@ TextureOverrides::TextureOverrides(std::string override_dir,
         std::fprintf(stderr,
                      "  [vulkan] texture override skipped: %s; name it "
                      "<hash>_<width>x<height>.png with the original size, as "
-                     "MOCKTAIL_TEXTURE_DUMP_DIR writes it\n",
+                     "MELON_TEXTURE_DUMP_DIR writes it\n",
                      it->path().c_str());
       }
     }
@@ -575,10 +575,10 @@ std::uint32_t TextureOverrides::UpscaleFor(std::uint32_t width,
 }
 
 TextureOverrides TextureOverrides::FromEnvironment() {
-  const bool off = EnvironmentString("MOCKTAIL_TEXTURE_OVERRIDES") == "0";
+  const bool off = EnvironmentString("MELON_TEXTURE_OVERRIDES") == "0";
   return TextureOverrides(
-      off ? std::string() : EnvironmentString("MOCKTAIL_TEXTURE_OVERRIDE_DIR"),
-      EnvironmentString("MOCKTAIL_TEXTURE_DUMP_DIR"));
+      off ? std::string() : EnvironmentString("MELON_TEXTURE_OVERRIDE_DIR"),
+      EnvironmentString("MELON_TEXTURE_DUMP_DIR"));
 }
 
 std::shared_ptr<const RgbaImage> TextureOverrides::Lookup(std::uint64_t hash) {
@@ -631,4 +631,4 @@ void TextureOverrides::Dump(std::uint64_t hash, std::uint32_t width,
   }
 }
 
-}  // namespace mocktail::graphics
+}  // namespace melon::graphics

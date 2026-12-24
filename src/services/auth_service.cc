@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace services {
 namespace {
 
@@ -294,4 +294,4 @@ AuthCookieValidation AuthService::ValidateCookie(
 }
 
 }  // namespace services
-}  // namespace mocktail
+}  // namespace melon

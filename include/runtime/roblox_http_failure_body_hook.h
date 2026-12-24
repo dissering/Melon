@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_HTTP_FAILURE_BODY_HOOK_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_HTTP_FAILURE_BODY_HOOK_H_
+#ifndef MELON_RUNTIME_ROBLOX_HTTP_FAILURE_BODY_HOOK_H_
+#define MELON_RUNTIME_ROBLOX_HTTP_FAILURE_BODY_HOOK_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -11,13 +11,13 @@
 
 #include "runtime/roblox_code_patch.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Roblox's HttpTraceError line gives a failed response's status and body
 // size but not its text. Right after writing it, the trace function reads the
 // body with `lea rdi,[response+0x48]; call getter`. The hook sends that one
-// call through Nightcap, which logs the body of 4xx and 5xx responses.
+// call through Melon, which logs the body of 4xx and 5xx responses.
 
 struct HttpFailureBodyCall {
   std::uintptr_t call = 0;
@@ -43,6 +43,6 @@ bool InstallRobloxHttpFailureBodyHook(std::uintptr_t image_base,
                                       std::string* error);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
 #endif

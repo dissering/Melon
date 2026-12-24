@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_UPDATE_APK_SIGNATURE_H_
-#define MOCKTAIL_UPDATE_APK_SIGNATURE_H_
+#ifndef MELON_UPDATE_APK_SIGNATURE_H_
+#define MELON_UPDATE_APK_SIGNATURE_H_
 
 #include <filesystem>
 #include <string>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct ApkSignatureResult {
   std::vector<std::string> certificate_sha256;
@@ -19,6 +19,6 @@ struct ApkSignatureResult {
 // fingerprints. V1-only archives are rejected.
 ApkSignatureResult VerifyApkSignature(const std::filesystem::path& apk_path);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_APK_SIGNATURE_H_
+#endif  // MELON_UPDATE_APK_SIGNATURE_H_

@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 
 nlohmann::json ReadStateFile(const std::filesystem::path& path) {
   const int descriptor =

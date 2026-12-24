@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_UPDATE_ANDROID_MANIFEST_H_
-#define MOCKTAIL_UPDATE_ANDROID_MANIFEST_H_
+#ifndef MELON_UPDATE_ANDROID_MANIFEST_H_
+#define MELON_UPDATE_ANDROID_MANIFEST_H_
 
 #include <cstdint>
 #include <string>
 #include <string_view>
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct AndroidManifestIdentity {
   std::string package_name;
@@ -19,6 +19,6 @@ struct AndroidManifestIdentity {
 
 AndroidManifestIdentity ParseAndroidManifest(std::string_view binary_xml);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_ANDROID_MANIFEST_H_
+#endif  // MELON_UPDATE_ANDROID_MANIFEST_H_

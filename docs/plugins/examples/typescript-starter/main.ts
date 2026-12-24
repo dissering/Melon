@@ -1,4 +1,4 @@
-import { game, panel, prefs, type GameState, type PanelNode } from "nightcap:plugin";
+import { game, panel, prefs, type GameState, type PanelNode } from "melon:plugin";
 
 function body(state: GameState): PanelNode {
   return {

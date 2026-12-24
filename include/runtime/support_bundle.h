@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_SUPPORT_BUNDLE_H_
-#define MOCKTAIL_RUNTIME_SUPPORT_BUNDLE_H_
+#ifndef MELON_RUNTIME_SUPPORT_BUNDLE_H_
+#define MELON_RUNTIME_SUPPORT_BUNDLE_H_
 
 #include <filesystem>
 #include <string>
@@ -8,7 +8,7 @@
 #include "runtime/environment.h"
 #include "runtime/runtime_paths.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct SupportBundleCollectionResult {
@@ -52,6 +52,6 @@ class FailureSupportBundleGuard {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_SUPPORT_BUNDLE_H_
+#endif  // MELON_RUNTIME_SUPPORT_BUNDLE_H_

@@ -19,7 +19,7 @@
 
 #include <ctime>
 
-namespace mocktail {
+namespace melon {
 namespace services {
 namespace {
 
@@ -381,7 +381,7 @@ int OpenCookieWriterLock(const std::filesystem::path& path) {
     close(directory);
     return -1;
   }
-  const std::string lock_name = "." + filename + ".mocktail-writer.lock";
+  const std::string lock_name = "." + filename + ".melon-writer.lock";
   const int lock =
       openat(directory, lock_name.c_str(),
              O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, S_IRUSR | S_IWUSR);
@@ -457,7 +457,7 @@ bool AtomicWriteContents(const std::filesystem::path& path,
   std::string temporary;
   int descriptor = -1;
   for (int attempt = 0; attempt < 16; ++attempt) {
-    temporary = "." + filename + ".mocktail.tmp-" + std::to_string(getpid()) +
+    temporary = "." + filename + ".melon.tmp-" + std::to_string(getpid()) +
                 "-" + std::to_string(serial.fetch_add(1));
     descriptor = openat(directory, temporary.c_str(),
                         O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
@@ -707,4 +707,4 @@ BrowserTrackerResult BrowserTrackerService::EnsureInitialized(
 }
 
 }  // namespace services
-}  // namespace mocktail
+}  // namespace melon

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
-# Copyright 2026 Mocktail Project Authors
+# Modified by vii from komaruworld/melon. See README "About this fork".
+# Copyright 2026 Melon Project Authors
 # SPDX-License-Identifier: Apache-2.0
 #
 # Prints the native package version for the current ref. A release tag gives

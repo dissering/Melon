@@ -1,13 +1,13 @@
-#ifndef MOCKTAIL_WINDOW_WINDOW_SURFACE_LIFECYCLE_H_
-#define MOCKTAIL_WINDOW_WINDOW_SURFACE_LIFECYCLE_H_
+#ifndef MELON_WINDOW_WINDOW_SURFACE_LIFECYCLE_H_
+#define MELON_WINDOW_WINDOW_SURFACE_LIFECYCLE_H_
 
 #include <cstdint>
 #include <deque>
 #include <mutex>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 enum class WindowSurfaceEventType {
@@ -67,6 +67,6 @@ class WindowSurfaceLifecycle final {
 };
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_WINDOW_SURFACE_LIFECYCLE_H_
+#endif  // MELON_WINDOW_WINDOW_SURFACE_LIFECYCLE_H_

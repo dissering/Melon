@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_RUNTIME_ROBLOX_UNIVERSE_H_
-#define NIGHTCAP_RUNTIME_ROBLOX_UNIVERSE_H_
+#ifndef MELON_RUNTIME_ROBLOX_UNIVERSE_H_
+#define MELON_RUNTIME_ROBLOX_UNIVERSE_H_
 
 #include <atomic>
 #include <cstdint>
@@ -7,7 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 // The universeId in apis.roblox.com's place → universe answer, if it is a
 // positive 64-bit ID.

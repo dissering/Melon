@@ -41,7 +41,7 @@ constexpr uintptr_t AlignControlMessage(size_t size) noexcept {
 }
 
 [[noreturn]] void EntropyFailure() noexcept {
-  std::fputs("mocktail: secure random source failed\n", stderr);
+  std::fputs("melon: secure random source failed\n", stderr);
   std::abort();
 }
 
@@ -131,7 +131,7 @@ void FillFromUrandom(unsigned char* output, size_t size) noexcept {
 
 template <typename Result, typename Parser>
 Result ParseInHostCLocale(Parser parser) noexcept {
-  const mocktail::compat::ScopedBionicCLocale c_locale;
+  const melon::compat::ScopedBionicCLocale c_locale;
   return parser();
 }
 
@@ -155,7 +155,7 @@ const char* HostStrErrorResult(Result result, char* buffer) noexcept {
 
 }  // namespace
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 static_assert(sizeof(void*) == 8,
               "the current Bionic runtime supports Android x86-64 only");
@@ -353,128 +353,128 @@ unsigned long long BionicStrToUnsignedLongLongLocale(
       [text, end, base]() { return std::strtoull(text, end, base); });
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
-extern "C" mocktail::compat::BionicControlMessageHeader*
-mocktail_bionic_cmsg_nxthdr(
-    mocktail::compat::BionicMessageHeader* message,
-    mocktail::compat::BionicControlMessageHeader* current) {
-  return mocktail::compat::BionicCmsgNextHeader(message, current);
+extern "C" melon::compat::BionicControlMessageHeader*
+melon_bionic_cmsg_nxthdr(
+    melon::compat::BionicMessageHeader* message,
+    melon::compat::BionicControlMessageHeader* current) {
+  return melon::compat::BionicCmsgNextHeader(message, current);
 }
 
-extern "C" int mocktail_bionic_cxa_thread_atexit_impl(
-    mocktail::compat::BionicThreadDestructor destructor, void* argument,
+extern "C" int melon_bionic_cxa_thread_atexit_impl(
+    melon::compat::BionicThreadDestructor destructor, void* argument,
     void* dso_handle) {
-  return mocktail::compat::BionicCxaThreadAtExit(destructor, argument,
+  return melon::compat::BionicCxaThreadAtExit(destructor, argument,
                                                  dso_handle);
 }
 
-extern "C" void mocktail_bionic_arc4random_buf(void* buffer, size_t size) {
-  mocktail::compat::BionicArc4RandomBuffer(buffer, size);
+extern "C" void melon_bionic_arc4random_buf(void* buffer, size_t size) {
+  melon::compat::BionicArc4RandomBuffer(buffer, size);
 }
 
-extern "C" int mocktail_bionic_atoi(const char* text) {
+extern "C" int melon_bionic_atoi(const char* text) {
   return static_cast<int>(std::strtol(text, nullptr, 10));
 }
 
-extern "C" mocktail::compat::BionicMallinfoSnapshot mocktail_bionic_mallinfo() {
+extern "C" melon::compat::BionicMallinfoSnapshot melon_bionic_mallinfo() {
   // mallinfo2 locks and walks every arena. The guest polls it for memory
   // stats, so reuse one snapshot per second instead of stalling allocators.
   static std::mutex mutex;
-  static mocktail::compat::BionicMallinfoSnapshot snapshot{};
+  static melon::compat::BionicMallinfoSnapshot snapshot{};
   static std::chrono::steady_clock::time_point taken{};
   const auto now = std::chrono::steady_clock::now();
   std::lock_guard<std::mutex> lock(mutex);
   if (taken == std::chrono::steady_clock::time_point{} ||
       now - taken >= std::chrono::seconds(1)) {
-    snapshot = mocktail::compat::BionicMallinfo();
+    snapshot = melon::compat::BionicMallinfo();
     taken = now;
   }
   return snapshot;
 }
 
-extern "C" int mocktail_bionic_sysinfo(struct sysinfo* info) {
-  return mocktail::compat::BionicSysInfo(info);
+extern "C" int melon_bionic_sysinfo(struct sysinfo* info) {
+  return melon::compat::BionicSysInfo(info);
 }
 
-extern "C" int mocktail_bionic_uname(struct utsname* name) {
-  return mocktail::compat::BionicUname(name);
+extern "C" int melon_bionic_uname(struct utsname* name) {
+  return melon::compat::BionicUname(name);
 }
 
-extern "C" uid_t mocktail_bionic_getuid() {
-  return mocktail::compat::BionicGetUid();
+extern "C" uid_t melon_bionic_getuid() {
+  return melon::compat::BionicGetUid();
 }
 
-extern "C" uid_t mocktail_bionic_geteuid() {
-  return mocktail::compat::BionicGetEffectiveUid();
+extern "C" uid_t melon_bionic_geteuid() {
+  return melon::compat::BionicGetEffectiveUid();
 }
 
-extern "C" int mocktail_bionic_strerror_r(int error_number, char* buffer,
+extern "C" int melon_bionic_strerror_r(int error_number, char* buffer,
                                           size_t buffer_size) {
-  return mocktail::compat::BionicStrError(error_number, buffer, buffer_size);
+  return melon::compat::BionicStrError(error_number, buffer, buffer_size);
 }
 
-extern "C" long long mocktail_bionic_strtoll_l(
+extern "C" long long melon_bionic_strtoll_l(
     const char* text, char** end, int base,
-    mocktail::compat::BionicLocale locale) {
-  return mocktail::compat::BionicStrToLongLongLocale(text, end, base, locale);
+    melon::compat::BionicLocale locale) {
+  return melon::compat::BionicStrToLongLongLocale(text, end, base, locale);
 }
 
-extern "C" unsigned long long mocktail_bionic_strtoull_l(
+extern "C" unsigned long long melon_bionic_strtoull_l(
     const char* text, char** end, int base,
-    mocktail::compat::BionicLocale locale) {
-  return mocktail::compat::BionicStrToUnsignedLongLongLocale(text, end, base,
+    melon::compat::BionicLocale locale) {
+  return melon::compat::BionicStrToUnsignedLongLongLocale(text, end, base,
                                                              locale);
 }
 
-extern "C" double mocktail_bionic_strtod(const char* text, char** end) {
+extern "C" double melon_bionic_strtod(const char* text, char** end) {
   return ParseInHostCLocale<double>(
       [text, end]() { return std::strtod(text, end); });
 }
 
-extern "C" float mocktail_bionic_strtof(const char* text, char** end) {
+extern "C" float melon_bionic_strtof(const char* text, char** end) {
   return ParseInHostCLocale<float>(
       [text, end]() { return std::strtof(text, end); });
 }
 
-extern "C" double mocktail_bionic_atof(const char* text) {
+extern "C" double melon_bionic_atof(const char* text) {
   return ParseInHostCLocale<double>([text]() { return std::atof(text); });
 }
 
-extern "C" int mocktail_bionic_vsscanf(const char* text, const char* format,
+extern "C" int melon_bionic_vsscanf(const char* text, const char* format,
                                        va_list arguments) {
   return ParseInHostCLocale<int>(
       [&]() { return std::vsscanf(text, format, arguments); });
 }
 
-extern "C" int mocktail_bionic_sscanf(const char* text, const char* format,
+extern "C" int melon_bionic_sscanf(const char* text, const char* format,
                                       ...) {
   va_list arguments;
   va_start(arguments, format);
-  const int result = mocktail_bionic_vsscanf(text, format, arguments);
+  const int result = melon_bionic_vsscanf(text, format, arguments);
   va_end(arguments);
   return result;
 }
 
-extern "C" int mocktail_bionic_vsnprintf(char* buffer, size_t size,
+extern "C" int melon_bionic_vsnprintf(char* buffer, size_t size,
                                          const char* format,
                                          va_list arguments) {
-  const mocktail::compat::ScopedBionicCLocale c_locale;
+  const melon::compat::ScopedBionicCLocale c_locale;
   return std::vsnprintf(buffer, size, format, arguments);
 }
 
-extern "C" int mocktail_bionic_snprintf(char* buffer, size_t size,
+extern "C" int melon_bionic_snprintf(char* buffer, size_t size,
                                         const char* format, ...) {
   va_list arguments;
   va_start(arguments, format);
-  const int result = mocktail_bionic_vsnprintf(buffer, size, format, arguments);
+  const int result = melon_bionic_vsnprintf(buffer, size, format, arguments);
   va_end(arguments);
   return result;
 }
 
 // Bionic's fortified forms: the compiler's buffer size must cover the size
 // passed in, and a vsprintf must fit.
-extern "C" int mocktail_bionic___vsnprintf_chk(char* buffer, size_t size,
+extern "C" int melon_bionic___vsnprintf_chk(char* buffer, size_t size,
                                                int flags, size_t buffer_size,
                                                const char* format,
                                                va_list arguments) {
@@ -484,16 +484,16 @@ extern "C" int mocktail_bionic___vsnprintf_chk(char* buffer, size_t size,
                stderr);
     std::abort();
   }
-  return mocktail_bionic_vsnprintf(buffer, size, format, arguments);
+  return melon_bionic_vsnprintf(buffer, size, format, arguments);
 }
 
-extern "C" int mocktail_bionic___vsprintf_chk(char* buffer, int flags,
+extern "C" int melon_bionic___vsprintf_chk(char* buffer, int flags,
                                               size_t buffer_size,
                                               const char* format,
                                               va_list arguments) {
   static_cast<void>(flags);
   // SIZE_MAX means the compiler doesn't know the size.
-  const int result = mocktail_bionic_vsnprintf(
+  const int result = melon_bionic_vsnprintf(
       buffer, buffer_size == SIZE_MAX ? SSIZE_MAX : buffer_size, format,
       arguments);
   if (buffer_size != SIZE_MAX && result >= 0 &&
@@ -505,36 +505,36 @@ extern "C" int mocktail_bionic___vsprintf_chk(char* buffer, int flags,
   return result;
 }
 
-extern "C" int mocktail_bionic_vasprintf(char** result, const char* format,
+extern "C" int melon_bionic_vasprintf(char** result, const char* format,
                                          va_list arguments) {
-  const mocktail::compat::ScopedBionicCLocale c_locale;
+  const melon::compat::ScopedBionicCLocale c_locale;
   return ::vasprintf(result, format, arguments);
 }
 
-extern "C" int mocktail_bionic_printf(const char* format, ...) {
+extern "C" int melon_bionic_printf(const char* format, ...) {
   va_list arguments;
   va_start(arguments, format);
   int result;
   {
-    const mocktail::compat::ScopedBionicCLocale c_locale;
+    const melon::compat::ScopedBionicCLocale c_locale;
     result = std::vprintf(format, arguments);
   }
   va_end(arguments);
   return result;
 }
 
-extern "C" size_t mocktail_bionic_strftime(char* buffer, size_t size,
+extern "C" size_t melon_bionic_strftime(char* buffer, size_t size,
                                            const char* format,
                                            const struct tm* time) {
-  const mocktail::compat::ScopedBionicCLocale c_locale;
+  const melon::compat::ScopedBionicCLocale c_locale;
   return std::strftime(buffer, size, format, time);
 }
 
 // Bionic returns one fixed C lconv. glibc refills a shared struct on every
 // call, so a later host call in another locale would change the guest's.
-extern "C" struct lconv* mocktail_bionic_localeconv() {
+extern "C" struct lconv* melon_bionic_localeconv() {
   static struct lconv c_lconv = [] {
-    const mocktail::compat::ScopedBionicCLocale c_locale;
+    const melon::compat::ScopedBionicCLocale c_locale;
     return *::localeconv();
   }();
   return &c_lconv;
@@ -543,7 +543,7 @@ extern "C" struct lconv* mocktail_bionic_localeconv() {
 // Bionic accepts only these names and always gives the C locale, UTF-8
 // unless the name is C or POSIX. It ignores `base`, so the guest may still
 // free it.
-extern "C" locale_t mocktail_bionic_newlocale(int category_mask,
+extern "C" locale_t melon_bionic_newlocale(int category_mask,
                                               const char* name,
                                               locale_t base) {
   static_cast<void>(base);
@@ -571,10 +571,10 @@ extern "C" locale_t mocktail_bionic_newlocale(int category_mask,
 }
 
 // Bionic ignores the locale argument; glibc would use it.
-extern "C" size_t mocktail_bionic_strftime_l(char* buffer, size_t size,
+extern "C" size_t melon_bionic_strftime_l(char* buffer, size_t size,
                                              const char* format,
                                              const struct tm* time,
                                              locale_t locale) {
   static_cast<void>(locale);
-  return mocktail_bionic_strftime(buffer, size, format, time);
+  return melon_bionic_strftime(buffer, size, format, time);
 }

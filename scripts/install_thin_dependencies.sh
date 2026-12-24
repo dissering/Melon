@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -11,7 +11,7 @@ set -eu
 set -f
 
 PROGRAM=${0##*/}
-OS_RELEASE_FILE=${MOCKTAIL_OS_RELEASE_FILE:-/etc/os-release}
+OS_RELEASE_FILE=${MELON_OS_RELEASE_FILE:-/etc/os-release}
 ACTION=
 DISTRO=
 MANAGER=
@@ -32,7 +32,7 @@ Usage: install_thin_dependencies.sh --check|--print|--install
   --print    Print the detected distribution and exact package set.
   --install  Interactively install missing packages through pkexec or sudo.
 
-Set MOCKTAIL_AUTO_INSTALL_DEPS=1 to permit installation without a terminal.
+Set MELON_AUTO_INSTALL_DEPS=1 to permit installation without a terminal.
 Physical GPU drivers and Vulkan ICD packages are never selected automatically.
 EOF
 }
@@ -85,11 +85,11 @@ DetectDistribution() {
 }
 
 HostUsesMusl() {
-  case ${MOCKTAIL_HOST_LIBC:-} in
+  case ${MELON_HOST_LIBC:-} in
     musl) return 0 ;;
     glibc) return 1 ;;
     '') ;;
-    *) Die "MOCKTAIL_HOST_LIBC must be glibc or musl" ;;
+    *) Die "MELON_HOST_LIBC must be glibc or musl" ;;
   esac
   [ -e /lib/ld-musl-x86_64.so.1 ] ||
     [ -e /lib64/ld-musl-x86_64.so.1 ]
@@ -255,17 +255,17 @@ PrintManualCommand() {
 }
 
 ConfirmInteractiveInstall() {
-  if [ "${MOCKTAIL_AUTO_INSTALL_DEPS:-0}" = 1 ]; then
+  if [ "${MELON_AUTO_INSTALL_DEPS:-0}" = 1 ]; then
     return 0
   fi
   [ -t 0 ] && [ -t 1 ] || {
     printf '%s: dependency installation requires an interactive terminal; ' \
       "$PROGRAM" >&2
-    printf 'set MOCKTAIL_AUTO_INSTALL_DEPS=1 to authorize unattended installation\n' \
+    printf 'set MELON_AUTO_INSTALL_DEPS=1 to authorize unattended installation\n' \
       >&2
     return 1
   }
-  printf 'Mocktail needs these %s packages:%s\n' "$DISTRO" "$MISSING_PACKAGES"
+  printf 'Melon needs these %s packages:%s\n' "$DISTRO" "$MISSING_PACKAGES"
   printf 'Install them now? [y/N] '
   IFS= read -r answer || return 1
   case $answer in
@@ -346,7 +346,7 @@ case $ACTION in
   --install)
     FindMissingPackages
     if [ -z "$MISSING_PACKAGES" ]; then
-      printf 'Mocktail thin host dependencies are already installed.\n'
+      printf 'Melon thin host dependencies are already installed.\n'
       exit 0
     fi
     InstallMissingPackages

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_FAILURE_REASON_H_
-#define MOCKTAIL_RUNTIME_FAILURE_REASON_H_
+#ifndef MELON_RUNTIME_FAILURE_REASON_H_
+#define MELON_RUNTIME_FAILURE_REASON_H_
 
 #include <chrono>
 #include <cstddef>
@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 std::string FailureReasonFromLog(std::string_view log);
 

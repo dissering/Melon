@@ -15,9 +15,9 @@
 #include <string_view>
 #include <utility>
 
-#include "mocktail/scoped_file_descriptor.h"
+#include "melon/scoped_file_descriptor.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 namespace {
 
@@ -238,7 +238,7 @@ Status StoreWindowState(const std::filesystem::path& path,
 
   const std::filesystem::path temporary =
       path.parent_path() /
-      (".mocktail-window-state.tmp." + std::to_string(getpid()) + "." +
+      (".melon-window-state.tmp." + std::to_string(getpid()) + "." +
        std::to_string(g_temporary_sequence.fetch_add(1)));
   const int descriptor =
       open(temporary.c_str(),
@@ -265,4 +265,4 @@ Status StoreWindowState(const std::filesystem::path& path,
 }
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon

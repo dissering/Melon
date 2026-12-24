@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_PREFS_H_
-#define NIGHTCAP_PLUGINS_PREFS_H_
+#ifndef MELON_PLUGINS_PREFS_H_
+#define MELON_PLUGINS_PREFS_H_
 
 #include <cstdint>
 #include <string>
@@ -7,7 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace nightcap::plugins {
+namespace melon::plugins {
 
 inline constexpr std::size_t kMaxPrefFields = 64;
 inline constexpr std::size_t kMaxPrefTextLength = 4096;

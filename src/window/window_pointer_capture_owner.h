@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_WINDOW_WINDOW_POINTER_CAPTURE_OWNER_H_
-#define MOCKTAIL_WINDOW_WINDOW_POINTER_CAPTURE_OWNER_H_
+#ifndef MELON_WINDOW_WINDOW_POINTER_CAPTURE_OWNER_H_
+#define MELON_WINDOW_WINDOW_POINTER_CAPTURE_OWNER_H_
 
 #include <atomic>
 #include <condition_variable>
@@ -11,9 +11,9 @@
 #include <utility>
 #include <vector>
 
-#include "mocktail/cursor_image.h"
+#include "melon/cursor_image.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 struct MouseLock {
@@ -239,6 +239,6 @@ class SdlPointerCaptureBackend final : public PointerCaptureBackend {
 };
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_WINDOW_POINTER_CAPTURE_OWNER_H_
+#endif  // MELON_WINDOW_WINDOW_POINTER_CAPTURE_OWNER_H_

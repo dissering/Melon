@@ -1,10 +1,10 @@
-#ifndef NIGHTCAP_PLUGINS_HELPER_SDK_SOURCE_H_
-#define NIGHTCAP_PLUGINS_HELPER_SDK_SOURCE_H_
+#ifndef MELON_PLUGINS_HELPER_SDK_SOURCE_H_
+#define MELON_PLUGINS_HELPER_SDK_SOURCE_H_
 
-namespace nightcap::plugins::helper {
+namespace melon::plugins::helper {
 
-// nightcap:internal sets up console, timers and the call and event plumbing.
-// nightcap:plugin is the module plugins import.
+// melon:internal sets up console, timers and the call and event plumbing.
+// melon:plugin is the module plugins import.
 extern const char kInternalModule[];
 extern const char kPluginModule[];
 

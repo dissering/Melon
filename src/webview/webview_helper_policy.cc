@@ -11,7 +11,7 @@
 
 #include "webview/roblox_challenge_features.h"
 
-namespace mocktail {
+namespace melon {
 namespace webview {
 namespace {
 
@@ -162,7 +162,7 @@ std::optional<std::string> GdkDisableWithoutGl(bool software_compositing,
 const char* AndroidBridgeSource() { return kBridgeSource; }
 
 std::string BuildRobloxAndroidUserAgent() {
-  const char* configured_version = std::getenv("MOCKTAIL_ROBLOX_VERSION");
+  const char* configured_version = std::getenv("MELON_ROBLOX_VERSION");
   const std::string_view version =
       configured_version != nullptr && IsSafeVersion(configured_version)
           ? std::string_view(configured_version)
@@ -406,4 +406,4 @@ std::string BuildCallbackScript(std::string_view callback_id) {
 }
 
 }  // namespace webview
-}  // namespace mocktail
+}  // namespace melon

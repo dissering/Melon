@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii from komaruworld/melon. See README "About this fork".
 #include <signal.h>
 #include <unistd.h>
 
@@ -31,14 +31,14 @@
 #include "compat/payload_compatibility.h"
 #include "legacy/legacy_runtime.h"
 #include "libc_shim/libc_shim.h"
-#include "mocktail/audio/fmod_jni_audio_bridge.h"
-#include "mocktail/audio/webrtc_jni_audio_bridge.h"
-#include "mocktail/audio/roblox_output_device_bridge.h"
-#include "mocktail/vr/headset_detection.h"
-#include "mocktail/vr/openxr_backend.h"
-#include "mocktail/vr/openxr_probe.h"
-#include "mocktail/vr/roblox_vr_device_bridge.h"
-#include "mocktail/vr/virtual_keyboard.h"
+#include "melon/audio/fmod_jni_audio_bridge.h"
+#include "melon/audio/webrtc_jni_audio_bridge.h"
+#include "melon/audio/roblox_output_device_bridge.h"
+#include "melon/vr/headset_detection.h"
+#include "melon/vr/openxr_backend.h"
+#include "melon/vr/openxr_probe.h"
+#include "melon/vr/roblox_vr_device_bridge.h"
+#include "melon/vr/virtual_keyboard.h"
 #include "runtime/appimage_menu_entry.h"
 #include "runtime/asset_overlay_names.h"
 #include "runtime/auth_runtime_composition.h"
@@ -93,7 +93,7 @@
 
 namespace {
 
-constexpr char kOtaRestartedVariable[] = "MOCKTAIL_OTA_RESTARTED";
+constexpr char kOtaRestartedVariable[] = "MELON_OTA_RESTARTED";
 
 struct AndroidWindowBridgeContext {};
 
@@ -101,22 +101,22 @@ class ExternalLaunchBrokerScope final {
  public:
   ~ExternalLaunchBrokerScope() { (void)Shutdown(); }
 
-  std::shared_ptr<mocktail::runtime::ExternalLaunchBroker>& broker() {
+  std::shared_ptr<melon::runtime::ExternalLaunchBroker>& broker() {
     return broker_;
   }
 
-  mocktail::Status Shutdown() {
+  melon::Status Shutdown() {
     if (broker_ == nullptr) {
-      return mocktail::Status::Ok();
+      return melon::Status::Ok();
     }
-    mocktail::runtime::ClearActiveExternalLaunchBroker(broker_.get());
-    mocktail::Status status = broker_->Shutdown();
+    melon::runtime::ClearActiveExternalLaunchBroker(broker_.get());
+    melon::Status status = broker_->Shutdown();
     broker_.reset();
     return status;
   }
 
  private:
-  std::shared_ptr<mocktail::runtime::ExternalLaunchBroker> broker_;
+  std::shared_ptr<melon::runtime::ExternalLaunchBroker> broker_;
 };
 
 void SecureErase(char* data, std::size_t size) {
@@ -127,19 +127,19 @@ void SecureErase(char* data, std::size_t size) {
 }
 
 bool QueueAndroidWindowFlags(void*, int flags, int mask) {
-  return mocktail::window::RequestFullscreenFromAndroidWindowFlags(flags, mask);
+  return melon::window::RequestFullscreenFromAndroidWindowFlags(flags, mask);
 }
 
-mocktail::Status ShutdownPlatformBridges(jnivm::VM* vm) {
+melon::Status ShutdownPlatformBridges(jnivm::VM* vm) {
   if (vm == nullptr) {
-    return mocktail::Status::Error(mocktail::StatusCode::kInvalidArgument,
+    return melon::Status::Error(melon::StatusCode::kInvalidArgument,
                                    "platform bridge shutdown requires a VM");
   }
   vm->ClearAndroidWindowCallbacks();
-  const mocktail::Status voice_status =
-      mocktail::audio::ShutdownWebRtcJniAudioBridge(vm);
-  const mocktail::Status playback_status =
-      mocktail::audio::ShutdownFmodJniAudioBridge(vm);
+  const melon::Status voice_status =
+      melon::audio::ShutdownWebRtcJniAudioBridge(vm);
+  const melon::Status playback_status =
+      melon::audio::ShutdownFmodJniAudioBridge(vm);
   return !voice_status.ok() ? voice_status : playback_status;
 }
 
@@ -155,7 +155,7 @@ class OtaPatchRestartWatch final {
   // `no_restart` runs on the watch's thread when it ends without asking for
   // the restart.
   void Start(std::filesystem::path app_storage_file,
-             std::vector<mocktail::runtime::OtaPatchSeed> patches,
+             std::vector<melon::runtime::OtaPatchSeed> patches,
              std::function<void()> no_restart) {
     thread_ = std::thread([this, app_storage_file = std::move(app_storage_file),
                            patches = std::move(patches),
@@ -166,7 +166,7 @@ class OtaPatchRestartWatch final {
           std::chrono::steady_clock::now() + std::chrono::seconds(30);
       while (!stop_ && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(250));
-        if (mocktail::runtime::CountUnrecordedOtaPatches(
+        if (melon::runtime::CountUnrecordedOtaPatches(
                 app_storage_file, backups, patches) == 0) {
           continue;
         }
@@ -204,7 +204,7 @@ class OtaPatchRestartWatch final {
   std::thread thread_;
 };
 
-constexpr char kSignedOutRestartVariable[] = "MOCKTAIL_SIGNED_OUT_RESTART";
+constexpr char kSignedOutRestartVariable[] = "MELON_SIGNED_OUT_RESTART";
 std::atomic<bool> g_account_switch_pending{false};
 std::atomic<bool> g_account_switch_restart{false};
 std::atomic<bool> g_signed_out_restart{false};
@@ -218,10 +218,10 @@ void RequestAccountSwitchRestart(void* vm, bool signed_in) {
   if (signed_in) {
     const auto since =
         std::filesystem::file_time_type::clock::now() - std::chrono::seconds(2);
-    const bool started = mocktail::runtime::StartDetachedThread(
+    const bool started = melon::runtime::StartDetachedThread(
         [app_storage = g_app_storage_file, since] {
-      const mocktail::runtime::SavedAccountBlob result =
-          mocktail::runtime::WaitForSavedRobloxAccountBlob(
+      const melon::runtime::SavedAccountBlob result =
+          melon::runtime::WaitForSavedRobloxAccountBlob(
               app_storage, since, std::chrono::seconds(5));
       std::cout << "  [auth] account switched; account blob "
                 << (result.saved ? "saved" : "not saved")
@@ -253,11 +253,11 @@ void RequestAccountSwitchRestart(void* vm, bool signed_in) {
               << error.message() << '\n';
   }
   // With auth.use_libsecret the sign-in lives in the keyring, not the file.
-  const auto secrets = mocktail::runtime::OpenRobloxSecretStore();
+  const auto secrets = melon::runtime::OpenRobloxSecretStore();
   if (secrets->enabled()) {
     (void)secrets->Clear(g_account_cookie_file);
-    mocktail::runtime::StoredCookie left = secrets->Load(g_account_cookie_file);
-    if (left.status == mocktail::runtime::StoredCookieStatus::kFound) {
+    melon::runtime::StoredCookie left = secrets->Load(g_account_cookie_file);
+    if (left.status == melon::runtime::StoredCookieStatus::kFound) {
       std::cerr << "  [auth] signed out, but the keyring sign-in could not be "
                    "removed\n";
     }
@@ -283,7 +283,7 @@ void LogStartupStep(const char* step,
 // parsing, so restarts before the join add it back from here.
 std::string g_launcher_link;
 
-void AddLauncherLink(mocktail::runtime::LaunchCommand* command) {
+void AddLauncherLink(melon::runtime::LaunchCommand* command) {
   if (!g_launcher_link.empty()) command->arguments.push_back(g_launcher_link);
 }
 
@@ -294,9 +294,9 @@ void ForgetLauncherLink() {
   g_launcher_link.clear();
 }
 
-void RestartNightcap(bool after_ota_patches) {
-  std::optional<mocktail::runtime::LaunchCommand> command =
-      mocktail::runtime::ReadLaunchCommand(getpid());
+void RestartMelon(bool after_ota_patches) {
+  std::optional<melon::runtime::LaunchCommand> command =
+      melon::runtime::ReadLaunchCommand(getpid());
   if (!command.has_value() || command->environment.empty()) {
     std::cerr << "  [runtime] cannot read this launch, so no restart\n";
     return;
@@ -314,43 +314,43 @@ void RestartNightcap(bool after_ota_patches) {
                      [&](const std::string& variable) {
                        return variable.rfind(signed_out_prefix, 0) == 0 ||
                               (g_account_switch_restart &&
-                               (variable.rfind("MOCKTAIL_ROBLOX_COOKIES=", 0) ==
+                               (variable.rfind("MELON_ROBLOX_COOKIES=", 0) ==
                                     0 ||
-                                variable.rfind("MOCKTAIL_COOKIE_FILE=", 0) ==
+                                variable.rfind("MELON_COOKIE_FILE=", 0) ==
                                     0));
                      }),
       environment.end());
   if (g_signed_out_restart) {
     environment.push_back(signed_out_prefix + "1");
   }
-  nightcap::launcher::AddSkipLauncher(&environment, nullptr);
+  melon::launcher::AddSkipLauncher(&environment, nullptr);
   std::cout.flush();
   std::cerr.flush();
   std::string error;
-  if (!mocktail::runtime::ReplaceProcess("/proc/self/exe", *command, &error)) {
+  if (!melon::runtime::ReplaceProcess("/proc/self/exe", *command, &error)) {
     std::cerr << "  [runtime] restart failed: " << error << '\n';
   }
 }
 
 void PromptFirstLaunchSignIn(
-    const mocktail::runtime::ProcessEnvironment& environment,
-    const mocktail::runtime::RuntimePaths& paths,
-    mocktail::services::AuthService& auth_service,
-    const std::shared_ptr<mocktail::services::HttpClient>& http_client,
-    mocktail::runtime::AuthRuntimeComposition* composition) {
+    const melon::runtime::ProcessEnvironment& environment,
+    const melon::runtime::RuntimePaths& paths,
+    melon::services::AuthService& auth_service,
+    const std::shared_ptr<melon::services::HttpClient>& http_client,
+    melon::runtime::AuthRuntimeComposition* composition) {
   if (composition == nullptr ||
-      composition->status != mocktail::runtime::AuthRuntimeStatus::kGuest ||
-      environment.Get("MOCKTAIL_GUEST") == "1" ||
-      environment.Get("MOCKTAIL_SKIP_FIRST_LAUNCH_LOGIN") == "1") {
+      composition->status != melon::runtime::AuthRuntimeStatus::kGuest ||
+      environment.Get("MELON_GUEST") == "1" ||
+      environment.Get("MELON_SKIP_FIRST_LAUNCH_LOGIN") == "1") {
     return;
   }
-  if (environment.Get("MOCKTAIL_NATIVE_LOGIN") != "0") {
+  if (environment.Get("MELON_NATIVE_LOGIN") != "0") {
     std::cout << "  [auth] native sign-in selected; opening Roblox welcome screen\n";
     return;
   }
 
   std::filesystem::path helper;
-  const char* helper_override = std::getenv("MOCKTAIL_WEBVIEW_HELPER");
+  const char* helper_override = std::getenv("MELON_WEBVIEW_HELPER");
   if (helper_override != nullptr && helper_override[0] != '\0') {
     helper = helper_override;
   } else {
@@ -358,7 +358,7 @@ void PromptFirstLaunchSignIn(
     const std::filesystem::path executable =
         std::filesystem::read_symlink("/proc/self/exe", error);
     if (!error && !executable.empty()) {
-      helper = executable.parent_path() / "mocktail_webview_helper";
+      helper = executable.parent_path() / "melon_webview_helper";
     }
   }
   std::error_code exists_error;
@@ -380,7 +380,7 @@ void PromptFirstLaunchSignIn(
   };
   auto context = std::make_shared<FirstLaunchContext>();
 
-  mocktail::runtime::WebViewHelperExitObserver exit_observer;
+  melon::runtime::WebViewHelperExitObserver exit_observer;
   exit_observer.context = context;
   exit_observer.on_exit = [](void* ctx) {
     auto* c = static_cast<FirstLaunchContext*>(ctx);
@@ -388,7 +388,7 @@ void PromptFirstLaunchSignIn(
     c->finished = true;
   };
 
-  const auto launched = mocktail::runtime::LaunchWebViewHelper(
+  const auto launched = melon::runtime::LaunchWebViewHelper(
       helper, "https://www.roblox.com/login", exit_observer);
   if (!launched || launched.process == nullptr) {
     return;
@@ -401,7 +401,7 @@ void PromptFirstLaunchSignIn(
   (void)launched.process->SetTitle("Roblox sign in");
   (void)launched.process->SetVisible(true);
 
-  std::vector<mocktail::runtime::WebViewHelperEvent> events;
+  std::vector<melon::runtime::WebViewHelperEvent> events;
   while (true) {
     {
       std::lock_guard<std::mutex> lock(context->mutex);
@@ -412,7 +412,7 @@ void PromptFirstLaunchSignIn(
     if (launched.process->DrainEvents(&events)) {
       for (const auto& event : events) {
         if (event.type ==
-            mocktail::runtime::WebViewHelperEventType::kRobloxCookie) {
+            melon::runtime::WebViewHelperEventType::kRobloxCookie) {
           std::lock_guard<std::mutex> lock(context->mutex);
           context->captured_cookie = event.payload;
           (void)launched.process->RequestClose();
@@ -425,13 +425,13 @@ void PromptFirstLaunchSignIn(
   }
 
   if (!context->captured_cookie.empty()) {
-    if (mocktail::runtime::PersistRobloxCookie(paths.cookie_file(),
+    if (melon::runtime::PersistRobloxCookie(paths.cookie_file(),
                                                context->captured_cookie)) {
-      mocktail::runtime::AuthRuntimeComposition new_comp =
-          mocktail::runtime::ComposeAuthRuntime(environment, paths,
+      melon::runtime::AuthRuntimeComposition new_comp =
+          melon::runtime::ComposeAuthRuntime(environment, paths,
                                                 auth_service, http_client);
       if (new_comp.status ==
-          mocktail::runtime::AuthRuntimeStatus::kAuthenticated) {
+          melon::runtime::AuthRuntimeStatus::kAuthenticated) {
         *composition = std::move(new_comp);
         std::cout << "  [auth] desktop sign-in successful; launching authenticated session\n";
       }
@@ -449,8 +449,8 @@ void ConfigureHostDriverEnvironment() {
   };
   // Bypass X11 compositor redirection to eliminate presentation latency on X11/XWayland.
   set_if_unset("SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR",
-               mocktail::runtime::X11CompositorBypassDefault(
-                   mocktail::runtime::ReadProcVersion()));
+               melon::runtime::X11CompositorBypassDefault(
+                   melon::runtime::ReadProcVersion()));
   // Allow Adaptive Sync / Variable Refresh Rate (G-Sync/FreeSync) where supported.
   set_if_unset("__GL_VRR_ALLOWED", "1");
   // Expand shader disk cache to 2GB so compiled Vulkan/GL shaders are preserved across runs.
@@ -461,10 +461,10 @@ void ConfigureHostDriverEnvironment() {
   set_if_unset("__GL_THREADED_OPTIMIZATIONS", "1");
 }
 
-void ConfigureLinuxulatorAudio(const mocktail::runtime::RuntimePaths& paths) {
-  using mocktail::runtime::LinuxulatorAlsaPlan;
-  switch (mocktail::runtime::PlanLinuxulatorAlsa(
-      mocktail::runtime::ReadLinuxulatorAlsaHost())) {
+void ConfigureLinuxulatorAudio(const melon::runtime::RuntimePaths& paths) {
+  using melon::runtime::LinuxulatorAlsaPlan;
+  switch (melon::runtime::PlanLinuxulatorAlsa(
+      melon::runtime::ReadLinuxulatorAlsaHost())) {
     case LinuxulatorAlsaPlan::kLeaveAlone:
       return;
     case LinuxulatorAlsaPlan::kOssPluginMissing:
@@ -476,7 +476,7 @@ void ConfigureLinuxulatorAudio(const mocktail::runtime::RuntimePaths& paths) {
   }
   std::string error;
   const std::optional<std::filesystem::path> config =
-      mocktail::runtime::WriteLinuxulatorOssAlsaConfig(paths.cache_root(),
+      melon::runtime::WriteLinuxulatorOssAlsaConfig(paths.cache_root(),
                                                        &error);
   if (!config.has_value() ||
       setenv("ALSA_CONFIG_PATH", config->c_str(), 1) != 0) {
@@ -490,32 +490,32 @@ void ConfigureLinuxulatorAudio(const mocktail::runtime::RuntimePaths& paths) {
 }
 
 void WarnAboutLinuxulatorShadowHome(
-    const mocktail::runtime::Environment& environment) {
-  const mocktail::runtime::LinuxulatorHomeHost host =
-      mocktail::runtime::ReadLinuxulatorHomeHost();
+    const melon::runtime::Environment& environment) {
+  const melon::runtime::LinuxulatorHomeHost host =
+      melon::runtime::ReadLinuxulatorHomeHost();
   const std::optional<std::string> shadow =
-      mocktail::runtime::FindLinuxulatorShadowHome(host);
+      melon::runtime::FindLinuxulatorShadowHome(host);
   if (!shadow.has_value()) {
     return;
   }
   const std::string message =
-      mocktail::runtime::LinuxulatorShadowHomeWarning(host.home, *shadow);
+      melon::runtime::LinuxulatorShadowHomeWarning(host.home, *shadow);
   std::cerr << "  [runtime] WARNING: " << message << '\n';
-  (void)mocktail::runtime::ShowWarningDialog(environment, message,
+  (void)melon::runtime::ShowWarningDialog(environment, message,
                                              "Home folder is split");
 }
 
-void UpdateAppImageMenu(const mocktail::runtime::Environment& environment,
-                        const mocktail::runtime::RuntimePaths& paths) {
-  using mocktail::runtime::AppImageMenuAction;
-  const mocktail::runtime::AppImageMenuOutcome outcome =
-      mocktail::runtime::UpdateAppImageMenuEntry(
-          mocktail::runtime::AppImageMenuPathsFor(environment, paths),
-          mocktail::runtime::RunningAppImage(environment),
-          mocktail::runtime::AppImageIcon(environment), [&environment] {
-            return mocktail::runtime::AskYesNo(
-                environment, "Add Nightcap to the app menu?",
-                "Nightcap will show in your app menu and can open Roblox "
+void UpdateAppImageMenu(const melon::runtime::Environment& environment,
+                        const melon::runtime::RuntimePaths& paths) {
+  using melon::runtime::AppImageMenuAction;
+  const melon::runtime::AppImageMenuOutcome outcome =
+      melon::runtime::UpdateAppImageMenuEntry(
+          melon::runtime::AppImageMenuPathsFor(environment, paths),
+          melon::runtime::RunningAppImage(environment),
+          melon::runtime::AppImageIcon(environment), [&environment] {
+            return melon::runtime::AskYesNo(
+                environment, "Add Melon to the app menu?",
+                "Melon will show in your app menu and can open Roblox "
                 "links. If you delete this AppImage, the entry goes away.",
                 "No Thanks", "Add");
           });
@@ -545,37 +545,37 @@ void UpdateAppImageMenu(const mocktail::runtime::Environment& environment,
   }
 }
 
-enum class NightcapGate { kPlay, kExit, kFailed };
+enum class MelonGate { kPlay, kExit, kFailed };
 
-mocktail::compat::BuildIdResult RuntimeBuildId(
-    const mocktail::runtime::Environment& environment) {
+melon::compat::BuildIdResult RuntimeBuildId(
+    const melon::runtime::Environment& environment) {
   // The updater records rejections against this binary; under the AppImage's
   // sharun loader /proc/self/exe is the ELF interpreter instead.
-  const auto runtime_binary = environment.Get("MOCKTAIL_UPDATE_RUNTIME_BINARY");
-  return mocktail::compat::ReadElfBuildId(
+  const auto runtime_binary = environment.Get("MELON_UPDATE_RUNTIME_BINARY");
+  return melon::compat::ReadElfBuildId(
       runtime_binary && !runtime_binary->empty() ? *runtime_binary
                                                  : "/proc/self/exe");
 }
 
 // Only a newer build waiting costs a question to Roblox (3.5 s at most).
-bool InstalledRobloxIsRefused(const mocktail::runtime::Environment& environment,
-                              const mocktail::runtime::RuntimePaths& paths) {
+bool InstalledRobloxIsRefused(const melon::runtime::Environment& environment,
+                              const melon::runtime::RuntimePaths& paths) {
   // The preflight runs nothing then, so the answer is never used.
-  const auto skip = environment.Get("MOCKTAIL_SKIP_UPDATE_CHECK");
+  const auto skip = environment.Get("MELON_SKIP_UPDATE_CHECK");
   if ((skip && !skip->empty() && *skip != "0") ||
       environment.HasNonEmpty("ROBLOX_LIB_PATH")) {
     return false;
   }
-  const mocktail::compat::BuildIdResult self = RuntimeBuildId(environment);
+  const melon::compat::BuildIdResult self = RuntimeBuildId(environment);
   std::error_code error;
-  const std::filesystem::path catalog = mocktail::update::RobloxCatalogPath(
+  const std::filesystem::path catalog = melon::update::RobloxCatalogPath(
       std::filesystem::read_symlink("/proc/self/exe", error),
-      MOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST);
-  const mocktail::update::RobloxUpdateOffer offer =
-      mocktail::update::ReadRobloxUpdateOffer(paths.data_root(), catalog,
+      MELON_DEFAULT_COMPATIBILITY_MANIFEST);
+  const melon::update::RobloxUpdateOffer offer =
+      melon::update::ReadRobloxUpdateOffer(paths.data_root(), catalog,
                                               self ? self.build_id : "");
   if (offer.installed_name.empty() || offer.newer_name.empty()) return false;
-  const bool refused = mocktail::runtime::QueryRobloxUpgradeAction(
+  const bool refused = melon::runtime::QueryRobloxUpgradeAction(
                            offer.installed_name, nullptr) == "Required";
   if (refused) {
     std::cerr << "  [update] Roblox refuses " << offer.installed_name
@@ -585,108 +585,108 @@ bool InstalledRobloxIsRefused(const mocktail::runtime::Environment& environment,
 }
 
 // Roblox stops old builds from joining. When the newest one also failed its
-// test launch with this Nightcap, only a Nightcap update lets the user play.
-NightcapGate RequireNightcapThatCanJoin(
-    const mocktail::runtime::Environment& environment,
-    const mocktail::runtime::RuntimePaths& paths,
-    const std::optional<mocktail::runtime::SingleInstanceLock>& instance_lock) {
-  const mocktail::compat::BuildIdResult self = RuntimeBuildId(environment);
-  if (!self) return NightcapGate::kPlay;
-  const mocktail::runtime::NightcapUpdateNeed need =
-      mocktail::runtime::AssessNightcapUpdateNeed(
-          paths, self.build_id, mocktail::runtime::QueryRobloxUpgradeAction);
-  if (!need.required) return NightcapGate::kPlay;
+// test launch with this Melon, only a Melon update lets the user play.
+MelonGate RequireMelonThatCanJoin(
+    const melon::runtime::Environment& environment,
+    const melon::runtime::RuntimePaths& paths,
+    const std::optional<melon::runtime::SingleInstanceLock>& instance_lock) {
+  const melon::compat::BuildIdResult self = RuntimeBuildId(environment);
+  if (!self) return MelonGate::kPlay;
+  const melon::runtime::MelonUpdateNeed need =
+      melon::runtime::AssessMelonUpdateNeed(
+          paths, self.build_id, melon::runtime::QueryRobloxUpgradeAction);
+  if (!need.required) return MelonGate::kPlay;
   std::cerr << "  [update] Roblox stopped letting " << need.installed_roblox
             << " join, and " << need.newest_roblox
-            << " failed its test launch with this Nightcap\n";
-  if (!mocktail::runtime::FailureDialogsEnabled(environment)) {
-    return NightcapGate::kPlay;
+            << " failed its test launch with this Melon\n";
+  if (!melon::runtime::FailureDialogsEnabled(environment)) {
+    return MelonGate::kPlay;
   }
-  mocktail::runtime::NightcapUpdaterStatus status =
-      mocktail::runtime::ReadNightcapUpdaterStatus(
-          environment, paths, mocktail::runtime::NightcapCheck::kCached);
+  melon::runtime::MelonUpdaterStatus status =
+      melon::runtime::ReadMelonUpdaterStatus(
+          environment, paths, melon::runtime::MelonCheck::kCached);
   // The last check can be 6 hours old, older than the release that fixes this.
   if (status.error.empty() && !status.newer &&
       status.installed_pending.empty()) {
-    status = mocktail::runtime::ReadNightcapUpdaterStatus(
-        environment, paths, mocktail::runtime::NightcapCheck::kForce);
+    status = melon::runtime::ReadMelonUpdaterStatus(
+        environment, paths, melon::runtime::MelonCheck::kForce);
   }
-  const std::string heading = "Update Nightcap";
+  const std::string heading = "Update Melon";
   std::string body = "Roblox no longer lets version " + need.installed_roblox +
                      " join games, and Roblox " + need.newest_roblox +
-                     " needs a newer Nightcap.";
+                     " needs a newer Melon.";
   if (!status.error.empty() || !status.newer) {
-    std::cerr << "  [update] no newer Nightcap to install"
+    std::cerr << "  [update] no newer Melon to install"
               << (status.error.empty() ? "" : ": " + status.error) << '\n';
-    (void)mocktail::runtime::ShowWarningDialog(
+    (void)melon::runtime::ShowWarningDialog(
         environment,
         body + (status.error.empty()
-                    ? "\n\nThat Nightcap isn't out yet. You can still open "
+                    ? "\n\nThat Melon isn't out yet. You can still open "
                       "Roblox, but joining games may fail until it is."
-                    : "\n\nNightcap could not check for that update: " +
+                    : "\n\nMelon could not check for that update: " +
                           status.error +
                           "\n\nYou can still open Roblox, but joining games "
                           "may fail."),
         heading);
-    return NightcapGate::kPlay;
+    return MelonGate::kPlay;
   }
   if (!status.can_install) {
-    body += "\n\nNightcap " + status.latest + " is out. ";
+    body += "\n\nMelon " + status.latest + " is out. ";
     body += status.command.empty() ? status.note : "Update it with:";
-    (void)mocktail::runtime::ShowWarningDialog(environment, body, heading,
+    (void)melon::runtime::ShowWarningDialog(environment, body, heading,
                                                status.command, /*quits=*/true);
-    return NightcapGate::kExit;
+    return MelonGate::kExit;
   }
-  const std::optional<bool> update = mocktail::runtime::AskYesNo(
+  const std::optional<bool> update = melon::runtime::AskYesNo(
       environment, heading,
-      body + "\n\nNightcap " + status.latest + " is ready to install.", "Quit",
+      body + "\n\nMelon " + status.latest + " is ready to install.", "Quit",
       "Update");
-  if (!update.value_or(false)) return NightcapGate::kExit;
-  const mocktail::runtime::PayloadUpdatePreflightResult installed =
-      mocktail::runtime::RunNightcapInstall(environment, paths);
+  if (!update.value_or(false)) return MelonGate::kExit;
+  const melon::runtime::PayloadUpdatePreflightResult installed =
+      melon::runtime::RunMelonInstall(environment, paths);
   if (!installed) {
-    std::cerr << "  [update] Nightcap update failed: "
+    std::cerr << "  [update] Melon update failed: "
               << (installed.details.empty() ? installed.error
                                             : installed.details)
               << '\n';
-    (void)mocktail::runtime::ShowFailureDialog(
-        environment, "Nightcap could not update itself.\n\n" +
+    (void)melon::runtime::ShowFailureDialog(
+        environment, "Melon could not update itself.\n\n" +
                          (installed.details.empty() ? installed.error
                                                     : installed.details));
-    return NightcapGate::kFailed;
+    return MelonGate::kFailed;
   }
   // Same path, new file. The launch as it was started, read from /proc, so
   // this session's own setenv choices do not carry over.
   const auto appimage = environment.Get("APPIMAGE");
-  const std::optional<mocktail::runtime::LaunchCommand> launch =
-      mocktail::runtime::ReadLaunchCommand(getpid());
+  const std::optional<melon::runtime::LaunchCommand> launch =
+      melon::runtime::ReadLaunchCommand(getpid());
   if (status.kind == "appimage" && appimage && !appimage->empty() && launch &&
       !launch->environment.empty()) {
-    std::cerr << "  [update] starting Nightcap " << status.latest << '\n';
+    std::cerr << "  [update] starting Melon " << status.latest << '\n';
     // exec drops whatever stdio still buffers.
     std::cout.flush();
     std::fflush(nullptr);
     std::string error;
-    mocktail::runtime::LaunchCommand updated = *launch;
-    nightcap::launcher::AddSkipLauncher(&updated.environment, nullptr);
+    melon::runtime::LaunchCommand updated = *launch;
+    melon::launcher::AddSkipLauncher(&updated.environment, nullptr);
     AddLauncherLink(&updated);
     if (instance_lock.has_value()) {
-      instance_lock->WriteState(mocktail::runtime::kNightcapInstanceRestarting);
+      instance_lock->WriteState(melon::runtime::kMelonInstanceRestarting);
     }
-    if (!mocktail::runtime::ReplaceProcess(*appimage, updated, &error)) {
+    if (!melon::runtime::ReplaceProcess(*appimage, updated, &error)) {
       std::cerr << "  [update] cannot start the new AppImage: " << error
                 << '\n';
     }
   }
-  (void)mocktail::runtime::ShowWarningDialog(
+  (void)melon::runtime::ShowWarningDialog(
       environment,
-      "Nightcap " + status.latest + " is installed. Start Nightcap again to play.",
-      "Nightcap updated", {}, /*quits=*/true);
-  return NightcapGate::kExit;
+      "Melon " + status.latest + " is installed. Start Melon again to play.",
+      "Melon updated", {}, /*quits=*/true);
+  return MelonGate::kExit;
 }
 
 // One line per plugin with how many flags it sets, then each conflict.
-void PrintPluginFlags(const nightcap::plugins::MergedFlags& merged) {
+void PrintPluginFlags(const melon::plugins::MergedFlags& merged) {
   std::map<std::string, std::size_t> per_plugin;
   for (const auto& item : merged.sources.items()) {
     const std::string source = item.value().get<std::string>();
@@ -702,60 +702,60 @@ void PrintPluginFlags(const nightcap::plugins::MergedFlags& merged) {
 }
 
 // Replaces this process with the launcher window, on Home or on its
-// settings. Its Play and joins start Nightcap again. Returns only on failure.
-std::string OpenLauncher(const mocktail::runtime::ProcessEnvironment& environment,
+// settings. Its Play and joins start Melon again. Returns only on failure.
+std::string OpenLauncher(const melon::runtime::ProcessEnvironment& environment,
                          bool settings_page,
                          const std::vector<std::string>& game_arguments) {
-  // The window finds and restarts a running Nightcap through these.
-  setenv(mocktail::runtime::kInstanceLockVariable,
-         mocktail::runtime::CurrentUserInstanceLockPath().c_str(), 1);
-  if (mocktail::runtime::CanRestartFromSettings(environment)) {
-    setenv(mocktail::runtime::kRestartProgramVariable,
-           mocktail::runtime::CurrentExecutableIdentityPath().c_str(), 1);
+  // The window finds and restarts a running Melon through these.
+  setenv(melon::runtime::kInstanceLockVariable,
+         melon::runtime::CurrentUserInstanceLockPath().c_str(), 1);
+  if (melon::runtime::CanRestartFromSettings(environment)) {
+    setenv(melon::runtime::kRestartProgramVariable,
+           melon::runtime::CurrentExecutableIdentityPath().c_str(), 1);
   }
-  setenv(nightcap::launcher::kPlayProgramVariable,
-         mocktail::runtime::CurrentExecutableIdentityPath().c_str(), 1);
+  setenv(melon::launcher::kPlayProgramVariable,
+         melon::runtime::CurrentExecutableIdentityPath().c_str(), 1);
   std::cout.flush();
   std::cerr.flush();
   std::string error;
-  mocktail::runtime::ExecSettingsWindow(environment, settings_page,
+  melon::runtime::ExecSettingsWindow(environment, settings_page,
                                         game_arguments, &error);
   return error;
 }
 
 // Opens the launcher instead of the game when nothing asked for the game.
-void RunLauncher(const mocktail::runtime::CommandLineOptions& options, int argc,
+void RunLauncher(const melon::runtime::CommandLineOptions& options, int argc,
                  char* argv[]) {
-  const mocktail::runtime::ProcessEnvironment environment;
-  nightcap::launcher::LauncherGate gate;
-  gate.run_mode = options.mode == mocktail::runtime::CommandMode::kRun;
+  const melon::runtime::ProcessEnvironment environment;
+  melon::launcher::LauncherGate gate;
+  gate.run_mode = options.mode == melon::runtime::CommandMode::kRun;
   gate.play = options.play;
   gate.has_link = !options.launch_request_json.empty();
   gate.headless =
-      options.window_mode == mocktail::runtime::WindowMode::kHeadless;
+      options.window_mode == melon::runtime::WindowMode::kHeadless;
   gate.force_run_latest = options.force_run_latest;
   gate.isolated_canary =
-      environment.GetOr("MOCKTAIL_ISOLATED_CANARY", "0") == "1";
+      environment.GetOr("MELON_ISOLATED_CANARY", "0") == "1";
   gate.skip_requested =
-      environment.GetOr(nightcap::launcher::kSkipLauncherVariable, "0") == "1";
-  if (!nightcap::launcher::ShouldShowLauncher(gate)) return;
-  const mocktail::runtime::RuntimeConfigLoadResult saved =
-      mocktail::runtime::LoadRuntimeConfig(
+      environment.GetOr(melon::launcher::kSkipLauncherVariable, "0") == "1";
+  if (!melon::launcher::ShouldShowLauncher(gate)) return;
+  const melon::runtime::RuntimeConfigLoadResult saved =
+      melon::runtime::LoadRuntimeConfig(
           environment,
-          mocktail::runtime::RuntimePaths::FromEnvironment(environment)
+          melon::runtime::RuntimePaths::FromEnvironment(environment)
               .config_file());
   // A broken file is reported by the normal start below. --windowed
   // overrides the file's headless.
   if (!saved || (saved.config.headless() &&
                  options.window_mode !=
-                     mocktail::runtime::WindowMode::kWindowed)) {
+                     melon::runtime::WindowMode::kWindowed)) {
     return;
   }
   gate.open_game_directly = saved.config.open_game_directly();
-  if (!nightcap::launcher::ShouldShowLauncher(gate)) return;
+  if (!melon::launcher::ShouldShowLauncher(gate)) return;
   // A second start only reaches the "already running" message below.
-  if (mocktail::runtime::FindRunningInstance(
-          mocktail::runtime::CurrentUserInstanceLockPath())
+  if (melon::runtime::FindRunningInstance(
+          melon::runtime::CurrentUserInstanceLockPath())
           .running) {
     return;
   }
@@ -764,9 +764,9 @@ void RunLauncher(const mocktail::runtime::CommandLineOptions& options, int argc,
   const std::string error = OpenLauncher(
       environment, false, std::vector<std::string>(argv + 1, argv + argc));
   // The game must not inherit what only the window uses.
-  unsetenv(nightcap::launcher::kPlayProgramVariable);
-  unsetenv(mocktail::runtime::kInstanceLockVariable);
-  unsetenv(mocktail::runtime::kRestartProgramVariable);
+  unsetenv(melon::launcher::kPlayProgramVariable);
+  unsetenv(melon::runtime::kInstanceLockVariable);
+  unsetenv(melon::runtime::kRestartProgramVariable);
   std::cerr << "  [launcher] " << error << "; starting the game\n";
 }
 
@@ -775,104 +775,104 @@ void RunLauncher(const mocktail::runtime::CommandLineOptions& options, int argc,
 int main(int argc, char* argv[]) {
   ConfigureHostDriverEnvironment();
   // vr.mode: auto asks SteamVR for a headset from a copy of this process.
-  if (const char* probe = std::getenv(mocktail::vr::kHeadsetProbeEnvironment);
+  if (const char* probe = std::getenv(melon::vr::kHeadsetProbeEnvironment);
       probe != nullptr && std::string_view(probe) == "1") {
-    return mocktail::vr::RunHeadsetProbeChild();
+    return melon::vr::RunHeadsetProbeChild();
   }
   const auto process_started_at = std::chrono::system_clock::now();
-  mocktail::runtime::CommandLineParseResult command_line =
-      mocktail::runtime::ParseCommandLine(argc, argv);
+  melon::runtime::CommandLineParseResult command_line =
+      melon::runtime::ParseCommandLine(argc, argv);
   if (!command_line) {
     std::cerr << command_line.error << "\n\n"
-              << mocktail::runtime::CommandLineUsage(
+              << melon::runtime::CommandLineUsage(
                      command_line.options.program_name);
-    // A browser or chat app starts Nightcap with no terminal to show this.
+    // A browser or chat app starts Melon with no terminal to show this.
     if (command_line.launch_link_rejected) {
       // The launcher waits for this start: a lock left closed ends its wait.
-      std::optional<mocktail::runtime::SingleInstanceLock> instance_lock;
-      if (std::getenv(nightcap::launcher::kFromLauncherVariable) != nullptr) {
+      std::optional<melon::runtime::SingleInstanceLock> instance_lock;
+      if (std::getenv(melon::launcher::kFromLauncherVariable) != nullptr) {
         instance_lock.emplace(
-            mocktail::runtime::SingleInstanceLock::AcquireForCurrentUser());
-        instance_lock->WriteState(mocktail::runtime::kNightcapInstanceClosed);
+            melon::runtime::SingleInstanceLock::AcquireForCurrentUser());
+        instance_lock->WriteState(melon::runtime::kMelonInstanceClosed);
       }
-      (void)mocktail::runtime::ShowFailureDialog(
-          mocktail::runtime::ProcessEnvironment(),
-          "Nightcap could not open that Roblox link.\n\n" + command_line.error);
+      (void)melon::runtime::ShowFailureDialog(
+          melon::runtime::ProcessEnvironment(),
+          "Melon could not open that Roblox link.\n\n" + command_line.error);
     }
     return EXIT_FAILURE;
   }
-  if (command_line.options.mode == mocktail::runtime::CommandMode::kHelp) {
-    std::cout << mocktail::runtime::CommandLineUsage(
+  if (command_line.options.mode == melon::runtime::CommandMode::kHelp) {
+    std::cout << melon::runtime::CommandLineUsage(
         command_line.options.program_name);
     return EXIT_SUCCESS;
   }
-  if (command_line.options.mode == mocktail::runtime::CommandMode::kVersion) {
-    std::cout << "Nightcap "
-              << mocktail::runtime::FormatBuildVersion(
-                     mocktail::runtime::CurrentSessionBuildInformation())
+  if (command_line.options.mode == melon::runtime::CommandMode::kVersion) {
+    std::cout << "Melon "
+              << melon::runtime::FormatBuildVersion(
+                     melon::runtime::CurrentSessionBuildInformation())
               << '\n';
     return EXIT_SUCCESS;
   }
-  if (command_line.options.mode == mocktail::runtime::CommandMode::kSettings) {
+  if (command_line.options.mode == melon::runtime::CommandMode::kSettings) {
     // The window reports a broken config itself, so it starts before the
     // config is loaded.
-    const mocktail::runtime::ProcessEnvironment settings_environment;
+    const melon::runtime::ProcessEnvironment settings_environment;
     const std::string settings_error =
         OpenLauncher(settings_environment, true, {});
     std::cerr << settings_error << '\n';
     // Started from the app menu there is no terminal to read that on.
-    mocktail::runtime::ShowFailureDialog(settings_environment, settings_error);
+    melon::runtime::ShowFailureDialog(settings_environment, settings_error);
     return EXIT_FAILURE;
   }
   if (command_line.options.mode ==
-      mocktail::runtime::CommandMode::kShowLocation) {
-    const mocktail::Status shown =
-        mocktail::runtime::ExternalLaunchBroker::ShowLocationInOwner({});
+      melon::runtime::CommandMode::kShowLocation) {
+    const melon::Status shown =
+        melon::runtime::ExternalLaunchBroker::ShowLocationInOwner({});
     if (shown.ok()) return EXIT_SUCCESS;
     std::cerr << "Cannot show the server location: " << shown.message()
               << '\n';
     return EXIT_FAILURE;
   }
   // A --launch-request-json document is not a link a restart can pass back.
-  if (std::getenv(nightcap::launcher::kFromLauncherVariable) != nullptr &&
-      nightcap::launcher::Launchable(command_line.options.raw_launch_argument)) {
+  if (std::getenv(melon::launcher::kFromLauncherVariable) != nullptr &&
+      melon::launcher::Launchable(command_line.options.raw_launch_argument)) {
     g_launcher_link = command_line.options.raw_launch_argument;
   }
   RunLauncher(command_line.options, argc, argv);
   // Normalize inherited process state before bootstrap or helpers can create
   // threads. Keep research/canary resource limits under their caller's control.
   const std::string process_launch_diagnostics =
-      mocktail::runtime::ApplyInteractiveProcessLaunchPolicy();
+      melon::runtime::ApplyInteractiveProcessLaunchPolicy();
   std::string command_line_error;
-  if (!mocktail::runtime::ApplySupportedLaunchPolicy(true,
+  if (!melon::runtime::ApplySupportedLaunchPolicy(true,
                                                      &command_line_error)) {
     std::cerr << "[FATAL] " << command_line_error << '\n';
     return EXIT_FAILURE;
   }
-  if (!mocktail::runtime::ApplyCommandLineEnvironment(command_line.options,
+  if (!melon::runtime::ApplyCommandLineEnvironment(command_line.options,
                                                       &command_line_error)) {
     std::cerr << command_line_error << '\n';
     return EXIT_FAILURE;
   }
 
-  const mocktail::runtime::ProcessEnvironment environment;
-  const bool vr_requested = environment.HasNonEmpty("MOCKTAIL_VR_ENABLED");
-  mocktail::runtime::SetRobloxCookieWarningHandler(
+  const melon::runtime::ProcessEnvironment environment;
+  const bool vr_requested = environment.HasNonEmpty("MELON_VR_ENABLED");
+  melon::runtime::SetRobloxCookieWarningHandler(
       [](std::string_view message) {
-        (void)mocktail::runtime::ShowWarningDialog(
-            mocktail::runtime::ProcessEnvironment(), message);
+        (void)melon::runtime::ShowWarningDialog(
+            melon::runtime::ProcessEnvironment(), message);
       });
   const std::string built_in_compatibility_manifest = environment.GetOr(
-      "MOCKTAIL_UPDATE_COMPATIBILITY_PATH",
-      environment.GetOr("MOCKTAIL_COMPATIBILITY_MANIFEST",
-                        MOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST));
-  const mocktail::runtime::RuntimePaths paths =
-      mocktail::runtime::RuntimePaths::FromEnvironment(environment);
+      "MELON_UPDATE_COMPATIBILITY_PATH",
+      environment.GetOr("MELON_COMPATIBILITY_MANIFEST",
+                        MELON_DEFAULT_COMPATIBILITY_MANIFEST));
+  const melon::runtime::RuntimePaths paths =
+      melon::runtime::RuntimePaths::FromEnvironment(environment);
   if (command_line.options.force_run_latest) {
     std::cerr << "[runtime] WARNING: latest Roblox will run once without "
                  "approval and will not become the active payload\n";
-    const mocktail::runtime::PayloadUpdatePreflightResult force_latest =
-        mocktail::runtime::RunPayloadUpdatePreflight(environment, paths, true);
+    const melon::runtime::PayloadUpdatePreflightResult force_latest =
+        melon::runtime::RunPayloadUpdatePreflight(environment, paths, true);
     if (!force_latest) {
       std::cerr << "[FATAL] " << force_latest.error;
       if (!force_latest.details.empty()) {
@@ -883,12 +883,12 @@ int main(int argc, char* argv[]) {
     }
     return EXIT_SUCCESS;
   }
-  std::optional<mocktail::runtime::RobloxExperienceLaunchRequest>
+  std::optional<melon::runtime::RobloxExperienceLaunchRequest>
       external_launch_request;
   if (!command_line.options.launch_request_json.empty()) {
     external_launch_request.emplace();
-    const mocktail::Status launch_status =
-        mocktail::runtime::ParseRobloxExperienceLaunchJson(
+    const melon::Status launch_status =
+        melon::runtime::ParseRobloxExperienceLaunchJson(
             command_line.options.launch_request_json,
             &*external_launch_request);
     if (!launch_status.ok()) {
@@ -896,27 +896,27 @@ int main(int argc, char* argv[]) {
       return EXIT_FAILURE;
     }
   }
-  mocktail::runtime::ScrubCommandLineLaunchArguments(&command_line.options,
+  melon::runtime::ScrubCommandLineLaunchArguments(&command_line.options,
                                                      argc, argv);
 
   // Reject --vr in a build without OpenXR before touching any data or state
   // directories. A vr.enabled config is checked once the config is loaded.
-  const std::string vr_request = environment.GetOr("MOCKTAIL_VR_ENABLED", "");
+  const std::string vr_request = environment.GetOr("MELON_VR_ENABLED", "");
   if ((vr_request == "1" || vr_request == "true" || vr_request == "on") &&
-      !mocktail::vr::IsOpenXrSupportCompiled()) {
+      !melon::vr::IsOpenXrSupportCompiled()) {
     std::cerr << "  [vr] This build does not include OpenXR support. "
-                 "Use a VR-enabled build of Mocktail; refusing to start "
+                 "Use a VR-enabled build of Melon; refusing to start "
                  "Roblox with --vr in a non-VR build.\n";
     return EXIT_FAILURE;
   }
-  mocktail::runtime::SessionLog session_log;
-  mocktail::runtime::FailureSupportBundleGuard support_bundle_guard(
+  melon::runtime::SessionLog session_log;
+  melon::runtime::FailureSupportBundleGuard support_bundle_guard(
       environment, paths, true);
-  std::optional<mocktail::runtime::SingleInstanceLock> instance_lock;
+  std::optional<melon::runtime::SingleInstanceLock> instance_lock;
   ExternalLaunchBrokerScope external_launch_broker;
-  mocktail::runtime::ExternalLaunchBrokerOptions broker_options;
+  melon::runtime::ExternalLaunchBrokerOptions broker_options;
   const bool isolated_canary =
-      environment.GetOr("MOCKTAIL_ISOLATED_CANARY", "0") == "1";
+      environment.GetOr("MELON_ISOLATED_CANARY", "0") == "1";
   if (isolated_canary && external_launch_request.has_value()) {
     std::cerr << "[FATAL] Website launches are unavailable inside isolated "
                  "canary\n";
@@ -924,78 +924,78 @@ int main(int argc, char* argv[]) {
   }
   {
     instance_lock.emplace(
-        mocktail::runtime::SingleInstanceLock::AcquireForLaunch(environment,
+        melon::runtime::SingleInstanceLock::AcquireForLaunch(environment,
                                                                 paths));
     if (!instance_lock->acquired()) {
       if (!isolated_canary && instance_lock->already_running() &&
           external_launch_request.has_value()) {
-        const mocktail::Status forward_status =
-            mocktail::runtime::ExternalLaunchBroker::ForwardToOwner(
+        const melon::Status forward_status =
+            melon::runtime::ExternalLaunchBroker::ForwardToOwner(
                 broker_options, *external_launch_request);
         if (forward_status.ok()) {
-          std::cout << "  [launch] sent website join to running Mocktail\n";
+          std::cout << "  [launch] sent website join to running Melon\n";
           support_bundle_guard.SetExitCode(EXIT_SUCCESS);
           return EXIT_SUCCESS;
         }
-        std::cerr << "[FATAL] Cannot send website join to running Mocktail: "
+        std::cerr << "[FATAL] Cannot send website join to running Melon: "
                   << forward_status.message() << '\n';
-        (void)mocktail::runtime::ShowFailureDialog(
+        (void)melon::runtime::ShowFailureDialog(
             environment,
-            "Nightcap is already running, but the requested experience "
+            "Melon is already running, but the requested experience "
             "could not be sent to it.");
       } else if (instance_lock->already_running()) {
-        std::cerr << "[FATAL] Mocktail is already running for this user\n";
-        (void)mocktail::runtime::ShowFailureDialog(
-            environment, "An instance of Nightcap is already running.");
+        std::cerr << "[FATAL] Melon is already running for this user\n";
+        (void)melon::runtime::ShowFailureDialog(
+            environment, "An instance of Melon is already running.");
       } else {
         std::cerr << "[FATAL] " << instance_lock->error() << '\n';
-        (void)mocktail::runtime::ShowFailureDialog(
-            environment, "Nightcap could not acquire its launch lock.");
+        (void)melon::runtime::ShowFailureDialog(
+            environment, "Melon could not acquire its launch lock.");
       }
       return EXIT_FAILURE;
     }
-    mocktail::window::SetShownListener(
+    melon::window::SetShownListener(
         [](void* lock) {
-          static_cast<mocktail::runtime::SingleInstanceLock*>(lock)->WriteState(
-              mocktail::runtime::kNightcapInstanceShown);
+          static_cast<melon::runtime::SingleInstanceLock*>(lock)->WriteState(
+              melon::runtime::kMelonInstanceShown);
         },
         &*instance_lock);
   }
-  std::optional<mocktail::runtime::SingleInstanceLock> roblox_data_lock;
+  std::optional<melon::runtime::SingleInstanceLock> roblox_data_lock;
   {
     std::error_code lock_directory_error;
     std::filesystem::create_directories(paths.android_runtime_root(),
                                         lock_directory_error);
     const std::filesystem::path data_lock_path =
-        mocktail::runtime::RobloxDataLockPath(paths);
+        melon::runtime::RobloxDataLockPath(paths);
     roblox_data_lock.emplace(
-        mocktail::runtime::SingleInstanceLock::Acquire(data_lock_path));
+        melon::runtime::SingleInstanceLock::Acquire(data_lock_path));
     if (roblox_data_lock->already_running()) {
       std::cout << "  [runtime] waiting for the Roblox cache clear to finish\n"
                 << std::flush;
       roblox_data_lock.reset();
-      roblox_data_lock.emplace(mocktail::runtime::AcquireRobloxDataLock(
+      roblox_data_lock.emplace(melon::runtime::AcquireRobloxDataLock(
           data_lock_path, std::chrono::seconds(30)));
     }
     if (!roblox_data_lock->acquired()) {
       std::cerr << "[FATAL] Roblox data is in use"
                 << (roblox_data_lock->already_running()
-                        ? std::string(" by another Nightcap or a cache clear")
+                        ? std::string(" by another Melon or a cache clear")
                         : ": " + roblox_data_lock->error())
                 << '\n';
-      (void)mocktail::runtime::ShowFailureDialog(
+      (void)melon::runtime::ShowFailureDialog(
           environment,
-          "Nightcap could not start because another Nightcap is using its "
+          "Melon could not start because another Melon is using its "
           "Roblox data, or its cache is being cleared.");
       return EXIT_FAILURE;
     }
-    const char* android_id_override = std::getenv("MOCKTAIL_ANDROID_ID");
+    const char* android_id_override = std::getenv("MELON_ANDROID_ID");
     if (android_id_override == nullptr || android_id_override[0] == '\0') {
-      const mocktail::runtime::AndroidDeviceId android_id =
-          mocktail::runtime::LoadOrCreateAndroidDeviceId(
+      const melon::runtime::AndroidDeviceId android_id =
+          melon::runtime::LoadOrCreateAndroidDeviceId(
               paths.android_runtime_root() / "android_id");
       if (!android_id ||
-          setenv("MOCKTAIL_ANDROID_ID", android_id.value.c_str(), 1) != 0) {
+          setenv("MELON_ANDROID_ID", android_id.value.c_str(), 1) != 0) {
         std::cerr << "[FATAL] Cannot prepare the Android device ID: "
                   << (android_id ? "cannot export it" : android_id.error)
                   << '\n';
@@ -1003,41 +1003,41 @@ int main(int argc, char* argv[]) {
       }
     }
   }
-  const mocktail::runtime::RuntimeConfigBootstrapResult config_bootstrap =
-      mocktail::runtime::EnsureRuntimeConfigFile(paths.config_file());
+  const melon::runtime::RuntimeConfigBootstrapResult config_bootstrap =
+      melon::runtime::EnsureRuntimeConfigFile(paths.config_file());
   if (!config_bootstrap) {
     std::cerr << "[FATAL] Cannot prepare " << paths.config_file() << ": "
               << config_bootstrap.error << '\n';
-    (void)mocktail::runtime::ShowFailureDialog(
-        environment, "Nightcap could not prepare its configuration.");
+    (void)melon::runtime::ShowFailureDialog(
+        environment, "Melon could not prepare its configuration.");
     return EXIT_FAILURE;
   }
-  const std::shared_ptr<const mocktail::runtime::Environment> unexported =
-      mocktail::runtime::CopyProcessEnvironment();
+  const std::shared_ptr<const melon::runtime::Environment> unexported =
+      melon::runtime::CopyProcessEnvironment();
   // Taken before the settings are read, so a save made during the update or
   // while Roblox loads still reaches the running game.
-  const mocktail::runtime::OverlayConfigReloader::Baseline overlay_baseline =
-      mocktail::runtime::OverlayConfigReloader::Snapshot(paths.config_file());
-  mocktail::runtime::RuntimeConfigLoadResult runtime_config =
-      mocktail::runtime::LoadRuntimeConfig(environment, paths.config_file());
+  const melon::runtime::OverlayConfigReloader::Baseline overlay_baseline =
+      melon::runtime::OverlayConfigReloader::Snapshot(paths.config_file());
+  melon::runtime::RuntimeConfigLoadResult runtime_config =
+      melon::runtime::LoadRuntimeConfig(environment, paths.config_file());
   if (!runtime_config) {
     std::cerr << "[FATAL] Cannot load " << paths.config_file() << ": "
               << runtime_config.error << '\n';
-    (void)mocktail::runtime::ShowFailureDialog(
-        environment, "Nightcap could not load its configuration.");
+    (void)melon::runtime::ShowFailureDialog(
+        environment, "Melon could not load its configuration.");
     return EXIT_FAILURE;
   }
-  for (const mocktail::runtime::IgnoredConfigKey& ignored :
+  for (const melon::runtime::IgnoredConfigKey& ignored :
        runtime_config.ignored) {
     std::cerr << "  [config] ignoring " << ignored.key
               << ", which this version cannot use: " << ignored.reason << '\n';
   }
-  if (runtime_config.config.vr_mode() == mocktail::runtime::VrMode::kAuto) {
+  if (runtime_config.config.vr_mode() == melon::runtime::VrMode::kAuto) {
     std::error_code self_error;
     const std::filesystem::path self =
         std::filesystem::read_symlink("/proc/self/exe", self_error);
-    const mocktail::vr::HeadsetDetection detection =
-        mocktail::vr::DetectSteamVrHeadset(self_error ? std::string()
+    const melon::vr::HeadsetDetection detection =
+        melon::vr::DetectSteamVrHeadset(self_error ? std::string()
                                                       : self.string());
     std::cerr << "  [vr] vr.mode is auto: " << detection.reason
               << (detection.headset ? "; starting in VR\n"
@@ -1045,11 +1045,11 @@ int main(int argc, char* argv[]) {
     if (detection.headset) {
       // A detected headset is not an explicit --vr: a Roblox build without
       // VR support still starts on the desktop.
-      if (setenv("MOCKTAIL_VR_ENABLED", "1", 1) != 0) {
+      if (setenv("MELON_VR_ENABLED", "1", 1) != 0) {
         std::cerr << "[FATAL] Cannot enable VR for the detected headset\n";
         return EXIT_FAILURE;
       }
-      runtime_config = mocktail::runtime::LoadRuntimeConfig(
+      runtime_config = melon::runtime::LoadRuntimeConfig(
           environment, paths.config_file());
       if (!runtime_config) {
         std::cerr << "[FATAL] Cannot load " << paths.config_file() << ": "
@@ -1059,7 +1059,7 @@ int main(int argc, char* argv[]) {
     }
   }
   if (runtime_config.config.vr_enabled() &&
-      !mocktail::vr::IsOpenXrSupportCompiled()) {
+      !melon::vr::IsOpenXrSupportCompiled()) {
     std::cerr << "  [vr] This build does not include OpenXR support, but "
                  "VR is on; set vr.mode to off or auto in "
               << paths.config_file()
@@ -1067,8 +1067,8 @@ int main(int argc, char* argv[]) {
     return EXIT_FAILURE;
   }
   if (runtime_config.config.use_system_proxy()) {
-    const mocktail::runtime::SystemProxyResult system_proxy =
-        mocktail::runtime::ResolveSystemProxy();
+    const melon::runtime::SystemProxyResult system_proxy =
+        melon::runtime::ResolveSystemProxy();
     const std::string proxy_host = system_proxy.proxy.has_value()
                                        ? system_proxy.proxy->host
                                        : std::string();
@@ -1080,11 +1080,11 @@ int main(int argc, char* argv[]) {
                                          ? system_proxy.proxy->scheme
                                          : std::string();
     if (!system_proxy ||
-        setenv("MOCKTAIL_HTTP_PROXY_HOST", proxy_host.c_str(), 1) != 0 ||
-        setenv("MOCKTAIL_HTTP_PROXY_PORT", proxy_port.c_str(), 1) != 0 ||
-        setenv("MOCKTAIL_HTTP_PROXY_SCHEME", proxy_scheme.c_str(), 1) != 0 ||
-        setenv("MOCKTAIL_HTTP_PROXY_USERNAME", "", 1) != 0 ||
-        setenv("MOCKTAIL_HTTP_PROXY_PASSWORD", "", 1) != 0) {
+        setenv("MELON_HTTP_PROXY_HOST", proxy_host.c_str(), 1) != 0 ||
+        setenv("MELON_HTTP_PROXY_PORT", proxy_port.c_str(), 1) != 0 ||
+        setenv("MELON_HTTP_PROXY_SCHEME", proxy_scheme.c_str(), 1) != 0 ||
+        setenv("MELON_HTTP_PROXY_USERNAME", "", 1) != 0 ||
+        setenv("MELON_HTTP_PROXY_PASSWORD", "", 1) != 0) {
       std::cerr << "[FATAL] Cannot resolve host system proxy";
       if (!system_proxy.error.empty()) {
         std::cerr << ": " << system_proxy.error;
@@ -1092,7 +1092,7 @@ int main(int argc, char* argv[]) {
       std::cerr << '\n';
       return EXIT_FAILURE;
     }
-    runtime_config = mocktail::runtime::LoadRuntimeConfig(
+    runtime_config = melon::runtime::LoadRuntimeConfig(
         environment, paths.config_file());
     if (!runtime_config) {
       std::cerr << "[FATAL] Cannot apply host system proxy: "
@@ -1108,19 +1108,19 @@ int main(int argc, char* argv[]) {
     }
     std::cerr << "  Supported runtime requires synchronous or owned worker "
                  "execution.\n";
-    (void)mocktail::runtime::ShowFailureDialog(
+    (void)melon::runtime::ShowFailureDialog(
         environment,
-        "Nightcap cannot start with unsupported legacy thread "
+        "Melon cannot start with unsupported legacy thread "
         "overrides enabled.");
     return EXIT_FAILURE;
   }
-  if (!mocktail::runtime::ApplyGraphicsLaunchPolicy(&runtime_config.config,
+  if (!melon::runtime::ApplyGraphicsLaunchPolicy(&runtime_config.config,
                                                     &command_line_error)) {
     std::cerr << "[FATAL] " << command_line_error << '\n';
     return EXIT_FAILURE;
   }
-  mocktail::runtime::FailureDialogMonitor failure_dialog;
-  mocktail::runtime::MemoryLimitWatchdog memory_limit_watchdog;
+  melon::runtime::FailureDialogMonitor failure_dialog;
+  melon::runtime::MemoryLimitWatchdog memory_limit_watchdog;
   const bool use_memory_limit =
       runtime_config.config.performance().memory_limit_enabled();
   const std::uint64_t memory_limit_bytes =
@@ -1128,7 +1128,7 @@ int main(int argc, char* argv[]) {
           ? runtime_config.config.performance().memory_limit_bytes()
           : 0;
   {
-    session_log = mocktail::runtime::SessionLog::Start(
+    session_log = melon::runtime::SessionLog::Start(
         environment, paths, process_started_at);
     if (session_log) {
       std::cout << session_log.Header(
@@ -1140,31 +1140,31 @@ int main(int argc, char* argv[]) {
                 << session_log.error() << '\n';
     }
     std::cout << process_launch_diagnostics << std::flush;
-    if (!mocktail::compat::InstallCrashReporter()) {
+    if (!melon::compat::InstallCrashReporter()) {
       std::cerr << "  [crash] reporter unavailable\n";
     }
-    if (!mocktail::compat::IgnoreBrokenPipes()) {
+    if (!melon::compat::IgnoreBrokenPipes()) {
       std::cerr << "  [crash] cannot ignore SIGPIPE; a closed pipe will "
                    "kill the process\n";
     }
-    mocktail::runtime::InstallCpuLimitDiagnostics();
-    mocktail::runtime::LogProcessDiagnostics(
-        mocktail::runtime::ProcessDiagnosticStage::kStartup);
+    melon::runtime::InstallCpuLimitDiagnostics();
+    melon::runtime::LogProcessDiagnostics(
+        melon::runtime::ProcessDiagnosticStage::kStartup);
     // After the session log, whose writer forks without exec and would
     // otherwise keep the launch program's pipe open.
     if (!isolated_canary) {
-      (void)mocktail::runtime::StartLaunchProgram(environment);
+      (void)melon::runtime::StartLaunchProgram(environment);
     }
   }
   // Before the CA bundle adds its own: what is here is the user's.
   const std::string user_env_fflags =
-      environment.GetOr("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON", "{}");
+      environment.GetOr("MELON_CLIENT_SETTINGS_OVERRIDES_JSON", "{}");
   if (runtime_config.config.ca_bundle()) {
     std::string ca_bundle_overrides;
-    if (!mocktail::runtime::MergeCaBundleClientSettingsOverrides(
-            environment.GetOr("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON", "{}"),
+    if (!melon::runtime::MergeCaBundleClientSettingsOverrides(
+            environment.GetOr("MELON_CLIENT_SETTINGS_OVERRIDES_JSON", "{}"),
             &ca_bundle_overrides, &command_line_error) ||
-        setenv("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON",
+        setenv("MELON_CLIENT_SETTINGS_OVERRIDES_JSON",
                ca_bundle_overrides.c_str(), 1) != 0) {
       std::cerr << "[FATAL] Cannot apply CA bundle client settings: "
                 << command_line_error << '\n';
@@ -1175,10 +1175,10 @@ int main(int argc, char* argv[]) {
   }
   {
     if (const std::optional<int> framerate_cap =
-            mocktail::runtime::RobloxSettingsFramerateCap(
+            melon::runtime::RobloxSettingsFramerateCap(
                 runtime_config.config.frame_rate())) {
       std::string framerate_error;
-      if (mocktail::runtime::WriteRobloxFramerateCap(
+      if (melon::runtime::WriteRobloxFramerateCap(
               paths.android_data_root(), *framerate_cap, &framerate_error)) {
         std::cout << "  [runtime] Roblox frame-rate cap=" << *framerate_cap
                   << '\n';
@@ -1188,14 +1188,14 @@ int main(int argc, char* argv[]) {
       }
     }
     if (const std::string quality =
-            mocktail::runtime::DescribeRobloxQualitySettings(
+            melon::runtime::DescribeRobloxQualitySettings(
                 paths.android_data_root());
         !quality.empty()) {
       std::cout << "  [runtime] Roblox saved graphics quality: " << quality
                 << '\n';
     }
   }
-  if (!mocktail::runtime::ExportNetworkProxyEnvironment(
+  if (!melon::runtime::ExportNetworkProxyEnvironment(
           runtime_config.config, &command_line_error)) {
     std::cerr << "[FATAL] " << command_line_error << '\n';
     return EXIT_FAILURE;
@@ -1207,7 +1207,7 @@ int main(int argc, char* argv[]) {
   if (runtime_config.config.use_system_proxy()) {
     if (runtime_config.config.network_proxy().has_value()) {
       std::cout << "  [network] system proxy="
-                << mocktail::runtime::BuildNetworkProxyUrl(
+                << melon::runtime::BuildNetworkProxyUrl(
                        *runtime_config.config.network_proxy())
                 << '\n';
     } else {
@@ -1217,7 +1217,7 @@ int main(int argc, char* argv[]) {
   std::cout << "  [runtime] graphics backend="
             << runtime_config.config.graphics_backend_name()
             << (runtime_config.config.graphics_backend() ==
-                        mocktail::runtime::GraphicsBackend::kSystem
+                        melon::runtime::GraphicsBackend::kSystem
                     ? " (EGL/OpenGL ES)"
                     : "")
             << '\n';
@@ -1227,26 +1227,26 @@ int main(int argc, char* argv[]) {
   // Register before starting helper processes or loading the Android payload.
   // libgamemode caches its shared
   // D-Bus connection, so the first use must happen in the final game process.
-  const mocktail::runtime::GameModePolicy game_mode_policy =
+  const melon::runtime::GameModePolicy game_mode_policy =
       runtime_config.config.performance().game_mode;
-  mocktail::runtime::GameModeSession game_mode_session =
-      mocktail::runtime::GameModeSession::Start(game_mode_policy);
+  melon::runtime::GameModeSession game_mode_session =
+      melon::runtime::GameModeSession::Start(game_mode_policy);
   switch (game_mode_session.state()) {
-    case mocktail::runtime::GameModeSessionState::kActive:
+    case melon::runtime::GameModeSessionState::kActive:
       std::cout << "  [gamemode] performance request active\n";
       break;
-    case mocktail::runtime::GameModeSessionState::kDeclinedCorePinning:
+    case melon::runtime::GameModeSessionState::kDeclinedCorePinning:
       std::cout << "  [gamemode] released: it pinned this process to a subset "
                    "of the CPUs, which concentrates the worker pool. Set "
                    "pin_cores=no in ~/.config/gamemode.ini to keep GameMode, "
                    "or performance.gamemode: on to accept the pinning\n";
       break;
-    case mocktail::runtime::GameModeSessionState::kAlreadyActive:
+    case melon::runtime::GameModeSessionState::kAlreadyActive:
       std::cout << "  [gamemode] already active for this process\n";
       break;
-    case mocktail::runtime::GameModeSessionState::kUnavailable:
-    case mocktail::runtime::GameModeSessionState::kRequestFailed:
-      if (game_mode_policy == mocktail::runtime::GameModePolicy::kOn) {
+    case melon::runtime::GameModeSessionState::kUnavailable:
+    case melon::runtime::GameModeSessionState::kRequestFailed:
+      if (game_mode_policy == melon::runtime::GameModePolicy::kOn) {
         std::cerr << "  [gamemode] requested but unavailable: "
                   << game_mode_session.detail()
                   << "; continuing without GameMode\n";
@@ -1254,15 +1254,15 @@ int main(int argc, char* argv[]) {
         std::cout << "  [gamemode] unavailable; continuing normally\n";
       }
       break;
-    case mocktail::runtime::GameModeSessionState::kDisabled:
+    case melon::runtime::GameModeSessionState::kDisabled:
       std::cout << "  [gamemode] disabled by runtime policy\n";
       break;
-    case mocktail::runtime::GameModeSessionState::kStopped:
-    case mocktail::runtime::GameModeSessionState::kStopFailed:
+    case melon::runtime::GameModeSessionState::kStopped:
+    case melon::runtime::GameModeSessionState::kStopFailed:
       break;
   }
-  failure_dialog = mocktail::runtime::FailureDialogMonitor::Start(
-      environment, "Nightcap could not start Roblox.");
+  failure_dialog = melon::runtime::FailureDialogMonitor::Start(
+      environment, "Melon could not start Roblox.");
   failure_dialog.SetLogFolder(paths.logs_root() / "sessions");
   if (session_log) {
     failure_dialog.SetSessionLog(session_log.path());
@@ -1270,7 +1270,7 @@ int main(int argc, char* argv[]) {
   if (use_memory_limit) {
     if (!memory_limit_watchdog.Start(memory_limit_bytes, &command_line_error)) {
       failure_dialog.SetMessage(
-          "Nightcap could not start its memory safety monitor.");
+          "Melon could not start its memory safety monitor.");
       std::cerr << "[FATAL] " << command_line_error << '\n';
       return EXIT_FAILURE;
     }
@@ -1283,31 +1283,31 @@ int main(int argc, char* argv[]) {
       runtime_config.config.roblox_library_path() ==
           std::filesystem::path("rbx_bin/libroblox.so");
   if (!uses_managed_payload &&
-      !environment.HasNonEmpty("MOCKTAIL_ASSET_PATH")) {
+      !environment.HasNonEmpty("MELON_ASSET_PATH")) {
     const std::filesystem::path adjacent_assets =
-        mocktail::runtime::ResolveAdjacentRobloxAssetPath(
+        melon::runtime::ResolveAdjacentRobloxAssetPath(
             runtime_config.config.roblox_library_path(),
             paths.working_directory());
     if (adjacent_assets.empty() ||
-        setenv("MOCKTAIL_ASSET_PATH", adjacent_assets.c_str(), 1) != 0) {
+        setenv("MELON_ASSET_PATH", adjacent_assets.c_str(), 1) != 0) {
       std::cerr << "[FATAL] Cannot bind assets to explicit Roblox library\n";
       return EXIT_FAILURE;
     }
     std::cout << "  [runtime] explicit Roblox library uses adjacent assets: "
               << adjacent_assets << '\n';
   }
-  mocktail::runtime::BackgroundPayloadUpdate background_update;
+  melon::runtime::BackgroundPayloadUpdate background_update;
   if (uses_managed_payload) {
-    if (setenv("MOCKTAIL_GRAPHICS_BACKEND",
+    if (setenv("MELON_GRAPHICS_BACKEND",
                runtime_config.config.graphics_backend_name().c_str(), 1) != 0) {
       std::cerr << "[FATAL] Cannot configure the Roblox update graphics backend\n";
       return EXIT_FAILURE;
     }
     failure_dialog.SetMessage(
-        "Nightcap could not update or verify the Roblox installation.");
+        "Melon could not update or verify the Roblox installation.");
     const auto preflight_started = std::chrono::steady_clock::now();
-    const mocktail::runtime::PayloadUpdatePreflightResult update_preflight =
-        mocktail::runtime::RunPayloadUpdatePreflight(
+    const melon::runtime::PayloadUpdatePreflightResult update_preflight =
+        melon::runtime::RunPayloadUpdatePreflight(
             environment, paths, false,
             InstalledRobloxIsRefused(environment, paths));
     LogStartupStep("update_check", preflight_started);
@@ -1316,40 +1316,40 @@ int main(int argc, char* argv[]) {
       if (!update_preflight.details.empty()) {
         std::cerr << ": " << update_preflight.details;
         failure_dialog.SetMessage(
-            "Nightcap could not update or verify the Roblox installation.\n\n" +
-            mocktail::runtime::DescribeUpdateFailure(
+            "Melon could not update or verify the Roblox installation.\n\n" +
+            melon::runtime::DescribeUpdateFailure(
                 update_preflight.details));
       }
       std::cerr << '\n';
       return EXIT_FAILURE;
     }
-    if (!environment.HasNonEmpty("MOCKTAIL_ISOLATED_CANARY")) {
-      const NightcapGate gate =
-          RequireNightcapThatCanJoin(environment, paths, instance_lock);
-      if (gate != NightcapGate::kPlay) {
+    if (!environment.HasNonEmpty("MELON_ISOLATED_CANARY")) {
+      const MelonGate gate =
+          RequireMelonThatCanJoin(environment, paths, instance_lock);
+      if (gate != MelonGate::kPlay) {
         // The gate showed its own dialog.
         failure_dialog.MarkSuccessful();
-        if (gate == NightcapGate::kExit) {
+        if (gate == MelonGate::kExit) {
           support_bundle_guard.Disarm();
           if (instance_lock.has_value()) {
             instance_lock->WriteState(
-                mocktail::runtime::kNightcapInstanceClosed);
+                melon::runtime::kMelonInstanceClosed);
           }
         }
-        return gate == NightcapGate::kFailed ? EXIT_FAILURE : EXIT_SUCCESS;
+        return gate == MelonGate::kFailed ? EXIT_FAILURE : EXIT_SUCCESS;
       }
     }
-    failure_dialog.SetMessage("Nightcap could not finish starting Roblox.");
+    failure_dialog.SetMessage("Melon could not finish starting Roblox.");
     background_update.Start(environment, paths, std::chrono::minutes(30),
-                            mocktail::runtime::QueryRobloxUpgradeAction);
+                            melon::runtime::QueryRobloxUpgradeAction);
   }
-  if (!mocktail::runtime::ExportRuntimePathEnvironment(paths,
+  if (!melon::runtime::ExportRuntimePathEnvironment(paths,
                                                        &command_line_error)) {
     std::cerr << "[FATAL] " << command_line_error << '\n';
     return EXIT_FAILURE;
   }
-  const mocktail::Status window_state_status =
-      mocktail::window::ConfigureWindowStatePersistence(paths.state_root() /
+  const melon::Status window_state_status =
+      melon::window::ConfigureWindowStatePersistence(paths.state_root() /
                                                         "window-state.json");
   if (!window_state_status.ok()) {
     std::cerr << "[FATAL] Cannot configure window state persistence: "
@@ -1357,16 +1357,16 @@ int main(int argc, char* argv[]) {
     return EXIT_FAILURE;
   }
   std::filesystem::path app_storage_file;
-  std::vector<mocktail::runtime::OtaPatchSeed> ota_patches;
+  std::vector<melon::runtime::OtaPatchSeed> ota_patches;
   {
-    const mocktail::runtime::InputCapabilityConfig& input =
+    const melon::runtime::InputCapabilityConfig& input =
         runtime_config.config.input_capabilities();
     const std::string platform_profile =
-        mocktail::runtime::BuildPlatformProfileRevision(
+        melon::runtime::BuildPlatformProfileRevision(
             runtime_config.config.device_profile().cache_key,
             input.touch_enabled, input.mouse_enabled, input.keyboard_enabled);
-    const mocktail::runtime::PlatformCacheMigrationResult cache_migration =
-        mocktail::runtime::MigratePlatformProfileCaches(environment, paths,
+    const melon::runtime::PlatformCacheMigrationResult cache_migration =
+        melon::runtime::MigratePlatformProfileCaches(environment, paths,
                                                         platform_profile);
     if (!cache_migration) {
       std::cerr << "[FATAL] Platform cache migration failed: "
@@ -1374,7 +1374,7 @@ int main(int argc, char* argv[]) {
       return EXIT_FAILURE;
     }
     app_storage_file = cache_migration.app_storage_file;
-    setenv("MOCKTAIL_APP_STORAGE_FILE_INTERNAL", app_storage_file.c_str(), 1);
+    setenv("MELON_APP_STORAGE_FILE_INTERNAL", app_storage_file.c_str(), 1);
     if (cache_migration.transitioned) {
       std::cout << "  [runtime] platform cache profile transitioned; "
                 << "refreshable identity and policy caches invalidated="
@@ -1386,9 +1386,9 @@ int main(int argc, char* argv[]) {
       runtime_config.config.roblox_library_path() ==
           std::filesystem::path("rbx_bin/libroblox.so");
   const bool needs_active_assets =
-      !environment.HasNonEmpty("MOCKTAIL_ASSET_PATH");
+      !environment.HasNonEmpty("MELON_ASSET_PATH");
   if (needs_active_library || needs_active_assets) {
-    const mocktail::runtime::ActivePayloadPaths active =
+    const melon::runtime::ActivePayloadPaths active =
         paths.ResolveActivePayload();
     if (!active) {
       std::cerr << "[FATAL] Cannot resolve " << paths.active_payload_manifest()
@@ -1397,7 +1397,7 @@ int main(int argc, char* argv[]) {
     }
     if (active.active) {
       if (uses_managed_payload &&
-          !mocktail::runtime::PrepareManagedPayloadWorkingDirectory(
+          !melon::runtime::PrepareManagedPayloadWorkingDirectory(
               paths, active, &command_line_error)) {
         std::cerr << "[FATAL] " << command_line_error << '\n';
         return EXIT_FAILURE;
@@ -1405,7 +1405,7 @@ int main(int argc, char* argv[]) {
       if ((needs_active_library &&
            setenv("ROBLOX_LIB_PATH", active.roblox_library.c_str(), 1) != 0) ||
           (needs_active_assets &&
-           setenv("MOCKTAIL_ASSET_PATH", active.assets_content.c_str(), 1) !=
+           setenv("MELON_ASSET_PATH", active.assets_content.c_str(), 1) !=
                0)) {
         std::cerr << "[FATAL] Cannot activate resolved Roblox payload\n";
         return EXIT_FAILURE;
@@ -1413,8 +1413,8 @@ int main(int argc, char* argv[]) {
       if (uses_managed_payload) {
         bool use_external_profile = !active.compatibility_manifest.empty();
         if (use_external_profile) {
-          const mocktail::compat::BuildIdResult active_build_id =
-              mocktail::compat::ReadElfBuildId(active.roblox_library.string());
+          const melon::compat::BuildIdResult active_build_id =
+              melon::compat::ReadElfBuildId(active.roblox_library.string());
           if (!active_build_id) {
             std::cerr << "[FATAL] Cannot identify active Roblox payload: "
                       << active_build_id.error << '\n';
@@ -1423,30 +1423,30 @@ int main(int argc, char* argv[]) {
           // Built-in profiles supersede stale probation receipts and never
           // use external overrides. A retired build gets neither.
           use_external_profile =
-              mocktail::compat::FindHostAbiProfile(active_build_id.build_id) ==
+              melon::compat::FindHostAbiProfile(active_build_id.build_id) ==
                   nullptr &&
-              !mocktail::compat::IsRetiredRobloxBuild(active_build_id.build_id);
+              !melon::compat::IsRetiredRobloxBuild(active_build_id.build_id);
         }
         if (use_external_profile) {
-          if (setenv("MOCKTAIL_COMPATIBILITY_MANIFEST",
+          if (setenv("MELON_COMPATIBILITY_MANIFEST",
                      active.compatibility_manifest.c_str(), 1) != 0 ||
-              setenv("MOCKTAIL_HOST_ABI_PROFILE_FILE",
+              setenv("MELON_HOST_ABI_PROFILE_FILE",
                      active.host_abi_profile.c_str(), 1) != 0 ||
-              setenv("MOCKTAIL_HOST_ABI_APPROVAL_RECEIPT",
+              setenv("MELON_HOST_ABI_APPROVAL_RECEIPT",
                      active.host_abi_approval_receipt.c_str(), 1) != 0) {
             std::cerr
                 << "[FATAL] Cannot activate approved Roblox ABI profile\n";
             return EXIT_FAILURE;
           }
-        } else if (setenv("MOCKTAIL_COMPATIBILITY_MANIFEST",
+        } else if (setenv("MELON_COMPATIBILITY_MANIFEST",
                           built_in_compatibility_manifest.c_str(), 1) != 0 ||
-                   unsetenv("MOCKTAIL_HOST_ABI_PROFILE_FILE") != 0 ||
-                   unsetenv("MOCKTAIL_HOST_ABI_APPROVAL_RECEIPT") != 0) {
+                   unsetenv("MELON_HOST_ABI_PROFILE_FILE") != 0 ||
+                   unsetenv("MELON_HOST_ABI_APPROVAL_RECEIPT") != 0) {
           std::cerr << "[FATAL] Cannot activate built-in Roblox ABI profile\n";
           return EXIT_FAILURE;
         }
       }
-      runtime_config = mocktail::runtime::LoadRuntimeConfig(
+      runtime_config = melon::runtime::LoadRuntimeConfig(
           environment, paths.config_file());
       if (!runtime_config) {
         std::cerr << "[FATAL] Cannot resolve runtime configuration: "
@@ -1455,43 +1455,43 @@ int main(int argc, char* argv[]) {
       }
     }
   }
-  if (!mocktail::runtime::ExportRuntimeConfigEnvironment(runtime_config.config,
+  if (!melon::runtime::ExportRuntimeConfigEnvironment(runtime_config.config,
                                                          &command_line_error)) {
     std::cerr << "[FATAL] " << command_line_error << '\n';
     return EXIT_FAILURE;
   }
-  if (!environment.HasNonEmpty("MOCKTAIL_NATIVE_SET_DEFAULT_POLICY_FILE") &&
-      setenv("MOCKTAIL_NATIVE_SET_DEFAULT_POLICY_FILE", "1", 1) != 0) {
+  if (!environment.HasNonEmpty("MELON_NATIVE_SET_DEFAULT_POLICY_FILE") &&
+      setenv("MELON_NATIVE_SET_DEFAULT_POLICY_FILE", "1", 1) != 0) {
     std::cerr << "[FATAL] Cannot enable Roblox default app-policy file\n";
     return EXIT_FAILURE;
   }
   std::cout << "  [runtime] device profile="
             << runtime_config.config.device_profile().name << " class="
-            << mocktail::runtime::DeviceClassName(
+            << melon::runtime::DeviceClassName(
                    runtime_config.config.device_profile().device_class)
             << " model=\""
             << runtime_config.config.device_profile().display_name << "\"\n";
-  mocktail::compat::PayloadCompatibilityResult compatibility;
+  melon::compat::PayloadCompatibilityResult compatibility;
   bool vr_active = false;
   {
     const std::string compatibility_manifest =
-        environment.GetOr("MOCKTAIL_COMPATIBILITY_MANIFEST",
-                          MOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST);
-    compatibility = mocktail::compat::CheckPayloadCompatibility(
+        environment.GetOr("MELON_COMPATIBILITY_MANIFEST",
+                          MELON_DEFAULT_COMPATIBILITY_MANIFEST);
+    compatibility = melon::compat::CheckPayloadCompatibility(
         runtime_config.config.roblox_library_path().string(),
         compatibility_manifest,
         command_line.options.allow_unverified_build,
-        (paths.cache_root() / mocktail::compat::kFileDigestRecordDirectory)
+        (paths.cache_root() / melon::compat::kFileDigestRecordDirectory)
             .string());
     if (!compatibility) {
       std::cerr << "[FATAL] " << compatibility.error << '\n';
       return EXIT_FAILURE;
     }
-    const mocktail::Status vr_support =
+    const melon::Status vr_support =
         runtime_config.config.vr_enabled()
-            ? mocktail::vr::CheckRobloxVrSupport(
+            ? melon::vr::CheckRobloxVrSupport(
                   runtime_config.config.roblox_library_path().string())
-            : mocktail::Status::Ok();
+            : melon::Status::Ok();
     if (runtime_config.config.vr_enabled() && vr_requested &&
         !vr_support.ok()) {
       // An explicit --vr that cannot work is a user error, not something to
@@ -1509,43 +1509,43 @@ int main(int argc, char* argv[]) {
                 << " (Build ID " << compatibility.build_id
                 << ") has no usable VR: " << vr_support.message()
                 << "; continuing without VR\n";
-      if (setenv("MOCKTAIL_VR_ENABLED", "0", 1) != 0) {
+      if (setenv("MELON_VR_ENABLED", "0", 1) != 0) {
         std::cerr << "[FATAL] Cannot disable VR for this Roblox build\n";
         return EXIT_FAILURE;
       }
     }
     if (vr_active) {
       std::string vr_settings_error;
-      if (mocktail::runtime::WriteRobloxVrEnabled(paths.android_data_root(),
+      if (melon::runtime::WriteRobloxVrEnabled(paths.android_data_root(),
                                                   &vr_settings_error)) {
         std::cerr << "  [vr] Roblox VR setting is on\n";
       } else {
         std::cerr << "  [vr] cannot turn on Roblox's VR setting: "
                   << vr_settings_error << '\n';
       }
-      const mocktail::vr::VrBackendMode vr_backend_mode =
-          mocktail::vr::ResolveVrBackendMode(true);
+      const melon::vr::VrBackendMode vr_backend_mode =
+          melon::vr::ResolveVrBackendMode(true);
       std::cerr << "  [vr] experimental backend="
-                << mocktail::vr::VrBackendModeName(vr_backend_mode)
+                << melon::vr::VrBackendModeName(vr_backend_mode)
                 << ": Roblox renders both eyes through its DebugDeviceVR "
                    "debug device (Build ID "
                 << compatibility.build_id << ")";
-      if (vr_backend_mode == mocktail::vr::VrBackendMode::kXrOutput) {
+      if (vr_backend_mode == melon::vr::VrBackendMode::kXrOutput) {
         std::cerr << "; eye images are submitted to the active OpenXR runtime "
                      "as a projection layer. Start WiVRn or SteamVR/ALVR and "
                      "connect the headset "
                      "before launching.\n";
       } else {
         std::cerr << "; OpenXR output is disabled in this diagnostic mode "
-                     "(MOCKTAIL_VR_BACKEND=native).\n";
+                     "(MELON_VR_BACKEND=native).\n";
       }
     }
     const std::filesystem::path fflags_path =
         paths.config_root() / "fflags.json";
     const std::string env_fflags =
-        environment.GetOr("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON", "{}");
+        environment.GetOr("MELON_CLIENT_SETTINGS_OVERRIDES_JSON", "{}");
     const auto fflags =
-        mocktail::services::LoadAndMergeFflagsFile(fflags_path, env_fflags);
+        melon::services::LoadAndMergeFflagsFile(fflags_path, env_fflags);
     if (!fflags.error.empty()) {
       std::cerr << "[FATAL] Cannot load FFlag overrides from " << fflags_path
                 << ": " << fflags.error << '\n';
@@ -1555,24 +1555,24 @@ int main(int argc, char* argv[]) {
       std::cout << "  [runtime] loaded " << fflags.count
                 << " FFlag overrides from " << fflags_path << '\n';
     }
-    // Plugin flags go under the user's and over Nightcap's defaults, which
+    // Plugin flags go under the user's and over Melon's defaults, which
     // the merges below fill in only where nothing is set.
     // Only what the CA bundle added: nothing may change that.
-    const nlohmann::json fixed = nightcap::plugins::AddedFlags(
+    const nlohmann::json fixed = melon::plugins::AddedFlags(
         nlohmann::json::parse(user_env_fflags, nullptr, false, true),
         nlohmann::json::parse(env_fflags, nullptr, false, true));
     nlohmann::json user = nlohmann::json::parse(fflags.json, nullptr, false, true);
     for (const auto& item : fixed.items()) user.erase(item.key());
-    const nightcap::plugins::MergedFlags with_plugins =
-        nightcap::plugins::MergePluginFlags(
+    const melon::plugins::MergedFlags with_plugins =
+        melon::plugins::MergePluginFlags(
             fixed, user,
-            nightcap::plugins::ResolvePluginFlags(paths.config_root() / "plugins"));
+            melon::plugins::ResolvePluginFlags(paths.config_root() / "plugins"));
     PrintPluginFlags(with_plugins);
-    setenv("NIGHTCAP_FFLAG_SOURCES", with_plugins.sources.dump().c_str(), 1);
+    setenv("MELON_FFLAG_SOURCES", with_plugins.sources.dump().c_str(), 1);
     const std::string user_and_plugin_flags = with_plugins.values.dump();
     std::string client_settings_overrides;
     std::vector<std::string> kept_fflag_overrides;
-    if (!mocktail::runtime::MergeRuntimeClientSettingsOverrides(
+    if (!melon::runtime::MergeRuntimeClientSettingsOverrides(
             vr_active ? runtime_config.config.vr_frame_rate()
                       : runtime_config.config.frame_rate(),
             runtime_config.config.performance(), user_and_plugin_flags,
@@ -1591,7 +1591,7 @@ int main(int argc, char* argv[]) {
                 << " over the performance preset\n";
     }
     std::string audio_capture_overrides;
-    if (!mocktail::runtime::MergeAudioCaptureClientSettingsOverrides(
+    if (!melon::runtime::MergeAudioCaptureClientSettingsOverrides(
             runtime_config.config.microphone_enabled(),
             client_settings_overrides, &audio_capture_overrides,
             &command_line_error)) {
@@ -1599,13 +1599,13 @@ int main(int argc, char* argv[]) {
                 << command_line_error << '\n';
       return EXIT_FAILURE;
     }
-    if (!mocktail::runtime::MergeVrClientSettingsOverrides(
+    if (!melon::runtime::MergeVrClientSettingsOverrides(
             vr_active, audio_capture_overrides,
             &audio_capture_overrides, &command_line_error)) {
       std::cerr << "[FATAL] Cannot apply VR policy: " << command_line_error << '\n';
       return EXIT_FAILURE;
     }
-    if (setenv("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON",
+    if (setenv("MELON_CLIENT_SETTINGS_OVERRIDES_JSON",
                audio_capture_overrides.c_str(), 1) != 0) {
       std::cerr << "[FATAL] Cannot export runtime client-settings policy\n";
       return EXIT_FAILURE;
@@ -1613,20 +1613,20 @@ int main(int argc, char* argv[]) {
     std::cout << "  [runtime] HttpClient compatibility mode enabled: "
                  "generic LuaApp retry and RuntimeMutexRv disabled\n";
     std::string fast_flags_overrides;
-    if (!mocktail::runtime::MergeCrashReportFastFlagsOverrides(
-            environment.GetOr("MOCKTAIL_FAST_FLAGS_JSON", "{}"),
+    if (!melon::runtime::MergeCrashReportFastFlagsOverrides(
+            environment.GetOr("MELON_FAST_FLAGS_JSON", "{}"),
             &fast_flags_overrides, &command_line_error)) {
       std::cerr << "[FATAL] Cannot apply crash-report fast-flags policy: "
                 << command_line_error << '\n';
       return EXIT_FAILURE;
     }
-    if (!mocktail::runtime::MergeVrClientSettingsOverrides(
+    if (!melon::runtime::MergeVrClientSettingsOverrides(
             vr_active, fast_flags_overrides,
             &fast_flags_overrides, &command_line_error)) {
       std::cerr << "[FATAL] Cannot apply VR policy: " << command_line_error << '\n';
       return EXIT_FAILURE;
     }
-    if (setenv("MOCKTAIL_FAST_FLAGS_JSON", fast_flags_overrides.c_str(), 1) !=
+    if (setenv("MELON_FAST_FLAGS_JSON", fast_flags_overrides.c_str(), 1) !=
         0) {
       std::cerr << "[FATAL] Cannot export crash-report fast-flags policy\n";
       return EXIT_FAILURE;
@@ -1638,65 +1638,65 @@ int main(int argc, char* argv[]) {
     const int physical_core_count =
         runtime_config.config.performance().physical_core_count;
     const int engine_worker_count =
-        physics_worker_mode == mocktail::runtime::PhysicsWorkerMode::kThroughput
-            ? mocktail::runtime::CalculateThroughputWorkerCount(
+        physics_worker_mode == melon::runtime::PhysicsWorkerMode::kThroughput
+            ? melon::runtime::CalculateThroughputWorkerCount(
                   physical_core_count)
             : physical_core_count;
-    if (physics_worker_mode == mocktail::runtime::PhysicsWorkerMode::kLatency) {
+    if (physics_worker_mode == melon::runtime::PhysicsWorkerMode::kLatency) {
       std::cout << "  [runtime] physics worker mode=latency: Roblox-managed "
                    "worker pools, midphase batch=128\n";
     } else if (physics_worker_mode ==
-               mocktail::runtime::PhysicsWorkerMode::kThroughput) {
+               melon::runtime::PhysicsWorkerMode::kThroughput) {
       std::cout << "  [runtime] physics worker mode=throughput: "
                 << engine_worker_count << " scheduler workers, async minimum="
                 << std::min(engine_worker_count, 3) << ", midphase batch=128\n";
     }
     if ((runtime_config.config.performance().multithreaded_rendering ||
          physics_worker_mode ==
-             mocktail::runtime::PhysicsWorkerMode::kThroughput) &&
-        physics_worker_mode != mocktail::runtime::PhysicsWorkerMode::kLatency) {
+             melon::runtime::PhysicsWorkerMode::kThroughput) &&
+        physics_worker_mode != melon::runtime::PhysicsWorkerMode::kLatency) {
       std::cout << "  [runtime] full multithreaded engine queues enabled: "
                 << engine_worker_count << " scheduler workers, "
                 << std::max(1, engine_worker_count / 2)
                 << " occlusion workers\n";
     } else if (runtime_config.config.performance().multithreaded_rendering &&
                physics_worker_mode ==
-                   mocktail::runtime::PhysicsWorkerMode::kLatency) {
+                   melon::runtime::PhysicsWorkerMode::kLatency) {
       std::cout << "  [runtime] latency mode leaves scheduler/render worker "
                    "counts under Roblox client-settings control\n";
     }
   }
-  const mocktail::runtime::FrameRatePolicy& active_frame_rate =
+  const melon::runtime::FrameRatePolicy& active_frame_rate =
       vr_active ? runtime_config.config.vr_frame_rate()
                 : runtime_config.config.frame_rate();
   if (active_frame_rate.mode ==
-      mocktail::runtime::FrameRateLimitMode::kUnlimited) {
+      melon::runtime::FrameRateLimitMode::kUnlimited) {
     std::cout << "  [runtime] " << (vr_active ? "vr " : "")
               << "frame-rate mode=unlimited scheduler_target="
-              << mocktail::runtime::kMaximumSupportedRobloxSchedulerFps
+              << melon::runtime::kMaximumSupportedRobloxSchedulerFps
               << " vsync=" << runtime_config.config.vsync_mode() << '\n';
   }
 
   const libc_shim::HostCaBundleResolution ca_bundle =
       libc_shim::ResolveHostCaBundle();
   if (ca_bundle.status == libc_shim::HostCaBundleStatus::kInvalidOverride) {
-    std::cerr << "Invalid MOCKTAIL_CA_BUNDLE: expected a readable, non-empty "
+    std::cerr << "Invalid MELON_CA_BUNDLE: expected a readable, non-empty "
                  "absolute regular file\n";
     return 2;
   }
 
-  mocktail::runtime::RobloxFullscreenRuntimeBridge fullscreen_bridge;
-  mocktail::audio::RobloxOutputDeviceBridge output_device_bridge;
+  melon::runtime::RobloxFullscreenRuntimeBridge fullscreen_bridge;
+  melon::audio::RobloxOutputDeviceBridge output_device_bridge;
   // Never destroyed: Shutdown() stops waiting after 2 s, and a guest thread
   // still inside a hook then keeps using this object until the process ends.
-  static auto& vr_device_bridge = *new mocktail::vr::RobloxVrDeviceBridge;
+  static auto& vr_device_bridge = *new melon::vr::RobloxVrDeviceBridge;
   // Never destroyed, for the same reason: the hooks call into the backend.
-  static auto& xr_backend = *new mocktail::vr::OpenXrBackend;
+  static auto& xr_backend = *new melon::vr::OpenXrBackend;
   struct DisarmOnExit {
     ~DisarmOnExit() { xr_backend.Disarm(); }
   } disarm_xr_backend_on_exit;
   {
-    const mocktail::Status fullscreen_status =
+    const melon::Status fullscreen_status =
         fullscreen_bridge.Install(compatibility.profile);
     if (!fullscreen_status.ok()) {
       std::cerr << "[FATAL] Cannot install fullscreen runtime bridge: "
@@ -1707,18 +1707,18 @@ int main(int argc, char* argv[]) {
         compatibility.profile.fmod_output_device_bridge->has_input_devices()) {
       std::string menu_settings;
       const char *settings =
-          std::getenv("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON");
-      if (!mocktail::runtime::MergeAudioDeviceMenuClientSettingsOverrides(
+          std::getenv("MELON_CLIENT_SETTINGS_OVERRIDES_JSON");
+      if (!melon::runtime::MergeAudioDeviceMenuClientSettingsOverrides(
               settings ? settings : "{}", &menu_settings,
               &command_line_error) ||
-          setenv("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON",
+          setenv("MELON_CLIENT_SETTINGS_OVERRIDES_JSON",
                  menu_settings.c_str(), 1) != 0) {
         std::cerr << "[FATAL] Cannot configure host audio device menu: "
                   << command_line_error << '\n';
         return EXIT_FAILURE;
       }
     }
-    const mocktail::Status output_device_status =
+    const melon::Status output_device_status =
         output_device_bridge.Install(compatibility.profile);
     if (!output_device_status.ok()) {
       std::cerr << "[FATAL] Cannot install Roblox output-device bridge: "
@@ -1726,7 +1726,7 @@ int main(int argc, char* argv[]) {
       return EXIT_FAILURE;
     }
     if (vr_active) {
-      const mocktail::Status vr_device_status =
+      const melon::Status vr_device_status =
           vr_device_bridge.Install(compatibility.profile);
       if (!vr_device_status.ok()) {
         std::cerr << "[FATAL] Cannot install experimental Roblox VR device "
@@ -1734,75 +1734,75 @@ int main(int argc, char* argv[]) {
                   << vr_device_status.message() << '\n';
         return EXIT_FAILURE;
       }
-      if (mocktail::vr::ResolveVrBackendMode(true) ==
-          mocktail::vr::VrBackendMode::kXrOutput) {
+      if (melon::vr::ResolveVrBackendMode(true) ==
+          melon::vr::VrBackendMode::kXrOutput) {
         // Fail closed and loudly when no OpenXR runtime is reachable; the
         // native-stereo diagnostic mode must be requested explicitly.
-        const mocktail::Status xr_status =
+        const melon::Status xr_status =
             xr_backend.Arm(runtime_config.config.graphics_backend() ==
-                                   mocktail::runtime::GraphicsBackend::kVulkan
-                               ? mocktail::vr::VrGraphicsApi::kVulkan
-                               : mocktail::vr::VrGraphicsApi::kOpenGles);
+                                   melon::runtime::GraphicsBackend::kVulkan
+                               ? melon::vr::VrGraphicsApi::kVulkan
+                               : melon::vr::VrGraphicsApi::kOpenGles);
         if (!xr_status.ok()) {
           std::cerr
               << "[FATAL] Cannot arm the OpenXR backend for --vr: "
               << xr_status.message() << '\n'
               << "  Start WiVRn or SteamVR/ALVR, connect your headset, then "
-                 "run mocktail -vr again.\n"
+                 "run melon -vr again.\n"
               << "  For a custom runtime set XR_RUNTIME_JSON to its manifest.\n"
-              << "  Set MOCKTAIL_VR_BACKEND=native for the "
+              << "  Set MELON_VR_BACKEND=native for the "
                  "native-stereo diagnostic mode without a runtime.\n";
           return EXIT_FAILURE;
         }
         // The in-headset keyboard follows Roblox's TextBox keyboard requests
         // and types through the same events as the desktop keyboard.
-        mocktail::vr::VirtualKeyboardHost keyboard_host;
+        melon::vr::VirtualKeyboardHost keyboard_host;
         keyboard_host.input_requested = [](void*) {
-          return mocktail::window::TextInputRequested();
+          return melon::window::TextInputRequested();
         };
         keyboard_host.commit_text = [](void*, const char* utf8) {
-          mocktail::window::QueueVirtualTextInput(utf8);
+          melon::window::QueueVirtualTextInput(utf8);
         };
         keyboard_host.press_key = [](void*, std::uint32_t scancode,
                                      bool ctrl) {
-          mocktail::window::QueueVirtualKeyPress(scancode, ctrl);
+          melon::window::QueueVirtualKeyPress(scancode, ctrl);
         };
-        mocktail::vr::SetVirtualKeyboardHost(&keyboard_host);
+        melon::vr::SetVirtualKeyboardHost(&keyboard_host);
         // The keyboard comes back where the player last dragged it.
-        mocktail::vr::SetVirtualKeyboardStateFile(paths.state_root() /
+        melon::vr::SetVirtualKeyboardStateFile(paths.state_root() /
                                                   "vr_keyboard.json");
         // TextBox text is drawn as a desktop window overlay that never reaches
         // the eye images; mirror it into the keyboard's text field.
-        mocktail::runtime::SetRobloxTextDisplayMirror(
+        melon::runtime::SetRobloxTextDisplayMirror(
             {nullptr, [](void*,
-                         const mocktail::runtime::RobloxTextDisplayUpdate&
+                         const melon::runtime::RobloxTextDisplayUpdate&
                              update) {
                if (update.event ==
-                   mocktail::runtime::RobloxTextDisplayEvent::kHide) {
-                 mocktail::vr::ClearVirtualKeyboardText();
+                   melon::runtime::RobloxTextDisplayEvent::kHide) {
+                 melon::vr::ClearVirtualKeyboardText();
                  return;
                }
-               mocktail::vr::SetVirtualKeyboardText(
+               melon::vr::SetVirtualKeyboardText(
                    update.utf8, update.utf8_size, update.cursor_utf16,
-                   mocktail::runtime::IsRobloxPasswordTextInputType(
+                   melon::runtime::IsRobloxPasswordTextInputType(
                        update.text_input_type));
              }});
       }
     }
   }
 
-  mocktail::legacy::RuntimeDependencies dependencies;
+  melon::legacy::RuntimeDependencies dependencies;
   {
-    auto http_client = std::make_shared<mocktail::services::CurlHttpClient>();
-    mocktail::services::BrowserTrackerService browser_tracker(*http_client);
+    auto http_client = std::make_shared<melon::services::CurlHttpClient>();
+    melon::services::BrowserTrackerService browser_tracker(*http_client);
     std::filesystem::path tracker_cookie_file =
         paths.data_root() / "browser_tracker.cookie";
     bool tracker_cookie_owned = true;
-    if (environment.HasNonEmpty("MOCKTAIL_COOKIE_FILE")) {
-      tracker_cookie_file = environment.GetOr("MOCKTAIL_COOKIE_FILE", "");
+    if (environment.HasNonEmpty("MELON_COOKIE_FILE")) {
+      tracker_cookie_file = environment.GetOr("MELON_COOKIE_FILE", "");
       tracker_cookie_owned = false;
     }
-    const mocktail::services::BrowserTrackerResult browser_tracker_result =
+    const melon::services::BrowserTrackerResult browser_tracker_result =
         browser_tracker.EnsureInitialized(app_storage_file, tracker_cookie_file,
                                           tracker_cookie_owned);
     if (!browser_tracker_result) {
@@ -1815,28 +1815,28 @@ int main(int argc, char* argv[]) {
     } else {
       std::cout << "  [runtime] BrowserTracker identity "
                 << (browser_tracker_result.status ==
-                            mocktail::services::BrowserTrackerStatus::kCreated
+                            melon::services::BrowserTrackerStatus::kCreated
                         ? "initialized"
                         : "loaded")
                 << " before engine startup\n";
     }
-    mocktail::services::AuthService auth_service(*http_client);
-    const mocktail::services::ClientSettingsOptions flag_options =
-        mocktail::services::ClientSettingsOptionsFromEnvironment(
+    melon::services::AuthService auth_service(*http_client);
+    const melon::services::ClientSettingsOptions flag_options =
+        melon::services::ClientSettingsOptionsFromEnvironment(
             environment, paths.cache_root());
-    std::future<mocktail::services::ClientSettingsResult> flags;
+    std::future<melon::services::ClientSettingsResult> flags;
     if (flag_options.fetch) {
       flags = std::async(std::launch::async, [http_client, &flag_options] {
-        return mocktail::services::ClientSettingsService(*http_client)
+        return melon::services::ClientSettingsService(*http_client)
             .Resolve(flag_options);
       });
     }
     const auto sign_in_started = std::chrono::steady_clock::now();
-    mocktail::runtime::AuthRuntimeComposition composition =
-        mocktail::runtime::ComposeAuthRuntime(environment, paths, auth_service,
+    melon::runtime::AuthRuntimeComposition composition =
+        melon::runtime::ComposeAuthRuntime(environment, paths, auth_service,
                                               http_client);
     LogStartupStep("sign_in", sign_in_started);
-    std::optional<mocktail::services::ClientSettingsResult> client_settings;
+    std::optional<melon::services::ClientSettingsResult> client_settings;
     if (flags.valid()) {
       // curl reads the environment, so the thread must end before any setenv.
       const auto flag_wait_started = std::chrono::steady_clock::now();
@@ -1845,7 +1845,7 @@ int main(int argc, char* argv[]) {
     }
     if (!external_launch_request.has_value() &&
         command_line.options.window_mode !=
-            mocktail::runtime::WindowMode::kHeadless) {
+            melon::runtime::WindowMode::kHeadless) {
       PromptFirstLaunchSignIn(environment, paths, auth_service, http_client,
                               &composition);
     }
@@ -1879,12 +1879,12 @@ int main(int argc, char* argv[]) {
           "continue.";
       std::cout << "  [auth] saved Roblox session expired; continuing with "
                    "native sign-in\n";
-      (void)mocktail::runtime::ShowWarningDialog(environment,
+      (void)melon::runtime::ShowWarningDialog(environment,
                                                  kSignedOutMessage);
     }
     if (composition.status ==
-        mocktail::runtime::AuthRuntimeStatus::kAuthenticated) {
-      if (setenv("MOCKTAIL_NATIVE_SET_USER_ID", "1", 1) != 0) {
+        melon::runtime::AuthRuntimeStatus::kAuthenticated) {
+      if (setenv("MELON_NATIVE_SET_USER_ID", "1", 1) != 0) {
         std::cerr << "[FATAL] Cannot enable authenticated NativeSettings "
                      "identity\n";
         return EXIT_FAILURE;
@@ -1896,8 +1896,8 @@ int main(int argc, char* argv[]) {
           << "  [auth] explicit guest identity selected for production VM\n";
     }
     std::filesystem::path assets = paths.DefaultAssetPath();
-    if (environment.HasNonEmpty("MOCKTAIL_ASSET_PATH")) {
-      assets = environment.GetOr("MOCKTAIL_ASSET_PATH", "");
+    if (environment.HasNonEmpty("MELON_ASSET_PATH")) {
+      assets = environment.GetOr("MELON_ASSET_PATH", "");
     }
     {
       const std::filesystem::path patch_configs = assets / "configs";
@@ -1907,8 +1907,8 @@ int main(int argc, char* argv[]) {
                      {"InExperiencePatch", patch_configs /
                                                "InExperiencePatchConfig/"
                                                "InExperiencePatchConfig.json"}};
-      const mocktail::runtime::OtaPatchSeedResult ota_seed =
-          mocktail::runtime::SeedDownloadedOtaPatchConfigs(
+      const melon::runtime::OtaPatchSeedResult ota_seed =
+          melon::runtime::SeedDownloadedOtaPatchConfigs(
               app_storage_file, OtaPatchBackupDirectory(app_storage_file),
               ota_patches);
       if (!ota_seed) {
@@ -1924,11 +1924,11 @@ int main(int argc, char* argv[]) {
           assets / "guac/defaultConfigs/GuacDefaultPolicy-GlobalDist.json";
       const std::int64_t app_policy_user_id =
           composition.status ==
-                  mocktail::runtime::AuthRuntimeStatus::kAuthenticated
+                  melon::runtime::AuthRuntimeStatus::kAuthenticated
               ? composition.account_identity.user_id
               : -1;
-      const mocktail::runtime::DesktopAppPolicyResult desktop_policy =
-          mocktail::runtime::ApplyDesktopAppPolicy(
+      const melon::runtime::DesktopAppPolicyResult desktop_policy =
+          melon::runtime::ApplyDesktopAppPolicy(
               app_storage_file, default_app_policy, app_policy_user_id,
               runtime_config.config.theme_mode());
       if (!desktop_policy) {
@@ -1938,15 +1938,15 @@ int main(int argc, char* argv[]) {
       }
       std::string desktop_client_settings;
       const std::string user_client_settings =
-          environment.GetOr("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON", "{}");
-      if (!mocktail::runtime::MergeDesktopAppPolicyClientSettingsOverride(
+          environment.GetOr("MELON_CLIENT_SETTINGS_OVERRIDES_JSON", "{}");
+      if (!melon::runtime::MergeDesktopAppPolicyClientSettingsOverride(
               desktop_policy.policy_json, user_client_settings,
               &desktop_client_settings, &command_line_error)) {
         std::cerr << "[FATAL] Cannot activate desktop Roblox app-policy: "
                   << command_line_error << '\n';
         return EXIT_FAILURE;
       }
-      if (setenv("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON",
+      if (setenv("MELON_CLIENT_SETTINGS_OVERRIDES_JSON",
                  desktop_client_settings.c_str(), 1) != 0) {
         std::cerr << "[FATAL] Cannot export desktop Roblox app-policy\n";
         return EXIT_FAILURE;
@@ -1959,18 +1959,18 @@ int main(int argc, char* argv[]) {
     if (vr_active) {
       std::string vr_client_settings;
       std::string vr_fast_flags;
-      if (!mocktail::runtime::MergeVrAppPolicyClientSettingsOverrides(
+      if (!melon::runtime::MergeVrAppPolicyClientSettingsOverrides(
               vr_active, runtime_config.config.vr_spatial_toolbar(),
-              environment.GetOr("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON", "{}"),
-              environment.GetOr("MOCKTAIL_FAST_FLAGS_JSON", "{}"),
+              environment.GetOr("MELON_CLIENT_SETTINGS_OVERRIDES_JSON", "{}"),
+              environment.GetOr("MELON_FAST_FLAGS_JSON", "{}"),
               &vr_client_settings, &vr_fast_flags, &command_line_error)) {
         std::cerr << "[FATAL] Cannot apply VR app-policy: "
                   << command_line_error << '\n';
         return EXIT_FAILURE;
       }
-      if (setenv("MOCKTAIL_CLIENT_SETTINGS_OVERRIDES_JSON",
+      if (setenv("MELON_CLIENT_SETTINGS_OVERRIDES_JSON",
                  vr_client_settings.c_str(), 1) != 0 ||
-          setenv("MOCKTAIL_FAST_FLAGS_JSON", vr_fast_flags.c_str(), 1) != 0) {
+          setenv("MELON_FAST_FLAGS_JSON", vr_fast_flags.c_str(), 1) != 0) {
         std::cerr << "[FATAL] Cannot export VR app-policy\n";
         return EXIT_FAILURE;
       }
@@ -1985,31 +1985,31 @@ int main(int argc, char* argv[]) {
     g_account_cookie_file = paths.cookie_file();
     g_app_storage_file = app_storage_file;
     std::cout << "  [auth] account blob at startup length="
-              << mocktail::runtime::ReadRobloxAccountBlob(g_app_storage_file)
+              << melon::runtime::ReadRobloxAccountBlob(g_app_storage_file)
                      .size()
               << '\n';
     composition.clear_web_view_cookie =
         environment.Get(kSignedOutRestartVariable) == "1";
     composition.jni_vm->SetRobloxAccountSwitchHandler(
         composition.jni_vm.get(), &RequestAccountSwitchRestart);
-    const mocktail::Status audio_status =
-        mocktail::audio::InstallFmodJniAudioBridge(composition.jni_vm.get());
+    const melon::Status audio_status =
+        melon::audio::InstallFmodJniAudioBridge(composition.jni_vm.get());
     if (!audio_status.ok()) {
       std::cerr << "[FATAL] Typed FMOD Java audio composition failed: "
                 << audio_status.message() << '\n';
       return EXIT_FAILURE;
     }
-    const mocktail::Status voice_status =
-        mocktail::audio::InstallWebRtcJniAudioBridge(
+    const melon::Status voice_status =
+        melon::audio::InstallWebRtcJniAudioBridge(
             composition.jni_vm.get());
     if (!voice_status.ok()) {
-      (void)mocktail::audio::ShutdownFmodJniAudioBridge(
+      (void)melon::audio::ShutdownFmodJniAudioBridge(
           composition.jni_vm.get());
       std::cerr << "[FATAL] WebRTC voice audio composition failed: "
                 << voice_status.message() << '\n';
       return EXIT_FAILURE;
     }
-    dependencies = mocktail::legacy::RuntimeDependencies(
+    dependencies = melon::legacy::RuntimeDependencies(
         std::move(composition), &ShutdownPlatformBridges);
     if (client_settings.has_value()) {
       dependencies.set_client_settings(std::move(*client_settings));
@@ -2019,16 +2019,16 @@ int main(int argc, char* argv[]) {
   if (!isolated_canary) {
     // Listen only after re-exec, preflight, and bridge setup, so an ACK cannot
     // precede a known startup failure. Isolated canaries expose no endpoint.
-    mocktail::runtime::SetShowLocationHandler(
-        &mocktail::runtime::ServerInfoOverlay::ShowLocationAgain);
-    mocktail::Status broker_status =
-        mocktail::runtime::ExternalLaunchBroker::StartOwnerAfterLockAcquired(
+    melon::runtime::SetShowLocationHandler(
+        &melon::runtime::ServerInfoOverlay::ShowLocationAgain);
+    melon::Status broker_status =
+        melon::runtime::ExternalLaunchBroker::StartOwnerAfterLockAcquired(
             broker_options, &external_launch_broker.broker(),
             external_launch_request.has_value() ? &*external_launch_request
                                                 : nullptr);
     if (broker_status.ok()) external_launch_request.reset();
     if (broker_status.ok()) {
-      broker_status = mocktail::runtime::InstallActiveExternalLaunchBroker(
+      broker_status = melon::runtime::InstallActiveExternalLaunchBroker(
           external_launch_broker.broker());
     }
     if (!broker_status.ok()) {
@@ -2039,12 +2039,12 @@ int main(int argc, char* argv[]) {
     UpdateAppImageMenu(environment, paths);
   }
   failure_dialog.SetMessage("Roblox closed unexpectedly.");
-  mocktail::runtime::LogProcessDiagnostics(
-      mocktail::runtime::ProcessDiagnosticStage::kNativeRuntime);
+  melon::runtime::LogProcessDiagnostics(
+      melon::runtime::ProcessDiagnosticStage::kNativeRuntime);
   OtaPatchRestartWatch ota_restart_watch;
   if (!isolated_canary && !launched_for_join && !ota_patches.empty() &&
       environment.Get(kOtaRestartedVariable) != "1" &&
-      mocktail::runtime::CountUnrecordedOtaPatches(
+      melon::runtime::CountUnrecordedOtaPatches(
           app_storage_file, OtaPatchBackupDirectory(app_storage_file),
           ota_patches) == 0) {
     ota_restart_watch.Start(app_storage_file, ota_patches, ForgetLauncherLink);
@@ -2053,19 +2053,19 @@ int main(int argc, char* argv[]) {
   }
   dependencies.set_overlay_baseline(overlay_baseline);
   dependencies.set_live_config(
-      std::make_unique<mocktail::runtime::LiveConfigReloader>(
+      std::make_unique<melon::runtime::LiveConfigReloader>(
           paths.config_file(), unexported, runtime_config.config,
           overlay_baseline.written),
       &memory_limit_watchdog);
   int runtime_status =
-      mocktail::legacy::Run(command_line.options, std::move(dependencies));
+      melon::legacy::Run(command_line.options, std::move(dependencies));
   ota_restart_watch.Stop();
   background_update.Stop();
-  mocktail::runtime::LogProcessDiagnostics(
-      mocktail::runtime::ProcessDiagnosticStage::kShutdown);
+  melon::runtime::LogProcessDiagnostics(
+      melon::runtime::ProcessDiagnosticStage::kShutdown);
   std::cerr << "[diagnostic] native runtime exit_status=" << runtime_status
             << '\n';
-  const mocktail::Status launch_broker_shutdown_status =
+  const melon::Status launch_broker_shutdown_status =
       external_launch_broker.Shutdown();
   if (!launch_broker_shutdown_status.ok()) {
     std::cerr << "  [launch] website bridge shutdown failed: "
@@ -2084,7 +2084,7 @@ int main(int argc, char* argv[]) {
   output_device_bridge.Shutdown();
   fullscreen_bridge.Shutdown();
   memory_limit_watchdog.Stop();
-  const mocktail::Status game_mode_stop_status = game_mode_session.Stop();
+  const melon::Status game_mode_stop_status = game_mode_session.Stop();
   if (!game_mode_stop_status.ok()) {
     std::cerr << "  [gamemode] release failed: "
               << game_mode_stop_status.message() << '\n';
@@ -2095,11 +2095,11 @@ int main(int argc, char* argv[]) {
     const bool restart =
         ota_restart_watch.restart_requested() || g_account_switch_restart;
     instance_lock->WriteState(
-        restart ? mocktail::runtime::kNightcapInstanceRestarting
-                : mocktail::runtime::kNightcapInstanceClosed);
+        restart ? melon::runtime::kMelonInstanceRestarting
+                : melon::runtime::kMelonInstanceClosed);
     if (restart) {
-      session_log = mocktail::runtime::SessionLog();
-      RestartNightcap(ota_restart_watch.restart_requested());
+      session_log = melon::runtime::SessionLog();
+      RestartMelon(ota_restart_watch.restart_requested());
     }
     // Guest atexit handlers target workers that cannot be joined. Host
     // shutdown is already complete here, so do not re-enter guest teardown.
@@ -2107,7 +2107,7 @@ int main(int argc, char* argv[]) {
     std::cerr.flush();
     std::_Exit(EXIT_SUCCESS);
   }
-  failure_dialog = mocktail::runtime::FailureDialogMonitor();
+  failure_dialog = melon::runtime::FailureDialogMonitor();
   support_bundle_guard.Finish();
   std::cout.flush();
   std::cerr.flush();

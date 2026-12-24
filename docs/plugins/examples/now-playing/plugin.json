@@ -2,7 +2,7 @@
   "id": "now-playing",
   "name": "Now Playing",
   "version": "1.0.0",
-  "author": "Nightcap",
+  "author": "Melon",
   "description": "Shows the song playing in Spotify, or any other media player, over the game.",
   "entry": "main.js",
   "capabilities": ["media.read", "panels", "presence.set"],
@@ -49,7 +49,7 @@
       "key": "discord",
       "type": "bool",
       "title": "Show the song in Discord",
-      "description": "Works only while Nightcap's own Discord status is off in Settings.",
+      "description": "Works only while Melon's own Discord status is off in Settings.",
       "default": false
     }
   ]

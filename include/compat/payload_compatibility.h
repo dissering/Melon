@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_COMPAT_PAYLOAD_COMPATIBILITY_H_
-#define MOCKTAIL_COMPAT_PAYLOAD_COMPATIBILITY_H_
+#ifndef MELON_COMPAT_PAYLOAD_COMPATIBILITY_H_
+#define MELON_COMPAT_PAYLOAD_COMPATIBILITY_H_
 
 #include <string>
 
 #include "compat/build_profile.h"
 
-namespace mocktail {
+namespace melon {
 namespace compat {
 
 // Result of the side-effect-free compatibility gate used before any network,
@@ -26,6 +26,6 @@ PayloadCompatibilityResult CheckPayloadCompatibility(
     const std::string& digest_record_directory = {});
 
 }  // namespace compat
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_COMPAT_PAYLOAD_COMPATIBILITY_H_
+#endif  // MELON_COMPAT_PAYLOAD_COMPATIBILITY_H_

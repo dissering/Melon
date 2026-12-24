@@ -6,7 +6,7 @@
 #include "compat/host_abi_profile.h"
 #include "compat/host_abi_profile_loader.h"
 
-namespace mocktail {
+namespace melon {
 namespace compat {
 
 PayloadCompatibilityResult CheckPayloadCompatibility(
@@ -71,4 +71,4 @@ PayloadCompatibilityResult CheckPayloadCompatibility(
 }
 
 }  // namespace compat
-}  // namespace mocktail
+}  // namespace melon

@@ -1,6 +1,6 @@
 #include "runtime/webview_helper_launcher.h"
 
-#include "mocktail/scoped_file_descriptor.h"
+#include "melon/scoped_file_descriptor.h"
 #include "runtime/helper_environment.h"
 #include "runtime/write_all.h"
 
@@ -38,7 +38,7 @@
 
 extern char **environ;
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct WebViewHelperProcess::State {
@@ -114,7 +114,7 @@ pid_t WebViewHelperProcess::process_id() const {
 
 namespace {
 
-constexpr std::string_view kProtocolHeader = "MOCKTAIL-WEBVIEW 1\n";
+constexpr std::string_view kProtocolHeader = "MELON-WEBVIEW 1\n";
 constexpr std::string_view kControlMagic = "MWVC";
 constexpr std::string_view kEventMagic = "MWVE";
 constexpr unsigned char kControlProtocolVersion = 1;
@@ -1029,7 +1029,7 @@ WebViewHelperLaunchResult LaunchWebViewHelper(
   std::string request = EncodeRequest(normalized_url);
   SensitiveStringGuard request_guard(&request);
   const int request_descriptor =
-      memfd_create("mocktail-webview-request", MFD_CLOEXEC);
+      memfd_create("melon-webview-request", MFD_CLOEXEC);
   if (request_descriptor < 0) {
     result.error = "cannot create bounded webview request";
     return result;
@@ -1101,4 +1101,4 @@ WebViewHelperLaunchResult LaunchWebViewHelper(
 }
 
 } // namespace runtime
-} // namespace mocktail
+} // namespace melon

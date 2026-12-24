@@ -31,7 +31,7 @@
 #include "plugins/state_store.h"
 #include "plugins/wire.h"
 
-namespace nightcap::plugins {
+namespace melon::plugins {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -786,7 +786,7 @@ struct PluginHost::State {
       }
       ++plugin.fetches;
       host::FetchOptions fetch_options;
-      fetch_options.user_agent = "Nightcap-plugin/" + request.plugin;
+      fetch_options.user_agent = "Melon-plugin/" + request.plugin;
       fetch_options.cancel = &cancel_fetches;
       fetch_options.allow_loopback = options.fetch_allow_loopback;
       fetch_options.allow_any_port = options.fetch_allow_any_port;

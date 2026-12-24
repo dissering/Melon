@@ -1,10 +1,10 @@
-#ifndef MOCKTAIL_RUNTIME_RUNTIME_CONFIG_EDITOR_H_
-#define MOCKTAIL_RUNTIME_RUNTIME_CONFIG_EDITOR_H_
+#ifndef MELON_RUNTIME_RUNTIME_CONFIG_EDITOR_H_
+#define MELON_RUNTIME_RUNTIME_CONFIG_EDITOR_H_
 
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct RuntimeConfigEdit {
@@ -59,6 +59,6 @@ RuntimeConfigValue GetRuntimeConfigValue(std::string_view text,
                                          std::string_view key);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_RUNTIME_CONFIG_EDITOR_H_
+#endif  // MELON_RUNTIME_RUNTIME_CONFIG_EDITOR_H_

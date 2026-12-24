@@ -1,10 +1,10 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
-#include "mocktail/graphics/present_mode_policy.h"
+// Modified by vii from komaruworld/melon. See README "About this fork".
+#include "melon/graphics/present_mode_policy.h"
 
 #include <algorithm>
 #include <cstdlib>
 
-namespace mocktail {
+namespace melon {
 namespace graphics {
 namespace {
 
@@ -20,15 +20,15 @@ std::string_view EnvironmentOr(const char *name, const char *fallback) {
 
 PresentModePolicy CachedPresentModePolicy() {
   static const PresentModePolicy policy = [] {
-    // main() clears MOCKTAIL_VR_ENABLED when VR cannot start for this build,
+    // main() clears MELON_VR_ENABLED when VR cannot start for this build,
     // so the VR limit only applies while VR is actually active.
-    const std::string_view vr = EnvironmentOr("MOCKTAIL_VR_ENABLED", "0");
+    const std::string_view vr = EnvironmentOr("MELON_VR_ENABLED", "0");
     const bool vr_enabled = vr == "1" || vr == "true" || vr == "on";
     return ResolvePresentModePolicy(
-        EnvironmentOr("MOCKTAIL_VSYNC", "auto"),
-        vr_enabled ? EnvironmentOr("MOCKTAIL_VR_FRAME_RATE_LIMIT", "unlimited")
-                   : EnvironmentOr("MOCKTAIL_FRAME_RATE_LIMIT", "-1"),
-        EnvironmentOr("MOCKTAIL_PRESENT_MODE", "auto"));
+        EnvironmentOr("MELON_VSYNC", "auto"),
+        vr_enabled ? EnvironmentOr("MELON_VR_FRAME_RATE_LIMIT", "unlimited")
+                   : EnvironmentOr("MELON_FRAME_RATE_LIMIT", "-1"),
+        EnvironmentOr("MELON_PRESENT_MODE", "auto"));
   }();
   return policy;
 }
@@ -152,4 +152,4 @@ std::uint32_t PreferSwapchainMinImageCount(PresentModePolicy policy,
 }
 
 } // namespace graphics
-} // namespace mocktail
+} // namespace melon

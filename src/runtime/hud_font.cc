@@ -6,7 +6,7 @@
 
 #include <cstdlib>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 std::string FindFont(const char* family, int weight) {
@@ -38,7 +38,7 @@ std::string FindFont(const char* family, int weight) {
 }
 
 std::string RobloxFontPath(const char* file) {
-  const char* content = std::getenv("MOCKTAIL_ASSET_PATH");
+  const char* content = std::getenv("MELON_ASSET_PATH");
   if (content != nullptr && content[0] != '\0') {
     const std::string path = std::string(content) + "/fonts/" + file;
     if (access(path.c_str(), R_OK) == 0) {
@@ -54,9 +54,9 @@ std::string HudFontPath(const char* file, const char* family, int weight) {
 }
 
 std::string OverlaidHudFontPath(const char* file, const char* family, int weight) {
-  const char* overlay_switch = std::getenv("MOCKTAIL_ASSET_OVERLAY");
+  const char* overlay_switch = std::getenv("MELON_ASSET_OVERLAY");
   if (overlay_switch == nullptr || std::string(overlay_switch) != "0") {
-    for (const char* name : {"MOCKTAIL_ASSET_OVERLAY_DIR", "MOCKTAIL_FONT_OVERLAY_DIR"}) {
+    for (const char* name : {"MELON_ASSET_OVERLAY_DIR", "MELON_FONT_OVERLAY_DIR"}) {
       const char* dir = std::getenv(name);
       if (dir == nullptr || dir[0] == '\0') continue;
       const std::string path = std::string(dir) + "/content/fonts/" + file;

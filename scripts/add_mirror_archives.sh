@@ -13,7 +13,7 @@ umask 077
 CATALOG="${1:?catalog path is required}"
 TRUST="${2:?signing trust manifest is required}"
 WORK="${3:?work directory is required}"
-REPO="${NIGHTCAP_MIRROR_REPO:-Roblox-DeployHistory-Updates/android-runner}"
+REPO="${MELON_MIRROR_REPO:-Roblox-DeployHistory-Updates/android-runner}"
 
 Fail() {
   echo "add_mirror_archives: $*" >&2

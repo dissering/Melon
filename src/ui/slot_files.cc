@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 namespace {
 

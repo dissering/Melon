@@ -1,6 +1,6 @@
-# Modified by vii from komaruworld/mocktail. See README "About this fork".
+# Modified by vii from komaruworld/melon. See README "About this fork".
 name: Feature request
-description: Suggest an improvement or a new capability for Nightcap
+description: Suggest an improvement or a new capability for Melon
 title: "[Feature]: "
 labels:
   - enhancement
@@ -27,7 +27,7 @@ body:
     id: proposal
     attributes:
       label: Proposed solution
-      description: Describe how you would like Nightcap to behave.
+      description: Describe how you would like Melon to behave.
     validations:
       required: true
 

@@ -10,7 +10,7 @@
 
 #include "runtime/status_factories.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -860,4 +860,4 @@ void RobloxBrowserServiceBridge::BrowserWindowExited(void* context) {
 }
 
 } // namespace runtime
-} // namespace mocktail
+} // namespace melon

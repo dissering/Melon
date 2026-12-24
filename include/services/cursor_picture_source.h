@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_SERVICES_CURSOR_PICTURE_SOURCE_H_
-#define MOCKTAIL_SERVICES_CURSOR_PICTURE_SOURCE_H_
+#ifndef MELON_SERVICES_CURSOR_PICTURE_SOURCE_H_
+#define MELON_SERVICES_CURSOR_PICTURE_SOURCE_H_
 
 #include <cstdint>
 #include <filesystem>
@@ -11,7 +11,7 @@
 
 #include "services/http_client.h"
 
-namespace mocktail {
+namespace melon {
 namespace services {
 
 // The path inside Roblox's content folder that an rbxasset:// cursor names,
@@ -54,6 +54,6 @@ class CursorPictureSource {
 };
 
 }  // namespace services
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_SERVICES_CURSOR_PICTURE_SOURCE_H_
+#endif  // MELON_SERVICES_CURSOR_PICTURE_SOURCE_H_

@@ -10,9 +10,9 @@
 #include <cmath>
 #include <utility>
 
-#include "mocktail/platform/platform_runtime.h"
+#include "melon/platform/platform_runtime.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 namespace {
@@ -256,4 +256,4 @@ void SdlTextInputBackend::FlushTextEvents() {
 }
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon

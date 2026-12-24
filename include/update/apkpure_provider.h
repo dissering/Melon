@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_APKPURE_PROVIDER_H_
-#define MOCKTAIL_UPDATE_APKPURE_PROVIDER_H_
+#ifndef MELON_UPDATE_APKPURE_PROVIDER_H_
+#define MELON_UPDATE_APKPURE_PROVIDER_H_
 
 #include <filesystem>
 #include <functional>
@@ -10,7 +10,7 @@
 #include "update/apk_provider.h"
 #include "update/http_download.h"
 
-namespace mocktail::update {
+namespace melon::update {
 
 ProviderVersion ParseApkPureLatestMetadata(std::string_view metadata);
 
@@ -44,6 +44,6 @@ class ApkPureProvider final : public ApkProvider {
   Downloader download_;
 };
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_APKPURE_PROVIDER_H_
+#endif  // MELON_UPDATE_APKPURE_PROVIDER_H_

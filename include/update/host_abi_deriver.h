@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_UPDATE_HOST_ABI_DERIVER_H_
-#define MOCKTAIL_UPDATE_HOST_ABI_DERIVER_H_
+#ifndef MELON_UPDATE_HOST_ABI_DERIVER_H_
+#define MELON_UPDATE_HOST_ABI_DERIVER_H_
 
 #include <filesystem>
 #include <string>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct HostAbiDerivationOptions {
   std::filesystem::path reference_library;
@@ -52,6 +52,6 @@ HostAbiSidecarIdentity ReadHostAbiSidecarIdentity(
 HostAbiDerivationResult DeriveHostAbiProfile(
     const HostAbiDerivationOptions& options);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_HOST_ABI_DERIVER_H_
+#endif  // MELON_UPDATE_HOST_ABI_DERIVER_H_

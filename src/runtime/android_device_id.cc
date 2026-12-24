@@ -10,7 +10,7 @@
 #include <fstream>
 #include <system_error>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 namespace fs = std::filesystem;

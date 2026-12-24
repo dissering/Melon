@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_COOKIE_STORE_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_COOKIE_STORE_H_
+#ifndef MELON_RUNTIME_ROBLOX_COOKIE_STORE_H_
+#define MELON_RUNTIME_ROBLOX_COOKIE_STORE_H_
 
 #include <filesystem>
 #include <memory>
 #include <string>
 #include <string_view>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 class Environment;
 
@@ -42,6 +42,6 @@ StoredCookie LoadManagedRobloxCookie(const std::filesystem::path& path,
                                      RobloxSecretStore& secrets);
 bool RemoveLegacyWebViewCookies(const std::filesystem::path& directory);
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_COOKIE_STORE_H_
+#endif  // MELON_RUNTIME_ROBLOX_COOKIE_STORE_H_

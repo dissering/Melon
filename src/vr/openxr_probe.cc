@@ -1,4 +1,4 @@
-#include "mocktail/vr/openxr_probe.h"
+#include "melon/vr/openxr_probe.h"
 
 #include <vulkan/vulkan.h>
 #include <openxr/openxr.h>
@@ -8,7 +8,7 @@
 #include <cstring>
 #include <utility>
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 std::string Version(XrVersion version) {
@@ -102,8 +102,8 @@ ProbeReport ProbeOpenXr() {
   const char* enabled_extension = XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME;
   XrInstanceCreateInfo create_info{};
   create_info.type = XR_TYPE_INSTANCE_CREATE_INFO;
-  std::strcpy(create_info.applicationInfo.applicationName, "Mocktail VR probe");
-  std::strcpy(create_info.applicationInfo.engineName, "Mocktail");
+  std::strcpy(create_info.applicationInfo.applicationName, "Melon VR probe");
+  std::strcpy(create_info.applicationInfo.engineName, "Melon");
   // Use the latest SDK while requiring only the core API this probe actually
   // uses, so runtimes exposing OpenXR 1.0 can also be diagnosed.
   create_info.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 0);
@@ -208,4 +208,4 @@ ProbeReport ProbeOpenXr() {
   return report;
 }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr

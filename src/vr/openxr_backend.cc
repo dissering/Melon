@@ -1,6 +1,6 @@
-#include "mocktail/vr/openxr_backend.h"
-#include "mocktail/vr/vr_perf.h"
-#include "mocktail/vr/vr_pose_math.h"
+#include "melon/vr/openxr_backend.h"
+#include "melon/vr/vr_perf.h"
+#include "melon/vr/vr_pose_math.h"
 
 #include "vr/gles_transport.h"
 #include "vr/vr_shaders_spirv.h"
@@ -37,7 +37,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -110,27 +110,27 @@ std::string EnvString(const char* name, const char* fallback) {
                                               : std::string(fallback);
 }
 
-#ifndef MOCKTAIL_VR_DIAGNOSTICS
-#define MOCKTAIL_VR_DIAGNOSTICS 0
+#ifndef MELON_VR_DIAGNOSTICS
+#define MELON_VR_DIAGNOSTICS 0
 #endif
 // Desktop/acceptance diagnostics (scripted head pose, eye evidence dumps)
-// exist only in builds configured with -DMOCKTAIL_VR_DIAGNOSTICS=ON; in
+// exist only in builds configured with -DMELON_VR_DIAGNOSTICS=ON; in
 // normal builds their environment variables have no effect. Read once: the
 // frame cycle consults them every frame.
 const std::string& EvidenceDirectory() {
   static const std::string directory =
-      MOCKTAIL_VR_DIAGNOSTICS ? EnvString("MOCKTAIL_VR_XR_EVIDENCE_DIR", "")
+      MELON_VR_DIAGNOSTICS ? EnvString("MELON_VR_XR_EVIDENCE_DIR", "")
                               : std::string();
   return directory;
 }
 std::uint64_t EvidenceInterval() {
   static const std::uint64_t interval = std::max<std::uint64_t>(
-      1, EnvUnsigned("MOCKTAIL_VR_XR_EVIDENCE_INTERVAL", 20));
+      1, EnvUnsigned("MELON_VR_XR_EVIDENCE_INTERVAL", 20));
   return interval;
 }
 const std::string& PoseSource() {
   static const std::string source =
-      MOCKTAIL_VR_DIAGNOSTICS ? EnvString("MOCKTAIL_VR_POSE_SOURCE", "runtime")
+      MELON_VR_DIAGNOSTICS ? EnvString("MELON_VR_POSE_SOURCE", "runtime")
                               : std::string("runtime");
   return source;
 }
@@ -156,10 +156,10 @@ Pose XrToPose(const XrPosef& pose) {
 
 // Bridge provenance exports (same-process direct linkage; the evidence layer
 // resolves the identical symbols through dlsym).
-extern "C" void* mocktail_vr_initializing_object();
-extern "C" bool mocktail_vr_current_eye(void** self, int* eye,
+extern "C" void* melon_vr_initializing_object();
+extern "C" bool melon_vr_current_eye(void** self, int* eye,
                                         void** framebuffer);
-extern "C" void mocktail_vr_consume_eye();
+extern "C" void melon_vr_consume_eye();
 
 bool IsColorFormat(VkFormat format) {
   switch (format) {
@@ -187,7 +187,7 @@ VkFormat LinearTwin(VkFormat format) {
 }
 
 bool PreferSrgbSwapchain(const std::string &runtime_name) {
-  static const std::string setting = EnvString("MOCKTAIL_VR_SRGB", "auto");
+  static const std::string setting = EnvString("MELON_VR_SRGB", "auto");
   return PreferSrgbEyeSwapchain(setting, runtime_name);
 }
 
@@ -225,7 +225,7 @@ VkFormat SrgbSibling(VkFormat format) {
 }
 
 OpenXrBackend* g_backend = nullptr;
-// Read by the Vulkan adapter through mocktail_vr_xr_queue_sharing_requested().
+// Read by the Vulkan adapter through melon_vr_xr_queue_sharing_requested().
 std::atomic<bool> g_queue_sharing_requested{false};
 std::mutex g_backend_slot_mutex;
 
@@ -307,7 +307,7 @@ struct OpenXrBackend::VkProcs {
 namespace {
 
 // Records elapsed monotonic time into the opt-in perf collector. A no-op
-// unless MOCKTAIL_VR_PERF is set, so the steady-state path is unaffected.
+// unless MELON_VR_PERF is set, so the steady-state path is unaffected.
 class ScopedStageTimer final {
  public:
   explicit ScopedStageTimer(perf::Stage stage)
@@ -459,8 +459,8 @@ bool OpenXrBackend::EnsureXrInstanceLocked(std::string* error) {
       }
     }
     auto info = XrInfo<XrInstanceCreateInfo>(XR_TYPE_INSTANCE_CREATE_INFO);
-    std::strcpy(info.applicationInfo.applicationName, "Mocktail Roblox VR");
-    std::strcpy(info.applicationInfo.engineName, "Mocktail");
+    std::strcpy(info.applicationInfo.applicationName, "Melon Roblox VR");
+    std::strcpy(info.applicationInfo.engineName, "Melon");
     info.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 1, 0);
     info.enabledExtensionCount = static_cast<std::uint32_t>(extensions.size());
     info.enabledExtensionNames = extensions.data();
@@ -582,12 +582,12 @@ Status OpenXrBackend::Arm(VrGraphicsApi graphics_api) {
   }
   try {
     user_manifest_ = EnvString("XR_RUNTIME_JSON", "");
-    const auto preference = EnvString("MOCKTAIL_VR_RUNTIME", "auto");
+    const auto preference = EnvString("MELON_VR_RUNTIME", "auto");
     Require(
         preference == "auto" || preference == "system" ||
             preference == "wivrn" || preference == "monado" ||
             preference == "steamvr" || preference == "alvr",
-        "MOCKTAIL_VR_RUNTIME must be auto, system, wivrn, monado, steamvr, "
+        "MELON_VR_RUNTIME must be auto, system, wivrn, monado, steamvr, "
         "or alvr");
     const auto discovery =
         user_manifest_.empty()
@@ -864,81 +864,81 @@ void OpenXrBackend::SetupDeviceAfterCreationLocked(
       loader_gipa(vk_instance_, "vkGetDeviceProcAddr"));
   Require(vk_->get_device_proc_addr != nullptr,
           "Host vkGetDeviceProcAddr is missing");
-#define MOCKTAIL_BACKEND_VK_FN(name)                                           \
+#define MELON_BACKEND_VK_FN(name)                                           \
   vk_->name = reinterpret_cast<PFN_vk##name>(                                  \
       vk_->get_device_proc_addr(created, "vk" #name));                         \
   Require(vk_->name != nullptr, "Missing Vulkan function: vk" #name);
-  MOCKTAIL_BACKEND_VK_FN(CreateBuffer)
-  MOCKTAIL_BACKEND_VK_FN(DestroyBuffer)
-  MOCKTAIL_BACKEND_VK_FN(GetBufferMemoryRequirements)
-  MOCKTAIL_BACKEND_VK_FN(AllocateMemory)
-  MOCKTAIL_BACKEND_VK_FN(FreeMemory)
-  MOCKTAIL_BACKEND_VK_FN(BindBufferMemory)
-  MOCKTAIL_BACKEND_VK_FN(MapMemory)
-  MOCKTAIL_BACKEND_VK_FN(UnmapMemory)
-  MOCKTAIL_BACKEND_VK_FN(CmdCopyImageToBuffer)
-  MOCKTAIL_BACKEND_VK_FN(CmdCopyBufferToImage)
-  MOCKTAIL_BACKEND_VK_FN(CreateImageView)
-  MOCKTAIL_BACKEND_VK_FN(DestroyImageView)
-  MOCKTAIL_BACKEND_VK_FN(CreateCommandPool)
-  MOCKTAIL_BACKEND_VK_FN(DestroyCommandPool)
-  MOCKTAIL_BACKEND_VK_FN(AllocateCommandBuffers)
-  MOCKTAIL_BACKEND_VK_FN(ResetCommandBuffer)
-  MOCKTAIL_BACKEND_VK_FN(BeginCommandBuffer)
-  MOCKTAIL_BACKEND_VK_FN(EndCommandBuffer)
-  MOCKTAIL_BACKEND_VK_FN(CmdPipelineBarrier)
-  MOCKTAIL_BACKEND_VK_FN(CmdCopyImage)
-  MOCKTAIL_BACKEND_VK_FN(CmdBlitImage)
-  MOCKTAIL_BACKEND_VK_FN(CmdClearColorImage)
-  MOCKTAIL_BACKEND_VK_FN(CreateFence)
-  MOCKTAIL_BACKEND_VK_FN(DestroyFence)
-  MOCKTAIL_BACKEND_VK_FN(CreateSemaphore)
-  MOCKTAIL_BACKEND_VK_FN(DestroySemaphore)
-  MOCKTAIL_BACKEND_VK_FN(ResetFences)
-  MOCKTAIL_BACKEND_VK_FN(WaitForFences)
-  MOCKTAIL_BACKEND_VK_FN(QueueSubmit)
-  MOCKTAIL_BACKEND_VK_FN(GetDeviceQueue)
-  MOCKTAIL_BACKEND_VK_FN(DeviceWaitIdle)
-  MOCKTAIL_BACKEND_VK_FN(CreateShaderModule)
-  MOCKTAIL_BACKEND_VK_FN(DestroyShaderModule)
-  MOCKTAIL_BACKEND_VK_FN(CreateRenderPass)
-  MOCKTAIL_BACKEND_VK_FN(DestroyRenderPass)
-  MOCKTAIL_BACKEND_VK_FN(CreateFramebuffer)
-  MOCKTAIL_BACKEND_VK_FN(DestroyFramebuffer)
-  MOCKTAIL_BACKEND_VK_FN(CreatePipelineLayout)
-  MOCKTAIL_BACKEND_VK_FN(DestroyPipelineLayout)
-  MOCKTAIL_BACKEND_VK_FN(CreateGraphicsPipelines)
-  MOCKTAIL_BACKEND_VK_FN(DestroyPipeline)
-  MOCKTAIL_BACKEND_VK_FN(CreateDescriptorSetLayout)
-  MOCKTAIL_BACKEND_VK_FN(DestroyDescriptorSetLayout)
-  MOCKTAIL_BACKEND_VK_FN(CreateDescriptorPool)
-  MOCKTAIL_BACKEND_VK_FN(DestroyDescriptorPool)
-  MOCKTAIL_BACKEND_VK_FN(AllocateDescriptorSets)
-  MOCKTAIL_BACKEND_VK_FN(UpdateDescriptorSets)
-  MOCKTAIL_BACKEND_VK_FN(CreateSampler)
-  MOCKTAIL_BACKEND_VK_FN(DestroySampler)
-  MOCKTAIL_BACKEND_VK_FN(CmdBeginRenderPass)
-  MOCKTAIL_BACKEND_VK_FN(CmdEndRenderPass)
-  MOCKTAIL_BACKEND_VK_FN(CmdBindPipeline)
-  MOCKTAIL_BACKEND_VK_FN(CmdBindDescriptorSets)
-  MOCKTAIL_BACKEND_VK_FN(CmdPushConstants)
-  MOCKTAIL_BACKEND_VK_FN(CmdSetViewport)
-  MOCKTAIL_BACKEND_VK_FN(CmdSetScissor)
-  MOCKTAIL_BACKEND_VK_FN(CmdDraw)
-  MOCKTAIL_BACKEND_VK_FN(CreateImage)
-  MOCKTAIL_BACKEND_VK_FN(DestroyImage)
-  MOCKTAIL_BACKEND_VK_FN(GetImageMemoryRequirements)
-  MOCKTAIL_BACKEND_VK_FN(BindImageMemory)
-#undef MOCKTAIL_BACKEND_VK_FN
-#define MOCKTAIL_BACKEND_VK_INSTANCE_FN(name)                                  \
+  MELON_BACKEND_VK_FN(CreateBuffer)
+  MELON_BACKEND_VK_FN(DestroyBuffer)
+  MELON_BACKEND_VK_FN(GetBufferMemoryRequirements)
+  MELON_BACKEND_VK_FN(AllocateMemory)
+  MELON_BACKEND_VK_FN(FreeMemory)
+  MELON_BACKEND_VK_FN(BindBufferMemory)
+  MELON_BACKEND_VK_FN(MapMemory)
+  MELON_BACKEND_VK_FN(UnmapMemory)
+  MELON_BACKEND_VK_FN(CmdCopyImageToBuffer)
+  MELON_BACKEND_VK_FN(CmdCopyBufferToImage)
+  MELON_BACKEND_VK_FN(CreateImageView)
+  MELON_BACKEND_VK_FN(DestroyImageView)
+  MELON_BACKEND_VK_FN(CreateCommandPool)
+  MELON_BACKEND_VK_FN(DestroyCommandPool)
+  MELON_BACKEND_VK_FN(AllocateCommandBuffers)
+  MELON_BACKEND_VK_FN(ResetCommandBuffer)
+  MELON_BACKEND_VK_FN(BeginCommandBuffer)
+  MELON_BACKEND_VK_FN(EndCommandBuffer)
+  MELON_BACKEND_VK_FN(CmdPipelineBarrier)
+  MELON_BACKEND_VK_FN(CmdCopyImage)
+  MELON_BACKEND_VK_FN(CmdBlitImage)
+  MELON_BACKEND_VK_FN(CmdClearColorImage)
+  MELON_BACKEND_VK_FN(CreateFence)
+  MELON_BACKEND_VK_FN(DestroyFence)
+  MELON_BACKEND_VK_FN(CreateSemaphore)
+  MELON_BACKEND_VK_FN(DestroySemaphore)
+  MELON_BACKEND_VK_FN(ResetFences)
+  MELON_BACKEND_VK_FN(WaitForFences)
+  MELON_BACKEND_VK_FN(QueueSubmit)
+  MELON_BACKEND_VK_FN(GetDeviceQueue)
+  MELON_BACKEND_VK_FN(DeviceWaitIdle)
+  MELON_BACKEND_VK_FN(CreateShaderModule)
+  MELON_BACKEND_VK_FN(DestroyShaderModule)
+  MELON_BACKEND_VK_FN(CreateRenderPass)
+  MELON_BACKEND_VK_FN(DestroyRenderPass)
+  MELON_BACKEND_VK_FN(CreateFramebuffer)
+  MELON_BACKEND_VK_FN(DestroyFramebuffer)
+  MELON_BACKEND_VK_FN(CreatePipelineLayout)
+  MELON_BACKEND_VK_FN(DestroyPipelineLayout)
+  MELON_BACKEND_VK_FN(CreateGraphicsPipelines)
+  MELON_BACKEND_VK_FN(DestroyPipeline)
+  MELON_BACKEND_VK_FN(CreateDescriptorSetLayout)
+  MELON_BACKEND_VK_FN(DestroyDescriptorSetLayout)
+  MELON_BACKEND_VK_FN(CreateDescriptorPool)
+  MELON_BACKEND_VK_FN(DestroyDescriptorPool)
+  MELON_BACKEND_VK_FN(AllocateDescriptorSets)
+  MELON_BACKEND_VK_FN(UpdateDescriptorSets)
+  MELON_BACKEND_VK_FN(CreateSampler)
+  MELON_BACKEND_VK_FN(DestroySampler)
+  MELON_BACKEND_VK_FN(CmdBeginRenderPass)
+  MELON_BACKEND_VK_FN(CmdEndRenderPass)
+  MELON_BACKEND_VK_FN(CmdBindPipeline)
+  MELON_BACKEND_VK_FN(CmdBindDescriptorSets)
+  MELON_BACKEND_VK_FN(CmdPushConstants)
+  MELON_BACKEND_VK_FN(CmdSetViewport)
+  MELON_BACKEND_VK_FN(CmdSetScissor)
+  MELON_BACKEND_VK_FN(CmdDraw)
+  MELON_BACKEND_VK_FN(CreateImage)
+  MELON_BACKEND_VK_FN(DestroyImage)
+  MELON_BACKEND_VK_FN(GetImageMemoryRequirements)
+  MELON_BACKEND_VK_FN(BindImageMemory)
+#undef MELON_BACKEND_VK_FN
+#define MELON_BACKEND_VK_INSTANCE_FN(name)                                  \
   vk_->name =                                                                  \
       reinterpret_cast<PFN_vk##name>(loader_gipa(vk_instance_, "vk" #name));   \
   Require(vk_->name != nullptr, "Missing Vulkan function: vk" #name);
-  MOCKTAIL_BACKEND_VK_INSTANCE_FN(GetPhysicalDeviceMemoryProperties)
-  MOCKTAIL_BACKEND_VK_INSTANCE_FN(GetPhysicalDeviceQueueFamilyProperties)
-  MOCKTAIL_BACKEND_VK_INSTANCE_FN(GetPhysicalDeviceProperties)
-  MOCKTAIL_BACKEND_VK_INSTANCE_FN(GetPhysicalDeviceFormatProperties)
-#undef MOCKTAIL_BACKEND_VK_INSTANCE_FN
+  MELON_BACKEND_VK_INSTANCE_FN(GetPhysicalDeviceMemoryProperties)
+  MELON_BACKEND_VK_INSTANCE_FN(GetPhysicalDeviceQueueFamilyProperties)
+  MELON_BACKEND_VK_INSTANCE_FN(GetPhysicalDeviceProperties)
+  MELON_BACKEND_VK_INSTANCE_FN(GetPhysicalDeviceFormatProperties)
+#undef MELON_BACKEND_VK_INSTANCE_FN
 
     VkPhysicalDeviceProperties device_properties{};
     vk_->GetPhysicalDeviceProperties(physical_device, &device_properties);
@@ -1263,7 +1263,7 @@ bool OpenXrBackend::InitializeSessionResourcesLocked(std::string *error) {
     // Per-axis scale on the runtime's recommendation. The swapchains, the
     // guest eye framebuffers and the submitted image rect all derive from
     // these extents, so Roblox renders at the scaled size end to end.
-    double render_scale = EnvDouble("MOCKTAIL_VR_RENDER_SCALE", 1.0);
+    double render_scale = EnvDouble("MELON_VR_RENDER_SCALE", 1.0);
     if (!std::isfinite(render_scale) || render_scale <= 0.0) {
       render_scale = 1.0;
     }
@@ -1755,7 +1755,7 @@ void OpenXrBackend::RecordImage(VkDevice device, VkImage image,
   if (!recording_.load(std::memory_order_acquire) || info == nullptr) {
     return;
   }
-  void* owner = mocktail_vr_initializing_object();
+  void* owner = melon_vr_initializing_object();
   if (owner == nullptr) {
     return;
   }
@@ -1874,7 +1874,7 @@ void OpenXrBackend::NoteRenderPassBegin(VkCommandBuffer command_buffer,
   void* owner = nullptr;
   void* guest_framebuffer = nullptr;
   int eye_index = -1;
-  if (!mocktail_vr_current_eye(&owner, &eye_index, &guest_framebuffer) ||
+  if (!melon_vr_current_eye(&owner, &eye_index, &guest_framebuffer) ||
       eye_index < 0 || eye_index > 1) {
     return;
   }
@@ -1972,15 +1972,15 @@ ScriptedPoseSample OpenXrBackend::ComputeScriptedPose(
   // pitch rotate independently. Periods/amplitudes are env-configurable so
   // acceptance runs can verify each axis separately.
   const double period_position =
-      static_cast<double>(std::max<std::uint64_t>(1, EnvUnsigned("MOCKTAIL_VR_POSE_PERIOD_POSITION", 240)));
+      static_cast<double>(std::max<std::uint64_t>(1, EnvUnsigned("MELON_VR_POSE_PERIOD_POSITION", 240)));
   const double period_rotation =
-      static_cast<double>(std::max<std::uint64_t>(1, EnvUnsigned("MOCKTAIL_VR_POSE_PERIOD_ROTATION", 360)));
+      static_cast<double>(std::max<std::uint64_t>(1, EnvUnsigned("MELON_VR_POSE_PERIOD_ROTATION", 360)));
   const double amplitude_position =
-      EnvDouble("MOCKTAIL_VR_POSE_AMPLITUDE_POSITION", 0.25);
+      EnvDouble("MELON_VR_POSE_AMPLITUDE_POSITION", 0.25);
   const double amplitude_yaw =
-      EnvDouble("MOCKTAIL_VR_POSE_AMPLITUDE_YAW", 0.5);   // ~28.6 degrees
+      EnvDouble("MELON_VR_POSE_AMPLITUDE_YAW", 0.5);   // ~28.6 degrees
   const double amplitude_pitch =
-      EnvDouble("MOCKTAIL_VR_POSE_AMPLITUDE_PITCH", 0.17);  // ~10 degrees
+      EnvDouble("MELON_VR_POSE_AMPLITUDE_PITCH", 0.17);  // ~10 degrees
   const double phase_position =
       2.0 * M_PI * static_cast<double>(frame % static_cast<std::uint64_t>(period_position)) /
       period_position;
@@ -2288,7 +2288,7 @@ bool OpenXrBackend::RecoverSessionLocked(std::uint64_t now_ns) {
       // succeed: stop recovering and keep playing without headset output.
       session_recovery_pending_ = false;
       Log("  [vr-backend] XR OUTPUT UNAVAILABLE: the restarted OpenXR runtime "
-          "uses a different GPU than Roblox. Restart Nightcap to use VR.\n");
+          "uses a different GPU than Roblox. Restart Melon to use VR.\n");
       return false;
     }
   }
@@ -2549,7 +2549,7 @@ void OpenXrBackend::RunFrameCycle(VkQueue queue, VkDevice device) {
   // xrWaitFrame; a present that finds a waited frame begins it and submits
   // the newest eyes at once (holding a frame open makes the runtime's pacer
   // back off).
-  static const bool unpaced = EnvString("MOCKTAIL_VR_UNPACED", "1") != "0";
+  static const bool unpaced = EnvString("MELON_VR_UNPACED", "1") != "0";
   if (unpaced) {
     StartPacerLocked();
     bool ready = false;
@@ -3025,7 +3025,7 @@ void OpenXrBackend::PublishFramePoseLocked() {
         // production default stays coarse to avoid per-frame log spam.
         static const std::uint64_t pose_log_interval = [] {
           const std::uint64_t value =
-              EnvUnsigned("MOCKTAIL_VR_POSE_LOG_INTERVAL", 240);
+              EnvUnsigned("MELON_VR_POSE_LOG_INTERVAL", 240);
           return value == 0 ? 240 : value;
         }();
         if (xr_frame_counter_ == 1 || xr_frame_counter_ % pose_log_interval == 0) {
@@ -3091,7 +3091,7 @@ void OpenXrBackend::SyncControllersLocked(std::uint64_t predicted_display_time) 
 }
 
 void OpenXrBackend::UpdateVirtualKeyboardLocked() {
-  static const bool enabled = EnvString("MOCKTAIL_VR_KEYBOARD", "1") != "0";
+  static const bool enabled = EnvString("MELON_VR_KEYBOARD", "1") != "0";
   if (!enabled) {
     return;
   }
@@ -3830,13 +3830,13 @@ void OpenXrBackend::RecordEyeCopiesLocked(VkCommandBuffer command,
 
 OpenXrBackend::AntiAliasing OpenXrBackend::AntiAliasingMode() const {
   static const AntiAliasing mode = [] {
-    const std::string name = EnvString("MOCKTAIL_VR_ANTI_ALIASING", "fxaa");
+    const std::string name = EnvString("MELON_VR_ANTI_ALIASING", "fxaa");
     if (name == "fxaa")
       return AntiAliasing::kFxaa;
     if (name == "smaa")
       return AntiAliasing::kSmaa;
     if (name != "off")
-      Log("  [vr-backend] unknown MOCKTAIL_VR_ANTI_ALIASING '%s'; using off\n",
+      Log("  [vr-backend] unknown MELON_VR_ANTI_ALIASING '%s'; using off\n",
           name.c_str());
     return AntiAliasing::kOff;
   }();
@@ -4755,7 +4755,7 @@ void OpenXrBackend::PublishMirrorReadbackLocked() {
 
 void OpenXrBackend::EnsureMirrorForExtent(std::uint32_t width,
                                           std::uint32_t height) {
-  static const std::string name = EnvString("MOCKTAIL_VR_MIRROR_SHM", "");
+  static const std::string name = EnvString("MELON_VR_MIRROR_SHM", "");
   if (name.empty()) {
     return;
   }
@@ -4845,7 +4845,7 @@ VkResult OpenXrBackend::MirrorDesktop(VkQueue queue,
                                       VkSemaphore *ready) {
   const ScopedStageTimer mirror_timer(perf::Stage::kDesktopMirror);
   static const bool enabled =
-      EnvString("MOCKTAIL_VR_DESKTOP_MIRROR", "1") != "0";
+      EnvString("MELON_VR_DESKTOP_MIRROR", "1") != "0";
   if (ready)
     *ready = VK_NULL_HANDLE;
   std::lock_guard<std::mutex> lock(mutex_);
@@ -5136,149 +5136,149 @@ bool OpenXrBackend::CaptureEyeEvidence(VkQueue queue, int eye) {
   }
 }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr
 
 // Process symbols resolved by the Vulkan adapter through dlsym. They are
 // inert while no backend is armed; the adapter falls back to its plain host
 // loader path whenever a hook returns false.
 extern "C" {
-void mocktail_vr_xr_device_idle_adapter(
-    mocktail::vr::SynchronizedDeviceIdle idle) {
-  mocktail::vr::g_device_idle_adapter.store(idle, std::memory_order_release);
+void melon_vr_xr_device_idle_adapter(
+    melon::vr::SynchronizedDeviceIdle idle) {
+  melon::vr::g_device_idle_adapter.store(idle, std::memory_order_release);
 }
-void mocktail_vr_xr_queue_submit_adapter(
-    mocktail::vr::SynchronizedQueueSubmit submit) {
-  mocktail::vr::g_queue_submit_adapter.store(submit, std::memory_order_release);
+void melon_vr_xr_queue_submit_adapter(
+    melon::vr::SynchronizedQueueSubmit submit) {
+  melon::vr::g_queue_submit_adapter.store(submit, std::memory_order_release);
 }
 
-bool mocktail_vr_xr_create_vulkan_instance(
+bool melon_vr_xr_create_vulkan_instance(
     const VkInstanceCreateInfo* create_info,
     const VkAllocationCallbacks* allocator, VkInstance* instance,
     VkResult* result) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+  auto* backend = melon::vr::ActiveVrBackend();
   return backend != nullptr &&
          backend->CreateVulkanInstance(create_info, allocator, instance,
                                        result);
 }
 
-bool mocktail_vr_xr_create_vulkan_device(
+bool melon_vr_xr_create_vulkan_device(
     VkPhysicalDevice physical_device, const VkDeviceCreateInfo* create_info,
     const VkAllocationCallbacks* allocator, VkDevice* device,
     VkResult* result) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+  auto* backend = melon::vr::ActiveVrBackend();
   return backend != nullptr &&
          backend->CreateVulkanDevice(physical_device, create_info, allocator,
                                      device, result);
 }
 
-void mocktail_vr_xr_note_instance_destroyed(VkInstance instance) {
-  if (auto* backend = mocktail::vr::ActiveVrBackend()) backend->NoteInstanceDestroyed(instance);
+void melon_vr_xr_note_instance_destroyed(VkInstance instance) {
+  if (auto* backend = melon::vr::ActiveVrBackend()) backend->NoteInstanceDestroyed(instance);
 }
 
-void mocktail_vr_xr_note_device_destroyed(VkDevice device) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+void melon_vr_xr_note_device_destroyed(VkDevice device) {
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->NoteDeviceDestroyed(device);
   }
 }
 
-void mocktail_vr_xr_note_queue(VkDevice device, VkQueue queue,
+void melon_vr_xr_note_queue(VkDevice device, VkQueue queue,
                                unsigned int family, unsigned int index) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->NoteQueue(device, queue, family, index);
   }
 }
 
-bool mocktail_vr_xr_wants_resource_records() {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+bool melon_vr_xr_wants_resource_records() {
+  auto* backend = melon::vr::ActiveVrBackend();
   return backend != nullptr && backend->WantsResourceRecords();
 }
 
-void mocktail_vr_xr_record_image(VkDevice device, VkImage image,
+void melon_vr_xr_record_image(VkDevice device, VkImage image,
                                  const VkImageCreateInfo* info) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->RecordImage(device, image, info);
   }
 }
 
-void mocktail_vr_xr_record_image_view(VkImageView view, VkImage image) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+void melon_vr_xr_record_image_view(VkImageView view, VkImage image) {
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->RecordImageView(view, image);
   }
 }
 
-void mocktail_vr_xr_record_framebuffer(VkFramebuffer framebuffer,
+void melon_vr_xr_record_framebuffer(VkFramebuffer framebuffer,
                                        const VkFramebufferCreateInfo* info) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->RecordFramebuffer(framebuffer, info);
   }
 }
 
-void mocktail_vr_xr_record_render_pass(VkRenderPass render_pass,
+void melon_vr_xr_record_render_pass(VkRenderPass render_pass,
                                        const VkRenderPassCreateInfo* info) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->RecordRenderPass(render_pass, info);
   }
 }
 
-void mocktail_vr_xr_note_destroy_image(VkImage image) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+void melon_vr_xr_note_destroy_image(VkImage image) {
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->NoteDestroyImage(image);
   }
 }
 
-void mocktail_vr_xr_note_destroy_image_view(VkImageView view) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+void melon_vr_xr_note_destroy_image_view(VkImageView view) {
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->NoteDestroyImageView(view);
   }
 }
 
-void mocktail_vr_xr_note_destroy_framebuffer(VkFramebuffer framebuffer) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+void melon_vr_xr_note_destroy_framebuffer(VkFramebuffer framebuffer) {
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->NoteDestroyFramebuffer(framebuffer);
   }
 }
 
-void mocktail_vr_xr_note_render_pass_begin(VkCommandBuffer command_buffer,
+void melon_vr_xr_note_render_pass_begin(VkCommandBuffer command_buffer,
                                            const VkRenderPassBeginInfo* info) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->NoteRenderPassBegin(command_buffer, info);
   }
 }
 
-bool mocktail_vr_desktop_enabled() {
-  return mocktail::vr::ActiveVrBackend() != nullptr;
+bool melon_vr_desktop_enabled() {
+  return melon::vr::ActiveVrBackend() != nullptr;
 }
-void mocktail_vr_desktop_swapchain(VkDevice device, VkSwapchainKHR swapchain,
+void melon_vr_desktop_swapchain(VkDevice device, VkSwapchainKHR swapchain,
     const VkSwapchainCreateInfoKHR* info, const VkImage* images, unsigned count) {
   try {
-    if (auto* backend = mocktail::vr::ActiveVrBackend())
+    if (auto* backend = melon::vr::ActiveVrBackend())
       backend->RecordDesktopSwapchain(device, swapchain, info, images, count);
   } catch (const std::exception& error) {
     std::fprintf(stderr, "  [vr-backend] desktop swapchain registration failed: %s\n", error.what());
   }
 }
-void mocktail_vr_desktop_swapchain_shared(VkDevice device,
+void melon_vr_desktop_swapchain_shared(VkDevice device,
                                           VkSwapchainKHR swapchain,
                                           const VkSwapchainCreateInfoKHR *info,
                                           const VkImage *images, unsigned count,
                                           bool converted) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend())
+  if (auto *backend = melon::vr::ActiveVrBackend())
     backend->RecordDesktopSwapchain(device, swapchain, info, images, count,
                                     converted);
 }
-unsigned mocktail_vr_desktop_queue_families(VkDevice device, unsigned capacity,
+unsigned melon_vr_desktop_queue_families(VkDevice device, unsigned capacity,
                                             unsigned *families) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend()) {
+  if (auto *backend = melon::vr::ActiveVrBackend()) {
     const auto values = backend->DesktopQueueFamilies(device);
     if (capacity < values.size() || !families)
       return 0;
@@ -5287,53 +5287,53 @@ unsigned mocktail_vr_desktop_queue_families(VkDevice device, unsigned capacity,
   }
   return 0;
 }
-void mocktail_vr_xr_command_pool(VkDevice device, VkCommandPool pool,
+void melon_vr_xr_command_pool(VkDevice device, VkCommandPool pool,
                                  unsigned family) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend()) {
+  if (auto *backend = melon::vr::ActiveVrBackend()) {
     if (family == UINT32_MAX)
       backend->ForgetCommandPool(pool);
     else
       backend->RecordCommandPool(device, pool, family);
   }
 }
-void mocktail_vr_xr_command_buffers(VkDevice device, VkCommandPool pool,
+void melon_vr_xr_command_buffers(VkDevice device, VkCommandPool pool,
                                     unsigned count,
                                     const VkCommandBuffer *buffers) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend()) {
+  if (auto *backend = melon::vr::ActiveVrBackend()) {
     if (pool == VK_NULL_HANDLE)
       backend->ForgetCommandBuffers(count, buffers);
     else
       backend->RecordCommandBuffers(device, pool, count, buffers);
   }
 }
-void mocktail_vr_xr_reset_command(VkCommandBuffer buffer) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend())
+void melon_vr_xr_reset_command(VkCommandBuffer buffer) {
+  if (auto *backend = melon::vr::ActiveVrBackend())
     backend->ResetCommandBuffer(buffer);
 }
-void mocktail_vr_xr_reset_pool(VkCommandPool pool) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend())
+void melon_vr_xr_reset_pool(VkCommandPool pool) {
+  if (auto *backend = melon::vr::ActiveVrBackend())
     backend->ResetCommandPool(pool);
 }
-void mocktail_vr_xr_submitted(VkQueue queue, unsigned count,
+void melon_vr_xr_submitted(VkQueue queue, unsigned count,
                               const VkCommandBuffer *buffers) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend())
+  if (auto *backend = melon::vr::ActiveVrBackend())
     backend->NoteCommandBuffersSubmitted(queue, count, buffers);
 }
-VkImageLayout mocktail_vr_xr_desktop_barrier(VkCommandBuffer command,
+VkImageLayout melon_vr_xr_desktop_barrier(VkCommandBuffer command,
                                              VkImage image, unsigned *source,
                                              unsigned *destination,
                                              VkImageLayout *old_layout,
                                              VkImageLayout new_layout) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend())
+  if (auto *backend = melon::vr::ActiveVrBackend())
     return backend->NormalizeDesktopBarrier(command, image, source, destination,
                                             old_layout, new_layout);
   return new_layout;
 }
-VkResult mocktail_vr_desktop_present(VkQueue queue,
+VkResult melon_vr_desktop_present(VkQueue queue,
                                      const VkPresentInfoKHR *info,
                                      VkSemaphore *ready) {
   try {
-    if (auto* backend = mocktail::vr::ActiveVrBackend()) return backend->MirrorDesktop(queue, info, ready);
+    if (auto* backend = melon::vr::ActiveVrBackend()) return backend->MirrorDesktop(queue, info, ready);
     return VK_NOT_READY;
   } catch (const std::exception& error) {
     std::fprintf(stderr, "  [vr-backend] desktop mirror failed: %s\n", error.what());
@@ -5341,8 +5341,8 @@ VkResult mocktail_vr_desktop_present(VkQueue queue,
   }
 }
 
-void mocktail_vr_xr_note_present(VkQueue queue, VkDevice device) {
-  auto* backend = mocktail::vr::ActiveVrBackend();
+void melon_vr_xr_note_present(VkQueue queue, VkDevice device) {
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend != nullptr) {
     backend->NoteHostPresent(queue, device);
   }
@@ -5350,16 +5350,16 @@ void mocktail_vr_xr_note_present(VkQueue queue, VkDevice device) {
 
 // The Vulkan adapter is loaded with dlopen() after the backend arms, so it
 // asks for this instead of being called.
-bool mocktail_vr_xr_queue_sharing_requested() {
-  return mocktail::vr::g_queue_sharing_requested.load(
+bool melon_vr_xr_queue_sharing_requested() {
+  return melon::vr::g_queue_sharing_requested.load(
       std::memory_order_acquire);
 }
 
-VkResult mocktail_vr_xr_prepare_present(VkQueue queue, VkDevice device,
+VkResult melon_vr_xr_prepare_present(VkQueue queue, VkDevice device,
                                         const VkPresentInfoKHR *info,
                                         VkSemaphore *ready) {
   try {
-    if (auto *backend = mocktail::vr::ActiveVrBackend())
+    if (auto *backend = melon::vr::ActiveVrBackend())
       return backend->PrepareHostPresent(queue, device, info, ready);
     return VK_NOT_READY;
   } catch (const std::exception &error) {
@@ -5374,50 +5374,50 @@ VkResult mocktail_vr_xr_prepare_present(VkQueue queue, VkDevice device,
 // Controller delivery ABI consumed by the input runtime through dlsym. These
 // are defined only in the VR build; a non-VR build omits them and the consumer
 // resolves nullptr, staying inert.
-#include "mocktail/vr/xr_controller_abi.h"
+#include "melon/vr/xr_controller_abi.h"
 
 extern "C" int32_t
-mocktail_vr_controller_pop_delivery(MocktailVrControllerDelivery* out) {
+melon_vr_controller_pop_delivery(MelonVrControllerDelivery* out) {
   if (out == nullptr) {
     return 0;
   }
-  auto* backend = mocktail::vr::ActiveVrBackend();
+  auto* backend = melon::vr::ActiveVrBackend();
   if (backend == nullptr) {
     return 0;
   }
   // Exact native VR input owns Gamepad1 when the device bridge is active.
   // The JNI fallback must not inject a second copy into that same device.
-  extern bool mocktail_vr_native_controller_input_active();
-  mocktail::vr::ControllerDelivery delivery;
+  extern bool melon_vr_native_controller_input_active();
+  melon::vr::ControllerDelivery delivery;
   if (!backend->TakeControllerDelivery(&delivery)) {
     return 0;
   }
-  if (mocktail_vr_native_controller_input_active())
-    mocktail::vr::KeepMenuOnly(&delivery);
-  mocktail::vr::EncodeControllerDelivery(delivery, out);
+  if (melon_vr_native_controller_input_active())
+    melon::vr::KeepMenuOnly(&delivery);
+  melon::vr::EncodeControllerDelivery(delivery, out);
   return 1;
 }
 
-extern "C" void mocktail_vr_controller_request_haptics(int32_t hand,
+extern "C" void melon_vr_controller_request_haptics(int32_t hand,
                                                        float amplitude,
                                                        uint64_t duration_ns,
                                                        float frequency_hz) {
-  if (auto* backend = mocktail::vr::ActiveVrBackend()) {
+  if (auto* backend = melon::vr::ActiveVrBackend()) {
     backend->RequestControllerHaptics(hand, amplitude, duration_ns,
                                       frequency_hz);
   }
 }
 
-extern "C" void mocktail_vr_controller_stop_haptics(int32_t hand) {
-  if (auto* backend = mocktail::vr::ActiveVrBackend()) {
+extern "C" void melon_vr_controller_stop_haptics(int32_t hand) {
+  if (auto* backend = melon::vr::ActiveVrBackend()) {
     backend->StopControllerHaptics(hand);
   }
 }
 
-extern "C" bool mocktail_vr_attach_egl(void *display, void *config,
+extern "C" bool melon_vr_attach_egl(void *display, void *config,
                                        void *context, void *egl_get_proc,
                                        void *(*resolve)(const char *)) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend()) {
+  if (auto *backend = melon::vr::ActiveVrBackend()) {
     const auto status = backend->AttachGlesContext(display, config, context,
                                                    egl_get_proc, resolve);
     // Headset output is optional: the game still runs on the desktop window.
@@ -5429,19 +5429,19 @@ extern "C" bool mocktail_vr_attach_egl(void *display, void *config,
   }
   return true;
 }
-extern "C" void mocktail_vr_detach_egl(void *context) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend())
+extern "C" void melon_vr_detach_egl(void *context) {
+  if (auto *backend = melon::vr::ActiveVrBackend())
     backend->DetachGlesContext(context);
 }
-extern "C" void mocktail_vr_release_egl() {
-  mocktail::vr::GlesTransport::ReleaseCurrent();
+extern "C" void melon_vr_release_egl() {
+  melon::vr::GlesTransport::ReleaseCurrent();
 }
-extern "C" void *mocktail_vr_wrap_gles_proc(const char *name, void *raw) {
-  if (auto *backend = mocktail::vr::ActiveVrBackend())
+extern "C" void *melon_vr_wrap_gles_proc(const char *name, void *raw) {
+  if (auto *backend = melon::vr::ActiveVrBackend())
     return backend->WrapGlesProcAddress(name, raw);
   return raw;
 }
-extern "C" void mocktail_vr_gles_present() {
-  if (auto *backend = mocktail::vr::ActiveVrBackend())
+extern "C" void melon_vr_gles_present() {
+  if (auto *backend = melon::vr::ActiveVrBackend())
     backend->NoteGlesPresent();
 }

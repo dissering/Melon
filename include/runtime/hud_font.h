@@ -1,14 +1,14 @@
-#ifndef NIGHTCAP_RUNTIME_HUD_FONT_H_
-#define NIGHTCAP_RUNTIME_HUD_FONT_H_
+#ifndef MELON_RUNTIME_HUD_FONT_H_
+#define MELON_RUNTIME_HUD_FONT_H_
 
 #include <mutex>
 #include <string>
 
 typedef struct TTF_Font TTF_Font;
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
-// `file` from Roblox's fonts in MOCKTAIL_ASSET_PATH, empty if it isn't there.
+// `file` from Roblox's fonts in MELON_ASSET_PATH, empty if it isn't there.
 std::string RobloxFontPath(const char* file);
 
 // RobloxFontPath, or else fontconfig's match for `family` at `weight` (an
@@ -16,7 +16,7 @@ std::string RobloxFontPath(const char* file);
 std::string HudFontPath(const char* file, const char* family, int weight);
 
 // HudFontPath, but `file` from the asset and Settings-font overlays first, the
-// way Roblox's own text finds it. MOCKTAIL_ASSET_OVERLAY=0 skips them.
+// way Roblox's own text finds it. MELON_ASSET_OVERLAY=0 skips them.
 std::string OverlaidHudFontPath(const char* file, const char* family, int weight);
 
 // SDL_ttf 3.2 locks FT_Open_Face but not TTF_CloseFont's FT_Done_Face, and

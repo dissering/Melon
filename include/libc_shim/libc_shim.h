@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_LIBC_SHIM_LIBC_SHIM_H_
-#define MOCKTAIL_LIBC_SHIM_LIBC_SHIM_H_
+#ifndef MELON_LIBC_SHIM_LIBC_SHIM_H_
+#define MELON_LIBC_SHIM_LIBC_SHIM_H_
 
 #include <cstdio>
 #include <dirent.h>
@@ -37,7 +37,7 @@ void ConfigureGuestAllocator(GuestAllocator allocator) noexcept;
 void Install();
 
 // Resolves the host TLS trust bundle without weakening certificate
-// verification. MOCKTAIL_CA_BUNDLE, when present, is authoritative and must
+// verification. MELON_CA_BUNDLE, when present, is authoritative and must
 // name a readable, non-empty, absolute regular file; an invalid override never
 // falls back to a system path.
 HostCaBundleResolution ResolveHostCaBundle();
@@ -61,23 +61,23 @@ void ClearPathMappings();
 }  // namespace libc_shim
 
 extern "C" {
-int mocktail_open(const char* path, int flags, ...);
-int mocktail___open_2(const char* path, int flags);
-FILE* mocktail_fopen(const char* path, const char* mode);
-int mocktail_access(const char* path, int mode);
-int mocktail_stat(const char* path, struct stat* statbuf);
-int mocktail_lstat(const char* path, struct stat* statbuf);
-int mocktail_statvfs(const char* path, struct statvfs* statbuf);
-int mocktail_statfs(const char* path, struct statfs* statbuf);
-int mocktail_mkdir(const char* path, mode_t mode);
-DIR* mocktail_opendir(const char* path);
-int mocktail_rename(const char* old_path, const char* new_path);
-int mocktail_unlink(const char* path);
-int mocktail_rmdir(const char* path);
-char* mocktail_realpath(const char* path, char* resolved_path);
-ssize_t mocktail_readlink(const char* path, char* buf, size_t bufsiz);
-ssize_t mocktail___readlink_chk(const char* path, char* buf, size_t len,
+int melon_open(const char* path, int flags, ...);
+int melon___open_2(const char* path, int flags);
+FILE* melon_fopen(const char* path, const char* mode);
+int melon_access(const char* path, int mode);
+int melon_stat(const char* path, struct stat* statbuf);
+int melon_lstat(const char* path, struct stat* statbuf);
+int melon_statvfs(const char* path, struct statvfs* statbuf);
+int melon_statfs(const char* path, struct statfs* statbuf);
+int melon_mkdir(const char* path, mode_t mode);
+DIR* melon_opendir(const char* path);
+int melon_rename(const char* old_path, const char* new_path);
+int melon_unlink(const char* path);
+int melon_rmdir(const char* path);
+char* melon_realpath(const char* path, char* resolved_path);
+ssize_t melon_readlink(const char* path, char* buf, size_t bufsiz);
+ssize_t melon___readlink_chk(const char* path, char* buf, size_t len,
                                 size_t buf_len);
 }
 
-#endif  // MOCKTAIL_LIBC_SHIM_LIBC_SHIM_H_
+#endif  // MELON_LIBC_SHIM_LIBC_SHIM_H_

@@ -9,9 +9,9 @@
 #include <cstring>
 #include <functional>
 
-#include "mocktail/platform/log_redaction.h"
+#include "melon/platform/log_redaction.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -282,4 +282,4 @@ bool InstallRobloxHttpFailureBodyHook(std::uintptr_t image_base,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

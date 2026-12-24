@@ -15,7 +15,7 @@
 #include "window/host_surface_commit_gate.h"
 #include "window/wayland_commit_wait.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 namespace {
@@ -504,7 +504,7 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, CursorShape cursor,
   const bool wait_to_center = relative_mode && center_pointer &&
                               !pointer_centered_ && !center_wait_spent_ &&
                               ShowsCursorWhileCaptured() &&
-                              NightcapRunsOnNiri();
+                              MelonRunsOnNiri();
   const auto wait_deadline = std::chrono::steady_clock::now() + kCenterWarpWait;
   // Leaving relative mode makes SDL warp the pointer, which commits the
   // window surface on Wayland compositors without wp_pointer_warp_v1.
@@ -519,7 +519,7 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, CursorShape cursor,
     // A refused lock is retried on every pump; those retries must not wait.
     center_wait_spent_ = true;
     if (commit_scope.owns_lock()) {
-      NightcapWaitForSurfaceCommits(
+      MelonWaitForSurfaceCommits(
           window, std::chrono::duration_cast<std::chrono::milliseconds>(
                       wait_deadline - std::chrono::steady_clock::now()));
     } else {
@@ -633,4 +633,4 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, CursorShape cursor,
 }
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon

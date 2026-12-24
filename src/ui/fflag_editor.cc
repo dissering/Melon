@@ -13,7 +13,7 @@
 #include "ui/alert_dialog.h"
 #include "ui/fflag_presets.h"
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 namespace {
 
@@ -193,7 +193,7 @@ void OnCloseAttempt(AdwDialog* dialog, gpointer data) {
   auto* editor = static_cast<Editor*>(data);
   if (editor->asking_discard) return;
   editor->asking_discard = true;
-  AdwDialog* question = nightcap::ui::NewAlertDialog(
+  AdwDialog* question = melon::ui::NewAlertDialog(
       "Discard changes?", "Your changes to your flags are not saved.", "keep",
       "Keep Editing", "discard", "Discard", ADW_RESPONSE_DESTRUCTIVE, "keep");
   g_signal_connect(question, "response", G_CALLBACK(OnDiscardResponse), data);
@@ -460,7 +460,7 @@ GtkWidget* PresetFlagRow(Editor* editor, const Preset& preset,
   adw_expander_row_set_subtitle(
       ADW_EXPANDER_ROW(expander),
       row.flag != nullptr ? Escaped(row.flag->summary).c_str()
-                          : "Not in Nightcap's list yet.");
+                          : "Not in Melon's list yet.");
   RowData* row_data = NewRowData(editor, main.name, row.flag);
 
   // Expander suffixes are shown in the reverse of the order added.
@@ -534,7 +534,7 @@ void OnAdd(GtkButton* button, gpointer data) {
     return;
   }
   AddCatalogFlag(target, *row_data->flag);
-  gtk_button_set_icon_name(button, "nightcap-check-symbolic");
+  gtk_button_set_icon_name(button, "melon-check-symbolic");
   gtk_widget_set_tooltip_text(GTK_WIDGET(button), "Added");
   SetAccessibleLabel(GTK_WIDGET(button), row_data->name + " added");
   gtk_widget_set_sensitive(GTK_WIDGET(button), FALSE);
@@ -550,7 +550,7 @@ GtkWidget* CatalogFlagRow(Editor* editor, const CatalogFlag& flag,
                                 Escaped(flag.summary).c_str());
   const bool added = target != nullptr && HasCatalogFlag(*target, flag);
   GtkWidget* add = gtk_button_new_from_icon_name(
-      added ? "nightcap-check-symbolic" : "nightcap-plus-symbolic");
+      added ? "melon-check-symbolic" : "melon-plus-symbolic");
   gtk_widget_add_css_class(add, "flat");
   gtk_widget_add_css_class(add, "circular");
   gtk_widget_set_tooltip_text(add, added ? "Added" : "Add to the preset");
@@ -612,7 +612,7 @@ GtkWidget* PresetPage(Editor* editor) {
   const Preset* preset = Shown(editor);
   const std::vector<PresetRow> rows = PresetRows(*preset);
   if (rows.empty()) {
-    GtkWidget* status = EmptyPage("nightcap-flag-symbolic", "No Flags Yet",
+    GtkWidget* status = EmptyPage("melon-flag-symbolic", "No Flags Yet",
                                   "Roblox uses its own settings.");
     GtkWidget* add = gtk_button_new_with_label("Add Flags");
     gtk_widget_add_css_class(add, "pill");
@@ -637,7 +637,7 @@ GtkWidget* PresetPage(Editor* editor) {
   }
   GtkWidget* add = adw_button_row_new();
   adw_preferences_row_set_title(ADW_PREFERENCES_ROW(add), "Add Flags");
-  adw_button_row_set_start_icon_name(ADW_BUTTON_ROW(add), "nightcap-plus-symbolic");
+  adw_button_row_set_start_icon_name(ADW_BUTTON_ROW(add), "melon-plus-symbolic");
   g_signal_connect(add, "activated", G_CALLBACK(OnAddFlags), editor);
   adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), add);
   adw_preferences_page_add(ADW_PREFERENCES_PAGE(page),
@@ -648,7 +648,7 @@ GtkWidget* PresetPage(Editor* editor) {
 GtkWidget* FlagsPage(Editor* editor,
                      const std::vector<const CatalogFlag*>& flags) {
   if (flags.empty()) {
-    return EmptyPage("nightcap-search-symbolic", "No Results",
+    return EmptyPage("melon-search-symbolic", "No Results",
                      "Try a different word, like fps or memory.");
   }
   const Preset* target = Target(editor);
@@ -756,7 +756,7 @@ void Refresh(Editor* editor) {
   for (const Preset& preset : editor->presets.presets) {
     const bool active = preset.name == editor->presets.active;
     GtkWidget* row = SidebarRow(
-        active ? "nightcap-check-symbolic" : nullptr, preset.name,
+        active ? "melon-check-symbolic" : nullptr, preset.name,
         active ? "In use" : std::to_string(PresetRows(preset).size()), false);
     g_object_set_data_full(G_OBJECT(row), "preset",
                            g_strdup(preset.name.c_str()), g_free);
@@ -766,7 +766,7 @@ void Refresh(Editor* editor) {
     }
   }
   GtkWidget* create =
-      SidebarRow("nightcap-plus-symbolic", "New Preset", "", true);
+      SidebarRow("melon-plus-symbolic", "New Preset", "", true);
   g_object_set_data(G_OBJECT(create), "new", GINT_TO_POINTER(1));
   // An action, not a page: moving focus onto it must not open the prompt.
   gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(create), FALSE);
@@ -846,7 +846,7 @@ void OnNameResponse(AdwAlertDialog*, const char* response, gpointer data) {
 
 void AskName(Editor* editor, const char* heading, const std::string& initial,
              const char* confirm, std::string old_name) {
-  AdwDialog* question = nightcap::ui::NewAlertDialog(
+  AdwDialog* question = melon::ui::NewAlertDialog(
       heading, nullptr, "cancel", "Cancel", "ok", confirm,
       ADW_RESPONSE_SUGGESTED, "ok");
   GtkWidget* entry = gtk_entry_new();
@@ -981,7 +981,7 @@ void OnDeleteResponse(AdwAlertDialog*, const char* response, gpointer data) {
 void OnDelete(GSimpleAction*, GVariant*, gpointer data) {
   auto* editor = static_cast<Editor*>(data);
   const std::string heading = "Delete " + editor->shown + "?";
-  AdwDialog* question = nightcap::ui::NewAlertDialog(
+  AdwDialog* question = melon::ui::NewAlertDialog(
       heading.c_str(), "Its flags are deleted with it.", "cancel", "Cancel",
       "delete", "Delete", ADW_RESPONSE_DESTRUCTIVE);
   g_signal_connect(question, "response", G_CALLBACK(OnDeleteResponse),
@@ -1143,7 +1143,7 @@ GtkWidget* BuildContent(Editor* editor) {
   g_menu_append(menu, "Delete…", "editor.delete");
   editor->menu = gtk_menu_button_new();
   gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(editor->menu),
-                                "nightcap-more-symbolic");
+                                "melon-more-symbolic");
   gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(editor->menu),
                                  G_MENU_MODEL(menu));
   gtk_widget_set_tooltip_text(editor->menu, "Preset");
@@ -1255,4 +1255,4 @@ void PresentFFlagEditor(const FFlagEditorHost& host) {
 }
 
 }  // namespace ui
-}  // namespace mocktail
+}  // namespace melon

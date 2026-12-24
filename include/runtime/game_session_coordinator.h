@@ -1,13 +1,13 @@
-#ifndef MOCKTAIL_RUNTIME_GAME_SESSION_COORDINATOR_H_
-#define MOCKTAIL_RUNTIME_GAME_SESSION_COORDINATOR_H_
+#ifndef MELON_RUNTIME_GAME_SESSION_COORDINATOR_H_
+#define MELON_RUNTIME_GAME_SESSION_COORDINATOR_H_
 
 #include <cstdint>
 #include <mutex>
 #include <string>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 enum class GameSessionPrincipalKind {
@@ -257,6 +257,6 @@ class GameSessionCoordinator final {
 const char* GameSessionStateName(GameSessionState state);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_GAME_SESSION_COORDINATOR_H_
+#endif  // MELON_RUNTIME_GAME_SESSION_COORDINATOR_H_

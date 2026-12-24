@@ -1,10 +1,10 @@
-#ifndef MOCKTAIL_COMPAT_GUEST_ABI_H_
-#define MOCKTAIL_COMPAT_GUEST_ABI_H_
+#ifndef MELON_COMPAT_GUEST_ABI_H_
+#define MELON_COMPAT_GUEST_ABI_H_
 
 #include <elf.h>
 #include <string_view>
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 #if defined(__aarch64__)
 // Android ABI name as it appears in APK lib/ directories and build metadata.
@@ -27,12 +27,12 @@ inline constexpr std::string_view kGuestSplitApkHashKey = "x86_64_split_apk";
 inline constexpr std::string_view kGuestCpuName = "x86_64";
 inline constexpr int kGuestElfMachine = EM_X86_64;
 #else
-#error "mocktail only supports aarch64 and x86_64 hosts"
+#error "melon only supports aarch64 and x86_64 hosts"
 #endif
 
 // APK zip entry holding the guest libroblox.so.
 inline constexpr std::string_view kGuestLibApkEntryPrefix = "lib/";
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
-#endif  // MOCKTAIL_COMPAT_GUEST_ABI_H_
+#endif  // MELON_COMPAT_GUEST_ABI_H_

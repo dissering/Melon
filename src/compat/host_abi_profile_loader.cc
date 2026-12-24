@@ -35,7 +35,7 @@
 #include "compat/file_digest_record.h"
 #include "compat/guest_abi.h"
 
-namespace mocktail::compat {
+namespace melon::compat {
 namespace {
 
 using Json = nlohmann::json;
@@ -1319,11 +1319,11 @@ ExternalHostAbiProfileResult InitializeHostAbiProfileFromEnvironment(
     const std::string& expected_build_id,
     bool explicit_unverified_authorization,
     const std::string& digest_record_directory) {
-  const char* profile_file = std::getenv("MOCKTAIL_HOST_ABI_PROFILE_FILE");
-  const char* canary = std::getenv("MOCKTAIL_HOST_ABI_CANARY");
+  const char* profile_file = std::getenv("MELON_HOST_ABI_PROFILE_FILE");
+  const char* canary = std::getenv("MELON_HOST_ABI_CANARY");
   const char* candidate_process =
-      std::getenv("MOCKTAIL_ALLOW_CANDIDATE_HOST_ABI");
-  const char* receipt = std::getenv("MOCKTAIL_HOST_ABI_APPROVAL_RECEIPT");
+      std::getenv("MELON_ALLOW_CANDIDATE_HOST_ABI");
+  const char* receipt = std::getenv("MELON_HOST_ABI_APPROVAL_RECEIPT");
   const bool has_profile = profile_file != nullptr && profile_file[0] != '\0';
   const bool has_canary_marker = canary != nullptr && canary[0] != '\0';
   const bool candidate_canary =
@@ -1447,4 +1447,4 @@ const HostAbiProfile* HostAbiProfileCatalog::Find(
   return nullptr;
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat

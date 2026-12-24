@@ -7,7 +7,7 @@
 
 #include "ui/slot_files.h"
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 namespace {
 

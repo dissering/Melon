@@ -6,7 +6,7 @@
 
 #include "runtime/status_factories.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 Status CheckJni(JNIEnv* env) {
@@ -290,4 +290,4 @@ Status RobloxMessageBusRequestBridge::ShutdownLocked() {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

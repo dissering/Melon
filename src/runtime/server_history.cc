@@ -18,7 +18,7 @@
 #include "runtime/discord_rpc.h"
 #include "runtime/json_file.h"
 
-namespace nightcap::session {
+namespace melon::session {
 namespace {
 
 namespace fs = std::filesystem;
@@ -158,14 +158,14 @@ bool ReadyToRewrite(const fs::path& file, std::string* error) {
     return false;
   }
   ::close(readable);
-  const mocktail::runtime::JsonFileReadResult read =
-      mocktail::runtime::ReadJsonObjectFile(file, "server history");
-  if (read.status == mocktail::runtime::JsonFileStatus::kReady &&
+  const melon::runtime::JsonFileReadResult read =
+      melon::runtime::ReadJsonObjectFile(file, "server history");
+  if (read.status == melon::runtime::JsonFileStatus::kReady &&
       read.value.contains("servers") && read.value["servers"].is_array()) {
     return true;
   }
   // A failed read may pass; only a file whose contents are bad is set aside.
-  if (read.status != mocktail::runtime::JsonFileStatus::kReady && !read.malformed) {
+  if (read.status != melon::runtime::JsonFileStatus::kReady && !read.malformed) {
     *error = read.error;
     return false;
   }
@@ -218,9 +218,9 @@ fs::path ServerHistoryFile(const fs::path& state_root) {
 }
 
 ServerList ReadServerHistory(const fs::path& file) {
-  const mocktail::runtime::JsonFileReadResult read =
-      mocktail::runtime::ReadJsonObjectFile(file, "server history");
-  if (read.status != mocktail::runtime::JsonFileStatus::kReady) return {};
+  const melon::runtime::JsonFileReadResult read =
+      melon::runtime::ReadJsonObjectFile(file, "server history");
+  if (read.status != melon::runtime::JsonFileStatus::kReady) return {};
   return ParseServers(read.value);
 }
 
@@ -281,9 +281,9 @@ bool UpdateServerHistory(const fs::path& file,
   }
   json servers = json::array();
   for (const PastServer& server : list) servers.push_back(ToJson(server));
-  return mocktail::runtime::WriteJsonFileAtomically(
+  return melon::runtime::WriteJsonFileAtomically(
       file, json{{"servers", servers}},
-      {"server history", "servers.json", ".nightcap-servers.tmp."}, error);
+      {"server history", "servers.json", ".melon-servers.tmp."}, error);
 }
 
 std::string RejoinLink(const PastServer& server) {
@@ -315,10 +315,10 @@ std::string InviteLink(const PastServer& server) {
     return {};
   }
   // Roblox's own /games/start links ignore gameInstanceId in a browser.
-  mocktail::runtime::RobloxExperienceLaunchRequest request;
+  melon::runtime::RobloxExperienceLaunchRequest request;
   request.place_id = server.place_id;
   request.game_instance_id = server.job_id;
-  return mocktail::runtime::BuildDiscordJoinUrl(request);
+  return melon::runtime::BuildDiscordJoinUrl(request);
 }
 
 std::optional<GameJoinLine> ParseGameJoinLog(std::string_view message) {
@@ -341,4 +341,4 @@ std::optional<GameJoinLine> ParseGameJoinLog(std::string_view message) {
   return line;
 }
 
-}  // namespace nightcap::session
+}  // namespace melon::session

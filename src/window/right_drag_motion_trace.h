@@ -5,9 +5,9 @@
 #include <string>
 #include <vector>
 
-#include "mocktail/platform/platform_runtime.h"
+#include "melon/platform/platform_runtime.h"
 
-namespace mocktail::window {
+namespace melon::window {
 
 // Session-log trace of each relative-mode camera drag: one summary line per
 // drag, plus a line for any single motion of 100 px or more during the drag or
@@ -34,4 +34,4 @@ class RightDragMotionTrace {
   float start_x_ = 0, start_y_ = 0;
 };
 
-}  // namespace mocktail::window
+}  // namespace melon::window

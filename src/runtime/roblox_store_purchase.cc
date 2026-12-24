@@ -12,7 +12,7 @@
 #include "runtime/desktop_notification.h"
 #include "runtime/owned_pthread.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 void RobloxStorePurchaseQueue::Push(jlong player_id, std::string product_id) {
@@ -86,15 +86,15 @@ void HandOffRobuxPurchaseToBrowser() {
 std::vector<EnvironmentChange> BrowserEnvironmentChanges(
     const char* (*get)(const char* name)) {
   std::vector<EnvironmentChange> changes;
-  const char* saved = get("MOCKTAIL_HOST_ENV");
+  const char* saved = get("MELON_HOST_ENV");
   if (saved == nullptr || std::strcmp(saved, "1") != 0) {
     return changes;
   }
-  const char* path = get("MOCKTAIL_HOST_PATH");
+  const char* path = get("MELON_HOST_PATH");
   changes.push_back({"PATH", path != nullptr
                                  ? std::optional<std::string>(path)
                                  : std::nullopt});
-  const char* library_path = get("MOCKTAIL_HOST_LD_LIBRARY_PATH");
+  const char* library_path = get("MELON_HOST_LD_LIBRARY_PATH");
   changes.push_back(
       {"LD_LIBRARY_PATH", library_path != nullptr && *library_path != '\0'
                               ? std::optional<std::string>(library_path)

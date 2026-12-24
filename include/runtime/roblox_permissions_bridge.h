@@ -1,8 +1,8 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_PERMISSIONS_BRIDGE_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_PERMISSIONS_BRIDGE_H_
+#ifndef MELON_RUNTIME_ROBLOX_PERMISSIONS_BRIDGE_H_
+#define MELON_RUNTIME_ROBLOX_PERMISSIONS_BRIDGE_H_
 #include "runtime/roblox_message_bus_request_bridge.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 using RobloxPermissionsMessageBusSymbols = RobloxMessageBusSymbols;
 using RobloxPermissionsMessageBusObjects = RobloxMessageBusObjects;
@@ -12,5 +12,5 @@ std::unique_ptr<RobloxMessageBusRequestBridge> MakeRobloxPermissionsBridge(
     RobloxPermissionsMessageBusSymbols symbols,
     RobloxPermissionsMessageBusObjects objects, bool microphone_enabled);
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 #endif

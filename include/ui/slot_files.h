@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_UI_SLOT_FILES_H_
-#define MOCKTAIL_UI_SLOT_FILES_H_
+#ifndef MELON_UI_SLOT_FILES_H_
+#define MELON_UI_SLOT_FILES_H_
 
 #include <filesystem>
 #include <system_error>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 
 bool ReplaceAllWith(const std::filesystem::path& source,

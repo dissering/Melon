@@ -6,7 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 

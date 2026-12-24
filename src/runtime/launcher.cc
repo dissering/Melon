@@ -8,7 +8,7 @@
 #include "runtime/roblox_share_link.h"
 #include "runtime/running_instance.h"
 
-namespace nightcap::launcher {
+namespace melon::launcher {
 namespace {
 
 constexpr std::string_view kExperiencePrefix =
@@ -77,9 +77,9 @@ bool LinkCodeSafe(std::string_view code) {
 }  // namespace
 
 bool Launchable(std::string_view link) {
-  mocktail::runtime::RobloxExperienceLaunchRequest request;
-  return nightcap::share_links::ServerShareLinkCode(link).has_value() ||
-         mocktail::runtime::ParseRobloxLaunchUri(link, &request).ok();
+  melon::runtime::RobloxExperienceLaunchRequest request;
+  return melon::share_links::ServerShareLinkCode(link).has_value() ||
+         melon::runtime::ParseRobloxLaunchUri(link, &request).ok();
 }
 
 std::optional<std::string> JoinLinkFromInput(std::string_view input,
@@ -98,7 +98,7 @@ std::optional<std::string> JoinLinkFromInput(std::string_view input,
   }
   std::string lowered(input);
   // Copied server links carry the server after the '#'.
-  const std::string join_page = std::string(mocktail::runtime::kDiscordJoinPage) + "#";
+  const std::string join_page = std::string(melon::runtime::kDiscordJoinPage) + "#";
   if (StartsWith(input, join_page)) {
     lowered = "https://www.roblox.com/games/start?" +
               std::string(input.substr(join_page.size()));
@@ -212,8 +212,8 @@ PlayCommand BuildPlayCommand(const std::string& program,
   command.arguments.push_back(link.empty() ? std::string("--play") : link);
   const std::string window_only[] = {
       std::string(kPlayProgramVariable) + "=",
-      std::string(mocktail::runtime::kRestartProgramVariable) + "=",
-      std::string(mocktail::runtime::kInstanceLockVariable) + "=",
+      std::string(melon::runtime::kRestartProgramVariable) + "=",
+      std::string(melon::runtime::kInstanceLockVariable) + "=",
       std::string(kFromLauncherVariable) + "=",
       "XDG_ACTIVATION_TOKEN=", "DESKTOP_STARTUP_ID="};
   for (char* const* entry = inherited; entry != nullptr && *entry != nullptr; ++entry) {
@@ -234,4 +234,4 @@ PlayCommand BuildPlayCommand(const std::string& program,
   return command;
 }
 
-}  // namespace nightcap::launcher
+}  // namespace melon::launcher

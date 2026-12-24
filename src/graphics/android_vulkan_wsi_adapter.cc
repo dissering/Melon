@@ -1,8 +1,8 @@
-#include "mocktail/graphics/android_vulkan_wsi_adapter.h"
+#include "melon/graphics/android_vulkan_wsi_adapter.h"
 
 #include <algorithm>
 
-namespace mocktail {
+namespace melon {
 namespace graphics {
 namespace {
 
@@ -71,4 +71,4 @@ Status TranslateAndroidVulkanInstanceExtensions(
 }
 
 }  // namespace graphics
-}  // namespace mocktail
+}  // namespace melon

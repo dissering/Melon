@@ -1,13 +1,13 @@
-#ifndef MOCKTAIL_RUNTIME_PROCESS_LAUNCH_POLICY_H_
-#define MOCKTAIL_RUNTIME_PROCESS_LAUNCH_POLICY_H_
+#ifndef MELON_RUNTIME_PROCESS_LAUNCH_POLICY_H_
+#define MELON_RUNTIME_PROCESS_LAUNCH_POLICY_H_
 
 #include <string>
 #include <vector>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 // Unsets inherited MIMALLOC_* variables (any case) so libroblox's embedded
-// mimalloc uses its defaults; MOCKTAIL_KEEP_MIMALLOC_ENV=1 keeps them.
+// mimalloc uses its defaults; MELON_KEEP_MIMALLOC_ENV=1 keeps them.
 // Returns the names cleared. On failure, sets *error and stops.
 std::vector<std::string> ClearHostMimallocEnvironment(std::string* error);
 
@@ -19,6 +19,6 @@ std::vector<std::string> ClearHostMimallocEnvironment(std::string* error);
 // hard limits or signal dispositions.
 std::string ApplyInteractiveProcessLaunchPolicy();
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime
 
-#endif  // MOCKTAIL_RUNTIME_PROCESS_LAUNCH_POLICY_H_
+#endif  // MELON_RUNTIME_PROCESS_LAUNCH_POLICY_H_

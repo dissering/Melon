@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_UI_PLUGINS_PAGE_H_
-#define NIGHTCAP_UI_PLUGINS_PAGE_H_
+#ifndef MELON_UI_PLUGINS_PAGE_H_
+#define MELON_UI_PLUGINS_PAGE_H_
 
 #include <gtk/gtk.h>
 
@@ -7,7 +7,7 @@
 #include <functional>
 #include <string>
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 
 struct PluginsPageHost {

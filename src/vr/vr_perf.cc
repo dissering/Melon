@@ -1,11 +1,11 @@
-#include "mocktail/vr/vr_perf.h"
+#include "melon/vr/vr_perf.h"
 
 #include <time.h>
 
 #include <algorithm>
 #include <cstdio>
 
-namespace mocktail::vr::perf {
+namespace melon::vr::perf {
 namespace {
 
 Collector& Global() {
@@ -17,16 +17,16 @@ Collector& Global() {
 
 bool Enabled() {
   static const bool enabled = [] {
-    const char* value = std::getenv("MOCKTAIL_VR_PERF");
+    const char* value = std::getenv("MELON_VR_PERF");
     return value != nullptr && value[0] != '\0' && *value != '0';
   }();
   if (!enabled) return false;
   static const std::uint64_t start = [] {
-    const char* value = std::getenv("MOCKTAIL_VR_MEASURE_START_NS");
+    const char* value = std::getenv("MELON_VR_MEASURE_START_NS");
     return value ? std::strtoull(value, nullptr, 10) : 0ULL;
   }();
   static const std::uint64_t end = [] {
-    const char* value = std::getenv("MOCKTAIL_VR_MEASURE_END_NS");
+    const char* value = std::getenv("MELON_VR_MEASURE_END_NS");
     return value ? std::strtoull(value, nullptr, 10) : ~0ULL;
   }();
   if (start == 0 && end == ~0ULL) return true;
@@ -222,4 +222,4 @@ void Collector::EmitIfDue(std::uint64_t now_ns, const char* context) {
 
 Collector& ProcessCollector() { return Global(); }
 
-}  // namespace mocktail::vr::perf
+}  // namespace melon::vr::perf

@@ -4,7 +4,7 @@
 
 #include "runtime/message_bus_json.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 constexpr std::size_t kMaximumFeatures = 64;
@@ -87,4 +87,4 @@ std::unique_ptr<RobloxMessageBusRequestBridge> MakeRobloxPermissionsBridge(
       });
 }
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

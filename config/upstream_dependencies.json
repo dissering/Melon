@@ -50,7 +50,7 @@
       },
       "notes": [
         "The historical android_core submodule is vendored as four exact upstream subtrees plus its Apache license marker and NOTICE; unrelated core directories remain omitted.",
-        "The patch records the C++ atomic compatibility layer, libc portability adapters, portable recursive locking, host C++ container reconstruction, the Linux PATH_MAX required by fortified realpath, and Mocktail constructor hooks."
+        "The patch records the C++ atomic compatibility layer, libc portability adapters, portable recursive locking, host C++ container reconstruction, the Linux PATH_MAX required by fortified realpath, and Melon constructor hooks."
       ]
     },
     "ANGLE-Headers": {

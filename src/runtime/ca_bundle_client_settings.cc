@@ -2,7 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 bool MergeCaBundleClientSettingsOverrides(std::string_view base_json,
                                           std::string* merged_json,
@@ -19,4 +19,4 @@ bool MergeCaBundleClientSettingsOverrides(std::string_view base_json,
   return true;
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

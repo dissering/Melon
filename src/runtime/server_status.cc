@@ -7,10 +7,10 @@
 
 #include "runtime/roblox_presence_resolver.h"
 
-namespace nightcap::session {
+namespace melon::session {
 namespace {
 
-using mocktail::runtime::HttpsReply;
+using melon::runtime::HttpsReply;
 
 constexpr char kJoinServerUrl[] =
     "https://gamejoin.roblox.com/v1/join-game-instance";
@@ -65,7 +65,7 @@ std::string CheckedRejoinLink(PastServer server, const PostJoin& post,
 std::string RejoinAfterCheck(const PastServer& server,
                              const std::atomic<bool>* cancel) {
   const auto started = std::chrono::steady_clock::now();
-  std::string cookie = mocktail::runtime::ReadStoredRoblosecurityCookie();
+  std::string cookie = melon::runtime::ReadStoredRoblosecurityCookie();
   if (cookie.empty()) return RejoinLink(server);
   std::string answer;
   std::string link = CheckedRejoinLink(
@@ -73,7 +73,7 @@ std::string RejoinAfterCheck(const PastServer& server,
       [&cookie, cancel](const std::string& url, const std::string& body,
                         const std::vector<std::string>& headers,
                         const std::string& csrf_token) {
-        return mocktail::runtime::PostHttpsJson(url, body, cookie, csrf_token,
+        return melon::runtime::PostHttpsJson(url, body, cookie, csrf_token,
                                                 headers, cancel);
       },
       &answer);
@@ -89,4 +89,4 @@ std::string RejoinAfterCheck(const PastServer& server,
   return link;
 }
 
-}  // namespace nightcap::session
+}  // namespace melon::session

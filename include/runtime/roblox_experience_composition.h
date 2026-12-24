@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_EXPERIENCE_COMPOSITION_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_EXPERIENCE_COMPOSITION_H_
+#ifndef MELON_RUNTIME_ROBLOX_EXPERIENCE_COMPOSITION_H_
+#define MELON_RUNTIME_ROBLOX_EXPERIENCE_COMPOSITION_H_
 
 #include <jni.h>
 
@@ -12,7 +12,7 @@
 #include <string>
 #include <string_view>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "runtime/owned_pthread.h"
 #include "runtime/roblox_browser_service_bridge.h"
 #include "runtime/roblox_call_protocol_bridge.h"
@@ -29,7 +29,7 @@ namespace jnivm {
 class VM;
 }  // namespace jnivm
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 class RobloxExperienceCompositionWebSurfaceTest;
@@ -317,6 +317,6 @@ class RobloxExperienceComposition final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_EXPERIENCE_COMPOSITION_H_
+#endif  // MELON_RUNTIME_ROBLOX_EXPERIENCE_COMPOSITION_H_

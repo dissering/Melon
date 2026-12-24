@@ -1,7 +1,7 @@
-#ifndef MOCKTAIL_RUNTIME_PROCESS_DIAGNOSTICS_H_
-#define MOCKTAIL_RUNTIME_PROCESS_DIAGNOSTICS_H_
+#ifndef MELON_RUNTIME_PROCESS_DIAGNOSTICS_H_
+#define MELON_RUNTIME_PROCESS_DIAGNOSTICS_H_
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 enum class ProcessDiagnosticStage { kStartup, kNativeRuntime, kShutdown };
 
@@ -10,6 +10,6 @@ enum class ProcessDiagnosticStage { kStartup, kNativeRuntime, kShutdown };
 void InstallCpuLimitDiagnostics();
 void LogProcessDiagnostics(ProcessDiagnosticStage stage);
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime
 
-#endif  // MOCKTAIL_RUNTIME_PROCESS_DIAGNOSTICS_H_
+#endif  // MELON_RUNTIME_PROCESS_DIAGNOSTICS_H_

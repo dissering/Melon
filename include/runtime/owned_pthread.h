@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_RUNTIME_OWNED_PTHREAD_H_
-#define MOCKTAIL_RUNTIME_OWNED_PTHREAD_H_
+#ifndef MELON_RUNTIME_OWNED_PTHREAD_H_
+#define MELON_RUNTIME_OWNED_PTHREAD_H_
 
 #include <pthread.h>
 
 #include <cstddef>
 #include <functional>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 using PthreadEntryPoint = void* (*)(void* context);
@@ -69,6 +69,6 @@ const char* OwnedPthreadWaitStatusName(OwnedPthreadWaitStatus status);
 bool StartDetachedThread(std::function<void()> work);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_OWNED_PTHREAD_H_
+#endif  // MELON_RUNTIME_OWNED_PTHREAD_H_

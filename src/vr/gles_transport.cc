@@ -1,16 +1,16 @@
 #include "vr/gles_transport.h"
-#include "mocktail/vr/openxr_backend.h"
+#include "melon/vr/openxr_backend.h"
 
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <cstdio>
 #include <cstring>
 
-extern "C" void *mocktail_vr_initializing_object();
-extern "C" bool mocktail_vr_current_eye(void **, int *, void **);
-extern "C" void mocktail_vr_consume_eye();
+extern "C" void *melon_vr_initializing_object();
+extern "C" bool melon_vr_current_eye(void **, int *, void **);
+extern "C" void melon_vr_consume_eye();
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 // The window owns a single EGL context. Function pointers are loaded from
 // that exact SDL EGL/GLES implementation, never from libGL or the guest shim.
@@ -213,7 +213,7 @@ void GlesTransport::ResetEyes() {
   eyes_[1] = {};
 }
 void GlesTransport::Generated(int count, const unsigned *ids) {
-  void *owner = mocktail_vr_initializing_object();
+  void *owner = melon_vr_initializing_object();
   if (!owner || !ids)
     return;
   for (int i = 0; i < count; ++i)
@@ -274,7 +274,7 @@ void GlesTransport::Bind(unsigned target, unsigned framebuffer,
   void *owner = nullptr;
   void *guest_fb = nullptr;
   int eye = -1;
-  if (!mocktail_vr_current_eye(&owner, &eye, &guest_fb) || eye < 0 || eye > 1 ||
+  if (!melon_vr_current_eye(&owner, &eye, &guest_fb) || eye < 0 || eye > 1 ||
       found->second != owner)
     return;
   if (frame == UINT64_MAX) {
@@ -332,7 +332,7 @@ void GlesTransport::Bind(unsigned target, unsigned framebuffer,
                 size.height,
                 owner,
                 frame};
-  mocktail_vr_consume_eye();
+  melon_vr_consume_eye();
   if (changed)
     std::fprintf(
         stderr,
@@ -421,4 +421,4 @@ bool GlesTransport::Upload(unsigned texture, int width, int height,
   gl.Flush();
   return true;
 }
-} // namespace mocktail::vr
+} // namespace melon::vr

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_SERVICES_AUTH_SERVICE_H_
-#define MOCKTAIL_SERVICES_AUTH_SERVICE_H_
+#ifndef MELON_SERVICES_AUTH_SERVICE_H_
+#define MELON_SERVICES_AUTH_SERVICE_H_
 
 #include <atomic>
 #include <cstdint>
@@ -8,7 +8,7 @@
 
 #include "services/http_client.h"
 
-namespace mocktail {
+namespace melon {
 namespace services {
 
 enum class AuthCookieStatus {
@@ -75,6 +75,6 @@ class AuthService {
 };
 
 }  // namespace services
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_SERVICES_AUTH_SERVICE_H_
+#endif  // MELON_SERVICES_AUTH_SERVICE_H_

@@ -10,7 +10,7 @@
 
 #include "runtime/place_metadata.h"
 
-namespace nightcap::servers {
+namespace melon::servers {
 namespace {
 
 constexpr std::size_t kMaximumNameBytes = 48;
@@ -212,9 +212,9 @@ std::optional<std::uint32_t> ServerLocationList::StunBlockFor(std::string_view a
 void ServerLocationList::Load() {
   loaded_ = true;
   if (cache_file_.empty()) return;
-  const mocktail::runtime::JsonFileReadResult read =
-      mocktail::runtime::ReadJsonObjectFile(cache_file_, source_.name);
-  if (read.status != mocktail::runtime::JsonFileStatus::kReady) return;
+  const melon::runtime::JsonFileReadResult read =
+      melon::runtime::ReadJsonObjectFile(cache_file_, source_.name);
+  if (read.status != melon::runtime::JsonFileStatus::kReady) return;
   const auto fetched = read.value.find("fetched");
   const auto ranges = read.value.find("ranges");
   const auto format = read.value.find("format");
@@ -270,7 +270,7 @@ void ServerLocationList::Refresh(std::int64_t now, const std::atomic<bool>* canc
   std::string error;
   std::error_code ignored;
   std::filesystem::create_directories(cache_file_.parent_path(), ignored);
-  if (!mocktail::runtime::WriteJsonFileAtomically(
+  if (!melon::runtime::WriteJsonFileAtomically(
           cache_file_,
           {{"format", kCacheFormat}, {"fetched", now}, {"ranges", std::move(stored)}},
           {std::string(source_.name), cache_file_.filename().string(), ".servers-"},
@@ -280,4 +280,4 @@ void ServerLocationList::Refresh(std::int64_t now, const std::atomic<bool>* canc
   }
 }
 
-}  // namespace nightcap::servers
+}  // namespace melon::servers

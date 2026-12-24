@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii from komaruworld/melon. See README "About this fork".
 #include "jnivm/jnivm.h"
 
 #include "jni_references.h"
@@ -6,7 +6,7 @@
 #include "jni_fields.h"
 #include "jni_strings.h"
 
-#include "mocktail/audio/fmod_thread_floating_point.h"
+#include "melon/audio/fmod_thread_floating_point.h"
 
 #include <algorithm>
 #include <atomic>
@@ -52,19 +52,19 @@ const MethodCallback* Class::FindMethod(const std::string& method_name,
 }
 
 extern "C" {
-void* mocktail_gameactivity_on_start_native = nullptr;
-void* mocktail_gameactivity_on_resume_native = nullptr;
-void* mocktail_gameactivity_on_surface_created_native = nullptr;
-void* mocktail_gameactivity_on_surface_changed_native = nullptr;
-void* mocktail_gameactivity_on_surface_redraw_needed_native = nullptr;
-void* mocktail_gameactivity_on_trim_memory_native = nullptr;
+void* melon_gameactivity_on_start_native = nullptr;
+void* melon_gameactivity_on_resume_native = nullptr;
+void* melon_gameactivity_on_surface_created_native = nullptr;
+void* melon_gameactivity_on_surface_changed_native = nullptr;
+void* melon_gameactivity_on_surface_redraw_needed_native = nullptr;
+void* melon_gameactivity_on_trim_memory_native = nullptr;
 }
 
 namespace {
 thread_local JNIEnv* g_thread_local_env = nullptr;
 thread_local JNIEnv g_thread_env_storage = {};
 thread_local VM* g_thread_vm_instance = nullptr;
-thread_local mocktail::audio::FmodThreadFloatingPointMode g_thread_audio_fp_mode;
+thread_local melon::audio::FmodThreadFloatingPointMode g_thread_audio_fp_mode;
 
 // Authentication preflight can briefly own a second VM. Keep every live
 // owner registered so discarding that candidate cannot disable the VM that
@@ -107,7 +107,7 @@ const VmLookupCache& LookupVm() {
 }
 
 bool JniVmTraceEnabled() {
-  static const bool enabled = std::getenv("MOCKTAIL_JNI_VM_TRACE") != nullptr;
+  static const bool enabled = std::getenv("MELON_JNI_VM_TRACE") != nullptr;
   return enabled;
 }
 
@@ -145,9 +145,9 @@ bool EnvironmentTraceEnabled(const char* name) {
 
 bool StringTraceEnabled() {
   static const bool enabled =
-      EnvironmentTraceEnabled("MOCKTAIL_JNI_STRING_TRACE") ||
-      EnvironmentTraceEnabled("MOCKTAIL_TRACE_ALL") ||
-      EnvironmentTraceEnabled("MOCKTAIL_FULL_TRACE");
+      EnvironmentTraceEnabled("MELON_JNI_STRING_TRACE") ||
+      EnvironmentTraceEnabled("MELON_TRACE_ALL") ||
+      EnvironmentTraceEnabled("MELON_FULL_TRACE");
   return enabled;
 }
 
@@ -304,30 +304,30 @@ std::string GetterFieldName(const char* method_name) {
 }
 
 bool ResolvedDarkTheme() {
-  const char* theme = std::getenv("MOCKTAIL_RESOLVED_THEME_INTERNAL");
+  const char* theme = std::getenv("MELON_RESOLVED_THEME_INTERNAL");
   return theme == nullptr || std::strcmp(theme, "Light") != 0;
 }
 
 jint IntResultForName(jmethodID method_id) {
   const JniMethod method = MethodOf(method_id);
   if (method == JniMethod::kGetScreenWidth) {
-    return mocktail::runtime::ParseDisplaySize(
-               std::getenv(mocktail::runtime::kDisplaySizeEnvironment))
+    return melon::runtime::ParseDisplaySize(
+               std::getenv(melon::runtime::kDisplaySizeEnvironment))
         .width;
   }
   if (method == JniMethod::kGetScreenHeight) {
-    return mocktail::runtime::ParseDisplaySize(
-               std::getenv(mocktail::runtime::kDisplaySizeEnvironment))
+    return melon::runtime::ParseDisplaySize(
+               std::getenv(melon::runtime::kDisplaySizeEnvironment))
         .height;
   }
   if (method == JniMethod::kGetWidth) {
-    return mocktail::runtime::ParseDisplaySize(
-               std::getenv(mocktail::runtime::kWindowSizeEnvironment))
+    return melon::runtime::ParseDisplaySize(
+               std::getenv(melon::runtime::kWindowSizeEnvironment))
         .width;
   }
   if (method == JniMethod::kGetHeight) {
-    return mocktail::runtime::ParseDisplaySize(
-               std::getenv(mocktail::runtime::kWindowSizeEnvironment))
+    return melon::runtime::ParseDisplaySize(
+               std::getenv(melon::runtime::kWindowSizeEnvironment))
         .height;
   }
   if (method == JniMethod::kGetDensityDpi) {
@@ -406,7 +406,7 @@ jlong NanoTime() {
 
 RobloxAuthIdentity ResearchRobloxIdentityFromEnvironment() {
   RobloxAuthIdentity identity;
-  const char* value = std::getenv("MOCKTAIL_ROBLOX_USER_ID");
+  const char* value = std::getenv("MELON_ROBLOX_USER_ID");
   if (!value || value[0] == '\0') {
     return identity;
   }
@@ -423,7 +423,7 @@ RobloxAuthIdentity ResearchRobloxIdentityFromEnvironment() {
 
   // Normal startup injects identity through VM::SetRobloxAuthIdentity.
   identity.user_id = static_cast<int64_t>(parsed);
-  const char* username = std::getenv("MOCKTAIL_ROBLOX_USERNAME");
+  const char* username = std::getenv("MELON_ROBLOX_USERNAME");
   if (username && username[0] != '\0') {
     identity.username = username;
     identity.display_name = username;
@@ -734,12 +734,12 @@ void ClearLegacyCookieStore() {
   g_cookie_store_loaded = false;
 }
 
-std::string MocktailConfigRoot() {
-  const char* root = std::getenv("MOCKTAIL_CONFIG_ROOT");
+std::string MelonConfigRoot() {
+  const char* root = std::getenv("MELON_CONFIG_ROOT");
   if (root && root[0] != '\0') {
     return root;
   }
-  return HomePath("/.config/mocktail");
+  return HomePath("/.config/melon");
 }
 
 void EnsureCookieStoreLoadedLocked() {
@@ -748,17 +748,17 @@ void EnsureCookieStoreLoadedLocked() {
   }
   g_cookie_store_loaded = true;
 
-  const char* env_cookie = std::getenv("MOCKTAIL_ROBLOX_COOKIES");
+  const char* env_cookie = std::getenv("MELON_ROBLOX_COOKIES");
   g_cookie_header = NormalizeCookieHeader(env_cookie ? env_cookie : "");
   if (g_cookie_header.empty()) {
-    const char* cookie_file = std::getenv("MOCKTAIL_COOKIE_FILE");
+    const char* cookie_file = std::getenv("MELON_COOKIE_FILE");
     if (cookie_file && cookie_file[0] != '\0') {
       g_cookie_header = NormalizeCookieHeader(ReadTextFile(cookie_file));
     }
   }
   if (g_cookie_header.empty()) {
     g_cookie_header =
-        NormalizeCookieHeader(ReadTextFile(MocktailConfigRoot() + "/cookie"));
+        NormalizeCookieHeader(ReadTextFile(MelonConfigRoot() + "/cookie"));
   }
   if (TraceEnabled()) {
     std::cout << "  [JNI] cookie store loaded bytes="
@@ -987,9 +987,9 @@ bool FmodBooleanResultForMethod(jmethodID method_id, jboolean* result) {
 }
 
 jlong ParseLocalStorageUserIdFromEnv() {
-  const char* value = std::getenv("MOCKTAIL_LOCAL_STORAGE_CURRENT_USER_ID");
+  const char* value = std::getenv("MELON_LOCAL_STORAGE_CURRENT_USER_ID");
   if (!value || value[0] == '\0') {
-    value = std::getenv("MOCKTAIL_ROBLOX_USER_ID");
+    value = std::getenv("MELON_ROBLOX_USER_ID");
   }
   if (!value || value[0] == '\0') {
     return 0;
@@ -1376,7 +1376,7 @@ void HandleVoidMethod(jobject obj, jmethodID method_id, va_list args) {
       SetBooleanFieldRaw(obj, "bootstrapStarted", JNI_TRUE);
       if (TraceEnabled()) {
         std::cout << "  [JNI] MainGameActivity.bootstrapTheApp no-op; "
-                  << "native bootstrap is driven by Mocktail\n";
+                  << "native bootstrap is driven by Melon\n";
       }
       return;
     }
@@ -1598,10 +1598,10 @@ jobject MakePackageInfoObject() {
   jobject object = SingletonObject("android/content/pm/PackageInfo");
   SetStringFieldRaw(object, "packageName", "com.roblox.client");
   SetObjectFieldRaw(object, "applicationInfo", MakeApplicationInfoObject());
-  const char* version_name = std::getenv("MOCKTAIL_ROBLOX_VERSION");
+  const char* version_name = std::getenv("MELON_ROBLOX_VERSION");
   SetStringFieldRaw(object, "versionName",
                     version_name != nullptr ? version_name : "unknown");
-  const char* version_code = std::getenv("MOCKTAIL_ROBLOX_VERSION_CODE");
+  const char* version_code = std::getenv("MELON_ROBLOX_VERSION_CODE");
   const int parsed_version_code =
       version_code != nullptr ? std::atoi(version_code) : 0;
   SetIntFieldRaw(object, "versionCode", parsed_version_code);
@@ -1616,7 +1616,7 @@ jobject MakeDeviceStaticParamsObject() {
     const PlatformIdentity identity = CurrentPlatformIdentity();
     SetStringFieldRaw(object, "osVersion", "Android 13");
     SetStringFieldRaw(object, "deviceName", identity.device_name.c_str());
-    const char* app_version = std::getenv("MOCKTAIL_ROBLOX_VERSION");
+    const char* app_version = std::getenv("MELON_ROBLOX_VERSION");
     SetStringFieldRaw(object, "appVersion", app_version != nullptr ? app_version : "unknown");
     SetStringFieldRaw(object, "manufacturer", identity.manufacturer.c_str());
     SetStringFieldRaw(object, "model", identity.model.c_str());
@@ -1627,9 +1627,9 @@ jobject MakeDeviceStaticParamsObject() {
     SetStringFieldRaw(object, "socModel", identity.soc_model.c_str());
     SetStringFieldRaw(object, "soc_model", identity.soc_model.c_str());
     SetBooleanFieldRaw(object, "cpu64Bit", JNI_TRUE);
-    const mocktail::runtime::DisplaySize host_display =
-        mocktail::runtime::ParseDisplaySize(
-            std::getenv(mocktail::runtime::kDisplaySizeEnvironment));
+    const melon::runtime::DisplaySize host_display =
+        melon::runtime::ParseDisplaySize(
+            std::getenv(melon::runtime::kDisplaySizeEnvironment));
     SetIntFieldRaw(object, "screenWidth", host_display.width);
     SetIntFieldRaw(object, "screenHeight", host_display.height);
     SetIntFieldRaw(object, "screenDensityDpi", 160);
@@ -1805,9 +1805,9 @@ void EnsureAndroidObjectGraph() {
   SetObjectFieldRaw(decor_view, "holder", surface_holder);
   SetObjectFieldRaw(decor_view, "surface", surface);
   SetObjectFieldRaw(decor_view, "display", display);
-  const mocktail::runtime::DisplaySize host_window =
-      mocktail::runtime::ParseDisplaySize(
-          std::getenv(mocktail::runtime::kWindowSizeEnvironment));
+  const melon::runtime::DisplaySize host_window =
+      melon::runtime::ParseDisplaySize(
+          std::getenv(melon::runtime::kWindowSizeEnvironment));
   SetIntFieldRaw(decor_view, "width", host_window.width);
   SetIntFieldRaw(decor_view, "height", host_window.height);
 
@@ -1823,9 +1823,9 @@ void EnsureAndroidObjectGraph() {
   SetBooleanFieldRaw(surface, "valid", JNI_TRUE);
   SetBooleanFieldRaw(surface, "isValid", JNI_TRUE);
 
-  const mocktail::runtime::DisplaySize host_display =
-      mocktail::runtime::ParseDisplaySize(
-          std::getenv(mocktail::runtime::kDisplaySizeEnvironment));
+  const melon::runtime::DisplaySize host_display =
+      melon::runtime::ParseDisplaySize(
+          std::getenv(melon::runtime::kDisplaySizeEnvironment));
   SetIntFieldRaw(display, "width", host_display.width);
   SetIntFieldRaw(display, "height", host_display.height);
   SetIntFieldRaw(display, "rotation", 0);
@@ -2780,7 +2780,7 @@ bool HandleFmodAudioDeviceBooleanMethod(jobject obj, jmethodID method_id,
       DispatchFmodAudioDeviceInit(obj, channels, sample_rate_hz,
                                   block_size_frames, block_count);
   if (!initialized) {
-    std::cerr << "  [nightcap][audio] FMOD AudioDevice.init rejected by "
+    std::cerr << "  [melon][audio] FMOD AudioDevice.init rejected by "
                  "host bridge\n";
   }
   if (result != nullptr) {
@@ -3019,7 +3019,7 @@ jobject StaticObjectResultForMethod(jmethodID method_id) {
     return MakeString("/data/user/0/com.roblox.client/files");
   }
   if (method == JniMethod::kGetAppVersion) {
-    const char* app_version = std::getenv("MOCKTAIL_ROBLOX_VERSION");
+    const char* app_version = std::getenv("MELON_ROBLOX_VERSION");
     return MakeString(app_version != nullptr ? app_version : "unknown");
   }
   if (method == JniMethod::kGetLastLoggedInUserId) {
@@ -3089,7 +3089,7 @@ jobject ObjectResultForMethod(jmethodID method_id) {
     return MakeString(identity.device_code.c_str());
   }
   if (method == JniMethod::kGetBuildId) {
-    return MakeString("MOCKTAIL");
+    return MakeString("MELON");
   }
   if (method == JniMethod::kGetBuildType) {
     return MakeString("user");
@@ -4132,9 +4132,9 @@ jobject CreateAndroidConfiguration(JNIEnv* env) {
   SetIntFieldRaw(configuration, "navigationHidden", 1);
   SetIntFieldRaw(configuration, "orientation", 2);
   // Density is 1.0, so dp equals window pixels.
-  const mocktail::runtime::DisplaySize config_window =
-      mocktail::runtime::ParseDisplaySize(
-          std::getenv(mocktail::runtime::kWindowSizeEnvironment));
+  const melon::runtime::DisplaySize config_window =
+      melon::runtime::ParseDisplaySize(
+          std::getenv(melon::runtime::kWindowSizeEnvironment));
   SetIntFieldRaw(configuration, "screenHeightDp", config_window.height);
   SetIntFieldRaw(configuration, "screenLayout", 0);
   SetIntFieldRaw(configuration, "screenWidthDp", config_window.width);
@@ -4874,7 +4874,7 @@ void VM::RegisterWebRtcAudioManagerNative(const char* name,
 bool VM::DispatchWebRtcAudioManagerConstruct(jobject manager,
                                              jlong native_audio_manager) {
   const auto fail = [](const char* reason) {
-    std::cerr << "  [nightcap][audio] WebRTC audio manager parameters_failed "
+    std::cerr << "  [melon][audio] WebRTC audio manager parameters_failed "
               << "reason=" << reason << '\n';
     return false;
   };
@@ -4883,7 +4883,7 @@ bool VM::DispatchWebRtcAudioManagerConstruct(jobject manager,
   }
   SetLongFieldRaw(manager, "nativeAudioManager", native_audio_manager);
   SetBooleanFieldRaw(manager, "initialized", JNI_FALSE);
-  SetBooleanFieldRaw(manager, "mocktailAudioParametersCached", JNI_FALSE);
+  SetBooleanFieldRaw(manager, "melonAudioParametersCached", JNI_FALSE);
   WebRtcAudioManagerBinding binding;
   void* native = nullptr;
   {
@@ -4934,8 +4934,8 @@ bool VM::DispatchWebRtcAudioManagerConstruct(jobject manager,
       parameters.pro_audio, parameters.aaudio,
       parameters.output_buffer_size_frames, parameters.input_buffer_size_frames,
       native_audio_manager);
-  SetBooleanFieldRaw(manager, "mocktailAudioParametersCached", JNI_TRUE);
-  std::cout << "  [nightcap][audio] WebRTC audio manager parameters "
+  SetBooleanFieldRaw(manager, "melonAudioParametersCached", JNI_TRUE);
+  std::cout << "  [melon][audio] WebRTC audio manager parameters "
             << "sample_rate_hz=" << parameters.sample_rate_hz
             << " output_channels=" << parameters.output_channels
             << " input_channels=" << parameters.input_channels << '\n'
@@ -4951,14 +4951,14 @@ bool VM::DispatchWebRtcAudioManagerInit(jobject manager) {
   }
   const bool initialized =
       ObjectClassName(manager) == "org/webrtc/voiceengine/WebRtcAudioManager" &&
-      BooleanFieldValue(manager, "mocktailAudioParametersCached") == JNI_TRUE &&
+      BooleanFieldValue(manager, "melonAudioParametersCached") == JNI_TRUE &&
       binding.context != nullptr && binding.callbacks.init != nullptr &&
       (BooleanFieldValue(manager, "initialized") == JNI_TRUE ||
        binding.callbacks.init(binding.context.get(), manager));
   SetBooleanFieldRaw(manager, "initialized",
                      initialized ? JNI_TRUE : JNI_FALSE);
   if (!initialized) {
-    std::cerr << "  [nightcap][audio] WebRTC audio manager init_failed "
+    std::cerr << "  [melon][audio] WebRTC audio manager init_failed "
                  "reason=parameters or host manager unavailable\n";
   }
   return initialized;
@@ -4982,7 +4982,7 @@ void VM::DispatchWebRtcAudioManagerDispose(jobject manager) {
 
 void VM::DispatchWebRtcAudioManagerMicrophoneMute(jobject manager, bool muted) {
   if (ObjectClassName(manager) != "org/webrtc/voiceengine/WebRtcAudioManager" ||
-      BooleanFieldValue(manager, "mocktailAudioParametersCached") != JNI_TRUE) {
+      BooleanFieldValue(manager, "melonAudioParametersCached") != JNI_TRUE) {
     return;
   }
   WebRtcAudioManagerBinding binding;
@@ -5613,7 +5613,7 @@ void ReportUnimplementedJniFunction(const char* name,
 // Fills a slot with a function that ignores its arguments and returns zero.
 // The caller owns its argument registers and stack, so ignoring them is safe.
 // A void result ignores the value left in rax.
-#define MOCKTAIL_JNI_STUB(name, result)                                      \
+#define MELON_JNI_STUB(name, result)                                      \
   table.name = reinterpret_cast<decltype(table.name)>(                       \
       reinterpret_cast<AnyFunction>(+[]() -> result {                        \
         static std::atomic<bool> reported{false};                            \
@@ -5621,49 +5621,49 @@ void ReportUnimplementedJniFunction(const char* name,
         return result{};                                                     \
       }))
 
-#define MOCKTAIL_JNI_STUB_NONVIRTUAL(type, result)                           \
-  MOCKTAIL_JNI_STUB(CallNonvirtual##type##Method, result);                   \
-  MOCKTAIL_JNI_STUB(CallNonvirtual##type##MethodV, result);                  \
-  MOCKTAIL_JNI_STUB(CallNonvirtual##type##MethodA, result)
+#define MELON_JNI_STUB_NONVIRTUAL(type, result)                           \
+  MELON_JNI_STUB(CallNonvirtual##type##Method, result);                   \
+  MELON_JNI_STUB(CallNonvirtual##type##MethodV, result);                  \
+  MELON_JNI_STUB(CallNonvirtual##type##MethodA, result)
 
-#define MOCKTAIL_JNI_STUB_ARRAY(type)                                        \
-  MOCKTAIL_JNI_STUB(New##type##Array, ZeroWord);                             \
-  MOCKTAIL_JNI_STUB(Get##type##ArrayElements, ZeroWord);                     \
-  MOCKTAIL_JNI_STUB(Release##type##ArrayElements, ZeroWord);                 \
-  MOCKTAIL_JNI_STUB(Get##type##ArrayRegion, ZeroWord);                       \
-  MOCKTAIL_JNI_STUB(Set##type##ArrayRegion, ZeroWord)
+#define MELON_JNI_STUB_ARRAY(type)                                        \
+  MELON_JNI_STUB(New##type##Array, ZeroWord);                             \
+  MELON_JNI_STUB(Get##type##ArrayElements, ZeroWord);                     \
+  MELON_JNI_STUB(Release##type##ArrayElements, ZeroWord);                 \
+  MELON_JNI_STUB(Get##type##ArrayRegion, ZeroWord);                       \
+  MELON_JNI_STUB(Set##type##ArrayRegion, ZeroWord)
 
 // Installed before the real functions, which replace their stubs. A slot left
 // null would send the guest to address 0 when it calls the function.
 void InstallUnimplementedJniFunctions(JNINativeInterface_& table) {
-  MOCKTAIL_JNI_STUB(DefineClass, ZeroWord);
-  MOCKTAIL_JNI_STUB(GetModule, ZeroWord);
-  MOCKTAIL_JNI_STUB(GetStringCritical, ZeroWord);
-  MOCKTAIL_JNI_STUB(ReleaseStringCritical, ZeroWord);
+  MELON_JNI_STUB(DefineClass, ZeroWord);
+  MELON_JNI_STUB(GetModule, ZeroWord);
+  MELON_JNI_STUB(GetStringCritical, ZeroWord);
+  MELON_JNI_STUB(ReleaseStringCritical, ZeroWord);
 
-  MOCKTAIL_JNI_STUB_NONVIRTUAL(Object, ZeroWord);
-  MOCKTAIL_JNI_STUB_NONVIRTUAL(Boolean, ZeroWord);
-  MOCKTAIL_JNI_STUB_NONVIRTUAL(Byte, ZeroWord);
-  MOCKTAIL_JNI_STUB_NONVIRTUAL(Char, ZeroWord);
-  MOCKTAIL_JNI_STUB_NONVIRTUAL(Short, ZeroWord);
-  MOCKTAIL_JNI_STUB_NONVIRTUAL(Int, ZeroWord);
-  MOCKTAIL_JNI_STUB_NONVIRTUAL(Long, ZeroWord);
-  MOCKTAIL_JNI_STUB_NONVIRTUAL(Float, ZeroReal);
-  MOCKTAIL_JNI_STUB_NONVIRTUAL(Double, ZeroReal);
-  MOCKTAIL_JNI_STUB_NONVIRTUAL(Void, ZeroWord);
+  MELON_JNI_STUB_NONVIRTUAL(Object, ZeroWord);
+  MELON_JNI_STUB_NONVIRTUAL(Boolean, ZeroWord);
+  MELON_JNI_STUB_NONVIRTUAL(Byte, ZeroWord);
+  MELON_JNI_STUB_NONVIRTUAL(Char, ZeroWord);
+  MELON_JNI_STUB_NONVIRTUAL(Short, ZeroWord);
+  MELON_JNI_STUB_NONVIRTUAL(Int, ZeroWord);
+  MELON_JNI_STUB_NONVIRTUAL(Long, ZeroWord);
+  MELON_JNI_STUB_NONVIRTUAL(Float, ZeroReal);
+  MELON_JNI_STUB_NONVIRTUAL(Double, ZeroReal);
+  MELON_JNI_STUB_NONVIRTUAL(Void, ZeroWord);
 
-  MOCKTAIL_JNI_STUB_ARRAY(Boolean);
-  MOCKTAIL_JNI_STUB_ARRAY(Char);
-  MOCKTAIL_JNI_STUB_ARRAY(Short);
-  MOCKTAIL_JNI_STUB_ARRAY(Int);
-  MOCKTAIL_JNI_STUB_ARRAY(Long);
-  MOCKTAIL_JNI_STUB_ARRAY(Double);
-  MOCKTAIL_JNI_STUB(GetFloatArrayRegion, ZeroWord);
+  MELON_JNI_STUB_ARRAY(Boolean);
+  MELON_JNI_STUB_ARRAY(Char);
+  MELON_JNI_STUB_ARRAY(Short);
+  MELON_JNI_STUB_ARRAY(Int);
+  MELON_JNI_STUB_ARRAY(Long);
+  MELON_JNI_STUB_ARRAY(Double);
+  MELON_JNI_STUB(GetFloatArrayRegion, ZeroWord);
 }
 
-#undef MOCKTAIL_JNI_STUB_ARRAY
-#undef MOCKTAIL_JNI_STUB_NONVIRTUAL
-#undef MOCKTAIL_JNI_STUB
+#undef MELON_JNI_STUB_ARRAY
+#undef MELON_JNI_STUB_NONVIRTUAL
+#undef MELON_JNI_STUB
 
 }  // namespace
 
@@ -5701,7 +5701,7 @@ void VM::InitJNIFunctionTables() {
       const auto* attach_args = static_cast<const JavaVMAttachArgs*>(args);
       if (attach_args != nullptr &&
           g_thread_audio_fp_mode.Enable(attach_args->name)) {
-        std::fprintf(stderr, "  [nightcap][audio] %s: enabled FTZ/DAZ\n",
+        std::fprintf(stderr, "  [melon][audio] %s: enabled FTZ/DAZ\n",
                      attach_args->name);
       }
     }
@@ -5875,17 +5875,17 @@ void VM::InitJNIFunctionTables() {
 	        continue;
 	      }
 	      if (std::strcmp(name, "onStartNative") == 0) {
-	        mocktail_gameactivity_on_start_native = methods[i].fnPtr;
+	        melon_gameactivity_on_start_native = methods[i].fnPtr;
 	      } else if (std::strcmp(name, "onResumeNative") == 0) {
-	        mocktail_gameactivity_on_resume_native = methods[i].fnPtr;
+	        melon_gameactivity_on_resume_native = methods[i].fnPtr;
 	      } else if (std::strcmp(name, "onSurfaceCreatedNative") == 0) {
-	        mocktail_gameactivity_on_surface_created_native = methods[i].fnPtr;
+	        melon_gameactivity_on_surface_created_native = methods[i].fnPtr;
 	      } else if (std::strcmp(name, "onSurfaceChangedNative") == 0) {
-	        mocktail_gameactivity_on_surface_changed_native = methods[i].fnPtr;
+	        melon_gameactivity_on_surface_changed_native = methods[i].fnPtr;
 	      } else if (std::strcmp(name, "onSurfaceRedrawNeededNative") == 0) {
-	        mocktail_gameactivity_on_surface_redraw_needed_native = methods[i].fnPtr;
+	        melon_gameactivity_on_surface_redraw_needed_native = methods[i].fnPtr;
 	      } else if (std::strcmp(name, "onTrimMemoryNative") == 0) {
-	        mocktail_gameactivity_on_trim_memory_native = methods[i].fnPtr;
+	        melon_gameactivity_on_trim_memory_native = methods[i].fnPtr;
 	      }
               if (cls != nullptr &&
                   cls->GetName() ==
@@ -6493,7 +6493,7 @@ void VM::InitJNIFunctionTables() {
     }
     auto* name = reinterpret_cast<const char*>(fieldID);
     if (name && std::strcmp(name, "ANDROID_ID") == 0) {
-      return MakeString("mocktail-android-id");
+      return MakeString("melon-android-id");
     }
     if (name && std::strcmp(name, "INSTANCE") == 0) {
       return MakePlatformSystemDialogHandlerObject();

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_GAME_SESSION_NATIVE_ADAPTER_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_GAME_SESSION_NATIVE_ADAPTER_H_
+#ifndef MELON_RUNTIME_ROBLOX_GAME_SESSION_NATIVE_ADAPTER_H_
+#define MELON_RUNTIME_ROBLOX_GAME_SESSION_NATIVE_ADAPTER_H_
 
 #include <jni.h>
 
@@ -9,13 +9,13 @@
 #include <string>
 #include <vector>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "runtime/game_session_coordinator.h"
 #include "runtime/roblox_app_lifecycle.h"
 #include "runtime/display_size.h"
 #include "runtime/roblox_capability_resolver.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 using NativeAppBridgeV2PauseGameFn = void (*)(JNIEnv* env, jclass clazz);
@@ -281,6 +281,6 @@ const char* RobloxGameSessionResolutionStatusName(
     RobloxGameSessionResolutionStatus status);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_GAME_SESSION_NATIVE_ADAPTER_H_
+#endif  // MELON_RUNTIME_ROBLOX_GAME_SESSION_NATIVE_ADAPTER_H_

@@ -2,7 +2,7 @@
 
 #include <iostream>
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 HostAbiExperimentResult
 InstallHostAbiExperiment(uintptr_t library_base,
@@ -65,4 +65,4 @@ NativePreJniBootstrapStatus InitializeNativePreJniRegistry(
                                    : NativePreJniBootstrapStatus::kFailed;
 }
 
-} // namespace mocktail::compat
+} // namespace melon::compat

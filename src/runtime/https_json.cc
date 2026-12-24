@@ -15,7 +15,7 @@
 #include "runtime/environment.h"
 #include "runtime/runtime_config.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 constexpr std::size_t kMaximumResponseBytes = 512U * 1024U;
@@ -91,7 +91,7 @@ CURL* NewRequest(const std::string& url, BoundedResponse* response) {
   curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
   curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS, 2000L);
   curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, 3500L);
-  curl_easy_setopt(curl, CURLOPT_USERAGENT, "Mocktail/0.1");
+  curl_easy_setopt(curl, CURLOPT_USERAGENT, "Melon/0.1");
   curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, WriteHttpResponse);
   curl_easy_setopt(curl, CURLOPT_WRITEDATA, response);
   const auto proxy = ReadNetworkProxy(ProcessEnvironment());
@@ -104,7 +104,7 @@ CURL* NewRequest(const std::string& url, BoundedResponse* response) {
     }
     curl_easy_setopt(curl, CURLOPT_NOPROXY, "");
   }
-  const char* ca_override = std::getenv("MOCKTAIL_CA_BUNDLE");
+  const char* ca_override = std::getenv("MELON_CA_BUNDLE");
   const std::string ca_bundle =
       ca_override != nullptr ? ca_override : compat::FindHostCaBundle();
   if (!ca_bundle.empty()) {
@@ -241,4 +241,4 @@ std::optional<HttpsReply> PostHttpsJson(const std::string& url,
   return reply;
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

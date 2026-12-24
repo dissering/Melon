@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_HOST_WORK_QUEUE_H_
-#define NIGHTCAP_PLUGINS_HOST_WORK_QUEUE_H_
+#ifndef MELON_PLUGINS_HOST_WORK_QUEUE_H_
+#define MELON_PLUGINS_HOST_WORK_QUEUE_H_
 
 #include <condition_variable>
 #include <deque>
@@ -8,7 +8,7 @@
 #include <thread>
 #include <vector>
 
-namespace nightcap::plugins::host {
+namespace melon::plugins::host {
 
 // Runs posted work on its own threads. Stop finishes what is queued.
 class WorkQueue {

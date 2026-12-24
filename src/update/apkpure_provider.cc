@@ -13,7 +13,7 @@
 #include "compat/guest_abi.h"
 #include "update/http_download.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 constexpr std::size_t kMaximumMetadataBytes = 4U * 1024U * 1024U;
@@ -302,4 +302,4 @@ ProviderDownloadResult ApkPureProvider::DownloadVerified(
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

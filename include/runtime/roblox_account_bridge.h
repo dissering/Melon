@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_ACCOUNT_BRIDGE_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_ACCOUNT_BRIDGE_H_
+#ifndef MELON_RUNTIME_ROBLOX_ACCOUNT_BRIDGE_H_
+#define MELON_RUNTIME_ROBLOX_ACCOUNT_BRIDGE_H_
 
 #include <jni.h>
 
@@ -7,10 +7,10 @@
 #include <mutex>
 #include <string>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "runtime/roblox_game_session_native_adapter.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Exact JNI entrypoints behind the APK AccountProtocol device-integrity
@@ -89,6 +89,6 @@ class RobloxAccountBridge final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_ACCOUNT_BRIDGE_H_
+#endif  // MELON_RUNTIME_ROBLOX_ACCOUNT_BRIDGE_H_

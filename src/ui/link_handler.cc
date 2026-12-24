@@ -8,15 +8,15 @@
 #include <string>
 #include <system_error>
 
-namespace nightcap::ui {
+namespace melon::ui {
 namespace {
 
 constexpr const char* kSchemes[] = {"roblox", "roblox-player"};
 constexpr const char* kLinkTypes[] = {"x-scheme-handler/roblox",
                                       "x-scheme-handler/roblox-player"};
 
-mocktail::Status Unavailable(std::string message) {
-  return mocktail::Status::Error(mocktail::StatusCode::kUnavailable,
+melon::Status Unavailable(std::string message) {
+  return melon::Status::Error(melon::StatusCode::kUnavailable,
                                  std::move(message));
 }
 
@@ -64,22 +64,22 @@ bool OpensRobloxLinks(std::string_view desktop_entry) {
   return true;
 }
 
-mocktail::Status SetOpensRobloxLinks(bool open,
+melon::Status SetOpensRobloxLinks(bool open,
                                      std::string_view desktop_entry) {
   if (!open) {
     for (const char* type : kLinkTypes) {
       g_app_info_reset_type_associations(type);
     }
-    return mocktail::Status::Ok();
+    return melon::Status::Ok();
   }
   GAppInfo* app = FindEntry(desktop_entry);
   if (app == nullptr) {
-    return Unavailable("Nightcap has no menu entry to open links with.");
+    return Unavailable("Melon has no menu entry to open links with.");
   }
   for (const char* type : kLinkTypes) {
     if (!Declares(app, type)) {
       g_object_unref(app);
-      return Unavailable("Nightcap's menu entry doesn't list Roblox links.");
+      return Unavailable("Melon's menu entry doesn't list Roblox links.");
     }
   }
   std::string failure;
@@ -93,9 +93,9 @@ mocktail::Status SetOpensRobloxLinks(bool open,
   }
   g_object_unref(app);
   if (!failure.empty()) {
-    return Unavailable("Couldn't make Nightcap open Roblox links: " + failure);
+    return Unavailable("Couldn't make Melon open Roblox links: " + failure);
   }
-  return mocktail::Status::Ok();
+  return melon::Status::Ok();
 }
 
 std::filesystem::path LinksAskedMarker(
@@ -124,4 +124,4 @@ bool RememberLinksAsked(const std::filesystem::path& marker) {
   return std::ofstream(marker).good();
 }
 
-}  // namespace nightcap::ui
+}  // namespace melon::ui

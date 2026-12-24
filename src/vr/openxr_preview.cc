@@ -1,4 +1,4 @@
-#include "mocktail/vr/openxr_preview.h"
+#include "melon/vr/openxr_preview.h"
 
 #include <vulkan/vulkan.h>
 #include <openxr/openxr.h>
@@ -16,7 +16,7 @@
 #include <type_traits>
 #include <vector>
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -67,7 +67,7 @@ void CheckVk(VkResult result, const char* operation) {
 }
 
 // Every Vulkan call uses the host loader explicitly. Linking global vk*
-// symbols here could accidentally enter Mocktail's Android Vulkan adapter.
+// symbols here could accidentally enter Melon's Android Vulkan adapter.
 struct Vulkan {
   void* library = nullptr;
   PFN_vkGetInstanceProcAddr get_instance_proc = nullptr;
@@ -79,7 +79,7 @@ struct Vulkan {
   std::uint32_t queue_family = 0;
   PFN_vkDestroyInstance DestroyInstance = nullptr;
 
-#define MOCKTAIL_PREVIEW_VK_FUNCTIONS(X) \
+#define MELON_PREVIEW_VK_FUNCTIONS(X) \
   X(DestroyDevice)                       \
   X(GetDeviceQueue)                      \
   X(DeviceWaitIdle)                      \
@@ -104,7 +104,7 @@ struct Vulkan {
   X(WaitForFences)                       \
   X(QueueSubmit)
 #define DECLARE(name) PFN_vk##name name = nullptr;
-  MOCKTAIL_PREVIEW_VK_FUNCTIONS(DECLARE)
+  MELON_PREVIEW_VK_FUNCTIONS(DECLARE)
 #undef DECLARE
 
   Vulkan() = default;
@@ -139,12 +139,12 @@ struct Vulkan {
 #define LOAD(name)                                                            \
   name = reinterpret_cast<PFN_vk##name>(get_device_proc(device, "vk" #name)); \
   Require(name != nullptr, "Missing Vulkan function: vk" #name);
-    MOCKTAIL_PREVIEW_VK_FUNCTIONS(LOAD)
+    MELON_PREVIEW_VK_FUNCTIONS(LOAD)
 #undef LOAD
     GetDeviceQueue(device, queue_family, 0, &queue);
   }
 };
-#undef MOCKTAIL_PREVIEW_VK_FUNCTIONS
+#undef MELON_PREVIEW_VK_FUNCTIONS
 
 class Preview {
  public:
@@ -172,8 +172,8 @@ class Preview {
   void Initialize() {
     const char* extension = XR_KHR_VULKAN_ENABLE2_EXTENSION_NAME;
     auto info = XrInfo<XrInstanceCreateInfo>(XR_TYPE_INSTANCE_CREATE_INFO);
-    std::strcpy(info.applicationInfo.applicationName, "Mocktail VR preview");
-    std::strcpy(info.applicationInfo.engineName, "Mocktail");
+    std::strcpy(info.applicationInfo.applicationName, "Melon VR preview");
+    std::strcpy(info.applicationInfo.engineName, "Melon");
     info.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 0);
     info.enabledExtensionCount = 1;
     info.enabledExtensionNames = &extension;
@@ -350,7 +350,7 @@ class Preview {
     vk_.OpenLoader();
     auto application =
         VkInfo<VkApplicationInfo>(VK_STRUCTURE_TYPE_APPLICATION_INFO);
-    application.pApplicationName = "Mocktail VR preview";
+    application.pApplicationName = "Melon VR preview";
     const auto version = std::max<XrVersion>(
         requirements.minApiVersionSupported, XR_MAKE_VERSION(1, 0, 0));
     application.apiVersion = VK_MAKE_API_VERSION(0, XR_VERSION_MAJOR(version),
@@ -725,4 +725,4 @@ PreviewResult RunOpenXrPreview(const PreviewOptions& options) {
   return result;
 }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr

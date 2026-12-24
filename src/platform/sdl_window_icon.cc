@@ -1,13 +1,13 @@
-#include "mocktail/platform/sdl_window_icon.h"
+#include "melon/platform/sdl_window_icon.h"
 
 #include <SDL3/SDL.h>
 
 #include <string>
 #include <utility>
 
-#include "mocktail/platform/sdl_window_icon_data.h"
+#include "melon/platform/sdl_window_icon_data.h"
 
-namespace mocktail {
+namespace melon {
 namespace platform {
 namespace {
 
@@ -28,8 +28,8 @@ Status ApplySdlWindowIcon(SDL_Window* window) {
   }
 
   SDL_IOStream* stream = SDL_IOFromConstMem(
-      internal::kMocktailWindowIconPng,
-      internal::kMocktailWindowIconPngSize);
+      internal::kMelonWindowIconPng,
+      internal::kMelonWindowIconPngSize);
   if (stream == nullptr) {
     return IconError("SDL_IOFromConstMem(window icon)");
   }
@@ -49,4 +49,4 @@ Status ApplySdlWindowIcon(SDL_Window* window) {
 }
 
 }  // namespace platform
-}  // namespace mocktail
+}  // namespace melon

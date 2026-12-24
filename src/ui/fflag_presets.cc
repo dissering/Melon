@@ -10,7 +10,7 @@
 
 #include "ui/settings_model.h"
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 
 namespace {
@@ -279,10 +279,10 @@ void TakeIn(Preset* preset, const std::vector<PresetFlag>& fflags) {
 
 const std::vector<FlagGroup>& FlagGroups() {
   static const std::vector<FlagGroup> groups = {
-      {"Graphics", "nightcap-display-symbolic"},
-      {"Performance", "nightcap-gauge-symbolic"},
-      {"Menus and sound", "nightcap-sound-symbolic"},
-      {"Usage stats", "nightcap-shield-symbolic"},
+      {"Graphics", "melon-display-symbolic"},
+      {"Performance", "melon-gauge-symbolic"},
+      {"Menus and sound", "melon-sound-symbolic"},
+      {"Usage stats", "melon-shield-symbolic"},
   };
   return groups;
 }
@@ -386,7 +386,7 @@ bool LoadPresets(std::string_view text, const std::vector<PresetFlag>& fflags,
     const Json json = Json::parse(text, nullptr, false);
     if (json.is_discarded() || !json.is_object() ||
         !json.value("presets", Json::array()).is_array()) {
-      *error = "The presets file is not one Nightcap wrote";
+      *error = "The presets file is not one Melon wrote";
       return false;
     }
     if (json.contains("active") && json["active"].is_string()) {
@@ -605,4 +605,4 @@ std::vector<const CatalogFlag*> FindFlags(std::string_view group,
 }
 
 }  // namespace ui
-}  // namespace mocktail
+}  // namespace melon

@@ -1,9 +1,9 @@
-#include "mocktail/vr/xr_controller.h"
+#include "melon/vr/xr_controller.h"
 
 #include <algorithm>
 #include <cmath>
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 constexpr std::size_t kButtons =
@@ -314,32 +314,32 @@ void KeepMenuOnly(ControllerDelivery *delivery) {
 }
 
 void EncodeControllerDelivery(const ControllerDelivery &delivery,
-                              MocktailVrControllerDelivery *out) {
+                              MelonVrControllerDelivery *out) {
   if (!out)
     return;
-  *out = MocktailVrControllerDelivery{};
+  *out = MelonVrControllerDelivery{};
   out->frame = delivery.frame;
   out->resync = delivery.resync ? 1 : 0;
   out->session_generation = delivery.session_generation;
   const std::size_t button_count =
-      static_cast<std::size_t>(mocktail::vr::ControllerButton::kCount);
+      static_cast<std::size_t>(melon::vr::ControllerButton::kCount);
   for (int hand = 0; hand < 2; ++hand) {
     out->connected[hand] = delivery.connected[hand] ? 1 : 0;
     out->connection_changed[hand] = delivery.connection_changed[hand] ? 1 : 0;
     out->axes_valid[hand] = delivery.axes_valid[hand] ? 1 : 0;
     for (std::size_t index = 0;
          index < button_count &&
-         index < static_cast<std::size_t>(MOCKTAIL_VR_CONTROLLER_BUTTON_COUNT);
+         index < static_cast<std::size_t>(MELON_VR_CONTROLLER_BUTTON_COUNT);
          ++index) {
       out->button_levels[hand][index] =
           delivery.button_levels[hand][index] ? 1 : 0;
     }
   }
-  for (int axis = 0; axis < MOCKTAIL_VR_CONTROLLER_AXIS_COUNT; ++axis) {
+  for (int axis = 0; axis < MELON_VR_CONTROLLER_AXIS_COUNT; ++axis) {
     out->axes[axis] = delivery.axes[axis];
   }
   const std::size_t edges = std::min<std::size_t>(
-      delivery.edges.size(), MOCKTAIL_VR_CONTROLLER_MAX_EDGES);
+      delivery.edges.size(), MELON_VR_CONTROLLER_MAX_EDGES);
   out->edge_count = static_cast<int32_t>(edges);
   for (std::size_t index = 0; index < edges; ++index) {
     out->edges[index].hand = delivery.edges[index].hand;
@@ -392,4 +392,4 @@ void ControllerDeliveryQueue::Clear() {
   overflowed_ = false;
 }
 
-} // namespace mocktail::vr
+} // namespace melon::vr

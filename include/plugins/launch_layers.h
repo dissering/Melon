@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_LAUNCH_LAYERS_H_
-#define NIGHTCAP_PLUGINS_LAUNCH_LAYERS_H_
+#ifndef MELON_PLUGINS_LAUNCH_LAYERS_H_
+#define MELON_PLUGINS_LAUNCH_LAYERS_H_
 
 #include <cstddef>
 #include <filesystem>
@@ -13,7 +13,7 @@
 
 // What enabled plugins change at launch, read before the engine starts. No
 // helper runs for this: installing and enabling a plugin is the consent.
-namespace nightcap::plugins {
+namespace melon::plugins {
 
 inline constexpr std::size_t kMaxFlagLayerBytes = 256 * 1024;
 inline constexpr std::size_t kMaxFlagsPerLayer = 1024;
@@ -45,7 +45,7 @@ struct MergedFlags {
   std::vector<std::string> notes;
 };
 
-// `fixed`: flags Nightcap needs, such as a proxy's, which nothing may change.
+// `fixed`: flags Melon needs, such as a proxy's, which nothing may change.
 // `user`: the user's own. Both are objects of text values, and both win.
 MergedFlags MergePluginFlags(const nlohmann::json& fixed, const nlohmann::json& user,
                              const PluginFlags& plugins);

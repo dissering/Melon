@@ -9,7 +9,7 @@
 #include <cstring>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace compat {
 namespace {
 
@@ -294,31 +294,31 @@ hostent* BionicGetHostByName(const char* name) noexcept {
 }
 
 }  // namespace compat
-}  // namespace mocktail
+}  // namespace melon
 
-extern "C" int mocktail_bionic_getaddrinfo(
+extern "C" int melon_bionic_getaddrinfo(
     const char* node, const char* service,
-    const mocktail::compat::BionicAddressInfo* hints,
-    mocktail::compat::BionicAddressInfo** result) {
-  return mocktail::compat::BionicGetAddressInfo(node, service, hints, result);
+    const melon::compat::BionicAddressInfo* hints,
+    melon::compat::BionicAddressInfo** result) {
+  return melon::compat::BionicGetAddressInfo(node, service, hints, result);
 }
 
-extern "C" void mocktail_bionic_freeaddrinfo(
-    mocktail::compat::BionicAddressInfo* info) {
-  mocktail::compat::BionicFreeAddressInfo(info);
+extern "C" void melon_bionic_freeaddrinfo(
+    melon::compat::BionicAddressInfo* info) {
+  melon::compat::BionicFreeAddressInfo(info);
 }
 
-extern "C" int mocktail_bionic_getnameinfo(const sockaddr* address,
+extern "C" int melon_bionic_getnameinfo(const sockaddr* address,
                                            socklen_t address_length, char* host,
                                            socklen_t host_length,
                                            char* service,
                                            socklen_t service_length,
                                            int flags) {
-  return mocktail::compat::BionicGetNameInfo(address, address_length, host,
+  return melon::compat::BionicGetNameInfo(address, address_length, host,
                                              host_length, service,
                                              service_length, flags);
 }
 
-extern "C" hostent* mocktail_bionic_gethostbyname(const char* name) {
-  return mocktail::compat::BionicGetHostByName(name);
+extern "C" hostent* melon_bionic_gethostbyname(const char* name) {
+  return melon::compat::BionicGetHostByName(name);
 }

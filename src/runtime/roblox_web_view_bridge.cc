@@ -12,7 +12,7 @@
 #include "runtime/status_factories.h"
 #include "webview/roblox_challenge_features.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -1271,7 +1271,7 @@ Status RobloxWebViewBridge::DispatchOpenRequest(
   // Roblox can finish the in-app login instead of starting a browser login.
   const bool login_challenge = IsLoginChallengeUrl(request.url);
   const bool browser_login_fallback =
-      ProcessEnvironment{}.Get("MOCKTAIL_NATIVE_LOGIN") == "0" &&
+      ProcessEnvironment{}.Get("MELON_NATIVE_LOGIN") == "0" &&
       login_challenge;
   if (login_challenge) {
     // Roblox can preload challenges with isVisible=false and ask to reveal
@@ -1963,4 +1963,4 @@ void RobloxWebViewBridge::HostWindowExited(void *context) {
 }
 
 } // namespace runtime
-} // namespace mocktail
+} // namespace melon

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_COMPAT_BIONIC_DNS_RUNTIME_H_
-#define MOCKTAIL_COMPAT_BIONIC_DNS_RUNTIME_H_
+#ifndef MELON_COMPAT_BIONIC_DNS_RUNTIME_H_
+#define MELON_COMPAT_BIONIC_DNS_RUNTIME_H_
 
 #include <netdb.h>
 #include <sys/socket.h>
@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace compat {
 
 // Android x86-64 orders ai_canonname before ai_addr, unlike glibc. Keep the
@@ -43,21 +43,21 @@ int BionicGetNameInfo(const sockaddr* address, socklen_t address_length,
 hostent* BionicGetHostByName(const char* name) noexcept;
 
 }  // namespace compat
-}  // namespace mocktail
+}  // namespace melon
 
 extern "C" {
 
-int mocktail_bionic_getaddrinfo(
+int melon_bionic_getaddrinfo(
     const char* node, const char* service,
-    const mocktail::compat::BionicAddressInfo* hints,
-    mocktail::compat::BionicAddressInfo** result);
-void mocktail_bionic_freeaddrinfo(mocktail::compat::BionicAddressInfo* info);
-int mocktail_bionic_getnameinfo(const sockaddr* address,
+    const melon::compat::BionicAddressInfo* hints,
+    melon::compat::BionicAddressInfo** result);
+void melon_bionic_freeaddrinfo(melon::compat::BionicAddressInfo* info);
+int melon_bionic_getnameinfo(const sockaddr* address,
                                 socklen_t address_length, char* host,
                                 socklen_t host_length, char* service,
                                 socklen_t service_length, int flags);
-hostent* mocktail_bionic_gethostbyname(const char* name);
+hostent* melon_bionic_gethostbyname(const char* name);
 
 }  // extern "C"
 
-#endif  // MOCKTAIL_COMPAT_BIONIC_DNS_RUNTIME_H_
+#endif  // MELON_COMPAT_BIONIC_DNS_RUNTIME_H_

@@ -13,14 +13,14 @@ tab playing YouTube. Spotify always comes first.
    `now-playing` folder.
 2. Pick **Install**. The song stays out of your Discord status unless you
    switch on **Show the song in Discord** on its page.
-3. Start Nightcap and play a song.
+3. Start Melon and play a song.
 
 ## Settings
 
 Change these under **Preferences** on its page in Settings, or in
-`~/.config/mocktail/plugins/prefs/now-playing.json`, for example
+`~/.config/melon/plugins/prefs/now-playing.json`, for example
 `{ "corner": "top-right", "move-down": 10 }`. Changes show right away,
-without restarting Nightcap.
+without restarting Melon.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ without restarting Nightcap.
 - It draws one panel with `panel.hud()`: a `grid` for the equalizer, two
   `text` nodes, a `progress` bar and a `mono` clock.
 - Twice a second while playing, it updates only the equalizer, the bar and the
-  clock, by their ids. Nightcap sends the position only when the song changes,
+  clock, by their ids. Melon sends the position only when the song changes,
   so the plugin moves the clock forward itself.
 - It reads its settings with `prefs.get()`, and moves the panel when one
   changes.

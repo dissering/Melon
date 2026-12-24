@@ -1,5 +1,5 @@
 // Fake object/status semantics are available only when
-// MOCKTAIL_ENABLE_TEST_GRAPHICS_STUBS=1. Production must resolve every GLES
+// MELON_ENABLE_TEST_GRAPHICS_STUBS=1. Production must resolve every GLES
 // symbol from a real ANGLE or system implementation.
 
 #include <cstddef>
@@ -45,7 +45,7 @@ thread_local GLenum g_last_error = kGlNoError;
 thread_local GLint g_viewport[4] = {0, 0, 1280, 720};
 
 bool TestGraphicsStubsEnabled() {
-  const char* value = std::getenv("MOCKTAIL_ENABLE_TEST_GRAPHICS_STUBS");
+  const char* value = std::getenv("MELON_ENABLE_TEST_GRAPHICS_STUBS");
   return value != nullptr && std::strcmp(value, "1") == 0;
 }
 
@@ -105,11 +105,11 @@ const uint8_t* glGetString(GLenum name) {
   }
   switch (name) {
     case kGlVendor:
-      return reinterpret_cast<const uint8_t*>("Mocktail");
+      return reinterpret_cast<const uint8_t*>("Melon");
     case kGlRenderer:
-      return reinterpret_cast<const uint8_t*>("Mocktail GLES shim");
+      return reinterpret_cast<const uint8_t*>("Melon GLES shim");
     case kGlVersion:
-      return reinterpret_cast<const uint8_t*>("OpenGL ES 3.0 Mocktail");
+      return reinterpret_cast<const uint8_t*>("OpenGL ES 3.0 Melon");
     case kGlShadingLanguageVersion:
       return reinterpret_cast<const uint8_t*>("OpenGL ES GLSL ES 3.00");
     case kGlExtensions:

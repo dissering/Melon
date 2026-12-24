@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Manual benchmark of the real runtime: startup, frame rate, CPU and memory.
 
-Starts build/mocktail, waits for the first presented frame, lets it run for
+Starts build/melon-core, waits for the first presented frame, lets it run for
 --exit-after-ms, and reads the results from the process and its log.
 No sign-in is needed; it measures the app up to and on the login screen.
 
@@ -33,19 +33,19 @@ def xdg_home(name, fallback):
     return Path(value) if os.path.isabs(value) else Path.home() / fallback
 
 
-CONFIG = xdg_home("XDG_CONFIG_HOME", ".config") / "mocktail" / "config.yaml"
+CONFIG = xdg_home("XDG_CONFIG_HOME", ".config") / "melon" / "config.yaml"
 # The runtime saves the window size here on exit.
-WINDOW_STATE = xdg_home("XDG_STATE_HOME", ".local/state") / "mocktail" / "window-state.json"
+WINDOW_STATE = xdg_home("XDG_STATE_HOME", ".local/state") / "melon" / "window-state.json"
 # Each run replaces the previous run's logs.
-LOG_DIR = xdg_home("XDG_CACHE_HOME", ".cache") / "mocktail-bench" / "last-startup"
+LOG_DIR = xdg_home("XDG_CACHE_HOME", ".cache") / "melon-bench" / "last-startup"
 
 PROFILES = {
     "default": {},
     "ingame": {
-        "MOCKTAIL_WIN_WIDTH": "3440",
-        "MOCKTAIL_WIN_HEIGHT": "1440",
-        "MOCKTAIL_FRAME_RATE_LIMIT": "120",
-        "MOCKTAIL_VSYNC": "off",
+        "MELON_WIN_WIDTH": "3440",
+        "MELON_WIN_HEIGHT": "1440",
+        "MELON_FRAME_RATE_LIMIT": "120",
+        "MELON_VSYNC": "off",
     },
 }
 
@@ -81,23 +81,23 @@ def restore_config(original):
 
 
 def instance_running():
-    result = subprocess.run(["pgrep", "-x", "mocktail"], capture_output=True)
+    result = subprocess.run(["pgrep", "-x", "melon"], capture_output=True)
     return result.returncode == 0
 
 
 def run_once(args, index, log_dir):
     env = dict(os.environ)
-    env["MOCKTAIL_AUTO_EXIT_AFTER_PRESENT_MS"] = str(args.exit_after_ms)
+    env["MELON_AUTO_EXIT_AFTER_PRESENT_MS"] = str(args.exit_after_ms)
     env.setdefault("SDL_VIDEODRIVER", "wayland,x11")
     env.update(PROFILES[args.profile])
     if args.unthrottled:
-        env["MOCKTAIL_FRAME_RATE_LIMIT"] = "unlimited"
-        env["MOCKTAIL_VSYNC"] = "off"
+        env["MELON_FRAME_RATE_LIMIT"] = "unlimited"
+        env["MELON_VSYNC"] = "off"
     heap_prefix = None
     if args.heap_counter:
         heap_prefix = str(log_dir / f"heap{index}")
         env["LD_PRELOAD"] = str(Path(args.heap_counter).resolve())
-        env["MOCKTAIL_HEAP_COUNTER_OUT"] = heap_prefix
+        env["MELON_HEAP_COUNTER_OUT"] = heap_prefix
 
     log_path = log_dir / f"run{index}.log"
     marks = {}
@@ -204,7 +204,7 @@ def command_run(args):
     if not os.access(args.bin, os.X_OK):
         sys.exit(f"missing binary {args.bin}; run `make build JOBS=16` first")
     if instance_running():
-        sys.exit("another mocktail is running; close it first so this run starts fresh")
+        sys.exit("another melon is running; close it first so this run starts fresh")
     shutil.rmtree(LOG_DIR, ignore_errors=True)
     LOG_DIR.mkdir(parents=True)
     log_dir = LOG_DIR
@@ -235,7 +235,7 @@ def command_run(args):
         name: statistics.median(m[name] for m in results if name in m)
         for name in names
     }
-    print(f"\nmocktail startup benchmark: profile {args.profile}, median of "
+    print(f"\nmelon startup benchmark: profile {args.profile}, median of "
           f"{len(results)} runs (exit {args.exit_after_ms} ms after first frame"
           f"{', unthrottled' if args.unthrottled else ''})")
     for name in names:
@@ -243,7 +243,7 @@ def command_run(args):
     print(f"logs: {log_dir}")
     if args.json:
         Path(args.json).write_text(json.dumps({
-            "benchmark": "mocktail_startup",
+            "benchmark": "melon_startup",
             "profile": args.profile,
             "runs": len(results),
             "unthrottled": args.unthrottled,
@@ -269,7 +269,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="benchmark the real runtime")
-    run.add_argument("--bin", default=str(ROOT / "build" / "mocktail"))
+    run.add_argument("--bin", default=str(ROOT / "build" / "melon"))
     run.add_argument("--profile", choices=sorted(PROFILES), default="default")
     run.add_argument("--runs", type=int, default=3)
     run.add_argument("--exit-after-ms", type=int, default=5000)
@@ -277,7 +277,7 @@ def main():
     run.add_argument("--unthrottled", action="store_true",
                      help="turn off the frame limit and vsync")
     run.add_argument("--heap-counter",
-                     help="path to libmocktail_heap_counter.so (adds overhead; "
+                     help="path to libmelon_heap_counter.so (adds overhead; "
                           "run without it for timing)")
     run.add_argument("--json", help="write the medians here")
     run.set_defaults(func=command_run)

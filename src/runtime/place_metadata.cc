@@ -8,7 +8,7 @@
 #include "runtime/https_json.h"
 #include "runtime/roblox_universe.h"
 
-namespace nightcap::places {
+namespace melon::places {
 
 using Json = nlohmann::json;
 
@@ -40,12 +40,12 @@ PlaceMetadata ResolvePlaceMetadata(std::int64_t place_id,
     return metadata;
   }
   const std::optional<std::int64_t> universe =
-      mocktail::runtime::LookUpUniverseId(place_id, cancel);
+      melon::runtime::LookUpUniverseId(place_id, cancel);
   if (!universe.has_value()) {
     return metadata;
   }
   const std::string universe_id = std::to_string(*universe);
-  const std::optional<Json> game = mocktail::runtime::GetHttpsJson(
+  const std::optional<Json> game = melon::runtime::GetHttpsJson(
       "https://games.roblox.com/v1/games?universeIds=" + universe_id, cancel);
   if (game.has_value() && game->contains("data") &&
       (*game)["data"].is_array() && !(*game)["data"].empty()) {
@@ -62,7 +62,7 @@ PlaceMetadata ResolvePlaceMetadata(std::int64_t place_id,
     }
   }
 
-  const std::optional<Json> thumbnail = mocktail::runtime::GetHttpsJson(
+  const std::optional<Json> thumbnail = melon::runtime::GetHttpsJson(
       "https://thumbnails.roblox.com/v1/games/icons?universeIds=" +
           universe_id + "&returnPolicy=PlaceHolder&size=" +
           std::string(icon_size) + "&format=Png&isCircular=false",
@@ -80,4 +80,4 @@ PlaceMetadata ResolvePlaceMetadata(std::int64_t place_id,
   return metadata;
 }
 
-}  // namespace nightcap::places
+}  // namespace melon::places

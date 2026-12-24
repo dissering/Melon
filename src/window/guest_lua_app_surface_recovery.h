@@ -1,15 +1,15 @@
-#ifndef MOCKTAIL_WINDOW_GUEST_LUA_APP_SURFACE_RECOVERY_H_
-#define MOCKTAIL_WINDOW_GUEST_LUA_APP_SURFACE_RECOVERY_H_
+#ifndef MELON_WINDOW_GUEST_LUA_APP_SURFACE_RECOVERY_H_
+#define MELON_WINDOW_GUEST_LUA_APP_SURFACE_RECOVERY_H_
 
 #include <chrono>
 #include <cstdint>
 #include <functional>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "runtime/game_session_coordinator.h"
 #include "window/window_game_surface_bridge.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 // Restarts the LuaApp on a recreated surface. It must hand the engine a new
@@ -64,6 +64,6 @@ class GuestLuaAppSurfaceRecovery final {
 };
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_GUEST_LUA_APP_SURFACE_RECOVERY_H_
+#endif  // MELON_WINDOW_GUEST_LUA_APP_SURFACE_RECOVERY_H_

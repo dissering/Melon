@@ -17,12 +17,12 @@
 #include "runtime/runtime_config_editor.h"
 #include "runtime/runtime_config_file.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
 // Validation reads the file alone. With the process environment, a variable
-// such as MOCKTAIL_GRAPHICS_BACKEND would replace the file's value and hide
+// such as MELON_GRAPHICS_BACKEND would replace the file's value and hide
 // a bad one.
 class NoEnvironment final : public Environment {
  public:
@@ -249,4 +249,4 @@ RuntimeConfigSaveResult SaveCheckedTextFile(const std::filesystem::path& file,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

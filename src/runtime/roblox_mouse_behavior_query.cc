@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 namespace {
 

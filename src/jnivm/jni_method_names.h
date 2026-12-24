@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_JNIVM_JNI_METHOD_NAMES_H_
-#define MOCKTAIL_JNIVM_JNI_METHOD_NAMES_H_
+#ifndef MELON_JNIVM_JNI_METHOD_NAMES_H_
+#define MELON_JNIVM_JNI_METHOD_NAMES_H_
 
 #include <cstdint>
 #include <string_view>
@@ -9,7 +9,7 @@ namespace jnivm::internal {
 // Every Java method name the JNI dispatch matches on. GetMethodID and
 // GetStaticMethodID resolve a name to its entry once, so dispatch compares
 // enum values. A name that is not listed resolves to JniMethod::kUnknown.
-#define MOCKTAIL_JNI_METHOD_NAMES(X) \
+#define MELON_JNI_METHOD_NAMES(X) \
   X(kA, "a") \
   X(kApply, "apply") \
   X(kAttachObserver, "attachObserver") \
@@ -258,13 +258,13 @@ namespace jnivm::internal {
 
 enum class JniMethod : std::uint16_t {
   kUnknown = 0,
-#define MOCKTAIL_JNI_METHOD_ENUMERATOR(id, name) id,
-  MOCKTAIL_JNI_METHOD_NAMES(MOCKTAIL_JNI_METHOD_ENUMERATOR)
-#undef MOCKTAIL_JNI_METHOD_ENUMERATOR
+#define MELON_JNI_METHOD_ENUMERATOR(id, name) id,
+  MELON_JNI_METHOD_NAMES(MELON_JNI_METHOD_ENUMERATOR)
+#undef MELON_JNI_METHOD_ENUMERATOR
 };
 
 JniMethod LookupJniMethod(std::string_view name);
 
 }  // namespace jnivm::internal
 
-#endif  // MOCKTAIL_JNIVM_JNI_METHOD_NAMES_H_
+#endif  // MELON_JNIVM_JNI_METHOD_NAMES_H_

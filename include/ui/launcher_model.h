@@ -1,7 +1,7 @@
 // What the launcher's Home and Servers pages show. No GTK, so it is tested
 // without a display.
-#ifndef NIGHTCAP_UI_LAUNCHER_MODEL_H_
-#define NIGHTCAP_UI_LAUNCHER_MODEL_H_
+#ifndef MELON_UI_LAUNCHER_MODEL_H_
+#define MELON_UI_LAUNCHER_MODEL_H_
 
 #include <chrono>
 #include <cstddef>
@@ -14,12 +14,12 @@
 #include "runtime/server_history.h"
 #include "ui/settings_model.h"
 
-namespace nightcap::ui {
+namespace melon::ui {
 
-using mocktail::ui::Setting;
+using melon::ui::Setting;
 
 inline constexpr std::string_view kQuickSettingsKey = "launcher.quick_settings";
-inline constexpr char kQuickSettingsVariable[] = "NIGHTCAP_QUICK_SETTINGS";
+inline constexpr char kQuickSettingsVariable[] = "MELON_QUICK_SETTINGS";
 inline constexpr std::size_t kQuickSettingsMax = 4;
 // The Play bar's "Skip launcher" switch.
 inline constexpr std::string_view kOpenGameDirectlyKey = "launcher.open_game_directly";
@@ -27,21 +27,21 @@ inline constexpr std::string_view kCheckServersKey = "launcher.check_servers";
 inline constexpr std::string_view kVrPlayButtonKey = "vr.play_button";
 
 inline constexpr std::string_view kHomeBackgroundKey = "launcher.home_background";
-inline constexpr char kHomeBackgroundVariable[] = "NIGHTCAP_HOME_BACKGROUND";
+inline constexpr char kHomeBackgroundVariable[] = "MELON_HOME_BACKGROUND";
 inline constexpr std::string_view kHomeBackgroundImageKey =
     "launcher.home_background_image";
 inline constexpr char kHomeBackgroundImageVariable[] =
-    "NIGHTCAP_HOME_BACKGROUND_IMAGE";
+    "MELON_HOME_BACKGROUND_IMAGE";
 
 inline constexpr std::string_view kWindowOpacityKey = "launcher.window_opacity";
-inline constexpr char kWindowOpacityVariable[] = "NIGHTCAP_WINDOW_OPACITY";
+inline constexpr char kWindowOpacityVariable[] = "MELON_WINDOW_OPACITY";
 inline constexpr int kWindowOpacityMinimum = 50;
 
 inline constexpr std::string_view kAfterPlayKey = "launcher.after_play";
-inline constexpr char kAfterPlayVariable[] = "NIGHTCAP_AFTER_PLAY";
+inline constexpr char kAfterPlayVariable[] = "MELON_AFTER_PLAY";
 inline constexpr std::string_view kReopenAfterGameKey =
     "launcher.reopen_after_game";
-inline constexpr char kReopenAfterGameVariable[] = "NIGHTCAP_REOPEN_AFTER_GAME";
+inline constexpr char kReopenAfterGameVariable[] = "MELON_REOPEN_AFTER_GAME";
 
 enum class AfterPlay { kKeep, kMinimize, kClose };
 // The saved choices, each overridden for one run by its variable (null when
@@ -81,17 +81,17 @@ class GameWatch {
 int WindowOpacityInUse(std::string_view saved, const char* variable);
 
 // What fills the banner at the top of Home.
-enum class HomeBackground { kNightcap, kOff, kCustom };
+enum class HomeBackground { kMelon, kOff, kCustom };
 
 struct HomeBackgroundChoice {
-  HomeBackground kind = HomeBackground::kNightcap;
+  HomeBackground kind = HomeBackground::kMelon;
   // The picture; set only for kCustom.
   std::string image;
 };
 
 // The saved choice and picture, each overridden for one run by its variable
 // (null when unset). Custom without an absolute picture is Off, and an
-// unknown choice is the Nightcap scene.
+// unknown choice is the Melon scene.
 HomeBackgroundChoice HomeBackgroundInUse(std::string_view saved, const char* variable,
                                          std::string_view saved_image,
                                          const char* image_variable);
@@ -116,22 +116,22 @@ std::string FormatQuickSettings(const std::vector<const Setting*>& settings);
 
 struct ServerDay {
   std::string label;
-  std::vector<nightcap::session::PastServer> servers;
+  std::vector<melon::session::PastServer> servers;
 };
 
 std::vector<ServerDay> GroupServersByDay(
-    const std::vector<nightcap::session::PastServer>& servers,
+    const std::vector<melon::session::PastServer>& servers,
     std::time_t now);
 // The newest rejoinable server of each place, up to `count`.
-std::vector<nightcap::session::PastServer> RecentServers(
-    const std::vector<nightcap::session::PastServer>& servers,
+std::vector<melon::session::PastServer> RecentServers(
+    const std::vector<melon::session::PastServer>& servers,
     std::size_t count);
 // The last server's InviteLink, never an older server's.
 std::string NewestInviteLink(
-    const std::vector<nightcap::session::PastServer>& servers);
+    const std::vector<melon::session::PastServer>& servers);
 
-std::string ServerName(const nightcap::session::PastServer& server);
-std::string ServerKind(const nightcap::session::PastServer& server);
+std::string ServerName(const melon::session::PastServer& server);
+std::string ServerKind(const melon::session::PastServer& server);
 std::string PlayedAgo(std::int64_t played, std::time_t now);
 
 struct UpdateStripFacts {
@@ -140,15 +140,15 @@ struct UpdateStripFacts {
   bool roblox_refused = false;
   bool roblox_updating = false;
   bool roblox_automatic = false;
-  std::string nightcap_version;
-  // Set while a newer Nightcap is out and not yet installed.
-  std::string nightcap_latest;
-  bool nightcap_can_install = false;
-  bool nightcap_installing = false;
+  std::string melon_version;
+  // Set while a newer Melon is out and not yet installed.
+  std::string melon_latest;
+  bool melon_can_install = false;
+  bool melon_installing = false;
   bool game_running = false;
 };
 
-enum class UpdateStripAction { kNone, kRoblox, kNightcap, kNightcapHowTo };
+enum class UpdateStripAction { kNone, kRoblox, kMelon, kMelonHowTo };
 
 // One line over Home, Roblox first; an empty title hides it.
 struct UpdateStrip {
@@ -175,6 +175,6 @@ std::string HomeStatusText(bool game_starting, bool game_running,
                            std::string_view roblox_version,
                            std::uint64_t download_bytes);
 
-}  // namespace nightcap::ui
+}  // namespace melon::ui
 
-#endif  // NIGHTCAP_UI_LAUNCHER_MODEL_H_
+#endif  // MELON_UI_LAUNCHER_MODEL_H_

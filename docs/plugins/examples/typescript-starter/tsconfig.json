@@ -8,5 +8,5 @@
     "strict": true,
     "skipLibCheck": true
   },
-  "files": ["main.ts", "nightcap-plugin.d.ts"]
+  "files": ["main.ts", "melon-plugin.d.ts"]
 }

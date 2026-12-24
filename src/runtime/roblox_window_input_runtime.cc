@@ -9,7 +9,7 @@
 
 #include "window/window.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 RobloxWindowInputRuntime::RobloxWindowInputRuntime(
@@ -269,4 +269,4 @@ bool RobloxWindowInputRuntime::MouseLockQueryCallback(void* context,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

@@ -18,13 +18,13 @@
 #include "runtime/message_bus_json.h"
 
 extern "C" {
-void mocktail_vr_controller_request_haptics(int32_t hand, float amplitude,
+void melon_vr_controller_request_haptics(int32_t hand, float amplitude,
                                             uint64_t duration_ns,
                                             float frequency_hz) __attribute__((weak));
-void mocktail_vr_controller_stop_haptics(int32_t hand) __attribute__((weak));
+void melon_vr_controller_stop_haptics(int32_t hand) __attribute__((weak));
 }
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -366,7 +366,7 @@ RobloxMessageBusReply Answer(JNIEnv* env, jstring message, std::size_t method,
 }  // namespace
 
 bool RobloxHapticProtocolBridge::EnabledForThisSession() {
-  const char* value = std::getenv("MOCKTAIL_VR_ENABLED");
+  const char* value = std::getenv("MELON_VR_ENABLED");
   const std::string_view vr = value != nullptr ? value : "";
   return vr == "1" || vr == "true" || vr == "on";
 }
@@ -395,13 +395,13 @@ RobloxHapticProtocolBridge::RobloxHapticProtocolBridge(
   if (!haptic_sink) {
     haptic_sink = [](int hand, float amplitude, uint64_t duration_ns,
                      float frequency_hz) {
-      if (&mocktail_vr_controller_request_haptics != nullptr) {
-        mocktail_vr_controller_request_haptics(hand, amplitude, duration_ns,
+      if (&melon_vr_controller_request_haptics != nullptr) {
+        melon_vr_controller_request_haptics(hand, amplitude, duration_ns,
                                                frequency_hz);
       } else {
         using RequestFn = void (*)(int32_t, float, uint64_t, float);
         auto fn = reinterpret_cast<RequestFn>(
-            dlsym(RTLD_DEFAULT, "mocktail_vr_controller_request_haptics"));
+            dlsym(RTLD_DEFAULT, "melon_vr_controller_request_haptics"));
         if (fn != nullptr) {
           fn(hand, amplitude, duration_ns, frequency_hz);
         }
@@ -410,12 +410,12 @@ RobloxHapticProtocolBridge::RobloxHapticProtocolBridge(
   }
   if (!haptic_stop) {
     haptic_stop = [](int hand) {
-      if (&mocktail_vr_controller_stop_haptics != nullptr) {
-        mocktail_vr_controller_stop_haptics(hand);
+      if (&melon_vr_controller_stop_haptics != nullptr) {
+        melon_vr_controller_stop_haptics(hand);
       } else {
         using StopFn = void (*)(int32_t);
         auto fn = reinterpret_cast<StopFn>(
-            dlsym(RTLD_DEFAULT, "mocktail_vr_controller_stop_haptics"));
+            dlsym(RTLD_DEFAULT, "melon_vr_controller_stop_haptics"));
         if (fn != nullptr) {
           fn(hand);
         }
@@ -452,4 +452,4 @@ Status RobloxHapticProtocolBridge::Shutdown() {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

@@ -6,10 +6,10 @@
 
 #include "plugins/panel.h"
 
-namespace nightcap::plugins::panel {
+namespace melon::plugins::panel {
 namespace {
 
-// The theme a plugin starts from; it matches Nightcap's own HUD.
+// The theme a plugin starts from; it matches Melon's own HUD.
 constexpr Color kInk{255, 255, 255, 255};
 constexpr Color kSecondary{255, 255, 255, 184};
 constexpr Color kAccent{0x3f, 0xd4, 0x7d, 255};

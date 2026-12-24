@@ -21,7 +21,7 @@
 #include <utility>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 constexpr std::uint32_t kZipEocdSignature = 0x06054b50U;
@@ -619,4 +619,4 @@ ApkSignatureResult VerifyApkSignature(const std::filesystem::path& apk_path) {
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

@@ -1,4 +1,4 @@
-#include "mocktail/vr/vr_mirror.h"
+#include "melon/vr/vr_mirror.h"
 
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -10,7 +10,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 // Seqlock writers/reader fences: the header is plain shared memory, so
@@ -280,4 +280,4 @@ void VrMirror::PublishFromBytesForTest(std::uint64_t frame, VkFormat format,
   header->seq = sequence + 1;
 }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -53,7 +53,7 @@ Usage() {
 Usage: scripts/package_standalone_support.sh --runtime-root DIR --libc ABI
 
 Populate DIR/runtime with the native command, Java, and CA support needed by
-the standalone Mocktail launcher. ABI must be glibc or musl and must match the
+the standalone Melon launcher. ABI must be glibc or musl and must match the
 build host. ELF dependency closure is intentionally left to the parent
 packager.
 EOF
@@ -359,7 +359,7 @@ Main() {
   ValidateNativeHost
 
   STAGING_ROOT="$(mktemp -d -- \
-    "${RUNTIME_ROOT}/.mocktail-standalone-support.XXXXXX")" ||
+    "${RUNTIME_ROOT}/.melon-standalone-support.XXXXXX")" ||
     Die "cannot create support staging directory"
   SUPPORT_RUNTIME="${STAGING_ROOT}/runtime"
   mkdir -p -- "${SUPPORT_RUNTIME}/bin" "${SUPPORT_RUNTIME}/jre" \

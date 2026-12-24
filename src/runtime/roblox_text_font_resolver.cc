@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -167,12 +167,12 @@ RobloxTextFontSelection ResolveRobloxTextFont(
 }
 
 RobloxTextFontSelection ResolveRobloxTextFont(int32_t font) {
-  const char* content = std::getenv("MOCKTAIL_ASSET_PATH");
+  const char* content = std::getenv("MELON_ASSET_PATH");
   std::vector<std::string> overlays;
-  const char* overlay_switch = std::getenv("MOCKTAIL_ASSET_OVERLAY");
+  const char* overlay_switch = std::getenv("MELON_ASSET_OVERLAY");
   if (overlay_switch == nullptr || std::string_view(overlay_switch) != "0") {
     for (const char* name :
-         {"MOCKTAIL_ASSET_OVERLAY_DIR", "MOCKTAIL_FONT_OVERLAY_DIR"}) {
+         {"MELON_ASSET_OVERLAY_DIR", "MELON_FONT_OVERLAY_DIR"}) {
       const char* dir = std::getenv(name);
       if (dir != nullptr && dir[0] != '\0') overlays.emplace_back(dir);
     }
@@ -183,4 +183,4 @@ RobloxTextFontSelection ResolveRobloxTextFont(int32_t font) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

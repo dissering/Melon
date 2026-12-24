@@ -10,7 +10,7 @@
 #include <string>
 #include <utility>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -342,4 +342,4 @@ Status RobloxTextDisplayState::Apply(const RobloxTextDisplayUpdate& update,
 void RobloxTextDisplayState::Reset() { presentation_.ClearSensitive(); }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

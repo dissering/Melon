@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_APK_PROVIDER_H_
-#define MOCKTAIL_UPDATE_APK_PROVIDER_H_
+#ifndef MELON_UPDATE_APK_PROVIDER_H_
+#define MELON_UPDATE_APK_PROVIDER_H_
 
 #include <cstdint>
 #include <filesystem>
@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct ProviderVersion {
   std::string version_name;
@@ -78,6 +78,6 @@ class ProviderChain final : public ApkProvider {
   std::vector<std::unique_ptr<ApkProvider>> providers_;
 };
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_APK_PROVIDER_H_
+#endif  // MELON_UPDATE_APK_PROVIDER_H_

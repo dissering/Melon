@@ -3,7 +3,7 @@
 A panel is a small card a plugin draws over the game: a clock, a score, the
 song that's playing. Panels need the `panels` permission.
 
-You describe what the panel shows, and Nightcap draws it. You don't draw
+You describe what the panel shows, and Melon draws it. You don't draw
 pixels yourself.
 
 - [A first panel](#a-first-panel)
@@ -16,7 +16,7 @@ pixels yourself.
 ## A first panel
 
 ```js
-import { panel } from "nightcap:plugin";
+import { panel } from "melon:plugin";
 
 const clock = await panel.hud({
   anchor: "top-right",
@@ -82,7 +82,7 @@ Give them in pixels, or as a share of the screen with `%`:
 
 ## How it looks
 
-Everything about the look can be set. Anything you leave out uses Nightcap's
+Everything about the look can be set. Anything you leave out uses Melon's
 own style.
 
 ```js
@@ -102,7 +102,7 @@ await panel.hud({
 | --- | --- | --- |
 | `titleBar` | Shows your plugin's name at the top. | `true` |
 | `opacity` | How see-through the whole panel is, from 0 to 1. | `1` |
-| `style` | The panel's look, from the table below. | Nightcap's |
+| `style` | The panel's look, from the table below. | Melon's |
 | `id` | A name for the panel: up to 32 lowercase letters, digits and `-`. | `hud-1`, `hud-2` |
 
 **Style keys.** These work on the panel and on any node. A node's style only
@@ -126,7 +126,7 @@ changes that node.
 Colours are written `#rrggbb`, `#rrggbbaa` (the last two digits set how
 see-through it is), `#rgb`, or `"transparent"`.
 
-The default font is Roblox's, or the font you picked in Nightcap's Settings.
+The default font is Roblox's, or the font you picked in Melon's Settings.
 `"mono"` is a fixed-width font, useful for numbers that should line up.
 
 ## What goes inside
@@ -217,11 +217,11 @@ default.
 | Nodes per panel | 256, nested up to 8 deep |
 | Text per panel | 8 KiB |
 
-Nightcap redraws a panel at most 10 times a second, so updating faster than
+Melon redraws a panel at most 10 times a second, so updating faster than
 that just merges the changes. Drawing happens on its own thread, not during
 the game's frames; the game only shows the finished picture.
 
-If a panel takes more than 2 ms to draw, Nightcap redraws it less often and
+If a panel takes more than 2 ms to draw, Melon redraws it less often and
 says so in the log, so a heavy panel stays cheap on slow computers. Keep
 panels small and update only what changed, and this never comes up.
 

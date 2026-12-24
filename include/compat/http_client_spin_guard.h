@@ -1,9 +1,9 @@
-#ifndef MOCKTAIL_COMPAT_HTTP_CLIENT_SPIN_GUARD_H_
-#define MOCKTAIL_COMPAT_HTTP_CLIENT_SPIN_GUARD_H_
+#ifndef MELON_COMPAT_HTTP_CLIENT_SPIN_GUARD_H_
+#define MELON_COMPAT_HTTP_CLIENT_SPIN_GUARD_H_
 
 #include <cstdint>
 
-namespace mocktail {
+namespace melon {
 namespace compat {
 
 constexpr std::uint32_t kHttpClientSpinBatchSize = 256;
@@ -26,6 +26,6 @@ class HttpClientSpinRateLimiter {
 void ApplyHttpClientSpinGuard();
 
 }  // namespace compat
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_COMPAT_HTTP_CLIENT_SPIN_GUARD_H_
+#endif  // MELON_COMPAT_HTTP_CLIENT_SPIN_GUARD_H_

@@ -1,8 +1,8 @@
-#include "mocktail/graphics/swapchain_retirement.h"
+#include "melon/graphics/swapchain_retirement.h"
 
 #include <utility>
 
-namespace mocktail::graphics {
+namespace melon::graphics {
 
 std::optional<SwapchainShape> SwapchainShape::From(
     const VkSwapchainCreateInfoKHR& info) {
@@ -254,4 +254,4 @@ KeptSurface SwapchainRetirement::SwapchainGone(VkSurfaceKHR surface) {
   return kept;
 }
 
-}  // namespace mocktail::graphics
+}  // namespace melon::graphics

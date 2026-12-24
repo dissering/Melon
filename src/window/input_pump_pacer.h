@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_WINDOW_INPUT_PUMP_PACER_H_
-#define MOCKTAIL_WINDOW_INPUT_PUMP_PACER_H_
+#ifndef MELON_WINDOW_INPUT_PUMP_PACER_H_
+#define MELON_WINDOW_INPUT_PUMP_PACER_H_
 
 #include <atomic>
 #include <cstdint>
 #include <limits>
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 inline constexpr uint64_t kProductionInputPumpHz = 240;
@@ -52,7 +52,7 @@ class InputPumpPacer final {
 
 // Tells a window that is drawing from a covered or minimised one, which still
 // presents about once a second. Presents and polls come from different threads.
-class NightcapDrawingGate final {
+class MelonDrawingGate final {
  public:
   static constexpr uint64_t kMaxFrameGapNs = 100000000ULL;
 
@@ -75,6 +75,6 @@ class NightcapDrawingGate final {
 };
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_INPUT_PUMP_PACER_H_
+#endif  // MELON_WINDOW_INPUT_PUMP_PACER_H_

@@ -1,4 +1,4 @@
-#include "mocktail/vr/headset_detection.h"
+#include "melon/vr/headset_detection.h"
 
 #include <fcntl.h>
 #include <signal.h>
@@ -11,12 +11,12 @@
 #include <thread>
 #include <vector>
 
-#include "mocktail/vr/openxr_backend.h"
-#include "mocktail/vr/openxr_probe.h"
+#include "melon/vr/openxr_backend.h"
+#include "melon/vr/openxr_probe.h"
 
 extern char** environ;
 
-namespace mocktail::vr {
+namespace melon::vr {
 
 HeadsetDetection DetectSteamVrHeadset(const std::string& self_executable,
                                       std::chrono::milliseconds timeout,
@@ -98,4 +98,4 @@ HeadsetDetection DetectSteamVrHeadset(const std::string& self_executable,
 
 int RunHeadsetProbeChild() { return ProbeExitCode(ProbeOpenXr().status); }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr

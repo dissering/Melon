@@ -9,7 +9,7 @@
 #include <thread>
 #include <utility>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 namespace {
@@ -36,7 +36,7 @@ DesktopNotificationCall BuildDesktopNotificationCall(bool sandboxed,
     g_variant_builder_add(&fields, "{sv}", "body",
                           g_variant_new_string(owned_body.c_str()));
     call.parameters = g_variant_ref_sink(
-        g_variant_new("(sa{sv})", "nightcap", &fields));
+        g_variant_new("(sa{sv})", "melon", &fields));
     return call;
   }
   call.bus_name = "org.freedesktop.Notifications";
@@ -47,7 +47,7 @@ DesktopNotificationCall BuildDesktopNotificationCall(bool sandboxed,
   // write bodies, so they must show as text.
   gchar* escaped_body = g_markup_escape_text(owned_body.c_str(), -1);
   call.parameters = g_variant_ref_sink(g_variant_new(
-      "(susssasa{sv}i)", "Nightcap", 0u, "io.github.CoderDayton.nightcap",
+      "(susssasa{sv}i)", "Melon", 0u, "io.github.dissering.Melon",
       owned_title.c_str(), escaped_body, nullptr, nullptr, -1));
   g_free(escaped_body);
   return call;

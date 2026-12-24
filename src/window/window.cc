@@ -22,13 +22,13 @@
 #include <utility>
 #include <vector>
 
-#include "mocktail/graphics/angle_probe.h"
-#include "mocktail/graphics/gles_text_overlay_compositor.h"
-#include "mocktail/graphics/present_mode_policy.h"
-#include "mocktail/platform/display_refresh_capabilities.h"
-#include "mocktail/platform/sdl_application_metadata.h"
-#include "mocktail/platform/sdl_event_converter.h"
-#include "mocktail/platform/sdl_window_icon.h"
+#include "melon/graphics/angle_probe.h"
+#include "melon/graphics/gles_text_overlay_compositor.h"
+#include "melon/graphics/present_mode_policy.h"
+#include "melon/platform/display_refresh_capabilities.h"
+#include "melon/platform/sdl_application_metadata.h"
+#include "melon/platform/sdl_event_converter.h"
+#include "melon/platform/sdl_window_icon.h"
 #include "runtime/memory_limit.h"
 #include "runtime/owned_pthread.h"
 #include "window/host_surface_commit_gate.h"
@@ -47,7 +47,7 @@
 #include "window/window_state_store.h"
 #include "window/window_text_input_owner.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 namespace {
 bool AttachVrEgl();
@@ -290,16 +290,16 @@ bool IsEnabledEnv(const char* name) {
 }
 
 bool WindowTraceEnabled() {
-  static const bool enabled = IsEnabledEnv("MOCKTAIL_WINDOW_TRACE") ||
-                              IsEnabledEnv("MOCKTAIL_TRACE_ALL") ||
-                              IsEnabledEnv("MOCKTAIL_FULL_TRACE");
+  static const bool enabled = IsEnabledEnv("MELON_WINDOW_TRACE") ||
+                              IsEnabledEnv("MELON_TRACE_ALL") ||
+                              IsEnabledEnv("MELON_FULL_TRACE");
   return enabled;
 }
 
 bool SdlEventTraceEnabled() {
-  static const bool enabled = IsEnabledEnv("MOCKTAIL_SDL_EVENT_TRACE") ||
-                              IsEnabledEnv("MOCKTAIL_TRACE_ALL") ||
-                              IsEnabledEnv("MOCKTAIL_FULL_TRACE");
+  static const bool enabled = IsEnabledEnv("MELON_SDL_EVENT_TRACE") ||
+                              IsEnabledEnv("MELON_TRACE_ALL") ||
+                              IsEnabledEnv("MELON_FULL_TRACE");
   return enabled;
 }
 bool IsDisabledEnv(const char* name) {
@@ -310,10 +310,10 @@ bool IsDisabledEnv(const char* name) {
 }
 
 bool WindowStatePersistenceSuppressed() {
-  return IsEnabledEnv("MOCKTAIL_RESIZE_READINESS") ||
-         IsEnabledEnv("MOCKTAIL_FULLSCREEN_READINESS") ||
-         IsEnabledEnv("MOCKTAIL_INPUT_READINESS") ||
-         IsEnabledEnv("MOCKTAIL_AUTO_EXIT_AFTER_PRESENT_MS");
+  return IsEnabledEnv("MELON_RESIZE_READINESS") ||
+         IsEnabledEnv("MELON_FULLSCREEN_READINESS") ||
+         IsEnabledEnv("MELON_INPUT_READINESS") ||
+         IsEnabledEnv("MELON_AUTO_EXIT_AFTER_PRESENT_MS");
 }
 
 bool IsWaylandVideoDriver() {
@@ -481,26 +481,26 @@ bool FileExists(const char* path) {
 }
 
 bool ShouldUseAngleBackend() {
-  const char* backend = GetEnvNonEmpty("MOCKTAIL_GRAPHICS_BACKEND");
+  const char* backend = GetEnvNonEmpty("MELON_GRAPHICS_BACKEND");
   return StartsWith(backend, "angle") ||
-         GetEnvNonEmpty("MOCKTAIL_ANGLE_LIB_DIR") != nullptr;
+         GetEnvNonEmpty("MELON_ANGLE_LIB_DIR") != nullptr;
 }
 
 bool ShouldUseNativeVulkanBackend() {
-  const char* backend = GetEnvNonEmpty("MOCKTAIL_GRAPHICS_BACKEND");
+  const char* backend = GetEnvNonEmpty("MELON_GRAPHICS_BACKEND");
   return StringEquals(backend, "vulkan") ||
          StringEquals(backend, "native-vulkan") ||
          StringEquals(backend, "direct-vulkan");
 }
 
 bool ShouldUseAngleVulkanBackend() {
-  const char* backend = GetEnvNonEmpty("MOCKTAIL_GRAPHICS_BACKEND");
+  const char* backend = GetEnvNonEmpty("MELON_GRAPHICS_BACKEND");
   return StringEquals(backend, "angle-vulkan") ||
          StringEquals(backend, "angle-swiftshader");
 }
 
 bool ShouldUseAngleSwiftShader() {
-  return StringEquals(GetEnvNonEmpty("MOCKTAIL_GRAPHICS_BACKEND"),
+  return StringEquals(GetEnvNonEmpty("MELON_GRAPHICS_BACKEND"),
                       "angle-swiftshader");
 }
 
@@ -514,12 +514,12 @@ VideoDriverChoice ResolveConfiguredVideoDriverChoice() {
   input.has_explicit_sdl_driver =
       GetEnvNonEmpty("SDL_VIDEODRIVER") != nullptr ||
       GetEnvNonEmpty("SDL_VIDEO_DRIVER") != nullptr;
-  input.force_wayland = IsEnabledEnv("MOCKTAIL_FORCE_WAYLAND");
-  input.force_x11 = IsEnabledEnv("MOCKTAIL_FORCE_X11") ||
-                    IsEnabledEnv("MOCKTAIL_ANGLE_FORCE_X11");
+  input.force_wayland = IsEnabledEnv("MELON_FORCE_WAYLAND");
+  input.force_x11 = IsEnabledEnv("MELON_FORCE_X11") ||
+                    IsEnabledEnv("MELON_ANGLE_FORCE_X11");
   input.prefer_wayland =
-      !IsDisabledEnv("MOCKTAIL_PREFER_WAYLAND") &&
-      !StringEquals(GetEnvNonEmpty("MOCKTAIL_FORCE_WAYLAND"), "0");
+      !IsDisabledEnv("MELON_PREFER_WAYLAND") &&
+      !StringEquals(GetEnvNonEmpty("MELON_FORCE_WAYLAND"), "0");
   input.has_wayland_session = HasWaylandSession();
   input.has_x11_display = GetEnvNonEmpty("DISPLAY") != nullptr;
   return ResolveVideoDriverChoice(input);
@@ -576,10 +576,10 @@ void SanitizeSdlVideoDriverOverrides() {
 }
 
 bool ShouldShowWindowImmediately() {
-  if (IsEnabledEnv("MOCKTAIL_HIDE_WINDOW_UNTIL_FIRST_SWAP")) {
+  if (IsEnabledEnv("MELON_HIDE_WINDOW_UNTIL_FIRST_SWAP")) {
     return false;
   }
-  return IsEnabledEnv("MOCKTAIL_DEBUG_SHOW_WINDOW_BEFORE_FRAME");
+  return IsEnabledEnv("MELON_DEBUG_SHOW_WINDOW_BEFORE_FRAME");
 }
 
 struct GraphicsLibraries {
@@ -589,7 +589,7 @@ struct GraphicsLibraries {
 
 GraphicsLibraries FindInstalledAngleLibraries() {
   const char* runtime_directory =
-      GetEnvNonEmpty("MOCKTAIL_RUNTIME_LIBRARY_DIR");
+      GetEnvNonEmpty("MELON_RUNTIME_LIBRARY_DIR");
   const std::string bundled_directory =
       runtime_directory != nullptr
           ? (std::filesystem::path(runtime_directory) / "angle").string()
@@ -630,12 +630,12 @@ GraphicsLibraries FindInstalledAngleLibraries() {
 }
 
 GraphicsLibraries ResolveGraphicsLibraries() {
-  const char* egl_path = GetEnvNonEmpty("MOCKTAIL_EGL_LIBRARY");
-  const char* gles_path = GetEnvNonEmpty("MOCKTAIL_GLES_LIBRARY");
+  const char* egl_path = GetEnvNonEmpty("MELON_EGL_LIBRARY");
+  const char* gles_path = GetEnvNonEmpty("MELON_GLES_LIBRARY");
   GraphicsLibraries libraries{egl_path != nullptr ? egl_path : "",
                               gles_path != nullptr ? gles_path : ""};
   std::filesystem::path directory;
-  const char* angle_dir = GetEnvNonEmpty("MOCKTAIL_ANGLE_LIB_DIR");
+  const char* angle_dir = GetEnvNonEmpty("MELON_ANGLE_LIB_DIR");
   if (angle_dir != nullptr) {
     directory = angle_dir;
   } else if (ShouldUseAngleBackend()) {
@@ -682,7 +682,7 @@ SDL_EGLAttrib* SDLCALL AnglePlatformAttributes(void* /*userdata*/) {
                      ? EGL_PLATFORM_X11_EXT_VAL
                      : EGL_PLATFORM_WAYLAND_EXT_VAL;
   }
-  if (IsEnabledEnv("MOCKTAIL_ANGLE_DEBUG_LAYERS")) {
+  if (IsEnabledEnv("MELON_ANGLE_DEBUG_LAYERS")) {
     attrs[i++] = EGL_PLATFORM_ANGLE_DEBUG_LAYERS_ENABLED_ANGLE_VAL;
     attrs[i++] = EGL_TRUE_VAL;
   }
@@ -721,7 +721,7 @@ bool ConfigureGraphicsBackendBeforeSDL() {
 
   if (ShouldUseAngleBackend() && !ShouldUseNativeVulkanBackend() &&
       (!FileExists(egl_library) || !FileExists(gles_library))) {
-    const char* directory = GetEnvNonEmpty("MOCKTAIL_ANGLE_LIB_DIR");
+    const char* directory = GetEnvNonEmpty("MELON_ANGLE_LIB_DIR");
     SDL_SetError(
         "ANGLE requires compatible libEGL.so and libGLESv2.so; "
         "directory=%s egl=%s gles=%s",
@@ -743,13 +743,13 @@ bool ConfigureGraphicsBackendBeforeSDL() {
   }
 
   if (egl_library != nullptr) {
-    setenv("MOCKTAIL_EGL_LIBRARY", egl_library, 0);
+    setenv("MELON_EGL_LIBRARY", egl_library, 0);
     SDL_SetHintWithPriority(SDL_HINT_EGL_LIBRARY, egl_library,
                             ShouldUseAngleBackend() ? SDL_HINT_OVERRIDE
                                                     : SDL_HINT_NORMAL);
   }
   if (gles_library != nullptr) {
-    setenv("MOCKTAIL_GLES_LIBRARY", gles_library, 0);
+    setenv("MELON_GLES_LIBRARY", gles_library, 0);
     const auto priority = ShouldUseAngleBackend() ? SDL_HINT_OVERRIDE
                                                  : SDL_HINT_NORMAL;
     SDL_SetHintWithPriority(SDL_HINT_OPENGL_LIBRARY, gles_library, priority);
@@ -767,8 +767,8 @@ bool ConfigureGraphicsBackendBeforeSDL() {
       requested_video_driver = GetEnvNonEmpty("SDL_VIDEODRIVER");
     }
     fprintf(stderr, "  [window] graphics backend=%s video=%s egl=%s gles=%s\n",
-            GetEnvNonEmpty("MOCKTAIL_GRAPHICS_BACKEND")
-                ? GetEnvNonEmpty("MOCKTAIL_GRAPHICS_BACKEND")
+            GetEnvNonEmpty("MELON_GRAPHICS_BACKEND")
+                ? GetEnvNonEmpty("MELON_GRAPHICS_BACKEND")
                 : "system",
             requested_video_driver ? requested_video_driver : "(SDL default)",
             egl_library ? egl_library : "(system)",
@@ -827,7 +827,7 @@ bool ConfigureGraphicsBackendAfterSDLInit() {
             "(video=%s)\n", SDL_GetCurrentVideoDriver());
   }
 
-  const char* gles_library = GetEnvNonEmpty("MOCKTAIL_GLES_LIBRARY");
+  const char* gles_library = GetEnvNonEmpty("MELON_GLES_LIBRARY");
   if (gles_library != nullptr) {
     if (!SDL_GL_LoadLibrary(gles_library)) {
       fprintf(stderr, "  [window] SDL_GL_LoadLibrary(%s) failed: %s\n",
@@ -838,7 +838,7 @@ bool ConfigureGraphicsBackendAfterSDLInit() {
       fprintf(stderr, "  [window] SDL_GL_LoadLibrary(%s) succeeded\n",
               gles_library);
     }
-    if (WindowTraceEnabled() || IsEnabledEnv("MOCKTAIL_EGL_TRACE")) {
+    if (WindowTraceEnabled() || IsEnabledEnv("MELON_EGL_TRACE")) {
       EnableEglErrorLogging();
     }
   }
@@ -935,7 +935,7 @@ bool ActivateWindowEventLifecycles() {
   }
   WindowResizeReadinessConfig resize_config;
   resize_config.enabled =
-      StringEquals(GetEnvNonEmpty("MOCKTAIL_RESIZE_READINESS"), "1");
+      StringEquals(GetEnvNonEmpty("MELON_RESIZE_READINESS"), "1");
   if (resize_config.enabled) {
     g_resize_readiness_gate = std::make_unique<WindowResizeReadinessGate>();
     int logical_width = 0;
@@ -956,9 +956,9 @@ bool ActivateWindowEventLifecycles() {
         logical_height >= 630 ? logical_height - 90 : logical_height + 90;
     int target_logical_width = 0;
     int target_logical_height = 0;
-    if (!ParsePositiveInt("MOCKTAIL_RESIZE_WIDTH", fallback_width,
+    if (!ParsePositiveInt("MELON_RESIZE_WIDTH", fallback_width,
                           &target_logical_width) ||
-        !ParsePositiveInt("MOCKTAIL_RESIZE_HEIGHT", fallback_height,
+        !ParsePositiveInt("MELON_RESIZE_HEIGHT", fallback_height,
                           &target_logical_height)) {
       fprintf(
           stderr,
@@ -1023,7 +1023,7 @@ bool ActivateWindowEventLifecycles() {
         // SDL's clock, so releases compare with event timestamps.
         [] { return static_cast<std::uint64_t>(SDL_GetTicks()); });
     // main() exports the resolved VR state before the window exists.
-    const char* vr = GetEnvNonEmpty("MOCKTAIL_VR_ENABLED");
+    const char* vr = GetEnvNonEmpty("MELON_VR_ENABLED");
     g_pointer_capture_owner->SetVrActive(StringEquals(vr, "1"));
   }
   fprintf(stderr,
@@ -1033,7 +1033,7 @@ bool ActivateWindowEventLifecycles() {
 }
 
 bool CreateSoftwareWaitingWindow(int width, int height, const char* title) {
-  if (!StringEquals(GetEnvNonEmpty("MOCKTAIL_ENABLE_TEST_GRAPHICS_STUBS"),
+  if (!StringEquals(GetEnvNonEmpty("MELON_ENABLE_TEST_GRAPHICS_STUBS"),
                     "1")) {
     fprintf(stderr,
             "  [window] real EGL window setup failed; software waiting "
@@ -1047,7 +1047,7 @@ bool CreateSoftwareWaitingWindow(int width, int height, const char* title) {
   const WindowStartupPresentationPlan presentation =
       RestoredWindowPresentationPlan();
   SDL_WindowFlags window_flags = ApplyHighPixelDensityWindowFlag(
-      SDL_WINDOW_RESIZABLE, IsEnabledEnv("MOCKTAIL_WIN_HIGH_DPI"));
+      SDL_WINDOW_RESIZABLE, IsEnabledEnv("MELON_WIN_HIGH_DPI"));
   if (presentation.fullscreen_at_creation) {
     window_flags |= SDL_WINDOW_FULLSCREEN;
   }
@@ -1055,7 +1055,7 @@ bool CreateSoftwareWaitingWindow(int width, int height, const char* title) {
     window_flags |= SDL_WINDOW_HIDDEN;
   }
 
-  g_state.sdl_window = SDL_CreateWindow(title ? title : "Mocktail — Roblox",
+  g_state.sdl_window = SDL_CreateWindow(title ? title : "Melon — Roblox",
                                         width, height, window_flags);
   if (g_state.sdl_window == nullptr) {
     fprintf(stderr, "  [window] SDL fallback window failed: %s\n",
@@ -1083,8 +1083,8 @@ bool CreateSoftwareWaitingWindow(int width, int height, const char* title) {
 bool RetryWithAutoAngleFallback(int width, int height, const char* title,
                                 const char* failed_step) {
   const bool disable_auto =
-      IsEnabledEnv("MOCKTAIL_DISABLE_AUTO_ANGLE_FALLBACK");
-  const char* backend = GetEnvNonEmpty("MOCKTAIL_GRAPHICS_BACKEND");
+      IsEnabledEnv("MELON_DISABLE_AUTO_ANGLE_FALLBACK");
+  const char* backend = GetEnvNonEmpty("MELON_GRAPHICS_BACKEND");
   const bool explicit_backend = backend != nullptr &&
                                 !StringEquals(backend, "system") &&
                                 !IsAutoGraphicsBackend(backend);
@@ -1104,7 +1104,7 @@ bool RetryWithAutoAngleFallback(int width, int height, const char* title,
   fprintf(stderr, "  [window] %s failed; retrying with ANGLE Vulkan backend\n",
           failed_step ? failed_step : "EGL window setup");
   SDL_Quit();
-  setenv("MOCKTAIL_GRAPHICS_BACKEND", "angle-vulkan", 1);
+  setenv("MELON_GRAPHICS_BACKEND", "angle-vulkan", 1);
   return Init(width, height, title);
 }
 
@@ -1208,14 +1208,14 @@ bool Init(int width, int height, const char* title) {
         RestoredWindowPresentationPlan();
     SDL_WindowFlags window_flags = ApplyHighPixelDensityWindowFlag(
         SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE,
-        IsEnabledEnv("MOCKTAIL_WIN_HIGH_DPI"));
+        IsEnabledEnv("MELON_WIN_HIGH_DPI"));
     if (presentation.fullscreen_at_creation) {
       window_flags |= SDL_WINDOW_FULLSCREEN;
     }
     if (!ShouldShowWindowImmediately()) {
       window_flags |= SDL_WINDOW_HIDDEN;
     }
-    g_state.sdl_window = SDL_CreateWindow(title ? title : "Mocktail — Roblox",
+    g_state.sdl_window = SDL_CreateWindow(title ? title : "Melon — Roblox",
                                           width, height, window_flags);
     if (g_state.sdl_window == nullptr) {
       fprintf(stderr, "  [window] SDL Vulkan window failed: %s\n",
@@ -1351,7 +1351,7 @@ bool Init(int width, int height, const char* title) {
       RestoredWindowPresentationPlan();
   SDL_WindowFlags window_flags = ApplyHighPixelDensityWindowFlag(
       SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE,
-      IsEnabledEnv("MOCKTAIL_WIN_HIGH_DPI"));
+      IsEnabledEnv("MELON_WIN_HIGH_DPI"));
   if (presentation.fullscreen_at_creation) {
     window_flags |= SDL_WINDOW_FULLSCREEN;
   }
@@ -1365,14 +1365,14 @@ bool Init(int width, int height, const char* title) {
                                    failed_step)) {
       return true;
     }
-    if (IsDisabledEnv("MOCKTAIL_SOFTWARE_WINDOW_FALLBACK")) {
+    if (IsDisabledEnv("MELON_SOFTWARE_WINDOW_FALLBACK")) {
       SDL_Quit();
       return false;
     }
     return CreateSoftwareWaitingWindow(width, height, title);
   };
 
-  g_state.sdl_window = SDL_CreateWindow(title ? title : "Mocktail — Roblox",
+  g_state.sdl_window = SDL_CreateWindow(title ? title : "Melon — Roblox",
                                         width, height, window_flags);
   if (!g_state.sdl_window) {
     fprintf(stderr, "  [window] SDL_CreateWindow failed: %s\n", SDL_GetError());
@@ -1386,7 +1386,7 @@ bool Init(int width, int height, const char* title) {
   ShowWindowAccordingToStartupMode();
 
   SDL_GLContext sdl_context = SDL_GL_CreateContext(g_state.sdl_window);
-  if (!sdl_context && IsEnabledEnv("MOCKTAIL_ALLOW_GLES2_RESEARCH")) {
+  if (!sdl_context && IsEnabledEnv("MELON_ALLOW_GLES2_RESEARCH")) {
     // Current Roblox clients reject GLES2; this path supports older payloads.
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     sdl_context = SDL_GL_CreateContext(g_state.sdl_window);
@@ -1426,7 +1426,7 @@ bool Init(int width, int height, const char* title) {
             SDL_GetError());
   }
   if ((!context_version_available || context_major < 3) &&
-      !IsEnabledEnv("MOCKTAIL_ALLOW_GLES2_RESEARCH")) {
+      !IsEnabledEnv("MELON_ALLOW_GLES2_RESEARCH")) {
     fprintf(stderr,
             "  [window] refusing unsupported OpenGL ES context; version "
             "3.0 or newer is required\n");
@@ -1534,7 +1534,7 @@ bool AttachVrEgl() {
   using Attach =
       bool (*)(void *, void *, void *, void *, void *(*)(const char *));
   auto attach =
-      reinterpret_cast<Attach>(dlsym(RTLD_DEFAULT, "mocktail_vr_attach_egl"));
+      reinterpret_cast<Attach>(dlsym(RTLD_DEFAULT, "melon_vr_attach_egl"));
   if (!attach)
     return true;
   return attach(
@@ -1580,7 +1580,7 @@ bool ReleaseCurrentOnThread() {
   }
   using Release = void (*)();
   auto release =
-      reinterpret_cast<Release>(dlsym(RTLD_DEFAULT, "mocktail_vr_release_egl"));
+      reinterpret_cast<Release>(dlsym(RTLD_DEFAULT, "melon_vr_release_egl"));
   if (release)
     release();
   if (WindowTraceEnabled()) {
@@ -1634,37 +1634,37 @@ void MaybeLogProcessSample(std::uint64_t now_ns) {
 
 // By time, not frame count, so an uncapped session doesn't log several lines
 // a second. Frame 1 always logs so the first interval has a start.
-constexpr std::uint64_t kNightcapPresentSampleIntervalNs = 5'000'000'000ULL;
+constexpr std::uint64_t kMelonPresentSampleIntervalNs = 5'000'000'000ULL;
 std::atomic<std::uint64_t> g_next_present_sample_ns{0};
-std::atomic<std::uint64_t> g_nightcap_last_present_ns{0};
-std::atomic<std::uint64_t> g_nightcap_worst_frame_ns{0};
-NightcapDrawingGate g_nightcap_drawing_gate;
+std::atomic<std::uint64_t> g_melon_last_present_ns{0};
+std::atomic<std::uint64_t> g_melon_worst_frame_ns{0};
+MelonDrawingGate g_melon_drawing_gate;
 
 // worst_ms is the longest gap between two presents since the last sample, so
 // an ordinary log shows hitches that the average hides.
 void MaybeLogPresentSample(int frame, std::uint64_t now_ns) {
   const std::uint64_t last_ns =
-      g_nightcap_last_present_ns.exchange(now_ns, std::memory_order_relaxed);
-  g_nightcap_drawing_gate.RecordPresent(now_ns);
+      g_melon_last_present_ns.exchange(now_ns, std::memory_order_relaxed);
+  g_melon_drawing_gate.RecordPresent(now_ns);
   if (last_ns != 0 && now_ns > last_ns &&
       now_ns - last_ns >
-          g_nightcap_worst_frame_ns.load(std::memory_order_relaxed)) {
-    g_nightcap_worst_frame_ns.store(now_ns - last_ns,
+          g_melon_worst_frame_ns.load(std::memory_order_relaxed)) {
+    g_melon_worst_frame_ns.store(now_ns - last_ns,
                                     std::memory_order_relaxed);
   }
   std::uint64_t due = g_next_present_sample_ns.load(std::memory_order_relaxed);
   if (frame != 1 &&
       (now_ns < due || !g_next_present_sample_ns.compare_exchange_strong(
-                           due, now_ns + kNightcapPresentSampleIntervalNs,
+                           due, now_ns + kMelonPresentSampleIntervalNs,
                            std::memory_order_relaxed))) {
     return;
   }
   if (frame == 1) {
-    g_next_present_sample_ns.store(now_ns + kNightcapPresentSampleIntervalNs,
+    g_next_present_sample_ns.store(now_ns + kMelonPresentSampleIntervalNs,
                                    std::memory_order_relaxed);
   }
   const std::uint64_t worst_ns =
-      g_nightcap_worst_frame_ns.exchange(0, std::memory_order_relaxed);
+      g_melon_worst_frame_ns.exchange(0, std::memory_order_relaxed);
   fprintf(stderr,
           "  [perf] present_sample frame=%d monotonic_ns=%llu worst_ms=%.1f\n",
           frame, static_cast<unsigned long long>(now_ns),
@@ -1675,7 +1675,7 @@ void MaybeLogPresentSample(int frame, std::uint64_t now_ns) {
 // The fast engine poll takes a whole core, so only a drawing window gets it.
 bool EngineNeedsFastPump(std::uint64_t now_ns) {
   return UnthrottledPresentationRequested() &&
-         g_nightcap_drawing_gate.IsDrawing(now_ns);
+         g_melon_drawing_gate.IsDrawing(now_ns);
 }
 
 }  // namespace
@@ -1807,14 +1807,14 @@ bool SetMouseLockQueryCallback(MouseLockQueryCallback callback, void* context) {
   return owner != nullptr && owner->RegisterQuery(callback, context);
 }
 
-static std::atomic<bool> g_nightcap_game_session_active{false};
+static std::atomic<bool> g_melon_game_session_active{false};
 
 bool GameSessionActive() {
-  return g_nightcap_game_session_active.load(std::memory_order_relaxed);
+  return g_melon_game_session_active.load(std::memory_order_relaxed);
 }
 
 void SetGameSessionActive(bool active) {
-  g_nightcap_game_session_active.store(active, std::memory_order_relaxed);
+  g_melon_game_session_active.store(active, std::memory_order_relaxed);
   const std::shared_ptr<WindowPointerCaptureOwner> owner =
       SharedPointerCaptureOwner();
   if (owner != nullptr) {
@@ -1912,7 +1912,7 @@ void* GetGLProcAddress(const char* name) {
   void *raw = reinterpret_cast<void *>(SDL_GL_GetProcAddress(name));
   using Wrap = void *(*)(const char *, void *);
   static auto wrap =
-      reinterpret_cast<Wrap>(dlsym(RTLD_DEFAULT, "mocktail_vr_wrap_gles_proc"));
+      reinterpret_cast<Wrap>(dlsym(RTLD_DEFAULT, "melon_vr_wrap_gles_proc"));
   return wrap ? wrap(name, raw) : raw;
 }
 
@@ -1939,7 +1939,7 @@ void SetTitle(const char* title) {
 
 void ShowIfHidden() {
   if (!g_state.initialised || !g_state.sdl_window || g_state.visible ||
-      IsDisabledEnv("MOCKTAIL_SHOW_WINDOW_ON_FIRST_SWAP")) {
+      IsDisabledEnv("MELON_SHOW_WINDOW_ON_FIRST_SWAP")) {
     return;
   }
   g_show_window_requested.store(true, std::memory_order_release);
@@ -1963,33 +1963,33 @@ void ApplyShowWindowRequest() {
   fprintf(stderr, "  [window] shown on first Roblox frame\n");
 }
 
-extern "C" bool mocktail_window_swap_buffers() { return SwapBuffers(); }
+extern "C" bool melon_window_swap_buffers() { return SwapBuffers(); }
 
-extern "C" bool mocktail_window_set_swap_interval(int interval) {
+extern "C" bool melon_window_set_swap_interval(int interval) {
   return SetSwapInterval(interval);
 }
 
-extern "C" bool mocktail_window_make_current() { return MakeCurrentOnThread(); }
+extern "C" bool melon_window_make_current() { return MakeCurrentOnThread(); }
 
-extern "C" bool mocktail_window_release_current() {
+extern "C" bool melon_window_release_current() {
   return ReleaseCurrentOnThread();
 }
 
-extern "C" bool nightcap_window_app_exiting() {
+extern "C" bool melon_window_app_exiting() {
   return g_app_exiting.load(std::memory_order_acquire);
 }
 
-extern "C" int mocktail_window_width() {
+extern "C" int melon_window_width() {
   const auto surface = g_window_surface_lifecycle.Snapshot();
   return surface.generation != 0 ? static_cast<int>(surface.width) : GetWidth();
 }
 
-extern "C" int mocktail_window_height() {
+extern "C" int melon_window_height() {
   const auto surface = g_window_surface_lifecycle.Snapshot();
   return surface.generation != 0 ? static_cast<int>(surface.height) : GetHeight();
 }
 
-extern "C" void* mocktail_gl_proc_address(const char* name) {
+extern "C" void* melon_gl_proc_address(const char* name) {
   return GetGLProcAddress(name);
 }
 
@@ -2079,9 +2079,9 @@ bool SwapBuffers() {
 
   using Notify = void (*)();
   static auto vr_begin = reinterpret_cast<Notify>(
-      dlsym(RTLD_DEFAULT, "mocktail_vr_note_host_present_begin"));
+      dlsym(RTLD_DEFAULT, "melon_vr_note_host_present_begin"));
   static auto vr_present =
-      reinterpret_cast<Notify>(dlsym(RTLD_DEFAULT, "mocktail_vr_gles_present"));
+      reinterpret_cast<Notify>(dlsym(RTLD_DEFAULT, "melon_vr_gles_present"));
   if (vr_begin)
     vr_begin();
   if (vr_present)
@@ -2090,13 +2090,13 @@ bool SwapBuffers() {
   if (g_gles_text_overlay == nullptr) {
     graphics::GlesTextOverlaySource source;
     source.may_present = reinterpret_cast<decltype(source.may_present)>(
-        dlsym(RTLD_DEFAULT, "mocktail_text_overlay_may_present"));
+        dlsym(RTLD_DEFAULT, "melon_text_overlay_may_present"));
     source.query = reinterpret_cast<decltype(source.query)>(
-        dlsym(RTLD_DEFAULT, "mocktail_text_overlay_query"));
+        dlsym(RTLD_DEFAULT, "melon_text_overlay_query"));
     source.copy = reinterpret_cast<decltype(source.copy)>(
-        dlsym(RTLD_DEFAULT, "mocktail_text_overlay_copy"));
+        dlsym(RTLD_DEFAULT, "melon_text_overlay_copy"));
     source.query_layers = reinterpret_cast<decltype(source.query_layers)>(
-        dlsym(RTLD_DEFAULT, "nightcap_text_overlay_query_layers"));
+        dlsym(RTLD_DEFAULT, "melon_text_overlay_query_layers"));
     g_gles_text_overlay =
         std::make_unique<graphics::GlesTextOverlayCompositor>(source);
   }
@@ -2187,22 +2187,22 @@ void ScopedPresentObserver::Reset() {
   registered_ = false;
 }
 
-extern "C" void* mocktail_window_backend_window() { return GetBackendWindow(); }
+extern "C" void* melon_window_backend_window() { return GetBackendWindow(); }
 
-extern "C" bool mocktail_window_uses_direct_vulkan() {
+extern "C" bool melon_window_uses_direct_vulkan() {
   return UsesDirectVulkan();
 }
 
-extern "C" void mocktail_window_note_vulkan_present() { NoteVulkanPresent(); }
+extern "C" void melon_window_note_vulkan_present() { NoteVulkanPresent(); }
 
-extern "C" void mocktail_window_note_vulkan_host_present_begin() {
+extern "C" void melon_window_note_vulkan_host_present_begin() {
   ProcessHostSurfaceCommitGate().BeginHostPresent();
   g_vulkan_host_present_sequence =
       g_vulkan_present_progress_gate.NotifyHostPresentBegin(
           SDL_GetTicksNS(), SDL_GetCurrentThreadID());
 }
 
-extern "C" void mocktail_window_note_vulkan_host_present_end(
+extern "C" void melon_window_note_vulkan_host_present_end(
     std::int32_t /*result*/) {
   g_vulkan_present_progress_gate.NotifyHostPresentEnd(
       g_vulkan_host_present_sequence);
@@ -2210,30 +2210,30 @@ extern "C" void mocktail_window_note_vulkan_host_present_end(
   ProcessHostSurfaceCommitGate().EndHostPresent();
 }
 
-extern "C" std::uint64_t mocktail_window_note_vulkan_call_begin(
+extern "C" std::uint64_t melon_window_note_vulkan_call_begin(
     const char* call_name) {
   return g_vulkan_present_progress_gate.NotifyCallBegin(
       call_name, SDL_GetTicksNS(), SDL_GetCurrentThreadID());
 }
 
-extern "C" void mocktail_window_note_vulkan_call_end(std::uint64_t sequence,
+extern "C" void melon_window_note_vulkan_call_end(std::uint64_t sequence,
                                                      std::int32_t result) {
   g_vulkan_present_progress_gate.NotifyCallEnd(
       sequence, result, SDL_GetTicksNS(), SDL_GetCurrentThreadID());
 }
 
-extern "C" void mocktail_window_note_vulkan_surface_out_of_date() {
+extern "C" void melon_window_note_vulkan_surface_out_of_date() {
   NoteVulkanSurfaceOutOfDate();
 }
 
 bool ShouldIgnoreCloseRequest() {
-  return IsEnabledEnv("MOCKTAIL_IGNORE_WINDOW_CLOSE") ||
-         IsEnabledEnv("MOCKTAIL_KEEPALIVE_MS");
+  return IsEnabledEnv("MELON_IGNORE_WINDOW_CLOSE") ||
+         IsEnabledEnv("MELON_KEEPALIVE_MS");
 }
 
 void MaybeQueueInputReadinessSequence() {
   static const bool enabled =
-      StringEquals(GetEnvNonEmpty("MOCKTAIL_INPUT_TEST_CLICK"), "1");
+      StringEquals(GetEnvNonEmpty("MELON_INPUT_TEST_CLICK"), "1");
   if (!enabled || g_state.input_test_sequence_queued ||
       !HasPresentedFrame() || !g_platform_event_observer.HasObserver() ||
       g_state.sdl_window == nullptr) {
@@ -2330,7 +2330,7 @@ void MaybeRequestResizeReadiness() {
 
 bool FullscreenShortcutEnabled() {
   static const bool enabled = [] {
-    const char* value = GetEnvNonEmpty("MOCKTAIL_F11_FULLSCREEN");
+    const char* value = GetEnvNonEmpty("MELON_F11_FULLSCREEN");
     return value == nullptr || !StringEquals(value, "0");
   }();
   return enabled;
@@ -2421,7 +2421,7 @@ bool HandleFullscreenShortcut(const SDL_Event& event) {
 
 void MaybeRequestFullscreenReadiness() {
   static const char* const mode =
-      GetEnvNonEmpty("MOCKTAIL_FULLSCREEN_READINESS");
+      GetEnvNonEmpty("MELON_FULLSCREEN_READINESS");
   static const bool single_transition = StringEquals(mode, "1");
   static const bool round_trip = StringEquals(mode, "roundtrip");
   if ((!single_transition && !round_trip) || !HasPresentedFrame()) {
@@ -2831,7 +2831,7 @@ bool PumpEvents() {
   MaybeRecoverVulkanSurface();
   MaybeReportVulkanPresentStall();
   static const char* auto_exit_value =
-      GetEnvNonEmpty("MOCKTAIL_AUTO_EXIT_AFTER_PRESENT_MS");
+      GetEnvNonEmpty("MELON_AUTO_EXIT_AFTER_PRESENT_MS");
   if (!g_state.quit_requested && auto_exit_value != nullptr) {
     char* end = nullptr;
     const long delay_ms = std::strtol(auto_exit_value, &end, 10);
@@ -2920,7 +2920,7 @@ void Shutdown() {
                        static_cast<SDL_GLContext>(g_state.egl_context));
     using Detach = void (*)(void *);
     auto detach =
-        reinterpret_cast<Detach>(dlsym(RTLD_DEFAULT, "mocktail_vr_detach_egl"));
+        reinterpret_cast<Detach>(dlsym(RTLD_DEFAULT, "melon_vr_detach_egl"));
     if (detach)
       detach(g_state.egl_context);
     SDL_GL_MakeCurrent(g_state.sdl_window, nullptr);
@@ -2978,4 +2978,4 @@ bool SetFullscreenStateSyncCallback(FullscreenStateSyncCallback callback,
 void ClearFullscreenStateSyncCallback() { g_fullscreen_state_sync.Clear(); }
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon

@@ -32,14 +32,14 @@
 #include "ui/alert_dialog.h"
 #include "ui/launcher_model.h"
 #include "ui/settings_model.h"
-#include "mocktail/vr/runtime_manifests.h"
+#include "melon/vr/runtime_manifests.h"
 
-namespace nightcap::ui {
+namespace melon::ui {
 
-using namespace mocktail::ui;
+using namespace melon::ui;
 namespace {
 
-using nightcap::session::PastServer;
+using melon::session::PastServer;
 
 constexpr std::size_t kShelfSize = 3;
 constexpr int kShelfArtHeight = 128;
@@ -86,7 +86,7 @@ struct Launcher {
   std::vector<const Setting*> quick_shown;
   std::vector<GtkWidget*> quick_controls;
   // Place names and icons from the cache, and the thread that fills it.
-  std::map<std::int64_t, nightcap::places::CachedPlace> places;
+  std::map<std::int64_t, melon::places::CachedPlace> places;
   std::map<std::int64_t, GdkTexture*> icons;
   // The Rejoin server check in flight; `checked_link` is read once it is done.
   std::thread checker;
@@ -159,7 +159,7 @@ PastServer Shown(const Launcher* launcher, PastServer server) {
 void LoadPlaces(Launcher* launcher, const std::vector<PastServer>& servers) {
   for (const PastServer& server : servers) {
     if (launcher->places.count(server.place_id) != 0) continue;
-    if (auto cached = nightcap::places::ReadCachedPlace(launcher->host.place_cache,
+    if (auto cached = melon::places::ReadCachedPlace(launcher->host.place_cache,
                                                         server.place_id)) {
       launcher->places.emplace(server.place_id, std::move(*cached));
     }
@@ -251,7 +251,7 @@ GtkWidget* ServerArt(Launcher* launcher, const PastServer& server, bool large) {
     art = frame;
   } else {
     const std::string initials = Initials(server);
-    art = initials.empty() ? gtk_image_new_from_icon_name("nightcap-game-symbolic")
+    art = initials.empty() ? gtk_image_new_from_icon_name("melon-game-symbolic")
                            : gtk_label_new(initials.c_str());
     if (initials.empty()) {
       gtk_image_set_pixel_size(GTK_IMAGE(art), large ? 40 : 18);
@@ -301,9 +301,9 @@ gboolean OnCheckTick(gpointer user_data) {
 }
 
 void Rejoin(Launcher* launcher, const PastServer& server) {
-  if (!nightcap::session::NeedsServerCheck(server) ||
+  if (!melon::session::NeedsServerCheck(server) ||
       launcher->host.value(kCheckServersKey) == "false") {
-    Launch(launcher, nightcap::session::RejoinLink(server));
+    Launch(launcher, melon::session::RejoinLink(server));
     return;
   }
   if (launcher->checker.joinable()) return;
@@ -311,7 +311,7 @@ void Rejoin(Launcher* launcher, const PastServer& server) {
   launcher->checked = false;
   launcher->checker = std::thread([launcher, server] {
     launcher->checked_link =
-        nightcap::session::RejoinAfterCheck(server, &launcher->cancel_check);
+        melon::session::RejoinAfterCheck(server, &launcher->cancel_check);
     launcher->checked = true;
   });
   launcher->check_timer = g_timeout_add(50, OnCheckTick, launcher);
@@ -325,7 +325,7 @@ void OnRejoin(GtkButton* button, gpointer launcher) {
 GtkWidget* RejoinButton(Launcher* launcher, const PastServer& server,
                         bool compact) {
   GtkWidget* button =
-      compact ? gtk_button_new_from_icon_name("nightcap-play-symbolic")
+      compact ? gtk_button_new_from_icon_name("melon-play-symbolic")
               : gtk_button_new_with_label("Rejoin");
   if (compact) {
     gtk_widget_add_css_class(button, "circular");
@@ -349,7 +349,7 @@ void OnCopyLink(GtkButton* button, gpointer user_data) {
 
 GtkWidget* CopyLinkButton(Launcher* launcher, const PastServer& server,
                           const std::string& link) {
-  GtkWidget* button = gtk_button_new_from_icon_name("nightcap-copy-symbolic");
+  GtkWidget* button = gtk_button_new_from_icon_name("melon-copy-symbolic");
   gtk_widget_add_css_class(button, "flat");
   gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
   gtk_widget_set_tooltip_text(button, "Copy server link");
@@ -838,29 +838,29 @@ void DrawScene(GtkDrawingArea*, cairo_t* cr, int width, int height, gpointer) {
 // The banner's background layers, faded out toward the bottom and drawn at
 // the window's opacity as one group. Fading to clear rather than to the page's
 // colour lets the banner meet a see-through page without a seam.
-struct NightcapBackdrop {
+struct MelonBackdrop {
   GtkWidget parent;
   double opacity;
 };
-struct NightcapBackdropClass {
+struct MelonBackdropClass {
   GtkWidgetClass parent_class;
 };
-G_DEFINE_TYPE(NightcapBackdrop, nightcap_backdrop, GTK_TYPE_WIDGET)
+G_DEFINE_TYPE(MelonBackdrop, melon_backdrop, GTK_TYPE_WIDGET)
 
-void nightcap_backdrop_init(NightcapBackdrop* self) { self->opacity = 1; }
+void melon_backdrop_init(MelonBackdrop* self) { self->opacity = 1; }
 
 void BackdropDispose(GObject* object) {
   while (GtkWidget* child = gtk_widget_get_first_child(GTK_WIDGET(object))) {
     gtk_widget_unparent(child);
   }
-  G_OBJECT_CLASS(nightcap_backdrop_parent_class)->dispose(object);
+  G_OBJECT_CLASS(melon_backdrop_parent_class)->dispose(object);
 }
 
 void BackdropSnapshot(GtkWidget* widget, GtkSnapshot* snapshot) {
   const float width = static_cast<float>(gtk_widget_get_width(widget));
   const float height = static_cast<float>(gtk_widget_get_height(widget));
   gtk_snapshot_push_opacity(snapshot,
-                            reinterpret_cast<NightcapBackdrop*>(widget)->opacity);
+                            reinterpret_cast<MelonBackdrop*>(widget)->opacity);
   gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
   const graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, width, height);
   const graphene_point_t top = GRAPHENE_POINT_INIT(0, 0);
@@ -876,7 +876,7 @@ void BackdropSnapshot(GtkWidget* widget, GtkSnapshot* snapshot) {
   gtk_snapshot_pop(snapshot);
 }
 
-void nightcap_backdrop_class_init(NightcapBackdropClass* klass) {
+void melon_backdrop_class_init(MelonBackdropClass* klass) {
   G_OBJECT_CLASS(klass)->dispose = BackdropDispose;
   GTK_WIDGET_CLASS(klass)->snapshot = BackdropSnapshot;
   gtk_widget_class_set_layout_manager_type(GTK_WIDGET_CLASS(klass), GTK_TYPE_BIN_LAYOUT);
@@ -886,7 +886,7 @@ void ShowBackground(GtkWidget* banner, HomeBackground kind) {
   const auto layer = [banner](const char* name) {
     return static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(banner), name));
   };
-  gtk_widget_set_visible(layer("scene"), kind == HomeBackground::kNightcap);
+  gtk_widget_set_visible(layer("scene"), kind == HomeBackground::kMelon);
   gtk_widget_set_visible(layer("fill"), kind == HomeBackground::kOff);
   gtk_widget_set_visible(layer("picture"), kind == HomeBackground::kCustom);
   gtk_widget_set_visible(layer("shade"), kind == HomeBackground::kCustom);
@@ -984,7 +984,7 @@ void FillBackground(Launcher* launcher) {
     g_task_run_in_thread(task, LoadPicture);
     g_object_unref(task);
   }
-  auto* backdrop = reinterpret_cast<NightcapBackdrop*>(launcher->backdrop);
+  auto* backdrop = reinterpret_cast<MelonBackdrop*>(launcher->backdrop);
   const double opacity = WindowOpacityInUse(launcher->host.value(kWindowOpacityKey),
                                             std::getenv(kWindowOpacityVariable)) /
                          100.0;
@@ -1011,7 +1011,7 @@ void FillStatus(Launcher* launcher) {
 GtkWidget* ShelfEmpty() {
   GtkWidget* empty = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
   gtk_widget_add_css_class(empty, "shelf-empty");
-  GtkWidget* icon = gtk_image_new_from_icon_name("nightcap-history-symbolic");
+  GtkWidget* icon = gtk_image_new_from_icon_name("melon-history-symbolic");
   gtk_image_set_pixel_size(GTK_IMAGE(icon), 40);
   gtk_widget_add_css_class(icon, "dim-label");
   gtk_widget_set_margin_bottom(icon, 6);
@@ -1031,7 +1031,7 @@ void FillShelf(Launcher* launcher) {
   RemoveChildren(launcher->shelf);
   launcher->shelf_views.clear();
   const std::vector<PastServer> history =
-      nightcap::session::ReadServerHistory(launcher->host.servers_file);
+      melon::session::ReadServerHistory(launcher->host.servers_file);
   LoadPlaces(launcher, history);
   const std::vector<PastServer> recent = RecentServers(history, kShelfSize);
   gtk_widget_set_visible(launcher->shelf_empty, recent.empty());
@@ -1133,7 +1133,7 @@ GtkWidget* BuildBanner(Launcher* launcher) {
   launcher->banner = banner;
   gtk_widget_add_css_class(banner, "home-banner");
   gtk_widget_set_overflow(banner, GTK_OVERFLOW_HIDDEN);
-  launcher->backdrop = GTK_WIDGET(g_object_new(nightcap_backdrop_get_type(), nullptr));
+  launcher->backdrop = GTK_WIDGET(g_object_new(melon_backdrop_get_type(), nullptr));
   gtk_widget_set_can_target(launcher->backdrop, FALSE);
   gtk_overlay_set_child(GTK_OVERLAY(banner), launcher->backdrop);
 
@@ -1173,7 +1173,7 @@ GtkWidget* BuildBanner(Launcher* launcher) {
   gtk_widget_set_hexpand(words, TRUE);
   gtk_widget_set_valign(words, GTK_ALIGN_CENTER);
   GtkWidget* name = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-  gtk_box_append(GTK_BOX(name), Label("Nightcap", "home-wordmark"));
+  gtk_box_append(GTK_BOX(name), Label("Melon", "home-wordmark"));
   launcher->version_slot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
   gtk_widget_set_valign(launcher->version_slot, GTK_ALIGN_CENTER);
   gtk_box_append(GTK_BOX(name), launcher->version_slot);
@@ -1203,7 +1203,7 @@ GtkWidget* BuildBanner(Launcher* launcher) {
   launcher->edit = gtk_button_new();
   GtkWidget* edit_content = adw_button_content_new();
   adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(edit_content),
-                                   "nightcap-edit-symbolic");
+                                   "melon-edit-symbolic");
   adw_button_content_set_label(ADW_BUTTON_CONTENT(edit_content), "Edit");
   gtk_button_set_child(GTK_BUTTON(launcher->edit), edit_content);
   gtk_widget_add_css_class(launcher->edit, "flat");
@@ -1285,9 +1285,9 @@ void OnClearResponse(AdwAlertDialog*, const char* response, gpointer user_data) 
   if (g_strcmp0(response, "clear") != 0) return;
   auto* launcher = static_cast<Launcher*>(user_data);
   std::string error;
-  if (!nightcap::session::UpdateServerHistory(
+  if (!melon::session::UpdateServerHistory(
           launcher->host.servers_file,
-          [](nightcap::session::ServerList& list) { list.clear(); }, &error)) {
+          [](melon::session::ServerList& list) { list.clear(); }, &error)) {
     launcher->host.toast(error.empty() ? "Could not clear the history" : error);
     return;
   }
@@ -1298,7 +1298,7 @@ void OnClearResponse(AdwAlertDialog*, const char* response, gpointer user_data) 
 void OnClearClicked(GtkButton* button, gpointer user_data) {
   AdwDialog* question = NewAlertDialog(
       "Clear server history?",
-      "Nightcap forgets every server in the list, with the codes of private "
+      "Melon forgets every server in the list, with the codes of private "
       "servers.",
       "cancel", "Cancel", "clear", "Clear", ADW_RESPONSE_DESTRUCTIVE, "cancel");
   g_signal_connect(question, "response", G_CALLBACK(OnClearResponse), user_data);
@@ -1309,13 +1309,13 @@ void FillServers(Launcher* launcher) {
   RemoveChildren(launcher->servers);
   launcher->server_views.clear();
   std::vector<PastServer> history =
-      nightcap::session::ReadServerHistory(launcher->host.servers_file);
+      melon::session::ReadServerHistory(launcher->host.servers_file);
   LoadPlaces(launcher, history);
   const std::vector<ServerDay> days = GroupServersByDay(history, std::time(nullptr));
   if (days.empty()) {
     const bool off = launcher->host.value("launcher.server_history") == "0";
     GtkWidget* empty = adw_status_page_new();
-    adw_status_page_set_icon_name(ADW_STATUS_PAGE(empty), "nightcap-servers-symbolic");
+    adw_status_page_set_icon_name(ADW_STATUS_PAGE(empty), "melon-servers-symbolic");
     adw_status_page_set_title(ADW_STATUS_PAGE(empty),
                               off ? "Server history is off" : "No servers yet");
     adw_status_page_set_description(
@@ -1342,7 +1342,7 @@ void FillServers(Launcher* launcher) {
       launcher->server_views.push_back({listed, art, row, nullptr, false,
                                         launcher->icons[server.place_id] != nullptr,
                                         ServerName(server)});
-      if (const std::string link = nightcap::session::InviteLink(server); !link.empty()) {
+      if (const std::string link = melon::session::InviteLink(server); !link.empty()) {
         adw_action_row_add_suffix(ADW_ACTION_ROW(row), CopyLinkButton(launcher, server, link));
       }
       GtkWidget* rejoin = RejoinButton(launcher, server, false);
@@ -1416,14 +1416,14 @@ void StartPlaceLookups(Launcher* launcher) {
   std::vector<std::int64_t> wanted;
   std::set<std::int64_t> seen;
   for (const PastServer& server :
-       nightcap::session::ReadServerHistory(launcher->host.servers_file)) {
+       melon::session::ReadServerHistory(launcher->host.servers_file)) {
     // Home and Servers list no others, so their places need no lookup.
-    if (server.place_id <= 0 || !nightcap::session::CanRejoin(server) ||
+    if (server.place_id <= 0 || !melon::session::CanRejoin(server) ||
         !seen.insert(server.place_id).second) {
       continue;
     }
-    if (!nightcap::places::NeedsRefresh(
-            nightcap::places::ReadCachedPlace(launcher->host.place_cache,
+    if (!melon::places::NeedsRefresh(
+            melon::places::ReadCachedPlace(launcher->host.place_cache,
                                               server.place_id),
             now)) {
       continue;
@@ -1439,16 +1439,16 @@ void StartPlaceLookups(Launcher* launcher) {
     unsigned looked_up = 0;
     unsigned named = 0;
     for (const std::int64_t place : wanted) {
-      const nightcap::places::PlaceMetadata found =
-          nightcap::places::ResolvePlaceMetadata(place, cancel, "256x256");
+      const melon::places::PlaceMetadata found =
+          melon::places::ResolvePlaceMetadata(place, cancel, "256x256");
       std::string icon;
       if (!cancel->load() && !found.icon_url.empty()) {
-        icon = mocktail::runtime::GetHttpsBytes(found.icon_url, kIconBytesMaximum, cancel)
+        icon = melon::runtime::GetHttpsBytes(found.icon_url, kIconBytesMaximum, cancel)
                    .value_or("");
       }
       if (cancel->load()) break;
       std::string error;
-      if (!nightcap::places::StoreCachedPlace(dir, place, found.name, icon,
+      if (!melon::places::StoreCachedPlace(dir, place, found.name, icon,
                                               std::time(nullptr), &error)) {
         std::cerr << "  [launcher] place " << place << ": " << error << '\n';
       }
@@ -1478,7 +1478,7 @@ void OnJoin(GtkWidget* source, gpointer user_data) {
   auto* entry = GTK_EDITABLE(g_object_get_data(G_OBJECT(source), "entry"));
   std::string error;
   const std::optional<std::string> link =
-      nightcap::launcher::JoinLinkFromInput(gtk_editable_get_text(entry), &error);
+      melon::launcher::JoinLinkFromInput(gtk_editable_get_text(entry), &error);
   if (!link) {
     launcher->host.toast(error);
     return;
@@ -1543,7 +1543,7 @@ std::string Env(const char* name) {
   return value != nullptr ? value : "";
 }
 
-mocktail::vr::VrRuntimeCheck CheckVr(Launcher* launcher) {
+melon::vr::VrRuntimeCheck CheckVr(Launcher* launcher) {
   const auto setting = [launcher](std::string_view key) {
     return launcher->host.active(key) ? launcher->host.value(key)
                                       : std::string();
@@ -1553,7 +1553,7 @@ mocktail::vr::VrRuntimeCheck CheckVr(Launcher* launcher) {
   // The variable wins over the file, as it does at launch.
   std::string manifest = Env("XR_RUNTIME_JSON");
   if (manifest.empty()) manifest = setting("vr.runtime_manifest");
-  return mocktail::vr::CheckVrRuntime(
+  return melon::vr::CheckVrRuntime(
       runtime, manifest, Env("HOME"), Env("XDG_CONFIG_HOME"),
       Env("XDG_CONFIG_DIRS"), Env("XDG_RUNTIME_DIR"));
 }
@@ -1584,7 +1584,7 @@ void OnPlayVr(GtkButton* button, gpointer user_data) {
 // Why Play is grayed, or null.
 const char* PlayBlocked(const Launcher& launcher) {
   if (launcher.game_starting) return "Roblox is starting";
-  if (launcher.game_running) return "Nightcap is already running";
+  if (launcher.game_running) return "Melon is already running";
   return launcher.updating ? "Roblox is updating" : nullptr;
 }
 
@@ -1641,7 +1641,7 @@ GtkWidget* BuildBar(Launcher* launcher) {
   GtkWidget* play = gtk_button_new();
   GtkWidget* play_content = adw_button_content_new();
   adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(play_content),
-                                   "nightcap-play-symbolic");
+                                   "melon-play-symbolic");
   adw_button_content_set_label(ADW_BUTTON_CONTENT(play_content), "Play");
   gtk_button_set_child(GTK_BUTTON(play), play_content);
   gtk_widget_add_css_class(play, "suggested-action");
@@ -1652,7 +1652,7 @@ GtkWidget* BuildBar(Launcher* launcher) {
   GtkWidget* play_vr = gtk_button_new();
   GtkWidget* play_vr_content = adw_button_content_new();
   adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(play_vr_content),
-                                   "nightcap-vr-symbolic");
+                                   "melon-vr-symbolic");
   adw_button_content_set_label(ADW_BUTTON_CONTENT(play_vr_content), "Play VR");
   gtk_button_set_child(GTK_BUTTON(play_vr), play_vr_content);
   gtk_widget_add_css_class(play_vr, "launch-play-vr");
@@ -1747,7 +1747,7 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
     if (gtk_widget_get_mapped(servers)) OnServersMapped(servers, launcher);
   };
   const auto last_server = [launcher] {
-    return RecentServers(nightcap::session::ReadServerHistory(launcher->host.servers_file), 1);
+    return RecentServers(melon::session::ReadServerHistory(launcher->host.servers_file), 1);
   };
   pages.has_last_server = [last_server] { return !last_server().empty(); };
   pages.rejoin_last_server = [launcher, last_server] {
@@ -1756,7 +1756,7 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
   };
   pages.last_server_link = [launcher] {
     return NewestInviteLink(
-        nightcap::session::ReadServerHistory(launcher->host.servers_file));
+        melon::session::ReadServerHistory(launcher->host.servers_file));
   };
   pages.set_updating = [launcher, fill_play](bool updating) {
     launcher->updating = updating;
@@ -1770,4 +1770,4 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
   return pages;
 }
 
-}  // namespace nightcap::ui
+}  // namespace melon::ui

@@ -18,7 +18,7 @@
 #include <dlfcn.h>
 #endif
 
-namespace mocktail::compat {
+namespace melon::compat {
 namespace {
 
 struct ThreadStartContext {
@@ -60,7 +60,7 @@ size_t HostStackSizeForGuest(size_t guest_stack_size) noexcept {
   }
 
   // glibc places static TLS inside the requested mapping. Compensate only
-  // unusually large blocks; Mocktail's compatibility TLS is several MiB.
+  // unusually large blocks; Melon's compatibility TLS is several MiB.
   constexpr size_t kLargeStaticTlsThreshold = 1U * 1024U * 1024U;
   if (tls_size > kLargeStaticTlsThreshold && tls_alignment != 0 &&
       (tls_alignment & (tls_alignment - 1)) == 0 &&
@@ -77,18 +77,18 @@ size_t HostStackSizeForGuest(size_t guest_stack_size) noexcept {
 
 // Guest pthread_attr_t buffers use the Bionic LP64 layout; they are never a
 // host pthread_attr_t, so decode the fixed fields directly.
-int GuestDetachState(const MocktailBionicPthreadAttr& source) noexcept {
-  return (source.flags & kMocktailBionicAttrFlagDetached) != 0
+int GuestDetachState(const MelonBionicPthreadAttr& source) noexcept {
+  return (source.flags & kMelonBionicAttrFlagDetached) != 0
              ? PTHREAD_CREATE_DETACHED
              : PTHREAD_CREATE_JOINABLE;
 }
 
-size_t GuestStackSize(const MocktailBionicPthreadAttr& source) noexcept {
+size_t GuestStackSize(const MelonBionicPthreadAttr& source) noexcept {
   return source.stack_size != 0 ? source.stack_size
                                 : kBionicLp64DefaultThreadStackSize;
 }
 
-int CopySupportedThreadAttributes(const MocktailBionicPthreadAttr& source,
+int CopySupportedThreadAttributes(const MelonBionicPthreadAttr& source,
                                   pthread_attr_t* destination) noexcept {
   int result =
       pthread_attr_setdetachstate(destination, GuestDetachState(source));
@@ -133,7 +133,7 @@ int CopySupportedThreadAttributes(const MocktailBionicPthreadAttr& source,
   return pthread_attr_setinheritsched(destination, PTHREAD_INHERIT_SCHED);
 }
 
-int CopyRequiredThreadAttributes(const MocktailBionicPthreadAttr& source,
+int CopyRequiredThreadAttributes(const MelonBionicPthreadAttr& source,
                                  pthread_attr_t* destination) noexcept {
   int result =
       pthread_attr_setdetachstate(destination, GuestDetachState(source));
@@ -148,7 +148,7 @@ int CopyRequiredThreadAttributes(const MocktailBionicPthreadAttr& source,
       destination, HostStackSizeForGuest(GuestStackSize(source)));
 }
 
-int ConfigureHostSafeStackFallback(const MocktailBionicPthreadAttr* source,
+int ConfigureHostSafeStackFallback(const MelonBionicPthreadAttr* source,
                                    pthread_attr_t* destination) noexcept {
   size_t guest_stack_size = 0;
   if (source != nullptr) {
@@ -192,7 +192,7 @@ void ConfigureBionicPthreadThreadInitializer(
 }
 
 int CreateBionicPthread(pthread_t* thread,
-                        const MocktailBionicPthreadAttr* attr,
+                        const MelonBionicPthreadAttr* attr,
                         void* (*start_routine)(void*), void* argument) {
   if (thread == nullptr || start_routine == nullptr) {
     return EINVAL;
@@ -272,18 +272,18 @@ int CreateBionicPthread(pthread_t* thread,
   return result;
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
 extern "C" {
 
-int mocktail_pthread_attr_init(MocktailBionicPthreadAttr* attr) {
+int melon_pthread_attr_init(MelonBionicPthreadAttr* attr) {
   if (attr == nullptr) {
     return EINVAL;
   }
   attr->flags = 0;
   attr->stack_base = nullptr;
   attr->stack_size =
-      mocktail::compat::kBionicLp64DefaultThreadStackSize;
+      melon::compat::kBionicLp64DefaultThreadStackSize;
   const long page_size = sysconf(_SC_PAGESIZE);
   attr->guard_size = page_size > 0 ? static_cast<size_t>(page_size) : 0;
   attr->sched_policy = SCHED_OTHER;
@@ -292,36 +292,36 @@ int mocktail_pthread_attr_init(MocktailBionicPthreadAttr* attr) {
   return 0;
 }
 
-int mocktail_pthread_attr_destroy(MocktailBionicPthreadAttr* attr) {
+int melon_pthread_attr_destroy(MelonBionicPthreadAttr* attr) {
   (void)attr;
   return 0;
 }
 
-int mocktail_pthread_attr_setstacksize(MocktailBionicPthreadAttr* attr,
+int melon_pthread_attr_setstacksize(MelonBionicPthreadAttr* attr,
                                        size_t stack_size) {
   if (attr == nullptr || stack_size < PTHREAD_STACK_MIN) {
     return EINVAL;
   }
   attr->stack_size = stack_size;
-  attr->flags &= ~kMocktailBionicAttrFlagUserStack;
+  attr->flags &= ~kMelonBionicAttrFlagUserStack;
   return 0;
 }
 
-int mocktail_pthread_attr_setdetachstate(MocktailBionicPthreadAttr* attr,
+int melon_pthread_attr_setdetachstate(MelonBionicPthreadAttr* attr,
                                          int detach_state) {
   if (attr == nullptr || (detach_state != PTHREAD_CREATE_DETACHED &&
                           detach_state != PTHREAD_CREATE_JOINABLE)) {
     return EINVAL;
   }
   if (detach_state == PTHREAD_CREATE_DETACHED) {
-    attr->flags |= kMocktailBionicAttrFlagDetached;
+    attr->flags |= kMelonBionicAttrFlagDetached;
   } else {
-    attr->flags &= ~kMocktailBionicAttrFlagDetached;
+    attr->flags &= ~kMelonBionicAttrFlagDetached;
   }
   return 0;
 }
 
-int mocktail_pthread_attr_setschedparam(MocktailBionicPthreadAttr* attr,
+int melon_pthread_attr_setschedparam(MelonBionicPthreadAttr* attr,
                                         const struct sched_param* parameters) {
   if (attr == nullptr || parameters == nullptr) {
     return EINVAL;
@@ -330,8 +330,8 @@ int mocktail_pthread_attr_setschedparam(MocktailBionicPthreadAttr* attr,
   return 0;
 }
 
-int mocktail_pthread_getattr_np(pthread_t thread,
-                                MocktailBionicPthreadAttr* attr) {
+int melon_pthread_getattr_np(pthread_t thread,
+                                MelonBionicPthreadAttr* attr) {
   if (attr == nullptr) {
     return EINVAL;
   }
@@ -361,7 +361,7 @@ int mocktail_pthread_getattr_np(pthread_t thread,
     return result;
   }
   attr->flags = detach_state == PTHREAD_CREATE_DETACHED
-                    ? kMocktailBionicAttrFlagDetached
+                    ? kMelonBionicAttrFlagDetached
                     : 0;
   attr->stack_base = stack_base;
   attr->stack_size = stack_size;
@@ -372,7 +372,7 @@ int mocktail_pthread_getattr_np(pthread_t thread,
   return 0;
 }
 
-int mocktail_pthread_attr_getstack(const MocktailBionicPthreadAttr* attr,
+int melon_pthread_attr_getstack(const MelonBionicPthreadAttr* attr,
                                    void** stack_base, size_t* stack_size) {
   if (attr == nullptr) {
     return EINVAL;
@@ -389,24 +389,24 @@ int mocktail_pthread_attr_getstack(const MocktailBionicPthreadAttr* attr,
 
 }  // extern "C"
 
-extern "C" int mocktail_bionic_pthread_create(
-    pthread_t* thread, const MocktailBionicPthreadAttr* attr,
+extern "C" int melon_bionic_pthread_create(
+    pthread_t* thread, const MelonBionicPthreadAttr* attr,
     void* (*start_routine)(void*), void* argument) {
-  return mocktail::compat::CreateBionicPthread(thread, attr, start_routine,
+  return melon::compat::CreateBionicPthread(thread, attr, start_routine,
                                                argument);
 }
 
-extern "C" int mocktail_bionic_pthread_setschedparam(
+extern "C" int melon_bionic_pthread_setschedparam(
     pthread_t thread, int policy, const struct sched_param* parameters) {
-  if (mocktail::compat::RejectRealtimeScheduling(policy)) {
+  if (melon::compat::RejectRealtimeScheduling(policy)) {
     return EPERM;
   }
   return pthread_setschedparam(thread, policy, parameters);
 }
 
-extern "C" int mocktail_bionic_sched_setscheduler(
+extern "C" int melon_bionic_sched_setscheduler(
     pid_t tid, int policy, const struct sched_param* parameters) {
-  if (mocktail::compat::RejectRealtimeScheduling(policy)) {
+  if (melon::compat::RejectRealtimeScheduling(policy)) {
     errno = EPERM;
     return -1;
   }

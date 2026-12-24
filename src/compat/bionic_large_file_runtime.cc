@@ -4,7 +4,7 @@
 
 #include <type_traits>
 
-namespace mocktail::compat {
+namespace melon::compat {
 namespace {
 
 static_assert(sizeof(void*) == 8,
@@ -34,22 +34,22 @@ BionicOff64 BionicLseek64(int fd, BionicOff64 offset, int whence) noexcept {
   return static_cast<BionicOff64>(lseek(fd, HostOffset(offset), whence));
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
 extern "C" ssize_t
-mocktail_bionic_pread64(int fd, void* buffer, size_t count,
-                        mocktail::compat::BionicOff64 offset) {
-  return mocktail::compat::BionicPread64(fd, buffer, count, offset);
+melon_bionic_pread64(int fd, void* buffer, size_t count,
+                        melon::compat::BionicOff64 offset) {
+  return melon::compat::BionicPread64(fd, buffer, count, offset);
 }
 
 extern "C" ssize_t
-mocktail_bionic_pwrite64(int fd, const void* buffer, size_t count,
-                         mocktail::compat::BionicOff64 offset) {
-  return mocktail::compat::BionicPwrite64(fd, buffer, count, offset);
+melon_bionic_pwrite64(int fd, const void* buffer, size_t count,
+                         melon::compat::BionicOff64 offset) {
+  return melon::compat::BionicPwrite64(fd, buffer, count, offset);
 }
 
-extern "C" mocktail::compat::BionicOff64
-mocktail_bionic_lseek64(int fd, mocktail::compat::BionicOff64 offset,
+extern "C" melon::compat::BionicOff64
+melon_bionic_lseek64(int fd, melon::compat::BionicOff64 offset,
                         int whence) {
-  return mocktail::compat::BionicLseek64(fd, offset, whence);
+  return melon::compat::BionicLseek64(fd, offset, whence);
 }

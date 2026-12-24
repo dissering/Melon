@@ -1,4 +1,4 @@
-#include "mocktail/vr/virtual_keyboard.h"
+#include "melon/vr/virtual_keyboard.h"
 
 #include <algorithm>
 #include <cctype>
@@ -9,7 +9,7 @@
 
 #include <nlohmann/json.hpp>
 
-namespace mocktail::vr {
+namespace melon::vr {
 namespace {
 
 using pose::kPi;
@@ -926,4 +926,4 @@ VirtualKeyboardOutput VirtualKeyboard::Update(
   return output;
 }
 
-}  // namespace mocktail::vr
+}  // namespace melon::vr

@@ -12,7 +12,7 @@
 #include <cstring>
 #include <string_view>
 
-namespace nightcap::plugins::host {
+namespace melon::plugins::host {
 namespace {
 
 using Clock = std::chrono::steady_clock;

@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_HOST_FETCH_H_
-#define NIGHTCAP_PLUGINS_HOST_FETCH_H_
+#ifndef MELON_PLUGINS_HOST_FETCH_H_
+#define MELON_PLUGINS_HOST_FETCH_H_
 
 #include <atomic>
 #include <chrono>
@@ -13,7 +13,7 @@
 
 // net.fetch: the host makes every request, so the helper never touches the
 // network.
-namespace nightcap::plugins::host {
+namespace melon::plugins::host {
 
 inline constexpr std::size_t kMaxFetchBodyBytes = 1024 * 1024;
 inline constexpr std::size_t kMaxFetchResponseBytes = 4 * 1024 * 1024;
@@ -37,7 +37,7 @@ struct FetchResponse {
 };
 
 struct FetchOptions {
-  std::string user_agent = "Nightcap-plugin";
+  std::string user_agent = "Melon-plugin";
   std::chrono::milliseconds timeout{15000};
   std::size_t max_response_bytes = kMaxFetchResponseBytes;
   int max_redirects = 5;

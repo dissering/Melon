@@ -1,18 +1,18 @@
-#ifndef MOCKTAIL_WINDOW_WINDOW_H_
-#define MOCKTAIL_WINDOW_WINDOW_H_
+#ifndef MELON_WINDOW_WINDOW_H_
+#define MELON_WINDOW_WINDOW_H_
 
 #include <cstdint>
 #include <filesystem>
 
-#include "mocktail/platform/display_refresh_capabilities.h"
-#include "mocktail/status.h"
+#include "melon/platform/display_refresh_capabilities.h"
+#include "melon/status.h"
 #include "window/platform_event_observer.h"
 #include "window/present_observer.h"
 #include "window/window_pointer_capture_owner.h"
 #include "window/window_surface_lifecycle.h"
 #include "window/window_text_input_owner.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 using PreTextInputPumpCallback = bool (*)(void* context);
@@ -202,6 +202,6 @@ int GetWidth();
 int GetHeight();
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_WINDOW_H_
+#endif  // MELON_WINDOW_WINDOW_H_

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_JNIVM_JNI_REFERENCES_H_
-#define MOCKTAIL_JNIVM_JNI_REFERENCES_H_
+#ifndef MELON_JNIVM_JNI_REFERENCES_H_
+#define MELON_JNIVM_JNI_REFERENCES_H_
 
 #include <string_view>
 #include <unordered_set>

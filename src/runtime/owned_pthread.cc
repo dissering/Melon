@@ -13,7 +13,7 @@
 #include <new>
 #include <thread>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 OwnedPthread::~OwnedPthread() {
@@ -153,4 +153,4 @@ bool StartDetachedThread(std::function<void()> work) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

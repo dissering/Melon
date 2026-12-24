@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_HOST_LAUNCH_H_
-#define NIGHTCAP_PLUGINS_HOST_LAUNCH_H_
+#ifndef MELON_PLUGINS_HOST_LAUNCH_H_
+#define MELON_PLUGINS_HOST_LAUNCH_H_
 
 #include <sys/types.h>
 
@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace nightcap::plugins::host {
+namespace melon::plugins::host {
 
 std::optional<std::filesystem::path> FindOnPath(
     const std::string& name, const std::vector<std::string>& environment);

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_LIVE_CONFIG_H_
-#define MOCKTAIL_RUNTIME_LIVE_CONFIG_H_
+#ifndef MELON_RUNTIME_LIVE_CONFIG_H_
+#define MELON_RUNTIME_LIVE_CONFIG_H_
 
 #include <filesystem>
 #include <memory>
@@ -10,7 +10,7 @@
 #include "runtime/runtime_config_file.h"
 #include "runtime/server_info.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 // Take before launch exports settings to the environment, or they outrank saves.
 std::shared_ptr<const Environment> CopyProcessEnvironment();
@@ -38,6 +38,6 @@ class LiveConfigReloader final {
   OverlayConfigReloader::Stamp written_;
 };
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime
 
 #endif

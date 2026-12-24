@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_CURSOR_HOOK_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_CURSOR_HOOK_H_
+#ifndef MELON_RUNTIME_ROBLOX_CURSOR_HOOK_H_
+#define MELON_RUNTIME_ROBLOX_CURSOR_HOOK_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -9,10 +9,10 @@
 #include <string_view>
 #include <vector>
 
-#include "mocktail/cursor_image.h"
+#include "melon/cursor_image.h"
 #include "runtime/roblox_code_patch.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // What Roblox draws as the mouse cursor, by the system cursor that can stand
@@ -115,6 +115,6 @@ bool RobloxCursorHooksInstalled();
 bool RobloxCursorThemeActive();
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_CURSOR_HOOK_H_
+#endif  // MELON_RUNTIME_ROBLOX_CURSOR_HOOK_H_

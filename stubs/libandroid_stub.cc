@@ -55,17 +55,17 @@ const char* GetEnvNonEmpty(const char* name) {
 
 bool TraceEnabled() {
   static const bool enabled =
-      GetEnvNonEmpty("MOCKTAIL_ANDROID_STUB_TRACE") != nullptr ||
-      GetEnvNonEmpty("MOCKTAIL_WINDOW_TRACE") != nullptr ||
-      GetEnvNonEmpty("MOCKTAIL_FULL_TRACE") != nullptr;
+      GetEnvNonEmpty("MELON_ANDROID_STUB_TRACE") != nullptr ||
+      GetEnvNonEmpty("MELON_WINDOW_TRACE") != nullptr ||
+      GetEnvNonEmpty("MELON_FULL_TRACE") != nullptr;
   return enabled;
 }
 
 bool AssetTraceEnabled() {
   static const bool enabled =
-      GetEnvNonEmpty("MOCKTAIL_ASSET_TRACE") != nullptr ||
-      GetEnvNonEmpty("MOCKTAIL_TRACE_ALL") != nullptr ||
-      GetEnvNonEmpty("MOCKTAIL_FULL_TRACE") != nullptr;
+      GetEnvNonEmpty("MELON_ASSET_TRACE") != nullptr ||
+      GetEnvNonEmpty("MELON_TRACE_ALL") != nullptr ||
+      GetEnvNonEmpty("MELON_FULL_TRACE") != nullptr;
   return enabled;
 }
 
@@ -208,17 +208,17 @@ ResolvedAsset ResolveAssetPath(const char* filename) {
   }
 
   const std::string requested(requested_view);
-  const char* root_env = GetEnvNonEmpty("MOCKTAIL_ASSET_ROOT");
+  const char* root_env = GetEnvNonEmpty("MELON_ASSET_ROOT");
   const std::string root = root_env != nullptr ? root_env : "rbx_bin/assets";
-  const char* overlay_env = GetEnvNonEmpty("MOCKTAIL_ASSET_OVERLAY_DIR");
-  const char* overlay_switch = GetEnvNonEmpty("MOCKTAIL_ASSET_OVERLAY");
+  const char* overlay_env = GetEnvNonEmpty("MELON_ASSET_OVERLAY_DIR");
+  const char* overlay_switch = GetEnvNonEmpty("MELON_ASSET_OVERLAY");
   const std::string overlay =
       overlay_switch != nullptr && std::string_view(overlay_switch) == "0"
           ? std::string()
       : overlay_env != nullptr ? overlay_env
                                : "rbx_bin/asset_overlay";
   // The font picked in Settings, under fonts the user put in the overlay.
-  const char* font_overlay_env = GetEnvNonEmpty("MOCKTAIL_FONT_OVERLAY_DIR");
+  const char* font_overlay_env = GetEnvNonEmpty("MELON_FONT_OVERLAY_DIR");
   const std::string font_overlay =
       overlay.empty() || font_overlay_env == nullptr ? std::string()
                                                      : font_overlay_env;
@@ -319,35 +319,35 @@ Fn ResolveCached(Fn* slot, const char* name) {
   return fn;
 }
 
-void* MocktailNativeWindow() {
+void* MelonNativeWindow() {
   using Fn = void* (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_native_window");
+  Fn fn = ResolveCached(&cached_fn, "melon_native_window");
   return fn != nullptr ? fn() : nullptr;
 }
 
-int MocktailWindowWidth() {
+int MelonWindowWidth() {
   using Fn = int (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_window_width");
+  Fn fn = ResolveCached(&cached_fn, "melon_window_width");
   return fn != nullptr ? fn() : 1280;
 }
 
-int MocktailWindowHeight() {
+int MelonWindowHeight() {
   using Fn = int (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_window_height");
+  Fn fn = ResolveCached(&cached_fn, "melon_window_height");
   return fn != nullptr ? fn() : 720;
 }
 
-bool MocktailUsesDirectVulkan() {
+bool MelonUsesDirectVulkan() {
   using Fn = bool (*)();
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_window_uses_direct_vulkan");
+  Fn fn = ResolveCached(&cached_fn, "melon_window_uses_direct_vulkan");
   if (fn != nullptr) {
     return fn();
   }
-  const char* backend = GetEnvNonEmpty("MOCKTAIL_GRAPHICS_BACKEND");
+  const char* backend = GetEnvNonEmpty("MELON_GRAPHICS_BACKEND");
   return backend != nullptr && std::strcmp(backend, "direct-vulkan") == 0;
 }
 
@@ -356,7 +356,7 @@ bool MocktailUsesDirectVulkan() {
 const unsigned char* SystemCursorAsset(const char* filename, size_t* size) {
   using Fn = const unsigned char* (*)(const char*, size_t*);
   static Fn cached_fn = nullptr;
-  Fn fn = ResolveCached(&cached_fn, "mocktail_system_cursor_asset");
+  Fn fn = ResolveCached(&cached_fn, "melon_system_cursor_asset");
   return fn != nullptr ? fn(filename, size) : nullptr;
 }
 
@@ -399,7 +399,7 @@ AAsset* AAssetManager_open(AAssetManager* mgr, const char* filename,
     LogOverlayServed(filename, resolved.path);
   }
   LogSkyOpen(filename, resolved.is_overlay, asset->data);
-  if (MocktailUsesDirectVulkan()) {
+  if (MelonUsesDirectVulkan()) {
     asset->transcoded =
         libc_shim::TranscodeEtc1SkyTextureForVulkan(resolved.path.c_str(),
                                                     &asset->data);
@@ -1068,12 +1068,12 @@ void AHardwareBuffer_acquire(AHardwareBuffer*) {}
 void AHardwareBuffer_release(AHardwareBuffer*) {}
 
 ANativeWindow* ANativeWindow_fromSurface(void* env, void* surface) {
-  void* native_window = MocktailNativeWindow();
+  void* native_window = MelonNativeWindow();
   // The direct-Vulkan WSI adapter ignores the Android window
   // member and creates VkSurfaceKHR from SDL_Window. Preserve the Java Surface
   // token as its opaque ANativeWindow identity so a recreated Surface is not
   // collapsed back onto the same SDL_Window pointer inside Roblox.
-  if (surface != nullptr && MocktailUsesDirectVulkan()) {
+  if (surface != nullptr && MelonUsesDirectVulkan()) {
     if (TraceEnabled()) {
       std::fprintf(stderr,
                    "[androidstub] ANativeWindow_fromSurface env=%p surface=%p "
@@ -1102,7 +1102,7 @@ ANativeWindow* ANativeWindow_fromSurface(void* env, void* surface) {
 }
 
 int32_t ANativeWindow_getWidth(ANativeWindow* window) {
-  int width = MocktailWindowWidth();
+  int width = MelonWindowWidth();
   if (TraceEnabled()) {
     std::fprintf(stderr,
                  "[androidstub] ANativeWindow_getWidth window=%p -> %d\n",
@@ -1112,7 +1112,7 @@ int32_t ANativeWindow_getWidth(ANativeWindow* window) {
 }
 
 int32_t ANativeWindow_getHeight(ANativeWindow* window) {
-  int height = MocktailWindowHeight();
+  int height = MelonWindowHeight();
   if (TraceEnabled()) {
     std::fprintf(stderr,
                  "[androidstub] ANativeWindow_getHeight window=%p -> %d\n",

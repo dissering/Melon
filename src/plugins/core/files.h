@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_CORE_FILES_H_
-#define NIGHTCAP_PLUGINS_CORE_FILES_H_
+#ifndef MELON_PLUGINS_CORE_FILES_H_
+#define MELON_PLUGINS_CORE_FILES_H_
 
 #include <sys/types.h>
 
@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace nightcap::plugins::files {
+namespace melon::plugins::files {
 
 enum class ReadStatus { kOk, kMissing, kError };
 

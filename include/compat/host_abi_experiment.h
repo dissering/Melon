@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_COMPAT_HOST_ABI_EXPERIMENT_H_
-#define MOCKTAIL_COMPAT_HOST_ABI_EXPERIMENT_H_
+#ifndef MELON_COMPAT_HOST_ABI_EXPERIMENT_H_
+#define MELON_COMPAT_HOST_ABI_EXPERIMENT_H_
 
 #include <cstddef>
 #include <cstdint>
 
 #include "compat/host_abi_profile.h"
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 struct HostAbiExperimentResult {
   bool installed = false;
@@ -49,10 +49,10 @@ NativeMimallocBootstrapStatus CompleteNativeMimallocConstructor(
 
 // Runs one verified native registry initializer after selected static
 // constructors and before JNI_OnLoad. The payload owns both allocation and
-// storage; Mocktail only checks the profile-defined postcondition.
+// storage; Melon only checks the profile-defined postcondition.
 NativePreJniBootstrapStatus InitializeNativePreJniRegistry(
     uintptr_t library_base, const HostAbiProfile &profile) noexcept;
 
-} // namespace mocktail::compat
+} // namespace melon::compat
 
-#endif // MOCKTAIL_COMPAT_HOST_ABI_EXPERIMENT_H_
+#endif // MELON_COMPAT_HOST_ABI_EXPERIMENT_H_

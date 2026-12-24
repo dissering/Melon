@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_PANEL_H_
-#define NIGHTCAP_PLUGINS_PANEL_H_
+#ifndef MELON_PLUGINS_PANEL_H_
+#define MELON_PLUGINS_PANEL_H_
 
 #include <array>
 #include <cstddef>
@@ -12,8 +12,8 @@
 
 #include <nlohmann/json.hpp>
 
-// Standard library and nlohmann/json only: Nightcap Mac shares it.
-namespace nightcap::plugins::panel {
+// Standard library and nlohmann/json only: Melon Mac shares it.
+namespace melon::plugins::panel {
 
 inline constexpr std::size_t kMaxNodes = 256;
 inline constexpr int kMaxDepth = 8;

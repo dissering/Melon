@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_WEBVIEW_ROBLOX_COOKIE_H_
-#define MOCKTAIL_RUNTIME_WEBVIEW_ROBLOX_COOKIE_H_
+#ifndef MELON_RUNTIME_WEBVIEW_ROBLOX_COOKIE_H_
+#define MELON_RUNTIME_WEBVIEW_ROBLOX_COOKIE_H_
 
 #include <cstddef>
 #include <string>
@@ -8,7 +8,7 @@
 
 #include "runtime/auth_runtime_composition.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 inline constexpr std::size_t kMaximumWebViewRobloxCookieValueBytes = 16 * 1024;
@@ -64,6 +64,6 @@ WebViewRobloxCookieResult PrepareWebViewRobloxCookie(
     const SecureRobloxCredential& credential);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_WEBVIEW_ROBLOX_COOKIE_H_
+#endif  // MELON_RUNTIME_WEBVIEW_ROBLOX_COOKIE_H_

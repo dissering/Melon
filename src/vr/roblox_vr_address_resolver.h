@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_VR_ROBLOX_VR_ADDRESS_RESOLVER_H_
-#define MOCKTAIL_VR_ROBLOX_VR_ADDRESS_RESOLVER_H_
+#ifndef MELON_VR_ROBLOX_VR_ADDRESS_RESOLVER_H_
+#define MELON_VR_ROBLOX_VR_ADDRESS_RESOLVER_H_
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace mocktail::vr::internal {
+namespace melon::vr::internal {
 
 struct VrImageSegment {
   std::uintptr_t vaddr = 0;

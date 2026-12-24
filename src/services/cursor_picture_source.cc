@@ -8,7 +8,7 @@
 #include <system_error>
 #include <utility>
 
-namespace mocktail {
+namespace melon {
 namespace services {
 namespace {
 
@@ -245,4 +245,4 @@ std::string CursorPictureSource::Download(std::uint64_t asset_id) {
 }
 
 }  // namespace services
-}  // namespace mocktail
+}  // namespace melon

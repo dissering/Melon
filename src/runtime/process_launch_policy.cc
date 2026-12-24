@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 std::string LimitValue(rlim_t value) {
@@ -30,7 +30,7 @@ void LogLimit(std::ostringstream& log, const char* name, const rlimit& limit,
 std::vector<std::string> ClearHostMimallocEnvironment(std::string* error) {
   // A launcher's MIMALLOC_ARENA_RESERVE=0 disables the engine's 1 GiB arena
   // reservation and crashes it during Vulkan startup.
-  const char* keep = std::getenv("MOCKTAIL_KEEP_MIMALLOC_ENV");
+  const char* keep = std::getenv("MELON_KEEP_MIMALLOC_ENV");
   if (keep != nullptr && std::strcmp(keep, "1") == 0) return {};
   std::vector<std::string> names;
   for (char** entry = environ; entry != nullptr && *entry != nullptr; ++entry) {
@@ -116,4 +116,4 @@ std::string ApplyInteractiveProcessLaunchPolicy() {
   return log.str();
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

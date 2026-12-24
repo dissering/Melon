@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -136,7 +136,7 @@ if [[ -n "${CMAKE_SYSROOT}" ]]; then
   CMAKE_SYSROOT="$(cd -P -- "${CMAKE_SYSROOT}" && pwd)"
 fi
 
-info "Mocktail build: ${BUILD_TYPE}, -j${JOBS}"
+info "Melon build: ${BUILD_TYPE}, -j${JOBS}"
 info "Project root: ${PROJECT_ROOT}"
 info "Build directory: ${BUILD_DIR}"
 
@@ -250,11 +250,11 @@ cmake "${cmake_arguments[@]}"
 
 success "CMake configuration complete."
 
-step "building Mocktail"
+step "building Melon"
 
 cmake --build "${BUILD_DIR}" -j"${JOBS}"
 
-success "Build complete → ${BUILD_DIR}/mocktail"
+success "Build complete → ${BUILD_DIR}/melon"
 
 if [[ "${RUN_TESTS}" == true ]]; then
   step "running unit tests"
@@ -265,7 +265,7 @@ fi
 echo
 success "Build successful."
 echo "Run:"
-echo -e "  ${CYAN}${BUILD_DIR}/mocktail${RESET}"
+echo -e "  ${CYAN}${BUILD_DIR}/melon${RESET}"
 if [[ "${EXPLICIT_RUNTIME_OVERRIDE}" == true ]]; then
   info "The explicit runtime library override remains active for this shell."
 elif [[ "${EXTRACT_APK}" == false ]]; then

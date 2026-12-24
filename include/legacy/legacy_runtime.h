@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_LEGACY_LEGACY_RUNTIME_H_
-#define MOCKTAIL_LEGACY_LEGACY_RUNTIME_H_
+#ifndef MELON_LEGACY_LEGACY_RUNTIME_H_
+#define MELON_LEGACY_LEGACY_RUNTIME_H_
 
 #include <memory>
 #include <optional>
 #include <utility>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "runtime/auth_runtime_composition.h"
 #include "runtime/command_line.h"
 #include "runtime/live_config.h"
@@ -18,7 +18,7 @@ namespace jnivm {
 class VM;
 }  // namespace jnivm
 
-namespace mocktail::legacy {
+namespace melon::legacy {
 
 class RuntimeDependencies final {
  public:
@@ -151,6 +151,6 @@ class RuntimeDependencies final {
 int Run(const runtime::CommandLineOptions& options,
         RuntimeDependencies dependencies);
 
-}  // namespace mocktail::legacy
+}  // namespace melon::legacy
 
-#endif  // MOCKTAIL_LEGACY_LEGACY_RUNTIME_H_
+#endif  // MELON_LEGACY_LEGACY_RUNTIME_H_

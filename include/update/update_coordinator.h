@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_UPDATE_COORDINATOR_H_
-#define MOCKTAIL_UPDATE_UPDATE_COORDINATOR_H_
+#ifndef MELON_UPDATE_UPDATE_COORDINATOR_H_
+#define MELON_UPDATE_UPDATE_COORDINATOR_H_
 
 #include <filesystem>
 #include <optional>
@@ -12,7 +12,7 @@
 #include "update/payload_store.h"
 #include "update/readiness_canary.h"
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct UpdatePaths {
   std::filesystem::path config_file;
@@ -84,7 +84,7 @@ std::vector<UpdateCandidatePlan> PlanUpdateCandidates(
     const PayloadStoreResult& current, const PayloadStoreResult& installed);
 
 // Guest-ABI native libraries the candidate payload's APKs ship that the
-// reference payload's did not, other than those Nightcap loads itself. Empty
+// reference payload's did not, other than those Melon loads itself. Empty
 // when the reference has no APKs to compare against.
 std::vector<std::string> NewNativeLibraries(
     const std::filesystem::path& reference_payload,
@@ -101,14 +101,14 @@ bool LacksFmodBridge(const std::filesystem::path& compatibility_manifest);
 bool NeedsRepair(const PayloadStoreResult& current);
 
 // Restages `staged` from its own APKs when they ship librobloxwebrtc.so and
-// the payload, staged before Nightcap kept that library, lacks it. Returns
+// the payload, staged before Melon kept that library, lacks it. Returns
 // `staged` unchanged when there is nothing to add.
 PayloadStoreResult AddMissingVoiceLibrary(
     const UpdatePaths& paths, const PayloadStoreResult& staged,
     const ExpectedPayloadIdentity& identity,
     const std::filesystem::path& workspace);
 
-// An installed updater launches <prefix>/bin/mocktail, which a package may make
+// An installed updater launches <prefix>/bin/melon-core, which a package may make
 // a wrapper with no build ID, so the runtime beside the updater identifies the
 // build.
 struct RuntimeLocation {
@@ -120,6 +120,6 @@ RuntimeLocation LocateRuntime(const std::filesystem::path& updater);
 UpdateResult RunUpdate(const UpdatePaths& paths, const UpdateRequest& request,
                        const ApkProvider* source = nullptr);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_UPDATE_COORDINATOR_H_
+#endif  // MELON_UPDATE_UPDATE_COORDINATOR_H_

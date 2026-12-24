@@ -4,7 +4,7 @@
 
 #include "compat/crash_reporter.h"
 
-namespace mocktail::compat {
+namespace melon::compat {
 namespace {
 
 void CopyGuestMaskToHost(std::uint64_t guest_mask, sigset_t* host_mask) {
@@ -73,11 +73,11 @@ int BionicSigactionCall(int signal_number, const BionicSigaction* action,
   return 0;
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
-extern "C" int mocktail_bionic_sigaction(
-    int signal_number, const mocktail::compat::BionicSigaction* action,
-    mocktail::compat::BionicSigaction* old_action) {
-  return mocktail::compat::BionicSigactionCall(signal_number, action,
+extern "C" int melon_bionic_sigaction(
+    int signal_number, const melon::compat::BionicSigaction* action,
+    melon::compat::BionicSigaction* old_action) {
+  return melon::compat::BionicSigactionCall(signal_number, action,
                                                 old_action);
 }

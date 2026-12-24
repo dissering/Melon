@@ -10,12 +10,12 @@
 
 #include "runtime/single_instance_lock.h"
 
-namespace nightcap::ui {
+namespace melon::ui {
 
-using namespace mocktail::ui;
+using namespace melon::ui;
 namespace {
 
-using nightcap::session::PastServer;
+using melon::session::PastServer;
 
 // Headless hides the game and skips the launcher, so Home could not undo it;
 // the Play bar has its own skip switch.
@@ -89,7 +89,7 @@ std::vector<PastServer> RejoinableNewestFirst(
     const std::vector<PastServer>& servers) {
   std::vector<PastServer> kept;
   std::copy_if(servers.begin(), servers.end(), std::back_inserter(kept),
-               nightcap::session::CanRejoin);
+               melon::session::CanRejoin);
   std::stable_sort(kept.begin(), kept.end(),
                    [](const PastServer& a, const PastServer& b) {
                      return a.last_played > b.last_played;
@@ -155,18 +155,18 @@ GameWatch::Event GameWatch::Update(bool lock_held, std::string_view state, Time 
   if (lock_held) {
     running_ = true;
     last_held_ = now;
-    if (starting_ && state == mocktail::runtime::kNightcapInstanceShown) {
+    if (starting_ && state == melon::runtime::kMelonInstanceShown) {
       starting_ = false;
       return Event::kShown;
     }
     return Event::kNone;
   }
   if (running_) {
-    const bool restarting = state == mocktail::runtime::kNightcapInstanceRestarting;
+    const bool restarting = state == melon::runtime::kMelonInstanceRestarting;
     if (now - last_held_ < (restarting ? kStartTimeout : kQuiet)) return Event::kNone;
     running_ = false;
     starting_ = false;
-    if (state == mocktail::runtime::kNightcapInstanceClosed) return Event::kClosed;
+    if (state == melon::runtime::kMelonInstanceClosed) return Event::kClosed;
     // Without a window yet, it failed to start.
     return state.empty() || restarting ? Event::kNotStarted : Event::kCrashed;
   }
@@ -264,7 +264,7 @@ std::string NewestInviteLink(const std::vector<PastServer>& servers) {
                                        [](const PastServer& a, const PastServer& b) {
                                          return a.last_played < b.last_played;
                                        });
-  return newest == servers.end() ? std::string() : nightcap::session::InviteLink(*newest);
+  return newest == servers.end() ? std::string() : melon::session::InviteLink(*newest);
 }
 
 std::string ServerName(const PastServer& server) {
@@ -281,7 +281,7 @@ std::string ServerKind(const PastServer& server) {
 bool InstallsRobloxNow(const UpdateStripFacts& facts, std::string_view tried) {
   // No installed Roblox means a first install, which waits for the user.
   return facts.roblox_automatic && !facts.roblox_updating &&
-         !facts.game_running && !facts.nightcap_installing &&
+         !facts.game_running && !facts.melon_installing &&
          !facts.roblox_installed.empty() && !facts.roblox_newer.empty() &&
          facts.roblox_newer != tried;
 }
@@ -321,21 +321,21 @@ UpdateStrip DescribeUpdateStrip(const UpdateStripFacts& facts) {
     strip.button = "Update";
     strip.button_enabled = !facts.game_running;
     strip.action = UpdateStripAction::kRoblox;
-  } else if (facts.nightcap_installing) {
-    strip.title = "Updating Nightcap…";
-  } else if (!facts.nightcap_latest.empty()) {
-    strip.title = "Nightcap " + facts.nightcap_latest + " is out.";
-    if (facts.nightcap_can_install) {
+  } else if (facts.melon_installing) {
+    strip.title = "Updating Melon…";
+  } else if (!facts.melon_latest.empty()) {
+    strip.title = "Melon " + facts.melon_latest + " is out.";
+    if (facts.melon_can_install) {
       strip.button = "Update";
       strip.button_enabled = !facts.game_running;
-      strip.action = UpdateStripAction::kNightcap;
+      strip.action = UpdateStripAction::kMelon;
     } else {
       strip.button = "How to update";
-      strip.action = UpdateStripAction::kNightcapHowTo;
+      strip.action = UpdateStripAction::kMelonHowTo;
     }
-    strip.title += facts.nightcap_can_install && facts.game_running
+    strip.title += facts.melon_can_install && facts.game_running
                        ? std::string(kWaits)
-                       : " You have " + facts.nightcap_version + ".";
+                       : " You have " + facts.melon_version + ".";
   }
   return strip;
 }
@@ -355,7 +355,7 @@ std::string HomeStatusText(bool game_starting, bool game_running,
                            std::string_view roblox_version,
                            std::uint64_t download_bytes) {
   if (game_starting) return "Starting Roblox…";
-  if (game_running) return "Nightcap is running";
+  if (game_running) return "Melon is running";
   if (!roblox_version.empty()) return "Ready · Roblox " + std::string(roblox_version);
   std::string text = "Roblox downloads when you play";
   if (download_bytes > 0) text += " · " + DownloadSizeText(download_bytes);
@@ -371,4 +371,4 @@ std::string PlayedAgo(std::int64_t played, std::time_t now) {
   return DayLabel(then, now);
 }
 
-}  // namespace nightcap::ui
+}  // namespace melon::ui

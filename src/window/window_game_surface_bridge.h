@@ -1,14 +1,14 @@
-#ifndef MOCKTAIL_WINDOW_WINDOW_GAME_SURFACE_BRIDGE_H_
-#define MOCKTAIL_WINDOW_WINDOW_GAME_SURFACE_BRIDGE_H_
+#ifndef MELON_WINDOW_WINDOW_GAME_SURFACE_BRIDGE_H_
+#define MELON_WINDOW_WINDOW_GAME_SURFACE_BRIDGE_H_
 
 #include <cstddef>
 #include <cstdint>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "runtime/game_session_coordinator.h"
 #include "window/window_surface_lifecycle.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 class RobloxGameSessionRuntime;
 }  // namespace runtime
@@ -106,6 +106,6 @@ class WindowGameSurfaceBridge final {
 };
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_WINDOW_GAME_SURFACE_BRIDGE_H_
+#endif  // MELON_WINDOW_WINDOW_GAME_SURFACE_BRIDGE_H_

@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_WINDOW_WINDOW_STATE_STORE_H_
-#define MOCKTAIL_WINDOW_WINDOW_STATE_STORE_H_
+#ifndef MELON_WINDOW_WINDOW_STATE_STORE_H_
+#define MELON_WINDOW_WINDOW_STATE_STORE_H_
 
 #include <filesystem>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 // Smallest window the renderer is expected to cope with. A restored geometry
@@ -65,6 +65,6 @@ Status StoreWindowState(const std::filesystem::path& path,
                         const PersistedWindowState& state);
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_WINDOW_STATE_STORE_H_
+#endif  // MELON_WINDOW_WINDOW_STATE_STORE_H_

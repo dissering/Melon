@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_COMPAT_HOST_ABI_PROFILE_LOADER_H_
-#define MOCKTAIL_COMPAT_HOST_ABI_PROFILE_LOADER_H_
+#ifndef MELON_COMPAT_HOST_ABI_PROFILE_LOADER_H_
+#define MELON_COMPAT_HOST_ABI_PROFILE_LOADER_H_
 
 #include <memory>
 #include <string>
@@ -8,7 +8,7 @@
 
 #include "compat/host_abi_profile.h"
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 // The "host_abi_profile" of each roblox_compatibility.json entry. The built-in
 // table is this, parsed from the catalog compiled into the binary, so an
@@ -87,6 +87,6 @@ void SetHostAbiProfileHashingFaultForTesting(bool enabled) noexcept;
 // Pointers returned earlier stay valid.
 void ResetLoadedExternalHostAbiProfilesForTesting() noexcept;
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
-#endif  // MOCKTAIL_COMPAT_HOST_ABI_PROFILE_LOADER_H_
+#endif  // MELON_COMPAT_HOST_ABI_PROFILE_LOADER_H_

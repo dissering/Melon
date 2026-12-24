@@ -1,7 +1,7 @@
-#ifndef MOCKTAIL_LEGACY_REGISTERED_SYMBOLS_H_
-#define MOCKTAIL_LEGACY_REGISTERED_SYMBOLS_H_
+#ifndef MELON_LEGACY_REGISTERED_SYMBOLS_H_
+#define MELON_LEGACY_REGISTERED_SYMBOLS_H_
 
-namespace mocktail::legacy {
+namespace melon::legacy {
 
 // Symbols libroblox may import, registered with the Bionic linker at startup.
 inline constexpr const char* kSymbolsToRegister[] = {
@@ -263,7 +263,7 @@ inline constexpr const char* kSymbolsToRegister[] = {
     "SL_IID_PLAY",
     "SL_IID_RECORD",
     "SL_IID_VOLUME",
-    "mocktail_recover_stack_chk_fail",
+    "melon_recover_stack_chk_fail",
     "__stack_chk_fail",
     "__stack_chk_guard",
     "__strchr_chk",
@@ -458,6 +458,6 @@ inline constexpr const char* kSymbolsToRegister[] = {
     "pthread_spin_unlock",
 };
 
-}  // namespace mocktail::legacy
+}  // namespace melon::legacy
 
-#endif  // MOCKTAIL_LEGACY_REGISTERED_SYMBOLS_H_
+#endif  // MELON_LEGACY_REGISTERED_SYMBOLS_H_

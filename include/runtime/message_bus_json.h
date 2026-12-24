@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_MESSAGE_BUS_JSON_H_
-#define MOCKTAIL_RUNTIME_MESSAGE_BUS_JSON_H_
+#ifndef MELON_RUNTIME_MESSAGE_BUS_JSON_H_
+#define MELON_RUNTIME_MESSAGE_BUS_JSON_H_
 
 #include <jni.h>
 
@@ -8,7 +8,7 @@
 #include <optional>
 #include <string>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 inline bool HasBoundedDepth(const std::string& json) {
@@ -59,6 +59,6 @@ inline std::optional<nlohmann::json> ParseJsonMessage(JNIEnv* env,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_MESSAGE_BUS_JSON_H_
+#endif  // MELON_RUNTIME_MESSAGE_BUS_JSON_H_

@@ -1,17 +1,17 @@
-#ifndef MOCKTAIL_UPDATE_UPDATE_CONFIG_H_
-#define MOCKTAIL_UPDATE_UPDATE_CONFIG_H_
+#ifndef MELON_UPDATE_UPDATE_CONFIG_H_
+#define MELON_UPDATE_UPDATE_CONFIG_H_
 
 #include <filesystem>
 #include <string>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct UpdateConfig {
   bool automatic = true;
   std::string source = "apk-pure";
   // auto, notify or off.
-  std::string nightcap = "auto";
+  std::string melon = "auto";
 };
 
 struct UpdateConfigResult {
@@ -26,6 +26,6 @@ struct UpdateConfigResult {
 // Other top-level sections are handled by runtime_config_file.cc.
 UpdateConfigResult LoadUpdateConfig(const std::filesystem::path& path);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_UPDATE_CONFIG_H_
+#endif  // MELON_UPDATE_UPDATE_CONFIG_H_

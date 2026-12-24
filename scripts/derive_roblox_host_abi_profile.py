@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -2575,7 +2575,7 @@ def derive_profile(
 
     # The allocate signature alone is intentionally ambiguous in 2904. Resolve
     # it through an independent invariant: the registry initializer directly
-    # calls the allocator wrapper that Mocktail must publish in the profile.
+    # calls the allocator wrapper that Melon must publish in the profile.
     registry_match = matches["registry-initializer"]
     reference_allocate = parse_rva(
         bridge_map(reference_profile)["allocate"]["rva"],

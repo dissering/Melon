@@ -1,5 +1,5 @@
 #!/bin/sh
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -10,7 +10,7 @@
 set -eu
 
 Die() {
-  printf 'mocktail: %s\n' "$*" >&2
+  printf 'melon: %s\n' "$*" >&2
   exit 1
 }
 
@@ -31,7 +31,7 @@ bundle_dir=${self%/*}
 bundle_dir=$(CDPATH= cd -P "$bundle_dir" && pwd) ||
   Die "cannot resolve launcher directory"
 
-runtime_dir=$bundle_dir/mocktail
+runtime_dir=$bundle_dir/melon
 launcher=$runtime_dir/scripts/portable_launcher.sh
 installer=$runtime_dir/scripts/install_thin_dependencies.sh
 standalone_bash=$runtime_dir/runtime/bin/bash
@@ -50,7 +50,7 @@ if [ -x "$standalone_bash" ] && [ ! -d "$standalone_bash" ]; then
   Die "cannot execute bundled Bash"
 fi
 
-if [ "${MOCKTAIL_SKIP_HOST_CHECK:-0}" != 1 ]; then
+if [ "${MELON_SKIP_HOST_CHECK:-0}" != 1 ]; then
   [ -f "$installer" ] && [ -x "$installer" ] ||
     Die "thin dependency installer is unavailable: $installer"
   if ! "$installer" --check; then

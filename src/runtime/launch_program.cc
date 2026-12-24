@@ -12,11 +12,11 @@
 #include <string>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Forked from a multithreaded process, so it makes only async-signal-safe
-// calls. It waits for the pipe to close, which happens when Nightcap exits.
+// calls. It waits for the pipe to close, which happens when Melon exits.
 [[noreturn]] static void Watch(int fd, char* const* argv, char* const* envp) {
   const struct sigaction action {};  // SIG_DFL.
   for (int signal_number = 1; signal_number < NSIG; ++signal_number)
@@ -29,7 +29,7 @@ namespace runtime {
   // Off the session log's pipe, which a restart waits on, 2 s if held.
   const int null_fd = open("/dev/null", O_RDWR);
   for (int i = 0; i < 3; ++i) dup2(null_fd, i);
-  // Inherited descriptors would keep Nightcap's locks held after it exits.
+  // Inherited descriptors would keep Melon's locks held after it exits.
   if (syscall(SYS_close_range, 4U, ~0U, 0U) != 0)  // Before Linux 5.9.
     for (int i = 4; i < 1024; ++i) close(i);
   const pid_t program = fork();
@@ -58,7 +58,7 @@ bool StartLaunchProgram(const Environment& environment) {
   if (command.empty()) return false;
   char shell[] = "sh", flag[] = "-c";
   char* const argv[] = {shell, flag, command.data(), nullptr};
-  // Without the variable, a program that starts Nightcap cannot loop.
+  // Without the variable, a program that starts Melon cannot loop.
   const std::string prefix = std::string(kLaunchProgramVariable) + '=';
   std::vector<char*> envp;
   for (char** entry = environ; *entry != nullptr; ++entry)
@@ -80,4 +80,4 @@ bool StartLaunchProgram(const Environment& environment) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

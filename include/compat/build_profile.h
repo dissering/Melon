@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_COMPAT_BUILD_PROFILE_H_
-#define MOCKTAIL_COMPAT_BUILD_PROFILE_H_
+#ifndef MELON_COMPAT_BUILD_PROFILE_H_
+#define MELON_COMPAT_BUILD_PROFILE_H_
 
 #include <array>
 
@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 enum class BuildStatus {
   kSupported,
@@ -85,6 +85,6 @@ ProfileLookupResult FindBuildProfile(const std::string& manifest_path,
 
 std::string_view BuildStatusName(BuildStatus status) noexcept;
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
-#endif  // MOCKTAIL_COMPAT_BUILD_PROFILE_H_
+#endif  // MELON_COMPAT_BUILD_PROFILE_H_

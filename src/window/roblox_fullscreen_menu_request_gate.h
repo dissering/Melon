@@ -1,10 +1,10 @@
-#ifndef MOCKTAIL_WINDOW_ROBLOX_FULLSCREEN_MENU_REQUEST_GATE_H_
-#define MOCKTAIL_WINDOW_ROBLOX_FULLSCREEN_MENU_REQUEST_GATE_H_
+#ifndef MELON_WINDOW_ROBLOX_FULLSCREEN_MENU_REQUEST_GATE_H_
+#define MELON_WINDOW_ROBLOX_FULLSCREEN_MENU_REQUEST_GATE_H_
 
 #include <cstdint>
 #include <mutex>
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 // The Android CoreScript calls GuiService.ToggleFullscreen, but the Android
@@ -26,6 +26,6 @@ class RobloxFullscreenMenuRequestGate final {
 };
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_ROBLOX_FULLSCREEN_MENU_REQUEST_GATE_H_
+#endif  // MELON_WINDOW_ROBLOX_FULLSCREEN_MENU_REQUEST_GATE_H_

@@ -22,7 +22,7 @@
 #include "compat/file_digest_record.h"
 #include "compat/guest_abi.h"
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 bool LowerHex(std::string_view value, std::size_t size) {
@@ -441,4 +441,4 @@ PayloadIntegrityResult VerifyPreparedPayload(
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

@@ -1,13 +1,13 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_PRESENCE_RESOLVER_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_PRESENCE_RESOLVER_H_
+#ifndef MELON_RUNTIME_ROBLOX_PRESENCE_RESOLVER_H_
+#define MELON_RUNTIME_ROBLOX_PRESENCE_RESOLVER_H_
 
 #include <cstdint>
 #include <memory>
 #include <string>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 class RobloxSecretStore;
@@ -31,6 +31,6 @@ Status ResolveFollowUserPlace(int64_t user_id, const std::string& auth_cookie,
                               ResolvedFollowUserPlace* out);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_PRESENCE_RESOLVER_H_
+#endif  // MELON_RUNTIME_ROBLOX_PRESENCE_RESOLVER_H_

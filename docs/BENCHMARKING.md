@@ -7,22 +7,22 @@ machine.
 
 ## Two layers, two tools
 
-Roblox measures its own work. Nightcap measures the layer between Roblox and
+Roblox measures its own work. Melon measures the layer between Roblox and
 your driver.
 
 | Layer | What it covers | Tool |
 | --- | --- | --- |
 | Roblox | Scripts, physics, rendering jobs, network | Roblox's stats overlays, Shift+F4 and Shift+F5 in game |
-| Nightcap | Vulkan adapter: present, swapchain and GPU waits, submits, ETC2 texture decode, pipeline and shader creation | `--profile` |
+| Melon | Vulkan adapter: present, swapchain and GPU waits, submits, ETC2 texture decode, pipeline and shader creation | `--profile` |
 
-A Nightcap change should move the `--profile` numbers. If it only moves the
+A Melon change should move the `--profile` numbers. If it only moves the
 Roblox overlay numbers, say so in the pull request, since the cause is then
 less direct.
 
 ## Recording a trace
 
 ```sh
-mocktail --profile ~/nightcap-before.json
+melon-core --profile ~/melon-before.json
 ```
 
 The Vulkan adapter writes a Chrome-format trace to that file, a few times a
@@ -31,7 +31,7 @@ or is killed still leaves a readable trace. Exit from the Roblox menu when you a
 in [ui.perfetto.dev](https://ui.perfetto.dev) or `chrome://tracing`.
 
 Expect about 130 bytes per event, around 15 MB per minute at 240 FPS.
-Profiling is off unless `--profile` is given, and `MOCKTAIL_PROFILE_TRACE`
+Profiling is off unless `--profile` is given, and `MELON_PROFILE_TRACE`
 does the same thing as the flag.
 
 ### What the trace contains
@@ -94,9 +94,9 @@ noisy and can be read from fewer.
 
 | Scenario | How to start | What to do | What it shows |
 | --- | --- | --- | --- |
-| Home screen, cold | `mocktail --profile home-cold.json` with an empty shader cache (below) | Wait 30 s on the home screen, exit | First-load stutter: `pipeline` and `texture` slices |
-| Tower of Hell | `mocktail --profile toh.json --launch-uri "roblox://experiences/start?placeId=1962086868"` | Stand still at spawn for 60 s, exit | Steady-state frame time on a light scene |
-| Murder Mystery 2 | `mocktail --profile mm2.json --launch-uri "roblox://experiences/start?placeId=142823291"` | Stay in the lobby for 60 s, exit | Frame time with many players and a busier scene |
+| Home screen, cold | `melon-core --profile home-cold.json` with an empty shader cache (below) | Wait 30 s on the home screen, exit | First-load stutter: `pipeline` and `texture` slices |
+| Tower of Hell | `melon-core --profile toh.json --launch-uri "roblox://experiences/start?placeId=1962086868"` | Stand still at spawn for 60 s, exit | Steady-state frame time on a light scene |
+| Murder Mystery 2 | `melon-core --profile mm2.json --launch-uri "roblox://experiences/start?placeId=142823291"` | Stay in the lobby for 60 s, exit | Frame time with many players and a busier scene |
 
 For the cold run, point the driver's shader cache at an empty directory, so
 your normal cache is left alone:
@@ -104,7 +104,7 @@ your normal cache is left alone:
 ```sh
 cache=$(mktemp -d)
 MESA_SHADER_CACHE_DIR="$cache" __GL_SHADER_DISK_CACHE_PATH="$cache" \
-  mocktail --profile home-cold.json
+  melon-core --profile home-cold.json
 ```
 
 `MESA_SHADER_CACHE_DIR` applies to Mesa drivers (AMD, Intel) and

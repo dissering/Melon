@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_RUNTIME_RUNTIME_PATHS_H_
-#define MOCKTAIL_RUNTIME_RUNTIME_PATHS_H_
+#ifndef MELON_RUNTIME_RUNTIME_PATHS_H_
+#define MELON_RUNTIME_RUNTIME_PATHS_H_
 
 #include <filesystem>
 #include <system_error>
 
 #include "runtime/environment.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct ActivePayloadPaths {
@@ -70,7 +70,7 @@ class RuntimePaths {
   const std::filesystem::path& asset_overlay_dir() const {
     return asset_overlay_dir_;
   }
-  // Replacement texture PNGs: MOCKTAIL_TEXTURE_OVERRIDE_DIR, or
+  // Replacement texture PNGs: MELON_TEXTURE_OVERRIDE_DIR, or
   // <config>/textures.
   const std::filesystem::path& texture_override_dir() const {
     return texture_override_dir_;
@@ -138,6 +138,6 @@ std::filesystem::path ResolveAdjacentRobloxAssetPath(
     const std::filesystem::path& working_directory);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_RUNTIME_PATHS_H_
+#endif  // MELON_RUNTIME_RUNTIME_PATHS_H_

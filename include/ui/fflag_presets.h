@@ -1,12 +1,12 @@
-#ifndef MOCKTAIL_UI_FFLAG_PRESETS_H_
-#define MOCKTAIL_UI_FFLAG_PRESETS_H_
+#ifndef MELON_UI_FFLAG_PRESETS_H_
+#define MELON_UI_FFLAG_PRESETS_H_
 
 #include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 
 // The flags the FFlag editor knows, from docs/FFLAGS.md, and the presets it
@@ -53,7 +53,7 @@ const std::vector<FlagGroup>& FlagGroups();
 const std::vector<CatalogFlag>& FlagCatalog();
 const CatalogFlag* FindCatalogFlag(std::string_view first_name);
 
-// Setting one of these does nothing in the Roblox version Nightcap runs.
+// Setting one of these does nothing in the Roblox version Melon runs.
 bool IsRemovedFlag(std::string_view name);
 
 struct PresetFlag {
@@ -130,6 +130,6 @@ std::vector<const CatalogFlag*> FindFlags(std::string_view group,
                                           std::string_view query);
 
 }  // namespace ui
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_UI_FFLAG_PRESETS_H_
+#endif  // MELON_UI_FFLAG_PRESETS_H_

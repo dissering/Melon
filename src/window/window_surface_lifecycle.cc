@@ -5,7 +5,7 @@
 
 #include "window/window_state_store.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 namespace {
 
@@ -199,4 +199,4 @@ Status WindowSurfaceLifecycle::RestoreLocked(uintptr_t native_window,
 }
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon

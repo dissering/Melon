@@ -9,7 +9,7 @@
 #include "plugins/manifest.h"
 #include "plugins/state_store.h"
 
-namespace nightcap::plugins {
+namespace melon::plugins {
 namespace {
 
 constexpr std::size_t kMaxFlagName = 128;
@@ -127,7 +127,7 @@ MergedFlags MergePluginFlags(const nlohmann::json& fixed, const nlohmann::json& 
   merged.notes = plugins.notes;
   merged.values = nlohmann::json::object();
   merged.sources = nlohmann::json::object();
-  for (const auto& [layer, source] : {std::pair{&user, "user"}, std::pair{&fixed, "nightcap"}}) {
+  for (const auto& [layer, source] : {std::pair{&user, "user"}, std::pair{&fixed, "melon"}}) {
     if (!layer->is_object()) continue;
     for (const auto& item : layer->items()) {
       merged.values[item.key()] = item.value();
@@ -140,7 +140,7 @@ MergedFlags MergePluginFlags(const nlohmann::json& fixed, const nlohmann::json& 
       merged.notes.push_back(*source == "user"
                                  ? "your " + name + " replaces " + flag.plugin + "'s " +
                                        flag.value
-                                 : "Nightcap keeps " + name + "; " + flag.plugin +
+                                 : "Melon keeps " + name + "; " + flag.plugin +
                                        "'s value doesn't apply");
       continue;
     }
@@ -171,7 +171,7 @@ nlohmann::json AppliedFlags(std::string_view final_json, std::string_view source
     applied[name] = {{"value", value},
                      {"source", source != sources.end() && source->is_string()
                                     ? *source
-                                    : nlohmann::json("nightcap")}};
+                                    : nlohmann::json("melon")}};
   }
   return applied;
 }

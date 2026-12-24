@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_JSON_FILE_H_
-#define MOCKTAIL_RUNTIME_JSON_FILE_H_
+#ifndef MELON_RUNTIME_JSON_FILE_H_
+#define MELON_RUNTIME_JSON_FILE_H_
 
 #if defined(INCLUDE_NLOHMANN_JSON_HPP_) && !defined(JSON_NOEXCEPTION)
 #error "include runtime/json_file.h before nlohmann/json.hpp"
@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 enum class JsonFileStatus { kMissing, kReady, kInvalid };
@@ -44,6 +44,6 @@ bool WriteJsonFileAtomically(const std::filesystem::path& path,
                              std::string* error);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_JSON_FILE_H_
+#endif  // MELON_RUNTIME_JSON_FILE_H_

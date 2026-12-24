@@ -1,10 +1,10 @@
-#ifndef MOCKTAIL_RUNTIME_HTTP_CLIENT_POLICY_H_
-#define MOCKTAIL_RUNTIME_HTTP_CLIENT_POLICY_H_
+#ifndef MELON_RUNTIME_HTTP_CLIENT_POLICY_H_
+#define MELON_RUNTIME_HTTP_CLIENT_POLICY_H_
 
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 // Applies the supported Android HttpClient compatibility mode. The policy
@@ -16,6 +16,6 @@ bool MergeHttpClientSettingsOverrides(std::string_view base_json,
                                       std::string* error);
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_HTTP_CLIENT_POLICY_H_
+#endif  // MELON_RUNTIME_HTTP_CLIENT_POLICY_H_

@@ -5,7 +5,7 @@
 #include <thread>
 #include <vector>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 namespace fs = std::filesystem;

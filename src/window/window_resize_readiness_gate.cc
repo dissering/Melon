@@ -2,7 +2,7 @@
 
 #include <utility>
 
-namespace mocktail {
+namespace melon {
 namespace window {
 namespace {
 
@@ -173,4 +173,4 @@ Status WindowResizeReadinessGate::FailLocked(std::string reason) {
 }
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon

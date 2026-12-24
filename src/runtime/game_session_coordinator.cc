@@ -4,7 +4,7 @@
 
 #include "runtime/status_factories.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -740,4 +740,4 @@ const char* GameSessionStateName(GameSessionState state) {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

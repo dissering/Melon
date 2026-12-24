@@ -1,8 +1,8 @@
-#include "mocktail/graphics/deferred_teardown.h"
+#include "melon/graphics/deferred_teardown.h"
 
 #include <utility>
 
-namespace mocktail::graphics {
+namespace melon::graphics {
 
 DeferredTeardown::~DeferredTeardown() {
   std::thread worker;

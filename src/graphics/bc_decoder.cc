@@ -1,9 +1,9 @@
-#include "mocktail/graphics/bc_decoder.h"
+#include "melon/graphics/bc_decoder.h"
 
 #include <algorithm>
 #include <utility>
 
-namespace mocktail::graphics {
+namespace melon::graphics {
 namespace {
 
 constexpr std::uint16_t kPartition2[64] = {

@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_UI_ACCESSIBLE_ROWS_H_
-#define MOCKTAIL_UI_ACCESSIBLE_ROWS_H_
+#ifndef MELON_UI_ACCESSIBLE_ROWS_H_
+#define MELON_UI_ACCESSIBLE_ROWS_H_
 
 #include <adwaita.h>
 
 #include <string>
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 
 inline void SetAccessibleLabel(GtkWidget* widget, const std::string& label) {
@@ -33,6 +33,6 @@ inline GtkSpinButton* SpinOf(GtkWidget* row) {
 }
 
 }  // namespace ui
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_UI_ACCESSIBLE_ROWS_H_
+#endif  // MELON_UI_ACCESSIBLE_ROWS_H_

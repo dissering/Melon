@@ -1,14 +1,14 @@
-#ifndef MOCKTAIL_RUNTIME_GAME_MODE_H_
-#define MOCKTAIL_RUNTIME_GAME_MODE_H_
+#ifndef MELON_RUNTIME_GAME_MODE_H_
+#define MELON_RUNTIME_GAME_MODE_H_
 
 #include <sched.h>
 
 #include <string>
 #include <string_view>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 enum class GameModePolicy {
@@ -116,6 +116,6 @@ class GameModeSession final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_GAME_MODE_H_
+#endif  // MELON_RUNTIME_GAME_MODE_H_

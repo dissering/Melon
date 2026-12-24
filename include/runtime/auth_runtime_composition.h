@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_AUTH_RUNTIME_COMPOSITION_H_
-#define MOCKTAIL_RUNTIME_AUTH_RUNTIME_COMPOSITION_H_
+#ifndef MELON_RUNTIME_AUTH_RUNTIME_COMPOSITION_H_
+#define MELON_RUNTIME_AUTH_RUNTIME_COMPOSITION_H_
 
 #include <filesystem>
 #include <memory>
@@ -9,7 +9,7 @@
 
 #include "jnivm/jnivm.h"
 
-namespace mocktail {
+namespace melon {
 namespace services {
 class AuthService;
 class HttpClient;
@@ -95,7 +95,7 @@ struct AuthRuntimeComposition {
 };
 
 // A VM requires authentication or explicit guest mode. HTTP 401/403 clears
-// only Mocktail's managed credential.
+// only Melon's managed credential.
 AuthRuntimeComposition ComposeAuthRuntime(const Environment& environment,
                                           const RuntimePaths& paths,
                                           services::AuthService& auth_service);
@@ -118,6 +118,6 @@ bool PersistRobloxCookie(const std::filesystem::path& path,
                          const std::filesystem::path& legacy_webview = {});
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_AUTH_RUNTIME_COMPOSITION_H_
+#endif  // MELON_RUNTIME_AUTH_RUNTIME_COMPOSITION_H_

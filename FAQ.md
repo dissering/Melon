@@ -1,18 +1,18 @@
-<!-- Modified by vii from komaruworld/mocktail. See README "About this fork". -->
+<!-- Modified by vii from komaruworld/melon. See README "About this fork". -->
 # FAQ
 
-## How does Nightcap run Roblox, and is it safe?
+## How does Melon run Roblox, and is it safe?
 
-Nightcap runs Roblox's official Android app. Its files stay exactly as Roblox
-ships them; Nightcap never edits them on disk.
+Melon runs Roblox's official Android app. Its files stay exactly as Roblox
+ships them; Melon never edits them on disk.
 
-The Android app is built for Android, not Linux, so Nightcap loads it with its
+The Android app is built for Android, not Linux, so Melon loads it with its
 own loader and gives it Linux versions of the Android parts it calls: the
 system library, graphics, audio, input and the Java side of the app. Every
 project that runs the Android client on Linux has to work this way, Sober
 included.
 
-By default Nightcap changes nothing inside Roblox's code. A few optional
+By default Melon changes nothing inside Roblox's code. A few optional
 features change how the client looks, and they do it in memory while it runs:
 
 - A font picked in Settings → Appearance.
@@ -30,15 +30,15 @@ Bloxstrap sets them on Windows.
 RPC is on by default. It never signs in to Discord and never reads an
 account token.
 
-The quick way: open Settings (right-click Nightcap in the app menu, or run
-`mocktail --settings`), go to Discord, and switch off "Show activity in
-Discord". Then restart Nightcap.
+The quick way: open Settings (right-click Melon in the app menu, or run
+`melon-core --settings`), go to Discord, and switch off "Show activity in
+Discord". Then restart Melon.
 
-To do it by hand, launch Nightcap once to create the config, then close
+To do it by hand, launch Melon once to create the config, then close
 it. Open `config.yaml`:
 
-- Native / AppImage: `~/.config/mocktail/config.yaml`
-- Flatpak: `~/.var/app/io.github.CoderDayton.nightcap/config/mocktail/config.yaml`
+- Native / AppImage: `~/.config/melon/config.yaml`
+- Flatpak: `~/.var/app/io.github.dissering.Melon/config/melon/config.yaml`
 
 For native installs, a custom `$XDG_CONFIG_HOME` replaces `~/.config`.
 
@@ -51,20 +51,20 @@ integrations:
     enabled: false
 ```
 
-Save the file and restart Nightcap. Set `enabled` back to `true` to turn
+Save the file and restart Melon. Set `enabled` back to `true` to turn
 RPC on again.
 
-## Can Discord count Nightcap as Roblox play time or quests?
+## Can Discord count Melon as Roblox play time or quests?
 
 No. Discord only credits play time and quests to games its own scanner
 detects, and Rich Presence never counts. On Linux the scanner only matches
 games with a Linux entry in Discord's list. Roblox has none, so no process
-name Nightcap could use would be detected. Only Roblox or Discord can change
+name Melon could use would be detected. Only Roblox or Discord can change
 that.
 
 ## Where does the server location come from?
 
-When the server location popup is on, Nightcap downloads the community
+When the server location popup is on, Melon downloads the community
 [list of Roblox servers](https://github.com/Maneetbal/roblox-server-locations)
 at most once a week and finds the server in it, so no address is sent. For a
 server not on the list, it looks the address up at ipinfo.io, once per new
@@ -73,12 +73,12 @@ With the popup off, nothing is looked up, even with the frame rate or ping
 shown.
 
 To see the location again during a game, pick **Show Server Location** from
-Nightcap's menu in the taskbar or app launcher, or run
-`mocktail --show-location`
-(`flatpak run io.github.CoderDayton.nightcap --show-location`). Bind that
+Melon's menu in the taskbar or app launcher, or run
+`melon-core --show-location`
+(`flatpak run io.github.dissering.Melon --show-location`). Bind that
 command in your desktop's shortcut settings to show it with a key.
 
-While the ping is shown, Nightcap times a small STUN request once a second to
+While the ping is shown, Melon times a small STUN request once a second to
 Roblox's STUN server next to your game server, where the datacentre has one.
 Elsewhere, or while your connection is down, it reads `-- ms`.
 
@@ -86,21 +86,21 @@ Elsewhere, or while your connection is down, it reads `-- ms`.
 
 Some privacy-focused Firefox-based browsers, such as Mullvad Browser and
 Waterfox, block websites from opening other apps. Roblox's page then shows
-its download prompt, and Nightcap never starts. Open `about:config` and add
+its download prompt, and Melon never starts. Open `about:config` and add
 these two booleans:
 
 - `network.protocol-handler.external.roblox-player` = `true`
 - `network.protocol-handler.warn-external.roblox-player` = `true`
 
-Play then asks to open the link, and Nightcap starts.
+Play then asks to open the link, and Melon starts.
 
 ## Where can I find logs for a bug report?
 
-Nightcap saves logs automatically. Reproduce the issue, close Nightcap, and
+Melon saves logs automatically. Reproduce the issue, close Melon, and
 attach `latest.log`:
 
-- Native / AppImage: `~/.local/state/mocktail/logs/latest.log`
-- Flatpak: `~/.var/app/io.github.CoderDayton.nightcap/.local/state/mocktail/logs/latest.log`
+- Native / AppImage: `~/.local/state/melon/logs/latest.log`
+- Flatpak: `~/.var/app/io.github.dissering.Melon/.local/state/melon/logs/latest.log`
 
 For native installs, a custom `$XDG_STATE_HOME` replaces `~/.local/state`.
 
@@ -133,12 +133,12 @@ With systemd-resolved and no NetworkManager, set `DNS=1.1.1.1 8.8.8.8` under
 `[Resolve]` in `/etc/systemd/resolved.conf`, then run
 `sudo systemctl restart systemd-resolved`.
 
-Run the `getent` check again, then relaunch Nightcap.
+Run the `getent` check again, then relaunch Melon.
 
 ## The update cannot reach the download server
 
-Nightcap downloads Roblox from APKPure. Some internet providers, schools and
-workplaces block it. When a new install can't reach APKPure, Nightcap installs
+Melon downloads Roblox from APKPure. Some internet providers, schools and
+workplaces block it. When a new install can't reach APKPure, Melon installs
 the previous Roblox version from GitHub instead, and moves to the newest one
 once APKPure is reachable. To check, run:
 
@@ -147,25 +147,25 @@ curl -sSI https://api.pureapk.com
 curl -sSI https://data.winudf.com
 ```
 
-The first is where Nightcap checks for updates, the second is where the
+The first is where Melon checks for updates, the second is where the
 download comes from. Each should print an `HTTP/` line; any status, even
 `403`, means the server is reachable. If either prints a curl error instead, or
 only works with a VPN, your network is blocking it. Connect
-a VPN or another network and launch Nightcap once to get the newest Roblox. After
-that, Nightcap starts without it and keeps your installed Roblox until the next
+a VPN or another network and launch Melon once to get the newest Roblox. After
+that, Melon starts without it and keeps your installed Roblox until the next
 update.
 
 ## Some textures are black
 
-Open Settings (`mocktail --settings`), turn off **Smooth Texture Loading**
-under Graphics, and restart Nightcap. New textures may stutter briefly while
+Open Settings (`melon-core --settings`), turn off **Smooth Texture Loading**
+under Graphics, and restart Melon. New textures may stutter briefly while
 they load. If textures are still black, turn off **Compress Textures** too;
-that uses more video memory, and Nightcap still compresses new textures while
+that uses more video memory, and Melon still compresses new textures while
 the GPU is low on it.
 
 ## Can I use mitmproxy or another proxy?
 
-Yes. Roblox has to trust the proxy's certificate, so give Nightcap a CA bundle
+Yes. Roblox has to trust the proxy's certificate, so give Melon a CA bundle
 that holds it. For mitmproxy on its default port:
 
 1. Start mitmproxy once so it creates `~/.mitmproxy/mitmproxy-ca-cert.pem`.
@@ -173,12 +173,12 @@ that holds it. For mitmproxy on its default port:
 
    ```bash
    cat /etc/ssl/certs/ca-certificates.crt ~/.mitmproxy/mitmproxy-ca-cert.pem \
-     > ~/.config/mocktail/cacert.pem
+     > ~/.config/melon/cacert.pem
    ```
 
 3. In Settings → Network, set **Fixed proxy** to `127.0.0.1:8080` and
    **CA bundle (PEM)** to the full path of that file, for example
-   `/home/you/.config/mocktail/cacert.pem`.
+   `/home/you/.config/melon/cacert.pem`.
 
 Older builds also need `"DFFlagHttpUseEmbeddedCaCerts": false` in
 **Advanced → FFlag overrides**. Without it Roblox ignores the bundle and shows
@@ -186,7 +186,7 @@ a Connection Error.
 
 ## Can I run multiple Roblox instances?
 
-No. Nightcap won't add multi-instance launching. It would mean working around
+No. Melon won't add multi-instance launching. It would mean working around
 Roblox's restrictions on running several clients. The [Roblox Terms of Use](https://en.help.roblox.com/hc/en-us/articles/115004647846-Roblox-Terms-of-Use)
 prohibit bypassing technical protections, and violating the terms can get your
 account suspended.
@@ -202,7 +202,7 @@ Yes, as an experiment, in every release package. Start WiVRn or SteamVR/ALVR,
 connect your headset, then run:
 
 ```bash
-mocktail --vr
+melon-core --vr
 ```
 
 Or turn on **Play VR button** on the VR tab of the settings window and press

@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_SYSTEM_PROXY_H_
-#define MOCKTAIL_RUNTIME_SYSTEM_PROXY_H_
+#ifndef MELON_RUNTIME_SYSTEM_PROXY_H_
+#define MELON_RUNTIME_SYSTEM_PROXY_H_
 
 #include <optional>
 #include <string>
@@ -7,7 +7,7 @@
 
 #include "runtime/runtime_config.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct SystemProxyResult {
@@ -28,6 +28,6 @@ SystemProxyResult SelectSystemProxy(
 SystemProxyResult ResolveSystemProxy();
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_SYSTEM_PROXY_H_
+#endif  // MELON_RUNTIME_SYSTEM_PROXY_H_

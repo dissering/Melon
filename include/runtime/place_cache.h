@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_RUNTIME_PLACE_CACHE_H_
-#define NIGHTCAP_RUNTIME_PLACE_CACHE_H_
+#ifndef MELON_RUNTIME_PLACE_CACHE_H_
+#define MELON_RUNTIME_PLACE_CACHE_H_
 
 #include <cstdint>
 #include <filesystem>
@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace nightcap::places {
+namespace melon::places {
 
 // Names and icons of places in the server history, so the launcher asks
 // Roblox once a week per place instead of on every start.
@@ -31,6 +31,6 @@ bool StoreCachedPlace(const std::filesystem::path& dir, std::int64_t place_id,
                       std::string_view name, std::string_view icon,
                       std::int64_t now, std::string* error);
 
-}  // namespace nightcap::places
+}  // namespace melon::places
 
-#endif  // NIGHTCAP_RUNTIME_PLACE_CACHE_H_
+#endif  // MELON_RUNTIME_PLACE_CACHE_H_

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 # SPDX-License-Identifier: Apache-2.0
 
 set -Eeuo pipefail
@@ -10,14 +10,14 @@ readonly PROJECT_ROOT="$(cd -P -- "${SCRIPT_DIR}/.." && pwd)"
 readonly ABI_VERIFIER="${PROJECT_ROOT}/scripts/verify_linux_libc_abi.sh"
 readonly PACKAGER="${PROJECT_ROOT}/scripts/package_portable.sh"
 
-REQUESTED_LIBC="${MOCKTAIL_RELEASE_LIBC:-auto}"
-MODE="${MOCKTAIL_RELEASE_MODE:-standalone}"
-JOBS="${MOCKTAIL_BUILD_JOBS:-$(nproc)}"
-BUILD_TYPE="${MOCKTAIL_BUILD_TYPE:-Release}"
-BUILD_DIR="${MOCKTAIL_RELEASE_BUILD_DIR:-}"
+REQUESTED_LIBC="${MELON_RELEASE_LIBC:-auto}"
+MODE="${MELON_RELEASE_MODE:-standalone}"
+JOBS="${MELON_BUILD_JOBS:-$(nproc)}"
+BUILD_TYPE="${MELON_BUILD_TYPE:-Release}"
+BUILD_DIR="${MELON_RELEASE_BUILD_DIR:-}"
 TOOLCHAIN_FILE="${CMAKE_TOOLCHAIN_FILE:-}"
 SYSROOT="${CMAKE_SYSROOT:-}"
-CLEAN="${MOCKTAIL_BUILD_CLEAN:-false}"
+CLEAN="${MELON_BUILD_CLEAN:-false}"
 TARGET_LIBC=""
 HOST_LIBC=""
 
@@ -47,8 +47,8 @@ host because its dependency closure uses target ldd. LIBC=auto with a
 toolchain is resolved from the linked executable before publication.
 
 standalone bundles the application userspace, including support tools. thin
-keeps only Mocktail-owned artifacts and bootstraps host dependencies before
-launch. The output path is dist/Mocktail-x86_64-<libc>-<mode>.AppImage.
+keeps only Melon-owned artifacts and bootstraps host dependencies before
+launch. The output path is dist/Melon-x86_64-<libc>-<mode>.AppImage.
 EOF
 }
 
@@ -186,7 +186,7 @@ ResolveBuildContract() {
 
   local build_selector="${TARGET_LIBC:-auto}"
   if [[ -z "${BUILD_DIR}" ]]; then
-    BUILD_DIR="${PROJECT_ROOT}/out/mocktail-linux-x86_64-${build_selector}-${MODE}-build"
+    BUILD_DIR="${PROJECT_ROOT}/out/melon-linux-x86_64-${build_selector}-${MODE}-build"
   elif [[ "${BUILD_DIR}" != /* ]]; then
     BUILD_DIR="${PROJECT_ROOT}/${BUILD_DIR}"
   fi
@@ -223,9 +223,9 @@ CollectBuildArtifacts() {
   while IFS= read -r -d '' artifact; do
     output+=("${artifact}")
   done < <(find "${BUILD_DIR}" -maxdepth 1 -type f \
-    \( -name mocktail -o -name mocktail_failure_dialog -o \
-       -name mocktail_settings -o -name mocktail_webview_helper -o \
-       -name mocktail_cookie_helper -o -name nightcap_plugins -o \
+    \( -name melon -o -name melon_failure_dialog -o \
+       -name melon_settings -o -name melon_webview_helper -o \
+       -name melon_cookie_helper -o -name melon_plugins -o \
        -name '*.so' \) \
     -print0 | sort -z)
   (( ${#output[@]} > 0 )) || Die "no linked ELF artifacts in ${BUILD_DIR}"
@@ -233,17 +233,17 @@ CollectBuildArtifacts() {
 
 VerifyBuildAbi() {
   local detected
-  [[ -x "${BUILD_DIR}/mocktail" ]] ||
-    Die "linked mocktail executable is unavailable: ${BUILD_DIR}/mocktail"
-  detected="$("${ABI_VERIFIER}" --detect "${BUILD_DIR}/mocktail")" ||
-    Die "cannot identify linked mocktail libc ABI"
+  [[ -x "${BUILD_DIR}/melon" ]] ||
+    Die "linked melon executable is unavailable: ${BUILD_DIR}/melon"
+  detected="$("${ABI_VERIFIER}" --detect "${BUILD_DIR}/melon")" ||
+    Die "cannot identify linked melon libc ABI"
   [[ "${detected}" == glibc || "${detected}" == musl ]] ||
-    Die "unsupported linked mocktail libc ABI: ${detected}"
+    Die "unsupported linked melon libc ABI: ${detected}"
 
   if [[ -z "${TARGET_LIBC}" ]]; then
     TARGET_LIBC="${detected}"
   elif [[ "${detected}" != "${TARGET_LIBC}" ]]; then
-    Die "linked mocktail is ${detected}, expected ${TARGET_LIBC}"
+    Die "linked melon is ${detected}, expected ${TARGET_LIBC}"
   fi
   if [[ "${MODE}" == standalone && "${TARGET_LIBC}" != "${HOST_LIBC}" ]]; then
     Die "standalone mode cannot resolve ${TARGET_LIBC} dependencies safely on a ${HOST_LIBC} host; rebuild natively or use MODE=thin"
@@ -256,9 +256,9 @@ VerifyBuildAbi() {
 
 PackageRelease() {
   local artifact_name output appimage
-  artifact_name="mocktail-linux-x86_64-${TARGET_LIBC}-${MODE}"
+  artifact_name="melon-linux-x86_64-${TARGET_LIBC}-${MODE}"
   output="${PROJECT_ROOT}/dist/${artifact_name}"
-  appimage="${PROJECT_ROOT}/dist/Mocktail-x86_64-${TARGET_LIBC}-${MODE}.AppImage"
+  appimage="${PROJECT_ROOT}/dist/Melon-x86_64-${TARGET_LIBC}-${MODE}.AppImage"
 
   RequireCommand appimagetool
   Log "packaging ${TARGET_LIBC}/${MODE} AppImage"

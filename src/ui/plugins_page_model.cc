@@ -15,12 +15,12 @@
 #include "ui/plugin_starter.h"
 #include "update/zip_archive.h"
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 namespace {
 
 namespace fs = std::filesystem;
-namespace plugins = nightcap::plugins;
+namespace plugins = melon::plugins;
 using nlohmann::json;
 
 constexpr std::size_t kMaxImportEntries = 4096;
@@ -443,7 +443,7 @@ std::optional<std::string> PluginsDocument::Create(std::string_view name,
                                                    std::string* error) {
   if (!plugins::IsValidPluginId(id)) {
     *error = "an id is 2 to 48 lowercase letters, digits and dashes, and can't be "
-             "data, flags or prefs or start with nightcap";
+             "data, flags or prefs or start with melon";
     return std::nullopt;
   }
   if (name.empty() || plugins::Characters(name) > 64 || !plugins::IsPlainText(name)) {

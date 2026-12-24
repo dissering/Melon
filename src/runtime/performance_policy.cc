@@ -1,4 +1,4 @@
-// Modified by vii from komaruworld/mocktail. See README "About this fork".
+// Modified by vii from komaruworld/melon. See README "About this fork".
 #include "runtime/performance_policy.h"
 
 #include <sched.h>
@@ -19,7 +19,7 @@
 #include "runtime/http_client_policy.h"
 #include "runtime/texture_memory_policy.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -371,4 +371,4 @@ bool MergeAudioCaptureClientSettingsOverrides(bool microphone_enabled,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

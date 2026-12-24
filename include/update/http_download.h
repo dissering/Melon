@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_HTTP_DOWNLOAD_H_
-#define MOCKTAIL_UPDATE_HTTP_DOWNLOAD_H_
+#ifndef MELON_UPDATE_HTTP_DOWNLOAD_H_
+#define MELON_UPDATE_HTTP_DOWNLOAD_H_
 
 #include <cstddef>
 #include <filesystem>
@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct HttpTransferRequest {
   std::string url;
@@ -62,6 +62,6 @@ bool IsTrustedHttpsUrl(std::string_view url,
 
 std::string DescribeCurlFailure(int curl_code, std::string_view message);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_HTTP_DOWNLOAD_H_
+#endif  // MELON_UPDATE_HTTP_DOWNLOAD_H_

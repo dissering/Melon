@@ -1,14 +1,14 @@
-# Maintainer: vii <coderdayton14@gmail.com>
+# Maintainer: vii <dissering14@gmail.com>
 
-pkgname=nightcap
+pkgname=melon
 pkgver=0.7.3
 pkgrel=1
 pkgdesc='Android x86-64 Roblox compatibility runtime for Linux'
 arch=('x86_64')
-url='https://github.com/CoderDayton/nightcap'
+url='https://github.com/dissering/Melon'
 license=('Apache-2.0')
-provides=('mocktail')
-conflicts=('mocktail')
+provides=('melon')
+conflicts=('melon')
 depends=(
   'capstone'
   'libcapstone.so'
@@ -46,27 +46,27 @@ options=('!debug' 'strip')
 source=()
 sha256sums=()
 
-_mocktail_source_dir="${MOCKTAIL_SOURCE_DIR:-${startdir}/../..}"
+_melon_source_dir="${MELON_SOURCE_DIR:-${startdir}/../..}"
 
 prepare() {
-  [[ -f "${_mocktail_source_dir}/CMakeLists.txt" ]] ||
-    error 'run makepkg from a complete Mocktail checkout'
+  [[ -f "${_melon_source_dir}/CMakeLists.txt" ]] ||
+    error 'run makepkg from a complete Melon checkout'
 }
 
 build() {
-  cmake -S "${_mocktail_source_dir}" -B build -G Ninja \
+  cmake -S "${_melon_source_dir}" -B build -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
     -DCMAKE_INSTALL_LIBDIR=lib \
-    -DMOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST=/usr/share/mocktail/metadata/roblox_compatibility.json \
-    -DMOCKTAIL_DEFAULT_SIGNING_TRUST_MANIFEST=/usr/share/mocktail/metadata/roblox_signing_certificates.json \
-    -DMOCKTAIL_ENABLE_VR=ON \
+    -DMELON_DEFAULT_COMPATIBILITY_MANIFEST=/usr/share/melon/metadata/roblox_compatibility.json \
+    -DMELON_DEFAULT_SIGNING_TRUST_MANIFEST=/usr/share/melon/metadata/roblox_signing_certificates.json \
+    -DMELON_ENABLE_VR=ON \
     -DBUILD_TESTING=OFF
   cmake --build build
 }
 
 package() {
   DESTDIR="${pkgdir}" cmake --install build
-  install -Dm644 "${_mocktail_source_dir}/LICENSE" \
+  install -Dm644 "${_melon_source_dir}/LICENSE" \
     "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }

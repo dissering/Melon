@@ -7,7 +7,7 @@
 #include <cstring>
 #include <thread>
 
-namespace mocktail::update {
+namespace melon::update {
 
 bool LockExclusiveWithin(int descriptor, std::chrono::milliseconds wait,
                          std::string_view what, std::string* error) {
@@ -20,14 +20,14 @@ bool LockExclusiveWithin(int descriptor, std::chrono::milliseconds wait,
       return false;
     }
     if (std::chrono::steady_clock::now() >= deadline) {
-      *error = "another Nightcap held the " + std::string(what) + " for " +
+      *error = "another Melon held the " + std::string(what) + " for " +
                std::to_string(wait.count() / 1000) + " s";
       return false;
     }
     if (!announced) {
       announced = true;
       std::fprintf(stderr,
-                   "  [update] waiting for another Nightcap to release the "
+                   "  [update] waiting for another Melon to release the "
                    "%.*s\n",
                    static_cast<int>(what.size()), what.data());
     }

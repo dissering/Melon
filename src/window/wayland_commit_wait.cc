@@ -12,7 +12,7 @@
 #include <cstring>
 #include <type_traits>
 
-namespace mocktail {
+namespace melon {
 namespace window {
 namespace {
 
@@ -160,7 +160,7 @@ bool DispatchUntil(const WaylandApi& api, void* display, void* queue,
 
 }  // namespace
 
-bool NightcapRunsOnNiri() {
+bool MelonRunsOnNiri() {
   static const bool niri = [] {
     const char* desktop = std::getenv("XDG_CURRENT_DESKTOP");
     return std::getenv("NIRI_SOCKET") != nullptr ||
@@ -169,7 +169,7 @@ bool NightcapRunsOnNiri() {
   return niri;
 }
 
-void NightcapWaitForSurfaceCommits(SDL_Window* window,
+void MelonWaitForSurfaceCommits(SDL_Window* window,
                                    std::chrono::milliseconds timeout) {
   const SDL_PropertiesID properties = SDL_GetWindowProperties(window);
   void* display = SDL_GetPointerProperty(
@@ -217,4 +217,4 @@ void NightcapWaitForSurfaceCommits(SDL_Window* window,
 }
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon

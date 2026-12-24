@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_HOST_PLUGIN_FILES_H_
-#define NIGHTCAP_PLUGINS_HOST_PLUGIN_FILES_H_
+#ifndef MELON_PLUGINS_HOST_PLUGIN_FILES_H_
+#define MELON_PLUGINS_HOST_PLUGIN_FILES_H_
 
 #include <cstdint>
 #include <filesystem>
@@ -10,7 +10,7 @@
 
 // A plugin's own files and storage. Every directory below the root is opened
 // with O_NOFOLLOW, so no link in a path is ever followed.
-namespace nightcap::plugins::host {
+namespace melon::plugins::host {
 
 // Relative, without "..", "." or empty parts, at most 512 bytes.
 bool IsInsidePath(std::string_view path);

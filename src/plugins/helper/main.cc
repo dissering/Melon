@@ -1,4 +1,4 @@
-// nightcap_plugins: runs plugin JavaScript for the game. The game passes one
+// melon_plugins: runs plugin JavaScript for the game. The game passes one
 // end of a socketpair as fd 0; stderr goes to the session log.
 #include <poll.h>
 #include <signal.h>
@@ -19,11 +19,11 @@
 
 namespace {
 
-using nightcap::plugins::DecodeMessage;
-using nightcap::plugins::FrameReader;
-using nightcap::plugins::Message;
-using nightcap::plugins::helper::Outbox;
-using nightcap::plugins::helper::PluginRunner;
+using melon::plugins::DecodeMessage;
+using melon::plugins::FrameReader;
+using melon::plugins::Message;
+using melon::plugins::helper::Outbox;
+using melon::plugins::helper::PluginRunner;
 
 constexpr int kSocket = 0;
 
@@ -40,7 +40,7 @@ int main(int argc, char** argv) {
   signal(SIGPIPE, SIG_IGN);
   // Before any plugin thread exists, so every one of them inherits it.
   std::string lockdown_error;
-  if (!nightcap::plugins::helper::LockDown(&lockdown_error)) {
+  if (!melon::plugins::helper::LockDown(&lockdown_error)) {
     std::fprintf(stderr, "[plugins] helper: no seccomp filter: %s\n",
                  lockdown_error.c_str());
     return 3;
@@ -74,17 +74,17 @@ int main(int argc, char** argv) {
       std::visit(
           [&](auto& value) {
             using T = std::decay_t<decltype(value)>;
-            if constexpr (std::is_same_v<T, nightcap::plugins::Start>) {
+            if constexpr (std::is_same_v<T, melon::plugins::Start>) {
               const std::string id = value.plugin;
               runners.erase(id);
               runners[id] = std::make_unique<PluginRunner>(std::move(value),
                                                            outbox);
-            } else if constexpr (std::is_same_v<T, nightcap::plugins::Stop>) {
+            } else if constexpr (std::is_same_v<T, melon::plugins::Stop>) {
               const auto found = runners.find(value.plugin);
               if (found != runners.end()) found->second->RequestStop();
-            } else if constexpr (std::is_same_v<T, nightcap::plugins::Event> ||
+            } else if constexpr (std::is_same_v<T, melon::plugins::Event> ||
                                  std::is_same_v<T,
-                                                nightcap::plugins::Response>) {
+                                                melon::plugins::Response>) {
               const auto found = runners.find(value.plugin);
               if (found != runners.end()) {
                 found->second->Deliver(std::move(value));

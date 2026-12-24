@@ -13,7 +13,7 @@
 
 #include "runtime/failure_dialog.h"
 
-namespace mocktail::legacy {
+namespace melon::legacy {
 namespace {
 
 constexpr std::size_t kLineCapacity = 512;
@@ -114,20 +114,20 @@ void OnStopSignal(int, siginfo_t*, void* context) {
 
 std::string JniOnLoadSlowWarning(int warn_ms, int timeout_ms) {
   return "  [jvm] JNI_OnLoad still running after " + Duration(warn_ms) +
-         " (slow disk?); Nightcap stops it at " + Duration(timeout_ms) + "\n";
+         " (slow disk?); Melon stops it at " + Duration(timeout_ms) + "\n";
 }
 
 std::string JniOnLoadTimeoutLogLine(int timeout_ms) {
   return "[FATAL] JNI_OnLoad did not finish within " + Duration(timeout_ms) +
-         ". On a slow disk, raise MOCKTAIL_JNI_ONLOAD_TIMEOUT_MS (in ms; 0 "
+         ". On a slow disk, raise MELON_JNI_ONLOAD_TIMEOUT_MS (in ms; 0 "
          "turns the limit off).\n";
 }
 
 std::string JniOnLoadTimeoutDialogMessage(int timeout_ms) {
   return "Roblox took longer than " + Duration(timeout_ms) +
-         " to load, so Nightcap stopped it. A very slow disk can cause "
-         "this.\n\nTo allow more time, start Nightcap with "
-         "MOCKTAIL_JNI_ONLOAD_TIMEOUT_MS set higher, in milliseconds, or set "
+         " to load, so Melon stopped it. A very slow disk can cause "
+         "this.\n\nTo allow more time, start Melon with "
+         "MELON_JNI_ONLOAD_TIMEOUT_MS set higher, in milliseconds, or set "
          "it to 0 to turn the limit off.";
 }
 

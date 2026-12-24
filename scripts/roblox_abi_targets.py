@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright 2026 Mocktail Project Authors
+# Copyright 2026 Melon Project Authors
 #
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
@@ -30,7 +30,7 @@ from typing import Any, Callable
 
 
 def _load_index():
-    name = "mocktail_roblox_function_index"
+    name = "melon_roblox_function_index"
     if name in sys.modules:
         return sys.modules[name]
     path = Path(__file__).resolve().with_name("roblox_function_index.py")

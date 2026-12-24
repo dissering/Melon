@@ -15,7 +15,7 @@
 #include "runtime/roblox_window_input_runtime.h"
 #include "window/window.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -978,4 +978,4 @@ Status RobloxTextInputJniBridge::Shutdown() {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

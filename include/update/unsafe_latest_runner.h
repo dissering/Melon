@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_UPDATE_UNSAFE_LATEST_RUNNER_H_
-#define MOCKTAIL_UPDATE_UNSAFE_LATEST_RUNNER_H_
+#ifndef MELON_UPDATE_UNSAFE_LATEST_RUNNER_H_
+#define MELON_UPDATE_UNSAFE_LATEST_RUNNER_H_
 
 #include <filesystem>
 #include <string>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 
 // Launches a downloaded latest payload once without promoting it to the active
 // store. A non-empty HostAbi profile puts the child in explicit candidate mode;
@@ -31,6 +31,6 @@ struct UnsafeLatestRunResult {
 UnsafeLatestRunResult RunUnsafeLatestCandidate(
     const UnsafeLatestRunOptions& options);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_UNSAFE_LATEST_RUNNER_H_
+#endif  // MELON_UPDATE_UNSAFE_LATEST_RUNNER_H_

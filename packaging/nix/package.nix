@@ -73,7 +73,7 @@ let
     if match == null then throw "could not find VERSION in CMakeLists.txt" else builtins.elemAt match 0;
 in
 stdenv.mkDerivation (finalAttrs: {
-  pname = "nightcap";
+  pname = "melon";
   inherit version;
   inherit src;
 
@@ -133,10 +133,10 @@ stdenv.mkDerivation (finalAttrs: {
   cmakeFlags = [
     "-DCMAKE_BUILD_TYPE=Release"
     "-DCMAKE_INSTALL_LIBDIR=lib"
-    "-DMOCKTAIL_DEFAULT_COMPATIBILITY_MANIFEST=${placeholder "out"}/share/mocktail/metadata/roblox_compatibility.json"
-    "-DMOCKTAIL_DEFAULT_SIGNING_TRUST_MANIFEST=${placeholder "out"}/share/mocktail/metadata/roblox_signing_certificates.json"
-    "-DMOCKTAIL_ENABLE_VR=ON"
-    "-DMOCKTAIL_USE_SYSTEM_OPENXR=ON"
+    "-DMELON_DEFAULT_COMPATIBILITY_MANIFEST=${placeholder "out"}/share/melon/metadata/roblox_compatibility.json"
+    "-DMELON_DEFAULT_SIGNING_TRUST_MANIFEST=${placeholder "out"}/share/melon/metadata/roblox_signing_certificates.json"
+    "-DMELON_ENABLE_VR=ON"
+    "-DMELON_USE_SYSTEM_OPENXR=ON"
     "-DBUILD_TESTING=OFF"
   ];
 
@@ -148,12 +148,12 @@ stdenv.mkDerivation (finalAttrs: {
 
   meta = with lib; {
     description = "Android x86-64 Roblox compatibility runtime for Linux";
-    homepage = "https://github.com/CoderDayton/nightcap";
+    homepage = "https://github.com/dissering/Melon";
     license = licenses.asl20;
     platforms = [
       "x86_64-linux"
       "aarch64-linux"
     ];
-    mainProgram = "mocktail";
+    mainProgram = "melon";
   };
 })

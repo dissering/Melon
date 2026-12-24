@@ -1,20 +1,20 @@
-#ifndef MOCKTAIL_PLATFORM_SDL_WINDOW_ICON_DATA_H_
-#define MOCKTAIL_PLATFORM_SDL_WINDOW_ICON_DATA_H_
+#ifndef MELON_PLATFORM_SDL_WINDOW_ICON_DATA_H_
+#define MELON_PLATFORM_SDL_WINDOW_ICON_DATA_H_
 
 #include <cstddef>
 
-namespace mocktail {
+namespace melon {
 namespace platform {
 namespace internal {
 
-inline constexpr unsigned char kMocktailWindowIconPng[] = {
-    @MOCKTAIL_WINDOW_ICON_BYTES@
+inline constexpr unsigned char kMelonWindowIconPng[] = {
+    @MELON_WINDOW_ICON_BYTES@
 };
-inline constexpr std::size_t kMocktailWindowIconPngSize =
-    sizeof(kMocktailWindowIconPng);
+inline constexpr std::size_t kMelonWindowIconPngSize =
+    sizeof(kMelonWindowIconPng);
 
 }  // namespace internal
 }  // namespace platform
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_PLATFORM_SDL_WINDOW_ICON_DATA_H_
+#endif  // MELON_PLATFORM_SDL_WINDOW_ICON_DATA_H_

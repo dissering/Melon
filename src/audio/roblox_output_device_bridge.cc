@@ -1,4 +1,4 @@
-#include "mocktail/audio/roblox_output_device_bridge.h"
+#include "melon/audio/roblox_output_device_bridge.h"
 
 #include <elf.h>
 #include <sys/mman.h>
@@ -23,10 +23,10 @@
 #include "audio/roblox_output_device_bridge_internal.h"
 #include "audio/native_input_capture.h"
 #include "linker/linker.h"
-#include "mocktail/audio/sdl_audio_capture.h"
-#include "mocktail/audio/sdl_audio_sink.h"
+#include "melon/audio/sdl_audio_capture.h"
+#include "melon/audio/sdl_audio_sink.h"
 
-namespace mocktail::audio {
+namespace melon::audio {
 namespace {
 
 constexpr std::size_t kOutputCountVtableIndex = 5;
@@ -175,7 +175,7 @@ bool HasExpectedFmodOutputDeviceVtable(
 std::string MakeOutputDeviceGuid(std::uint32_t playback_device_id,
                                  std::string_view name) {
   if (playback_device_id == 0) {
-    return "mocktail:default";
+    return "melon:default";
   }
   std::uint64_t hash = 14695981039346656037ULL;
   for (const unsigned char byte : name) {
@@ -346,7 +346,7 @@ Status RobloxOutputDeviceBridge::Activate(std::uintptr_t image_base) {
 
   input_devices_.clear();
   selected_input_index_ = 0;
-  const char *input_target = std::getenv("MOCKTAIL_AUDIO_INPUT_DEVICE");
+  const char *input_target = std::getenv("MELON_AUDIO_INPUT_DEVICE");
   if (profile_.has_input_devices() &&
       (input_target == nullptr ||
        std::string_view(input_target) != "disabled")) {
@@ -361,7 +361,7 @@ Status RobloxOutputDeviceBridge::Activate(std::uintptr_t image_base) {
     status = GetConfiguredSdlRecordingDevice(&selected, &selected_name);
     if (!status.ok())
       return status;
-    input_devices_.push_back({0, "System Default", "mocktail:input:default"});
+    input_devices_.push_back({0, "System Default", "melon:input:default"});
     for (const auto &device : recording_devices) {
       if (device.name.empty() || device.name.size() > kMaximumDeviceNameBytes)
         return InvalidArgument("SDL audio input name is empty or too long");
@@ -740,4 +740,4 @@ void RobloxOutputDeviceBridge::ConstructGuestString(
   constructor(destination, value.data(), value.size());
 }
 
-}  // namespace mocktail::audio
+}  // namespace melon::audio

@@ -33,16 +33,16 @@
 #include "runtime/single_instance_lock.h"
 #include "runtime/status_factories.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
-constexpr std::string_view kWirePrefix = "MOCKTAIL-EXTERNAL-LAUNCH/1\n";
-constexpr std::string_view kShowLocationPacket = "NIGHTCAP-SHOW-LOCATION/1\n";
+constexpr std::string_view kWirePrefix = "MELON-EXTERNAL-LAUNCH/1\n";
+constexpr std::string_view kShowLocationPacket = "MELON-SHOW-LOCATION/1\n";
 constexpr int kShowLocationTimeoutMs = 2000;
 constexpr std::array<unsigned char, 4> kReplyPrefix = {'M', 'T', 'L', '1'};
 constexpr std::size_t kReplySize = kReplyPrefix.size() + 1;
-// Mocktail links the Android guest loader into the process. Its static-TLS
+// Melon links the Android guest loader into the process. Its static-TLS
 // image makes one-megabyte pthread stacks fail with EINVAL on the real runtime
 // even before the payload compatibility gate runs. Match the proven guest
 // worker floor used by the ExperienceProtocol launch path.
@@ -307,19 +307,19 @@ Status ResolveExternalLaunchSocketPath(bool owner,
   const std::string instance_key = CurrentExecutableInstanceKey();
   // Keep this endpoint coupled to SingleInstanceLock's process-independent
   // current-user path. XDG_RUNTIME_DIR may legitimately differ between a
-  // browser sandbox and an already-running Mocktail process; consulting it
+  // browser sandbox and an already-running Melon process; consulting it
   // here would make both processes agree on the lock but disagree on IPC.
   const std::filesystem::path runtime_directory =
       std::filesystem::path("/run/user") / std::to_string(user_id);
   if (IsPrivateOwnedDirectory(runtime_directory)) {
     *socket_path = runtime_directory /
-                   ("mocktail." + instance_key +
+                   ("melon." + instance_key +
                     ".external-launch-v1.sock");
     return ValidateSocketPath(*socket_path);
   }
 
   const std::filesystem::path fallback =
-      std::filesystem::path("/tmp") / ("mocktail-" + std::to_string(user_id));
+      std::filesystem::path("/tmp") / ("melon-" + std::to_string(user_id));
   Status status = EnsureFallbackDirectory(fallback, owner);
   if (!status.ok()) return status;
   *socket_path =
@@ -723,7 +723,7 @@ Status ExternalLaunchBroker::ShowLocationInOwner(
       socket_path, RemainingMilliseconds(deadline), &connect_error);
   if (descriptor < 0) {
     return connect_error == ENOENT || connect_error == ECONNREFUSED
-               ? Unavailable("Nightcap is not running")
+               ? Unavailable("Melon is not running")
                : Platform(ErrnoMessage("cannot reach the running game",
                                        connect_error));
   }
@@ -788,4 +788,4 @@ Status DrainActiveExternalLaunchRequests(const ExternalLaunchSink& sink,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

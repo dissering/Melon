@@ -1,16 +1,16 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_WINDOW_INPUT_RUNTIME_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_WINDOW_INPUT_RUNTIME_H_
+#ifndef MELON_RUNTIME_ROBLOX_WINDOW_INPUT_RUNTIME_H_
+#define MELON_RUNTIME_ROBLOX_WINDOW_INPUT_RUNTIME_H_
 
 #include <memory>
 
-#include "mocktail/platform/sdl_gamepad_manager.h"
-#include "mocktail/platform/text_clipboard.h"
-#include "mocktail/status.h"
+#include "melon/platform/sdl_gamepad_manager.h"
+#include "melon/platform/text_clipboard.h"
+#include "melon/status.h"
 #include "runtime/roblox_input_native_adapter.h"
 #include "runtime/roblox_text_surface_overlay.h"
 #include "runtime/roblox_xr_controller_input.h"
 
-namespace mocktail {
+namespace melon {
 namespace window {
 struct MouseLock;
 }
@@ -80,6 +80,6 @@ class RobloxWindowInputRuntime final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_WINDOW_INPUT_RUNTIME_H_
+#endif  // MELON_RUNTIME_ROBLOX_WINDOW_INPUT_RUNTIME_H_

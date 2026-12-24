@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UI_CURSOR_SLOTS_H_
-#define MOCKTAIL_UI_CURSOR_SLOTS_H_
+#ifndef MELON_UI_CURSOR_SLOTS_H_
+#define MELON_UI_CURSOR_SLOTS_H_
 
 #include <array>
 #include <filesystem>
@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace ui {
 
 enum class CursorSlot { kArrow, kPointer, kText };

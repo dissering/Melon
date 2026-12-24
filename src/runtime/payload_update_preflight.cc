@@ -31,11 +31,11 @@
 
 extern char** environ;
 
-#ifndef MOCKTAIL_INSTALL_LIBDIR
-#define MOCKTAIL_INSTALL_LIBDIR "lib"
+#ifndef MELON_INSTALL_LIBDIR
+#define MELON_INSTALL_LIBDIR "lib"
 #endif
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -65,7 +65,7 @@ bool IsExecutableRegularFile(const std::filesystem::path& path) {
 }
 
 std::filesystem::path UpdateHelper(const Environment& environment) {
-  const auto helper_override = environment.Get("MOCKTAIL_UPDATE_HELPER");
+  const auto helper_override = environment.Get("MELON_UPDATE_HELPER");
   if (helper_override.has_value()) {
     const std::filesystem::path helper(*helper_override);
     if (helper.is_absolute() && IsExecutableRegularFile(helper)) {
@@ -74,15 +74,15 @@ std::filesystem::path UpdateHelper(const Environment& environment) {
     return {};
   }
 
-  const auto project_override = environment.Get("MOCKTAIL_PROJECT_ROOT");
+  const auto project_override = environment.Get("MELON_PROJECT_ROOT");
   if (project_override.has_value()) {
     const std::filesystem::path root(*project_override);
     if (!root.is_absolute()) {
       return {};
     }
     for (const std::filesystem::path& helper :
-         {root / "build" / "mocktail_updater",
-          root / "bin" / "mocktail_updater"}) {
+         {root / "build" / "melon_updater",
+          root / "bin" / "melon_updater"}) {
       if (IsExecutableRegularFile(helper)) {
         return helper;
       }
@@ -98,11 +98,11 @@ std::filesystem::path UpdateHelper(const Environment& environment) {
   }
   const std::filesystem::path executable_dir = executable.parent_path();
   const std::vector<std::filesystem::path> candidates = {
-      executable_dir / "mocktail_updater",
-      executable_dir.parent_path() / "libexec" / "mocktail" /
-          "mocktail_updater",
-      executable_dir.parent_path() / MOCKTAIL_INSTALL_LIBDIR / "mocktail" /
-          "mocktail_updater",
+      executable_dir / "melon_updater",
+      executable_dir.parent_path() / "libexec" / "melon" /
+          "melon_updater",
+      executable_dir.parent_path() / MELON_INSTALL_LIBDIR / "melon" /
+          "melon_updater",
   };
   for (const std::filesystem::path& candidate : candidates) {
     if (IsExecutableRegularFile(candidate)) {
@@ -114,7 +114,7 @@ std::filesystem::path UpdateHelper(const Environment& environment) {
 
 std::filesystem::path ProgressHelper(const Environment& environment) {
   const auto helper_override =
-      environment.Get("MOCKTAIL_UPDATE_PROGRESS_HELPER");
+      environment.Get("MELON_UPDATE_PROGRESS_HELPER");
   if (helper_override.has_value()) {
     const std::filesystem::path helper(*helper_override);
     return helper.is_absolute() && IsExecutableRegularFile(helper)
@@ -129,7 +129,7 @@ std::filesystem::path ProgressHelper(const Environment& environment) {
     return {};
   }
   const std::filesystem::path helper =
-      executable.parent_path() / "mocktail_failure_dialog";
+      executable.parent_path() / "melon_failure_dialog";
   return IsExecutableRegularFile(helper) ? helper : std::filesystem::path{};
 }
 
@@ -150,10 +150,10 @@ class UpdateProgressMonitor final {
   UpdateProgressMonitor& operator=(const UpdateProgressMonitor&) = delete;
 
   static UpdateProgressMonitor Start(const Environment& environment) {
-    if (Enabled(environment, "MOCKTAIL_DISABLE_UPDATE_PROGRESS") ||
-        Enabled(environment, "MOCKTAIL_DISABLE_FAILURE_DIALOG") ||
-        Enabled(environment, "MOCKTAIL_ISOLATED_CANARY") ||
-        Enabled(environment, "MOCKTAIL_HEADLESS") || !HasDisplay(environment)) {
+    if (Enabled(environment, "MELON_DISABLE_UPDATE_PROGRESS") ||
+        Enabled(environment, "MELON_DISABLE_FAILURE_DIALOG") ||
+        Enabled(environment, "MELON_ISOLATED_CANARY") ||
+        Enabled(environment, "MELON_HEADLESS") || !HasDisplay(environment)) {
       return {};
     }
     const std::filesystem::path helper = ProgressHelper(environment);
@@ -371,16 +371,16 @@ std::vector<std::string> ChildEnvironment(const RuntimePaths& paths,
                                           int progress_descriptor = -1) {
   const std::vector<std::pair<std::string_view, std::filesystem::path>>
       overrides = {
-          {"MOCKTAIL_CONFIG_FILE", paths.config_file()},
-          {"MOCKTAIL_CONFIG_ROOT", paths.config_root()},
-          {"MOCKTAIL_DATA_ROOT", paths.data_root()},
-          {"MOCKTAIL_CACHE_ROOT", paths.cache_root()},
-          {"MOCKTAIL_STATE_ROOT", paths.state_root()},
+          {"MELON_CONFIG_FILE", paths.config_file()},
+          {"MELON_CONFIG_ROOT", paths.config_root()},
+          {"MELON_DATA_ROOT", paths.data_root()},
+          {"MELON_CACHE_ROOT", paths.cache_root()},
+          {"MELON_STATE_ROOT", paths.state_root()},
       };
   std::vector<std::string> child_environment;
   for (char** entry = environ; entry != nullptr && *entry != nullptr; ++entry) {
     if (!IsOverriddenEnvironmentEntry(*entry, overrides) &&
-        !IsEnvironmentEntry(*entry, "MOCKTAIL_UPDATE_PROGRESS_FD")) {
+        !IsEnvironmentEntry(*entry, "MELON_UPDATE_PROGRESS_FD")) {
       child_environment.emplace_back(*entry);
     }
   }
@@ -388,7 +388,7 @@ std::vector<std::string> ChildEnvironment(const RuntimePaths& paths,
     child_environment.emplace_back(std::string(name) + "=" + value.string());
   }
   if (progress_descriptor >= 0) {
-    child_environment.emplace_back("MOCKTAIL_UPDATE_PROGRESS_FD=" +
+    child_environment.emplace_back("MELON_UPDATE_PROGRESS_FD=" +
                                    std::to_string(progress_descriptor));
   }
   return child_environment;
@@ -449,7 +449,7 @@ PayloadUpdatePreflightResult RunPayloadUpdatePreflight(
     bool force_run_latest, bool install_waiting) {
   PayloadUpdatePreflightResult result;
   if (!force_run_latest &&
-      (Enabled(environment, "MOCKTAIL_SKIP_UPDATE_CHECK") ||
+      (Enabled(environment, "MELON_SKIP_UPDATE_CHECK") ||
        environment.HasNonEmpty("ROBLOX_LIB_PATH"))) {
     return result;
   }
@@ -457,8 +457,8 @@ PayloadUpdatePreflightResult RunPayloadUpdatePreflight(
   const std::filesystem::path helper = UpdateHelper(environment);
   if (helper.empty()) {
     if (force_run_latest ||
-        environment.HasNonEmpty("MOCKTAIL_RUNTIME_LIBRARY_DIR")) {
-      result.error = "cannot locate the Mocktail update helper";
+        environment.HasNonEmpty("MELON_RUNTIME_LIBRARY_DIR")) {
+      result.error = "cannot locate the Melon update helper";
     }
     return result;
   }
@@ -479,7 +479,7 @@ PayloadUpdatePreflightResult RunPayloadUpdatePreflight(
 }
 
 bool RobloxUpdateChecksOff(const Environment& environment) {
-  return Enabled(environment, "MOCKTAIL_SKIP_UPDATE_CHECK") ||
+  return Enabled(environment, "MELON_SKIP_UPDATE_CHECK") ||
          environment.HasNonEmpty("ROBLOX_LIB_PATH");
 }
 
@@ -505,18 +505,18 @@ PayloadUpdatePreflightResult RunRobloxUpdate(const Environment& environment,
   PayloadUpdatePreflightResult result;
   const std::filesystem::path helper = UpdateHelper(environment);
   if (helper.empty()) {
-    result.error = "cannot locate the Mocktail update helper";
+    result.error = "cannot locate the Melon update helper";
     return result;
   }
   result.attempted = true;
   // The launcher opens before the game exports its backend; the test launch
   // needs the configured one.
   std::vector<std::string> extra;
-  if (!environment.HasNonEmpty("MOCKTAIL_GRAPHICS_BACKEND")) {
+  if (!environment.HasNonEmpty("MELON_GRAPHICS_BACKEND")) {
     const RuntimeConfigLoadResult config =
         LoadRuntimeConfig(environment, paths.config_file());
     if (config && !config.config.graphics_backend_name().empty()) {
-      extra.push_back("MOCKTAIL_GRAPHICS_BACKEND=" +
+      extra.push_back("MELON_GRAPHICS_BACKEND=" +
                       config.config.graphics_backend_name());
     }
   }
@@ -701,10 +701,10 @@ std::string ActiveVersionName(const RuntimePaths& paths) {
              : std::string();
 }
 
-NightcapUpdateNeed AssessNightcapUpdateNeed(const RuntimePaths& paths,
+MelonUpdateNeed AssessMelonUpdateNeed(const RuntimePaths& paths,
                                             std::string_view runtime_build_id,
                                             const UpgradeActionQuery& ask_roblox) {
-  NightcapUpdateNeed need;
+  MelonUpdateNeed need;
   std::ifstream state_input(paths.data_root() / "update.json");
   const auto state = nlohmann::json::parse(state_input, nullptr, false);
   std::ifstream active_input(paths.active_payload_manifest());
@@ -736,28 +736,28 @@ NightcapUpdateNeed AssessNightcapUpdateNeed(const RuntimePaths& paths,
   return need;
 }
 
-NightcapUpdaterStatus ReadNightcapUpdaterStatus(const Environment& environment,
+MelonUpdaterStatus ReadMelonUpdaterStatus(const Environment& environment,
                                                 const RuntimePaths& paths,
-                                                NightcapCheck check) {
-  NightcapUpdaterStatus status;
+                                                MelonCheck check) {
+  MelonUpdaterStatus status;
   const std::filesystem::path helper = UpdateHelper(environment);
   if (helper.empty()) {
-    status.error = "cannot locate the Mocktail update helper";
+    status.error = "cannot locate the Melon update helper";
     return status;
   }
-  std::vector<std::string> command = {"nightcap", "status"};
-  if (check == NightcapCheck::kOffline) command.emplace_back("--offline");
-  if (check == NightcapCheck::kForce) command.emplace_back("--force");
+  std::vector<std::string> command = {"melon", "status"};
+  if (check == MelonCheck::kOffline) command.emplace_back("--offline");
+  if (check == MelonCheck::kForce) command.emplace_back("--force");
   std::string output;
   const UpdaterRun run = RunUpdater(environment, paths, helper, command, false,
-                                    "Nightcap update check", &output);
+                                    "Melon update check", &output);
   if (!run.error.empty()) {
     status.error = run.details.empty() ? run.error : run.details;
     return status;
   }
   const auto json = nlohmann::json::parse(output, nullptr, false);
   if (!json.is_object()) {
-    status.error = "the Nightcap update check gave no answer";
+    status.error = "the Melon update check gave no answer";
     return status;
   }
   const auto text = [&json](const char* key) {
@@ -780,18 +780,18 @@ NightcapUpdaterStatus ReadNightcapUpdaterStatus(const Environment& environment,
   return status;
 }
 
-PayloadUpdatePreflightResult RunNightcapInstall(const Environment& environment,
+PayloadUpdatePreflightResult RunMelonInstall(const Environment& environment,
                                                 const RuntimePaths& paths) {
   PayloadUpdatePreflightResult result;
   const std::filesystem::path helper = UpdateHelper(environment);
   if (helper.empty()) {
-    result.error = "cannot locate the Mocktail update helper";
+    result.error = "cannot locate the Melon update helper";
     return result;
   }
   result.attempted = true;
   const UpdaterRun run = RunUpdater(environment, paths, helper,
-                                    {"nightcap", "install"}, true,
-                                    "Nightcap update", nullptr);
+                                    {"melon", "install"}, true,
+                                    "Melon update", nullptr);
   result.error = run.error;
   result.details = run.details;
   return result;
@@ -804,14 +804,14 @@ void BackgroundPayloadUpdate::Start(const Environment& environment,
                                     std::chrono::milliseconds interval,
                                     UpgradeActionQuery ask_roblox) {
   if (worker_.joinable() || interval.count() <= 0 ||
-      Enabled(environment, "MOCKTAIL_SKIP_UPDATE_CHECK") ||
-      Enabled(environment, "MOCKTAIL_ISOLATED_CANARY") ||
+      Enabled(environment, "MELON_SKIP_UPDATE_CHECK") ||
+      Enabled(environment, "MELON_ISOLATED_CANARY") ||
       environment.HasNonEmpty("ROBLOX_LIB_PATH"))
     return;
   const auto helper = UpdateHelper(environment);
   if (helper.empty()) return;
   auto child_environment = ChildEnvironment(paths);
-  child_environment.emplace_back("MOCKTAIL_UPDATE_PARENT_PID=" +
+  child_environment.emplace_back("MELON_UPDATE_PARENT_PID=" +
                                  std::to_string(getpid()));
   const std::string version_name =
       ask_roblox ? ActiveVersionName(paths) : std::string();
@@ -877,27 +877,27 @@ void BackgroundPayloadUpdate::Start(const Environment& environment,
                                  .count()));
           }
         }
-        char nightcap[] = "nightcap";
+        char melon[] = "melon";
         char automatic[] = "auto";
-        char* nightcap_arguments[] = {executable.data(), nightcap, automatic,
+        char* melon_arguments[] = {executable.data(), melon, automatic,
                                       nullptr};
-        bool nightcap_checked = false;
+        bool melon_checked = false;
         bool roblox_checked = false;
         std::unique_lock<std::mutex> lock(mutex_);
         while (!wake_.wait_for(lock, delay, [this] { return stopped_; })) {
           delay = interval;
-          // Nightcap's own release, once per launch, next to the first
+          // Melon's own release, once per launch, next to the first
           // Roblox check: after it when Roblox needs an update, so that
           // download is not held up, and before it otherwise.
           char** run = arguments;
           const char* what = "background check";
-          if (!nightcap_checked && roblox_urgent) {
+          if (!melon_checked && roblox_urgent) {
             roblox_urgent = false;
             delay = std::chrono::milliseconds(0);
-          } else if (!nightcap_checked) {
-            nightcap_checked = true;
-            run = nightcap_arguments;
-            what = "Nightcap check";
+          } else if (!melon_checked) {
+            melon_checked = true;
+            run = melon_arguments;
+            what = "Melon check";
             if (!roblox_checked) delay = std::chrono::milliseconds(0);
           }
           if (run == arguments) roblox_checked = true;
@@ -954,4 +954,4 @@ void BackgroundPayloadUpdate::Stop() {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

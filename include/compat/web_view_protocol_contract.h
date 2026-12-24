@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_COMPAT_WEB_VIEW_PROTOCOL_CONTRACT_H_
-#define MOCKTAIL_COMPAT_WEB_VIEW_PROTOCOL_CONTRACT_H_
+#ifndef MELON_COMPAT_WEB_VIEW_PROTOCOL_CONTRACT_H_
+#define MELON_COMPAT_WEB_VIEW_PROTOCOL_CONTRACT_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -22,7 +22,7 @@
 // Verified on x86_64 2.734.917, 2.736.1408 and 2.738.1397, and on arm64-v8a
 // 2.738.1397, 2.740.931 and 2.748.1527.
 
-namespace mocktail::compat {
+namespace melon::compat {
 
 // Covers the call site in every verified build (x86-64 +0x27, AArch64 +0x34).
 inline constexpr std::size_t kWebViewProtocolInitializerScanBytes = 128;
@@ -185,6 +185,6 @@ inline bool HasWebViewProtocolGetterContractArm64(std::string_view code) {
   return true;
 }
 
-}  // namespace mocktail::compat
+}  // namespace melon::compat
 
-#endif  // MOCKTAIL_COMPAT_WEB_VIEW_PROTOCOL_CONTRACT_H_
+#endif  // MELON_COMPAT_WEB_VIEW_PROTOCOL_CONTRACT_H_

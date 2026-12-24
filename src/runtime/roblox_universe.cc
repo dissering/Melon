@@ -7,7 +7,7 @@
 
 #include "runtime/https_json.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 std::optional<std::int64_t> ParseUniverseId(const nlohmann::json& answer) {
   if (!answer.is_object() || !answer.contains("universeId")) return std::nullopt;

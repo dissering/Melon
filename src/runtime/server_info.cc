@@ -13,7 +13,7 @@
 #include "runtime/environment.h"
 #include "runtime/runtime_config_file.h"
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 std::optional<GameServerEndpoint> ParseGameServerLog(std::string_view message) {
   constexpr std::string_view kAddress = "UDMUX Address = ";

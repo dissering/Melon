@@ -6,7 +6,7 @@
 
 #include <csignal>
 
-namespace mocktail::update {
+namespace melon::update {
 
 bool EnterBackgroundUpdateMode(pid_t parent) {
   // Without an explicit I/O priority the kernel derives one from the nice
@@ -18,4 +18,4 @@ bool EnterBackgroundUpdateMode(pid_t parent) {
   return getppid() == parent;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

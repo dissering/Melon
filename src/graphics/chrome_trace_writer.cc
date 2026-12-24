@@ -1,4 +1,4 @@
-#include "mocktail/graphics/chrome_trace_writer.h"
+#include "melon/graphics/chrome_trace_writer.h"
 
 #include <sys/types.h>
 #include <time.h>
@@ -12,7 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace mocktail {
+namespace melon {
 namespace graphics {
 namespace {
 
@@ -338,4 +338,4 @@ ChromeTraceWriter* ActiveProfileTrace() {
 }
 
 }  // namespace graphics
-}  // namespace mocktail
+}  // namespace melon

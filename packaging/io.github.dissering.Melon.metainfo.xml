@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Modified by vii from komaruworld/melon. See README "About this fork". -->
+<!-- Copyright 2026 Melon Project Authors -->
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<component type="desktop-application">
+  <id>io.github.dissering.Melon</id>
+  <name>Melon</name>
+  <summary>Play Roblox on Linux</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="io.github.dissering">
+    <name>vii</name>
+  </developer>
+  <branding>
+    <color type="primary" scheme_preference="light">#CEB3EF</color>
+    <color type="primary" scheme_preference="dark">#2F2A6B</color>
+  </branding>
+  <url type="homepage">https://github.com/dissering/Melon</url>
+  <description>
+    <p>
+      Sign in to Roblox, browse experiences, and play them on Linux.
+    </p>
+    <p>
+      Melon is an independent community project, forked from Melon. It
+      is not affiliated with Roblox Corporation or VinegarHQ, and the Roblox
+      client is not included.
+    </p>
+  </description>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/dissering/Melon/main/assets/screenshots/flatpak-home.png</image>
+      <caption>Browse Roblox experiences</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/dissering/Melon/main/assets/screenshots/flatpak-gameplay-tower.png</image>
+      <caption>Play Murder Mystery 2 on Linux</caption>
+    </screenshot>
+  </screenshots>
+  <launchable type="desktop-id">io.github.dissering.Melon.desktop</launchable>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-cartoon">moderate</content_attribute>
+    <content_attribute id="violence-fantasy">moderate</content_attribute>
+    <content_attribute id="violence-realistic">moderate</content_attribute>
+    <content_attribute id="social-chat">moderate</content_attribute>
+    <content_attribute id="social-info">moderate</content_attribute>
+    <content_attribute id="social-audio">moderate</content_attribute>
+    <content_attribute id="social-contacts">intense</content_attribute>
+    <content_attribute id="money-purchasing">intense</content_attribute>
+    <content_attribute id="money-advertising">intense</content_attribute>
+    <content_attribute id="money-gambling">moderate</content_attribute>
+  </content_rating>
+  <provides>
+    <binary>melon</binary>
+  </provides>
+  <releases>
+    <release version="0.7.3" date="2026-12-24">
+      <description>
+        <ul>
+          <li>Roblox starts sooner, and the launcher stays open while you play.</li>
+          <li>Copy a link to a server for friends, and join from private server share links.</li>
+          <li>The server location can show the country's flag.</li>
+          <li>Fixes for launcher crashes, a stuck arrow key and interrupted Roblox updates.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.7.2" date="2026-12-22">
+      <description>
+        <ul>
+          <li>Runs Roblox 2.750, and automatic updates now install without clicking Update.</li>
+          <li>Rejoin joins another server if the one you left has shut down.</li>
+          <li>Smoother frame pacing with vsync off, and faster texture loading.</li>
+          <li>Signing in no longer freezes the window or fails after starting signed out.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.7.1" date="2026-12-20">
+      <description>
+        <ul>
+          <li>Show Server Location brings the location popup back during a game.</li>
+          <li>Roblox gets its desktop tuning, and fewer stalls from networking and logging.</li>
+          <li>The launcher no longer crashes on some Intel and labwc setups.</li>
+          <li>Protection against tampering with the game while it runs.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.7.0" date="2026-12-18">
+      <description>
+        <ul>
+          <li>Every package includes experimental VR, with a VR settings page and a Play VR button.</li>
+          <li>A new launcher Home with quick settings, your last servers and joining by link or place ID.</li>
+          <li>The server overlay shows the server's location, ping and FPS again.</li>
+          <li>Fewer texture stutters, and fixes for voice chat, the mic and game sound.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.6.1" date="2026-12-08">
+      <description>
+        <ul>
+          <li>Runs Roblox 2.749.1427, and new installs start on it.</li>
+          <li>Vulkan no longer crashes at startup on older Intel graphics such as Haswell.</li>
+          <li>The AppImage loads system Vulkan drivers that need libraries outside /usr/lib.</li>
+          <li>Failed installs and unreadable Roblox links say what went wrong.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.6.0" date="2026-12-04">
+      <description>
+        <ul>
+          <li>Early plugin support: sandboxed JavaScript plugins that run only with the permissions you give them.</li>
+          <li>Discord can show your activity as Roblox's own app, and more settings apply while Roblox runs.</li>
+          <li>Voice chat connects again, and the audio device menu is back, on Roblox 2.749.</li>
+          <li>Icons no longer stay blank after moving quickly through the app.</li>
+          <li>Crash reports are complete more often.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.7" date="2026-12-02">
+      <description>
+        <ul>
+          <li>Melon updates itself. The AppImage installs new releases on its own, and other installs show the command that updates them.</li>
+          <li>Settings has an About page and a dark theme.</li>
+          <li>When Roblox needs a newer Melon to join games, Melon asks to update before starting.</li>
+          <li>Joining a game with Vulkan on NVIDIA under Wayland no longer crashes when the window resizes.</li>
+          <li>Resizing the window while a game loads no longer sends you back to the home screen.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.6" date="2026-12-01">
+      <description>
+        <ul>
+          <li>Joining a game or resizing the window no longer freezes on NVIDIA laptops where the driver is slow to replace a swapchain.</li>
+          <li>On AMD and Intel, Melon picks a working GPU driver, and starts with OpenGL when there is no Vulkan GPU.</li>
+          <li>ARM64 runs the same Roblox version as x86-64.</li>
+          <li>Text in Roblox's search bar is visible again, blocking players works, and games sized by screen size get the right layout.</li>
+          <li>Fixes for FreeBSD downloads, sound and compositing.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.5" date="2026-11-27">
+      <description>
+        <ul>
+          <li>Multithreaded rendering uses less GPU in terrain-heavy games.</li>
+          <li>Leaving or rejoining a game no longer freezes the screen for about 12 seconds on NVIDIA.</li>
+          <li>Mic audio in voice chat is smooth again, and sound device changes no longer stall the game.</li>
+          <li>Fixes for startup hangs on slow disks, a stalled terminal, and Discord status on quit.</li>
+          <li>The error dialog shows what went wrong, and the app icon is updated.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.4" date="2026-11-22">
+      <description>
+        <ul>
+          <li>Runs Roblox 2.748, new installs start on it, and the cursor settings work on it.</li>
+          <li>Settings can pick custom cursors and sounds, and set the present mode and stick deadzone.</li>
+          <li>Controller sticks respond from 5% of their travel instead of 20%.</li>
+          <li>On X11 the pointer stays in the window during a right-click camera drag.</li>
+          <li>Fixes for Wayland freezes, the captcha, the join freeze, numpad slash and Switch buttons.</li>
+          <li>The game world is no longer slightly blurry.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.3" date="2026-11-17">
+      <description>
+        <ul>
+          <li>Fixes a crash on Arch when libplacebo updates, and the crash when closing the game.</li>
+          <li>Vulkan no longer sits on a black window on first launch.</li>
+          <li>Cursor no longer gets lost with games that lock the mouse in place.</li>
+          <li>Custom sun and moon, and stats menu text with a custom font, show again.</li>
+          <li>Captcha frames load in the sign-in window.</li>
+          <li>Startup no longer hangs when another Melon holds the update lock.</li>
+          <li>The AppImage offers an app menu entry.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.2" date="2026-11-12">
+      <description>
+        <ul>
+          <li>An FFlag editor in Settings → Advanced, with descriptions and presets.</li>
+          <li>The sky picked in Settings shows in games again.</li>
+          <li>Small textures load with less GPU time.</li>
+          <li>With Compress Textures off, big games no longer run small GPUs out of video memory.</li>
+          <li>Fleasion works again on Roblox 2.746.</li>
+          <li>Chat box and mouse fixes.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.1" date="2026-11-06">
+      <description>
+        <ul>
+          <li>Runs Roblox 2.746.1266, and new installs start on it.</li>
+          <li>Unknown settings in config.yaml are skipped instead of stopping Melon from starting.</li>
+          <li>A custom font for Roblox's menus and games, in Settings → Appearance.</li>
+          <li>A Copy Log button in Settings → About, for bug reports.</li>
+          <li>The default performance preset no longer lowers shadow detail or texture sharpness.</li>
+          <li>Startup no longer waits on an update check.</li>
+          <li>Mouse fixes after right-click drags and alt-tabbing.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.5.0" date="2026-11-05">
+      <description>
+        <ul>
+          <li>Runs Roblox 2.742.1059 with a profile tested for that build, and new installs start on it.</li>
+          <li>A Customization page in Settings with a sky library, and sky packs can be imported.</li>
+          <li>In-game video plays, such as livestream screens in events.</li>
+          <li>Optional overlays for the server location, frame rate and ping.</li>
+          <li>Roblox's account switcher works, and Buy Robux opens the website.</li>
+          <li>Roblox updates download in the background and install on the next launch.</li>
+          <li>Textures decode on the graphics card and stay compressed to save video memory.</li>
+          <li>Cursor, shift lock, camera and Switch Server fixes.</li>
+          <li>Clearer errors when a network blocks the Roblox download.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-10-18">
+      <description>
+        <ul>
+          <li>A settings window, opened from the app menu or with melon-core --settings.</li>
+          <li>Options to use the desktop's cursor theme and to have the desktop draw the cursor.</li>
+          <li>An asset overlay folder that replaces Roblox's own files.</li>
+          <li>A fixed proxy can be SOCKS5 and can have a login.</li>
+          <li>Joining a game from a website link while in a game no longer freezes Melon.</li>
+          <li>Moving the mouse over the game after alt-tab no longer turns the camera.</li>
+          <li>Fewer long frames in menus, less texture hitching and a faster start.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.4" date="2026-10-11">
+      <description>
+        <ul>
+          <li>Fixed Roblox 2.742 being rejected as an update.</li>
+          <li>The new Roblox home screen and its side menu now show.</li>
+          <li>Fixed the voice chat microphone after Roblox updates.</li>
+          <li>Anti-aliasing is no longer forced off.</li>
+          <li>Melon now uses Wayland on NVIDIA Wayland sessions.</li>
+          <li>Fixed a missing picture on machines whose graphics card runs a different driver.</li>
+          <li>Fewer frame hitches while textures load.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.3" date="2026-10-04">
+      <description>
+        <ul>
+          <li>Joining a friend from a follow user link now works.</li>
+          <li>Roblox textures decode about 3 times faster, so loading stalls are shorter.</li>
+          <li>A failed Roblox update now restores your previous install instead of leaving it half changed.</li>
+          <li>Fixed crashes and freezes with audio, the text overlay, the mouse lock and saved themes.</li>
+          <li>Going to another page in the web view no longer closes it.</li>
+          <li>Clicking while typing no longer closes the text box.</li>
+          <li>Fixed the sky showing the wrong textures.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.2" date="2026-09-29">
+      <description>
+        <ul>
+          <li>Added experimental support for ARM64 Linux.</li>
+          <li>Fixed login stalling after passing a verification check.</li>
+          <li>Fixed login check windows staying open after they were solved.</li>
+          <li>Fixed Play on a private server doing nothing until a sidebar tab was clicked.</li>
+          <li>Less stutter while joining a game and while textures load in.</li>
+          <li>Middle click and natural scrolling now work as expected.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.1" date="2026-09-20">
+      <description>
+        <ul>
+          <li>Added DEB, RPM, and pacman packages to every release.</li>
+          <li>Smoother frames: textures no longer decode on the thread that submits the frame.</li>
+          <li>Fixed the mouse pointer jumping when a right-click camera drag ended.</li>
+          <li>Fixed the text caret not moving when a trailing space was typed.</li>
+          <li>Faster typing in text boxes.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-09-18">
+      <description>
+        <ul>
+          <li>Added a custom Discord presence: set the title, state, and icons.</li>
+          <li>Added --profile to record a trace of the renderer's work.</li>
+          <li>Faster texture loading: compressed textures decode and resample on worker threads.</li>
+          <li>Lower CPU use while playing.</li>
+          <li>Fixed GameMode pinning the game to a few CPU cores.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-09-16">
+      <description>
+        <ul>
+          <li>Discord Rich Presence is on by default.</li>
+          <li>Added input.raw_mouse for mouse look in the host's own units.</li>
+          <li>Fixed mouse look after a long turn.</li>
+          <li>Fixed a first-run failure with "cannot lock appStorage".</li>
+          <li>Values in fflags.json now win over the performance preset.</li>
+        </ul>
+      </description>
+    </release>
+    <release version="0.1.0" date="2026-09-15">
+      <description>
+        <ul>
+          <li>First Melon release, forked from Melon.</li>
+          <li>Added ETC2 and EAC texture emulation on Vulkan.</li>
+          <li>Added PNG texture overrides.</li>
+          <li>Lower input latency.</li>
+          <li>Roblox now sees the real host RAM and display size.</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+</component>

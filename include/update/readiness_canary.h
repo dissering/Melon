@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_READINESS_CANARY_H_
-#define MOCKTAIL_UPDATE_READINESS_CANARY_H_
+#ifndef MELON_UPDATE_READINESS_CANARY_H_
+#define MELON_UPDATE_READINESS_CANARY_H_
 
 #include <spawn.h>
 
@@ -8,7 +8,7 @@
 #include <string>
 #include <string_view>
 
-namespace mocktail::update {
+namespace melon::update {
 
 enum class CanaryGraphicsBackend {
   kDirectVulkan,
@@ -67,6 +67,6 @@ bool ValidateReadinessLog(CanaryGraphicsBackend backend, std::string_view log,
 bool ValidateTeardownCrashLog(CanaryGraphicsBackend backend,
                               std::string_view log, std::string* error);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_READINESS_CANARY_H_
+#endif  // MELON_UPDATE_READINESS_CANARY_H_

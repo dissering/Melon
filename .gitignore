@@ -184,3 +184,4 @@ lsan.log*
 # Working plans, not part of the shipped documentation
 /docs/plans/
 docs/internal
+crates/melon-cli/target/

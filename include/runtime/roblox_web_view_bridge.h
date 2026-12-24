@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_WEB_VIEW_BRIDGE_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_WEB_VIEW_BRIDGE_H_
+#ifndef MELON_RUNTIME_ROBLOX_WEB_VIEW_BRIDGE_H_
+#define MELON_RUNTIME_ROBLOX_WEB_VIEW_BRIDGE_H_
 
 #include <jni.h>
 
@@ -16,11 +16,11 @@
 #include <string_view>
 #include <type_traits>
 
-#include "mocktail/status.h"
+#include "melon/status.h"
 #include "runtime/roblox_game_session_native_adapter.h"
 #include "runtime/webview_helper_launcher.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 inline constexpr std::size_t kMaximumRobloxWebViewJsonBytes = 64 * 1024;
@@ -361,6 +361,6 @@ private:
 };
 
 } // namespace runtime
-} // namespace mocktail
+} // namespace melon
 
-#endif // MOCKTAIL_RUNTIME_ROBLOX_WEB_VIEW_BRIDGE_H_
+#endif // MELON_RUNTIME_ROBLOX_WEB_VIEW_BRIDGE_H_

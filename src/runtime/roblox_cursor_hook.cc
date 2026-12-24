@@ -17,7 +17,7 @@
 #include <thread>
 #include <utility>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -679,7 +679,7 @@ bool InstallRobloxCursorHooks(std::uintptr_t image_base,
       site->max_dimension_flag != 0
           ? reinterpret_cast<const int*>(site->max_dimension_flag)
           : nullptr;
-  g_trace = std::getenv("MOCKTAIL_CURSOR_TRACE") != nullptr;
+  g_trace = std::getenv("MELON_CURSOR_TRACE") != nullptr;
 
   std::uint8_t call[5];
   EncodeRel32(0xE8, site->content_type_call, stub_address + kContentTypeSlot,
@@ -720,17 +720,17 @@ bool RobloxCursorThemeActive() {
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
 // The Android asset stub asks this before it opens a file. Returns the
 // transparent stand-in for a stock cursor texture once the hooks are in, so
 // Roblox draws nothing under the system cursor; null otherwise.
 extern "C" __attribute__((visibility("default"))) const unsigned char*
-mocktail_system_cursor_asset(const char* path, std::size_t* size) {
+melon_system_cursor_asset(const char* path, std::size_t* size) {
   if (path == nullptr || size == nullptr ||
-      !mocktail::runtime::RobloxCursorThemeActive() ||
-      !mocktail::runtime::IsStockSystemCursorAsset(path)) {
+      !melon::runtime::RobloxCursorThemeActive() ||
+      !melon::runtime::IsStockSystemCursorAsset(path)) {
     return nullptr;
   }
-  return mocktail::runtime::TransparentCursorPng(size);
+  return melon::runtime::TransparentCursorPng(size);
 }

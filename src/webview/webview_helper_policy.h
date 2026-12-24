@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_WEBVIEW_WEBVIEW_HELPER_POLICY_H_
-#define MOCKTAIL_WEBVIEW_WEBVIEW_HELPER_POLICY_H_
+#ifndef MELON_WEBVIEW_WEBVIEW_HELPER_POLICY_H_
+#define MELON_WEBVIEW_WEBVIEW_HELPER_POLICY_H_
 
 #include <jsc/jsc.h>
 
@@ -8,13 +8,13 @@
 #include <string>
 #include <string_view>
 
-namespace mocktail {
+namespace melon {
 namespace webview {
 
 inline constexpr std::size_t kMaximumHybridCommandBytes = 64 * 1024;
 inline constexpr char kExecuteRobloxHandler[] = "executeRoblox";
 inline constexpr char kRobloxWkHybridHandler[] = "RobloxWKHybrid";
-inline constexpr char kCompatibilityHandler[] = "mocktailRobloxBridge";
+inline constexpr char kCompatibilityHandler[] = "melonRobloxBridge";
 
 enum class CaptchaEventType {
   kShown,
@@ -76,6 +76,6 @@ bool ParseCaptchaEvent(std::string_view command, CaptchaEvent* event);
 std::string BuildCallbackScript(std::string_view callback_id);
 
 }  // namespace webview
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WEBVIEW_WEBVIEW_HELPER_POLICY_H_
+#endif  // MELON_WEBVIEW_WEBVIEW_HELPER_POLICY_H_

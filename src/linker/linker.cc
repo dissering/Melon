@@ -74,7 +74,7 @@ bool HasPrefix(std::string_view value, std::string_view prefix) {
 }
 
 bool LinkerTraceEnabled() {
-  static const bool enabled = std::getenv("MOCKTAIL_TRACE_LINKER") != nullptr;
+  static const bool enabled = std::getenv("MELON_TRACE_LINKER") != nullptr;
   return enabled;
 }
 
@@ -139,7 +139,7 @@ bool IsBionicLibcOnlySymbol(std::string_view symbol) {
   return symbol == "__cmsg_nxthdr" || symbol == "__cxa_thread_atexit_impl" ||
          symbol == "__readlink_chk" || symbol == "__register_atfork" ||
          symbol == "arc4random_buf" || symbol == "geteuid" ||
-         (!mocktail::compat::kHostAtoiMatchesBionic && symbol == "atoi") ||
+         (!melon::compat::kHostAtoiMatchesBionic && symbol == "atoi") ||
          symbol == "getuid" || symbol == "lseek64" ||
          symbol == "mallinfo" || symbol == "pread64" || symbol == "pwrite64" ||
          symbol == "sigaction" || symbol == "strerror_r" ||
@@ -272,247 +272,247 @@ void RegisterSyntheticSymbol(const std::string& soname,
 void RegisterBionicPthreadKeyRuntimeForLibc() {
   RegisterSyntheticSymbol(
       "libc.so", "pthread_key_create",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_key_create));
+      reinterpret_cast<void*>(melon_bionic_pthread_key_create));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_key_delete",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_key_delete));
+      reinterpret_cast<void*>(melon_bionic_pthread_key_delete));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_getspecific",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_getspecific));
+      reinterpret_cast<void*>(melon_bionic_pthread_getspecific));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_setspecific",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_setspecific));
+      reinterpret_cast<void*>(melon_bionic_pthread_setspecific));
   RegisterSyntheticSymbol("libc.so", "sem_init",
-                          reinterpret_cast<void*>(mocktail_bionic_sem_init));
+                          reinterpret_cast<void*>(melon_bionic_sem_init));
   RegisterSyntheticSymbol("libc.so", "sem_destroy",
-                          reinterpret_cast<void*>(mocktail_bionic_sem_destroy));
+                          reinterpret_cast<void*>(melon_bionic_sem_destroy));
   RegisterSyntheticSymbol("libc.so", "sem_wait",
-                          reinterpret_cast<void*>(mocktail_bionic_sem_wait));
+                          reinterpret_cast<void*>(melon_bionic_sem_wait));
   RegisterSyntheticSymbol("libc.so", "sem_post",
-                          reinterpret_cast<void*>(mocktail_bionic_sem_post));
+                          reinterpret_cast<void*>(melon_bionic_sem_post));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_rwlock_init",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_rwlock_init));
+      reinterpret_cast<void*>(melon_bionic_pthread_rwlock_init));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_rwlock_destroy",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_rwlock_destroy));
+      reinterpret_cast<void*>(melon_bionic_pthread_rwlock_destroy));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_rwlock_rdlock",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_rwlock_rdlock));
+      reinterpret_cast<void*>(melon_bionic_pthread_rwlock_rdlock));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_rwlock_wrlock",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_rwlock_wrlock));
+      reinterpret_cast<void*>(melon_bionic_pthread_rwlock_wrlock));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_rwlock_unlock",
-      reinterpret_cast<void*>(mocktail_bionic_pthread_rwlock_unlock));
+      reinterpret_cast<void*>(melon_bionic_pthread_rwlock_unlock));
   RegisterSyntheticSymbol("libc.so", "pthread_once",
-                          reinterpret_cast<void*>(mocktail_pthread_once));
+                          reinterpret_cast<void*>(melon_pthread_once));
   RegisterSyntheticSymbol("libc.so", "pthread_spin_init",
-                          reinterpret_cast<void*>(mocktail_pthread_spin_init));
+                          reinterpret_cast<void*>(melon_pthread_spin_init));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_spin_destroy",
-      reinterpret_cast<void*>(mocktail_pthread_spin_destroy));
+      reinterpret_cast<void*>(melon_pthread_spin_destroy));
   RegisterSyntheticSymbol("libc.so", "pthread_spin_lock",
-                          reinterpret_cast<void*>(mocktail_pthread_spin_lock));
+                          reinterpret_cast<void*>(melon_pthread_spin_lock));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_spin_trylock",
-      reinterpret_cast<void*>(mocktail_pthread_spin_trylock));
+      reinterpret_cast<void*>(melon_pthread_spin_trylock));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_spin_unlock",
-      reinterpret_cast<void*>(mocktail_pthread_spin_unlock));
+      reinterpret_cast<void*>(melon_pthread_spin_unlock));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_barrier_init",
-      reinterpret_cast<void*>(mocktail_pthread_barrier_init));
+      reinterpret_cast<void*>(melon_pthread_barrier_init));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_barrier_destroy",
-      reinterpret_cast<void*>(mocktail_pthread_barrier_destroy));
+      reinterpret_cast<void*>(melon_pthread_barrier_destroy));
   RegisterSyntheticSymbol(
       "libc.so", "pthread_barrier_wait",
-      reinterpret_cast<void*>(mocktail_pthread_barrier_wait));
+      reinterpret_cast<void*>(melon_pthread_barrier_wait));
 }
 
 void RegisterBionicAtForkRuntimeForLibc() {
   RegisterSyntheticSymbol(
       "libc.so", "__register_atfork",
-      reinterpret_cast<void*>(mocktail_bionic_register_atfork));
+      reinterpret_cast<void*>(melon_bionic_register_atfork));
 }
 
 void RegisterBionicLargeFileRuntimeForLibc() {
   RegisterSyntheticSymbol("libc.so", "pread64",
-                          reinterpret_cast<void*>(mocktail_bionic_pread64));
+                          reinterpret_cast<void*>(melon_bionic_pread64));
   RegisterSyntheticSymbol("libc.so", "pwrite64",
-                          reinterpret_cast<void*>(mocktail_bionic_pwrite64));
+                          reinterpret_cast<void*>(melon_bionic_pwrite64));
   RegisterSyntheticSymbol("libc.so", "lseek64",
-                          reinterpret_cast<void*>(mocktail_bionic_lseek64));
+                          reinterpret_cast<void*>(melon_bionic_lseek64));
 }
 
 void RegisterBionicHostLibcRuntimeForLibc() {
   RegisterSyntheticSymbol("libc.so", "getaddrinfo",
-                          reinterpret_cast<void*>(mocktail_bionic_getaddrinfo));
+                          reinterpret_cast<void*>(melon_bionic_getaddrinfo));
   RegisterSyntheticSymbol(
       "libc.so", "freeaddrinfo",
-      reinterpret_cast<void*>(mocktail_bionic_freeaddrinfo));
+      reinterpret_cast<void*>(melon_bionic_freeaddrinfo));
   RegisterSyntheticSymbol(
       "libc.so", "gethostbyname",
-      reinterpret_cast<void*>(mocktail_bionic_gethostbyname));
+      reinterpret_cast<void*>(melon_bionic_gethostbyname));
   RegisterSyntheticSymbol(
       "libc.so", "getnameinfo",
-      reinterpret_cast<void*>(mocktail_bionic_getnameinfo));
+      reinterpret_cast<void*>(melon_bionic_getnameinfo));
   // Replace legacy DNS wrappers before libc.so snapshots the global map, so
   // every payload crosses the upload deny boundary.
   RegisterSymbol("getaddrinfo",
-                 reinterpret_cast<void*>(mocktail_bionic_getaddrinfo));
+                 reinterpret_cast<void*>(melon_bionic_getaddrinfo));
   RegisterSymbol("freeaddrinfo",
-                 reinterpret_cast<void*>(mocktail_bionic_freeaddrinfo));
+                 reinterpret_cast<void*>(melon_bionic_freeaddrinfo));
   RegisterSymbol("gethostbyname",
-                 reinterpret_cast<void*>(mocktail_bionic_gethostbyname));
+                 reinterpret_cast<void*>(melon_bionic_gethostbyname));
   RegisterSymbol("getnameinfo",
-                 reinterpret_cast<void*>(mocktail_bionic_getnameinfo));
+                 reinterpret_cast<void*>(melon_bionic_getnameinfo));
   RegisterSyntheticSymbol("libc.so", "__cmsg_nxthdr",
                           reinterpret_cast<void*>(
-                              mocktail_bionic_cmsg_nxthdr));
+                              melon_bionic_cmsg_nxthdr));
   RegisterSyntheticSymbol(
       "libc.so", "__cxa_thread_atexit_impl",
-      reinterpret_cast<void*>(mocktail_bionic_cxa_thread_atexit_impl));
+      reinterpret_cast<void*>(melon_bionic_cxa_thread_atexit_impl));
   RegisterSyntheticSymbol("libc.so", "__readlink_chk",
-                          reinterpret_cast<void*>(mocktail___readlink_chk));
+                          reinterpret_cast<void*>(melon___readlink_chk));
   RegisterSyntheticSymbol("libc.so", "arc4random_buf",
                           reinterpret_cast<void*>(
-                              mocktail_bionic_arc4random_buf));
-  if (!mocktail::compat::kHostAtoiMatchesBionic) {
+                              melon_bionic_arc4random_buf));
+  if (!melon::compat::kHostAtoiMatchesBionic) {
     RegisterSyntheticSymbol("libc.so", "atoi",
-                            reinterpret_cast<void*>(mocktail_bionic_atoi));
+                            reinterpret_cast<void*>(melon_bionic_atoi));
   }
   RegisterSyntheticSymbol("libc.so", "mallinfo",
-                          reinterpret_cast<void*>(mocktail_bionic_mallinfo));
+                          reinterpret_cast<void*>(melon_bionic_mallinfo));
   RegisterSyntheticSymbol("libc.so", "sysinfo",
-                          reinterpret_cast<void*>(mocktail_bionic_sysinfo));
+                          reinterpret_cast<void*>(melon_bionic_sysinfo));
   RegisterSyntheticSymbol("libc.so", "uname",
-                          reinterpret_cast<void*>(mocktail_bionic_uname));
+                          reinterpret_cast<void*>(melon_bionic_uname));
   RegisterSyntheticSymbol("libc.so", "getuid",
-                          reinterpret_cast<void*>(mocktail_bionic_getuid));
+                          reinterpret_cast<void*>(melon_bionic_getuid));
   RegisterSyntheticSymbol("libc.so", "geteuid",
-                          reinterpret_cast<void*>(mocktail_bionic_geteuid));
-  RegisterSymbol("sysinfo", reinterpret_cast<void*>(mocktail_bionic_sysinfo));
-  RegisterSymbol("uname", reinterpret_cast<void*>(mocktail_bionic_uname));
-  RegisterSymbol("getuid", reinterpret_cast<void*>(mocktail_bionic_getuid));
-  RegisterSymbol("geteuid", reinterpret_cast<void*>(mocktail_bionic_geteuid));
+                          reinterpret_cast<void*>(melon_bionic_geteuid));
+  RegisterSymbol("sysinfo", reinterpret_cast<void*>(melon_bionic_sysinfo));
+  RegisterSymbol("uname", reinterpret_cast<void*>(melon_bionic_uname));
+  RegisterSymbol("getuid", reinterpret_cast<void*>(melon_bionic_getuid));
+  RegisterSymbol("geteuid", reinterpret_cast<void*>(melon_bionic_geteuid));
   RegisterSyntheticSymbol("libc.so", "strerror_r",
-                          reinterpret_cast<void*>(mocktail_bionic_strerror_r));
+                          reinterpret_cast<void*>(melon_bionic_strerror_r));
   // Publish this before relocation to prevent binding glibc's incompatible
   // GNU char*-returning strerror_r.
   RegisterSymbol("strerror_r",
-                 reinterpret_cast<void*>(mocktail_bionic_strerror_r));
+                 reinterpret_cast<void*>(melon_bionic_strerror_r));
   RegisterSyntheticSymbol("libc.so", "strtoll_l",
-                          reinterpret_cast<void*>(mocktail_bionic_strtoll_l));
+                          reinterpret_cast<void*>(melon_bionic_strtoll_l));
   RegisterSyntheticSymbol("libc.so", "strtoull_l",
-                          reinterpret_cast<void*>(mocktail_bionic_strtoull_l));
+                          reinterpret_cast<void*>(melon_bionic_strtoull_l));
   // glibc reads decimals in the host locale; Bionic always uses a dot.
   RegisterSyntheticSymbol("libc.so", "strtod",
-                          reinterpret_cast<void*>(mocktail_bionic_strtod));
+                          reinterpret_cast<void*>(melon_bionic_strtod));
   RegisterSyntheticSymbol("libc.so", "strtof",
-                          reinterpret_cast<void*>(mocktail_bionic_strtof));
+                          reinterpret_cast<void*>(melon_bionic_strtof));
   RegisterSyntheticSymbol("libc.so", "atof",
-                          reinterpret_cast<void*>(mocktail_bionic_atof));
+                          reinterpret_cast<void*>(melon_bionic_atof));
   RegisterSyntheticSymbol("libc.so", "sscanf",
-                          reinterpret_cast<void*>(mocktail_bionic_sscanf));
+                          reinterpret_cast<void*>(melon_bionic_sscanf));
   RegisterSyntheticSymbol("libc.so", "vsscanf",
-                          reinterpret_cast<void*>(mocktail_bionic_vsscanf));
+                          reinterpret_cast<void*>(melon_bionic_vsscanf));
   RegisterSyntheticSymbol("libc.so", "snprintf",
-                          reinterpret_cast<void*>(mocktail_bionic_snprintf));
+                          reinterpret_cast<void*>(melon_bionic_snprintf));
   RegisterSyntheticSymbol("libc.so", "vsnprintf",
-                          reinterpret_cast<void*>(mocktail_bionic_vsnprintf));
+                          reinterpret_cast<void*>(melon_bionic_vsnprintf));
   RegisterSyntheticSymbol(
       "libc.so", "__vsnprintf_chk",
-      reinterpret_cast<void*>(mocktail_bionic___vsnprintf_chk));
+      reinterpret_cast<void*>(melon_bionic___vsnprintf_chk));
   RegisterSyntheticSymbol(
       "libc.so", "__vsprintf_chk",
-      reinterpret_cast<void*>(mocktail_bionic___vsprintf_chk));
+      reinterpret_cast<void*>(melon_bionic___vsprintf_chk));
   RegisterSyntheticSymbol("libc.so", "vasprintf",
-                          reinterpret_cast<void*>(mocktail_bionic_vasprintf));
+                          reinterpret_cast<void*>(melon_bionic_vasprintf));
   RegisterSyntheticSymbol("libc.so", "printf",
-                          reinterpret_cast<void*>(mocktail_bionic_printf));
+                          reinterpret_cast<void*>(melon_bionic_printf));
   RegisterSyntheticSymbol("libc.so", "strftime",
-                          reinterpret_cast<void*>(mocktail_bionic_strftime));
+                          reinterpret_cast<void*>(melon_bionic_strftime));
   RegisterSyntheticSymbol("libc.so", "strftime_l",
-                          reinterpret_cast<void*>(mocktail_bionic_strftime_l));
+                          reinterpret_cast<void*>(melon_bionic_strftime_l));
   RegisterSyntheticSymbol("libc.so", "localeconv",
-                          reinterpret_cast<void*>(mocktail_bionic_localeconv));
+                          reinterpret_cast<void*>(melon_bionic_localeconv));
   RegisterSyntheticSymbol("libc.so", "newlocale",
-                          reinterpret_cast<void*>(mocktail_bionic_newlocale));
+                          reinterpret_cast<void*>(melon_bionic_newlocale));
 }
 
 void RegisterBionicSysconfRuntimeForLibc() {
   RegisterSyntheticSymbol("libc.so", "sysconf",
-                          reinterpret_cast<void*>(mocktail_bionic_sysconf));
+                          reinterpret_cast<void*>(melon_bionic_sysconf));
 }
 
 void RegisterBionicSignalRuntimeForLibc() {
   RegisterSyntheticSymbol("libc.so", "sigaction",
-                          reinterpret_cast<void*>(mocktail_bionic_sigaction));
+                          reinterpret_cast<void*>(melon_bionic_sigaction));
 }
 
 void RegisterBionicStdioRuntimeForLibc() {
   RegisterSyntheticSymbol("libc.so", "__sF",
-                          mocktail::compat::BionicFileArraySymbolAddress());
+                          melon::compat::BionicFileArraySymbolAddress());
   RegisterSyntheticSymbol("libc.so", "stdin",
-                          mocktail::compat::BionicStdinSymbolAddress());
+                          melon::compat::BionicStdinSymbolAddress());
   RegisterSyntheticSymbol("libc.so", "stdout",
-                          mocktail::compat::BionicStdoutSymbolAddress());
+                          melon::compat::BionicStdoutSymbolAddress());
   RegisterSyntheticSymbol("libc.so", "stderr",
-                          mocktail::compat::BionicStderrSymbolAddress());
+                          melon::compat::BionicStderrSymbolAddress());
   RegisterSyntheticSymbol("libc.so", "__fread_chk",
-                          reinterpret_cast<void*>(mocktail___fread_chk));
+                          reinterpret_cast<void*>(melon___fread_chk));
   RegisterSyntheticSymbol("libc.so", "__fwrite_chk",
-                          reinterpret_cast<void*>(mocktail___fwrite_chk));
+                          reinterpret_cast<void*>(melon___fwrite_chk));
   RegisterSyntheticSymbol("libc.so", "clearerr",
-                          reinterpret_cast<void*>(mocktail_clearerr));
+                          reinterpret_cast<void*>(melon_clearerr));
   RegisterSyntheticSymbol("libc.so", "fclose",
-                          reinterpret_cast<void*>(mocktail_fclose));
+                          reinterpret_cast<void*>(melon_fclose));
   RegisterSyntheticSymbol("libc.so", "feof",
-                          reinterpret_cast<void*>(mocktail_feof));
+                          reinterpret_cast<void*>(melon_feof));
   RegisterSyntheticSymbol("libc.so", "ferror",
-                          reinterpret_cast<void*>(mocktail_ferror));
+                          reinterpret_cast<void*>(melon_ferror));
   RegisterSyntheticSymbol("libc.so", "fflush",
-                          reinterpret_cast<void*>(mocktail_fflush));
+                          reinterpret_cast<void*>(melon_fflush));
   RegisterSyntheticSymbol("libc.so", "fgetc",
-                          reinterpret_cast<void*>(mocktail_getc));
+                          reinterpret_cast<void*>(melon_getc));
   RegisterSyntheticSymbol("libc.so", "fgets",
-                          reinterpret_cast<void*>(mocktail_fgets));
+                          reinterpret_cast<void*>(melon_fgets));
   RegisterSyntheticSymbol("libc.so", "fileno",
-                          reinterpret_cast<void*>(mocktail_fileno));
+                          reinterpret_cast<void*>(melon_fileno));
   RegisterSyntheticSymbol("libc.so", "fprintf",
-                          reinterpret_cast<void*>(mocktail_fprintf));
+                          reinterpret_cast<void*>(melon_fprintf));
   RegisterSyntheticSymbol("libc.so", "fputc",
-                          reinterpret_cast<void*>(mocktail_fputc));
+                          reinterpret_cast<void*>(melon_fputc));
   RegisterSyntheticSymbol("libc.so", "fputs",
-                          reinterpret_cast<void*>(mocktail_fputs));
+                          reinterpret_cast<void*>(melon_fputs));
   RegisterSyntheticSymbol("libc.so", "fputwc",
-                          reinterpret_cast<void*>(mocktail_fputwc));
+                          reinterpret_cast<void*>(melon_fputwc));
   RegisterSyntheticSymbol("libc.so", "fread",
-                          reinterpret_cast<void*>(mocktail_fread));
+                          reinterpret_cast<void*>(melon_fread));
   RegisterSyntheticSymbol("libc.so", "fscanf",
-                          reinterpret_cast<void*>(mocktail_fscanf));
+                          reinterpret_cast<void*>(melon_fscanf));
   RegisterSyntheticSymbol("libc.so", "fseek",
-                          reinterpret_cast<void*>(mocktail_fseek));
+                          reinterpret_cast<void*>(melon_fseek));
   RegisterSyntheticSymbol("libc.so", "fseeko",
-                          reinterpret_cast<void*>(mocktail_fseeko));
+                          reinterpret_cast<void*>(melon_fseeko));
   RegisterSyntheticSymbol("libc.so", "ftell",
-                          reinterpret_cast<void*>(mocktail_ftell));
+                          reinterpret_cast<void*>(melon_ftell));
   RegisterSyntheticSymbol("libc.so", "ftello",
-                          reinterpret_cast<void*>(mocktail_ftello));
+                          reinterpret_cast<void*>(melon_ftello));
   RegisterSyntheticSymbol("libc.so", "fwrite",
-                          reinterpret_cast<void*>(mocktail_fwrite));
+                          reinterpret_cast<void*>(melon_fwrite));
   RegisterSyntheticSymbol("libc.so", "getc",
-                          reinterpret_cast<void*>(mocktail_getc));
+                          reinterpret_cast<void*>(melon_getc));
   RegisterSyntheticSymbol("libc.so", "setvbuf",
-                          reinterpret_cast<void*>(mocktail_setvbuf));
+                          reinterpret_cast<void*>(melon_setvbuf));
   RegisterSyntheticSymbol("libc.so", "ungetc",
-                          reinterpret_cast<void*>(mocktail_ungetc));
+                          reinterpret_cast<void*>(melon_ungetc));
   RegisterSyntheticSymbol("libc.so", "vfprintf",
-                          reinterpret_cast<void*>(mocktail_vfprintf));
+                          reinterpret_cast<void*>(melon_vfprintf));
   RegisterSyntheticSymbol("libc.so", "vfscanf",
-                          reinterpret_cast<void*>(mocktail_vfscanf));
+                          reinterpret_cast<void*>(melon_vfscanf));
 }
 
 void RegisterBionicDynamicLoaderForLibdl() {

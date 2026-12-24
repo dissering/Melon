@@ -11,13 +11,13 @@
 
 #include "plugins/helper/sdk_source.h"
 
-namespace nightcap::plugins::helper {
+namespace melon::plugins::helper {
 namespace {
 
 constexpr char kBootName[] = "<boot>";
-constexpr char kNativeName[] = "nightcap:native";
-constexpr char kInternalName[] = "nightcap:internal";
-constexpr char kPluginName[] = "nightcap:plugin";
+constexpr char kNativeName[] = "melon:native";
+constexpr char kInternalName[] = "melon:internal";
+constexpr char kPluginName[] = "melon:plugin";
 constexpr std::size_t kMaxTimers = 1000;
 constexpr std::size_t kMaxStackBytes = 1024 * 1024;
 
@@ -420,7 +420,7 @@ char* PluginRunner::Normalize(JSContext* context, const char* base,
                               const char* name, void*) {
   const std::string_view requested(name);
   const std::string_view from(base);
-  if (requested.rfind("nightcap:", 0) == 0) {
+  if (requested.rfind("melon:", 0) == 0) {
     // Only the SDK reaches its internals.
     const bool internal = requested == kNativeName || requested == kInternalName;
     const bool allowed = requested == kPluginName ||

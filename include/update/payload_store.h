@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_PAYLOAD_STORE_H_
-#define MOCKTAIL_UPDATE_PAYLOAD_STORE_H_
+#ifndef MELON_UPDATE_PAYLOAD_STORE_H_
+#define MELON_UPDATE_PAYLOAD_STORE_H_
 
 #include <array>
 #include <cstdint>
@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct PayloadStoreResult {
   std::string payload_id;
@@ -72,6 +72,6 @@ class PayloadStore final {
   ManifestWriteFault manifest_write_fault_;
 };
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_PAYLOAD_STORE_H_
+#endif  // MELON_UPDATE_PAYLOAD_STORE_H_

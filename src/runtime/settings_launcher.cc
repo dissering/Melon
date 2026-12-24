@@ -8,12 +8,12 @@
 
 #include "runtime/helper_program.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 std::filesystem::path FindSettingsWindow(const Environment& environment) {
-  return FindHelperProgram(environment, "MOCKTAIL_SETTINGS_HELPER",
-                           "mocktail_settings");
+  return FindHelperProgram(environment, "MELON_SETTINGS_HELPER",
+                           "melon_settings");
 }
 
 bool ExecSettingsWindow(const Environment& environment, bool settings_page,
@@ -21,7 +21,7 @@ bool ExecSettingsWindow(const Environment& environment, bool settings_page,
                         std::string* error) {
   const std::filesystem::path helper = FindSettingsWindow(environment);
   if (helper.empty()) {
-    *error = "the settings window program (mocktail_settings) is not "
+    *error = "the settings window program (melon_settings) is not "
              "installed";
     return false;
   }
@@ -44,4 +44,4 @@ bool ExecSettingsWindow(const Environment& environment, bool settings_page,
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

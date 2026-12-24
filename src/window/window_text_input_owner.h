@@ -1,11 +1,11 @@
-#ifndef MOCKTAIL_WINDOW_WINDOW_TEXT_INPUT_OWNER_H_
-#define MOCKTAIL_WINDOW_WINDOW_TEXT_INPUT_OWNER_H_
+#ifndef MELON_WINDOW_WINDOW_TEXT_INPUT_OWNER_H_
+#define MELON_WINDOW_WINDOW_TEXT_INPUT_OWNER_H_
 
 #include <atomic>
 #include <cstdint>
 #include <mutex>
 
-namespace mocktail {
+namespace melon {
 namespace window {
 
 struct TextInputArea {
@@ -103,6 +103,6 @@ class SdlTextInputBackend final : public TextInputBackend {
 };
 
 }  // namespace window
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_WINDOW_WINDOW_TEXT_INPUT_OWNER_H_
+#endif  // MELON_WINDOW_WINDOW_TEXT_INPUT_OWNER_H_

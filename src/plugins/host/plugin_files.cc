@@ -10,7 +10,7 @@
 #include <cerrno>
 #include <cstring>
 
-namespace nightcap::plugins::host {
+namespace melon::plugins::host {
 namespace {
 
 constexpr std::size_t kMaxPathBytes = 512;

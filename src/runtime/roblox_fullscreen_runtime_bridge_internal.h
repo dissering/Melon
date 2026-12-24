@@ -1,10 +1,10 @@
-#ifndef MOCKTAIL_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_INTERNAL_H_
-#define MOCKTAIL_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_INTERNAL_H_
+#ifndef MELON_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_INTERNAL_H_
+#define MELON_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_INTERNAL_H_
 
 #include <cstddef>
 #include <cstdint>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace internal {
 
@@ -15,6 +15,6 @@ bool HasExpectedFullscreenSetterContract(const std::uint8_t* code,
 
 }  // namespace internal
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_INTERNAL_H_
+#endif  // MELON_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_INTERNAL_H_

@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 namespace {
 
@@ -598,10 +598,10 @@ Status RobloxInputRuntime::Initialize(RobloxInputViewport viewport,
                "  [input] typed production input ready: mouse=1 touch=1 "
                "keyboard=1 text=1 gamepad=%d\n",
                SupportsGamepads() ? 1 : 0);
-  const char* trace = std::getenv("NIGHTCAP_INPUT_TRACE");
+  const char* trace = std::getenv("MELON_INPUT_TRACE");
   if (trace != nullptr && trace[0] != '\0' && std::strcmp(trace, "0") != 0) {
     router_.SetTraceEnabled(true);
-    std::fprintf(stderr, "  [input] NIGHTCAP_INPUT_TRACE on: one line per "
+    std::fprintf(stderr, "  [input] MELON_INPUT_TRACE on: one line per "
                          "input event\n");
   }
   return Status::Ok();
@@ -724,4 +724,4 @@ void RobloxInputRuntime::LogFirstDispatch(
 }
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon

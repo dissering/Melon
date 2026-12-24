@@ -3,7 +3,7 @@
 #include <string>
 #include <utility>
 
-namespace mocktail::update {
+namespace melon::update {
 namespace {
 
 void AppendFailure(std::string* aggregate, std::string_view provider,
@@ -83,4 +83,4 @@ ProviderDownloadResult ProviderChain::DownloadVerified(
   return result;
 }
 
-}  // namespace mocktail::update
+}  // namespace melon::update

@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstdio>
 
-namespace mocktail::window {
+namespace melon::window {
 
 namespace {
 
@@ -100,4 +100,4 @@ std::vector<std::string> RightDragMotionTrace::Observe(
   return lines;
 }
 
-}  // namespace mocktail::window
+}  // namespace melon::window

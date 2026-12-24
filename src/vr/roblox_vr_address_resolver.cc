@@ -15,7 +15,7 @@
 #include <string_view>
 #include <utility>
 
-namespace mocktail::vr::internal {
+namespace melon::vr::internal {
 namespace {
 
 constexpr std::string_view kRttiName = "N3RBX8Graphics13DebugDeviceVRE";
@@ -888,4 +888,4 @@ std::string VrFileImage::DecodeAps2(std::uint64_t at, std::uint64_t size) {
   return bad ? "truncated APS2 stream" : "";
 }
 
-}  // namespace mocktail::vr::internal
+}  // namespace melon::vr::internal

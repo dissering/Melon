@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_UPDATE_APK_BUNDLE_H_
-#define MOCKTAIL_UPDATE_APK_BUNDLE_H_
+#ifndef MELON_UPDATE_APK_BUNDLE_H_
+#define MELON_UPDATE_APK_BUNDLE_H_
 
 #include <cstdint>
 #include <filesystem>
@@ -10,7 +10,7 @@
 
 #include "update/compatibility_catalog.h"
 
-namespace mocktail::update {
+namespace melon::update {
 
 struct PreparedPayload {
   std::filesystem::path directory;
@@ -43,6 +43,6 @@ PreparedPayload PreparePayloadFromArchives(
 ExpectedPayloadIdentity ExactPayloadIdentity(
     const SupportedPayloadProfile& profile);
 
-}  // namespace mocktail::update
+}  // namespace melon::update
 
-#endif  // MOCKTAIL_UPDATE_APK_BUNDLE_H_
+#endif  // MELON_UPDATE_APK_BUNDLE_H_

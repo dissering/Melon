@@ -14,7 +14,7 @@
 #include <cstdlib>
 #include <cstring>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 namespace {
 
 uint64_t NowNs() {
@@ -153,7 +153,7 @@ EnginePumpRestMode ActiveEnginePumpRestMode() {
         "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor");
     inputs.cpu_has_waitpkg = CpuHasWaitPkg();
     inputs.cpu_has_mwaitx = CpuHasMwaitx();
-    inputs.override = std::getenv("MOCKTAIL_ENGINE_PUMP_REST");
+    inputs.override = std::getenv("MELON_ENGINE_PUMP_REST");
     return ChooseEnginePumpRestMode(inputs);
   }();
   return mode;
@@ -182,4 +182,4 @@ uint64_t RestAfterEnginePump(EnginePumpRestMode mode) {
   return kEnginePumpRestNs;
 }
 
-}  // namespace mocktail::runtime
+}  // namespace melon::runtime

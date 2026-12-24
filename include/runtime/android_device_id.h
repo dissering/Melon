@@ -1,10 +1,10 @@
-#ifndef MOCKTAIL_RUNTIME_ANDROID_DEVICE_ID_H_
-#define MOCKTAIL_RUNTIME_ANDROID_DEVICE_ID_H_
+#ifndef MELON_RUNTIME_ANDROID_DEVICE_ID_H_
+#define MELON_RUNTIME_ANDROID_DEVICE_ID_H_
 
 #include <filesystem>
 #include <string>
 
-namespace mocktail::runtime {
+namespace melon::runtime {
 
 struct AndroidDeviceId {
   std::string value;

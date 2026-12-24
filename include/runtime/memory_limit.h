@@ -1,5 +1,5 @@
-#ifndef MOCKTAIL_RUNTIME_MEMORY_LIMIT_H_
-#define MOCKTAIL_RUNTIME_MEMORY_LIMIT_H_
+#ifndef MELON_RUNTIME_MEMORY_LIMIT_H_
+#define MELON_RUNTIME_MEMORY_LIMIT_H_
 
 #include <atomic>
 #include <cstdint>
@@ -8,7 +8,7 @@
 
 #include "runtime/owned_pthread.h"
 
-namespace mocktail {
+namespace melon {
 namespace runtime {
 
 struct ProcessMemoryUsage {
@@ -58,6 +58,6 @@ class MemoryLimitWatchdog final {
 };
 
 }  // namespace runtime
-}  // namespace mocktail
+}  // namespace melon
 
-#endif  // MOCKTAIL_RUNTIME_MEMORY_LIMIT_H_
+#endif  // MELON_RUNTIME_MEMORY_LIMIT_H_

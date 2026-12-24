@@ -1,6 +1,6 @@
-#include "mocktail/vr/openxr_backend.h"
+#include "melon/vr/openxr_backend.h"
 #include <cstdlib>
-namespace mocktail::vr {
+namespace melon::vr {
 bool PreferSrgbEyeSwapchain(const std::string &setting,
                             const std::string &runtime_name) {
   if (setting == "1")
@@ -24,7 +24,7 @@ std::string VrRuntimeUnavailableHint(bool user_selected,
            "' is unavailable. Start its server "
            "(WiVRn, or SteamVR with ALVR) and connect the headset. Run the "
            "server and "
-           "Mocktail as the same desktop user in the same runtime environment.";
+           "Melon as the same desktop user in the same runtime environment.";
   }
   return "The registered OpenXR runtime is unavailable. Start WiVRn or SteamVR "
          "with ALVR and "
@@ -36,7 +36,7 @@ VrBackendMode ResolveVrBackendMode(bool vr_enabled) {
   if (!vr_enabled) {
     return VrBackendMode::kDisabled;
   }
-  const char *value = std::getenv("MOCKTAIL_VR_BACKEND");
+  const char *value = std::getenv("MELON_VR_BACKEND");
   const std::string mode = value ? value : "xr";
   if (mode == "native" || mode == "native-stereo") {
     return VrBackendMode::kNativeOnly;
@@ -56,4 +56,4 @@ const char *VrBackendModeName(VrBackendMode mode) {
   return "disabled";
 }
 
-} // namespace mocktail::vr
+} // namespace melon::vr

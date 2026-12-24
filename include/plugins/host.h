@@ -1,5 +1,5 @@
-#ifndef NIGHTCAP_PLUGINS_HOST_H_
-#define NIGHTCAP_PLUGINS_HOST_H_
+#ifndef MELON_PLUGINS_HOST_H_
+#define MELON_PLUGINS_HOST_H_
 
 #include <chrono>
 #include <cstdint>
@@ -15,7 +15,7 @@
 #include "plugins/capability.h"
 #include "plugins/panel.h"
 
-namespace nightcap::plugins {
+namespace melon::plugins {
 
 inline constexpr std::size_t kEventQueueDepth = 256;
 
@@ -49,7 +49,7 @@ struct HostOptions {
   std::filesystem::path storage_dir;
   std::uint64_t storage_limit_bytes = 50ull << 20;
   std::uint64_t storage_entry_limit = 10000;
-  // The account Nightcap started with; 0 or less: signed out.
+  // The account Melon started with; 0 or less: signed out.
   std::int64_t account_user_id = 0;
   // The FastFlags this launch applied: name to {value, source}.
   nlohmann::json flags = nlohmann::json::object();
