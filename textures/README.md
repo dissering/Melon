@@ -57,8 +57,8 @@ mkdir -p "$dir"
 cp my-cursor.png "$dir/ArrowCursor.png"
 ```
 
-Restart the game. The layout matches Sober's `asset_overlay` folder, so a file
-set made for Sober can be copied in as it is. The Flatpak build keeps the
+Restart the game. Files go at the same relative path Roblox uses inside
+the client. The Flatpak build keeps the
 folder at `~/.var/app/io.github.dissering.Melon/data/melon/asset_overlay`.
 
 Roblox downloads some of these files, such as the shift lock and text cursors,

@@ -9,8 +9,7 @@ ships them; Melon never edits them on disk.
 The Android app is built for Android, not Linux, so Melon loads it with its
 own loader and gives it Linux versions of the Android parts it calls: the
 system library, graphics, audio, input and the Java side of the app. Every
-project that runs the Android client on Linux has to work this way, Sober
-included.
+project that runs the Android client on Linux has to work this way.
 
 By default Melon changes nothing inside Roblox's code. A few optional
 features change how the client looks, and they do it in memory while it runs:

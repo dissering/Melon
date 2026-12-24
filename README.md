@@ -105,7 +105,7 @@ melon play --dry-run         # show the core command, launch nothing
 melon --version
 ```
 
-## Updates, installation, and Elixir features on Linux
+## Updates and installation
 
 **Auto-update:** `melon update` checks GitHub releases (throttled to
 `update_check_interval_hours`, default 24) and installs newer CLI/core
@@ -124,21 +124,6 @@ backend/payload status (via the sibling `melon_updater` when
 present); `melon install <libroblox.so|Roblox.apk>` extracts/sets
 `roblox_library` and plays (`--no-play` only sets it);
 `melon install --rollback` restores the previous payload.
-
-| Elixir feature (Windows/Tauri) | Melon (Linux/CLI) |
-| --- | --- |
-| Install & play, select APK, manage versions | `melon install [PATH\|--status\|--rollback]` |
-| `Elixir.exe --install` (separate installer/upgrade) | `melon --install` |
-| Continue row, details, play time, rejoin server | `melon history`, `melon rejoin [TEXT]` |
-| Game covers on Home/Continue | No web UI on Linux CLI — history lists the same games by URI/time/profile |
-| Remove from history / clear history | `melon history --forget TEXT`, `--clear` |
-| Ctrl+K search games and settings | `melon search TEXT` |
-| Profiles/accounts, several at once, links use selected profile | Named instances (`melon accounts`, `instance_accounts` labels, `active_instance`); each instance has its own sign-in session |
-| Fast Flags presets, searchable editor (with flag descriptions), JSON import | `fflags`/`fflag_presets` in config, `melon fflags search/describe/import` |
-| Mods / local assets | `melon assets [--list\|--create]`, overlay dirs (below) |
-| Discord Rich Presence + Join (public servers only) | Synced `discord_*` keys incl. `discord_join_public_only` |
-| Renderer: Automatic (Vulkan first), ANGLE, OpenGL | `graphics_backend: auto\|direct-vulkan\|angle-vulkan\|opengl` |
-| Interface animations, WebView2, Mesa Dozen, Task Manager names | Windows-only — not applicable, not ported |
 
 ## Plugins, textures and assets
 
@@ -159,8 +144,7 @@ in `~/.config/melon/textures/` (`MELON_TEXTURE_OVERRIDE_DIR` relocates
 them; `MELON_TEXTURE_DUMP_DIR` dumps what Roblox uploads so you can
 find a hash). **Asset overlay** files replace files Roblox ships
 (cursors, fonts, sounds) at the same relative path under
-`~/.local/share/melon/asset_overlay/` — the Sober layout, so Sober
-overlay folders copy across (`MELON_ASSET_OVERLAY_DIR`,
+`~/.local/share/melon/asset_overlay/` (`MELON_ASSET_OVERLAY_DIR`,
 `MELON_ASSET_TRACE=1` for `[asset] open/miss` logging). Details in
 [textures/README.md](textures/README.md); `melon assets --create`
 makes the overlay directory.
