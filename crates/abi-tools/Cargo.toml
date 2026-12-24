@@ -1,0 +1,33 @@
+[package]
+name = "abi-tools"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Rust port of the Melon Roblox HostAbi solver scripts"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+capstone = "0.13"
+sha2 = "0.10"
+blake2 = "0.10"
+flate2 = "1"
+indexmap = "2"
+
+[[bin]]
+name = "roblox_abi_solver"
+path = "src/bin/roblox_abi_solver.rs"
+
+[[bin]]
+name = "roblox_abi_targets"
+path = "src/bin/roblox_abi_targets.rs"
+
+[[bin]]
+name = "roblox_function_index"
+path = "src/bin/roblox_function_index.rs"
+
+[[bin]]
+name = "roblox_abi_check"
+path = "src/bin/roblox_abi_check.rs"
+
+[profile.release]
+opt-level = 2
