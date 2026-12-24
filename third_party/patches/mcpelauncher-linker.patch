@@ -199,10 +199,10 @@ index cb70ca162..4d0dfa0b4 100644
 @@ -32,0 +33 @@
 +#include <stdint.h>
 @@ -47,0 +49,6 @@
-+extern "C" void mocktail_before_soinfo_constructors(const char* realpath,
++extern "C" void melon_before_soinfo_constructors(const char* realpath,
 +                                                    uintptr_t base)
 +    __attribute__((weak));
-+extern "C" bool mocktail_should_skip_soinfo_constructors(const char* realpath)
++extern "C" bool melon_should_skip_soinfo_constructors(const char* realpath)
 +    __attribute__((weak));
 +
 @@ -225,5 +225,25 @@ const ElfW(Sym)* soinfo_do_lookup(const char* name, const version_info* vi,
@@ -248,11 +248,11 @@ index cb70ca162..4d0dfa0b4 100644
 +                            reinterpret_cast<void*>(functions[i]), offset);
 +    }
 @@ -584,0 +607,8 @@ void soinfo::call_constructors() {
-+  if (mocktail_before_soinfo_constructors != nullptr) {
-+    mocktail_before_soinfo_constructors(get_realpath(), load_bias);
++  if (melon_before_soinfo_constructors != nullptr) {
++    melon_before_soinfo_constructors(get_realpath(), load_bias);
 +  }
-+  if (mocktail_should_skip_soinfo_constructors != nullptr &&
-+      mocktail_should_skip_soinfo_constructors(get_realpath())) {
++  if (melon_should_skip_soinfo_constructors != nullptr &&
++      melon_should_skip_soinfo_constructors(get_realpath())) {
 +    PRINT("\"%s\": skipping constructors by Mocktail hook", get_realpath());
 +    return;
 +  }

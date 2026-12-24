@@ -46,10 +46,10 @@
 #include "linker_relocate.h"
 #include "linker_utils.h"
 
-extern "C" void mocktail_before_soinfo_constructors(const char* realpath,
+extern "C" void melon_before_soinfo_constructors(const char* realpath,
                                                     uintptr_t base)
     __attribute__((weak));
-extern "C" bool mocktail_should_skip_soinfo_constructors(const char* realpath)
+extern "C" bool melon_should_skip_soinfo_constructors(const char* realpath)
     __attribute__((weak));
 
 // Enable the slow lookup path if symbol lookups should be logged.
@@ -624,11 +624,11 @@ void soinfo::call_constructors() {
 #endif
 
   mcpelauncher_linker_notifylldb(get_realpath(), base);
-  if (mocktail_before_soinfo_constructors != nullptr) {
-    mocktail_before_soinfo_constructors(get_realpath(), load_bias);
+  if (melon_before_soinfo_constructors != nullptr) {
+    melon_before_soinfo_constructors(get_realpath(), load_bias);
   }
-  if (mocktail_should_skip_soinfo_constructors != nullptr &&
-      mocktail_should_skip_soinfo_constructors(get_realpath())) {
+  if (melon_should_skip_soinfo_constructors != nullptr &&
+      melon_should_skip_soinfo_constructors(get_realpath())) {
     PRINT("\"%s\": skipping constructors by Mocktail hook", get_realpath());
     return;
   }

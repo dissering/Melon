@@ -185,3 +185,5 @@ lsan.log*
 /docs/plans/
 docs/internal
 crates/melon-cli/target/
+
+build-local/
