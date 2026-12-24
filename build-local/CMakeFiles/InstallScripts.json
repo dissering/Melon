@@ -1,0 +1,10 @@
+{
+	"InstallScripts" : 
+	[
+		"/src/build-local/cmake_install.cmake",
+		"/src/build-local/third_party/mcpelauncher-linker/cmake_install.cmake",
+		"/src/build-local/third_party/Vulkan-Headers/cmake_install.cmake",
+		"/src/build-local/stubs/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

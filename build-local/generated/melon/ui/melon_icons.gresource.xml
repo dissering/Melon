@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/dissering/Melon/icons">
+    <file alias="scalable/actions/melon-addons-symbolic.svg" preprocess="xml-stripblanks">melon-addons-symbolic.svg</file>
+    <file alias="scalable/actions/melon-check-symbolic.svg" preprocess="xml-stripblanks">melon-check-symbolic.svg</file>
+    <file alias="scalable/actions/melon-copy-symbolic.svg" preprocess="xml-stripblanks">melon-copy-symbolic.svg</file>
+    <file alias="scalable/actions/melon-discord-symbolic.svg" preprocess="xml-stripblanks">melon-discord-symbolic.svg</file>
+    <file alias="scalable/actions/melon-display-symbolic.svg" preprocess="xml-stripblanks">melon-display-symbolic.svg</file>
+    <file alias="scalable/actions/melon-edit-symbolic.svg" preprocess="xml-stripblanks">melon-edit-symbolic.svg</file>
+    <file alias="scalable/actions/melon-external-symbolic.svg" preprocess="xml-stripblanks">melon-external-symbolic.svg</file>
+    <file alias="scalable/actions/melon-flag-symbolic.svg" preprocess="xml-stripblanks">melon-flag-symbolic.svg</file>
+    <file alias="scalable/actions/melon-folder-open-symbolic.svg" preprocess="xml-stripblanks">melon-folder-open-symbolic.svg</file>
+    <file alias="scalable/actions/melon-folder-symbolic.svg" preprocess="xml-stripblanks">melon-folder-symbolic.svg</file>
+    <file alias="scalable/actions/melon-game-symbolic.svg" preprocess="xml-stripblanks">melon-game-symbolic.svg</file>
+    <file alias="scalable/actions/melon-gauge-symbolic.svg" preprocess="xml-stripblanks">melon-gauge-symbolic.svg</file>
+    <file alias="scalable/actions/melon-go-next-symbolic.svg" preprocess="xml-stripblanks">melon-go-next-symbolic.svg</file>
+    <file alias="scalable/actions/melon-go-previous-symbolic.svg" preprocess="xml-stripblanks">melon-go-previous-symbolic.svg</file>
+    <file alias="scalable/actions/melon-history-symbolic.svg" preprocess="xml-stripblanks">melon-history-symbolic.svg</file>
+    <file alias="scalable/actions/melon-home-symbolic.svg" preprocess="xml-stripblanks">melon-home-symbolic.svg</file>
+    <file alias="scalable/actions/melon-image-symbolic.svg" preprocess="xml-stripblanks">melon-image-symbolic.svg</file>
+    <file alias="scalable/actions/melon-info-symbolic.svg" preprocess="xml-stripblanks">melon-info-symbolic.svg</file>
+    <file alias="scalable/actions/melon-look-symbolic.svg" preprocess="xml-stripblanks">melon-look-symbolic.svg</file>
+    <file alias="scalable/actions/melon-more-symbolic.svg" preprocess="xml-stripblanks">melon-more-symbolic.svg</file>
+    <file alias="scalable/actions/melon-mouse-symbolic.svg" preprocess="xml-stripblanks">melon-mouse-symbolic.svg</file>
+    <file alias="scalable/actions/melon-music-symbolic.svg" preprocess="xml-stripblanks">melon-music-symbolic.svg</file>
+    <file alias="scalable/actions/melon-network-symbolic.svg" preprocess="xml-stripblanks">melon-network-symbolic.svg</file>
+    <file alias="scalable/actions/melon-play-symbolic.svg" preprocess="xml-stripblanks">melon-play-symbolic.svg</file>
+    <file alias="scalable/actions/melon-plus-symbolic.svg" preprocess="xml-stripblanks">melon-plus-symbolic.svg</file>
+    <file alias="scalable/actions/melon-reset-symbolic.svg" preprocess="xml-stripblanks">melon-reset-symbolic.svg</file>
+    <file alias="scalable/actions/melon-search-symbolic.svg" preprocess="xml-stripblanks">melon-search-symbolic.svg</file>
+    <file alias="scalable/actions/melon-servers-symbolic.svg" preprocess="xml-stripblanks">melon-servers-symbolic.svg</file>
+    <file alias="scalable/actions/melon-shield-symbolic.svg" preprocess="xml-stripblanks">melon-shield-symbolic.svg</file>
+    <file alias="scalable/actions/melon-sound-symbolic.svg" preprocess="xml-stripblanks">melon-sound-symbolic.svg</file>
+    <file alias="scalable/actions/melon-system-symbolic.svg" preprocess="xml-stripblanks">melon-system-symbolic.svg</file>
+    <file alias="scalable/actions/melon-vr-symbolic.svg" preprocess="xml-stripblanks">melon-vr-symbolic.svg</file>
+    <file alias="scalable/actions/melon-warn-symbolic.svg" preprocess="xml-stripblanks">melon-warn-symbolic.svg</file>
+  </gresource>
+</gresources>

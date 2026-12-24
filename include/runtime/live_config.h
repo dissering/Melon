@@ -9,6 +9,9 @@
 #include "runtime/environment.h"
 #include "runtime/runtime_config.h"
 #include "runtime/runtime_config_file.h"
+
+namespace melon::runtime {
+
 struct LiveConfigStamp {
   std::int64_t seconds = 0;
   std::int64_t nanoseconds = 0;
@@ -21,8 +24,6 @@ struct LiveConfigStamp {
 };
 
 LiveConfigStamp LiveConfigStampOf(const std::filesystem::path& file);
-
-namespace melon::runtime {
 
 // Take before launch exports settings to the environment, or they outrank saves.
 std::shared_ptr<const Environment> CopyProcessEnvironment();
