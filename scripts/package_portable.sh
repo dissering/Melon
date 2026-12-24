@@ -54,9 +54,7 @@ readonly -a PROJECT_ARTIFACTS=(
 )
 readonly FREEBSD_SOCKET_HELPER="melon_freebsd_socket_helper"
 
-readonly -a RUNTIME_SCRIPTS=(
-  collect_support_bundle.sh
-)
+readonly -a RUNTIME_SCRIPTS=()
 
 readonly STANDALONE_SUPPORT_PACKAGER="${PROJECT_ROOT}/scripts/package_standalone_support.sh"
 readonly STANDALONE_WEBKIT_PACKAGER="${PROJECT_ROOT}/scripts/package_standalone_webkit.sh"
