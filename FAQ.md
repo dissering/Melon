@@ -61,26 +61,6 @@ games with a Linux entry in Discord's list. Roblox has none, so no process
 name Melon could use would be detected. Only Roblox or Discord can change
 that.
 
-## Where does the server location come from?
-
-When the server location popup is on, Melon downloads the community
-[list of Roblox servers](https://github.com/Maneetbal/roblox-server-locations)
-at most once a week and finds the server in it, so no address is sent. For a
-server not on the list, it looks the address up at ipinfo.io, once per new
-server.
-With the popup off, nothing is looked up, even with the frame rate or ping
-shown.
-
-To see the location again during a game, pick **Show Server Location** from
-Melon's menu in the taskbar or app launcher, or run
-`melon-core --show-location`
-(`flatpak run io.github.dissering.Melon --show-location`). Bind that
-command in your desktop's shortcut settings to show it with a key.
-
-While the ping is shown, Melon times a small STUN request once a second to
-Roblox's STUN server next to your game server, where the datacentre has one.
-Elsewhere, or while your connection is down, it reads `-- ms`.
-
 ## Play on roblox.com only says to download Roblox
 
 Some privacy-focused Firefox-based browsers, such as Mullvad Browser and

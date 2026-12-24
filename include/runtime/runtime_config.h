@@ -64,15 +64,6 @@ struct InputCapabilityConfig {
 inline constexpr int kMaximumControllerDeadzone = 50;
 std::optional<int> ParseControllerDeadzone(std::string_view value);
 
-enum class OverlayPosition {
-  kTopCenter,
-  kTopRight,
-  kBottomLeft,
-  kBottomCenter,
-  kBottomRight,
-};
-
-inline constexpr int kMaximumOverlayLocationOffset = 200;
 
 // Ranges config.yaml accepts for the numeric vr.* keys.
 inline constexpr double kMinimumVrRenderScale = 0.25;
@@ -89,21 +80,6 @@ inline constexpr std::string_view kVrOptionVariables[] = {
     "MELON_VR_HAND_POSE_SOURCE", "MELON_VR_HAND_PITCH_OFFSET",
     "XR_RUNTIME_JSON",
 };
-
-struct OverlayConfig {
-  bool location = false;
-  bool location_flag = false;
-  int location_offset = 12;
-  bool fps = false;
-  bool ping = false;
-  OverlayPosition position = OverlayPosition::kBottomLeft;
-  bool valid = true;
-};
-
-std::optional<int> ParseOverlayLocationOffset(std::string_view value);
-
-std::optional<OverlayPosition> ParseOverlayPosition(std::string_view name);
-std::string_view OverlayPositionName(OverlayPosition position);
 
 struct NetworkProxyConfig {
   std::string scheme = "http";
@@ -223,16 +199,11 @@ class RuntimeConfig {
   bool texture_compression() const { return texture_compression_; }
   // Budget BC encodes, switching to the fast encoder when it runs dry.
   bool smooth_texture_loading() const { return smooth_texture_loading_; }
+  double resolution_scale() const { return resolution_scale_; }
   // Off, the asset_overlay folder is ignored.
   bool asset_overlay() const { return asset_overlay_; }
   bool texture_overrides() const { return texture_overrides_; }
-  const std::string& present_mode() const { return present_mode_; }
-  static bool IsValidPresentMode(std::string_view mode) {
-    return mode == "auto" || mode == "fifo" || mode == "mailbox" ||
-           mode == "immediate";
-  }
   const PerformancePolicy& performance() const { return performance_; }
-  bool mangohud() const { return mangohud_; }
   const std::string& audio_output_device() const {
     return audio_output_device_;
   }
@@ -250,7 +221,6 @@ class RuntimeConfig {
   bool use_system_proxy() const { return use_system_proxy_; }
   const DiscordRpcConfig& discord_rpc() const { return discord_rpc_; }
   bool discord_rpc_valid() const { return discord_rpc_valid_; }
-  const OverlayConfig& overlay() const { return overlay_; }
 
   // These legacy opt-ins create workers that do not own their VM/JNI state.
   // Empty and "0" values are disabled; every other non-empty value is unsafe.
@@ -269,7 +239,7 @@ class RuntimeConfig {
   VrMode vr_mode_ = kDefaultVrEnabled ? VrMode::kOn : VrMode::kOff;
   bool vr_valid_ = true;
   int server_history_ = melon::session::kServerHistoryDefault;
-  bool open_game_directly_ = false;
+  bool open_game_directly_ = true;
   bool close_on_leave_ = false;
   bool use_libsecret_ = false;
   std::filesystem::path roblox_library_path_ = "rbx_bin/libroblox.so";
@@ -289,11 +259,10 @@ class RuntimeConfig {
   std::string vsync_mode_ = "auto";
   bool texture_compression_ = true;
   bool smooth_texture_loading_ = true;
+  double resolution_scale_ = 1.0;
   bool asset_overlay_ = true;
   bool texture_overrides_ = true;
-  std::string present_mode_ = "auto";
   PerformancePolicy performance_;
-  bool mangohud_ = false;
   std::string audio_output_device_ = "default";
   bool audio_output_device_valid_ = true;
   std::string audio_input_device_ = "default";
@@ -302,7 +271,6 @@ class RuntimeConfig {
   std::optional<NetworkProxyConfig> network_proxy_;
   std::optional<std::filesystem::path> ca_bundle_;
   bool ca_bundle_valid_ = true;
-  OverlayConfig overlay_;
   DiscordRpcConfig discord_rpc_;
   bool discord_rpc_valid_ = true;
   std::vector<std::string> unsafe_detached_thread_overrides_;

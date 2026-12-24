@@ -75,7 +75,6 @@
 #include "plugins/melon/melon_plugins.h"
 #include "runtime/failure_dialog.h"
 #include "runtime/server_history_recorder.h"
-#include "runtime/server_info_overlay.h"
 #include "runtime/jnivm_platform_web_callbacks.h"
 #include "runtime/owned_pthread.h"
 #include "runtime/platform_cache_migration.h"
@@ -4573,12 +4572,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
   }
   melon::runtime::ServerMonitor server_monitor;
   server_monitor.Start();
-  melon::runtime::ServerInfoOverlay server_info(
-      server_monitor, runtime_config.overlay(),
-      CurrentRuntimePaths().config_file(), dependencies.overlay_baseline());
-  if (!runtime_config.headless()) {
-    server_info.Start();
-  }
   melon::session::ServerHistoryRecorder::Options server_history_options;
   server_history_options.file =
       melon::session::ServerHistoryFile(CurrentRuntimePaths().state_root());

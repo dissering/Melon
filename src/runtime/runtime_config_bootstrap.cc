@@ -57,15 +57,15 @@ launcher:
   server_history: 20
   # Boolean (default: true): Rejoin asks Roblox, with your sign-in, whether a public server still runs.
   check_servers: true
-  # Boolean (default: false): start the game without showing the launcher.
-  open_game_directly: false
+  # Boolean (default: true): start the game without showing the launcher.
+  open_game_directly: true
   # String (default: keep): what the launcher does once the game window shows.
   # keep, minimize (to the tray when the desktop has one), or close.
   after_play: keep
   # Boolean (default: false): bring the launcher back when the game closes, after minimize or close.
   reopen_after_game: false
   # Up to 4 setting keys, comma-separated: the quick settings on the launcher's Home.
-  # quick_settings: graphics.frame_rate_limit,overlay.fps
+  # quick_settings: graphics.frame_rate_limit,performance.gamemode
   # String (default: melon): Home's banner. melon, off, or custom.
   home_background: melon
   # home_background_image: /home/you/Pictures/dusk.jpg
@@ -95,6 +95,9 @@ graphics:
   # presents through the lowest-latency synchronized mode the driver offers
   # unless frame_rate_limit is unlimited.
   # vsync: off
+  # Optional render resolution scale (0.25-1.0, default 1.0): renders
+  # at that fraction of the window size and upscales; lower is faster.
+  # resolution_scale: 0.75
   # Boolean (default: true): keep ETC2/EAC textures compressed as BC7/BC4/BC5
   # on the GPU to use less video memory. Set false if textures look wrong;
   # new textures are then still compressed while video memory is low.
@@ -166,7 +169,6 @@ performance:
   # String (default: auto): request Feral GameMode when its host daemon and
   # client library are available. Supported values: auto, on, off.
   gamemode: auto
-  mangohud: false
 
 audio:
   # String (default: default): `default` follows the host system output.
@@ -194,24 +196,6 @@ input:
   # Whole number from 0 to 50 (default: 5): how far a controller stick moves,
   # in percent, before it counts. 0 turns the deadzone off.
   controller_deadzone: 5
-
-overlay:
-  # Boolean (default: false): show the game server's location for a few
-  # seconds after each join, at the top center. Downloads the community
-  # server list, and asks ipinfo.io about servers not on it, only while
-  # this is on.
-  location: false
-  # Boolean (default: false): show the country's flag instead of its code.
-  location_flag: false
-  # Integer (default: 12, 0-200): the location popup's distance from the top,
-  # in pixels. 12 lines it up with Roblox's top bar.
-  location_offset: 12
-  # Booleans (default: false): keep the frame rate and ping on screen in game.
-  fps: false
-  ping: false
-  # String (default: bottom_left): where the frame rate and ping go:
-  # top_center, top_right, bottom_left, bottom_center, or bottom_right.
-  position: bottom_left
 
 integrations:
   discord_rpc:

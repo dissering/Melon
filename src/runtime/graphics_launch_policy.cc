@@ -849,15 +849,6 @@ bool ApplyGraphicsLaunchPolicy(RuntimeConfig* runtime_config,
                                HostGpuDetector detect_gpus,
                                HostIcdLoader load_icds) {
   const RuntimeConfig& config = *runtime_config;
-  if (!RuntimeConfig::IsValidPresentMode(config.present_mode())) {
-    if (error != nullptr) *error = "cannot apply an invalid present mode";
-    return false;
-  }
-  if (config.present_mode() != "auto" &&
-      unsetenv("MESA_VK_WSI_PRESENT_MODE") != 0) {
-    if (error != nullptr) *error = "cannot clear Mesa present mode override";
-    return false;
-  }
   if (config.graphics_backend() == GraphicsBackend::kUnknown) {
     if (error != nullptr) {
       *error = "cannot apply an unknown graphics backend";
@@ -922,10 +913,9 @@ bool ApplyGraphicsLaunchPolicy(RuntimeConfig* runtime_config,
                     kVulkanClientSettingsOverrides, error) &&
          (!intel ||
           SetDefault("ANV_SYS_MEM_LIMIT", AnvSysMemLimitPercent(), error)) &&
-         (config.present_mode() != "auto" ||
-          SetDefault("MESA_VK_WSI_PRESENT_MODE",
-                     UnthrottledPresentation(config) ? "immediate" : "mailbox",
-                     error)) &&
+         SetDefault("MESA_VK_WSI_PRESENT_MODE",
+                    UnthrottledPresentation(config) ? "immediate" : "mailbox",
+                    error) &&
          // Move GEM_EXECBUFFER2 off the application thread onto Mesa's submit
          // worker so the render thread is not stuck in i915 ioctl.
          (!intel || SetDefault("MESA_VK_ENABLE_SUBMIT_THREAD", "1", error)) &&

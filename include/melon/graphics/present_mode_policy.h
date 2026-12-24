@@ -3,7 +3,6 @@
 
 #include <cstdint>
 #include <cstdio>
-#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -14,7 +13,6 @@
 namespace melon {
 namespace graphics {
 
-std::optional<VkPresentModeKHR> ExplicitPresentMode(PresentModePolicy policy);
 int ResolveSwapInterval(PresentModePolicy policy, int requested);
 
 PresentModePolicy CachedPresentModePolicy();

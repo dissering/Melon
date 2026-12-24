@@ -9,7 +9,6 @@
 #include <set>
 #include <system_error>
 
-#include "melon/graphics/present_mode_resolve.h"
 #include "runtime/device_profile.h"
 #include "runtime/frame_rate_policy.h"
 #include "runtime/runtime_config.h"
@@ -575,63 +574,6 @@ const std::vector<SettingsPage>& SettingsPages() {
                  "false",
                  {}},
             }},
-           {"Server location",
-            {
-                Live({"overlay.location",
-                      "Show after joining",
-                      "A popup at the top center.",
-                      SettingKind::kToggle,
-                      {},
-                      "false",
-                      {}}),
-                Live({"overlay.location_flag",
-                      "Country flag",
-                      "Instead of the country code.",
-                      SettingKind::kToggle,
-                      {},
-                      "false",
-                      {}}),
-                Live({"overlay.location_offset",
-                      "Distance from top",
-                      "In pixels. 12 lines it up with the top bar.",
-                      SettingKind::kNumber,
-                      {},
-                      "12",
-                      {},
-                      0,
-                      runtime::kMaximumOverlayLocationOffset,
-                      1}),
-            }},
-           {"Performance overlay",
-            {
-                Live({"overlay.fps",
-                      "Frame rate",
-                      "",
-                      SettingKind::kToggle,
-                      {},
-                      "false",
-                      {}}),
-                Live({"overlay.ping",
-                      "Ping",
-                      "",
-                      SettingKind::kToggle,
-                      {},
-                      "false",
-                      {}}),
-                Live({"overlay.position",
-                      "Position",
-                      "",
-                      SettingKind::kChoice,
-                      {
-                          {"top_center", "Top center"},
-                          {"top_right", "Top right"},
-                          {"bottom_left", "Bottom left"},
-                          {"bottom_center", "Bottom center"},
-                          {"bottom_right", "Bottom right"},
-                      },
-                      "bottom_left",
-                      {}}),
-            }},
        }},
       {"graphics",
        "Graphics",
@@ -680,22 +622,20 @@ const std::vector<SettingsPage>& SettingsPages() {
                  },
                  "",
                  {}},
-                {"graphics.present_mode",
-                 "Present mode",
-                 "Overrides VSync when set. Mailbox stops tearing and, where "
-                 "the driver allows it, does not cap the frame rate. Requires "
-                 "a restart.",
+                {"graphics.resolution_scale",
+                 "Resolution scale",
+                 "Renders at a smaller size and upscales to the window. "
+                 "Lower is faster and softer. Requires a restart.",
                  SettingKind::kChoice,
                  {
-                     {"", "Default"},
-                     {"fifo", "FIFO"},
-                     {"mailbox", "Mailbox"},
-                     {"immediate", "Immediate"},
+                     {"", "100%"},
+                     {"1", "100%"},
+                     {"0.75", "75%"},
+                     {"0.5", "50%"},
+                     {"0.25", "25%"},
                  },
                  "",
-                 {
-                     {"auto", ""},
-                 }},
+                 {}},
                 ConfirmOff(
                   {"graphics.texture_compression",
                   "Compress Textures",
@@ -1136,14 +1076,6 @@ const std::vector<SettingsPage>& SettingsPages() {
                      {"off", "Off"},
                  },
                  "auto",
-                 {}},
-                {"performance.mangohud",
-                 "MangoHud",
-                 "Show the MangoHud overlay on Vulkan backends. MangoHud "
-                 "must be installed.",
-                 SettingKind::kToggle,
-                 {},
-                 "false",
                  {}},
             }},
            {"Memory",
@@ -1615,14 +1547,6 @@ bool ToggleState(const Setting& setting, std::string_view value) {
   return (value.empty() ? setting.default_value : value) == "true";
 }
 
-std::string PresentModeDefaultLabel(std::string_view vsync,
-                                    std::string_view frame_rate_limit) {
-  return graphics::ResolvePresentModePolicy(vsync, frame_rate_limit) ==
-                 graphics::PresentModePolicy::kUnthrottled
-             ? "Default (Immediate)"
-             : "Default (VSync)";
-}
-
 FrameRate ParseFrameRate(std::string_view value) {
   // The loader's own reading of the key, so the window and Melon cannot
   // disagree about what a value means.
@@ -1721,13 +1645,6 @@ std::string SettingsDocument::Value(std::string_view key) const {
   if (key == kProxyKey) {
     return ProxyValue(file);
   }
-  if (key == "overlay.location" && !file.Get(key).found) {
-    const auto legacy = file.Get("overlay.server_info");
-    if (legacy.found) {
-      return legacy.value == "notice" || legacy.value == "always" ? "true"
-                                                                  : "false";
-    }
-  }
   return file.Get(key).value;
 }
 
@@ -1792,24 +1709,11 @@ bool SettingsDocument::IsActive(std::string_view key) const {
   if (key == "cursor" && IsSwitchedOn("input.system_cursor")) {
     return false;
   }
-  if ((key == "overlay.location_flag" || key == "overlay.location_offset") &&
-      !IsSwitchedOn("overlay.location")) {
-    return false;
-  }
   if (key == "launcher.reopen_after_game") {
     const std::string after_play = Value("launcher.after_play");
     if (after_play.empty() || after_play == "keep") {
       return false;
     }
-  }
-  if (key == "overlay.position" && !IsSwitchedOn("overlay.fps") &&
-      !IsSwitchedOn("overlay.ping")) {
-    return false;
-  }
-  if (key == "graphics.present_mode" &&
-      runtime::RuntimeConfig::ParseGraphicsBackend(Value("graphics.backend")) ==
-          runtime::GraphicsBackend::kSystem) {
-    return false;
   }
   for (std::size_t dot = key.find('.'); dot != std::string_view::npos;
        dot = key.find('.', dot + 1)) {
@@ -1825,9 +1729,8 @@ bool SettingsDocument::IsActive(std::string_view key) const {
 }
 
 std::string SettingsDocument::DefaultChoiceLabel(const Setting& setting) const {
-  if (setting.key != "graphics.present_mode") return {};
-  return PresentModeDefaultLabel(Value("graphics.vsync"),
-                                 Value("graphics.frame_rate_limit"));
+  (void)setting;
+  return {};
 }
 
 bool SettingsDocument::IsChanged(const Setting& setting) const {

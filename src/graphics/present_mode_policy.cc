@@ -27,8 +27,7 @@ PresentModePolicy CachedPresentModePolicy() {
     return ResolvePresentModePolicy(
         EnvironmentOr("MELON_VSYNC", "auto"),
         vr_enabled ? EnvironmentOr("MELON_VR_FRAME_RATE_LIMIT", "unlimited")
-                   : EnvironmentOr("MELON_FRAME_RATE_LIMIT", "-1"),
-        EnvironmentOr("MELON_PRESENT_MODE", "auto"));
+                   : EnvironmentOr("MELON_FRAME_RATE_LIMIT", "-1"));
   }();
   return policy;
 }
@@ -38,15 +37,6 @@ FilterPresentModes(PresentModePolicy policy,
                    const std::vector<VkPresentModeKHR> &host_modes) {
   if (policy == PresentModePolicy::kHostDefault || host_modes.empty()) {
     return host_modes;
-  }
-  if (const auto explicit_mode = ExplicitPresentMode(policy)) {
-    const auto supported = [&](VkPresentModeKHR mode) {
-      return std::find(host_modes.begin(), host_modes.end(), mode) !=
-             host_modes.end();
-    };
-    if (supported(*explicit_mode)) return {*explicit_mode};
-    if (supported(VK_PRESENT_MODE_FIFO_KHR)) return {VK_PRESENT_MODE_FIFO_KHR};
-    return {};
   }
   // Late frames: FIFO waits for the next vblank. FIFO_LATEST_READY and
   // MAILBOX present the newest image instead. FIFO_RELAXED only tears if
@@ -70,15 +60,6 @@ FilterPresentModes(PresentModePolicy policy,
     }
   }
   return host_modes;
-}
-
-std::optional<VkPresentModeKHR> ExplicitPresentMode(PresentModePolicy policy) {
-  switch (policy) {
-  case PresentModePolicy::kFifo: return VK_PRESENT_MODE_FIFO_KHR;
-  case PresentModePolicy::kMailbox: return VK_PRESENT_MODE_MAILBOX_KHR;
-  case PresentModePolicy::kImmediate: return VK_PRESENT_MODE_IMMEDIATE_KHR;
-  default: return std::nullopt;
-  }
 }
 
 int ResolveSwapInterval(PresentModePolicy policy, int requested) {
@@ -115,12 +96,6 @@ const char *PresentModePolicyName(PresentModePolicy policy) {
     return "vsync";
   case PresentModePolicy::kUnthrottled:
     return "unthrottled";
-  case PresentModePolicy::kFifo:
-    return "fifo";
-  case PresentModePolicy::kMailbox:
-    return "mailbox";
-  case PresentModePolicy::kImmediate:
-    return "immediate";
   }
   return "unknown";
 }
@@ -142,8 +117,6 @@ std::uint32_t PreferSwapchainMinImageCount(PresentModePolicy policy,
     if (min_images != 0) {
       count = std::max(count, min_images + 2);
     }
-  } else if (policy == PresentModePolicy::kMailbox) {
-    count = std::max(count, 3U);
   }
   if (max_images != 0) {
     count = std::min(count, max_images);

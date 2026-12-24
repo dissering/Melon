@@ -159,34 +159,7 @@ std::optional<NetworkProxyConfig> ReadNetworkProxy(
 
 namespace {
 
-constexpr std::pair<OverlayPosition, std::string_view> kOverlayPositions[] = {
-    {OverlayPosition::kTopCenter, "top_center"},
-    {OverlayPosition::kTopRight, "top_right"},
-    {OverlayPosition::kBottomLeft, "bottom_left"},
-    {OverlayPosition::kBottomCenter, "bottom_center"},
-    {OverlayPosition::kBottomRight, "bottom_right"},
-};
 
-}
-
-std::optional<OverlayPosition> ParseOverlayPosition(std::string_view name) {
-  for (const auto& [position, position_name] : kOverlayPositions) {
-    if (position_name == name) {
-      return position;
-    }
-  }
-  return std::nullopt;
-}
-
-std::optional<int> ParseOverlayLocationOffset(std::string_view value) {
-  int parsed = 0;
-  const char* end = value.data() + value.size();
-  const auto result = std::from_chars(value.data(), end, parsed);
-  if (result.ec != std::errc() || result.ptr != end || parsed < 0 ||
-      parsed > kMaximumOverlayLocationOffset) {
-    return std::nullopt;
-  }
-  return parsed;
 }
 
 std::optional<int> ParseControllerDeadzone(std::string_view value) {
@@ -198,15 +171,6 @@ std::optional<int> ParseControllerDeadzone(std::string_view value) {
     return std::nullopt;
   }
   return parsed;
-}
-
-std::string_view OverlayPositionName(OverlayPosition position) {
-  for (const auto& [candidate, name] : kOverlayPositions) {
-    if (candidate == position) {
-      return name;
-    }
-  }
-  return "bottom_left";
 }
 
 std::optional<NetworkProxyConfig> ParseNetworkProxyConfig(
@@ -302,29 +266,6 @@ RuntimeConfig RuntimeConfig::FromEnvironment(const Environment& environment) {
                                         &config.window_.high_dpi_valid);
   config.theme_mode_ =
       environment.GetOr("MELON_THEME", config.theme_mode_);
-  for (const auto& [name, field] :
-       {std::pair{"MELON_OVERLAY_LOCATION", &config.overlay_.location},
-        std::pair{"MELON_OVERLAY_LOCATION_FLAG",
-                  &config.overlay_.location_flag},
-        std::pair{"MELON_OVERLAY_FPS", &config.overlay_.fps},
-        std::pair{"MELON_OVERLAY_PING", &config.overlay_.ping}}) {
-    if (const std::optional<bool> shown = InputEnabled(environment, name)) {
-      *field = *shown;
-    }
-  }
-  if (const auto position = environment.Get("MELON_OVERLAY_POSITION");
-      position.has_value()) {
-    const auto parsed = ParseOverlayPosition(*position);
-    config.overlay_.valid = config.overlay_.valid && parsed.has_value();
-    config.overlay_.position = parsed.value_or(OverlayPosition::kBottomLeft);
-  }
-  if (const auto offset = environment.Get("MELON_OVERLAY_LOCATION_OFFSET");
-      offset.has_value()) {
-    const std::optional<int> parsed = ParseOverlayLocationOffset(*offset);
-    config.overlay_.valid = config.overlay_.valid && parsed.has_value();
-    config.overlay_.location_offset =
-        parsed.value_or(config.overlay_.location_offset);
-  }
   if (const auto servers = environment.Get("MELON_SERVER_HISTORY");
       servers.has_value()) {
     config.server_history_ =
@@ -450,6 +391,15 @@ RuntimeConfig RuntimeConfig::FromEnvironment(const Environment& environment) {
     }
   }
   config.vsync_mode_ = environment.GetOr("MELON_VSYNC", "auto");
+  {
+    const std::string scale_text =
+        environment.GetOr("MELON_RESOLUTION_SCALE", "1");
+    char* scale_end = nullptr;
+    const double scale = std::strtod(scale_text.c_str(), &scale_end);
+    if (scale_end != scale_text.c_str() && scale >= 0.25 && scale <= 1.0) {
+      config.resolution_scale_ = scale;
+    }
+  }
   config.texture_compression_ =
       environment.GetOr("MELON_ETC2_BC_TRANSCODE", "1") != "0";
   config.smooth_texture_loading_ =
@@ -458,8 +408,6 @@ RuntimeConfig RuntimeConfig::FromEnvironment(const Environment& environment) {
       environment.GetOr("MELON_ASSET_OVERLAY", "1") != "0";
   config.texture_overrides_ =
       environment.GetOr("MELON_TEXTURE_OVERRIDES", "1") != "0";
-  config.mangohud_ = environment.GetOr("MANGOHUD", "0") == "1";
-  config.present_mode_ = environment.GetOr("MELON_PRESENT_MODE", "auto");
   config.performance_ = ParsePerformancePolicy(
       environment.GetOr("MELON_MULTITHREADED_RENDERING", "0"),
       environment.GetOr("MELON_MEMORY_LIMIT_MB", "0"),

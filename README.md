@@ -70,11 +70,18 @@ your favourite editor (`melon config --edit`). On launch Melon syncs
 the relevant keys into the core's `config.yaml`/`fflags.json` in the
 same directory, preserving comments. Delete the file and run
 `melon init` to reset. See `config.example.json` for every key.
+Optimizations are built in rather than offered as toggles to turn
+off: GameMode (auto), multithreaded rendering, texture compression
+and smooth texture loading always on, and automatic present mode
+(follows the display refresh rate and the frame cap; the old
+present-mode/VSync override options are ignored if present in an
+old config). `resolution_scale` (0.25–1.0, also `--resolution-scale`
+on `play`) renders at a fraction of the window size and upscales.
 
 Highlights: renderer (`graphics_backend`/`use_opengl`), frame-rate
 cap/VSync/GameMode, window/HiDPI/close-on-leave, device presets
 (PC/mobile/console) + touch, Discord Rich Presence + Join button,
-FPS/ping/server-location overlays, launch presets, launch history
+launch presets, launch history
 (`melon history`, `melon rejoin`, `melon search`), Fast Flags with
 named presets and JSON import, asset-overlay mods, libsecret
 sessions, self-updates from GitHub releases. (No VR: OpenXR support
@@ -95,6 +102,8 @@ instance's core config, so each has its own sign-in session.
 One process per named instance. Use at your own risk: upstream
 refused this feature because Roblox's Terms of Use restrict running
 several clients, and accounts can be suspended for it (see the FAQ).
+Opening `melon` again while the default instance is running
+automatically starts the next free instance (2, 3, …) instead.
 
 ## Usage
 
@@ -102,6 +111,10 @@ several clients, and accounts can be suspended for it (see the FAQ).
 melon                        # open Roblox (no launcher window)
 melon play <URI>             # join a roblox:/roblox-player: link directly
 melon play --dry-run         # show the core command, launch nothing
+melon settings               # list every setting (get/set/unset/edit too)
+melon profiles               # launch presets; `melon profile use <name>`
+melon paths / logs / stop-all
+melon client-settings        # show/path/backup/reset the client-settings cache
 melon --version
 ```
 

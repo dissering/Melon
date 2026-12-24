@@ -222,6 +222,7 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       "graphics.backend",
       "graphics.frame_rate_limit",
       "graphics.vsync",
+      "graphics.resolution_scale",
       "graphics.texture_compression",
       "graphics.smooth_texture_loading",
       "assets.overlay",
@@ -231,7 +232,6 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       "performance.physics_worker_mode",
       "performance.memory_limit_mb",
       "performance.gamemode",
-      "performance.mangohud",
       "audio.output_device",
       "audio.input_device",
        "window.width",
@@ -244,13 +244,6 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
        "input.system_cursor",
        "input.hardware_cursor",
        "input.controller_deadzone",
-      "overlay.server_info",
-      "overlay.location",
-      "overlay.location_flag",
-      "overlay.location_offset",
-      "overlay.fps",
-      "overlay.ping",
-      "overlay.position",
       "compatibility.desktop_playability",
       "network.use_system_proxy",
       "network.proxy_host",
@@ -518,47 +511,7 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
     }
     (*environment)[std::string(option.variable)] = *configured;
   }
-  if (const auto legacy = value("overlay.server_info"); legacy.has_value()) {
-    if (*legacy != "off" && *legacy != "notice" && *legacy != "always") {
-      *error = "overlay.server_info must be off, notice, or always";
-      return false;
-    }
-    if (*legacy != "off" && !value("overlay.location").has_value()) {
-      (*environment)["MELON_OVERLAY_LOCATION"] = "on";
-    }
-  }
-  for (const auto& [key, variable] :
-       {std::pair{"overlay.location", "MELON_OVERLAY_LOCATION"},
-        std::pair{"overlay.location_flag", "MELON_OVERLAY_LOCATION_FLAG"},
-        std::pair{"overlay.fps", "MELON_OVERLAY_FPS"},
-        std::pair{"overlay.ping", "MELON_OVERLAY_PING"}}) {
-    if (const auto shown = value(key); shown.has_value()) {
-      bool parsed = false;
-      if (!ParseBoolean(*shown, &parsed)) {
-        *error = std::string(key) + " must be true or false";
-        return false;
-      }
-      (*environment)[variable] = parsed ? "on" : "off";
-    }
-  }
-  if (const auto position = value("overlay.position"); position.has_value()) {
-    if (!ParseOverlayPosition(*position).has_value()) {
-      *error =
-          "overlay.position must be top_center, top_right, bottom_left, "
-          "bottom_center, or bottom_right";
-      return false;
-    }
-    (*environment)["MELON_OVERLAY_POSITION"] = *position;
-  }
-  if (const auto offset = value("overlay.location_offset"); offset.has_value()) {
-    if (!ParseOverlayLocationOffset(*offset).has_value()) {
-      *error = "overlay.location_offset must be a whole number from 0 to " +
-               std::to_string(kMaximumOverlayLocationOffset);
-      return false;
-    }
-    (*environment)["MELON_OVERLAY_LOCATION_OFFSET"] = *offset;
-  }
-  if (const auto backend = value("graphics.backend"); backend.has_value()) {
+ backend.has_value()) {
     if (RuntimeConfig::ParseGraphicsBackend(*backend) ==
         GraphicsBackend::kUnknown) {
       *error = "graphics.backend is not supported: " + *backend;
@@ -580,6 +533,22 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       return false;
     }
     (*environment)["MELON_VSYNC"] = *vsync;
+  }
+  if (const auto scale = value("graphics.resolution_scale"); scale.has_value()) {
+    double parsed = 0.0;
+    bool valid = false;
+    try {
+      std::size_t consumed = 0;
+      parsed = std::stod(*scale, &consumed);
+      valid = consumed == scale->size() && parsed >= 0.25 && parsed <= 1.0;
+    } catch (...) {
+      valid = false;
+    }
+    if (!valid) {
+      *error = "graphics.resolution_scale must be a number from 0.25 to 1.0";
+      return false;
+    }
+    (*environment)["MELON_RESOLUTION_SCALE"] = *scale;
   }
   if (const auto compression = value("graphics.texture_compression");
       compression.has_value()) {
@@ -604,13 +573,8 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       (*environment)[variable] = parsed ? "1" : "0";
     }
   }
-  if (const auto mode = value("graphics.present_mode"); mode.has_value()) {
-    if (!RuntimeConfig::IsValidPresentMode(*mode)) {
-      *error = "graphics.present_mode must be auto, fifo, mailbox, or immediate";
-      return false;
-    }
-    (*environment)["MELON_PRESENT_MODE"] = *mode;
-  }
+  // graphics.present_mode is a recognized legacy key with no effect:
+  // present mode is built in (follows refresh rate + frame cap).
   if (const auto multithreaded_rendering =
           value("performance.multithreaded_rendering");
       multithreaded_rendering.has_value()) {
@@ -651,15 +615,6 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       return false;
     }
     (*environment)["MELON_GAMEMODE"] = GameModePolicyName(parsed);
-  }
-  if (const auto mangohud = value("performance.mangohud");
-      mangohud.has_value()) {
-    bool parsed = false;
-    if (!ParseBoolean(*mangohud, &parsed)) {
-      *error = "performance.mangohud must be true or false";
-      return false;
-    }
-    (*environment)["MANGOHUD"] = parsed ? "1" : "0";
   }
   if (const auto output_device = value("audio.output_device");
       output_device.has_value()) {
@@ -1218,16 +1173,15 @@ RuntimeConfigLoadResult Resolve(const Environment& environment, ValueMap yaml,
     result.error = "graphics backend is invalid";
   } else if (!result.config.theme_mode_valid()) {
     result.error = "theme mode is invalid";
-  } else if (!result.config.overlay().valid) {
-    result.error = "overlay settings are invalid";
   } else if (!result.config.window().high_dpi_valid) {
     result.error = "window high-DPI policy is invalid";
   } else if (result.config.vsync_mode() != "auto" &&
              result.config.vsync_mode() != "on" &&
              result.config.vsync_mode() != "off") {
     result.error = "VSync policy is invalid";
-  } else if (!RuntimeConfig::IsValidPresentMode(result.config.present_mode())) {
-    result.error = "graphics.present_mode must be auto, fifo, mailbox, or immediate";
+  } else if (result.config.resolution_scale() < 0.25 ||
+             result.config.resolution_scale() > 1.0) {
+    result.error = "graphics.resolution_scale must be from 0.25 to 1.0";
   } else if (!result.config.audio_output_device_valid()) {
     result.error = "audio output device is invalid";
   } else if (!result.config.audio_input_device_valid()) {
@@ -1275,8 +1229,8 @@ bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
     if (error != nullptr) *error = "cannot export an invalid VR configuration";
     return false;
   }
-  if (!RuntimeConfig::IsValidPresentMode(config.present_mode())) {
-    if (error != nullptr) *error = "cannot export an invalid present mode";
+  if (config.resolution_scale() < 0.25 || config.resolution_scale() > 1.0) {
+    if (error != nullptr) *error = "cannot export an invalid resolution scale";
     return false;
   }
   if (!config.device_profile_valid()) {
@@ -1359,22 +1313,6 @@ bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
       SetEnvironmentValue("MELON_GRAPHICS_BACKEND",
                           config.graphics_backend_name(), error) &&
       SetEnvironmentValue("MELON_THEME", config.theme_mode(), error) &&
-      SetEnvironmentValue("MELON_OVERLAY_LOCATION",
-                          config.overlay().location ? "on" : "off", error) &&
-      SetEnvironmentValue("MELON_OVERLAY_LOCATION_FLAG",
-                          config.overlay().location_flag ? "on" : "off",
-                          error) &&
-      SetEnvironmentValue(
-          "MELON_OVERLAY_LOCATION_OFFSET",
-          std::to_string(config.overlay().location_offset), error) &&
-      SetEnvironmentValue("MELON_OVERLAY_FPS",
-                          config.overlay().fps ? "on" : "off", error) &&
-      SetEnvironmentValue("MELON_OVERLAY_PING",
-                          config.overlay().ping ? "on" : "off", error) &&
-      SetEnvironmentValue("MELON_OVERLAY_POSITION",
-                          std::string(OverlayPositionName(
-                              config.overlay().position)),
-                          error) &&
       SetEnvironmentValue("MELON_WIN_WIDTH",
                           std::to_string(config.window().width), error) &&
       SetEnvironmentValue("MELON_WIN_HEIGHT",
@@ -1430,7 +1368,8 @@ bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
                           config.asset_overlay() ? "1" : "0", error) &&
       SetEnvironmentValue("MELON_TEXTURE_OVERRIDES",
                           config.texture_overrides() ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_PRESENT_MODE", config.present_mode(), error) &&
+      SetEnvironmentValue("MELON_RESOLUTION_SCALE",
+                          std::to_string(config.resolution_scale()), error) &&
       SetEnvironmentValue(
           "MELON_MULTITHREADED_RENDERING",
           config.performance().multithreaded_rendering ? "1" : "0", error) &&
@@ -1495,9 +1434,6 @@ bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
     if (!SetEnvironmentValue(name.c_str(), value, error)) {
       return false;
     }
-  }
-  if (config.mangohud() && !SetEnvironmentValue("MANGOHUD", "1", error)) {
-    return false;
   }
   if (config.ca_bundle().has_value()) {
     if (!SetEnvironmentValue("MELON_CA_BUNDLE",

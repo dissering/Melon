@@ -1490,9 +1490,7 @@ bool Init(int width, int height, const char* title) {
     g_state.min_swap_interval = min_interval;
     g_state.max_swap_interval = max_interval;
   }
-  if (graphics::ExplicitPresentMode(graphics::CachedPresentModePolicy())
-          .has_value() &&
-      !SetSwapInterval(1)) {
+  if (!SetSwapInterval(1)) {
     SDL_GL_DestroyContext(sdl_context);
     SDL_DestroyWindow(g_state.sdl_window);
     g_state.sdl_window = nullptr;
@@ -1995,10 +1993,6 @@ extern "C" void* melon_gl_proc_address(const char* name) {
 
 bool SetSwapInterval(int interval) {
   const auto policy = graphics::CachedPresentModePolicy();
-  // Only an explicit present_mode drives EGL; auto keeps the prior no-op.
-  if (!graphics::ExplicitPresentMode(policy).has_value()) {
-    return true;
-  }
   if (g_state.egl_display == nullptr || g_state.egl_context == nullptr ||
       g_state.egl_swap_interval == nullptr) {
     return false;
@@ -2023,9 +2017,7 @@ bool SetSwapInterval(int interval) {
   if (!logged.exchange(true, std::memory_order_relaxed)) {
     std::fprintf(stderr, "  [window] present_mode=%s swap_interval=%d%s\n",
                  graphics::PresentModePolicyName(policy), applied,
-                 policy == graphics::PresentModePolicy::kMailbox
-                     ? " (EGL has no mailbox selection; using FIFO)"
-                     : applied != requested ? " (driver fallback)" : "");
+                 applied != requested ? " (driver fallback)" : "");
   }
   return true;
 }

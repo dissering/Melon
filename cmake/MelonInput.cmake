@@ -25,7 +25,6 @@ add_library(melon_input_runtime STATIC
   ${MELON_INPUT_ROOT}/src/runtime/roblox_text_surface_overlay.cc
   ${MELON_INPUT_ROOT}/src/runtime/roblox_window_input_runtime.cc
   ${MELON_INPUT_ROOT}/src/runtime/roblox_xr_controller_input.cc
-  ${MELON_INPUT_ROOT}/src/runtime/server_info_overlay.cc
   ${MELON_INPUT_ROOT}/src/runtime/stun_ping.cc
   ${MELON_INPUT_ROOT}/src/runtime/server_monitor.cc
   ${MELON_INPUT_ROOT}/src/runtime/server_history_recorder.cc

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -3143,7 +3144,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
   }
   const melon::graphics::PresentModePolicy present_policy =
       melon::graphics::CachedPresentModePolicy();
-  const auto explicit_mode = melon::graphics::ExplicitPresentMode(present_policy);
   auto image_count_policy = present_policy;
   if (present_policy != melon::graphics::PresentModePolicy::kHostDefault) {
     bool mode_selected = false;
@@ -3181,23 +3181,13 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
                   melon::graphics::PresentModeKhrName(
                       create_info->presentMode),
                   melon::graphics::PresentModeKhrName(selected.front()),
-                  explicit_mode && selected.front() != *explicit_mode
-                      ? " (requested mode unsupported; using FIFO)" : "");
+                  "");
             }
             host_info.presentMode = selected.front();
             mode_selected = true;
-            if (explicit_mode && selected.front() != *explicit_mode) {
-              image_count_policy = melon::graphics::PresentModePolicy::kFifo;
-            }
           }
         }
       }
-    }
-    if (explicit_mode && !mode_selected) {
-      std::fprintf(stderr, "  [vulkan] cannot resolve present_mode=%s for surface\n",
-                   melon::graphics::PresentModePolicyName(present_policy));
-      observation.SetResult(VK_ERROR_INITIALIZATION_FAILED);
-      return VK_ERROR_INITIALIZATION_FAILED;
     }
     VkSurfaceCapabilitiesKHR capabilities{};
     if (host_caps != nullptr && physical_device != VK_NULL_HANDLE &&
@@ -3719,6 +3709,41 @@ VKAPI_ATTR VkResult VKAPI_CALL vkDeviceWaitIdle(VkDevice device) {
   return result;
 }
 
+static float MelonResolutionScale() {
+  static const float scale = [] {
+    const char* value = std::getenv("MELON_RESOLUTION_SCALE");
+    if (value == nullptr) return 1.0f;
+    char* end = nullptr;
+    const float parsed = std::strtof(value, &end);
+    if (end == value || parsed < 0.25f || parsed > 1.0f) return 1.0f;
+    return parsed;
+  }();
+  return scale;
+}
+
+// Scales reported surface extents down so the guest renders at a
+// smaller size; the compositor upscales the result to the window.
+static void MelonScaleSurfaceCapabilities(VkSurfaceCapabilitiesKHR* capabilities) {
+  const float scale = MelonResolutionScale();
+  if (capabilities == nullptr || scale >= 1.0f) return;
+  const auto scaled = [](std::uint32_t extent) {
+    if (extent == UINT32_MAX) return extent;
+    const std::uint32_t out = static_cast<std::uint32_t>(
+        std::llround(static_cast<double>(extent) * static_cast<double>(MelonResolutionScale())));
+    return out == 0 ? 1u : out;
+  };
+  capabilities->minImageExtent.width = scaled(capabilities->minImageExtent.width);
+  capabilities->minImageExtent.height = scaled(capabilities->minImageExtent.height);
+  capabilities->maxImageExtent.width = scaled(capabilities->maxImageExtent.width);
+  capabilities->maxImageExtent.height = scaled(capabilities->maxImageExtent.height);
+  if (capabilities->currentExtent.width != UINT32_MAX) {
+    capabilities->currentExtent.width = scaled(capabilities->currentExtent.width);
+  }
+  if (capabilities->currentExtent.height != UINT32_MAX) {
+    capabilities->currentExtent.height = scaled(capabilities->currentExtent.height);
+  }
+}
+
 VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
     VkPhysicalDevice physical_device, VkSurfaceKHR surface,
     VkSurfaceCapabilitiesKHR* capabilities) {
@@ -3733,9 +3758,12 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
   }
   const VkResult result =
       host_capabilities(physical_device, surface, capabilities);
-  if (result != VK_SUCCESS ||
-      (capabilities->currentExtent.width != UINT32_MAX &&
-       capabilities->currentExtent.height != UINT32_MAX)) {
+  if (result != VK_SUCCESS) {
+    return result;
+  }
+  if (capabilities->currentExtent.width != UINT32_MAX &&
+      capabilities->currentExtent.height != UINT32_MAX) {
+    MelonScaleSurfaceCapabilities(capabilities);
     return result;
   }
 
@@ -3758,6 +3786,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceSurfaceCapabilitiesKHR(
       static_cast<std::uint32_t>(height), capabilities->minImageExtent.height,
       capabilities->maxImageExtent.height);
 
+  MelonScaleSurfaceCapabilities(capabilities);
   AdapterState& state = State();
   std::lock_guard<std::mutex> lock(state.mutex);
   if (!state.extent_translation_logged) {

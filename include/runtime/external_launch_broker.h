@@ -56,9 +56,6 @@ class ExternalLaunchBroker final {
   static Status ForwardToOwner(const ExternalLaunchBrokerOptions& options,
                                const RobloxExperienceLaunchRequest& request);
 
-  // Unavailable at once when no game is running; it does not wait like joins.
-  static Status ShowLocationInOwner(const ExternalLaunchBrokerOptions& options);
-
   Status QueueInitialRequest(RobloxExperienceLaunchRequest request);
 
   // A failed dispatch returns to the front of the FIFO queue.
@@ -74,10 +71,6 @@ class ExternalLaunchBroker final {
 
   std::unique_ptr<Impl> impl_;
 };
-
-// Runs on the broker thread; null rejects show-location requests.
-using ShowLocationFn = void (*)();
-void SetShowLocationHandler(ShowLocationFn handler);
 
 // shared_ptr acquisition keeps the active broker alive during a drain.
 Status InstallActiveExternalLaunchBroker(

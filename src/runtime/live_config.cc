@@ -1,5 +1,6 @@
 #include "runtime/live_config.h"
 
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include <map>
@@ -63,17 +64,27 @@ bool SameDiscordDisplay(const DiscordRpcConfig& a, const DiscordRpcConfig& b) {
   return shown(a) == shown(b);
 }
 
+LiveConfigStamp LiveConfigStampOf(const std::filesystem::path& file) {
+  struct stat status {};
+  if (stat(file.c_str(), &status) != 0) {
+    return {};
+  }
+  return {static_cast<std::int64_t>(status.st_mtim.tv_sec),
+          static_cast<std::int64_t>(status.st_mtim.tv_nsec),
+          static_cast<std::int64_t>(status.st_size),
+          static_cast<std::uint64_t>(status.st_ino)};
+}
+
 LiveConfigReloader::LiveConfigReloader(
     std::filesystem::path file, std::shared_ptr<const Environment> environment,
-    const RuntimeConfig& launched, const OverlayConfigReloader::Stamp& written)
+    const RuntimeConfig& launched, const LiveConfigStamp& written)
     : file_(std::move(file)),
       environment_(std::move(environment)),
       current_(launched),
       written_(written) {}
 
 std::optional<LiveConfigChange> LiveConfigReloader::Poll() {
-  const OverlayConfigReloader::Stamp written =
-      OverlayConfigReloader::StampOf(file_);
+  const LiveConfigStamp written = LiveConfigStampOf(file_);
   if (written == written_) return std::nullopt;
   written_ = written;
   RuntimeConfigLoadResult loaded = LoadRuntimeConfig(*environment_, file_);

@@ -48,7 +48,19 @@ Usage:
   melon init [--force]          Create the config file with defaults
   melon config [--edit]         Print the config path (or open $EDITOR on it)
   melon sync                    Apply config.json to the core config + FFlags
-  melon doctor                  Check config and backend
+  melon doctor [--fix]          Check config/backend; --fix creates dirs + syncs
+  melon config [get|set|unset|list]  Read/change settings in config.json
+  melon settings [get|set|unset|list|--edit]
+                                Same settings, via the `settings` name
+  melon profiles / profile use NAME
+                                List launch presets / make one active
+  melon paths                   Print config, core, log and state paths
+  melon logs [-n N]             Tail the core log
+  melon stop-all                Stop every running instance
+  melon client-settings [show|path|backup|reset]
+                                The core's cached client-settings JSON
+  melon export-config FILE / import-config FILE
+                                Copy the config file in/out (with backup)
   melon history [--limit N]     Show recent launches recorded by Melon
   melon history --clear         Forget all recorded launches
   melon history --forget TEXT   Forget launches matching TEXT
@@ -90,7 +102,7 @@ fn defaults() -> Value {
         "graphics_backend": "direct-vulkan",
         "use_opengl": false,
         "frame_rate_limit": "unlimited",
-        "vsync": "auto",
+        "resolution_scale": 1.0,
         "roblox_library": "",
         "allow_unverified_build": false,
         "force_run_latest": false,
@@ -111,16 +123,10 @@ fn defaults() -> Value {
         "close_on_leave": false,
         "use_libsecret": false,
 
-        "enable_gamemode": true,
-        "mangohud": false,
-        "multithreaded_rendering": false,
         "physics_worker_mode": "throughput",
         "memory_limit_mb": 0,
 
-        "overlay_fps": false,
-        "overlay_ping": false,
-        "server_location_indicator_enabled": false,
-        "overlay_position": "bottom_left",
+
 
         "discord_rpc_enabled": true,
         "discord_rpc_show_join_button": true,
@@ -421,10 +427,27 @@ fn read_raw_config() -> Result<Value, String> {
     Ok(value)
 }
 
+/// Keys removed from the schema (optimizations are built in, overlays
+/// were removed). Accepted in old config files without warning, ignored.
+const DEPRECATED_KEYS: &[&str] = &[
+    "vsync",
+    "enable_gamemode",
+    "multithreaded_rendering",
+    "mangohud",
+    "overlay_fps",
+    "overlay_ping",
+    "overlay_position",
+    "server_location_indicator_enabled",
+];
+
 fn load_config(profile: Option<&str>) -> Result<Value, String> {
     let raw = read_raw_config()?;
     if let (Some(raw_obj), Some(def_obj)) = (raw.as_object(), defaults().as_object()) {
-        let unknown: Vec<&str> = raw_obj.keys().filter(|k| !def_obj.contains_key(*k)).map(|s| s.as_str()).collect();
+        let unknown: Vec<&str> = raw_obj
+            .keys()
+            .filter(|k| !def_obj.contains_key(*k) && !DEPRECATED_KEYS.contains(&k.as_str()))
+            .map(|s| s.as_str())
+            .collect();
         if !unknown.is_empty() {
             eprintln!("melon: warning: unknown config key(s) ignored: {}", unknown.join(", "));
         }
@@ -472,7 +495,15 @@ fn validate(cfg: &Value) -> Result<(), String> {
         one_of("graphics_backend", &["auto", "direct-vulkan", "opengl", "system", "angle-vulkan"])?;
     }
     one_of("device_preset", &["pc", "mobile", "console", "pc-windows-11", "mobile-pixel-7", "console-ps5"])?;
-    one_of("overlay_position", &["top_center", "top_right", "bottom_left", "bottom_center", "bottom_right"])?;
+    match cfg.get("resolution_scale") {
+        None | Some(Value::Null) => {}
+        Some(v) => {
+            let ok = v.as_f64().map(|n| (0.25..=1.0).contains(&n)).unwrap_or(false);
+            if !ok {
+                return Err("config 'resolution_scale' must be a number from 0.25 to 1.0".to_string());
+            }
+        }
+    }
     one_of("update_mode", &["off", "notify", "auto"])?;
     for key in ["window_width", "window_height", "controller_deadzone", "memory_limit_mb", "server_history", "history_limit", "update_check_interval_hours"] {
         if let Some(v) = cfg.get(key) {
@@ -664,19 +695,14 @@ fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
         (vec!["auth", "use_libsecret"], json!(get_bool(cfg, "use_libsecret"))),
         (vec!["appearance", "theme"], json!(nonempty_or(&get_str(cfg, "appearance_theme"), "roblox"))),
         (vec!["launcher", "server_history"], cfg.get("server_history").cloned().unwrap_or(json!(20))),
-        (vec!["performance", "gamemode"], json!(if get_bool(cfg, "enable_gamemode") { "auto" } else { "off" })),
-        (vec!["performance", "mangohud"], json!(get_bool(cfg, "mangohud"))),
-        (vec!["performance", "multithreaded_rendering"], json!(get_bool(cfg, "multithreaded_rendering"))),
+        (vec!["performance", "gamemode"], json!("auto")),
+        (vec!["performance", "multithreaded_rendering"], json!(true)),
         (vec!["performance", "physics_worker_mode"], json!(nonempty_or(&get_str(cfg, "physics_worker_mode"), "throughput"))),
         (vec!["performance", "memory_limit_mb"], cfg.get("memory_limit_mb").cloned().unwrap_or(json!(0))),
         (vec!["input", "raw_mouse"], json!(get_bool(cfg, "raw_mouse"))),
         (vec!["input", "system_cursor"], json!(get_bool(cfg, "system_cursor"))),
         (vec!["input", "hardware_cursor"], json!(get_bool(cfg, "hardware_cursor"))),
         (vec!["input", "controller_deadzone"], cfg.get("controller_deadzone").cloned().unwrap_or(json!(5))),
-        (vec!["overlay", "location"], json!(get_bool(cfg, "server_location_indicator_enabled"))),
-        (vec!["overlay", "fps"], json!(get_bool(cfg, "overlay_fps"))),
-        (vec!["overlay", "ping"], json!(get_bool(cfg, "overlay_ping"))),
-        (vec!["overlay", "position"], json!(get_str(cfg, "overlay_position"))),
         (vec!["integrations", "discord_rpc", "enabled"], json!(get_bool(cfg, "discord_rpc_enabled"))),
         (vec!["integrations", "discord_rpc", "show_place_name"], json!(get_bool(cfg, "discord_show_place_name"))),
         (vec!["integrations", "discord_rpc", "show_elapsed_time"], json!(get_bool(cfg, "discord_show_elapsed_time"))),
@@ -711,11 +737,16 @@ fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
             pairs.push((vec!["graphics", "frame_rate_limit"], v.clone()));
         }
     }
-    if let Some(v) = cfg.get("vsync") {
-        if !v.is_null() {
-            pairs.push((vec!["graphics", "vsync"], v.clone()));
-        }
-    }
+    // Built-in optimizations (no toggles): automatic present mode
+    // (follows refresh rate + frame cap), texture compression and
+    // smooth texture loading always on.
+    pairs.push((vec!["graphics", "vsync"], json!("auto")));
+    pairs.push((vec!["graphics", "texture_compression"], json!(true)));
+    pairs.push((vec!["graphics", "smooth_texture_loading"], json!(true)));
+    pairs.push((
+        vec!["graphics", "resolution_scale"],
+        cfg.get("resolution_scale").cloned().unwrap_or_else(|| json!(1.0)),
+    ));
     pairs.into_iter().filter(|(_, v)| !v.is_null()).collect()
 }
 
@@ -947,7 +978,7 @@ fn value_to_string(v: &Value) -> String {
     }
 }
 
-fn build_env(cfg: &Value, instance: &Instance) -> Vec<(String, String)> {
+fn build_env(cfg: &Value, instance: &Instance, resolution_scale: Option<&str>) -> Vec<(String, String)> {
     let mut env: Vec<(String, String)> = env::vars().collect();
     let set = |k: &str, v: String, env: &mut Vec<(String, String)>| {
         if let Some(slot) = env.iter_mut().find(|(ek, _)| ek == k) {
@@ -966,12 +997,16 @@ fn build_env(cfg: &Value, instance: &Instance) -> Vec<(String, String)> {
             set(k, value_to_string(v), &mut env);
         }
     }
+    if let Some(scale) = resolution_scale {
+        set("MELON_RESOLUTION_SCALE", scale.to_string(), &mut env);
+    }
     env
 }
 
 struct ParsedPlay {
     profile: Option<String>,
     instance: Option<String>,
+    resolution_scale: Option<String>,
     detach: bool,
     dry_run: bool,
     no_sync: bool,
@@ -979,8 +1014,16 @@ struct ParsedPlay {
     extra: Vec<String>,
 }
 
+fn parse_resolution_scale_arg(s: &str) -> Result<f64, String> {
+    let v: f64 = s.parse().map_err(|_| format!("--resolution-scale {s:?} is not a number"))?;
+    if !(0.25..=1.0).contains(&v) {
+        return Err(format!("--resolution-scale {s:?} must be from 0.25 to 1.0"));
+    }
+    Ok(v)
+}
+
 fn parse_play(argv: &[String]) -> Result<ParsedPlay, String> {
-    let mut p = ParsedPlay { profile: None, instance: None, detach: false, dry_run: false, no_sync: false, uri: None, extra: Vec::new() };
+    let mut p = ParsedPlay { profile: None, instance: None, resolution_scale: None, detach: false, dry_run: false, no_sync: false, uri: None, extra: Vec::new() };
     let mut i = 0;
     while i < argv.len() {
         let arg = &argv[i];
@@ -1004,6 +1047,17 @@ fn parse_play(argv: &[String]) -> Result<ParsedPlay, String> {
             }
             _ if arg.starts_with("--profile=") => p.profile = Some(arg["--profile=".len()..].to_string()),
             _ if arg.starts_with("--instance=") => p.instance = Some(arg["--instance=".len()..].to_string()),
+            "--resolution-scale" => {
+                i += 1;
+                let v = argv.get(i).ok_or_else(|| "--resolution-scale needs a value (0.25-1.0)".to_string())?;
+                parse_resolution_scale_arg(v)?;
+                p.resolution_scale = Some(v.clone());
+            }
+            _ if arg.starts_with("--resolution-scale=") => {
+                let v = &arg["--resolution-scale=".len()..];
+                parse_resolution_scale_arg(v)?;
+                p.resolution_scale = Some(v.to_string());
+            }
             _ if p.uri.is_none() && !arg.starts_with('-') => p.uri = Some(arg.clone()),
             _ => p.extra.push(arg.clone()),
         }
@@ -1048,13 +1102,53 @@ fn play(argv: &[String]) -> i32 {
         }
     }
 
-    let instance = match resolve_instance(&cfg, parsed.instance.as_deref()) {
+    let mut instance = match resolve_instance(&cfg, parsed.instance.as_deref()) {
         Ok(i) => i,
         Err(e) => {
             eprintln!("melon: error: {e}");
             return 1;
         }
     };
+    // Built-in multi-instance: opening `melon` again while the default
+    // instance is running starts the next free instance (2, 3, ...)
+    // instead of colliding with it. Explicit --instance is respected.
+    if parsed.instance.is_none() && !instance.isolated && get_bool(&cfg, "multi_instance") {
+        if let Some(pid) = running_pid(&instance.record_dir) {
+            for n in 2..100 {
+                let candidate = n.to_string();
+                if let Ok(next) = resolve_instance_homes(
+                    &candidate,
+                    true,
+                    &config_home(),
+                    &data_home(),
+                    &state_home(),
+                    &main_backend_dir(&cfg),
+                ) {
+                    if running_pid(&next.record_dir).is_none() {
+                        eprintln!(
+                            "melon: default instance is running (pid {pid}); starting instance {candidate:?} instead (use --instance default to share it)"
+                        );
+                        if let Some(mapped) = cfg
+                            .get("instance_profiles")
+                            .and_then(|v| v.get(&candidate))
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string())
+                        {
+                            match load_config(Some(&mapped)) {
+                                Ok(c) => cfg = c,
+                                Err(e) => {
+                                    eprintln!("melon: error: {e}");
+                                    return 1;
+                                }
+                            }
+                        }
+                        instance = next;
+                        break;
+                    }
+                }
+            }
+        }
+    }
     let uri = parsed.uri.as_deref().unwrap_or("");
     let cmd = match build_command(&cfg, parsed.uri.as_deref(), &parsed.extra) {
         Ok(c) => c,
@@ -1063,7 +1157,7 @@ fn play(argv: &[String]) -> i32 {
             return 1;
         }
     };
-    let environ = build_env(&cfg, &instance);
+    let environ = build_env(&cfg, &instance, parsed.resolution_scale.as_deref());
 
     if parsed.dry_run {
         println!("config:  {}", config_path().display());
@@ -1082,6 +1176,9 @@ fn play(argv: &[String]) -> i32 {
             if !obj.is_empty() {
                 println!("env:     {obj:?}");
             }
+        }
+        if let Some(scale) = &parsed.resolution_scale {
+            println!("env:     MELON_RESOLUTION_SCALE={scale}");
         }
         println!("command: {}", cmd.join(" "));
         return 0;
@@ -1662,22 +1759,172 @@ fn cmd_init(argv: &[String]) -> Result<i32, String> {
     Ok(0)
 }
 
-fn cmd_config(argv: &[String]) -> Result<i32, String> {
-    let path = config_path();
-    if argv.iter().any(|a| a == "--edit") {
-        if !path.exists() {
-            cmd_init(&[])?;
-        }
-        let editor = env::var("EDITOR").ok()
-            .filter(|s| !s.is_empty())
-            .or_else(|| which_in_path("editor"))
-            .or_else(|| which_in_path("vi"))
-            .ok_or_else(|| format!("no editor found ($EDITOR is unset); edit the file by hand:\n  {}", path.display()))?;
-        let status = Command::new(&editor).arg(&path).status().map_err(|e| e.to_string())?;
-        return Ok(status.code().unwrap_or(1));
+fn display_value(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => "null".to_string(),
+        other => other.to_string(),
     }
-    println!("{}", path.display());
+}
+
+fn get_path<'a>(v: &'a Value, dotted: &str) -> Option<&'a Value> {
+    let mut cur = v;
+    for part in dotted.split('.') {
+        cur = cur.as_object()?.get(part)?;
+    }
+    Some(cur)
+}
+
+fn set_path(root: &mut Value, dotted: &str, value: Value) {
+    let parts: Vec<&str> = dotted.split('.').collect();
+    let mut cur = root;
+    for (i, part) in parts.iter().enumerate() {
+        if i + 1 == parts.len() {
+            if let Some(obj) = cur.as_object_mut() {
+                obj.insert((*part).to_string(), value.clone());
+            }
+            return;
+        }
+        if !cur.is_object() {
+            *cur = json!({});
+        }
+        cur = cur
+            .as_object_mut()
+            .unwrap()
+            .entry((*part).to_string())
+            .or_insert_with(|| json!({}));
+    }
+}
+
+fn unset_path(root: &mut Value, dotted: &str) -> bool {
+    fn rec(cur: &mut Value, parts: &[&str]) -> bool {
+        if parts.len() == 1 {
+            return cur.as_object_mut().map(|o| o.remove(parts[0]).is_some()).unwrap_or(false);
+        }
+        if let Some(obj) = cur.as_object_mut() {
+            if let Some(child) = obj.get_mut(parts[0]) {
+                return rec(child, &parts[1..]);
+            }
+        }
+        false
+    }
+    let parts: Vec<&str> = dotted.split('.').collect();
+    rec(root, &parts)
+}
+
+fn write_raw_config(raw: &Value) -> Result<(), String> {
+    let path = config_path();
+    fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
+    fs::write(&path, format!("{}\n", pretty(raw))).map_err(|e| e.to_string())
+}
+
+fn cmd_config(argv: &[String]) -> Result<i32, String> {
+    match argv.first().map(|s| s.as_str()) {
+        Some("get") => {
+            let key = argv.get(1).ok_or_else(|| "usage: melon config get <key>".to_string())?;
+            let cfg = load_config(None)?;
+            match get_path(&cfg, key) {
+                Some(v) => {
+                    println!("{}", display_value(v));
+                    Ok(0)
+                }
+                None => Err(format!("no such config key {key:?}")),
+            }
+        }
+        Some("set") => {
+            let key = argv.get(1).ok_or_else(|| "usage: melon config set <key> <value>".to_string())?;
+            if argv.len() < 3 {
+                return Err("usage: melon config set <key> <value>".to_string());
+            }
+            let raw_value = argv[2..].join(" ");
+            let parsed: Value = serde_json::from_str(&raw_value)
+                .unwrap_or_else(|_| Value::String(raw_value.clone()));
+            let mut raw = read_raw_config()?;
+            set_path(&mut raw, key, parsed.clone());
+            write_raw_config(&raw)?;
+            println!("{key} = {}", display_value(&parsed));
+            Ok(0)
+        }
+        Some("unset") => {
+            let key = argv.get(1).ok_or_else(|| "usage: melon config unset <key>".to_string())?;
+            let mut raw = read_raw_config()?;
+            if unset_path(&mut raw, key) {
+                write_raw_config(&raw)?;
+                println!("Unset {key} in {}", config_path().display());
+                Ok(0)
+            } else {
+                Err(format!("{key:?} is not set in {}", config_path().display()))
+            }
+        }
+        Some("list") => {
+            let cfg = load_config(None)?;
+            if let Some(obj) = cfg.as_object() {
+                let mut keys: Vec<&String> = obj.keys().filter(|k| *k != "_profile_name").collect();
+                keys.sort();
+                for k in keys {
+                    println!("{k} = {}", display_value(&obj[k]));
+                }
+            }
+            Ok(0)
+        }
+        _ => {
+            let path = config_path();
+            if argv.iter().any(|a| a == "--edit") {
+                if !path.exists() {
+                    cmd_init(&[])?;
+                }
+                let editor = env::var("EDITOR").ok()
+                    .filter(|s| !s.is_empty())
+                    .or_else(|| which_in_path("editor"))
+                    .or_else(|| which_in_path("vi"))
+                    .ok_or_else(|| format!("no editor found ($EDITOR is unset); edit the file by hand:\n  {}", path.display()))?;
+                let status = Command::new(&editor).arg(&path).status().map_err(|e| e.to_string())?;
+                return Ok(status.code().unwrap_or(1));
+            }
+            println!("{}", path.display());
+            Ok(0)
+        }
+    }
+}
+
+fn cmd_settings(argv: &[String]) -> Result<i32, String> {
+    if argv.is_empty() {
+        return cmd_config(&["list".to_string()]);
+    }
+    cmd_config(argv)
+}
+
+fn cmd_profiles(_argv: &[String]) -> Result<i32, String> {
+    let cfg = load_config(None)?;
+    let active = get_str(&cfg, "active_profile");
+    if let Some(profiles) = cfg.get("profiles").and_then(|v| v.as_object()) {
+        let mut names: Vec<&String> = profiles.keys().collect();
+        names.sort();
+        for name in names {
+            let mark = if *name == active { " (active)" } else { "" };
+            let keys: Vec<&String> = profiles[name].as_object().map(|o| o.keys().collect()).unwrap_or_default();
+            println!("{name}{mark} ({} override(s){})", keys.len(),
+                     if keys.is_empty() { String::new() } else { format!(": {}", keys.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")) });
+        }
+    }
     Ok(0)
+}
+
+fn cmd_profile(argv: &[String]) -> Result<i32, String> {
+    match argv.first().map(|s| s.as_str()) {
+        Some("use") => {
+            let name = argv.get(1).ok_or_else(|| "usage: melon profile use <name>".to_string())?;
+            let cfg = load_config(None)?;
+            let exists = cfg.get("profiles").and_then(|p| p.as_object()).map(|o| o.contains_key(name)).unwrap_or(false);
+            if !exists {
+                return Err(format!("no profile named {name:?}; see `melon profiles`"));
+            }
+            write_config_key("active_profile", json!(name))?;
+            println!("Active profile: {name}");
+            Ok(0)
+        }
+        _ => cmd_profiles(&[]),
+    }
 }
 
 fn which_in_path(name: &str) -> Option<String> {
@@ -1717,7 +1964,220 @@ fn cmd_sync(argv: &[String]) -> Result<i32, String> {
     Ok(0)
 }
 
-fn cmd_doctor(_argv: &[String]) -> Result<i32, String> {
+fn core_log_path(instance: &Instance) -> PathBuf {
+    let folder = instance
+        .backend_dir
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "melon".to_string());
+    instance.state_home.join(folder).join("logs/latest.log")
+}
+
+fn find_client_settings(instance: &Instance) -> Vec<PathBuf> {
+    let mut found: Vec<PathBuf> = Vec::new();
+    if let Ok(env_path) = env::var("MELON_CLIENT_SETTINGS_CACHE_FILE") {
+        let p = PathBuf::from(env_path).expand();
+        if p.exists() {
+            found.push(p);
+        }
+    }
+    let mut stack: Vec<(PathBuf, usize)> = vec![
+        (instance.state_home.clone(), 0),
+        (instance.data_home.clone(), 0),
+    ];
+    while let Some((dir, depth)) = stack.pop() {
+        if depth > 6 {
+            continue;
+        }
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push((path, depth + 1));
+                } else if path.extension().map(|e| e == "json").unwrap_or(false)
+                    && path
+                        .parent()
+                        .and_then(|p| p.file_name())
+                        .map(|n| n == "clientsettings")
+                        .unwrap_or(false)
+                    && !found.contains(&path)
+                {
+                    found.push(path);
+                }
+            }
+        }
+    }
+    found.sort();
+    found
+}
+
+fn cmd_client_settings(argv: &[String]) -> Result<i32, String> {
+    let mut instance_name: Option<String> = None;
+    let mut action = "show";
+    for arg in argv {
+        if let Some(v) = arg.strip_prefix("--instance=") {
+            instance_name = Some(v.to_string());
+        } else if arg == "--instance" {
+            // handled below via position scan
+        } else if ["show", "path", "backup", "reset"].contains(&arg.as_str()) {
+            action = arg.as_str();
+        }
+    }
+    if let Some(pos) = argv.iter().position(|a| a == "--instance") {
+        instance_name = argv.get(pos + 1).cloned();
+    }
+    let cfg = load_config(None).unwrap_or_else(|_| defaults());
+    let instance = resolve_instance(&cfg, instance_name.as_deref())?;
+    let files = find_client_settings(&instance);
+    if files.is_empty() {
+        println!(
+            "No client-settings cache found under {} or {}",
+            instance.state_home.display(),
+            instance.data_home.display()
+        );
+        println!("Play once so the core downloads it, or set MELON_CLIENT_SETTINGS_CACHE_FILE.");
+        return Ok(0);
+    }
+    match action {
+        "path" => {
+            for f in &files {
+                println!("{}", f.display());
+            }
+        }
+        "backup" => {
+            for f in &files {
+                let backup = PathBuf::from(format!("{}.bak-{}", f.display(), now_secs()));
+                fs::copy(f, &backup).map_err(|e| e.to_string())?;
+                println!("{} -> {}", f.display(), backup.display());
+            }
+        }
+        "reset" => {
+            for f in &files {
+                let backup = PathBuf::from(format!("{}.bak-{}", f.display(), now_secs()));
+                fs::copy(f, &backup).map_err(|e| e.to_string())?;
+                fs::remove_file(f).map_err(|e| e.to_string())?;
+                let record = PathBuf::from(format!("{}.server", f.display()));
+                let _ = fs::remove_file(&record);
+                println!("Reset {} (backup: {})", f.display(), backup.display());
+            }
+        }
+        _ => {
+            for f in &files {
+                let size = fs::metadata(f).map(|m| m.len()).unwrap_or(0);
+                println!("==> {} ({size} bytes)", f.display());
+                let text = fs::read_to_string(f).unwrap_or_default();
+                let shown: String = text.chars().take(200_000).collect();
+                println!("{shown}");
+                if text.chars().count() > 200_000 {
+                    println!("… (truncated)");
+                }
+            }
+        }
+    }
+    Ok(0)
+}
+
+fn cmd_paths(_argv: &[String]) -> Result<i32, String> {
+    let cfg = load_config(None).unwrap_or_else(|_| defaults());
+    let main_instance = resolve_instance(&cfg, Some("default"))?;
+    println!("config file:       {}", config_path().display());
+    println!("core config:       {}", main_instance.backend_dir.join("config.yaml").display());
+    println!("fflags:            {}", main_instance.backend_dir.join("fflags.json").display());
+    println!("asset overlay:     {}", asset_overlay_dir(&cfg).display());
+    println!("history:           {}", history_path().display());
+    println!("state dir:         {}", state_home().join("melon").display());
+    println!("instances:         {}", instances_root().display());
+    println!("core log:          {}", core_log_path(&main_instance).display());
+    for f in find_client_settings(&main_instance) {
+        println!("client settings:   {}", f.display());
+    }
+    Ok(0)
+}
+
+fn cmd_logs(argv: &[String]) -> Result<i32, String> {
+    let mut instance_name: Option<String> = None;
+    let mut lines = 50usize;
+    let mut i = 0;
+    while i < argv.len() {
+        let arg = &argv[i];
+        if arg == "--instance" {
+            i += 1;
+            instance_name = argv.get(i).cloned();
+        } else if let Some(v) = arg.strip_prefix("--instance=") {
+            instance_name = Some(v.to_string());
+        } else if arg == "-n" || arg == "--lines" {
+            i += 1;
+            let v = argv.get(i).ok_or_else(|| "-n needs a number".to_string())?;
+            lines = v.parse().map_err(|_| "-n needs a number".to_string())?;
+        } else if let Some(v) = arg.strip_prefix("--lines=") {
+            lines = v.parse().map_err(|_| "--lines needs a number".to_string())?;
+        } else if arg.starts_with("-n") && arg.len() > 2 {
+            lines = arg[2..].parse().map_err(|_| "-n needs a number".to_string())?;
+        }
+        i += 1;
+    }
+    let cfg = load_config(None).unwrap_or_else(|_| defaults());
+    let instance = resolve_instance(&cfg, instance_name.as_deref())?;
+    let log_path = core_log_path(&instance);
+    if !log_path.exists() {
+        println!("No core log yet at {}", log_path.display());
+        println!("Play once first (the core writes logs/latest.log per session).");
+        return Ok(0);
+    }
+    let text = fs::read_to_string(&log_path).unwrap_or_default();
+    let all: Vec<&str> = text.lines().collect();
+    let start = all.len().saturating_sub(lines);
+    for line in &all[start..] {
+        println!("{line}");
+    }
+    Ok(0)
+}
+
+fn cmd_export_config(argv: &[String]) -> Result<i32, String> {
+    let dest_arg = argv.get(0).ok_or_else(|| "usage: melon export-config <file>".to_string())?;
+    let src = config_path();
+    if !src.exists() {
+        return Err(format!("{} does not exist; run `melon init` first", src.display()));
+    }
+    let text = fs::read_to_string(&src).map_err(|e| e.to_string())?;
+    let parsed: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("{} is not valid JSON ({e})", src.display()))?;
+    if !parsed.is_object() {
+        return Err(format!("{} must contain a JSON object", src.display()));
+    }
+    let dest = PathBuf::from(dest_arg).expand();
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    fs::write(&dest, text).map_err(|e| e.to_string())?;
+    println!("Exported {} -> {}", src.display(), dest.display());
+    Ok(0)
+}
+
+fn cmd_import_config(argv: &[String]) -> Result<i32, String> {
+    let src_arg = argv.get(0).ok_or_else(|| "usage: melon import-config <file>".to_string())?;
+    let src = PathBuf::from(src_arg).expand();
+    let text = fs::read_to_string(&src)
+        .map_err(|e| format!("cannot read {}: {e}", src.display()))?;
+    let parsed: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("{} is not valid JSON ({e})", src.display()))?;
+    if !parsed.is_object() {
+        return Err(format!("{} must contain a JSON object", src.display()));
+    }
+    let dest = config_path();
+    if dest.exists() {
+        let backup = PathBuf::from(format!("{}.bak-{}", dest.display(), now_secs()));
+        fs::copy(&dest, &backup).map_err(|e| e.to_string())?;
+        println!("Backed up existing config to {}", backup.display());
+    }
+    fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
+    fs::write(&dest, format!("{}\n", pretty(&parsed))).map_err(|e| e.to_string())?;
+    println!("Imported {} -> {}", src.display(), dest.display());
+    Ok(0)
+}
+
+fn cmd_doctor(argv: &[String]) -> Result<i32, String> {
+    let fix = argv.iter().any(|a| a == "--fix");
     let mut ok = true;
     let check = |label: String, good: bool, detail: &str, required: bool, ok: &mut bool| {
         let mark = if good { "ok  " } else if required { "FAIL" } else { "warn" };
@@ -1746,6 +2206,16 @@ fn cmd_doctor(_argv: &[String]) -> Result<i32, String> {
         }
     }
     if let Some(cfg) = cfg_opt {
+        if fix {
+            let main_instance = resolve_instance(&cfg, Some("default"))?;
+            let _ = fs::create_dir_all(&main_instance.backend_dir);
+            let _ = fs::create_dir_all(asset_overlay_dir(&cfg));
+            let _ = fs::create_dir_all(instances_root());
+            match sync_backend_config(&cfg, &main_instance) {
+                Ok(_) => println!("[ok  ] applied --fix: created missing dirs and synced core config"),
+                Err(e) => println!("[warn] --fix sync failed: {e}"),
+            }
+        }
         match find_backend(&cfg) {
             Ok(backend) => {
                 check(format!("backend {:?}", get_str(&cfg, "backend")), true,
@@ -1780,6 +2250,25 @@ fn cmd_doctor(_argv: &[String]) -> Result<i32, String> {
         let overlay = asset_overlay_dir(&cfg);
         check(format!("asset overlay dir {}", overlay.display()), overlay.exists(),
               if overlay.exists() { "" } else { "optional; `melon assets --create` makes it" }, false, &mut ok);
+        let core_folder = main_instance
+            .backend_dir
+            .file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "melon".to_string());
+        let log_path = state_home().join(&core_folder).join("logs/latest.log");
+        let discord_line = fs::read_to_string(&log_path).ok().and_then(|t| {
+            t.lines()
+                .rev()
+                .find(|l| l.to_lowercase().contains("[discord-rpc]"))
+                .map(|l| l.trim().to_string())
+        });
+        check(
+            "Discord RPC (latest core log)".to_string(),
+            discord_line.is_some(),
+            discord_line.as_deref().unwrap_or("no [discord-rpc] line yet - enable discord_rpc_enabled and play"),
+            false,
+            &mut ok,
+        );
         let core_folder = main_instance
             .backend_dir
             .file_name()
@@ -2134,6 +2623,65 @@ fn kill_pid(pid: u32, group: bool, signal: &str) -> bool {
         .status().map(|s| s.success()).unwrap_or(false)
 }
 
+fn terminate_pid(pid: u32) {
+    let group = Command::new("ps")
+        .args(["-o", "pgid=", &pid.to_string()])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<u32>().ok())
+        .map(|pgid| pgid == pid)
+        .unwrap_or(false);
+    kill_pid(pid, group, "TERM");
+    for _ in 0..50 {
+        if !pid_alive(pid) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if pid_alive(pid) {
+        kill_pid(pid, group, "KILL");
+        for _ in 0..20 {
+            if !pid_alive(pid) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
+fn cmd_stop_all(_argv: &[String]) -> Result<i32, String> {
+    let root = instances_root();
+    let mut stopped: Vec<String> = Vec::new();
+    if let Ok(entries) = fs::read_dir(&root) {
+        let mut dirs: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort();
+        for dir in dirs {
+            if let Some(pid) = running_pid(&dir) {
+                let name = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+                terminate_pid(pid);
+                let _ = fs::remove_file(dir.join("pid"));
+                let mut meta = read_meta(&dir);
+                if let Some(obj) = meta.as_object_mut() {
+                    obj.insert("pid".to_string(), Value::Null);
+                    obj.insert("stopped".to_string(), json!(now_secs()));
+                }
+                write_meta(&dir, &meta);
+                stopped.push(name);
+            }
+        }
+    }
+    if stopped.is_empty() {
+        println!("No instances running.");
+    } else {
+        println!("Stopped instance(s): {}", stopped.join(", "));
+    }
+    Ok(0)
+}
+
 fn cmd_accounts(_argv: &[String]) -> Result<i32, String> {
     println!("Accounts are instances: each named instance has its own sign-in session.");
     println!("Sign in inside that instance's Roblox window; label them with \"instance_accounts\" in the config file.");
@@ -2204,27 +2752,7 @@ fn cmd_instance(argv: &[String]) -> Result<i32, String> {
                 println!("Instance {canonical:?} is not running (stale pid {pid} removed).");
                 return Ok(0);
             }
-            // Detached instances are process-group leaders; foreground ones are not.
-            let group = Command::new("ps").args(["-o", "pgid=", &pid.to_string()])
-                .output().ok()
-                .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<u32>().ok())
-                .map(|pgid| pgid == pid).unwrap_or(false);
-            kill_pid(pid, group, "TERM");
-            for _ in 0..50 {
-                if !pid_alive(pid) {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            if pid_alive(pid) {
-                kill_pid(pid, group, "KILL");
-                for _ in 0..20 {
-                    if !pid_alive(pid) {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(100));
-                }
-            }
+            terminate_pid(pid);
             let _ = fs::remove_file(record.join("pid"));
             let mut meta = read_meta(&record);
             if let Some(obj) = meta.as_object_mut() {
@@ -2259,7 +2787,17 @@ fn cmd_instance(argv: &[String]) -> Result<i32, String> {
             }
             Ok(0)
         }
-        _ => Err(format!("unknown instance action {action:?} (list|start|stop|logs)")),
+        "use" => {
+            let name = argv.get(1).ok_or_else(|| "usage: melon instance use NAME".to_string())?;
+            if !valid_instance_name(name) {
+                return Err(format!("invalid instance name {name:?}"));
+            }
+            let canonical = canonical_instance_name(name);
+            write_config_key("active_instance", json!(canonical))?;
+            println!("Active instance: {canonical}");
+            Ok(0)
+        }
+        _ => Err(format!("unknown instance action {action:?} (list|start|stop|logs|use)")),
     }
 }
 
@@ -2338,6 +2876,15 @@ fn run(argv: &[String]) -> i32 {
         "update" => finish(cmd_update(&argv[1..])),
         "install" => finish(cmd_install(&argv[1..])),
         "accounts" => finish(cmd_accounts(&argv[1..])),
+        "settings" => finish(cmd_settings(&argv[1..])),
+        "profiles" => finish(cmd_profiles(&argv[1..])),
+        "profile" => finish(cmd_profile(&argv[1..])),
+        "paths" => finish(cmd_paths(&argv[1..])),
+        "logs" => finish(cmd_logs(&argv[1..])),
+        "stop-all" => finish(cmd_stop_all(&argv[1..])),
+        "export-config" => finish(cmd_export_config(&argv[1..])),
+        "import-config" => finish(cmd_import_config(&argv[1..])),
+        "client-settings" => finish(cmd_client_settings(&argv[1..])),
         "install-handler" => finish(cmd_install_handler(&argv[1..])),
         "uninstall-handler" => finish(cmd_uninstall_handler(&argv[1..])),
         _ => play(argv),
@@ -2379,8 +2926,8 @@ mod tests {
 
     #[test]
     fn yaml_set_creates_missing_top_section() {
-        let out = yaml_set("version: 1\n", &["overlay", "fps"], &json!(true));
-        assert!(out.contains("overlay:\n  fps: true"), "{out}");
+        let out = yaml_set("version: 1\n", &["window", "title"], &json!("Roblox"));
+        assert!(out.contains("window:\n  title: Roblox"), "{out}");
     }
 
     #[test]
@@ -2442,6 +2989,15 @@ mod tests {
         assert!(!is_newer("1.2.3", "v1.2.3"));
         assert!(!is_newer("v1.2", "1.2.0"));
         assert!(is_newer("v1.2.1", "1.2"));
+    }
+
+    #[test]
+    fn resolution_scale_arg_range() {
+        assert!(parse_resolution_scale_arg("0.5").is_ok());
+        assert!(parse_resolution_scale_arg("1").is_ok());
+        assert!(parse_resolution_scale_arg("0.24").is_err());
+        assert!(parse_resolution_scale_arg("1.5").is_err());
+        assert!(parse_resolution_scale_arg("abc").is_err());
     }
 
     #[test]

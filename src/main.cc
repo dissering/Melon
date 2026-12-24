@@ -72,7 +72,6 @@
 #include "runtime/runtime_paths.h"
 #include "runtime/session_log.h"
 #include "runtime/running_instance.h"
-#include "runtime/server_info_overlay.h"
 #include "runtime/settings_launcher.h"
 #include "runtime/roblox_cache.h"
 #include "runtime/android_device_id.h"
@@ -824,15 +823,6 @@ int main(int argc, char* argv[]) {
     melon::runtime::ShowFailureDialog(settings_environment, settings_error);
     return EXIT_FAILURE;
   }
-  if (command_line.options.mode ==
-      melon::runtime::CommandMode::kShowLocation) {
-    const melon::Status shown =
-        melon::runtime::ExternalLaunchBroker::ShowLocationInOwner({});
-    if (shown.ok()) return EXIT_SUCCESS;
-    std::cerr << "Cannot show the server location: " << shown.message()
-              << '\n';
-    return EXIT_FAILURE;
-  }
   // A --launch-request-json document is not a link a restart can pass back.
   if (std::getenv(melon::launcher::kFromLauncherVariable) != nullptr &&
       melon::launcher::Launchable(command_line.options.raw_launch_argument)) {
@@ -1014,10 +1004,6 @@ int main(int argc, char* argv[]) {
   }
   const std::shared_ptr<const melon::runtime::Environment> unexported =
       melon::runtime::CopyProcessEnvironment();
-  // Taken before the settings are read, so a save made during the update or
-  // while Roblox loads still reaches the running game.
-  const melon::runtime::OverlayConfigReloader::Baseline overlay_baseline =
-      melon::runtime::OverlayConfigReloader::Snapshot(paths.config_file());
   melon::runtime::RuntimeConfigLoadResult runtime_config =
       melon::runtime::LoadRuntimeConfig(environment, paths.config_file());
   if (!runtime_config) {
@@ -2019,8 +2005,6 @@ int main(int argc, char* argv[]) {
   if (!isolated_canary) {
     // Listen only after re-exec, preflight, and bridge setup, so an ACK cannot
     // precede a known startup failure. Isolated canaries expose no endpoint.
-    melon::runtime::SetShowLocationHandler(
-        &melon::runtime::ServerInfoOverlay::ShowLocationAgain);
     melon::Status broker_status =
         melon::runtime::ExternalLaunchBroker::StartOwnerAfterLockAcquired(
             broker_options, &external_launch_broker.broker(),
@@ -2051,11 +2035,10 @@ int main(int argc, char* argv[]) {
   } else {
     ForgetLauncherLink();
   }
-  dependencies.set_overlay_baseline(overlay_baseline);
   dependencies.set_live_config(
       std::make_unique<melon::runtime::LiveConfigReloader>(
           paths.config_file(), unexported, runtime_config.config,
-          overlay_baseline.written),
+          melon::runtime::LiveConfigStampOf(paths.config_file())),
       &memory_limit_watchdog);
   int runtime_status =
       melon::legacy::Run(command_line.options, std::move(dependencies));
