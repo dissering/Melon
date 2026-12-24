@@ -88,7 +88,6 @@
 #include "services/client_settings_service.h"
 #include "services/http_client.h"
 #include "window/window.h"
-#include "plugins/launch_layers.h"
 
 namespace {
 
@@ -682,22 +681,6 @@ MelonGate RequireMelonThatCanJoin(
       "Melon " + status.latest + " is installed. Start Melon again to play.",
       "Melon updated", {}, /*quits=*/true);
   return MelonGate::kExit;
-}
-
-// One line per plugin with how many flags it sets, then each conflict.
-void PrintPluginFlags(const melon::plugins::MergedFlags& merged) {
-  std::map<std::string, std::size_t> per_plugin;
-  for (const auto& item : merged.sources.items()) {
-    const std::string source = item.value().get<std::string>();
-    if (source.rfind("plugin:", 0) == 0) ++per_plugin[source.substr(7)];
-  }
-  for (const auto& [plugin, count] : per_plugin) {
-    std::cout << "  [plugins] " << plugin << " sets " << count
-              << " FFlag(s) for this launch\n";
-  }
-  for (const std::string& note : merged.notes) {
-    std::cout << "  [plugins] " << note << '\n';
-  }
 }
 
 // Replaces this process with the launcher window, on Home or on its
@@ -1541,27 +1524,39 @@ int main(int argc, char* argv[]) {
       std::cout << "  [runtime] loaded " << fflags.count
                 << " FFlag overrides from " << fflags_path << '\n';
     }
-    // Plugin flags go under the user's and over Melon's defaults, which
-    // the merges below fill in only where nothing is set.
-    // Only what the CA bundle added: nothing may change that.
-    const nlohmann::json fixed = melon::plugins::AddedFlags(
-        nlohmann::json::parse(user_env_fflags, nullptr, false, true),
-        nlohmann::json::parse(env_fflags, nullptr, false, true));
-    nlohmann::json user = nlohmann::json::parse(fflags.json, nullptr, false, true);
-    for (const auto& item : fixed.items()) user.erase(item.key());
-    const melon::plugins::MergedFlags with_plugins =
-        melon::plugins::MergePluginFlags(
-            fixed, user,
-            melon::plugins::ResolvePluginFlags(paths.config_root() / "plugins"));
-    PrintPluginFlags(with_plugins);
-    setenv("MELON_FFLAG_SOURCES", with_plugins.sources.dump().c_str(), 1);
-    const std::string user_and_plugin_flags = with_plugins.values.dump();
+    // Only what the CA bundle added: nothing may change that. The
+    // user's flags go under it, and the sources map records both.
+    const nlohmann::json env_before =
+        nlohmann::json::parse(user_env_fflags, nullptr, false, true);
+    const nlohmann::json env_after =
+        nlohmann::json::parse(env_fflags, nullptr, false, true);
+    nlohmann::json fixed = nlohmann::json::object();
+    if (env_after.is_object()) {
+      for (const auto& item : env_after.items()) {
+        const auto old = env_before.is_object() ? env_before.find(item.key())
+                                                : env_before.end();
+        if (!env_before.is_object() || old == env_before.end() || *old != item.value()) {
+          fixed[item.key()] = item.value();
+        }
+      }
+    }
+    nlohmann::json merged_flags =
+        nlohmann::json::parse(fflags.json, nullptr, false, true);
+    if (!merged_flags.is_object()) merged_flags = nlohmann::json::object();
+    nlohmann::json sources = nlohmann::json::object();
+    for (const auto& item : merged_flags.items()) sources[item.key()] = "user";
+    for (const auto& item : fixed.items()) {
+      merged_flags[item.key()] = item.value();
+      sources[item.key()] = "melon";
+    }
+    setenv("MELON_FFLAG_SOURCES", sources.dump().c_str(), 1);
+    const std::string merged_flags = merged_flags.dump();
     std::string client_settings_overrides;
     std::vector<std::string> kept_fflag_overrides;
     if (!melon::runtime::MergeRuntimeClientSettingsOverrides(
             vr_active ? runtime_config.config.vr_frame_rate()
                       : runtime_config.config.frame_rate(),
-            runtime_config.config.performance(), user_and_plugin_flags,
+            runtime_config.config.performance(), merged_flags,
             &client_settings_overrides, &command_line_error,
             &kept_fflag_overrides)) {
       std::cerr << "[FATAL] Cannot apply runtime client-settings policy: "
@@ -1569,12 +1564,8 @@ int main(int argc, char* argv[]) {
       return EXIT_FAILURE;
     }
     for (const std::string& name : kept_fflag_overrides) {
-      const std::string source = with_plugins.sources.value(name, "user");
       std::cout << "  [runtime] keeping " << name << " from "
-                << (source.rfind("plugin:", 0) == 0
-                        ? "plugin " + source.substr(7)
-                        : fflags_path.string())
-                << " over the performance preset\n";
+                << fflags_path.string() << " over the performance preset\n";
     }
     std::string audio_capture_overrides;
     if (!melon::runtime::MergeAudioCaptureClientSettingsOverrides(

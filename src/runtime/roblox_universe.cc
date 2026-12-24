@@ -31,7 +31,7 @@ std::optional<std::int64_t> ParseUniverseId(const nlohmann::json& answer) {
 std::optional<std::int64_t> LookUpUniverseId(std::int64_t place_id,
                                              const std::atomic<bool>* cancel) {
   if (place_id <= 0) return std::nullopt;
-  // Shared by Discord's status and plugins, so a join costs one request.
+  // Shared by Discord's status, so a join costs one request.
   static std::mutex mutex;
   static std::unordered_map<std::int64_t, std::int64_t> known;
   {

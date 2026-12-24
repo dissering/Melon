@@ -38,7 +38,8 @@ jobs:
               nlohmann-json3-dev libyaml-dev libelf-dev libminizip-dev \
               libcapstone-dev libgtk-4-dev libadwaita-1-dev libwebkitgtk-6.0-dev libsecret-1-dev \
               libutf8proc-dev libfontconfig1-dev libegl-dev libvulkan-dev \
-              libplacebo-dev libavcodec-dev libpng-dev zlib1g-dev jq patchelf ccache
+              libplacebo-dev libavcodec-dev libpng-dev zlib1g-dev jq patchelf ccache \
+              flatpak flatpak-builder
 
       - name: Build Rust CLI
         shell: bash
@@ -48,9 +49,11 @@ jobs:
             export PATH="$HOME/.cargo/bin:$PATH"
           fi
           cargo build --release --manifest-path crates/melon-cli/Cargo.toml
+          cargo build --release --manifest-path crates/apk-provider/Cargo.toml
           mkdir -p dist staging-cli
           cp crates/melon-cli/target/release/melon staging-cli/melon
-          tar -czf "dist/melon-cli-${GITHUB_REF_NAME}-x86_64.tar.gz" -C staging-cli melon
+          cp crates/apk-provider/target/release/direct_apkpure staging-cli/direct_apkpure
+          tar -czf "dist/melon-cli-${GITHUB_REF_NAME}-x86_64.tar.gz" -C staging-cli .
 
       - name: Build C++ core
         shell: bash
@@ -69,12 +72,44 @@ jobs:
           cp config/melon.example.yaml staging-core/melon.example.yaml
           tar -czf "dist/melon-core-${GITHUB_REF_NAME}-x86_64.tar.gz" -C staging-core .
 
-      - name: Checksums and release
+      - name: Build AppImage
+        shell: bash
+        run: |
+          make appimage APPIMAGE="$PWD/dist/Melon-x86_64.AppImage"
+          test -f dist/Melon-x86_64.AppImage
+          ls -lh dist/Melon-x86_64.AppImage
+
+      - name: Build Flatpak bundle
+        shell: bash
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --force-clean --user --install-deps-from=flathub \
+            --arch=x86_64 --repo=repo build-flatpak \
+            packaging/flatpak/io.github.dissering.Melon.json
+          flatpak build-bundle repo dist/Melon.flatpak \
+            io.github.dissering.Melon \
+            --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+          ls -lh dist/Melon.flatpak
+
+      - name: Checksums
+        shell: bash
+        run: |
+          cd dist && sha256sum melon-cli-*.tar.gz melon-core-*.tar.gz Melon-x86_64.AppImage Melon.flatpak > SHA256SUMS && ls -l
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cd dist && sha256sum melon-cli-*.tar.gz melon-core-*.tar.gz > SHA256SUMS && ls -l
+          cd dist
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" ./* --clobber
           else

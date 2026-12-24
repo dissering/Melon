@@ -1254,8 +1254,6 @@ const std::vector<SettingsPage>& SettingsPages() {
             "experience's icon. The text shows on hover and can use "
             "{place_name}."},
        }},
-      // Built by plugins_page.cc from plugins/, not from config.yaml.
-      {"plugins", "Plugins", "melon-addons-symbolic", "Integrations", {}},
       {"advanced",
        "Advanced",
        "melon-system-symbolic",

@@ -23,6 +23,10 @@ mkdir -p "$PREFIX/bin" "$PREFIX/share/icons/hicolor/scalable/apps"
 cp "$CARGO_TARGET_DIR/release/melon" "$PREFIX/bin/melon"
 chmod +x "$PREFIX/bin/melon"
 
+"$CARGO" build --release --manifest-path "$SRC_DIR/crates/apk-provider/Cargo.toml"
+cp "$CARGO_TARGET_DIR/release/direct_apkpure" "$PREFIX/bin/direct_apkpure"
+chmod +x "$PREFIX/bin/direct_apkpure"
+
 if [ -f "$SRC_DIR/melon.svg" ]; then
     cp "$SRC_DIR/melon.svg" "$PREFIX/share/icons/hicolor/scalable/apps/melon.svg"
 fi

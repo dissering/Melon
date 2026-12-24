@@ -160,6 +160,9 @@ fn defaults() -> Value {
         "update_feed_url": "https://api.github.com/repos/dissering/Melon/releases/latest",
         "update_check_interval_hours": 24,
         "melon_updates": "auto",
+        "roblox_version": "",
+        "roblox_update_mode": "auto",
+        "roblox_release_feed_url": "https://api.github.com/repos/Roblox-DeployHistory-Updates/android-runner/releases?per_page=10",
         "discord_join_public_only": true,
         "instance_accounts": {},
 
@@ -505,6 +508,7 @@ fn validate(cfg: &Value) -> Result<(), String> {
         }
     }
     one_of("update_mode", &["off", "notify", "auto"])?;
+    one_of("roblox_update_mode", &["off", "notify", "auto"])?;
     for key in ["window_width", "window_height", "controller_deadzone", "memory_limit_mb", "server_history", "history_limit", "update_check_interval_hours"] {
         if let Some(v) = cfg.get(key) {
             if v.as_i64().map(|n| n < 0).unwrap_or(true) {
@@ -690,25 +694,13 @@ fn yaml_set(text: &str, path: &[&str], value: &Value) -> String {
 }
 
 fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
-    // The standalone core reads `updates.melon`; an upstream Nightcap
-    // backend pointed to by "backend" reads `updates.nightcap` and its
-    // updater rejects the unknown `melon` key, so match the backend.
-    let updates_key: &'static str =
-        if get_str(cfg, "backend").contains("mocktail")
-            || main_backend_dir(cfg)
-                .file_name()
-                .map(|n| n == "mocktail")
-                .unwrap_or(false)
-        {
-            "nightcap"
-        } else {
-            "melon"
-        };
+    // The core reads `updates.melon` for its own update checks.
     let mut pairs: Vec<(Vec<&'static str>, Value)> = vec![
         (vec!["device"], json!(resolve_device(cfg))),
         (vec!["auth", "use_libsecret"], json!(get_bool(cfg, "use_libsecret"))),
         (vec!["appearance", "theme"], json!(nonempty_or(&get_str(cfg, "appearance_theme"), "roblox"))),
         (vec!["launcher", "server_history"], cfg.get("server_history").cloned().unwrap_or(json!(20))),
+        (vec!["launcher", "open_game_directly"], json!(true)),
         (vec!["performance", "gamemode"], json!("auto")),
         (vec!["performance", "multithreaded_rendering"], json!(true)),
         (vec!["performance", "physics_worker_mode"], json!(nonempty_or(&get_str(cfg, "physics_worker_mode"), "throughput"))),
@@ -741,7 +733,7 @@ fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
         (vec!["assets", "texture_overrides"], json!(get_bool(cfg, "texture_overrides"))),
         (vec!["updates", "automatic"], json!(get_bool(cfg, "updates_automatic"))),
         (vec!["updates", "source"], json!(nonempty_or(&get_str(cfg, "updates_source"), "apk-pure"))),
-        (vec!["updates", updates_key], json!(nonempty_or(&get_str(cfg, "melon_updates"), "auto"))),
+        (vec!["updates", "melon"], json!(nonempty_or(&get_str(cfg, "melon_updates"), "auto"))),
     ];
     if let Some(g) = resolve_graphics(cfg) {
         pairs.insert(2, (vec!["graphics", "backend"], json!(g)));
@@ -829,7 +821,10 @@ fn sync_backend_config(cfg: &Value, instance: &Instance) -> Result<(PathBuf, Pat
     if !text.ends_with('\n') {
         text.push('\n');
     }
-    fs::write(&yaml_path, text).map_err(|e| format!("cannot write {}: {e}", yaml_path.display()))?;
+    let yaml_unchanged = fs::read_to_string(&yaml_path).map(|old| old == text).unwrap_or(false);
+    if !yaml_unchanged {
+        fs::write(&yaml_path, &text).map_err(|e| format!("cannot write {}: {e}", yaml_path.display()))?;
+    }
 
     let fflags_path = directory.join("fflags.json");
     let mut existing = Map::new();
@@ -856,8 +851,16 @@ fn sync_backend_config(cfg: &Value, instance: &Instance) -> Result<(PathBuf, Pat
     for (k, v) in merged {
         existing.insert(k, json!(v));
     }
-    fs::write(&fflags_path, format!("{}\n", pretty(&Value::Object(existing))))
-        .map_err(|e| format!("cannot write {}: {e}", fflags_path.display()))?;
+    let new_fflags = Value::Object(existing);
+    let fflags_unchanged = fs::read_to_string(&fflags_path)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .map(|old| old == new_fflags)
+        .unwrap_or(false);
+    if !fflags_unchanged {
+        fs::write(&fflags_path, format!("{}\n", pretty(&new_fflags)))
+            .map_err(|e| format!("cannot write {}: {e}", fflags_path.display()))?;
+    }
     Ok((yaml_path, fflags_path))
 }
 
@@ -1524,6 +1527,22 @@ fn do_update_check(
     apply: bool,
     verbose: bool,
 ) -> Result<(), String> {
+    // Clear stale interrupted-check temp dirs (older than an hour).
+    let tmp_root = state_home().join("melon/update-tmp");
+    if let Ok(entries) = fs::read_dir(&tmp_root) {
+        for entry in entries.flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                let stale = fs::metadata(&p)
+                    .and_then(|m| m.modified())
+                    .map(|t| t.elapsed().map(|d| d.as_secs() > 3600).unwrap_or(false))
+                    .unwrap_or(false);
+                if stale {
+                    let _ = fs::remove_dir_all(&p);
+                }
+            }
+        }
+    }
     let tmpdir = state_home().join(format!("melon/update-tmp/{}-{}", std::process::id(), now_secs()));
     fs::create_dir_all(&tmpdir).map_err(|e| e.to_string())?;
     let result = do_update_inner(cfg, backend_path, check_only, apply, verbose, &tmpdir);
@@ -1616,13 +1635,18 @@ fn maybe_auto_update(cfg: &Value, _instance: &Instance, backend: &str) {
     if interval > 0 && now_secs() - last < interval {
         return;
     }
+    // Run the check on a side thread so a slow network never delays
+    // the game launch; notices print to stderr when it finishes.
     let backend_path = PathBuf::from(backend);
-    let backend_ref = if backend_path.exists() { Some(backend_path.as_path()) } else { None };
+    let cfg_owned = cfg.clone();
+    let apply = mode == "auto";
     let latest_before = state.get("latest").and_then(|v| v.as_str()).unwrap_or("").to_string();
-    if let Err(_e) = do_update_check(cfg, backend_ref, false, mode == "auto", false) {
-        // Throttle retries even when the check fails; launch never blocks on updates.
-        write_update_state(&latest_before);
-    }
+    let _ = std::thread::spawn(move || {
+        let backend_ref = if backend_path.exists() { Some(backend_path.as_path()) } else { None };
+        if let Err(_e) = do_update_check(&cfg_owned, backend_ref, false, apply, false) {
+            write_update_state(&latest_before);
+        }
+    });
 }
 
 fn cmd_update(argv: &[String]) -> Result<i32, String> {
@@ -2832,6 +2856,7 @@ fn cmd_install_handler(_argv: &[String]) -> Result<i32, String> {
         "Comment=Open Roblox links with Melon\n",
     ).to_string() + &format!("Exec={melon_bin} play %u\n") + concat!(
         "Terminal=false\n",
+        "NoDisplay=true\n",
         "Icon=melon\n",
         "MimeType=x-scheme-handler/roblox;x-scheme-handler/roblox-player;\n",
         "Categories=Game;\n",
@@ -3006,13 +3031,11 @@ mod tests {
     }
 
     #[test]
-    fn updates_key_matches_backend() {
+    fn updates_key_is_always_melon() {
         let mut cfg = defaults();
         assert!(sync_values(&cfg).iter().any(|(p, _)| p == &vec!["updates", "melon"]));
-        cfg["backend"] = json!("/usr/bin/mocktail");
-        let pairs = sync_values(&cfg);
-        assert!(pairs.iter().any(|(p, _)| p == &vec!["updates", "nightcap"]));
-        assert!(!pairs.iter().any(|(p, _)| p == &vec!["updates", "melon"]));
+        cfg["backend"] = json!("/usr/bin/other-core");
+        assert!(sync_values(&cfg).iter().any(|(p, _)| p == &vec!["updates", "melon"]));
     }
 
     #[test]

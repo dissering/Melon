@@ -23,10 +23,7 @@
     "--filesystem=xdg-run/discord-ipc-6:rw",
     "--filesystem=xdg-run/discord-ipc-7:rw",
     "--filesystem=xdg-run/discord-ipc-8:rw",
-    "--filesystem=xdg-run/discord-ipc-9:rw",
-    "--filesystem=xdg-run/wivrn:ro",
-    "--filesystem=xdg-data/flatpak/app/io.github.wivrn.wivrn:ro",
-    "--filesystem=/var/lib/flatpak/app/io.github.wivrn.wivrn:ro"
+    "--filesystem=xdg-run/discord-ipc-9:rw"
   ],
   "build-options": {
     "strip": true,
@@ -185,6 +182,22 @@
         "-DMELON_DEFAULT_SIGNING_TRUST_MANIFEST=/app/share/melon/metadata/roblox_signing_certificates.json",
         "-DMELON_BUILD_FREEBSD_SOCKET_HELPER=OFF",
         "-DBUILD_TESTING=OFF"
+      ],
+      "sources": [
+        {
+          "type": "git",
+          "path": "../..",
+          "branch": "main"
+        }
+      ]
+    },
+    {
+      "name": "melon-cli",
+      "buildsystem": "simple",
+      "build-commands": [
+        "export CARGO_HOME=$PWD/.cargo-home CARGO_TARGET_DIR=$PWD/target-cli",
+        "cd crates/melon-cli && cargo build --release --offline",
+        "install -Dm755 crates/melon-cli/target-cli/release/melon /app/bin/melon"
       ],
       "sources": [
         {

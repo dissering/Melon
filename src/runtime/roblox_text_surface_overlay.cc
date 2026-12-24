@@ -19,7 +19,6 @@
 #include <vector>
 
 #include "runtime/hud_font.h"
-#include "runtime/hud_panel_layers.h"
 #include "runtime/roblox_text_font_resolver.h"
 
 namespace melon {
@@ -819,8 +818,7 @@ void RobloxTextSurfaceOverlay::RecordFailureLocked(Status status) {
 
 extern "C" bool melon_text_overlay_may_present() {
   return melon::runtime::g_overlay_may_present.load(
-             std::memory_order_acquire) ||
-         melon::runtime::HudPanelLayers::Any();
+             std::memory_order_acquire);
 }
 
 extern "C" bool melon_text_overlay_query(
@@ -852,12 +850,6 @@ extern "C" std::uint32_t melon_text_overlay_query_layers(
     }
   }
   std::uint32_t count = 0;
-  // The text box keeps the top slot even when panels fill the rest.
-  const std::uint32_t text_slot = text.visible != 0 ? 1 : 0;
-  if (count + text_slot < capacity) {
-    count += melon::runtime::HudPanelLayers::Query(
-        frames + count, capacity - count - text_slot);
-  }
   if (text.visible != 0 && count < capacity) {
     frames[count++] = text;
   }
@@ -866,9 +858,6 @@ extern "C" std::uint32_t melon_text_overlay_query_layers(
 
 extern "C" bool melon_text_overlay_copy(std::uint64_t revision, void* rgba,
                                            std::size_t rgba_capacity) {
-  if ((revision & melon::runtime::HudPanelLayers::kRevisionBit) != 0) {
-    return melon::runtime::HudPanelLayers::Copy(revision, rgba, rgba_capacity);
-  }
   std::lock_guard<std::mutex> lock(melon::runtime::g_active_overlay_mutex);
   return melon::runtime::g_active_overlay != nullptr &&
          melon::runtime::g_active_overlay->CopyFrame(revision, rgba,

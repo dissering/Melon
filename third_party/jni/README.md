@@ -1,6 +1,6 @@
 # Standalone JNI ABI headers
 
-Mocktail vendors only the platform-neutral JNI C/C++ ABI headers needed to
+Melon vendors only the platform-neutral JNI C/C++ ABI headers needed to
 compile its pseudo-JVM. No Java VM, bytecode runtime, standard library, or JDK
 tool is included.
 

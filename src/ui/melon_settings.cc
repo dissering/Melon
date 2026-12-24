@@ -48,7 +48,6 @@
 #include "fflag_editor.h"
 #include "launcher_pages.h"
 #include "ui/launcher_model.h"
-#include "plugins_page.h"
 #include "melon/ui/icon_resource_data.h"
 #include "ui/cursor_slots.h"
 #include "ui/link_handler.h"
@@ -327,8 +326,6 @@ struct SettingsWindow {
   std::filesystem::path asset_overlay_dir;
   std::filesystem::path textures_dir;
   std::filesystem::path font_dir;
-  std::filesystem::path plugins_dir;
-  std::filesystem::path plugins_storage_dir;
   GtkWidget* font_clear = nullptr;
   GtkWidget* font_preview = nullptr;
   // Font files already added to Pango for the preview, by path and mtime.
@@ -3240,16 +3237,6 @@ GtkWidget* BuildPages(SettingsWindow* window) {
   window->stack = GTK_STACK(stack);
   AddLauncherPages(window, stack);
   for (const SettingsPage& page : melon::ui::SettingsPages()) {
-    if (page.name == "plugins") {
-      melon::ui::PluginsPageHost host;
-      host.plugins_dir = window->plugins_dir;
-      host.storage_dir = window->plugins_storage_dir;
-      host.toast = [window](const std::string& text) { Toast(window, text); };
-      host.show_error = [window](const std::string& text) { ShowError(window, text); };
-      gtk_stack_add_named(GTK_STACK(stack), melon::ui::BuildPluginsPage(std::move(host)),
-                          "plugins");
-      continue;
-    }
     // A clamp of our own instead of AdwPreferencesPage, whose fixed 600 px
     // clamp leaves wide empty gutters.
     GtkWidget* groups = gtk_box_new(GTK_ORIENTATION_VERTICAL, 24);
@@ -3656,8 +3643,6 @@ int main(int argc, char* argv[]) {
   window.asset_overlay_dir = paths.asset_overlay_dir();
   window.textures_dir = paths.texture_override_dir();
   window.font_dir = paths.custom_font_dir();
-  window.plugins_dir = paths.config_root() / "plugins";
-  window.plugins_storage_dir = paths.data_root() / "plugins" / "storage";
   window.logs_root = paths.logs_root();
   window.roblox_data_lock = melon::runtime::RobloxDataLockPath(paths);
   window.roblox_version = melon::runtime::ActiveVersionName(paths);

@@ -417,79 +417,18 @@ target_link_libraries(melon_failure_dialog PRIVATE
 )
 melon_apply_compile_options(melon_failure_dialog)
 
-# QuickJS-ng's release amalgamation. Built without QJS_BUILD_LIBC, so the
-# engine has no file, network, process or environment code at all.
 enable_language(C)
-add_library(qjs STATIC third_party/quickjs-ng/quickjs-amalgam.c)
-set_target_properties(qjs PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
-target_include_directories(qjs SYSTEM PUBLIC third_party/quickjs-ng)
-target_compile_options(qjs PRIVATE -w)
 find_package(Threads REQUIRED)
-target_link_libraries(qjs PUBLIC Threads::Threads m)
 
-# Shared with Melon Mac, so it uses only the standard library and
-# nlohmann_json.
-add_library(melon_plugin_core STATIC
-  src/plugins/core/capability.cc
-  src/plugins/core/files.cc
-  src/plugins/core/launch_layers.cc
-  src/plugins/core/manifest.cc
-  src/plugins/core/panel.cc
-  src/plugins/core/panel_render.cc
-  src/plugins/core/prefs.cc
-  src/plugins/core/state_store.cc
-  src/plugins/core/wire.cc
-)
-add_library(Melon::PluginCore ALIAS melon_plugin_core)
-target_include_directories(melon_plugin_core PUBLIC include PRIVATE src)
-target_link_libraries(melon_plugin_core PUBLIC nlohmann_json::nlohmann_json)
-melon_apply_compile_options(melon_plugin_core)
 
-add_library(melon_plugin_host STATIC
-  src/plugins/host/fetch.cc
-  src/plugins/host/host.cc
-  src/plugins/host/launch.cc
-  src/plugins/host/plugin_files.cc
-)
-add_library(Melon::PluginHost ALIAS melon_plugin_host)
-target_include_directories(melon_plugin_host PRIVATE src)
-target_link_libraries(melon_plugin_host PUBLIC Melon::PluginCore
-  Threads::Threads PRIVATE CURL::libcurl)
-melon_apply_compile_options(melon_plugin_host)
 
-add_executable(melon_plugins
-  src/plugins/helper/lockdown.cc
-  src/plugins/helper/main.cc
-  src/plugins/helper/runner.cc
-  src/plugins/helper/sdk_source.cc
-)
-target_include_directories(melon_plugins PRIVATE src)
-target_link_libraries(melon_plugins PRIVATE Melon::PluginCore qjs)
-melon_apply_compile_options(melon_plugins)
 
-# "New plugin…" writes the TypeScript starter from these copies, so no install
-# rule has to ship docs/.
-set(MELON_STARTER_DIR "${CMAKE_SOURCE_DIR}/docs/plugins/examples/typescript-starter")
-set(_melon_starter_cc "#include \"ui/plugin_starter.h\"\n\nnamespace melon {\nnamespace ui {\n\nconst std::vector<StarterFile>& PluginStarterFiles() {\n  static const std::vector<StarterFile> files = {\n")
-foreach(_starter_file plugin.json main.ts main.js melon-plugin.d.ts tsconfig.json README.md)
-  file(READ "${MELON_STARTER_DIR}/${_starter_file}" _starter_contents)
-  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-               "${MELON_STARTER_DIR}/${_starter_file}")
-  string(APPEND _melon_starter_cc
-         "      {\"${_starter_file}\", R\"melon_starter(${_starter_contents})melon_starter\"},\n")
-endforeach()
-string(APPEND _melon_starter_cc "  };\n  return files;\n}\n\n}\n}\n")
-file(WRITE "${CMAKE_BINARY_DIR}/generated/plugin_starter.cc.in" "${_melon_starter_cc}")
-configure_file("${CMAKE_BINARY_DIR}/generated/plugin_starter.cc.in"
-               "${CMAKE_BINARY_DIR}/generated/plugin_starter.cc" COPYONLY)
 
 add_library(melon_settings_model STATIC
   src/ui/cursor_slots.cc
   src/ui/fflag_presets.cc
   src/ui/launcher_model.cc
   src/ui/link_handler.cc
-  src/ui/plugins_page_model.cc
-  "${CMAKE_BINARY_DIR}/generated/plugin_starter.cc"
   src/ui/settings_model.cc
   src/ui/slot_files.cc
   src/ui/sound_slots.cc
@@ -499,7 +438,6 @@ target_include_directories(melon_settings_model PUBLIC include)
 target_link_libraries(melon_settings_model PUBLIC
   Melon::Runtime
   Melon::Update
-  Melon::PluginCore
   melon_services
   melon_vr_manifests
   PRIVATE PkgConfig::GIO
@@ -510,7 +448,6 @@ add_executable(melon_settings
   src/ui/fflag_editor.cc
   src/ui/launcher_pages.cc
   src/ui/melon_settings.cc
-  src/ui/plugins_page.cc
   src/ui/tray_icon.cc
 )
 include(${CMAKE_SOURCE_DIR}/cmake/MelonIcons.cmake)
@@ -749,33 +686,12 @@ target_link_libraries(melon_jni_onload_watchdog PUBLIC
 )
 melon_apply_compile_options(melon_jni_onload_watchdog)
 
-add_library(melon_media_watcher STATIC
-  src/plugins/melon/media_watcher.cc
-)
-target_include_directories(melon_media_watcher PUBLIC src)
-target_link_libraries(melon_media_watcher
-  PUBLIC nlohmann_json::nlohmann_json Threads::Threads PRIVATE PkgConfig::GIO)
-melon_apply_compile_options(melon_media_watcher)
 
-add_library(melon_panel_renderer STATIC
-  src/plugins/melon/panel_renderer.cc
-)
-target_include_directories(melon_panel_renderer PUBLIC src PRIVATE include)
-target_link_libraries(melon_panel_renderer
-  PUBLIC Melon::PluginHost Threads::Threads
-  PRIVATE melon_input_runtime SDL3_ttf::SDL3_ttf PkgConfig::FONTCONFIG
-    PkgConfig::LIBPNG)
-melon_apply_compile_options(melon_panel_renderer)
 
 add_library(melon_legacy_runtime STATIC
   src/legacy/legacy_runtime.cc
-  src/plugins/melon/config_service.cc
-  src/plugins/melon/game_phase_feed.cc
-  src/plugins/melon/melon_plugins.cc
   src/runtime/roblox_text_input_jni_bridge.cc
 )
-set_property(SOURCE src/plugins/melon/melon_plugins.cc APPEND PROPERTY
-  COMPILE_DEFINITIONS "MELON_PROJECT_VERSION=\"${PROJECT_VERSION}\"")
 target_include_directories(melon_legacy_runtime PRIVATE include src)
 melon_apply_compile_options(melon_legacy_runtime)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -785,9 +701,6 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   )
 endif()
 target_link_libraries(melon_legacy_runtime PRIVATE
-  Melon::PluginHost
-  melon_media_watcher
-  melon_panel_renderer
   melon_jni_onload_watchdog
   melon_legacy_jnivm
   melon_compat
@@ -817,7 +730,6 @@ target_link_libraries(melon PRIVATE
   Melon::VR
   melon_legacy_runtime
   Melon::SettingsModel
-  Melon::PluginCore
   melon_auth_runtime_composition
   melon_failure_dialog_runtime
   melon_fmod_jni_audio_bridge
@@ -893,7 +805,7 @@ install(TARGETS
     melon_settings
     melon_webview_helper
     melon_cookie_helper
-    melon_plugins
+   
     melon_audio_sdl
     melon_opensles
     stub_sys_m
@@ -920,11 +832,6 @@ install(FILES
     config/roblox_signing_certificates.json
   DESTINATION "${MELON_INSTALL_DATA_DIR}/metadata"
 )
-# MIT requires the notice to travel with melon_plugins.
-install(FILES third_party/quickjs-ng/LICENSE
-  DESTINATION "${MELON_INSTALL_DATA_DIR}/licenses"
-  RENAME quickjs-ng.txt
-)
 # The installed desktop entry names the binary by its install path, so it
 # launches from sessions whose PATH lacks the install prefix. Uses the prefix
 # given at install time, not the configure-time one.
@@ -935,8 +842,8 @@ install(CODE "
   endif()
   file(READ \"${CMAKE_SOURCE_DIR}/packaging/io.github.dissering.Melon.desktop\"
        MELON_DESKTOP_ENTRY)
-  string(REPLACE \"Exec=env SDL_VIDEODRIVER=wayland,x11 melon-core %u\"
-         \"Exec=env SDL_VIDEODRIVER=wayland,x11 \${MELON_DESKTOP_BINDIR}/melon-core %u\"
+  string(REPLACE \"Exec=env SDL_VIDEODRIVER=wayland,x11 melon-core --play %u\"
+         \"Exec=env SDL_VIDEODRIVER=wayland,x11 \${MELON_DESKTOP_BINDIR}/melon-core --play %u\"
          MELON_DESKTOP_ENTRY \"\${MELON_DESKTOP_ENTRY}\")
   string(REPLACE \"Exec=melon-core --\"
          \"Exec=\${MELON_DESKTOP_BINDIR}/melon-core --\"
@@ -1054,6 +961,6 @@ include(CPack)
 add_dependencies(melon all_stubs)
 add_dependencies(melon melon_failure_dialog melon_settings)
 add_dependencies(melon melon_webview_helper melon_cookie_helper
-  melon_plugins)
+ )
 
 

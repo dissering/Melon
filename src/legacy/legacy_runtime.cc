@@ -72,7 +72,6 @@
 #include "runtime/display_size.h"
 #include "runtime/environment.h"
 #include "runtime/discord_rpc.h"
-#include "plugins/melon/melon_plugins.h"
 #include "runtime/failure_dialog.h"
 #include "runtime/server_history_recorder.h"
 #include "runtime/jnivm_platform_web_callbacks.h"
@@ -4570,8 +4569,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
                 << "; continuing without Rich Presence\n";
     }
   }
-  melon::runtime::ServerMonitor server_monitor;
-  server_monitor.Start();
   melon::session::ServerHistoryRecorder::Options server_history_options;
   server_history_options.file =
       melon::session::ServerHistoryFile(CurrentRuntimePaths().state_root());
@@ -4589,12 +4586,8 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
                        saved.error.c_str());
         }
       });
-  melon::plugins::MelonPlugins plugins(
-      process_environment, CurrentRuntimePaths().config_root(),
-      CurrentRuntimePaths().config_file(), CurrentRuntimePaths().data_root(),
-      dependencies.account_identity().user_id, discord_rpc, server_monitor);
   const auto presence_observer =
-      plugins.observer(server_history.observer(discord_rpc.observer()));
+      server_history.observer(discord_rpc.observer());
   const melon::runtime::InputCapabilityConfig& input_capabilities =
       runtime_config.input_capabilities();
   if (!runtime_config.frame_rate().valid()) {
@@ -4700,9 +4693,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
       std::to_string(build_profile.version_code);
   SetEnvDefault("MELON_ROBLOX_VERSION_CODE",
                 roblox_version_code.c_str());
-  plugins.Publish("session.roblox",
-                  {{"version", GetEnvString("MELON_ROBLOX_VERSION", "")},
-                   {"versionCode", build_profile.version_code}});
   const std::string default_user_agent =
       "Roblox/" + build_profile.version_name +
       " (Linux; Android 33; Melon)";

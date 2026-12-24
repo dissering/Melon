@@ -127,9 +127,8 @@ while any instance is running. Modes: `update_mode`
 (`auto|notify|off`, default `auto`) for Melon itself, and
 `melon_updates` (`auto|notify|off`) synced to the core's
 `updates.melon`. Release assets are built by
-`.github/workflows/release.yml` on `v*` tags — none are published
-yet, so until the first tag `melon update --check` reports no
-release. Roblox payload updates stay with the core: automatic
+`.github/workflows/release.yml` on `v*` tags: CLI/core tarballs
+(installed by `melon update`), an AppImage, and a Flatpak bundle. Roblox payload updates stay with the core: automatic
 verified downloads with previous-good rollback.
 
 **Installing a specific Roblox build:** `melon install` shows
@@ -138,19 +137,7 @@ present); `melon install <libroblox.so|Roblox.apk>` extracts/sets
 `roblox_library` and plays (`--no-play` only sets it);
 `melon install --rollback` restores the previous payload.
 
-## Plugins, textures and assets
-
-**Plugins** are small sandboxed JavaScript add-ons (panels over the
-game, Discord presence, media panels…) that run only with the
-permissions approved at install. Manage them on the Plugins page of
-the core settings window (`melon-core --settings`), or by hand:
-copy a folder with `plugin.json` + entry script into
-`~/.config/melon/plugins/<id>/` (folder name must match `id`; it
-starts Off and needs approval in Settings). State lives in
-`~/.config/melon/plugins/state.json`; logs are `[plugins]` lines in
-`~/.local/state/melon/logs/sessions/`. Full guide, permission list
-and examples: [docs/plugins/README.md](docs/plugins/README.md),
-[reference](docs/plugins/reference.md), [panels](docs/plugins/panels.md).
+## Textures and assets
 
 **Texture overrides** are PNGs named `<FNV-1a hash>_<width>x<height>.png`
 in `~/.config/melon/textures/` (`MELON_TEXTURE_OVERRIDE_DIR` relocates

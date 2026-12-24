@@ -25,4 +25,7 @@ else
   arguments+=(--output "${OUTPUT}")
 fi
 [[ -z "${VERSION}" ]] || arguments+=(--version "${VERSION}")
+if command -v direct_apkpure >/dev/null 2>&1; then
+  exec direct_apkpure "${arguments[@]}"
+fi
 exec python3 "${SCRIPT_DIR}/direct_apkpure.py" "${arguments[@]}"

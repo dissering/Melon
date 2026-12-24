@@ -14,7 +14,6 @@ get_filename_component(MELON_INPUT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.."
 
 add_library(melon_input_runtime STATIC
   ${MELON_INPUT_ROOT}/src/runtime/hud_font.cc
-  ${MELON_INPUT_ROOT}/src/runtime/hud_panel_layers.cc
   ${MELON_INPUT_ROOT}/src/runtime/roblox_gamepad_input.cc
   ${MELON_INPUT_ROOT}/src/runtime/roblox_input_native_adapter.cc
   ${MELON_INPUT_ROOT}/src/runtime/roblox_input_router.cc
@@ -26,7 +25,6 @@ add_library(melon_input_runtime STATIC
   ${MELON_INPUT_ROOT}/src/runtime/roblox_window_input_runtime.cc
   ${MELON_INPUT_ROOT}/src/runtime/roblox_xr_controller_input.cc
   ${MELON_INPUT_ROOT}/src/runtime/stun_ping.cc
-  ${MELON_INPUT_ROOT}/src/runtime/server_monitor.cc
   ${MELON_INPUT_ROOT}/src/runtime/server_history_recorder.cc
 )
 add_library(Melon::InputRuntime ALIAS melon_input_runtime)

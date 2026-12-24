@@ -190,7 +190,7 @@ input:
   # hand and text cursors instead of Roblox's pictures.
   system_cursor: false
   # Boolean (default: false): only for desktop cursor effects, like Hyprland
-  # plugins. The desktop draws a game's own cursor instead of Roblox; the
+  # cursor extensions. The desktop draws a game's own cursor instead of Roblox; the
   # shift lock cursor stays Roblox's. Most people should leave this off.
   hardware_cursor: false
   # Whole number from 0 to 50 (default: 5): how far a controller stick moves,

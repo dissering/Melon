@@ -548,28 +548,6 @@ class DiscordRpcSession::Impl final {
     return StartWorker(detail);
   }
 
-  bool SetPluginActivity(std::optional<DiscordRpcActivity> activity,
-                         std::string* error) {
-    if (config_.enabled) {
-      *error = "Melon's own Discord status is on; turn it off in Settings "
-               "to let plugins set it";
-      return false;
-    }
-    if (config_.application_id.empty()) {
-      *error = "no Discord application ID is bundled";
-      return false;
-    }
-    bool start = false;
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      plugin_mode_ = true;
-      plugin_activity_ = std::move(activity);
-      ++revision_;
-      start = !started_;
-      condition_.notify_all();
-    }
-    return !start || StartWorker(error);
-  }
 
  private:
   bool StartWorker(std::string* detail) {
@@ -615,7 +593,7 @@ class DiscordRpcSession::Impl final {
   void Update(RobloxExperiencePresencePhase phase,
               const RobloxExperienceLaunchRequest* request) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (!started_ || stopping_ || plugin_mode_) {
+    if (!started_ || stopping_) {
       return;
     }
     phase_ = phase;
@@ -659,8 +637,6 @@ class DiscordRpcSession::Impl final {
     RobloxExperienceLaunchRequest request;
     int64_t started_at = 0;
     uint64_t revision = 0;
-    bool plugin_mode = false;
-    std::optional<DiscordRpcActivity> plugin_activity;
     DiscordRpcConfig config;
   };
 
@@ -685,7 +661,7 @@ class DiscordRpcSession::Impl final {
   Desired Snapshot() {
     std::lock_guard<std::mutex> lock(mutex_);
     return {phase_,       request_,         session_started_at_, revision_,
-            plugin_mode_, plugin_activity_, shown_};
+            shown_};
   }
 
   bool WaitForChange(uint64_t revision, std::chrono::milliseconds duration) {
@@ -708,8 +684,7 @@ class DiscordRpcSession::Impl final {
       std::string place_icon_url;
       std::string creator_name;
       bool resolve_metadata_after_publish = false;
-      if (!desired.plugin_mode &&
-          (desired.phase == RobloxExperiencePresencePhase::kJoining ||
+      if ((desired.phase == RobloxExperiencePresencePhase::kJoining ||
            desired.phase == RobloxExperiencePresencePhase::kPlaying) &&
           desired.request.place_id > 0) {
         CachedPlaceMetadata& cached =
@@ -747,7 +722,6 @@ class DiscordRpcSession::Impl final {
         published_revision = 0;
       }
       const bool wait_for_place_metadata =
-          !desired.plugin_mode &&
           (desired.phase == RobloxExperiencePresencePhase::kJoining ||
            desired.phase == RobloxExperiencePresencePhase::kPlaying) &&
           desired.request.place_id > 0 && place_name.empty();
@@ -765,18 +739,14 @@ class DiscordRpcSession::Impl final {
           (void)WaitForChange(desired.revision, delay);
           continue;
         }
-        const DiscordRpcActivity activity =
-            desired.plugin_mode
-                ? desired.plugin_activity.value_or(DiscordRpcActivity{})
-                : BuildDiscordRpcActivity(
-                      desired.config, desired.phase,
-                      desired.phase == RobloxExperiencePresencePhase::kBrowsing
-                          ? nullptr
-                          : &desired.request,
-                      std::move(place_name), desired.started_at,
-                      std::move(place_icon_url), std::move(creator_name));
-        const bool clear = desired.plugin_mode && !desired.plugin_activity;
-        if (!SetDiscordActivity(descriptor, clear ? nullptr : &activity,
+        const DiscordRpcActivity activity = BuildDiscordRpcActivity(
+            desired.config, desired.phase,
+            desired.phase == RobloxExperiencePresencePhase::kBrowsing
+                ? nullptr
+                : &desired.request,
+            std::move(place_name), desired.started_at,
+            std::move(place_icon_url), std::move(creator_name));
+        if (!SetDiscordActivity(descriptor, &activity,
                                 nonce++)) {
           (void)close(descriptor);
           descriptor = -1;
@@ -885,8 +855,6 @@ class DiscordRpcSession::Impl final {
   uint64_t revision_ = 0;
   bool started_ = false;
   bool stopping_ = false;
-  bool plugin_mode_ = false;
-  std::optional<DiscordRpcActivity> plugin_activity_;
   std::atomic<bool> cancel_lookup_{false};
 };
 
@@ -900,11 +868,6 @@ bool DiscordRpcSession::Start(std::string* detail) {
 }
 
 void DiscordRpcSession::Stop() { impl_->Stop(); }
-
-bool DiscordRpcSession::SetPluginActivity(
-    std::optional<DiscordRpcActivity> activity, std::string* error) {
-  return impl_->SetPluginActivity(std::move(activity), error);
-}
 
 void DiscordRpcSession::Reconfigure(const DiscordRpcConfig& config) {
   impl_->Reconfigure(config);
