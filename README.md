@@ -2,7 +2,6 @@
   <img src="packaging/io.github.dissering.Melon.svg" width="120" alt="Melon logo">
   <h1>Melon</h1>
   <p>
-    <a href="https://github.com/dissering/Melon/actions/workflows/ci.yml"><img src="https://github.com/dissering/Melon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
     <a href="https://github.com/dissering/Melon/stargazers"><img src="https://img.shields.io/github/stars/dissering/Melon?style=flat" alt="Stars"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
   </p>
