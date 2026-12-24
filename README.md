@@ -112,9 +112,6 @@ melon                        # open Roblox (no launcher window)
 melon play <URI>             # join a roblox:/roblox-player: link directly
 melon play --dry-run         # show the core command, launch nothing
 melon settings               # list every setting (get/set/unset/edit too)
-melon profiles               # launch presets; `melon profile use <name>`
-melon paths / logs / stop-all
-melon client-settings        # show/path/backup/reset the client-settings cache
 melon --version
 ```
 

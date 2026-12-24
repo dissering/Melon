@@ -39,7 +39,7 @@ if [[ -n "${ANYLINUX_BIN_DIR}" ]]; then
 else
   BIN_DIR="${BUNDLED_BIN_DIR}"
 fi
-MAIN_BINARY="${BIN_DIR}/melon"
+MAIN_BINARY="${BIN_DIR}/melon-core"
 UPDATE_HELPER="${BIN_DIR}/melon_updater"
 FAILURE_DIALOG_HELPER="${BIN_DIR}/melon_failure_dialog"
 SETTINGS_HELPER="${BIN_DIR}/melon_settings"
@@ -373,10 +373,10 @@ CheckBundleAbi() {
   [[ "$(uname -m)" == "${ABI_ARCHITECTURE}" ]] ||
     Die "bundle requires ${ABI_ARCHITECTURE}, host is $(uname -m)"
   local main_interpreter host_libc
-  main_interpreter="$(ReadElfInterpreter "${BUNDLED_BIN_DIR}/melon")"
+  main_interpreter="$(ReadElfInterpreter "${BUNDLED_BIN_DIR}/melon-core")"
   [[ "${main_interpreter}" == "${ABI_INTERPRETER}" ]] ||
     Die "melon ELF interpreter does not match ABI.txt (expected ${ABI_INTERPRETER}, found ${main_interpreter:-none})"
-  ValidateBundledElfAbi "${BUNDLED_BIN_DIR}/melon" "melon"
+  ValidateBundledElfAbi "${BUNDLED_BIN_DIR}/melon-core" "melon"
   ValidateBundledElfAbi "${BUNDLED_BIN_DIR}/melon_updater" \
     "Melon updater"
   ValidateBundledElfAbi "${BUNDLED_BIN_DIR}/melon_webview_helper" \

@@ -842,8 +842,8 @@ install(CODE "
   endif()
   file(READ \"${CMAKE_SOURCE_DIR}/packaging/io.github.dissering.Melon.desktop\"
        MELON_DESKTOP_ENTRY)
-  string(REPLACE \"Exec=env SDL_VIDEODRIVER=wayland,x11 melon-core --play %u\"
-         \"Exec=env SDL_VIDEODRIVER=wayland,x11 \${MELON_DESKTOP_BINDIR}/melon-core --play %u\"
+  string(REPLACE \"Exec=env SDL_VIDEODRIVER=wayland,x11 melon-core %u\"
+         \"Exec=env SDL_VIDEODRIVER=wayland,x11 \${MELON_DESKTOP_BINDIR}/melon-core %u\"
          MELON_DESKTOP_ENTRY \"\${MELON_DESKTOP_ENTRY}\")
   string(REPLACE \"Exec=melon-core --\"
          \"Exec=\${MELON_DESKTOP_BINDIR}/melon-core --\"

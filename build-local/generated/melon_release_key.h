@@ -1,5 +1,0 @@
-#pragma once
-inline constexpr char kMelonReleasePublicKey[] = R"key(-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAI6sZs5m5nWNIcpudvwF+qkfDfByxFgTQA2jhDuvHiz8=
------END PUBLIC KEY-----
-)key";

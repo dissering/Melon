@@ -32,13 +32,12 @@ ANDROID_TOOLS_ABI=""
 APPIMAGE_FORMAT="${MELON_APPIMAGE_FORMAT:-classic}"
 
 readonly -a PROJECT_ARTIFACTS=(
-  melon
+  melon-core
   melon_updater
   melon_failure_dialog
   melon_settings
   melon_webview_helper
   melon_cookie_helper
-  melon_plugins
   libmelon_audio_sdl.so
   libc.so
   libdl.so
@@ -448,7 +447,7 @@ QueueDependencies() {
 AuditWebViewHostStack() {
   local dependencies dependency soname reason
   dependencies="$(ListElfDependencies \
-    "${BUILD_DIR}/melon-core_webview_helper")" ||
+    "${BUILD_DIR}/melon_webview_helper")" ||
     Die "cannot resolve host WebKit dependency closure"
   while IFS= read -r dependency; do
     [[ -n "${dependency}" ]] || continue

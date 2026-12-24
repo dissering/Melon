@@ -187,3 +187,4 @@ docs/internal
 crates/melon-cli/target/
 
 build-local/
+dist-root/

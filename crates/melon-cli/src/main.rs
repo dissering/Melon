@@ -52,15 +52,6 @@ Usage:
   melon config [get|set|unset|list]  Read/change settings in config.json
   melon settings [get|set|unset|list|--edit]
                                 Same settings, via the `settings` name
-  melon profiles / profile use NAME
-                                List launch presets / make one active
-  melon paths                   Print config, core, log and state paths
-  melon logs [-n N]             Tail the core log
-  melon stop-all                Stop every running instance
-  melon client-settings [show|path|backup|reset]
-                                The core's cached client-settings JSON
-  melon export-config FILE / import-config FILE
-                                Copy the config file in/out (with backup)
   melon history [--limit N]     Show recent launches recorded by Melon
   melon history --clear         Forget all recorded launches
   melon history --forget TEXT   Forget launches matching TEXT
@@ -1932,39 +1923,6 @@ fn cmd_settings(argv: &[String]) -> Result<i32, String> {
     cmd_config(argv)
 }
 
-fn cmd_profiles(_argv: &[String]) -> Result<i32, String> {
-    let cfg = load_config(None)?;
-    let active = get_str(&cfg, "active_profile");
-    if let Some(profiles) = cfg.get("profiles").and_then(|v| v.as_object()) {
-        let mut names: Vec<&String> = profiles.keys().collect();
-        names.sort();
-        for name in names {
-            let mark = if *name == active { " (active)" } else { "" };
-            let keys: Vec<&String> = profiles[name].as_object().map(|o| o.keys().collect()).unwrap_or_default();
-            println!("{name}{mark} ({} override(s){})", keys.len(),
-                     if keys.is_empty() { String::new() } else { format!(": {}", keys.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")) });
-        }
-    }
-    Ok(0)
-}
-
-fn cmd_profile(argv: &[String]) -> Result<i32, String> {
-    match argv.first().map(|s| s.as_str()) {
-        Some("use") => {
-            let name = argv.get(1).ok_or_else(|| "usage: melon profile use <name>".to_string())?;
-            let cfg = load_config(None)?;
-            let exists = cfg.get("profiles").and_then(|p| p.as_object()).map(|o| o.contains_key(name)).unwrap_or(false);
-            if !exists {
-                return Err(format!("no profile named {name:?}; see `melon profiles`"));
-            }
-            write_config_key("active_profile", json!(name))?;
-            println!("Active profile: {name}");
-            Ok(0)
-        }
-        _ => cmd_profiles(&[]),
-    }
-}
-
 fn which_in_path(name: &str) -> Option<String> {
     let paths = env::var("PATH").ok()?;
     for dir in paths.split(':') {
@@ -1999,218 +1957,6 @@ fn cmd_sync(argv: &[String]) -> Result<i32, String> {
     let (yaml_path, fflags_path) = sync_backend_config(&cfg, &instance)?;
     println!("Synced {}", yaml_path.display());
     println!("Synced {}", fflags_path.display());
-    Ok(0)
-}
-
-fn core_log_path(instance: &Instance) -> PathBuf {
-    let folder = instance
-        .backend_dir
-        .file_name()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or_else(|| "melon".to_string());
-    instance.state_home.join(folder).join("logs/latest.log")
-}
-
-fn find_client_settings(instance: &Instance) -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = Vec::new();
-    if let Ok(env_path) = env::var("MELON_CLIENT_SETTINGS_CACHE_FILE") {
-        let p = PathBuf::from(env_path).expand();
-        if p.exists() {
-            found.push(p);
-        }
-    }
-    let mut stack: Vec<(PathBuf, usize)> = vec![
-        (instance.state_home.clone(), 0),
-        (instance.data_home.clone(), 0),
-    ];
-    while let Some((dir, depth)) = stack.pop() {
-        if depth > 6 {
-            continue;
-        }
-        if let Ok(entries) = fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    stack.push((path, depth + 1));
-                } else if path.extension().map(|e| e == "json").unwrap_or(false)
-                    && path
-                        .parent()
-                        .and_then(|p| p.file_name())
-                        .map(|n| n == "clientsettings")
-                        .unwrap_or(false)
-                    && !found.contains(&path)
-                {
-                    found.push(path);
-                }
-            }
-        }
-    }
-    found.sort();
-    found
-}
-
-fn cmd_client_settings(argv: &[String]) -> Result<i32, String> {
-    let mut instance_name: Option<String> = None;
-    let mut action = "show";
-    for arg in argv {
-        if let Some(v) = arg.strip_prefix("--instance=") {
-            instance_name = Some(v.to_string());
-        } else if arg == "--instance" {
-            // handled below via position scan
-        } else if ["show", "path", "backup", "reset"].contains(&arg.as_str()) {
-            action = arg.as_str();
-        }
-    }
-    if let Some(pos) = argv.iter().position(|a| a == "--instance") {
-        instance_name = argv.get(pos + 1).cloned();
-    }
-    let cfg = load_config(None).unwrap_or_else(|_| defaults());
-    let instance = resolve_instance(&cfg, instance_name.as_deref())?;
-    let files = find_client_settings(&instance);
-    if files.is_empty() {
-        println!(
-            "No client-settings cache found under {} or {}",
-            instance.state_home.display(),
-            instance.data_home.display()
-        );
-        println!("Play once so the core downloads it, or set MELON_CLIENT_SETTINGS_CACHE_FILE.");
-        return Ok(0);
-    }
-    match action {
-        "path" => {
-            for f in &files {
-                println!("{}", f.display());
-            }
-        }
-        "backup" => {
-            for f in &files {
-                let backup = PathBuf::from(format!("{}.bak-{}", f.display(), now_secs()));
-                fs::copy(f, &backup).map_err(|e| e.to_string())?;
-                println!("{} -> {}", f.display(), backup.display());
-            }
-        }
-        "reset" => {
-            for f in &files {
-                let backup = PathBuf::from(format!("{}.bak-{}", f.display(), now_secs()));
-                fs::copy(f, &backup).map_err(|e| e.to_string())?;
-                fs::remove_file(f).map_err(|e| e.to_string())?;
-                let record = PathBuf::from(format!("{}.server", f.display()));
-                let _ = fs::remove_file(&record);
-                println!("Reset {} (backup: {})", f.display(), backup.display());
-            }
-        }
-        _ => {
-            for f in &files {
-                let size = fs::metadata(f).map(|m| m.len()).unwrap_or(0);
-                println!("==> {} ({size} bytes)", f.display());
-                let text = fs::read_to_string(f).unwrap_or_default();
-                let shown: String = text.chars().take(200_000).collect();
-                println!("{shown}");
-                if text.chars().count() > 200_000 {
-                    println!("… (truncated)");
-                }
-            }
-        }
-    }
-    Ok(0)
-}
-
-fn cmd_paths(_argv: &[String]) -> Result<i32, String> {
-    let cfg = load_config(None).unwrap_or_else(|_| defaults());
-    let main_instance = resolve_instance(&cfg, Some("default"))?;
-    println!("config file:       {}", config_path().display());
-    println!("core config:       {}", main_instance.backend_dir.join("config.yaml").display());
-    println!("fflags:            {}", main_instance.backend_dir.join("fflags.json").display());
-    println!("asset overlay:     {}", asset_overlay_dir(&cfg).display());
-    println!("history:           {}", history_path().display());
-    println!("state dir:         {}", state_home().join("melon").display());
-    println!("instances:         {}", instances_root().display());
-    println!("core log:          {}", core_log_path(&main_instance).display());
-    for f in find_client_settings(&main_instance) {
-        println!("client settings:   {}", f.display());
-    }
-    Ok(0)
-}
-
-fn cmd_logs(argv: &[String]) -> Result<i32, String> {
-    let mut instance_name: Option<String> = None;
-    let mut lines = 50usize;
-    let mut i = 0;
-    while i < argv.len() {
-        let arg = &argv[i];
-        if arg == "--instance" {
-            i += 1;
-            instance_name = argv.get(i).cloned();
-        } else if let Some(v) = arg.strip_prefix("--instance=") {
-            instance_name = Some(v.to_string());
-        } else if arg == "-n" || arg == "--lines" {
-            i += 1;
-            let v = argv.get(i).ok_or_else(|| "-n needs a number".to_string())?;
-            lines = v.parse().map_err(|_| "-n needs a number".to_string())?;
-        } else if let Some(v) = arg.strip_prefix("--lines=") {
-            lines = v.parse().map_err(|_| "--lines needs a number".to_string())?;
-        } else if arg.starts_with("-n") && arg.len() > 2 {
-            lines = arg[2..].parse().map_err(|_| "-n needs a number".to_string())?;
-        }
-        i += 1;
-    }
-    let cfg = load_config(None).unwrap_or_else(|_| defaults());
-    let instance = resolve_instance(&cfg, instance_name.as_deref())?;
-    let log_path = core_log_path(&instance);
-    if !log_path.exists() {
-        println!("No core log yet at {}", log_path.display());
-        println!("Play once first (the core writes logs/latest.log per session).");
-        return Ok(0);
-    }
-    let text = fs::read_to_string(&log_path).unwrap_or_default();
-    let all: Vec<&str> = text.lines().collect();
-    let start = all.len().saturating_sub(lines);
-    for line in &all[start..] {
-        println!("{line}");
-    }
-    Ok(0)
-}
-
-fn cmd_export_config(argv: &[String]) -> Result<i32, String> {
-    let dest_arg = argv.get(0).ok_or_else(|| "usage: melon export-config <file>".to_string())?;
-    let src = config_path();
-    if !src.exists() {
-        return Err(format!("{} does not exist; run `melon init` first", src.display()));
-    }
-    let text = fs::read_to_string(&src).map_err(|e| e.to_string())?;
-    let parsed: Value = serde_json::from_str(&text)
-        .map_err(|e| format!("{} is not valid JSON ({e})", src.display()))?;
-    if !parsed.is_object() {
-        return Err(format!("{} must contain a JSON object", src.display()));
-    }
-    let dest = PathBuf::from(dest_arg).expand();
-    if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    fs::write(&dest, text).map_err(|e| e.to_string())?;
-    println!("Exported {} -> {}", src.display(), dest.display());
-    Ok(0)
-}
-
-fn cmd_import_config(argv: &[String]) -> Result<i32, String> {
-    let src_arg = argv.get(0).ok_or_else(|| "usage: melon import-config <file>".to_string())?;
-    let src = PathBuf::from(src_arg).expand();
-    let text = fs::read_to_string(&src)
-        .map_err(|e| format!("cannot read {}: {e}", src.display()))?;
-    let parsed: Value = serde_json::from_str(&text)
-        .map_err(|e| format!("{} is not valid JSON ({e})", src.display()))?;
-    if !parsed.is_object() {
-        return Err(format!("{} must contain a JSON object", src.display()));
-    }
-    let dest = config_path();
-    if dest.exists() {
-        let backup = PathBuf::from(format!("{}.bak-{}", dest.display(), now_secs()));
-        fs::copy(&dest, &backup).map_err(|e| e.to_string())?;
-        println!("Backed up existing config to {}", backup.display());
-    }
-    fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
-    fs::write(&dest, format!("{}\n", pretty(&parsed))).map_err(|e| e.to_string())?;
-    println!("Imported {} -> {}", src.display(), dest.display());
     Ok(0)
 }
 
@@ -2687,39 +2433,6 @@ fn terminate_pid(pid: u32) {
     }
 }
 
-fn cmd_stop_all(_argv: &[String]) -> Result<i32, String> {
-    let root = instances_root();
-    let mut stopped: Vec<String> = Vec::new();
-    if let Ok(entries) = fs::read_dir(&root) {
-        let mut dirs: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.is_dir())
-            .collect();
-        dirs.sort();
-        for dir in dirs {
-            if let Some(pid) = running_pid(&dir) {
-                let name = dir.file_name().unwrap_or_default().to_string_lossy().to_string();
-                terminate_pid(pid);
-                let _ = fs::remove_file(dir.join("pid"));
-                let mut meta = read_meta(&dir);
-                if let Some(obj) = meta.as_object_mut() {
-                    obj.insert("pid".to_string(), Value::Null);
-                    obj.insert("stopped".to_string(), json!(now_secs()));
-                }
-                write_meta(&dir, &meta);
-                stopped.push(name);
-            }
-        }
-    }
-    if stopped.is_empty() {
-        println!("No instances running.");
-    } else {
-        println!("Stopped instance(s): {}", stopped.join(", "));
-    }
-    Ok(0)
-}
-
 fn cmd_accounts(_argv: &[String]) -> Result<i32, String> {
     println!("Accounts are instances: each named instance has its own sign-in session.");
     println!("Sign in inside that instance's Roblox window; label them with \"instance_accounts\" in the config file.");
@@ -2916,14 +2629,6 @@ fn run(argv: &[String]) -> i32 {
         "install" => finish(cmd_install(&argv[1..])),
         "accounts" => finish(cmd_accounts(&argv[1..])),
         "settings" => finish(cmd_settings(&argv[1..])),
-        "profiles" => finish(cmd_profiles(&argv[1..])),
-        "profile" => finish(cmd_profile(&argv[1..])),
-        "paths" => finish(cmd_paths(&argv[1..])),
-        "logs" => finish(cmd_logs(&argv[1..])),
-        "stop-all" => finish(cmd_stop_all(&argv[1..])),
-        "export-config" => finish(cmd_export_config(&argv[1..])),
-        "import-config" => finish(cmd_import_config(&argv[1..])),
-        "client-settings" => finish(cmd_client_settings(&argv[1..])),
         "install-handler" => finish(cmd_install_handler(&argv[1..])),
         "uninstall-handler" => finish(cmd_uninstall_handler(&argv[1..])),
         _ => play(argv),
