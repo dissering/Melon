@@ -54,8 +54,12 @@
     "default": {}
   },
   "raw_mouse": false,
-  "resolution_scale": 1.0,
+  "render_height": 0,
+  "render_width": 0,
   "roblox_library": "",
+  "roblox_release_feed_url": "https://api.github.com/repos/Roblox-DeployHistory-Updates/android-runner/releases?per_page=10",
+  "roblox_update_mode": "auto",
+  "roblox_version": "",
   "server_history": 20,
   "sync_on_launch": true,
   "system_cursor": false,
