@@ -60,4 +60,33 @@ std::optional<std::uint32_t> ParseDatacenterIdLog(std::string_view message) {
   return id;
 }
 
+std::string ParseIpInfoPlace(const nlohmann::json& document) {
+  if (!document.is_object()) {
+    return {};
+  }
+  const auto text = [&document](const char* key) {
+    const auto found = document.find(key);
+    return found != document.end() && found->is_string()
+               ? found->get<std::string>()
+               : std::string();
+  };
+  const auto bogon = document.find("bogon");
+  if (bogon != document.end() && bogon->is_boolean() && bogon->get<bool>()) {
+    return {};
+  }
+  std::string place = text("city");
+  // Roblox's head office, given for blocks ipinfo cannot place.
+  if (place == "San Mateo" && text("org").rfind("AS22697 ", 0) == 0) {
+    return {};
+  }
+  if (place.empty()) {
+    place = text("region");
+  }
+  const std::string country = text("country");
+  if (place.empty()) {
+    return country;
+  }
+  return country.empty() ? place : place + ", " + country;
+}
+
 }  // namespace melon::runtime

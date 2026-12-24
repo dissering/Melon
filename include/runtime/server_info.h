@@ -6,6 +6,8 @@
 #include <string>
 #include <string_view>
 
+#include <nlohmann/json_fwd.hpp>
+
 namespace melon::runtime {
 
 struct GameServerEndpoint {
@@ -17,6 +19,8 @@ std::optional<GameServerEndpoint> ParseGameServerLog(std::string_view message);
 // The DatacenterId on Roblox's "Transport selection" line, logged just
 // before its join line.
 std::optional<std::uint32_t> ParseDatacenterIdLog(std::string_view message);
+
+std::string ParseIpInfoPlace(const nlohmann::json& document);
 
 }  // namespace melon::runtime
 
