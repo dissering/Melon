@@ -45,6 +45,9 @@ extern "C" {
 char* melon_rcf_load_file(const char* path);
 char* melon_rcf_parse_text(const char* text, const char* source);
 char* melon_rcf_validate(const char* yaml_json);
+char* melon_rcf_resolve(const char* yaml_json, int file_loaded,
+                                int eye_offset_present,
+                                int world_scale_present);
 void melon_rcf_free_string(char* text);
 }
 
@@ -156,42 +159,47 @@ bool UnsetEnvironmentValue(const char* name, std::string* error) {
 
 RuntimeConfigLoadResult Resolve(const Environment& environment, ValueMap yaml,
                                 RuntimeConfigLoadResult result) {
+  // The culprit-drop validation loop lives in the Rust
+  // runtime-config-file crate; building the RuntimeConfig from the
+  // layered environment and its validity checks stay here.
+  nlohmann::json input = nlohmann::json::object();
+  for (const auto& [key, value] : yaml) {
+    input[key] = value;
+  }
+  const bool eye_offset =
+      environment.Get("MELON_VR_EYE_OFFSET_SCALE").has_value();
+  const bool world_scale =
+      environment.Get("MELON_VR_WORLD_SCALE").has_value();
+  const std::string contents = TakeRcfString(melon_rcf_resolve(
+      input.dump().c_str(), result.file_loaded ? 1 : 0, eye_offset ? 1 : 0,
+      world_scale ? 1 : 0));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
   ValueMap fallback;
-  std::string error;
-  while (result.file_loaded && !ValidateAndMap(yaml, &fallback, &error)) {
-    // Leave out only the key the error names: an unknown key, or a value this
-    // build rejects. An error naming no single key, such as a bad proxy, still
-    // fails, so a setting is never dropped to satisfy a rule between keys.
-    // The version is never left out: a newer file format must not half-load.
-    // device.__mapping is the loader's own marker, not a key in the file.
-    std::optional<std::string> culprit;
-    for (const auto& [key, ignored] : yaml) {
-      if (key == "version" || key == "device.__mapping") continue;
-      const std::string unknown = ": " + key;
-      if (error.rfind(key + " ", 0) == 0 ||
-          (error.size() > unknown.size() &&
-           error.compare(error.size() - unknown.size(), unknown.size(),
-                         unknown) == 0)) {
-        culprit = key;
-        break;
+  if (blob.is_discarded() || !blob.is_object()) {
+    result.error = "unknown runtime configuration key";
+    return result;
+  }
+  if (blob.contains("fallback") && blob["fallback"].is_object()) {
+    for (const auto& [key, value] : blob["fallback"].items()) {
+      if (value.is_string()) {
+        fallback[key] = value.get<std::string>();
       }
     }
-    if (!culprit.has_value()) {
-      result.error = error;
-      return result;
-    }
-    result.ignored.push_back(
-        {*culprit, error,
-         error.rfind("unknown runtime configuration key: ", 0) == 0,
-         yaml.at(*culprit)});
-    yaml.erase(*culprit);
-    fallback.clear();
-    error.clear();
   }
-  // The older name for MELON_VR_WORLD_SCALE overrides vr.world_scale too.
-  if (environment.Get("MELON_VR_EYE_OFFSET_SCALE").has_value() &&
-      !environment.Get("MELON_VR_WORLD_SCALE").has_value()) {
-    fallback.erase("MELON_VR_WORLD_SCALE");
+  if (blob.contains("ignored") && blob["ignored"].is_array()) {
+    for (const auto& item : blob["ignored"]) {
+      IgnoredConfigKey ignored;
+      ignored.key = item.value("key", std::string());
+      ignored.reason = item.value("reason", std::string());
+      ignored.unknown_key = item.value("unknown_key", false);
+      ignored.value = item.value("value", std::string());
+      result.ignored.push_back(std::move(ignored));
+    }
+  }
+  const std::string error = blob.value("error", std::string());
+  if (!error.empty()) {
+    result.error = error;
+    return result;
   }
   const LayeredEnvironment layered(environment, std::move(fallback));
   result.config = RuntimeConfig::FromEnvironment(layered);

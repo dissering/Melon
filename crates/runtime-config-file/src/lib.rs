@@ -1158,6 +1158,132 @@ pub extern "C" fn melon_rcf_validate(yaml_json: *const c_char) -> *mut c_char {
     CString::new(doc.to_string()).unwrap_or_default().into_raw()
 }
 
+
+// ---------------------------------------------------------------- Resolve --
+//
+// Port of the culprit-drop loop in Resolve() (runtime_config_file.cc):
+// validate the YAML map; when validation fails naming a single key,
+// drop that key (recording it as ignored) and retry. The version key
+// and the loader's device.__mapping marker are never dropped. An error
+// naming no single key (e.g. cross-key proxy credential rules) fails
+// the load. The caller still builds RuntimeConfig::FromEnvironment and
+// runs the config validity checks in C++.
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct IgnoredKey {
+    pub key: String,
+    pub reason: String,
+    pub unknown_key: bool,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ResolveOutcome {
+    pub fallback: EnvMap,
+    pub ignored: Vec<IgnoredKey>,
+    pub error: String,
+}
+
+pub fn resolve_fallback(
+    mut yaml: ValueMap,
+    file_loaded: bool,
+    eye_offset_scale_present: bool,
+    world_scale_present: bool,
+) -> ResolveOutcome {
+    let mut outcome = ResolveOutcome::default();
+    if file_loaded {
+        loop {
+            let (environment, error) = validate_and_map(&yaml);
+            outcome.fallback = environment;
+            if error.is_empty() {
+                break;
+            }
+            // Leave out only the key the error names: an unknown key, or
+            // a value this build rejects.
+            let mut culprit: Option<String> = None;
+            for key in yaml.keys() {
+                if key == "version" || key == "device.__mapping" {
+                    continue;
+                }
+                let unknown_suffix = format!(": {key}");
+                if error.starts_with(&format!("{key} "))
+                    || (error.len() > unknown_suffix.len()
+                        && error.ends_with(&unknown_suffix))
+                {
+                    culprit = Some(key.clone());
+                    break;
+                }
+            }
+            let Some(culprit) = culprit else {
+                outcome.error = error;
+                return outcome;
+            };
+            outcome.ignored.push(IgnoredKey {
+                unknown_key: error.starts_with("unknown runtime configuration key: "),
+                value: yaml.get(&culprit).cloned().unwrap_or_default(),
+                key: culprit.clone(),
+                reason: error.clone(),
+            });
+            yaml.remove(&culprit);
+            outcome.fallback.clear();
+        }
+    }
+    // The older name for MELON_VR_WORLD_SCALE overrides vr.world_scale too.
+    if eye_offset_scale_present && !world_scale_present {
+        outcome.fallback.remove("MELON_VR_WORLD_SCALE");
+    }
+    outcome
+}
+
+#[no_mangle]
+pub extern "C" fn melon_rcf_resolve(
+    yaml_json: *const c_char,
+    file_loaded: i32,
+    eye_offset_present: i32,
+    world_scale_present: i32,
+) -> *mut c_char {
+    if yaml_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let parsed: serde_json::Value =
+        serde_json::from_str(&cstr(yaml_json)).unwrap_or(serde_json::Value::Null);
+    let mut yaml: ValueMap = BTreeMap::new();
+    if let Some(object) = parsed.as_object() {
+        for (key, value) in object {
+            if let Some(text) = value.as_str() {
+                yaml.insert(key.clone(), text.to_string());
+            }
+        }
+    }
+    let outcome = resolve_fallback(
+        yaml,
+        file_loaded != 0,
+        eye_offset_present != 0,
+        world_scale_present != 0,
+    );
+    let fallback: serde_json::Map<String, serde_json::Value> = outcome
+        .fallback
+        .into_iter()
+        .map(|(k, v)| (k, serde_json::Value::String(v)))
+        .collect();
+    let ignored: Vec<serde_json::Value> = outcome
+        .ignored
+        .iter()
+        .map(|i| {
+            serde_json::json!({
+                "key": i.key, "reason": i.reason,
+                "unknown_key": i.unknown_key, "value": i.value,
+            })
+        })
+        .collect();
+    let doc = serde_json::json!({
+        "error": outcome.error,
+        "fallback": fallback,
+        "ignored": ignored,
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1469,5 +1595,79 @@ mod tests {
         let (env, err) = validate_and_map(&vm(&[]));
         assert!(err.is_empty());
         assert_eq!(env.len(), 1);
+    }
+
+    #[test]
+    fn resolve_not_loaded_skips_validation() {
+        let o = resolve_fallback(vm(&[("bogus", "1")]), false, false, false);
+        assert!(o.error.is_empty());
+        assert!(o.fallback.is_empty());
+        assert!(o.ignored.is_empty());
+    }
+
+    #[test]
+    fn resolve_drops_unknown_keys() {
+        let o = resolve_fallback(
+            vm(&[("bogus.key", "1"), ("graphics.vsync", "off")]),
+            true, false, false,
+        );
+        assert!(o.error.is_empty(), "error: {}", o.error);
+        assert_eq!(o.ignored.len(), 1);
+        assert_eq!(o.ignored[0].key, "bogus.key");
+        assert!(o.ignored[0].unknown_key);
+        assert_eq!(o.ignored[0].value, "1");
+        assert_eq!(o.fallback["MELON_VSYNC"], "off");
+        // Multiple unknowns drop one per round.
+        let o = resolve_fallback(vm(&[("a_unknown", "1"), ("z_unknown", "2")]), true, false, false);
+        assert!(o.error.is_empty());
+        assert_eq!(o.ignored.len(), 2);
+    }
+
+    #[test]
+    fn resolve_drops_invalid_values_by_name() {
+        let o = resolve_fallback(vm(&[("window.title", "")]), true, false, false);
+        assert!(o.error.is_empty(), "error: {}", o.error);
+        assert_eq!(o.ignored.len(), 1);
+        assert_eq!(o.ignored[0].key, "window.title");
+        assert!(!o.ignored[0].unknown_key);
+        assert_eq!(o.ignored[0].reason, "window.title must not be empty");
+        // Host-without-port error names the host key at its start: dropped.
+        let o = resolve_fallback(vm(&[("network.proxy_host", "127.0.0.1")]), true, false, false);
+        assert!(o.error.is_empty(), "error: {}", o.error);
+        assert_eq!(o.ignored[0].key, "network.proxy_host");
+    }
+
+    #[test]
+    fn resolve_hard_errors_survive() {
+        // Bad version: version is never dropped.
+        let o = resolve_fallback(vm(&[("version", "2")]), true, false, false);
+        assert_eq!(o.error, "unsupported runtime configuration version: 2");
+        assert!(o.ignored.is_empty());
+        // Cross-key proxy credential rule names no single yaml key.
+        let o = resolve_fallback(
+            vm(&[
+                ("network.proxy_host", "127.0.0.1"),
+                ("network.proxy_port", "8080"),
+                ("network.proxy_username", "u"),
+            ]),
+            true, false, false,
+        );
+        assert_eq!(
+            o.error,
+            "proxy_username and proxy_password require a fixed proxy and must be configured together with a nonempty username"
+        );
+        // Detailed device without type: marker key is never the culprit.
+        let o = resolve_fallback(vm(&[("device.__mapping", "true")]), true, false, false);
+        assert_eq!(o.error, "device.type is required for detailed device configuration");
+    }
+
+    #[test]
+    fn resolve_eye_offset_overrides_world_scale() {
+        let yaml = vm(&[("vr.world_scale", "2.0")]);
+        let o = resolve_fallback(yaml.clone(), true, true, false);
+        assert!(o.error.is_empty(), "error: {}", o.error);
+        assert!(!o.fallback.contains_key("MELON_VR_WORLD_SCALE"));
+        let o = resolve_fallback(yaml, true, true, true);
+        assert_eq!(o.fallback["MELON_VR_WORLD_SCALE"], "2.0");
     }
 }
