@@ -1,173 +1,46 @@
-<div align="center">
-  <img src="packaging/io.github.dissering.Melon.svg" width="120" alt="Melon logo">
-  <h1>Melon</h1>
-  <p>
-    <a href="https://github.com/dissering/Melon/stargazers"><img src="https://img.shields.io/github/stars/dissering/Melon?style=flat" alt="Stars"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0"></a>
-  </p>
-</div>
+# <img width="48" src="packaging/io.github.dissering.Melon.svg">   Melon
 
-Melon is Roblox on Linux, tuned for desktop play and driven from a
-simple CLI. It is a standalone fork that keeps up with Roblox
-updates, with a Rust front-end,
-multi-instance support and more. It runs the Android `x86_64` Roblox
-client on Linux, including a Linux userspace hosted by FreeBSD's
-Linuxulator. It provides the Android ABI and JNI pieces the client
-expects, then connects them to SDL3 and Vulkan or OpenGL on the
-Linux side.
+Melon lets users visit Roblox experiences on their Linux desktops.
 
-```
-Roblox APK -> signature and ABI checks -> Bionic + JNI -> SDL3 + Vulkan/OpenGL
-```
+Melon is a runtime for Roblox on Linux: a C++ core (`melon-core`) that runs
+the Android x86_64 Roblox client, driven by a Rust CLI (`melon`). Everything
+is configured from one file, `~/.config/melon/config.json` — no settings
+window needed.
 
-Melon is an independent community project. It is not affiliated with
-Roblox Corporation or VinegarHQ and does not distribute the Roblox
-client.
+Not affiliated with Roblox.
 
----
+## Install
 
-## Layout
-
-| Piece | What it is |
-| --- | --- |
-| repository root (`src/`, `include/`, `cmake/`) | C++ core (`melon-core`): Android x86_64 Roblox runtime on Linux (Linuxulator on FreeBSD), SDL3 + Vulkan/OpenGL |
-| `crates/melon-cli` | Rust CLI (`melon`): config file, launch, history, FFlags, multi-instance |
-| `packaging/` | Desktop/AppImage/Flatpak/distro packaging for Melon |
-
-This fork is deliberately lean — only the launcher/core source.
-Removed upstream extras: test suite, benchmarks, all VR/OpenXR
-support, support-bundle/trace scripts, website (except the Discord
-join page) and screenshots, and release-only workflows. Diagnostic code paths
-*inside* the core that the runtime itself calls were kept.
-
-## Build & install
-
-Core (needs CMake 3.20+, C++17 compiler, SDL 3.4+, SDL3_ttf, Vulkan,
-EGL, libplacebo, fontconfig, libcurl, OpenSSL, libelf, libyaml,
-libpng, minizip, Capstone 5, utf8proc, nlohmann-json, GTK 4,
-libadwaita, WebKitGTK; FFmpeg's libavcodec optional):
+Build from source (needs CMake, a C++ compiler, SDL3, Vulkan, and Rust for
+the CLI):
 
 ```sh
 git clone --recurse-submodules https://github.com/dissering/Melon.git
 cd Melon
 make build
-make install PREFIX=~/.local    # installs ~/.local/bin/melon-core
-```
-
-CLI (Rust, stable):
-
-```sh
-./install.sh                    # ~/.local/bin/melon + icon + config + URL handler
+make install PREFIX=~/.local   # ~/.local/bin/melon-core
+./install.sh                   # Rust CLI: ~/.local/bin/melon
 melon doctor
-melon                           # open Roblox
 ```
-
-## Config — one file, no UI
-
-Everything is edited in `~/.config/melon/config.json` (XDG path) with
-your favourite editor (`melon config --edit`). On launch Melon syncs
-the relevant keys into the core's `config.yaml`/`fflags.json` in the
-same directory, preserving comments. Delete the file and run
-`melon init` to reset. See `config.example.json` for every key.
-Optimizations are built in rather than offered as toggles to turn
-off: GameMode (auto), multithreaded rendering, texture compression
-and smooth texture loading always on, and automatic present mode
-(follows the display refresh rate and the frame cap; the old
-present-mode/VSync override options are ignored if present in an
-old config). `resolution_scale` (0.25–1.0, also `--resolution-scale`
-on `play`) renders at a fraction of the window size and upscales; `stretch`
-(0–0.5, also `--stretch`) renders games narrower and stretches
-them to the full window width.
-
-Highlights: renderer (`graphics_backend`/`use_opengl`), frame-rate
-cap/VSync/GameMode, window/HiDPI/close-on-leave, device presets
-(PC/mobile/console) + touch, Discord Rich Presence + Join button,
-launch presets, launch history
-(`melon history`, `melon rejoin`, `melon search`), Fast Flags with
-named presets and JSON import, asset-overlay mods, libsecret
-sessions, self-updates from GitHub releases. (No VR: OpenXR support
-was removed from this fork.)
-
-## Multi-instance
-
-```sh
-melon                                   # instance "default" (normal dirs)
-melon play --instance alt               # isolated second instance
-melon instance start beta <URI>         # background instance
-melon instance list / logs NAME / stop NAME
-```
-
-Named instances get isolated config/data/state dirs under
-`~/.local/state/melon/instances/<name>/`, seeded from the main
-instance's core config, so each has its own sign-in session.
-One process per named instance. Use at your own risk: upstream
-refused this feature because Roblox's Terms of Use restrict running
-several clients, and accounts can be suspended for it (see the FAQ).
-Opening `melon` again while the default instance is running
-automatically starts the next free instance (2, 3, …) instead.
 
 ## Usage
 
 ```sh
-melon                        # open Roblox (no launcher window)
-melon play <URI>             # join a roblox:/roblox-player: link directly
-melon play --dry-run         # show the core command, launch nothing
-melon settings               # list every setting (get/set/unset/edit too)
-melon --version
+melon                              # open Roblox
+melon play <roblox:/roblox-player: link or place id>
+melon play --instance alt          # second, isolated instance
+melon config --edit                # edit ~/.config/melon/config.json
+melon update                       # update Melon from GitHub releases
 ```
 
-## Updates and installation
+## More
 
-**Auto-update:** `melon update` checks GitHub releases (throttled to
-`update_check_interval_hours`, default 24) and installs newer CLI/core
-tarballs after `SHA256SUMS` verification; the core update is skipped
-while any instance is running. Modes: `update_mode`
-(`auto|notify|off`, default `auto`) for Melon itself, and
-`melon_updates` (`auto|notify|off`) synced to the core's
-`updates.melon`. Release assets are built locally — this repo does
-not use GitHub Actions: `scripts/podman-build.sh` builds the core
-in a Fedora Podman container, `make appimage` / `make flatpak`
-package it, and CLI/core tarballs are what `melon update` installs
-from GitHub Releases when a release is published (e.g. with
-`gh release create` from a locally built `dist/`). Roblox payload updates stay with the core: automatic
-verified downloads with previous-good rollback.
+- [FAQ](FAQ.md)
+- [FFlags guide](docs/FFLAGS.md)
+- [Performance](docs/PERFORMANCE.md)
+- [Textures and asset overlays](textures/README.md)
 
-**Installing a specific Roblox build:** `melon install` shows
-backend/payload status (via the sibling `melon_updater` when
-present); `melon install <libroblox.so|Roblox.apk>` extracts/sets
-`roblox_library` and plays (`--no-play` only sets it);
-`melon install --rollback` restores the previous payload.
+## License
 
-## Textures and assets
-
-**Texture overrides** are PNGs named `<FNV-1a hash>_<width>x<height>.png`
-in `~/.config/melon/textures/` (`MELON_TEXTURE_OVERRIDE_DIR` relocates
-them; `MELON_TEXTURE_DUMP_DIR` dumps what Roblox uploads so you can
-find a hash). **Asset overlay** files replace files Roblox ships
-(cursors, fonts, sounds) at the same relative path under
-`~/.local/share/melon/asset_overlay/` (`MELON_ASSET_OVERLAY_DIR`,
-`MELON_ASSET_TRACE=1` for `[asset] open/miss` logging). Details in
-[textures/README.md](textures/README.md); `melon assets --create`
-makes the overlay directory.
-
-## Settings window and docs
-
-The core still ships its upstream settings window
-(`melon-core --settings`): it edits the same `config.yaml`, and is
-where plugins and FFlag overrides are managed. The Melon CLI does
-not need it — `config.json` is enough for launching — but it remains
-available, including for plugin approval.
-
-More: [FAQ](FAQ.md) · [FFlags guide](docs/FFLAGS.md) ·
-[Performance](docs/PERFORMANCE.md) · [Roadmap](docs/ROADMAP.md).
-The Discord join button uses `site/join.html`, served when GitHub
-Pages is enabled for this repo. No packages are published yet;
-build from source (above).
-
-## Credits & license
-
-Melon began as a fork of an Apache-2.0 upstream Roblox runtime;
-see LICENSE for the original copyright holders.
-Apache License 2.0 (see `LICENSE`); third-party components keep
-their own licenses.
-
+Apache-2.0. See [LICENSE](LICENSE); Melon began as a fork of an Apache-2.0
+upstream Roblox runtime.
