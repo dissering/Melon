@@ -1,21 +1,24 @@
 // Copyright 2026 dissering
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// Release parsing (latest/per-tag documents, asset naming, ZIP magic)
+// lives in the Rust github-provider crate (crates/github-provider);
+// this file keeps the C++ provider class, HTTP fetch/download, URL
+// trust checks, and orchestration behind the unchanged header API.
 #include "update/github_provider.h"
 
-#include <sys/statvfs.h>
-
-#include <algorithm>
-#include <cctype>
-#include <charconv>
 #include <filesystem>
-#include <fstream>
 #include <string>
 #include <utility>
 
 #include <nlohmann/json.hpp>
 
-#include "update/http_download.h"
+extern "C" {
+char* melon_ghp_parse_latest(const char* json_text);
+char* melon_ghp_parse_release(const char* json_text, uint64_t wanted_code);
+int melon_ghp_zip_magic(const char* path);
+void melon_ghp_free_string(char* text);
+}
 
 namespace melon::update {
 namespace {
@@ -30,13 +33,14 @@ const std::vector<std::string> kDownloadHosts = {
     "github.com", "api.github.com", "objects.githubusercontent.com",
     "release-assets.githubusercontent.com"};
 
-bool ZipMagic(const std::filesystem::path& path) {
-  std::ifstream input(path, std::ios::binary);
-  char magic[4] = {};
-  input.read(magic, sizeof(magic));
-  return input.gcount() == 4 && magic[0] == 'P' && magic[1] == 'K' &&
-         (magic[2] == 3 || magic[2] == 5 || magic[2] == 7) &&
-         (magic[3] == 4 || magic[3] == 6 || magic[3] == 8);
+std::string TakeString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_ghp_free_string(text);
+  return result;
+}
+
+nlohmann::json ParseBlob(const std::string& contents) {
+  return nlohmann::json::parse(contents, nullptr, false);
 }
 
 HttpBytesResult FetchJson(std::string_view url) {
@@ -52,10 +56,6 @@ HttpBytesResult FetchJson(std::string_view url) {
   return DownloadBytes(request);
 }
 
-std::string AssetNameForCode(std::uint64_t version_code) {
-  return "com.roblox.client-" + std::to_string(version_code) + ".apk";
-}
-
 struct ReleaseInfo {
   std::string tag;
   std::string name;
@@ -65,26 +65,23 @@ struct ReleaseInfo {
 
 ReleaseInfo ParseRelease(std::string_view json_text, std::uint64_t wanted_code) {
   ReleaseInfo info;
-  const nlohmann::json doc = nlohmann::json::parse(json_text, nullptr, false);
-  if (doc.is_discarded() || !doc.is_object()) {
+  const std::string text(json_text);
+  const std::string contents =
+      TakeString(melon_ghp_parse_release(text.c_str(), wanted_code));
+  const auto blob = ParseBlob(contents);
+  if (blob.is_discarded() || !blob.is_object()) {
     info.error = "GitHub release metadata is not JSON";
     return info;
   }
-  info.tag = doc.value("tag_name", std::string());
-  info.name = doc.value("name", std::string());
-  const std::string wanted = AssetNameForCode(wanted_code);
-  if (auto assets = doc.find("assets"); assets != doc.end() && assets->is_array()) {
-    for (const auto& asset : *assets) {
-      if (asset.value("name", std::string()) == wanted) {
-        info.asset_url = asset.value("browser_download_url", std::string());
-        break;
-      }
-    }
-  }
-  if (info.asset_url.empty()) {
-    info.error = "GitHub release has no " + wanted + " asset";
-  }
+  info.tag = blob.value("tag", std::string());
+  info.name = blob.value("name", std::string());
+  info.asset_url = blob.value("asset_url", std::string());
+  info.error = blob.value("error", std::string());
   return info;
+}
+
+bool ZipMagic(const std::filesystem::path& path) {
+  return melon_ghp_zip_magic(path.c_str()) != 0;
 }
 
 }  // namespace
@@ -100,25 +97,16 @@ ProviderVersion GitHubProvider::CheckLatest() const {
     result.error = metadata.error;
     return result;
   }
-  const nlohmann::json doc =
-      nlohmann::json::parse(metadata.bytes, nullptr, false);
-  if (doc.is_discarded() || !doc.is_object()) {
+  const std::string bytes(metadata.bytes.begin(), metadata.bytes.end());
+  const std::string contents = TakeString(melon_ghp_parse_latest(bytes.c_str()));
+  const auto blob = ParseBlob(contents);
+  if (blob.is_discarded() || !blob.is_object()) {
     result.error = "GitHub release metadata is not JSON";
     return result;
   }
-  const std::string tag = doc.value("tag_name", std::string());
-  std::uint64_t code = 0;
-  const auto [end, ec] = std::from_chars(tag.data(), tag.data() + tag.size(), code);
-  if (ec != std::errc() || end != tag.data() + tag.size() || code == 0) {
-    result.error = "GitHub latest release tag is not a version code: " + tag;
-    return result;
-  }
-  std::string name = doc.value("name", std::string());
-  if (const std::size_t paren = name.find(" ("); paren != std::string::npos) {
-    name = name.substr(0, paren);
-  }
-  result.version_code = code;
-  result.version_name = name.empty() ? tag : name;
+  result.error = blob.value("error", std::string());
+  result.version_code = blob.value("version_code", std::uint64_t{0});
+  result.version_name = blob.value("version_name", std::string());
   return result;
 }
 
@@ -151,7 +139,8 @@ ProviderDownloadResult GitHubProvider::DownloadVerified(
     result.error = metadata.error;
     return result;
   }
-  const ReleaseInfo release = ParseRelease(metadata.bytes, version.version_code);
+  const std::string bytes(metadata.bytes.begin(), metadata.bytes.end());
+  const ReleaseInfo release = ParseRelease(bytes, version.version_code);
   if (!release.error.empty()) {
     result.error = release.error;
     return result;

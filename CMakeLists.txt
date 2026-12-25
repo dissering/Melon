@@ -487,6 +487,23 @@ add_custom_command(
 add_custom_target(melon_release_rust DEPENDS "${MELON_REL_LIB}")
 add_dependencies(melon_update melon_release_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_REL_LIB}")
+set(MELON_GHP_LIB
+    "${CMAKE_BINARY_DIR}/github-provider-rust/libgithub_provider.a")
+add_custom_command(
+  OUTPUT "${MELON_GHP_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/github-provider-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/github-provider/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/github-provider-rust/target/release/libgithub_provider.a"
+          "${MELON_GHP_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/github-provider/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/github-provider/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_github_provider_rust DEPENDS "${MELON_GHP_LIB}")
+add_dependencies(melon_update melon_github_provider_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_GHP_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(
