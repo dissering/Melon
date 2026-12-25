@@ -128,17 +128,17 @@
   <main>
     {#if view === "home"}
       <div class="scroll">
-        <section class="hero" data-tauri-drag-region>
+        <section
+          class="hero"
+          data-tauri-drag-region
+          style={status?.recent?.[0]?.icon
+            ? `background-image: linear-gradient(180deg, rgba(10,10,13,0.12) 30%, rgba(10,10,13,0.88) 82%), url('${status.recent[0].icon}'); background-size: cover; background-position: center;`
+            : undefined}
+        >
           <div class="hero-top">
-            <div class="chip" class:live={(status?.instances.length ?? 0) > 0}>
-              <span class="dot"></span>
-              {#if (status?.instances.length ?? 0) > 0}
-                <span>IN GAME</span><span class="sub">{status?.instances.length} instance{status!.instances.length === 1 ? "" : "s"}</span>
-              {:else}
-                <span>READY</span>
-              {/if}
-            </div>
-            <img class="avatar" src="/melon.svg" alt="" draggable="false" />
+            <button class="circle-btn" aria-label="Minimize" onclick={() => getCurrentWindow().minimize()}>
+              {@html icon("minus", 15)}
+            </button>
             <button class="circle-btn" aria-label="Close" onclick={() => getCurrentWindow().close()}>
               {@html icon("x", 15)}
             </button>
