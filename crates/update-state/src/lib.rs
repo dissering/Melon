@@ -5597,6 +5597,780 @@ pub extern "C" fn melon_uc_run_update(
     CString::new(doc.to_string()).unwrap_or_default().into_raw()
 }
 
+
+// ------------------------------------------------ coordinator leftovers --
+//
+// Port of the remaining logic from update_coordinator.cc: staged
+// candidate lookup, native-library diffing, voice-library repair,
+// canary rejection keys, and reference payload IDs. Inspection,
+// verification, zip listing, hashing, preparation, and staging
+// arrive via callbacks (their C++ implementations are Rust-backed).
+
+pub type VerifyPreparedFn = unsafe extern "C" fn(
+    *const c_char,
+    *const c_char,
+    *mut std::ffi::c_void,
+) -> *mut c_char;
+pub type ListZipFn =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type HashTextFn =
+    unsafe extern "C" fn(*const c_char, usize, *mut std::ffi::c_void) -> *mut c_char;
+pub type HashFileFn =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type RuntimeBuildIdFn =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type PrepareFn = unsafe extern "C" fn(
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *mut std::ffi::c_void,
+) -> *mut c_char;
+
+fn plain_callback<F>(f: Option<F>, call: impl FnOnce(F) -> *mut c_char) -> String
+where
+    F: Copy,
+{
+    let Some(f) = f else {
+        return String::new();
+    };
+    let raw = call(f);
+    if raw.is_null() {
+        return String::new();
+    }
+    let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().to_string();
+    unsafe {
+        let _ = CString::from_raw(raw);
+    }
+    text
+}
+
+fn trace_enabled() -> bool {
+    let flag = |name: &str| -> bool {
+        std::env::var(name)
+            .map(|v| !v.is_empty() && v != "0")
+            .unwrap_or(false)
+    };
+    flag("MELON_UPDATE_TRACE") || flag("MELON_TRACE_ALL") || flag("MELON_FULL_TRACE")
+}
+
+/// Without `verify` only the layout and metadata are read. Verification
+/// remembers each archive's digest under the cache root, so a candidate
+/// the background check already hashed is not hashed again until it
+/// changes.
+pub fn find_staged_candidate(
+    data_root: &Path,
+    cache_root: &Path,
+    identity: &PlanProfile,
+    exact_build_id: Option<&str>,
+    exact_supported: bool,
+    verify: bool,
+    digest_dir_name: &str,
+    inspect: Option<InspectFn>,
+    inspect_ctx: *mut std::ffi::c_void,
+    verify_prepared: Option<VerifyPreparedFn>,
+    verify_ctx: *mut std::ffi::c_void,
+) -> CandidateOutcome {
+    let mut empty = candidate_from_json(&serde_json::Value::Null);
+    empty.version_name = identity.version_name.clone();
+    empty.version_code = identity.version_code;
+    empty.exact_build_id = exact_build_id.map(|s| s.to_string());
+    empty.exact_supported = exact_supported;
+    let payloads = data_root.join("payloads");
+    let entries = match std::fs::read_dir(&payloads) {
+        Ok(entries) => entries,
+        Err(_) => return empty,
+    };
+    let mut found: Option<CandidateOutcome> = None;
+    for entry in entries {
+        let Ok(entry) = entry else {
+            return empty;
+        };
+        let path = entry.path();
+        let metadata = match std::fs::symlink_metadata(&path) {
+            Ok(m) => m,
+            Err(_) => return empty,
+        };
+        if !metadata.is_dir() || metadata.file_type().is_symlink() {
+            continue;
+        }
+        let inspected = inspect_json(inspect, inspect_ctx, &path);
+        if !meta_str(&inspected, "error").is_empty()
+            || meta_str(&inspected, "payload_id")
+                != path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default()
+            || meta_str(&inspected, "version_name") != identity.version_name
+            || meta_code(&inspected) != identity.version_code
+            || !exact_build_id
+                .map(|expected| meta_str(&inspected, "build_id") == expected)
+                .unwrap_or(true)
+        {
+            continue;
+        }
+        if found.is_some() {
+            // Provider download remains the unambiguous source of truth
+            // if the local store somehow contains two Build IDs for one
+            // version.
+            return empty;
+        }
+        let mut staged = StoreResult::default();
+        staged.payload_id = meta_str(&inspected, "payload_id");
+        staged.payload_directory = path.display().to_string();
+        staged.version_name = meta_str(&inspected, "version_name");
+        staged.version_code = meta_code(&inspected);
+        staged.build_id = meta_str(&inspected, "build_id");
+        found = Some(CandidateOutcome {
+            staged,
+            ..empty.clone()
+        });
+    }
+    let Some(mut result) = found else {
+        return empty;
+    };
+    if verify {
+        let digest_dir = if cache_root.as_os_str().is_empty() {
+            PathBuf::new()
+        } else {
+            cache_root.join(digest_dir_name)
+        };
+        let verified = callback_json(verify_prepared, |f| {
+            let path_cs = CString::new(
+                result.staged.payload_directory.as_bytes(),
+            )
+            .unwrap_or_default();
+            let dir_cs =
+                CString::new(digest_dir.as_os_str().as_bytes()).unwrap_or_default();
+            unsafe { f(path_cs.as_ptr(), dir_cs.as_ptr(), verify_ctx) }
+        });
+        if !meta_str(&verified, "error").is_empty() {
+            return empty;
+        }
+    }
+    result
+}
+
+fn list_zip_entries(
+    f: Option<ListZipFn>,
+    ctx: *mut std::ffi::c_void,
+    archive: &Path,
+) -> Result<Vec<(String, bool)>, String> {
+    let doc = callback_json(f, |f| {
+        let cs = CString::new(archive.as_os_str().as_bytes()).unwrap_or_default();
+        unsafe { f(cs.as_ptr(), ctx) }
+    });
+    let error = doc
+        .get("error")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if !error.is_empty() {
+        return Err(error);
+    }
+    Ok(doc
+        .get("entries")
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .map(|e| {
+                    (
+                        e.get("name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                        e.get("directory")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
+                    )
+                })
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+pub fn new_native_libraries(
+    reference_payload: &Path,
+    candidate_payload: &Path,
+    guest_abi: &str,
+    guest_split_file: &str,
+    list: Option<ListZipFn>,
+    list_ctx: *mut std::ffi::c_void,
+) -> Result<Vec<String>, String> {
+    let prefix = format!("lib/{guest_abi}/");
+    fn collect(
+        payload: &Path,
+        guest_split_file: &str,
+        prefix: &str,
+        names: &mut std::collections::BTreeSet<String>,
+        list: Option<ListZipFn>,
+        list_ctx: *mut std::ffi::c_void,
+    ) -> Result<bool, String> {
+        let mut found = false;
+        for apk in ["base.apk", guest_split_file] {
+            let archive = payload.join("sober_apk").join(apk);
+            if !archive.is_file() {
+                continue;
+            }
+            let entries = list_zip_entries(list, list_ctx, &archive)?;
+            found = true;
+            for (name, directory) in entries {
+                if directory || !name.starts_with(prefix) {
+                    continue;
+                }
+                let short = &name[prefix.len()..];
+                if !short.contains('/') && short.len() > 3 && short.ends_with(".so") {
+                    names.insert(short.to_string());
+                }
+            }
+        }
+        Ok(found)
+    }
+    let mut known: std::collections::BTreeSet<String> = [
+        "libroblox.so".to_string(),
+        "librobloxwebrtc.so".to_string(),
+    ]
+    .into_iter()
+    .collect();
+    let mut shipped: std::collections::BTreeSet<String> =
+        std::collections::BTreeSet::new();
+    // False when the payload has no APKs or one cannot be listed; an
+    // empty error here mirrors the C++ unset error slot.
+    if !collect(reference_payload, guest_split_file, &prefix, &mut known, list, list_ctx)?
+        || !collect(candidate_payload, guest_split_file, &prefix, &mut shipped, list, list_ctx)?
+    {
+        return Err(String::new());
+    }
+    Ok(shipped.difference(&known).cloned().collect())
+}
+
+pub fn misses_voice_library(
+    payload: &Path,
+    guest_abi: &str,
+    guest_split_file: &str,
+    inspect: Option<InspectFn>,
+    inspect_ctx: *mut std::ffi::c_void,
+    list: Option<ListZipFn>,
+    list_ctx: *mut std::ffi::c_void,
+) -> bool {
+    let inspected = inspect_json(inspect, inspect_ctx, payload);
+    if !meta_str(&inspected, "error").is_empty()
+        || !meta_str(&inspected, "webrtc_library_sha256").is_empty()
+    {
+        return false;
+    }
+    let entry = format!("lib/{guest_abi}/librobloxwebrtc.so");
+    let archive = payload.join("sober_apk").join(guest_split_file);
+    match list_zip_entries(list, list_ctx, &archive) {
+        Ok(entries) => entries.iter().any(|(name, _)| name == &entry),
+        Err(_) => false,
+    }
+}
+
+pub fn needs_repair(
+    current: &StoreResult,
+    guest_abi: &str,
+    guest_split_file: &str,
+    inspect: Option<InspectFn>,
+    inspect_ctx: *mut std::ffi::c_void,
+    list: Option<ListZipFn>,
+    list_ctx: *mut std::ffi::c_void,
+) -> bool {
+    if current.host_abi_profile.is_empty() {
+        return false;
+    }
+    if misses_voice_library(
+        Path::new(&current.payload_directory),
+        guest_abi,
+        guest_split_file,
+        inspect,
+        inspect_ctx,
+        list,
+        list_ctx,
+    ) {
+        return true;
+    }
+    let manifest_text =
+        std::fs::read_to_string(&current.compatibility_manifest).unwrap_or_default();
+    lacks_fmod_bridge(&manifest_text)
+}
+
+pub fn add_missing_voice_library(
+    signing_trust_manifest: &Path,
+    staged: &StoreResult,
+    identity: &PlanProfile,
+    exact_build_id: Option<&str>,
+    workspace: &Path,
+    guest_abi: &str,
+    guest_split_file: &str,
+    inspect: Option<InspectFn>,
+    inspect_ctx: *mut std::ffi::c_void,
+    list: Option<ListZipFn>,
+    list_ctx: *mut std::ffi::c_void,
+    prepare: Option<PrepareFn>,
+    prepare_ctx: *mut std::ffi::c_void,
+    stage: Option<StageFn>,
+    stage_ctx: *mut std::ffi::c_void,
+) -> StoreResult {
+    if !misses_voice_library(
+        Path::new(&staged.payload_directory),
+        guest_abi,
+        guest_split_file,
+        inspect,
+        inspect_ctx,
+        list,
+        list_ctx,
+    ) {
+        return staged.clone();
+    }
+    let started = std::time::Instant::now();
+    let apks = Path::new(&staged.payload_directory).join("sober_apk");
+    let split = apks.join(guest_split_file);
+    let mut result = staged.clone();
+    let archives = serde_json::json!([
+        apks.join("base.apk").display().to_string(),
+        split.display().to_string(),
+    ]);
+    let identity_json = serde_json::json!({
+        "version_name": identity.version_name,
+        "version_code": identity.version_code,
+        "exact_build_id": exact_build_id,
+    });
+    let prepared = callback_json(prepare, |f| {
+        let archives_cs =
+            CString::new(archives.to_string()).unwrap_or_default();
+        let identity_cs =
+            CString::new(identity_json.to_string()).unwrap_or_default();
+        let trust_cs =
+            CString::new(signing_trust_manifest.as_os_str().as_bytes())
+                .unwrap_or_default();
+        let workspace_cs =
+            CString::new(workspace.as_os_str().as_bytes()).unwrap_or_default();
+        let source_cs = CString::new("restage").unwrap_or_default();
+        unsafe {
+            f(
+                archives_cs.as_ptr(),
+                identity_cs.as_ptr(),
+                trust_cs.as_ptr(),
+                workspace_cs.as_ptr(),
+                source_cs.as_ptr(),
+                prepare_ctx,
+            )
+        }
+    });
+    if trace_enabled() {
+        eprint!(
+            "  [update] restage-voice-library {} ms\n",
+            started.elapsed().as_millis()
+        );
+    }
+    let prepare_error = prepared
+        .get("error")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if !prepare_error.is_empty() {
+        result.error = format!("cannot add librobloxwebrtc.so: {prepare_error}");
+        return result;
+    }
+    let prepared_directory = prepared
+        .get("directory")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let restaged_doc = callback_json(stage, |f| {
+        let cs = CString::new(prepared_directory.as_bytes()).unwrap_or_default();
+        unsafe { f(cs.as_ptr(), stage_ctx) }
+    });
+    let restaged = store_result_from(&restaged_doc);
+    if !restaged.error.is_empty() {
+        result.error = format!("cannot add librobloxwebrtc.so: {}", restaged.error);
+    } else if restaged.payload_directory != staged.payload_directory {
+        result.error = "restaged payload identity changed".to_string();
+    }
+    result
+}
+
+fn backend_name_local(backend: i32) -> &'static str {
+    match backend {
+        0 => "direct-vulkan",
+        1 => "opengl",
+        2 => "system",
+        3 => "angle-vulkan",
+        4 => "angle-swiftshader",
+        _ => "direct-vulkan",
+    }
+}
+
+pub fn rejection_key(
+    data_root: &Path,
+    compatibility_manifest: &Path,
+    runtime_binary: &Path,
+    staged: &StoreResult,
+    backend: i32,
+    runtime_build_id: Option<RuntimeBuildIdFn>,
+    runtime_ctx: *mut std::ffi::c_void,
+    hash_text: Option<HashTextFn>,
+    hash_text_ctx: *mut std::ffi::c_void,
+    hash_file: Option<HashFileFn>,
+    hash_file_ctx: *mut std::ffi::c_void,
+) -> String {
+    if staged.error.is_empty() == false
+        || staged.payload_id.is_empty()
+        || runtime_binary.as_os_str().is_empty()
+    {
+        return String::new();
+    }
+    let runtime_doc = callback_json(runtime_build_id, |f| {
+        let cs =
+            CString::new(runtime_binary.as_os_str().as_bytes()).unwrap_or_default();
+        unsafe { f(cs.as_ptr(), runtime_ctx) }
+    });
+    if !runtime_doc
+        .get("ok")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        return String::new();
+    }
+    let runtime_id = runtime_doc
+        .get("build_id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    // The manifest without its activation time, which changes each time
+    // another build sharing this data re-activates the same payload.
+    let current_path = data_root.join("current.json");
+    let active = match std::fs::read_to_string(&current_path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .filter(|v| v.is_object())
+    {
+        Some(mut manifest) => {
+            if let Some(obj) = manifest.as_object_mut() {
+                obj.remove("activated_at_epoch");
+            }
+            plain_callback(hash_text, |f| {
+                let cs = CString::new(manifest.to_string()).unwrap_or_default();
+                unsafe { f(cs.as_ptr(), 0, hash_text_ctx) }
+            })
+        }
+        None => plain_callback(hash_file, |f| {
+            let cs =
+                CString::new(current_path.as_os_str().as_bytes()).unwrap_or_default();
+            unsafe { f(cs.as_ptr(), hash_file_ctx) }
+        }),
+    };
+    // The catalog carries the derivation references, so its hash covers them.
+    let catalog_hash = plain_callback(hash_file, |f| {
+        let cs = CString::new(
+            compatibility_manifest.as_os_str().as_bytes(),
+        )
+        .unwrap_or_default();
+        unsafe { f(cs.as_ptr(), hash_file_ctx) }
+    });
+    let fingerprint = format!("{catalog_hash}{active}");
+    let short_hash = plain_callback(hash_text, |f| {
+        let cs = CString::new(fingerprint.clone()).unwrap_or_default();
+        unsafe { f(cs.as_ptr(), 16, hash_text_ctx) }
+    });
+    format!(
+        "rejected:{}-{}-{}-{}",
+        staged.payload_id,
+        runtime_id,
+        short_hash,
+        backend_name_local(backend)
+    )
+}
+
+pub fn reference_payload_ids(
+    compatibility_manifest: &Path,
+    data_root: &Path,
+    profiles: &[PlanProfile],
+    guest_abi: &str,
+) -> Vec<String> {
+    let (references, _ignored_error) =
+        load_catalog_references(compatibility_manifest, guest_abi);
+    let references_json: Vec<serde_json::Value> = references
+        .iter()
+        .map(|reference| {
+            serde_json::json!({
+                "version_name": reference.profile.version_name,
+                "version_code": reference.profile.version_code,
+                "elf_build_id": reference.profile.elf_build_id,
+                "payload_id": reference.payload_id,
+                "sidecar": reference.sidecar,
+            })
+        })
+        .collect();
+    let payloads = data_root.join("payloads");
+    match resolve_reference_index(&references_json, profiles, &payloads) {
+        Some(index) => vec![references[index].payload_id.clone()],
+        None => Vec::new(),
+    }
+}
+
+fn out_string(text: &str) -> *mut c_char {
+    CString::new(text).unwrap_or_default().into_raw()
+}
+
+fn cpath_bytes(path: &Path) -> CString {
+    CString::new(path.as_os_str().as_bytes()).unwrap_or_default()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_find_staged(
+    input_json: *const c_char,
+    inspect_addr: usize,
+    inspect_ctx: *mut std::ffi::c_void,
+    verify_addr: usize,
+    verify_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value = serde_json::from_str(&cstr(input_json))
+        .unwrap_or(serde_json::Value::Null);
+    let get_str = |key: &str| {
+        input
+            .get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let identity = input
+        .get("identity")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let profile = plan_profile(&identity);
+    let exact_build_id = identity
+        .get("exact_build_id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let outcome = find_staged_candidate(
+        Path::new(&get_str("data_root")),
+        Path::new(&get_str("cache_root")),
+        &profile,
+        exact_build_id.as_deref(),
+        input
+            .get("exact_supported")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        input
+            .get("verify")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(true),
+        &get_str("digest_dir"),
+        ops_fn(inspect_addr),
+        inspect_ctx,
+        ops_fn(verify_addr),
+        verify_ctx,
+    );
+    out_string(&outcome.to_json().to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_new_native_libraries(
+    input_json: *const c_char,
+    list_addr: usize,
+    list_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value = serde_json::from_str(&cstr(input_json))
+        .unwrap_or(serde_json::Value::Null);
+    let get_str = |key: &str| {
+        input
+            .get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let doc = match new_native_libraries(
+        Path::new(&get_str("reference_payload")),
+        Path::new(&get_str("candidate_payload")),
+        &get_str("guest_abi"),
+        &get_str("guest_split_file"),
+        ops_fn(list_addr),
+        list_ctx,
+    ) {
+        Ok(added) => serde_json::json!({"error": "", "added": added}),
+        Err(error) => serde_json::json!({"error": error, "added": []}),
+    };
+    out_string(&doc.to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_needs_repair(
+    input_json: *const c_char,
+    inspect_addr: usize,
+    inspect_ctx: *mut std::ffi::c_void,
+    list_addr: usize,
+    list_ctx: *mut std::ffi::c_void,
+) -> i32 {
+    if input_json.is_null() {
+        return 0;
+    }
+    let input: serde_json::Value = serde_json::from_str(&cstr(input_json))
+        .unwrap_or(serde_json::Value::Null);
+    let get_str = |key: &str| {
+        input
+            .get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let current = store_result_from(
+        input.get("current").unwrap_or(&serde_json::Value::Null),
+    );
+    if needs_repair(
+        &current,
+        &get_str("guest_abi"),
+        &get_str("guest_split_file"),
+        ops_fn(inspect_addr),
+        inspect_ctx,
+        ops_fn(list_addr),
+        list_ctx,
+    ) {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_add_missing_voice(
+    input_json: *const c_char,
+    inspect_addr: usize,
+    inspect_ctx: *mut std::ffi::c_void,
+    list_addr: usize,
+    list_ctx: *mut std::ffi::c_void,
+    prepare_addr: usize,
+    prepare_ctx: *mut std::ffi::c_void,
+    stage_addr: usize,
+    stage_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value = serde_json::from_str(&cstr(input_json))
+        .unwrap_or(serde_json::Value::Null);
+    let get_str = |key: &str| {
+        input
+            .get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let staged = store_result_from(
+        input.get("staged").unwrap_or(&serde_json::Value::Null),
+    );
+    let identity_value = input
+        .get("identity")
+        .cloned()
+        .unwrap_or(serde_json::Value::Null);
+    let identity = plan_profile(&identity_value);
+    let exact_build_id = identity_value
+        .get("exact_build_id")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_string());
+    let result = add_missing_voice_library(
+        Path::new(&get_str("signing_trust_manifest")),
+        &staged,
+        &identity,
+        exact_build_id.as_deref(),
+        Path::new(&get_str("workspace")),
+        &get_str("guest_abi"),
+        &get_str("guest_split_file"),
+        ops_fn(inspect_addr),
+        inspect_ctx,
+        ops_fn(list_addr),
+        list_ctx,
+        ops_fn(prepare_addr),
+        prepare_ctx,
+        ops_fn(stage_addr),
+        stage_ctx,
+    );
+    out_string(&result_json(&result).to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_rejection_key(
+    input_json: *const c_char,
+    runtime_addr: usize,
+    runtime_ctx: *mut std::ffi::c_void,
+    hash_text_addr: usize,
+    hash_text_ctx: *mut std::ffi::c_void,
+    hash_file_addr: usize,
+    hash_file_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value = serde_json::from_str(&cstr(input_json))
+        .unwrap_or(serde_json::Value::Null);
+    let get_str = |key: &str| {
+        input
+            .get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let staged = store_result_from(
+        input.get("staged").unwrap_or(&serde_json::Value::Null),
+    );
+    let key = rejection_key(
+        Path::new(&get_str("data_root")),
+        Path::new(&get_str("compatibility_manifest")),
+        Path::new(&get_str("runtime_binary")),
+        &staged,
+        input
+            .get("backend")
+            .and_then(|v| v.as_i64())
+            .unwrap_or(0) as i32,
+        ops_fn(runtime_addr),
+        runtime_ctx,
+        ops_fn(hash_text_addr),
+        hash_text_ctx,
+        ops_fn(hash_file_addr),
+        hash_file_ctx,
+    );
+    out_string(&key)
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_reference_payload_ids(input_json: *const c_char) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value = serde_json::from_str(&cstr(input_json))
+        .unwrap_or(serde_json::Value::Null);
+    let get_str = |key: &str| {
+        input
+            .get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    let profiles: Vec<PlanProfile> = input
+        .get("profiles")
+        .and_then(|v| v.as_array())
+        .map(|items| items.iter().map(plan_profile).collect())
+        .unwrap_or_default();
+    let ids = reference_payload_ids(
+        Path::new(&get_str("compatibility_manifest")),
+        Path::new(&get_str("data_root")),
+        &profiles,
+        &get_str("guest_abi"),
+    );
+    out_string(&serde_json::Value::Array(
+        ids.into_iter().map(serde_json::Value::String).collect(),
+    ).to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -7661,5 +8435,474 @@ mod tests {
         assert!(r.error.is_empty(), "{}", r.error);
         assert_eq!(r.message, "unsafe ok");
         assert_eq!(r.payload_id, pid(9));
+    }
+}
+
+#[cfg(test)]
+mod coordinator_leftover_tests {
+    use super::*;
+    use std::collections::BTreeMap as StdMap;
+
+    fn test_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir()
+            .join(format!("melon-uc-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn out_json(value: &serde_json::Value) -> *mut c_char {
+        CString::new(value.to_string()).unwrap_or_default().into_raw()
+    }
+
+    struct InspectFake {
+        by_path: StdMap<String, serde_json::Value>,
+    }
+
+    unsafe extern "C" fn fake_inspect(
+        path: *const c_char,
+        ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        let fake = &*(ctx as *const InspectFake);
+        let key = cstr(path);
+        let doc = fake
+            .by_path
+            .get(&key)
+            .cloned()
+            .unwrap_or_else(|| serde_json::json!({"error": "missing"}));
+        out_json(&doc)
+    }
+
+    unsafe extern "C" fn fake_verify_ok(
+        _path: *const c_char,
+        _dir: *const c_char,
+        _ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        out_json(&serde_json::json!({"error": ""}))
+    }
+
+    unsafe extern "C" fn fake_verify_bad(
+        _path: *const c_char,
+        _dir: *const c_char,
+        _ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        out_json(&serde_json::json!({"error": "hash mismatch"}))
+    }
+
+    fn candidate_identity() -> PlanProfile {
+        PlanProfile {
+            version_name: "2.7".to_string(),
+            version_code: 7,
+            elf_build_id: "ab".repeat(20),
+        }
+    }
+
+    fn inspect_doc(payload_id: &str) -> serde_json::Value {
+        serde_json::json!({
+            "error": "",
+            "payload_id": payload_id,
+            "version_name": "2.7",
+            "version_code": 7,
+            "build_id": "ab".repeat(20),
+            "webrtc_library_sha256": "",
+        })
+    }
+
+    #[test]
+    fn find_staged_matches_and_guards() {
+        let root = test_dir("staged");
+        let payloads = root.join("payloads");
+        std::fs::create_dir_all(payloads.join("7-abother")).unwrap();
+        std::fs::create_dir_all(payloads.join("7-abc")).unwrap();
+        // A symlink to a payload dir must be skipped.
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(
+            payloads.join("7-abc"),
+            payloads.join("7-link"),
+        )
+        .unwrap();
+        let mut fake = InspectFake {
+            by_path: StdMap::new(),
+        };
+        fake.by_path.insert(
+            payloads.join("7-abc").display().to_string(),
+            inspect_doc("7-abc"),
+        );
+        fake.by_path.insert(
+            payloads.join("7-link").display().to_string(),
+            inspect_doc("7-abc"),
+        );
+        fake.by_path.insert(
+            payloads.join("7-abother").display().to_string(),
+            serde_json::json!({"error": "bad layout"}),
+        );
+        let identity = candidate_identity();
+        let found = find_staged_candidate(
+            &root,
+            &root.join("cache"),
+            &identity,
+            Some(&"ab".repeat(20)),
+            true,
+            false,
+            "file-digests",
+            Some(fake_inspect),
+            &fake as *const _ as *mut std::ffi::c_void,
+            None,
+            std::ptr::null_mut(),
+        );
+        assert_eq!(found.staged.payload_id, "7-abc");
+        assert!(found.exact_supported);
+        // Verification failure discards the candidate.
+        let rejected = find_staged_candidate(
+            &root,
+            &root.join("cache"),
+            &identity,
+            None,
+            false,
+            true,
+            "file-digests",
+            Some(fake_inspect),
+            &fake as *const _ as *mut std::ffi::c_void,
+            Some(fake_verify_bad),
+            std::ptr::null_mut(),
+        );
+        assert!(rejected.staged.payload_id.is_empty());
+        let accepted = find_staged_candidate(
+            &root,
+            &root.join("cache"),
+            &identity,
+            None,
+            false,
+            true,
+            "file-digests",
+            Some(fake_inspect),
+            &fake as *const _ as *mut std::ffi::c_void,
+            Some(fake_verify_ok),
+            std::ptr::null_mut(),
+        );
+        assert_eq!(accepted.staged.payload_id, "7-abc");
+    }
+
+    struct ListFake {
+        by_archive: StdMap<String, Vec<(String, bool)>>,
+    }
+
+    unsafe extern "C" fn fake_list(
+        path: *const c_char,
+        ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        let fake = &*(ctx as *const ListFake);
+        let key = cstr(path);
+        let entries: Vec<serde_json::Value> = fake
+            .by_archive
+            .get(&key)
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .map(|(name, directory)| {
+                serde_json::json!({"name": name, "directory": directory})
+            })
+            .collect();
+        out_json(&serde_json::json!({"error": "", "entries": entries}))
+    }
+
+    fn payload_with_apk(root: &Path, name: &str) -> PathBuf {
+        let payload = root.join(name);
+        std::fs::create_dir_all(payload.join("sober_apk")).unwrap();
+        std::fs::write(payload.join("sober_apk/base.apk"), b"apk").unwrap();
+        payload
+    }
+
+    #[test]
+    fn new_native_libraries_diff() {
+        let root = test_dir("libs");
+        let reference = payload_with_apk(&root, "ref");
+        let candidate = payload_with_apk(&root, "cand");
+        let mut fake = ListFake {
+            by_archive: StdMap::new(),
+        };
+        fake.by_archive.insert(
+            reference.join("sober_apk/base.apk").display().to_string(),
+            vec![
+                ("lib/x86_64/libroblox.so".to_string(), false),
+                ("lib/x86_64/libfoo.so".to_string(), false),
+                ("lib/x86_64/sub".to_string(), true),
+            ],
+        );
+        fake.by_archive.insert(
+            candidate.join("sober_apk/base.apk").display().to_string(),
+            vec![
+                ("lib/x86_64/libroblox.so".to_string(), false),
+                ("lib/x86_64/libfoo.so".to_string(), false),
+                ("lib/x86_64/libbar.so".to_string(), false),
+                ("lib/x86_64/sub/libno.so".to_string(), false),
+                ("lib/arm64-v8a/libignored.so".to_string(), false),
+            ],
+        );
+        let added = new_native_libraries(
+            &reference,
+            &candidate,
+            "x86_64",
+            "split_config.x86_64.apk",
+            Some(fake_list),
+            &fake as *const _ as *mut std::ffi::c_void,
+        )
+        .unwrap();
+        assert_eq!(added, vec!["libbar.so".to_string()]);
+        // No APKs at all in candidate -> empty result with unset error.
+        let bare = root.join("bare");
+        std::fs::create_dir_all(&bare).unwrap();
+        let result = new_native_libraries(
+            &reference,
+            &bare,
+            "x86_64",
+            "split_config.x86_64.apk",
+            Some(fake_list),
+            &fake as *const _ as *mut std::ffi::c_void,
+        );
+        assert_eq!(result.unwrap_err(), "");
+    }
+
+    struct PrepareFake {
+        stage_directory: String,
+        prepare_error: String,
+    }
+
+    unsafe extern "C" fn fake_prepare(
+        _archives: *const c_char,
+        _identity: *const c_char,
+        _trust: *const c_char,
+        _workspace: *const c_char,
+        _source: *const c_char,
+        ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        let fake = &*(ctx as *const PrepareFake);
+        out_json(&serde_json::json!({
+            "error": fake.prepare_error,
+            "directory": fake.stage_directory,
+        }))
+    }
+
+    unsafe extern "C" fn fake_stage(
+        prepared: *const c_char,
+        ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        let fake = &*(ctx as *const PrepareFake);
+        let _ = prepared;
+        out_json(&result_json(&StoreResult {
+            payload_id: "7-abc".to_string(),
+            payload_directory: fake.stage_directory.clone(),
+            ..Default::default()
+        }))
+    }
+
+    #[test]
+    fn add_missing_voice_flow() {
+        let root = test_dir("voice");
+        let payload = payload_with_apk(&root, "7-abc");
+        std::fs::write(
+            payload.join("sober_apk/split_config.x86_64.apk"),
+            b"split",
+        )
+        .unwrap();
+        let staged = StoreResult {
+            payload_id: "7-abc".to_string(),
+            payload_directory: payload.display().to_string(),
+            version_name: "2.7".to_string(),
+            version_code: 7,
+            build_id: "ab".repeat(20),
+            ..Default::default()
+        };
+        let mut inspect_fake = InspectFake {
+            by_path: StdMap::new(),
+        };
+        inspect_fake.by_path.insert(
+            payload.display().to_string(),
+            inspect_doc("7-abc"),
+        );
+        let mut list_fake = ListFake {
+            by_archive: StdMap::new(),
+        };
+        list_fake.by_archive.insert(
+            payload
+                .join("sober_apk/split_config.x86_64.apk")
+                .display()
+                .to_string(),
+            vec![("lib/x86_64/librobloxwebrtc.so".to_string(), false)],
+        );
+        let identity = candidate_identity();
+        // Stage reports the same directory: restage succeeds silently.
+        let prepare_fake = PrepareFake {
+            stage_directory: payload.display().to_string(),
+            prepare_error: String::new(),
+        };
+        let result = add_missing_voice_library(
+            &root.join("trust.json"),
+            &staged,
+            &identity,
+            Some(&"ab".repeat(20)),
+            &root.join("ws"),
+            "x86_64",
+            "split_config.x86_64.apk",
+            Some(fake_inspect),
+            &inspect_fake as *const _ as *mut std::ffi::c_void,
+            Some(fake_list),
+            &list_fake as *const _ as *mut std::ffi::c_void,
+            Some(fake_prepare),
+            &prepare_fake as *const _ as *mut std::ffi::c_void,
+            Some(fake_stage),
+            &prepare_fake as *const _ as *mut std::ffi::c_void,
+        );
+        assert!(result.error.is_empty(), "{}", result.error);
+        assert_eq!(result.payload_id, "7-abc");
+        // Stage landing elsewhere is an identity change.
+        let prepare_fake2 = PrepareFake {
+            stage_directory: root.join("elsewhere").display().to_string(),
+            prepare_error: String::new(),
+        };
+        let result = add_missing_voice_library(
+            &root.join("trust.json"),
+            &staged,
+            &identity,
+            None,
+            &root.join("ws"),
+            "x86_64",
+            "split_config.x86_64.apk",
+            Some(fake_inspect),
+            &inspect_fake as *const _ as *mut std::ffi::c_void,
+            Some(fake_list),
+            &list_fake as *const _ as *mut std::ffi::c_void,
+            Some(fake_prepare),
+            &prepare_fake2 as *const _ as *mut std::ffi::c_void,
+            Some(fake_stage),
+            &prepare_fake2 as *const _ as *mut std::ffi::c_void,
+        );
+        assert_eq!(result.error, "restaged payload identity changed");
+    }
+
+    unsafe extern "C" fn fake_runtime_id(
+        _path: *const c_char,
+        _ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        out_json(&serde_json::json!({"ok": true, "build_id": "runtime42"}))
+    }
+
+    unsafe extern "C" fn fake_hash_text(
+        text: *const c_char,
+        maximum: usize,
+        _ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        let input = cstr(text);
+        let digest: String = input
+            .bytes()
+            .map(|b| format!("{b:02x}"))
+            .collect::<Vec<_>>()
+            .join("");
+        let trimmed = if maximum == 0 {
+            digest
+        } else {
+            digest[..maximum.min(digest.len())].to_string()
+        };
+        CString::new(trimmed).unwrap_or_default().into_raw()
+    }
+
+    unsafe extern "C" fn fake_hash_file(
+        path: *const c_char,
+        _ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        let key = cstr(path);
+        let value = if key.ends_with("current.json") {
+            "activehash"
+        } else {
+            "cataloghash"
+        };
+        CString::new(value).unwrap_or_default().into_raw()
+    }
+
+    #[test]
+    fn rejection_key_format() {
+        let root = test_dir("reject");
+        std::fs::write(
+            root.join("current.json"),
+            "{\"payload_id\":\"x\",\"activated_at_epoch\":123}",
+        )
+        .unwrap();
+        let staged = StoreResult {
+            payload_id: "7-abc".to_string(),
+            ..Default::default()
+        };
+        let key = rejection_key(
+            &root,
+            &root.join("compat.json"),
+            &root.join("melon-core"),
+            &staged,
+            0,
+            Some(fake_runtime_id),
+            std::ptr::null_mut(),
+            Some(fake_hash_text),
+            std::ptr::null_mut(),
+            Some(fake_hash_file),
+            std::ptr::null_mut(),
+        );
+        assert!(key.starts_with("rejected:7-abc-runtime42-"), "{key}");
+        assert!(key.ends_with("-direct-vulkan"), "{key}");
+        let middle = &key["rejected:7-abc-runtime42-".len()..];
+        assert_eq!(middle.trim_end_matches("-direct-vulkan").len(), 16);
+        // Empty staged identity yields no key.
+        let empty = rejection_key(
+            &root,
+            &root.join("compat.json"),
+            &root.join("melon-core"),
+            &StoreResult::default(),
+            0,
+            Some(fake_runtime_id),
+            std::ptr::null_mut(),
+            Some(fake_hash_text),
+            std::ptr::null_mut(),
+            Some(fake_hash_file),
+            std::ptr::null_mut(),
+        );
+        assert!(empty.is_empty());
+    }
+
+    #[test]
+    fn reference_ids_from_manifest() {
+        let root = test_dir("refids");
+        let build = "cd".repeat(20);
+        std::fs::write(
+            root.join("compat.json"),
+            serde_json::json!({
+                "schema_version": 1,
+                "profiles": [{
+                    "version_name": "2.7",
+                    "version_code": 7,
+                    "elf_build_id": build,
+                    "abi": "x86_64",
+                    "host_abi_reference": {"signature_version": 1},
+                    "host_abi_profile": {"elf_build_id": build},
+                }],
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let profiles = vec![PlanProfile {
+            version_name: "2.7".to_string(),
+            version_code: 7,
+            elf_build_id: build.clone(),
+        }];
+        let ids = reference_payload_ids(
+            &root.join("compat.json"),
+            &root,
+            &profiles,
+            "x86_64",
+        );
+        assert_eq!(ids, vec![format!("7-{build}")]);
+        assert!(reference_payload_ids(
+            &root.join("compat.json"),
+            &root,
+            &[],
+            "x86_64",
+        )
+        .is_empty());
     }
 }

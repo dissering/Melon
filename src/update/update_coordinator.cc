@@ -120,6 +120,23 @@ char* melon_uc_plan_candidates(const char* input_json);
 char* melon_uc_resolve_reference(const char* input_json);
 char* melon_uc_locate_runtime(const char* updater);
 int melon_uc_lacks_fmod(const char* text);
+char* melon_uc_find_staged(const char* input_json, size_t inspect_addr,
+                           void* inspect_ctx, size_t verify_addr,
+                           void* verify_ctx);
+char* melon_uc_new_native_libraries(const char* input_json, size_t list_addr,
+                                    void* list_ctx);
+int melon_uc_needs_repair(const char* input_json, size_t inspect_addr,
+                          void* inspect_ctx, size_t list_addr, void* list_ctx);
+char* melon_uc_add_missing_voice(const char* input_json, size_t inspect_addr,
+                                 void* inspect_ctx, size_t list_addr,
+                                 void* list_ctx, size_t prepare_addr,
+                                 void* prepare_ctx, size_t stage_addr,
+                                 void* stage_ctx);
+char* melon_uc_rejection_key(const char* input_json, size_t runtime_addr,
+                             void* runtime_ctx, size_t hash_text_addr,
+                             void* hash_text_ctx, size_t hash_file_addr,
+                             void* hash_file_ctx);
+char* melon_uc_reference_payload_ids(const char* input_json);
 }
 
 namespace melon::update {
@@ -228,25 +245,6 @@ void RemoveStaleWorkspaces(const std::filesystem::path& parent) {
   }
 }
 
-std::filesystem::path UniqueDirectory(const std::filesystem::path& parent,
-                                      std::string* error) {
-  std::error_code filesystem_error;
-  std::filesystem::create_directories(parent, filesystem_error);
-  if (filesystem_error) {
-    *error = "cannot create native updater cache";
-    return {};
-  }
-  std::string pattern = (parent / ".update-XXXXXX").string();
-  std::vector<char> mutable_pattern(pattern.begin(), pattern.end());
-  mutable_pattern.push_back('\0');
-  char* created = mkdtemp(mutable_pattern.data());
-  if (created == nullptr) {
-    *error = "cannot create native updater workspace";
-    return {};
-  }
-  return created;
-}
-
 ProviderVersion StoredVersion(const nlohmann::json& value) {
   const std::string contents =
       TakeUcString(melon_uc_stored_version(value.dump().c_str()));
@@ -268,113 +266,6 @@ struct Candidate {
 
   explicit operator bool() const { return error.empty() && staged; }
 };
-
-// Without `verify` only the layout and metadata are read. Verification
-// remembers each archive's digest under the cache root, so a candidate the
-// background check already hashed is not hashed again until it changes.
-Candidate FindStagedCandidate(const UpdatePaths& paths,
-                              const ExpectedPayloadIdentity& identity,
-                              bool exact_supported, bool verify = true) {
-  Candidate result;
-  const std::filesystem::path payloads = paths.data_root / "payloads";
-  std::error_code filesystem_error;
-  std::filesystem::directory_iterator iterator(
-      payloads, std::filesystem::directory_options::none, filesystem_error);
-  const std::filesystem::directory_iterator end;
-  while (!filesystem_error && iterator != end) {
-    const auto status = iterator->symlink_status(filesystem_error);
-    if (filesystem_error) break;
-    if (std::filesystem::is_directory(status) &&
-        !std::filesystem::is_symlink(status)) {
-      const PayloadIntegrityResult payload =
-          InspectPreparedPayload(iterator->path());
-      if (payload && payload.payload_id == iterator->path().filename() &&
-          payload.metadata.version_name == identity.version_name &&
-          payload.metadata.version_code == identity.version_code &&
-          (!identity.exact_build_id.has_value() ||
-           payload.metadata.build_id == *identity.exact_build_id)) {
-        if (!result.staged.payload_id.empty()) {
-          // Provider download remains the unambiguous source of truth if the
-          // local store somehow contains two Build IDs for one version.
-          return {};
-        }
-        result.identity = identity;
-        result.exact_supported = exact_supported;
-        result.staged.payload_id = payload.payload_id;
-        result.staged.payload_directory = iterator->path();
-        result.staged.version_name = payload.metadata.version_name;
-        result.staged.version_code = payload.metadata.version_code;
-        result.staged.build_id = payload.metadata.build_id;
-      }
-    }
-    iterator.increment(filesystem_error);
-  }
-  if (filesystem_error) return {};
-  if (verify && result.staged &&
-      !VerifyPreparedPayload(result.staged.payload_directory,
-                             paths.cache_root.empty()
-                                 ? std::filesystem::path()
-                                 : paths.cache_root /
-                                       compat::kFileDigestRecordDirectory)) {
-    return {};
-  }
-  return result;
-}
-
-// update.json "retry_after" holds every build a background run leaves alone
-// for a while, as {"at": epoch seconds, "reason": text}:
-// "download:<version code>" after a failed download, and
-// "rejected:<payload>-<runtime>-<fingerprint>-<backend>" after failed
-// probation.
-constexpr std::chrono::hours kRetryAfter(6);
-
-std::string RejectionKey(const UpdatePaths& paths, const Candidate& candidate,
-                         CanaryGraphicsBackend graphics_backend) {
-  if (!candidate.staged || paths.runtime_binary.empty()) return {};
-  const compat::BuildIdResult runtime =
-      compat::ReadElfBuildId(paths.runtime_binary.string());
-  if (!runtime) return {};
-  // The manifest without its activation time, which changes each time another
-  // build sharing this data re-activates the same payload.
-  std::string active;
-  {
-    std::ifstream input(paths.data_root / "current.json");
-    nlohmann::json manifest = nlohmann::json::parse(input, nullptr, false);
-    if (manifest.is_object()) {
-      manifest.erase("activated_at_epoch");
-      active = HashText(manifest.dump());
-    } else {
-      active = HashRegularFile(paths.data_root / "current.json");
-    }
-  }
-  // The catalog carries the derivation references, so its hash covers them.
-  const std::string fingerprint =
-      HashRegularFile(paths.compatibility_manifest) + active;
-  return "rejected:" + candidate.staged.payload_id + "-" + runtime.build_id +
-         "-" + HashText(fingerprint, 16) + "-" +
-         std::string(CanaryGraphicsBackendName(graphics_backend));
-}
-
-void RecordRetry(nlohmann::json* retry, const std::string& key,
-                 std::int64_t now, std::string_view reason) {
-  (*retry)[key] = {{"at", now}, {"reason", std::string(reason.substr(0, 512))}};
-}
-
-// The store with expired entries dropped. Stable 0.6.0 shares this data and
-// still writes its "download_failed" map and rejections/*.txt markers, so
-// they are read in on every run and left in place. The import/prune logic
-// lives in the Rust update-state crate.
-nlohmann::json& RetryStore(nlohmann::json* state,
-                           const std::filesystem::path& data_root,
-                           std::int64_t now) {
-  const std::string contents = TakeUcString(melon_uc_retry_store(
-      state->dump().c_str(), data_root.c_str(), now));
-  const auto updated = nlohmann::json::parse(contents, nullptr, false);
-  if (!updated.is_discarded() && updated.is_object()) {
-    *state = updated;
-  }
-  return (*state)["retry_after"];
-}
 
 ProviderChain BuildProviderChain(const UpdatePaths& paths) {
   ProviderChain chain;
@@ -491,6 +382,80 @@ extern "C" char* UcInspectTrampoline(const char* dir, void* /*ctx*/) {
   const auto payload =
       InspectPreparedPayload(dir != nullptr ? dir : std::filesystem::path());
   return strdup(IntegrityJson(payload).dump().c_str());
+}
+
+extern "C" char* UcVerifyPreparedTrampoline(const char* path,
+                                             const char* digest_dir,
+                                             void* /*ctx*/) {
+  const auto payload = VerifyPreparedPayload(
+      path != nullptr ? path : std::filesystem::path(),
+      digest_dir != nullptr ? digest_dir : std::filesystem::path());
+  return strdup(IntegrityJson(payload).dump().c_str());
+}
+
+extern "C" char* UcListZipTrampoline(const char* path, void* /*ctx*/) {
+  const auto listed =
+      ListZipEntries(path != nullptr ? path : std::filesystem::path());
+  nlohmann::json entries = nlohmann::json::array();
+  for (const auto& entry : listed.entries) {
+    entries.push_back(
+        {{"name", entry.name}, {"directory", entry.directory}});
+  }
+  const nlohmann::json doc = {{"error", listed.error},
+                              {"entries", std::move(entries)}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* UcPrepareTrampoline(const char* archives_json,
+                                     const char* identity_json,
+                                     const char* trust_manifest,
+                                     const char* workspace,
+                                     const char* source, void* /*ctx*/) {
+  const auto archives_blob =
+      nlohmann::json::parse(archives_json != nullptr ? archives_json : "",
+                            nullptr, false);
+  std::vector<std::filesystem::path> archives;
+  if (archives_blob.is_array()) {
+    for (const auto& item : archives_blob) {
+      if (item.is_string()) archives.emplace_back(item.get<std::string>());
+    }
+  }
+  const auto identity_blob =
+      nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
+                            nullptr, false);
+  ExpectedPayloadIdentity identity;
+  if (identity_blob.is_object()) {
+    identity.version_name =
+        identity_blob.value("version_name", std::string());
+    identity.version_code =
+        identity_blob.value("version_code", std::uint64_t{0});
+    if (identity_blob.contains("exact_build_id") &&
+        identity_blob["exact_build_id"].is_string()) {
+      identity.exact_build_id =
+          identity_blob["exact_build_id"].get<std::string>();
+    }
+  }
+  const auto prepared = PreparePayloadFromArchives(
+      archives, identity,
+      trust_manifest != nullptr ? trust_manifest : std::filesystem::path(),
+      workspace != nullptr ? workspace : std::filesystem::path(),
+      source != nullptr ? source : "");
+  const nlohmann::json doc = {{"error", prepared.error},
+                              {"directory", prepared.directory.string()},
+                              {"payload_id", prepared.payload_id}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* UcHashTextTrampoline(const char* text, size_t maximum,
+                                      void* /*ctx*/) {
+  return strdup(HashText(text != nullptr ? text : "", maximum).c_str());
+}
+
+extern "C" char* UcHashFileTrampoline(const char* path, void* /*ctx*/) {
+  return strdup(HashRegularFile(path != nullptr
+                                    ? path
+                                    : std::filesystem::path())
+                    .c_str());
 }
 
 extern "C" char* UcSidecarIdentityTrampoline(const char* path, void* /*ctx*/) {
@@ -779,9 +744,18 @@ extern "C" char* UcFindStagedTrampoline(const char* identity_json, int exact,
   const auto parsed =
       nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
                             nullptr, false);
-  const Candidate candidate = FindStagedCandidate(
-      *ops.paths, IdentityFromJson(parsed), exact != 0);
-  return strdup(CandidateJson(candidate).dump().c_str());
+  const nlohmann::json input = {
+      {"data_root", ops.paths->data_root.string()},
+      {"cache_root", ops.paths->cache_root.string()},
+      {"identity", parsed},
+      {"exact_supported", exact != 0},
+      {"verify", true},
+      {"digest_dir", std::string(compat::kFileDigestRecordDirectory)}};
+  return strdup(TakeUcString(melon_uc_find_staged(
+                     input.dump().c_str(),
+                     UcAddressOf(&UcInspectTrampoline), nullptr,
+                     UcAddressOf(&UcVerifyPreparedTrampoline), nullptr))
+                    .c_str());
 }
 
 extern "C" char* UcUnsafeDownloadTrampoline(const char* identity_json,
@@ -803,17 +777,24 @@ extern "C" char* UcAddVoiceTrampoline(const char* staged_json,
                                       const char* identity_json,
                                       const char* workspace, void* ctx) {
   auto& ops = *static_cast<UnsafeOpsCtx*>(ctx);
-  const auto staged_blob =
-      nlohmann::json::parse(staged_json != nullptr ? staged_json : "",
-                            nullptr, false);
-  const auto identity_blob =
-      nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
-                            nullptr, false);
-  const PayloadStoreResult restaged = AddMissingVoiceLibrary(
-      *ops.paths, StoreResultFromJson(staged_blob),
-      IdentityFromJson(identity_blob),
-      workspace != nullptr ? workspace : std::filesystem::path());
-  return strdup(StoreResultJson(restaged).dump().c_str());
+  const nlohmann::json input = {
+      {"signing_trust_manifest", ops.paths->signing_trust_manifest.string()},
+      {"staged",
+       nlohmann::json::parse(staged_json != nullptr ? staged_json : "",
+                             nullptr, false)},
+      {"identity",
+       nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
+                             nullptr, false)},
+      {"workspace", workspace != nullptr ? workspace : ""},
+      {"guest_abi", std::string(compat::kGuestAbi)},
+      {"guest_split_file", std::string(compat::kGuestSplitApkFile)}};
+  return strdup(TakeUcString(melon_uc_add_missing_voice(
+                     input.dump().c_str(),
+                     UcAddressOf(&UcInspectTrampoline), nullptr,
+                     UcAddressOf(&UcListZipTrampoline), nullptr,
+                     UcAddressOf(&UcPrepareTrampoline), nullptr,
+                     UcAddressOf(&UcStageTrampoline), ops.store))
+                    .c_str());
 }
 
 extern "C" char* UcResolveRefTrampoline(const char* workspace, void* ctx) {
@@ -986,36 +967,6 @@ PayloadStoreResult PromoteCandidate(const UpdatePaths& paths,
   return promoted;
 }
 
-std::string PlanDescription(const UpdateCandidatePlan& plan) {
-  return "Roblox " + plan.identity.version_name + " (" +
-         std::to_string(plan.identity.version_code) + ")";
-}
-
-// No manifest points at the derivation reference, so the collector below has
-// to be told about it or the next Tier C update downloads it again.
-std::vector<std::string> ReferencePayloadIds(
-    const UpdatePaths& paths,
-    const std::vector<SupportedPayloadProfile>& profiles) {
-  std::string ignored;
-  const std::optional<CatalogReference> reference = ResolveReferenceProfile(
-      LoadCatalogReferences(paths.compatibility_manifest, &ignored), profiles,
-      paths.data_root / "payloads");
-  if (!reference.has_value()) return {};
-  return {reference->payload_id};
-}
-
-// Called only once an install is known good; keeps the rollback target.
-std::string CollectSupersededPayloads(PayloadStore* store,
-                                      const std::vector<std::string>& keep) {
-  if (TraceFlagEnabled("MELON_KEEP_OLD_PAYLOADS")) return {};
-  const PayloadGarbageResult collected = store->CollectGarbage(keep);
-  if (!collected || collected.removed.empty()) return {};
-  return "; freed " +
-         std::to_string(collected.freed_bytes / (1024ULL * 1024ULL)) +
-         " MiB from " + std::to_string(collected.removed.size()) +
-         " superseded payload" + (collected.removed.size() == 1 ? "" : "s");
-}
-
 }  // namespace
 
 std::optional<CatalogReference> ResolveReferenceProfile(
@@ -1114,42 +1065,27 @@ std::vector<UpdateCandidatePlan> PlanUpdateCandidates(
 std::vector<std::string> NewNativeLibraries(
     const std::filesystem::path& reference_payload,
     const std::filesystem::path& candidate_payload, std::string* error) {
-  const std::string prefix = "lib/" + std::string(compat::kGuestAbi) + "/";
-  // False when the payload has no APKs or one cannot be listed.
-  const auto list = [&](const std::filesystem::path& payload,
-                        std::set<std::string>* names) {
-    bool found = false;
-    for (const std::string_view apk :
-         {std::string_view("base.apk"), compat::kGuestSplitApkFile}) {
-      const std::filesystem::path archive = payload / "sober_apk" / apk;
-      std::error_code missing;
-      if (!std::filesystem::is_regular_file(archive, missing)) continue;
-      const ZipListResult listed = ListZipEntries(archive);
-      if (!listed) {
-        *error = listed.error;
-        return false;
-      }
-      found = true;
-      for (const ZipEntry& entry : listed.entries) {
-        if (entry.directory || entry.name.rfind(prefix, 0) != 0) continue;
-        const std::string name = entry.name.substr(prefix.size());
-        if (name.find('/') == std::string::npos && name.size() > 3 &&
-            name.compare(name.size() - 3, 3, ".so") == 0) {
-          names->insert(name);
-        }
-      }
-    }
-    return found;
-  };
-  // The runtime registers librobloxwebrtc.so's imports itself.
-  std::set<std::string> known = {"libroblox.so", "librobloxwebrtc.so"};
-  std::set<std::string> shipped;
-  if (!list(reference_payload, &known) || !list(candidate_payload, &shipped)) {
-    return {};
-  }
+  const nlohmann::json input = {
+      {"reference_payload", reference_payload.string()},
+      {"candidate_payload", candidate_payload.string()},
+      {"guest_abi", std::string(compat::kGuestAbi)},
+      {"guest_split_file", std::string(compat::kGuestSplitApkFile)}};
+  const auto blob = nlohmann::json::parse(
+      TakeUcString(melon_uc_new_native_libraries(
+          input.dump().c_str(), UcAddressOf(&UcListZipTrampoline), nullptr)),
+      nullptr, false);
   std::vector<std::string> added;
-  std::set_difference(shipped.begin(), shipped.end(), known.begin(),
-                      known.end(), std::back_inserter(added));
+  if (blob.is_discarded() || !blob.is_object()) {
+    if (error != nullptr) *error = "cannot list payload APK entries";
+    return added;
+  }
+  if (error != nullptr) *error = blob.value("error", std::string());
+  const auto found = blob.find("added");
+  if (found != blob.end() && found->is_array()) {
+    for (const auto& item : *found) {
+      if (item.is_string()) added.push_back(item.get<std::string>());
+    }
+  }
   return added;
 }
 
@@ -1160,52 +1096,43 @@ bool LacksFmodBridge(const std::filesystem::path& compatibility_manifest) {
   return melon_uc_lacks_fmod(text.c_str()) != 0;
 }
 
-// The split APK ships librobloxwebrtc.so and the payload records none.
-bool MissesVoiceLibrary(const std::filesystem::path& payload) {
-  const PayloadIntegrityResult inspected = InspectPreparedPayload(payload);
-  if (!inspected || !inspected.metadata.webrtc_library_sha256.empty()) {
-    return false;
-  }
-  const std::string entry = "lib/" + std::string(compat::kGuestAbi) +
-                            "/librobloxwebrtc.so";
-  const ZipListResult listed =
-      ListZipEntries(payload / "sober_apk" / compat::kGuestSplitApkFile);
-  return listed && std::any_of(listed.entries.begin(), listed.entries.end(),
-                               [&](const ZipEntry& candidate) {
-                                 return candidate.name == entry;
-                               });
-}
-
 bool NeedsRepair(const PayloadStoreResult& current) {
-  if (current.host_abi_profile.empty()) return false;
-  return MissesVoiceLibrary(current.payload_directory) ||
-         LacksFmodBridge(current.compatibility_manifest);
+  const nlohmann::json input = {
+      {"current", StoreResultJson(current)},
+      {"guest_abi", std::string(compat::kGuestAbi)},
+      {"guest_split_file", std::string(compat::kGuestSplitApkFile)}};
+  return melon_uc_needs_repair(input.dump().c_str(),
+                               UcAddressOf(&UcInspectTrampoline), nullptr,
+                               UcAddressOf(&UcListZipTrampoline),
+                               nullptr) != 0;
 }
 
 PayloadStoreResult AddMissingVoiceLibrary(
     const UpdatePaths& paths, const PayloadStoreResult& staged,
     const ExpectedPayloadIdentity& identity,
     const std::filesystem::path& workspace) {
-  if (!MissesVoiceLibrary(staged.payload_directory)) return staged;
-  const std::filesystem::path apks = staged.payload_directory / "sober_apk";
-  const std::filesystem::path split = apks / compat::kGuestSplitApkFile;
-  PayloadStoreResult result = staged;
-  StageTimer timer("restage-voice-library");
-  const PreparedPayload prepared = PreparePayloadFromArchives(
-      {apks / "base.apk", split}, identity, paths.signing_trust_manifest,
-      workspace, "restage");
-  if (!prepared) {
-    result.error = "cannot add librobloxwebrtc.so: " + prepared.error;
-    return result;
-  }
   PayloadStore store(paths.data_root, paths.compatibility_manifest);
-  const PayloadStoreResult restaged = store.Stage(prepared.directory);
-  if (!restaged) {
-    result.error = "cannot add librobloxwebrtc.so: " + restaged.error;
-  } else if (restaged.payload_directory != staged.payload_directory) {
-    result.error = "restaged payload identity changed";
-  }
-  return result;
+  const nlohmann::json input = {
+      {"signing_trust_manifest", paths.signing_trust_manifest.string()},
+      {"staged", StoreResultJson(staged)},
+      {"identity",
+       {{"version_name", identity.version_name},
+        {"version_code", identity.version_code},
+        {"exact_build_id", identity.exact_build_id.has_value()
+                               ? nlohmann::json(*identity.exact_build_id)
+                               : nullptr}}},
+      {"workspace", workspace.string()},
+      {"guest_abi", std::string(compat::kGuestAbi)},
+      {"guest_split_file", std::string(compat::kGuestSplitApkFile)}};
+  const auto blob = nlohmann::json::parse(
+      TakeUcString(melon_uc_add_missing_voice(
+          input.dump().c_str(), UcAddressOf(&UcInspectTrampoline), nullptr,
+          UcAddressOf(&UcListZipTrampoline), nullptr,
+          UcAddressOf(&UcPrepareTrampoline), nullptr,
+          UcAddressOf(&UcStageTrampoline), &store)),
+      nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) return staged;
+  return StoreResultFromJson(blob);
 }
 
 RuntimeLocation LocateRuntime(const std::filesystem::path& updater) {
@@ -1269,9 +1196,18 @@ extern "C" char* RuFindStagedTrampoline(const char* identity_json, int exact,
   const auto parsed =
       nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
                             nullptr, false);
-  const Candidate candidate = FindStagedCandidate(
-      *ops.paths, IdentityFromJson(parsed), exact != 0, verify != 0);
-  return strdup(CandidateJson(candidate).dump().c_str());
+  const nlohmann::json input = {
+      {"data_root", ops.paths->data_root.string()},
+      {"cache_root", ops.paths->cache_root.string()},
+      {"identity", parsed},
+      {"exact_supported", exact != 0},
+      {"verify", verify != 0},
+      {"digest_dir", std::string(compat::kFileDigestRecordDirectory)}};
+  return strdup(TakeUcString(melon_uc_find_staged(
+                     input.dump().c_str(),
+                     UcAddressOf(&UcInspectTrampoline), nullptr,
+                     UcAddressOf(&UcVerifyPreparedTrampoline), nullptr))
+                    .c_str());
 }
 
 extern "C" char* RuDownloadCandidateTrampoline(const char* identity_json,
@@ -1293,17 +1229,24 @@ extern "C" char* RuAddVoiceTrampoline(const char* staged_json,
                                       const char* identity_json,
                                       const char* workspace, void* ctx) {
   auto& ops = *static_cast<RunOpsCtx*>(ctx);
-  const auto staged_blob =
-      nlohmann::json::parse(staged_json != nullptr ? staged_json : "",
-                            nullptr, false);
-  const auto identity_blob =
-      nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
-                            nullptr, false);
-  const PayloadStoreResult restaged = AddMissingVoiceLibrary(
-      *ops.paths, StoreResultFromJson(staged_blob),
-      IdentityFromJson(identity_blob),
-      workspace != nullptr ? workspace : std::filesystem::path());
-  return strdup(StoreResultJson(restaged).dump().c_str());
+  const nlohmann::json input = {
+      {"signing_trust_manifest", ops.paths->signing_trust_manifest.string()},
+      {"staged",
+       nlohmann::json::parse(staged_json != nullptr ? staged_json : "",
+                             nullptr, false)},
+      {"identity",
+       nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
+                             nullptr, false)},
+      {"workspace", workspace != nullptr ? workspace : ""},
+      {"guest_abi", std::string(compat::kGuestAbi)},
+      {"guest_split_file", std::string(compat::kGuestSplitApkFile)}};
+  return strdup(TakeUcString(melon_uc_add_missing_voice(
+                     input.dump().c_str(),
+                     UcAddressOf(&UcInspectTrampoline), nullptr,
+                     UcAddressOf(&UcListZipTrampoline), nullptr,
+                     UcAddressOf(&UcPrepareTrampoline), nullptr,
+                     UcAddressOf(&UcStageTrampoline), ops.store))
+                    .c_str());
 }
 
 extern "C" char* RuResolveRefTrampoline(const char* input_json, void* ctx) {
@@ -1368,30 +1311,37 @@ extern "C" char* RuPromoteCandidateTrampoline(const char* input_json,
 extern "C" char* RuNewNativeLibsTrampoline(const char* reference_dir,
                                            const char* candidate_dir,
                                            void* /*ctx*/) {
-  std::string error;
-  const auto added = NewNativeLibraries(
-      reference_dir != nullptr ? reference_dir : std::filesystem::path(),
-      candidate_dir != nullptr ? candidate_dir : std::filesystem::path(),
-      &error);
-  nlohmann::json added_json = nlohmann::json::array();
-  for (const auto& name : added) {
-    added_json.push_back(name);
-  }
-  const nlohmann::json doc = {{"error", error}, {"added", std::move(added_json)}};
-  return strdup(doc.dump().c_str());
+  const nlohmann::json input = {
+      {"reference_payload", reference_dir != nullptr ? reference_dir : ""},
+      {"candidate_payload", candidate_dir != nullptr ? candidate_dir : ""},
+      {"guest_abi", std::string(compat::kGuestAbi)},
+      {"guest_split_file", std::string(compat::kGuestSplitApkFile)}};
+  return strdup(TakeUcString(melon_uc_new_native_libraries(
+                     input.dump().c_str(),
+                     UcAddressOf(&UcListZipTrampoline), nullptr))
+                    .c_str());
 }
 
+extern "C" char* RuRuntimeIdTrampoline(const char* path, void* ctx);
+
 extern "C" char* RuRejectionKeyTrampoline(const char* staged_json, int backend,
-                                          void* ctx) {
+                                           void* ctx) {
   auto& ops = *static_cast<RunOpsCtx*>(ctx);
   const auto parsed =
       nlohmann::json::parse(staged_json != nullptr ? staged_json : "",
                             nullptr, false);
-  Candidate candidate;
-  candidate.staged = StoreResultFromJson(parsed);
-  const std::string key = RejectionKey(
-      *ops.paths, candidate, static_cast<CanaryGraphicsBackend>(backend));
-  return strdup(key.c_str());
+  const nlohmann::json input = {
+      {"data_root", ops.paths->data_root.string()},
+      {"compatibility_manifest", ops.paths->compatibility_manifest.string()},
+      {"runtime_binary", ops.paths->runtime_binary.string()},
+      {"staged", parsed},
+      {"backend", backend}};
+  return strdup(TakeUcString(melon_uc_rejection_key(
+                     input.dump().c_str(),
+                     UcAddressOf(&RuRuntimeIdTrampoline), nullptr,
+                     UcAddressOf(&UcHashTextTrampoline), nullptr,
+                     UcAddressOf(&UcHashFileTrampoline), nullptr))
+                    .c_str());
 }
 
 extern "C" char* RuRuntimeIdTrampoline(const char* path, void* /*ctx*/) {
@@ -1403,10 +1353,15 @@ extern "C" char* RuRuntimeIdTrampoline(const char* path, void* /*ctx*/) {
 }
 
 extern "C" int RuNeedsRepairTrampoline(const char* current_json, void* /*ctx*/) {
-  const auto parsed =
-      nlohmann::json::parse(current_json != nullptr ? current_json : "",
-                            nullptr, false);
-  return NeedsRepair(StoreResultFromJson(parsed)) ? 1 : 0;
+  const nlohmann::json input = {
+      {"current",
+       nlohmann::json::parse(current_json != nullptr ? current_json : "",
+                             nullptr, false)},
+      {"guest_abi", std::string(compat::kGuestAbi)},
+      {"guest_split_file", std::string(compat::kGuestSplitApkFile)}};
+  return melon_uc_needs_repair(input.dump().c_str(),
+                               UcAddressOf(&UcInspectTrampoline), nullptr,
+                               UcAddressOf(&UcListZipTrampoline), nullptr);
 }
 
 extern "C" int RuLacksFmodTrampoline(const char* path, void* /*ctx*/) {
@@ -1436,12 +1391,20 @@ extern "C" char* RuGarbageTrampoline(const char* keep_json, void* ctx) {
 
 extern "C" char* RuRefIdsTrampoline(void* ctx) {
   auto& ops = *static_cast<RunOpsCtx*>(ctx);
-  const auto ids = ReferencePayloadIds(*ops.paths, *ops.profiles);
-  nlohmann::json array = nlohmann::json::array();
-  for (const auto& id : ids) {
-    array.push_back(id);
+  nlohmann::json profiles_json = nlohmann::json::array();
+  for (const auto& profile : *ops.profiles) {
+    profiles_json.push_back({{"version_name", profile.version_name},
+                             {"version_code", profile.version_code},
+                             {"elf_build_id", profile.elf_build_id}});
   }
-  return strdup(array.dump().c_str());
+  const nlohmann::json input = {
+      {"compatibility_manifest", ops.paths->compatibility_manifest.string()},
+      {"data_root", ops.paths->data_root.string()},
+      {"profiles", std::move(profiles_json)},
+      {"guest_abi", std::string(compat::kGuestAbi)}};
+  return strdup(
+      TakeUcString(melon_uc_reference_payload_ids(input.dump().c_str()))
+          .c_str());
 }
 
 extern "C" void RuSaveStateTrampoline(const char* state_json, void* ctx) {
