@@ -381,6 +381,27 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
     COMPILE_OPTIONS -Wno-array-bounds
   )
 endif()
+find_program(MELON_CARGO NAMES cargo)
+if(NOT MELON_CARGO)
+  message(FATAL_ERROR "cargo is required to build crates/single-instance-lock (install Rust)")
+endif()
+set(MELON_LOCK_LIB
+    "${CMAKE_BINARY_DIR}/single-instance-lock-rust/libsingle_instance_lock.a")
+add_custom_command(
+  OUTPUT "${MELON_LOCK_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/single-instance-lock-rust/target"
+          "${MELON_CARGO}" build --release --offline
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/single-instance-lock/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/single-instance-lock-rust/target/release/libsingle_instance_lock.a"
+          "${MELON_LOCK_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/single-instance-lock/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/single-instance-lock/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_single_instance_lock_rust DEPENDS "${MELON_LOCK_LIB}")
+add_dependencies(melon_runtime melon_single_instance_lock_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_LOCK_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers

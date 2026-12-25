@@ -18,6 +18,14 @@
 #include <string_view>
 #include <utility>
 
+extern "C" {
+// Rust single-instance-lock crate (crates/single-instance-lock).
+int melon_lock_try_acquire(const char* path, char** error_out);
+int melon_lock_write_state(int fd, const unsigned char* state, size_t len);
+char* melon_lock_read_state(const char* path);
+void melon_lock_free_string(char* text);
+}
+
 namespace melon {
 namespace runtime {
 namespace {
@@ -118,9 +126,9 @@ std::filesystem::path CurrentExecutableIdentityPath() {
 }
 
 std::string ReadMelonInstanceState(const std::filesystem::path& lock_file) {
-  std::ifstream input(lock_file);
-  std::string state;
-  input >> state;
+  char* text = melon_lock_read_state(lock_file.c_str());
+  std::string state = text != nullptr ? text : "";
+  melon_lock_free_string(text);
   return state;
 }
 
@@ -184,11 +192,12 @@ void SingleInstanceLock::WriteState(std::string_view state) const {
   if (!acquired() || descriptor_ < 0) {
     return;
   }
-  if (ftruncate(descriptor_, 0) != 0 ||
-      pwrite(descriptor_, state.data(), state.size(), 0) !=
-          static_cast<ssize_t>(state.size())) {
+  const int rc = melon_lock_write_state(
+      descriptor_, reinterpret_cast<const unsigned char*>(state.data()),
+      state.size());
+  if (rc != 0) {
     std::fprintf(stderr, "  [launcher] cannot write %s: %s\n", path_.c_str(),
-                 std::strerror(errno));
+                 std::strerror(rc));
   }
 }
 
@@ -247,55 +256,24 @@ SingleInstanceLock SingleInstanceLock::AcquireForLaunch(
 
 SingleInstanceLock SingleInstanceLock::Acquire(
     const std::filesystem::path& lock_file) {
+  // The flock primitive lives in the Rust single-instance-lock crate;
+  // this wrapper only maps its status onto the C++ API.
+  char* error_message = nullptr;
   const int descriptor =
-      open(lock_file.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-  if (descriptor < 0) {
-    const int error_number = errno;
-    return SingleInstanceLock(
-        -1, Status::kError, lock_file,
-        ErrnoMessage("cannot open instance lock", lock_file, error_number));
+      melon_lock_try_acquire(lock_file.c_str(), &error_message);
+  if (descriptor >= 0) {
+    SingleInstanceLock lock(descriptor, Status::kAcquired, lock_file, "");
+    lock.WriteState("");
+    return lock;
   }
-
-  struct stat file_status{};
-  if (fstat(descriptor, &file_status) != 0) {
-    const int error_number = errno;
-    close(descriptor);
-    return SingleInstanceLock(
-        -1, Status::kError, lock_file,
-        ErrnoMessage("cannot inspect instance lock", lock_file, error_number));
+  if (descriptor == -1) {
+    return SingleInstanceLock(-1, Status::kAlreadyRunning, lock_file, "");
   }
-  if (!S_ISREG(file_status.st_mode) || file_status.st_uid != getuid()) {
-    close(descriptor);
-    return SingleInstanceLock(
-        -1, Status::kError, lock_file,
-        "instance lock must be a regular file owned by the current user: " +
-            lock_file.string());
-  }
-  if (fchmod(descriptor, 0600) != 0) {
-    const int error_number = errno;
-    close(descriptor);
-    return SingleInstanceLock(
-        -1, Status::kError, lock_file,
-        ErrnoMessage("cannot secure instance lock", lock_file, error_number));
-  }
-
-  int lock_result = -1;
-  do {
-    lock_result = flock(descriptor, LOCK_EX | LOCK_NB);
-  } while (lock_result != 0 && errno == EINTR);
-  if (lock_result != 0) {
-    const int error_number = errno;
-    close(descriptor);
-    if (error_number == EWOULDBLOCK || error_number == EAGAIN) {
-      return SingleInstanceLock(-1, Status::kAlreadyRunning, lock_file, "");
-    }
-    return SingleInstanceLock(
-        -1, Status::kError, lock_file,
-        ErrnoMessage("cannot acquire instance lock", lock_file, error_number));
-  }
-  SingleInstanceLock lock(descriptor, Status::kAcquired, lock_file, "");
-  lock.WriteState("");
-  return lock;
+  std::string message = error_message != nullptr
+                            ? error_message
+                            : "cannot open instance lock " + lock_file.string();
+  melon_lock_free_string(error_message);
+  return SingleInstanceLock(-1, Status::kError, lock_file, message);
 }
 
 }  // namespace runtime
