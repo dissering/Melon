@@ -639,6 +639,23 @@ add_custom_command(
 add_custom_target(melon_android_manifest_rust DEPENDS "${MELON_AM_LIB}")
 add_dependencies(melon_update melon_android_manifest_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_AM_LIB}")
+set(MELON_CA_LIB
+    "${CMAKE_BINARY_DIR}/candidate-approval-rust/libcandidate_approval.a")
+add_custom_command(
+  OUTPUT "${MELON_CA_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/candidate-approval-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/candidate-approval/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/candidate-approval-rust/target/release/libcandidate_approval.a"
+          "${MELON_CA_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/candidate-approval/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/candidate-approval/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_candidate_approval_rust DEPENDS "${MELON_CA_LIB}")
+add_dependencies(melon_update melon_candidate_approval_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_CA_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(
