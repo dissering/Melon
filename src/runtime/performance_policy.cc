@@ -1,71 +1,74 @@
 // Modified by vii. See README credits.
+// SPDX-License-Identifier: Apache-2.0
+
+// The performance policy (parsing, core detection, client-settings
+// merges) lives in the Rust performance-policy crate
+// (crates/performance-policy); this file is the thin C++ wrapper behind
+// the unchanged header API. MergeRuntimeClientSettingsOverrides still
+// orchestrates the chain here because the HTTP/texture/crash merges
+// remain C++.
 #include "runtime/performance_policy.h"
 
-#include <sched.h>
-
-#define JSON_NOEXCEPTION 1
-#include <algorithm>
-#include <array>
-#include <charconv>
-#include <fstream>
-#include <limits>
-#include <nlohmann/json.hpp>
-#include <set>
+#include <cstdint>
 #include <string>
-#include <thread>
-#include <utility>
+#include <vector>
 
 #include "runtime/crash_report_policy.h"
 #include "runtime/http_client_policy.h"
 #include "runtime/texture_memory_policy.h"
 
+extern "C" {
+int melon_perf_parse_physics(const char* value, int* out_mode);
+const char* melon_perf_physics_name(int mode);
+int melon_perf_throughput_count(int available);
+void melon_perf_parse(const char* multithreaded_rendering,
+                      const char* memory_limit_mb, const char* game_mode,
+                      const char* physics_worker_mode, int* out_mt,
+                      int* out_cores, uint64_t* out_mem_mb, int* out_mem_valid,
+                      int* out_gamemode, int* out_gamemode_valid,
+                      int* out_physics, int* out_physics_valid);
+int melon_perf_detect_cores();
+int melon_perf_merge_performance(int mt, int cores, uint64_t mem, int mem_valid,
+                                 int gm, int gm_valid, int phys,
+                                 int phys_valid, const char* base_json,
+                                 char** out_json, char** err_out,
+                                 char** kept_out);
+int melon_perf_merge_audio_menu(const char* base_json, char** out_json,
+                                char** err_out);
+int melon_perf_merge_vr(int enabled, const char* base_json, char** out_json,
+                        char** err_out);
+int melon_perf_merge_audio_capture(int microphone_enabled,
+                                   const char* base_json, char** out_json,
+                                   char** err_out);
+void melon_perf_free_string(char* text);
+}
+
 namespace melon {
 namespace runtime {
 namespace {
 
-struct ClientSetting {
-  std::string_view name;
-  std::string_view value;
-};
-
-// A caller-supplied value always wins over the preset; the key is reported
-// through kept_overrides so startup can say which preset values were skipped.
-void SetCompatibleValue(nlohmann::json* object, const ClientSetting& setting,
-                        std::vector<std::string>* kept_overrides) {
-  const std::string name(setting.name);
-  const std::string value(setting.value);
-  const auto existing = object->find(name);
-  if (existing != object->end()) {
-    if ((!existing->is_string() || existing->get<std::string>() != value) &&
-        kept_overrides != nullptr) {
-      kept_overrides->push_back(name);
-    }
-    return;
+PhysicsWorkerMode PhysicsFromInt(int mode) {
+  switch (mode) {
+    case 1:
+      return PhysicsWorkerMode::kLatency;
+    case 2:
+      return PhysicsWorkerMode::kThroughput;
+    default:
+      return PhysicsWorkerMode::kAuto;
   }
-  (*object)[name] = value;
 }
 
-bool ReadTopologyValue(int logical_cpu, std::string_view name, int* value) {
-  const std::string path = "/sys/devices/system/cpu/cpu" +
-                           std::to_string(logical_cpu) + "/topology/" +
-                           std::string(name);
-  std::ifstream input(path);
-  return static_cast<bool>(input >> *value);
+std::string TakeString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_perf_free_string(text);
+  return result;
 }
 
-int LogicalCpuFallback(const cpu_set_t* allowed) {
-  int count = 0;
-  if (allowed != nullptr) {
-    for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
-      if (CPU_ISSET(cpu, allowed)) {
-        ++count;
-      }
-    }
-  }
-  if (count > 0) {
-    return count;
-  }
-  return static_cast<int>(std::max(1U, std::thread::hardware_concurrency()));
+bool TakeError(char* error_message, std::string* error) {
+  if (error_message == nullptr) return false;
+  if (error != nullptr) *error = error_message;
+  melon_perf_free_string(error_message);
+  return true;
 }
 
 }  // namespace
@@ -74,91 +77,55 @@ bool ParsePhysicsWorkerMode(std::string_view value, PhysicsWorkerMode* mode) {
   if (mode == nullptr) {
     return false;
   }
-  if (value.empty() || value == "auto") {
-    *mode = PhysicsWorkerMode::kAuto;
-    return true;
+  const std::string text(value);
+  int parsed = 0;
+  if (melon_perf_parse_physics(text.c_str(), &parsed) == 0) {
+    return false;
   }
-  if (value == "latency") {
-    *mode = PhysicsWorkerMode::kLatency;
-    return true;
-  }
-  if (value == "throughput") {
-    *mode = PhysicsWorkerMode::kThroughput;
-    return true;
-  }
-  return false;
+  *mode = PhysicsFromInt(parsed);
+  return true;
 }
 
 std::string_view PhysicsWorkerModeName(PhysicsWorkerMode mode) {
-  switch (mode) {
-    case PhysicsWorkerMode::kAuto:
-      return "auto";
-    case PhysicsWorkerMode::kLatency:
-      return "latency";
-    case PhysicsWorkerMode::kThroughput:
-      return "throughput";
-  }
-  return "auto";
+  return melon_perf_physics_name(static_cast<int>(mode));
 }
 
 int CalculateThroughputWorkerCount(int available_physical_cores) {
-  return std::max(1, available_physical_cores);
+  return melon_perf_throughput_count(available_physical_cores);
 }
 
 PerformancePolicy ParsePerformancePolicy(
     std::string_view multithreaded_rendering, std::string_view memory_limit_mb,
     std::string_view game_mode, std::string_view physics_worker_mode) {
   PerformancePolicy policy;
-  policy.multithreaded_rendering = multithreaded_rendering == "1" ||
-                                   multithreaded_rendering == "true" ||
-                                   multithreaded_rendering == "on";
-  policy.physics_worker_mode_valid =
-      ParsePhysicsWorkerMode(physics_worker_mode, &policy.physics_worker_mode);
-  policy.multithreaded_rendering = true;
-  policy.physics_worker_mode = PhysicsWorkerMode::kThroughput;
-  policy.physics_worker_mode_valid = true;
-  policy.memory_limit_mb = 0;
-  policy.memory_limit_valid = true;
-  policy.game_mode = GameModePolicy::kAuto;
-  policy.game_mode_valid = true;
-  if (policy.multithreaded_rendering ||
-      policy.physics_worker_mode == PhysicsWorkerMode::kThroughput) {
-    policy.physical_core_count = DetectAvailablePhysicalCoreCount();
-  }
-  const char* memory_begin = memory_limit_mb.data();
-  const char* memory_end = memory_begin + memory_limit_mb.size();
-  const std::from_chars_result memory_parsed =
-      std::from_chars(memory_begin, memory_end, policy.memory_limit_mb);
-  policy.memory_limit_valid =
-      memory_parsed.ec == std::errc() && memory_parsed.ptr == memory_end &&
-      policy.memory_limit_mb <=
-          std::numeric_limits<std::uint64_t>::max() / (1024U * 1024U);
-  policy.game_mode_valid = ParseGameModePolicy(game_mode, &policy.game_mode);
+  const std::string mt_string(multithreaded_rendering);
+  const std::string mem_string(memory_limit_mb);
+  const std::string gm_string(game_mode);
+  const std::string phys_string(physics_worker_mode);
+  int mt = 0;
+  int cores = 0;
+  uint64_t mem = 0;
+  int mem_valid = 0;
+  int gm = 0;
+  int gm_valid = 0;
+  int phys = 0;
+  int phys_valid = 0;
+  melon_perf_parse(mt_string.c_str(), mem_string.c_str(), gm_string.c_str(),
+                   phys_string.c_str(), &mt, &cores, &mem, &mem_valid, &gm,
+                   &gm_valid, &phys, &phys_valid);
+  policy.multithreaded_rendering = mt != 0;
+  policy.physical_core_count = cores;
+  policy.memory_limit_mb = mem;
+  policy.memory_limit_valid = mem_valid != 0;
+  policy.game_mode = static_cast<GameModePolicy>(gm);
+  policy.game_mode_valid = gm_valid != 0;
+  policy.physics_worker_mode = PhysicsFromInt(phys);
+  policy.physics_worker_mode_valid = phys_valid != 0;
   return policy;
 }
 
 int DetectAvailablePhysicalCoreCount() {
-  cpu_set_t allowed;
-  CPU_ZERO(&allowed);
-  if (sched_getaffinity(0, sizeof(allowed), &allowed) != 0) {
-    return LogicalCpuFallback(nullptr);
-  }
-
-  std::set<std::pair<int, int>> physical_cores;
-  for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
-    if (!CPU_ISSET(cpu, &allowed)) {
-      continue;
-    }
-    int package_id = 0;
-    int core_id = 0;
-    if (!ReadTopologyValue(cpu, "physical_package_id", &package_id) ||
-        !ReadTopologyValue(cpu, "core_id", &core_id)) {
-      return LogicalCpuFallback(&allowed);
-    }
-    physical_cores.emplace(package_id, core_id);
-  }
-  return physical_cores.empty() ? LogicalCpuFallback(&allowed)
-                                : static_cast<int>(physical_cores.size());
+  return melon_perf_detect_cores();
 }
 
 bool MergePerformanceClientSettingsOverrides(
@@ -171,95 +138,38 @@ bool MergePerformanceClientSettingsOverrides(
     }
     return false;
   }
-  nlohmann::json overrides = nlohmann::json::parse(
-      base_json.empty() ? "{}" : base_json, nullptr, false, true);
-  if (overrides.is_discarded() || !overrides.is_object()) {
-    if (error != nullptr) {
-      *error = "client-settings overrides must be a JSON object";
-    }
+  const std::string base(base_json);
+  char* out = nullptr;
+  char* error_message = nullptr;
+  char* kept = nullptr;
+  const int ok = melon_perf_merge_performance(
+      policy.multithreaded_rendering ? 1 : 0, policy.physical_core_count,
+      policy.memory_limit_mb, policy.memory_limit_valid ? 1 : 0,
+      static_cast<int>(policy.game_mode), policy.game_mode_valid ? 1 : 0,
+      static_cast<int>(policy.physics_worker_mode),
+      policy.physics_worker_mode_valid ? 1 : 0, base.c_str(), &out,
+      &error_message, &kept);
+  if (ok == 0) {
+    melon_perf_free_string(out);
+    melon_perf_free_string(kept);
+    TakeError(error_message, error);
     return false;
   }
-  if (!policy.physics_worker_mode_valid) {
-    if (error != nullptr) {
-      *error = "physics worker mode is invalid";
+  *merged_json = TakeString(out);
+  if (kept_overrides != nullptr) {
+    const std::string joined = TakeString(kept);
+    size_t at = 0;
+    while (at < joined.size()) {
+      const size_t newline = joined.find('\n', at);
+      const std::string name = joined.substr(
+          at, newline == std::string::npos ? std::string::npos : newline - at);
+      if (!name.empty()) kept_overrides->push_back(name);
+      if (newline == std::string::npos) break;
+      at = newline + 1;
     }
-    return false;
+  } else {
+    melon_perf_free_string(kept);
   }
-  const auto apply_settings = [&overrides,
-                               kept_overrides](const auto& settings) {
-    for (const ClientSetting& setting : settings) {
-      SetCompatibleValue(&overrides, setting, kept_overrides);
-    }
-  };
-  // The Android client gets mobile tuning from GoogleAndroidApp settings.
-  // Put back the values Roblox serves PCDesktopClient where they differ.
-  const std::array<ClientSetting, 11> desktop_settings = {{
-      {"FFlagFRMUseConstantFrameTimeTarget", "False"},
-      {"FFlagFRMUseSteppedFrameTimeTarget", "True"},
-      {"DFIntFRMConstantFrameTimeTargetMs", "0"},
-      {"DFIntParallelNarrowPhaseSerialCutoff", "50"},
-      {"DFIntTextureCompositorActiveJobs", "8"},
-      {"FIntRenderTextureOrphanBudgetMB", "64"},
-      {"FIntRenderTextureOrphanMinBudgetMB", "64"},
-      {"FIntRenderTextureProcessingBudgetMilliseconds", "4"},
-      {"DFIntMeshNLoDs", "5"},
-      {"FIntTerrainArraySliceSize", "512"},
-      {"FIntOcclusionWorkerThreadCount", "-1"},
-  }};
-  apply_settings(desktop_settings);
-  if (!policy.multithreaded_rendering &&
-      policy.physics_worker_mode == PhysicsWorkerMode::kAuto) {
-    *merged_json = overrides.dump();
-    return true;
-  }
-  const bool throughput_mode =
-      policy.physics_worker_mode == PhysicsWorkerMode::kThroughput;
-  if (policy.physics_worker_mode == PhysicsWorkerMode::kLatency) {
-    const std::array<ClientSetting, 1> physics_settings = {{
-        {"DFIntSimMidPhaseContactPipelineBatchSize", "128"},
-    }};
-    apply_settings(physics_settings);
-  }
-  int render_worker_count = 0;
-  if (throughput_mode ||
-      (policy.multithreaded_rendering &&
-       policy.physics_worker_mode != PhysicsWorkerMode::kLatency)) {
-    const int available_workers = policy.physical_core_count > 0
-                                      ? policy.physical_core_count
-                                      : DetectAvailablePhysicalCoreCount();
-    render_worker_count = std::max(1, available_workers);
-  }
-  if (throughput_mode) {
-    constexpr int kMaximumAsyncMinimum = 3;
-    render_worker_count = CalculateThroughputWorkerCount(render_worker_count);
-    const std::string workers = std::to_string(render_worker_count);
-    const std::string async_minimum =
-        std::to_string(std::min(render_worker_count, kMaximumAsyncMinimum));
-    const std::array<ClientSetting, 4> physics_settings = {{
-        {"FIntTaskSchedulerThreadMin", "0"},
-        {"FIntTaskSchedulerAsyncTasksMinimumThreadCount", async_minimum},
-        {"FIntTaskSchedulerAutoThreadLimit", workers},
-        {"DFIntSimMidPhaseContactPipelineBatchSize", "128"},
-    }};
-    apply_settings(physics_settings);
-  } else if (policy.multithreaded_rendering &&
-             policy.physics_worker_mode != PhysicsWorkerMode::kLatency) {
-    const std::string workers = std::to_string(render_worker_count);
-    const std::array<ClientSetting, 2> scheduler_settings = {{
-        {"FIntTaskSchedulerThreadMin", workers},
-        {"FIntTaskSchedulerAsyncTasksMinimumThreadCount", workers},
-    }};
-    apply_settings(scheduler_settings);
-  }
-  if ((policy.multithreaded_rendering || throughput_mode) &&
-      policy.physics_worker_mode != PhysicsWorkerMode::kLatency) {
-    const std::string workers = std::to_string(render_worker_count);
-    const std::array<ClientSetting, 1> rendering_settings = {{
-        {"FIntSmoothClusterTaskQueueMaxParallelTasks", workers},
-    }};
-    apply_settings(rendering_settings);
-  }
-  *merged_json = overrides.dump();
   return true;
 }
 
@@ -290,26 +200,22 @@ bool MergeRuntimeClientSettingsOverrides(
     return false;
   }
   return MergeCrashReportClientSettingsOverrides(texture_memory_overrides,
-                                                 merged_json, error);
+                                                merged_json, error);
 }
 
 bool MergeAudioDeviceMenuClientSettingsOverrides(std::string_view base_json,
-                                                 std::string *merged_json,
-                                                 std::string *error) {
-  if (merged_json == nullptr)
-    return false;
-  auto overrides = nlohmann::json::parse(base_json.empty() ? "{}" : base_json,
-                                         nullptr, false, true);
-  if (overrides.is_discarded() || !overrides.is_object()) {
-    if (error)
-      *error = "audio device menu overrides must be a JSON object";
+                                                 std::string* merged_json,
+                                                 std::string* error) {
+  if (merged_json == nullptr) return false;
+  const std::string base(base_json);
+  char* out = nullptr;
+  char* error_message = nullptr;
+  if (melon_perf_merge_audio_menu(base.c_str(), &out, &error_message) == 0) {
+    melon_perf_free_string(out);
+    TakeError(error_message, error);
     return false;
   }
-  // Use the profiled FMOD count/info/select interface for device enumeration.
-  // RemoteAudioDeviceSync instead uses the unbridged device-list virtuals.
-  overrides["FFlagDebugUseWebRtcAudioDevices"] = "False";
-  overrides["FFlagRemoteAudioDeviceSync"] = "False";
-  *merged_json = overrides.dump();
+  *merged_json = TakeString(out);
   return true;
 }
 
@@ -322,32 +228,16 @@ bool MergeVrClientSettingsOverrides(bool enabled, std::string_view base_json,
     }
     return false;
   }
-  auto overrides = nlohmann::json::parse(base_json.empty() ? "{}" : base_json,
-                                         nullptr, false, true);
-  if (overrides.is_discarded() || !overrides.is_object()) {
-    if (error != nullptr) {
-      *error = "VR client-settings input must be a JSON object";
-    }
+  const std::string base(base_json);
+  char* out = nullptr;
+  char* error_message = nullptr;
+  if (melon_perf_merge_vr(enabled ? 1 : 0, base.c_str(), &out,
+                          &error_message) == 0) {
+    melon_perf_free_string(out);
+    TakeError(error_message, error);
     return false;
   }
-  // Without VR the flags are left exactly as the user (fflags.json) set
-  // them; only an active VR session forces the emulator on.
-  if (enabled) {
-    overrides["FFlagDebugEnableVREmulator"] = "True";
-    // Roblox's SurfaceController startup throttle renders at 1 Hz while
-    // waiting for AppStartRendering. Our XR frame loop is driven by guest
-    // presents, so that also stalls head/controller updates in the VR menu.
-    // Keep VR rendering continuous; leave the non-VR startup policy alone.
-    overrides["FFlagSlowDownRendering"] = "False";
-    // The eye textures already use the OpenXR extent; render their contents
-    // at full resolution as well, without Roblox's dynamic downscaling.
-    overrides["FFlagDebugDisableDRS"] = "True";
-    // Place the Avatar Editor character 6 studs in front of the VR camera
-    // instead of at the origin when IsVRAppBuild() is active.
-    overrides["FFlagFixVRAvatarPlacement"] = "True";
-    overrides["FFlagVRHaptics"] = "True";
-  }
-  *merged_json = overrides.dump();
+  *merged_json = TakeString(out);
   return true;
 }
 
@@ -361,19 +251,16 @@ bool MergeAudioCaptureClientSettingsOverrides(bool microphone_enabled,
     }
     return false;
   }
-  nlohmann::json overrides = nlohmann::json::parse(
-      base_json.empty() ? "{}" : base_json, nullptr, false, true);
-  if (overrides.is_discarded() || !overrides.is_object()) {
-    if (error != nullptr) {
-      *error = "audio capture client-settings input must be a JSON object";
-    }
+  const std::string base(base_json);
+  char* out = nullptr;
+  char* error_message = nullptr;
+  if (melon_perf_merge_audio_capture(microphone_enabled ? 1 : 0, base.c_str(),
+                                     &out, &error_message) == 0) {
+    melon_perf_free_string(out);
+    TakeError(error_message, error);
     return false;
   }
-  // PermissionsProtocol now owns authorization. Keep the test bypass off even
-  // when a caller supplied it, so disabled host capture remains denied.
-  (void)microphone_enabled;
-  overrides["DFFlagVoiceChatSkipPermissionCheckForTests"] = "False";
-  *merged_json = overrides.dump();
+  *merged_json = TakeString(out);
   return true;
 }
 
