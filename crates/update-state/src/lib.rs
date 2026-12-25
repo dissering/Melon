@@ -3576,6 +3576,611 @@ pub extern "C" fn melon_ps_verify_current(
     CString::new(result_json(&r).to_string()).unwrap_or_default().into_raw()
 }
 
+
+// ------------------------------------------- coordinator download flow --
+//
+// Port of DownloadCandidate / ResolveReference / RunCandidateCanaries /
+// PromoteCandidate orchestration from update_coordinator.cc. Provider
+// downloads, payload preparation/staging, canary launches, and store
+// promotion arrive via callbacks; the flow decisions (stale-archive
+// cleanup, reference selection precedence, canary retry/problem rules)
+// live here.
+
+pub type ProgressFn = unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void);
+pub type DownloadFn = unsafe extern "C" fn(
+    *const c_char,
+    u64,
+    *const c_char,
+    *mut std::ffi::c_void,
+) -> *mut c_char;
+pub type StageFn = unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type SidecarIdentityFn =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type WriteStateFn =
+    unsafe extern "C" fn(*const c_char, *const c_char, *mut std::ffi::c_void) -> i32;
+pub type DownloadCandidateFn =
+    unsafe extern "C" fn(*const c_char, i32, *const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type CanaryFn =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type PromoteFn = unsafe extern "C" fn(
+    *const c_char,
+    i32,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *mut std::ffi::c_void,
+) -> *mut c_char;
+
+fn callback_result<F>(f: Option<F>, call: impl FnOnce(F) -> *mut c_char) -> serde_json::Value
+where
+    F: Copy,
+{
+    let Some(f) = f else { return serde_json::Value::Null };
+    let raw = call(f);
+    if raw.is_null() {
+        return serde_json::Value::Null;
+    }
+    let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().to_string();
+    unsafe {
+        let _ = CString::from_raw(raw);
+    }
+    serde_json::from_str(&text).unwrap_or(serde_json::Value::Null)
+}
+
+fn progress(progress: Option<ProgressFn>, ctx: *mut std::ffi::c_void, message: &str) {
+    if let Some(f) = progress {
+        if let Ok(cs) = CString::new(message) {
+            unsafe { f(cs.as_ptr(), ctx) };
+        }
+    }
+}
+
+fn store_result_from(value: &serde_json::Value) -> StoreResult {
+    let get = |k: &str| value.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    StoreResult {
+        payload_id: get("payload_id"),
+        payload_directory: get("payload_directory"),
+        host_abi_profile: get("host_abi_profile"),
+        compatibility_manifest: get("compatibility_manifest"),
+        approval_receipt: get("approval_receipt"),
+        version_name: get("version_name"),
+        version_code: value.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
+        build_id: get("build_id"),
+        error: get("error"),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CandidateOutcome {
+    pub staged: StoreResult,
+    pub version_name: String,
+    pub version_code: u64,
+    pub exact_build_id: Option<String>,
+    pub exact_supported: bool,
+    pub profile: String,
+    pub compatibility: String,
+    pub error: String,
+}
+
+impl CandidateOutcome {
+    fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "error": self.error,
+            "exact_supported": self.exact_supported,
+            "profile": self.profile,
+            "compatibility": self.compatibility,
+            "identity": {
+                "version_name": self.version_name,
+                "version_code": self.version_code,
+                "exact_build_id": self.exact_build_id,
+            },
+            "staged": result_json(&self.staged),
+        })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn download_candidate(
+    cache_root: &Path,
+    guest_abi: &str,
+    version_name: &str,
+    version_code: u64,
+    exact_build_id: Option<String>,
+    exact_supported: bool,
+    download: Option<DownloadFn>,
+    download_ctx: *mut std::ffi::c_void,
+    stage: Option<StageFn>,
+    stage_ctx: *mut std::ffi::c_void,
+    progress_fn: Option<ProgressFn>,
+    progress_ctx: *mut std::ffi::c_void,
+) -> CandidateOutcome {
+    let mut result = CandidateOutcome {
+        staged: StoreResult::default(),
+        version_name: version_name.to_string(),
+        version_code,
+        exact_build_id,
+        exact_supported,
+        profile: String::new(),
+        compatibility: String::new(),
+        error: String::new(),
+    };
+    progress(progress_fn, progress_ctx, "Downloading Roblox...");
+    let archives = cache_root.join("downloads/native-updater/archives");
+    let download_directory = archives.join(format!("{guest_abi}-{version_code}"));
+    // Clear other versions' download directories before fetching.
+    if let Ok(entries) = std::fs::read_dir(&archives) {
+        let stale: Vec<PathBuf> = entries
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| *p != download_directory)
+            .collect();
+        for entry in stale {
+            remove_tree_best_effort(&entry);
+        }
+    }
+    let download_result = callback_result(download, |f| {
+        let name_cs = CString::new(version_name).unwrap_or_default();
+        let dir_cs = CString::new(download_directory.as_os_str().as_bytes()).unwrap_or_default();
+        unsafe { f(name_cs.as_ptr(), version_code, dir_cs.as_ptr(), download_ctx) }
+    });
+    let download_error = download_result
+        .get("error")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if !download_error.is_empty() {
+        result.error = download_error.to_string();
+        return result;
+    }
+    let prepared_directory = download_result
+        .get("prepared_directory")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let staged_json = callback_result(stage, |f| {
+        let dir_cs = CString::new(prepared_directory.as_str()).unwrap_or_default();
+        unsafe { f(dir_cs.as_ptr(), stage_ctx) }
+    });
+    result.staged = store_result_from(&staged_json);
+    if result.staged.error.is_empty() && result.staged.payload_id.is_empty() {
+        // Mirror PayloadStoreResult::operator bool on an empty result.
+        result.error = result.staged.error.clone();
+        return result;
+    }
+    if !result.staged.error.is_empty() {
+        result.error = result.staged.error.clone();
+        return result;
+    }
+    remove_tree_best_effort(&download_directory);
+    result
+}
+
+fn remove_tree_best_effort(path: &Path) {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {
+            let _ = remove_payload_tree(path);
+        }
+        Ok(_) => {
+            let _ = std::fs::remove_file(path);
+        }
+        Err(_) => {}
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ReferenceOutcome {
+    pub library: String,
+    pub profile: String,
+    pub compatibility_manifests: Vec<String>,
+    pub runtime_fallback_library: String,
+    pub error: String,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_reference(
+    compatibility_manifest: &str,
+    data_root: &Path,
+    workspace: &Path,
+    installed: &serde_json::Value,
+    references: &[serde_json::Value],
+    profiles: &[PlanProfile],
+    reference_error: &str,
+    inspect: Option<InspectFn>,
+    inspect_ctx: *mut std::ffi::c_void,
+    sidecar_identity: Option<SidecarIdentityFn>,
+    sidecar_ctx: *mut std::ffi::c_void,
+    write_state: Option<WriteStateFn>,
+    write_state_ctx: *mut std::ffi::c_void,
+    download_candidate: Option<DownloadCandidateFn>,
+    download_ctx: *mut std::ffi::c_void,
+) -> ReferenceOutcome {
+    let mut result = ReferenceOutcome::default();
+    let payloads = data_root.join("payloads");
+    let installed_valid = installed.get("valid").and_then(|v| v.as_bool()).unwrap_or(false);
+    let installed_profile = installed
+        .get("host_abi_profile")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    if installed_valid && !installed_profile.is_empty() {
+        let identity = callback_result(sidecar_identity, |f| {
+            let cs = CString::new(installed_profile).unwrap_or_default();
+            unsafe { f(cs.as_ptr(), sidecar_ctx) }
+        });
+        let identity_ok = identity.get("ok").and_then(|v| v.as_bool()).unwrap_or(false);
+        let identity_build = identity.get("elf_build_id").and_then(|v| v.as_str()).unwrap_or("");
+        let installed_dir = installed
+            .get("payload_directory")
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
+        let installed_build = installed.get("build_id").and_then(|v| v.as_str()).unwrap_or("");
+        let lib_path = Path::new(installed_dir).join("libroblox.so");
+        if identity_ok
+            && identity_build == installed_build
+            && lib_path.is_file()
+        {
+            result.library = lib_path.display().to_string();
+            result.profile = installed_profile.to_string();
+            let installed_compat = installed
+                .get("compatibility_manifest")
+                .and_then(|v| v.as_str())
+                .unwrap_or("");
+            if !installed_compat.is_empty() && Path::new(installed_compat).is_file() {
+                result.compatibility_manifests.push(installed_compat.to_string());
+            }
+            if Path::new(compatibility_manifest).is_file()
+                && (result.compatibility_manifests.is_empty()
+                    || result.compatibility_manifests[0] != compatibility_manifest)
+            {
+                result.compatibility_manifests.push(compatibility_manifest.to_string());
+            }
+            if let Some(shipped) = resolve_reference_index(references, profiles, &payloads) {
+                let shipped_ref = &references[shipped];
+                let shipped_id = shipped_ref
+                    .get("payload_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let installed_id = installed
+                    .get("payload_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                if shipped_id != installed_id {
+                    let shipped_dir = payloads.join(shipped_id);
+                    let shipped_payload = inspect_json(inspect, inspect_ctx, &shipped_dir);
+                    if meta_str(&shipped_payload, "error").is_empty()
+                        && meta_str(&shipped_payload, "payload_id") == shipped_id
+                    {
+                        result.runtime_fallback_library =
+                            shipped_dir.join("libroblox.so").display().to_string();
+                    }
+                }
+            }
+            return result;
+        }
+    }
+    let Some(selected) = resolve_reference_index(references, profiles, &payloads) else {
+        result.error =
+            "no catalog HostAbi reference matches a supported Roblox profile".to_string();
+        if !reference_error.is_empty() {
+            result.error.push_str(": ");
+            result.error.push_str(reference_error);
+        }
+        return result;
+    };
+    let reference = &references[selected];
+    let reference_id = reference.get("payload_id").and_then(|v| v.as_str()).unwrap_or("");
+    let sidecar_path = workspace.join(format!("reference-{reference_id}.json"));
+    let sidecar_text = reference.get("sidecar").and_then(|v| v.as_str()).unwrap_or("");
+    let wrote = match write_state {
+        Some(f) => {
+            let path_cs = CString::new(sidecar_path.as_os_str().as_bytes()).unwrap_or_default();
+            let text_cs = CString::new(sidecar_text).unwrap_or_default();
+            let rc = unsafe { f(path_cs.as_ptr(), text_cs.as_ptr(), write_state_ctx) };
+            rc != 0
+        }
+        None => false,
+    };
+    if !wrote {
+        result.error = format!("cannot stage HostAbi reference {}", sidecar_path.display());
+        return result;
+    }
+    let reference_directory = payloads.join(reference_id);
+    let reference_payload = inspect_json(inspect, inspect_ctx, &reference_directory);
+    if meta_str(&reference_payload, "error").is_empty()
+        && meta_str(&reference_payload, "payload_id") == reference_id
+    {
+        result.library = reference_directory.join("libroblox.so").display().to_string();
+        result.profile = sidecar_path.display().to_string();
+        result.compatibility_manifests.push(compatibility_manifest.to_string());
+        return result;
+    }
+    // Download the reference payload (identity = the reference profile).
+    let identity_json = serde_json::json!({
+        "version_name": reference.get("version_name").and_then(|v| v.as_str()).unwrap_or(""),
+        "version_code": reference.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
+        "elf_build_id": reference.get("elf_build_id").and_then(|v| v.as_str()).unwrap_or(""),
+    });
+    let downloaded = callback_result(download_candidate, |f| {
+        let id_cs = CString::new(identity_json.to_string()).unwrap_or_default();
+        let ws_cs = CString::new(
+            workspace
+                .join("reference")
+                .as_os_str()
+                .as_bytes(),
+        )
+        .unwrap_or_default();
+        unsafe { f(id_cs.as_ptr(), 1, ws_cs.as_ptr(), download_ctx) }
+    });
+    if downloaded.is_null() {
+        result.error = format!(
+            "cannot obtain HostAbi derivation reference {}: ",
+            identity_json["version_name"].as_str().unwrap_or("")
+        );
+        return result;
+    }
+    let downloaded_error = downloaded.get("error").and_then(|v| v.as_str()).unwrap_or("");
+    if !downloaded_error.is_empty() {
+        result.error = format!(
+            "cannot obtain HostAbi derivation reference {}: {}",
+            identity_json["version_name"].as_str().unwrap_or(""),
+            downloaded_error
+        );
+        return result;
+    }
+    let staged_dir = downloaded
+        .get("staged")
+        .and_then(|s| s.get("payload_directory"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    result.library = Path::new(staged_dir).join("libroblox.so").display().to_string();
+    result.profile = sidecar_path.display().to_string();
+    result.compatibility_manifests.push(compatibility_manifest.to_string());
+    result
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PromoteOutcome {
+    pub promoted: StoreResult,
+    pub error: String,
+    pub test_failed: bool,
+    pub test_problem: String,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn promote_candidate(
+    input: &serde_json::Value,
+    canary: Option<CanaryFn>,
+    canary_ctx: *mut std::ffi::c_void,
+    promote: Option<PromoteFn>,
+    promote_ctx: *mut std::ffi::c_void,
+    progress_fn: Option<ProgressFn>,
+    progress_ctx: *mut std::ffi::c_void,
+) -> PromoteOutcome {
+    let mut outcome = PromoteOutcome::default();
+    let exact_supported = input
+        .get("exact_supported")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let run_canary = input.get("run_canary").and_then(|v| v.as_bool()).unwrap_or(false);
+    let staged = input.get("staged").cloned().unwrap_or(serde_json::Value::Null);
+    let mut logs: [String; 2] = [String::new(), String::new()];
+    if run_canary {
+        let runs = if exact_supported { 1 } else { 2 };
+        for index in 0..runs {
+            progress(
+                progress_fn,
+                progress_ctx,
+                &if exact_supported {
+                    "Testing Roblox...".to_string()
+                } else {
+                    format!("Testing latest Roblox ({}/2)...", index + 1)
+                },
+            );
+            let mut options = input.get("canary_options").cloned().unwrap_or(serde_json::json!({}));
+            if let Some(obj) = options.as_object_mut() {
+                obj.insert(
+                    "payload_directory".into(),
+                    serde_json::json!(staged.get("payload_directory").and_then(|v| v.as_str()).unwrap_or("")),
+                );
+                obj.insert(
+                    "compatibility_manifest".into(),
+                    serde_json::json!(if exact_supported {
+                        input.get("compatibility_manifest").and_then(|v| v.as_str()).unwrap_or("")
+                    } else {
+                        input.get("compatibility").and_then(|v| v.as_str()).unwrap_or("")
+                    }),
+                );
+                obj.insert(
+                    "host_abi_profile".into(),
+                    serde_json::json!(input.get("profile").and_then(|v| v.as_str()).unwrap_or("")),
+                );
+            }
+            let canary_result = callback_result(canary, |f| {
+                let cs = CString::new(options.to_string()).unwrap_or_default();
+                unsafe { f(cs.as_ptr(), canary_ctx) }
+            });
+            let canary_ok = canary_result.get("error").and_then(|v| v.as_str()).map(|e| e.is_empty()).unwrap_or(false)
+                && !canary_result.get("log_path").and_then(|v| v.as_str()).unwrap_or("").is_empty()
+                && (canary_result.get("exit_code").and_then(|v| v.as_i64()).unwrap_or(-1) == 0
+                    || canary_result.get("teardown_crash").and_then(|v| v.as_bool()).unwrap_or(false));
+            if !canary_ok {
+                let spawn_error = canary_result.get("spawn_error").and_then(|v| v.as_i64()).unwrap_or(0);
+                outcome.test_failed = spawn_error != 11; // EAGAIN
+                let mut problem = format!(
+                    "{}{}",
+                    if outcome.test_failed { "failed its test launch: " } else { "could not be tested: " },
+                    canary_result.get("error").and_then(|v| v.as_str()).unwrap_or("")
+                );
+                let log_path = canary_result.get("log_path").and_then(|v| v.as_str()).unwrap_or("");
+                if !log_path.is_empty() {
+                    problem.push_str(&format!("; log: {log_path}"));
+                }
+                outcome.test_problem = problem;
+                eprint!(
+                    "[native-updater] warning: Roblox {} {}\n",
+                    staged.get("version_name").and_then(|v| v.as_str()).unwrap_or(""),
+                    outcome.test_problem
+                );
+                break;
+            }
+            logs[index] = canary_result
+                .get("log_path")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            if index + 1 == runs {
+                break;
+            }
+        }
+    }
+    progress(progress_fn, progress_ctx, "Installing Roblox...");
+    let promoted_json = callback_result(promote, |f| {
+        let id_cs = CString::new(staged.get("payload_id").and_then(|v| v.as_str()).unwrap_or("")).unwrap_or_default();
+        let profile_cs = CString::new(input.get("profile").and_then(|v| v.as_str()).unwrap_or("")).unwrap_or_default();
+        let compat_cs = CString::new(input.get("compatibility").and_then(|v| v.as_str()).unwrap_or("")).unwrap_or_default();
+        let log1_cs = CString::new(logs[0].as_str()).unwrap_or_default();
+        let log2_cs = CString::new(logs[1].as_str()).unwrap_or_default();
+        unsafe {
+            f(
+                id_cs.as_ptr(),
+                if exact_supported { 1 } else { 0 },
+                profile_cs.as_ptr(),
+                compat_cs.as_ptr(),
+                log1_cs.as_ptr(),
+                log2_cs.as_ptr(),
+                promote_ctx,
+            )
+        }
+    });
+    outcome.promoted = store_result_from(&promoted_json);
+    if !outcome.promoted.error.is_empty() || outcome.promoted.payload_id.is_empty() {
+        outcome.error = outcome.promoted.error.clone();
+    }
+    outcome
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn melon_uc_download_candidate(
+    input_json: *const c_char,
+    download_addr: usize,
+    download_ctx: *mut std::ffi::c_void,
+    stage_addr: usize,
+    stage_ctx: *mut std::ffi::c_void,
+    progress_addr: usize,
+    progress_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let cache_root = PathBuf::from(input.get("cache_root").and_then(|v| v.as_str()).unwrap_or(""));
+    let outcome = download_candidate(
+        &cache_root,
+        input.get("guest_abi").and_then(|v| v.as_str()).unwrap_or(""),
+        input.get("version_name").and_then(|v| v.as_str()).unwrap_or(""),
+        input.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
+        input.get("exact_build_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
+        input.get("exact_supported").and_then(|v| v.as_bool()).unwrap_or(false),
+        fn_from_addr(download_addr),
+        download_ctx,
+        fn_from_addr(stage_addr),
+        stage_ctx,
+        fn_from_addr(progress_addr),
+        progress_ctx,
+    );
+    CString::new(outcome.to_json().to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn melon_uc_resolve_reference_full(
+    input_json: *const c_char,
+    inspect_addr: usize,
+    inspect_ctx: *mut std::ffi::c_void,
+    sidecar_addr: usize,
+    sidecar_ctx: *mut std::ffi::c_void,
+    write_state_addr: usize,
+    write_state_ctx: *mut std::ffi::c_void,
+    download_addr: usize,
+    download_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let profiles: Vec<PlanProfile> = input
+        .get("profiles")
+        .and_then(|v| v.as_array())
+        .map(|items| items.iter().map(plan_profile).collect())
+        .unwrap_or_default();
+    let references: Vec<serde_json::Value> = input
+        .get("references")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let outcome = resolve_reference(
+        input.get("compatibility_manifest").and_then(|v| v.as_str()).unwrap_or(""),
+        Path::new(input.get("data_root").and_then(|v| v.as_str()).unwrap_or("")),
+        Path::new(input.get("workspace").and_then(|v| v.as_str()).unwrap_or("")),
+        input.get("installed").unwrap_or(&serde_json::Value::Null),
+        &references,
+        &profiles,
+        input.get("reference_error").and_then(|v| v.as_str()).unwrap_or(""),
+        fn_from_addr(inspect_addr),
+        inspect_ctx,
+        fn_from_addr(sidecar_addr),
+        sidecar_ctx,
+        fn_from_addr(write_state_addr),
+        write_state_ctx,
+        fn_from_addr(download_addr),
+        download_ctx,
+    );
+    let doc = serde_json::json!({
+        "error": outcome.error,
+        "library": outcome.library,
+        "profile": outcome.profile,
+        "compatibility_manifests": outcome.compatibility_manifests,
+        "runtime_fallback_library": outcome.runtime_fallback_library,
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn melon_uc_promote_candidate(
+    input_json: *const c_char,
+    canary_addr: usize,
+    canary_ctx: *mut std::ffi::c_void,
+    promote_addr: usize,
+    promote_ctx: *mut std::ffi::c_void,
+    progress_addr: usize,
+    progress_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let outcome = promote_candidate(
+        &input,
+        fn_from_addr(canary_addr),
+        canary_ctx,
+        fn_from_addr(promote_addr),
+        promote_ctx,
+        fn_from_addr(progress_addr),
+        progress_ctx,
+    );
+    let doc = serde_json::json!({
+        "error": outcome.error,
+        "test_failed": outcome.test_failed,
+        "test_problem": outcome.test_problem,
+        "promoted": result_json(&outcome.promoted),
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4886,5 +5491,277 @@ mod tests {
         let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
                                Some(fake_remembered), actx, Some(fake_validate), ictx);
         assert_eq!(r.error, "approval revoked");
+    }
+
+    struct FakeDownloadOps {
+        download_error: String,
+        prepared_dir: String,
+        stage_json: serde_json::Value,
+        progress: Vec<String>,
+        calls: Vec<String>,
+    }
+    unsafe extern "C" fn fake_download(
+        name: *const c_char,
+        code: u64,
+        dir: *const c_char,
+        ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        let ops = unsafe { &mut *(ctx as *mut FakeDownloadOps) };
+        let name_s = unsafe { CStr::from_ptr(name) }.to_string_lossy().to_string();
+        let dir_s = unsafe { CStr::from_ptr(dir) }.to_string_lossy().to_string();
+        ops.calls.push(format!("download:{name_s}:{code}:{dir_s}"));
+        // Simulate the provider writing into the download directory.
+        let _ = std::fs::create_dir_all(&dir_s);
+        let _ = std::fs::write(format!("{dir_s}/candidate-1.apk"), b"apk");
+        let doc = serde_json::json!({
+            "error": ops.download_error, "source": "fake",
+            "prepared_directory": ops.prepared_dir,
+        });
+        CString::new(doc.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_stage(dir: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &*(ctx as *const FakeDownloadOps) };
+        let dir_s = unsafe { CStr::from_ptr(dir) }.to_string_lossy().to_string();
+        let _ = dir_s;
+        CString::new(ops.stage_json.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_progress(msg: *const c_char, ctx: *mut std::ffi::c_void) {
+        let ops = unsafe { &mut *(ctx as *mut FakeDownloadOps) };
+        ops.progress.push(unsafe { CStr::from_ptr(msg) }.to_string_lossy().to_string());
+    }
+
+    #[test]
+    fn download_candidate_flow() {
+        let dir = temp_dir("dlcand");
+        let cache = dir.join("cache");
+        let archives = cache.join("downloads/native-updater/archives");
+        std::fs::create_dir_all(archives.join("x86_64-111")).unwrap();
+        std::fs::create_dir_all(archives.join("x86_64-222")).unwrap();
+        std::fs::write(archives.join("x86_64-111/stale.apk"), b"x").unwrap();
+        let prepared = make_prepared(&dir.join("prepared"));
+        let id = pid(222);
+        let mut ops = FakeDownloadOps {
+            download_error: String::new(),
+            prepared_dir: prepared.display().to_string(),
+            stage_json: serde_json::json!({
+                "payload_id": id, "payload_directory": "/store/payloads/x",
+                "version_name": "r", "version_code": 222, "build_id": "b", "error": ""
+            }),
+            progress: Vec::new(),
+            calls: Vec::new(),
+        };
+        let ctx = &mut ops as *mut FakeDownloadOps as *mut std::ffi::c_void;
+        let r = download_candidate(
+            &cache, "x86_64", "r", 222, Some("b".into()), true,
+            Some(fake_download), ctx, Some(fake_stage), ctx,
+            Some(fake_progress), ctx,
+        );
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.staged.payload_id, id);
+        assert_eq!(ops.progress, vec!["Downloading Roblox...".to_string()]);
+        // Stale other-version download dir removed; ours cleaned after stage.
+        assert!(!archives.join("x86_64-111").exists());
+        assert!(!archives.join("x86_64-222").exists());
+        // Download failure propagates and keeps stale cleanup done.
+        std::fs::create_dir_all(archives.join("x86_64-333")).unwrap();
+        ops.download_error = "network down".into();
+        let r = download_candidate(
+            &cache, "x86_64", "r", 333, None, false,
+            Some(fake_download), ctx, Some(fake_stage), ctx,
+            Some(fake_progress), ctx,
+        );
+        assert_eq!(r.error, "network down");
+        assert!(r.staged.payload_id.is_empty());
+    }
+
+    struct FakeResolveOps {
+        sidecar_ok: bool,
+        sidecar_build: String,
+        written: Vec<(String, String)>,
+        downloaded: Option<serde_json::Value>,
+    }
+    unsafe extern "C" fn fake_sidecar_identity(_p: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &*(ctx as *const FakeResolveOps) };
+        let doc = serde_json::json!({"ok": ops.sidecar_ok, "elf_build_id": ops.sidecar_build});
+        CString::new(doc.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_write_state(path: *const c_char, text: *const c_char, ctx: *mut std::ffi::c_void) -> i32 {
+        let ops = unsafe { &mut *(ctx as *mut FakeResolveOps) };
+        ops.written.push((
+            unsafe { CStr::from_ptr(path) }.to_string_lossy().to_string(),
+            unsafe { CStr::from_ptr(text) }.to_string_lossy().to_string(),
+        ));
+        1
+    }
+    unsafe extern "C" fn fake_download_candidate(id_json: *const c_char, _exact: i32, _ws: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &*(ctx as *const FakeResolveOps) };
+        let _ = id_json;
+        match &ops.downloaded {
+            Some(v) => CString::new(v.to_string()).unwrap().into_raw(),
+            None => std::ptr::null_mut(),
+        }
+    }
+
+    #[test]
+    fn resolve_reference_installed_shortcut() {
+        let dir = temp_dir("resolve-inst");
+        let root = dir.join("store");
+        let payloads = root.join("payloads");
+        let installed_dir = payloads.join(pid(100));
+        std::fs::create_dir_all(&installed_dir).unwrap();
+        std::fs::write(installed_dir.join("libroblox.so"), b"lib").unwrap();
+        let profile_path = dir.join("host.json");
+        std::fs::write(&profile_path, "{}").unwrap();
+        let installed = serde_json::json!({
+            "valid": true, "payload_id": pid(100), "build_id": "b100",
+            "payload_directory": installed_dir.display().to_string(),
+            "host_abi_profile": profile_path.display().to_string(),
+            "compatibility_manifest": ""
+        });
+        let profiles = vec![PlanProfile { version_name: "r".into(), version_code: 100, elf_build_id: "b100".into() }];
+        let references = vec![serde_json::json!({
+            "version_name": "r", "version_code": 100, "elf_build_id": "b100",
+            "payload_id": pid(100), "sidecar": "{}"
+        })];
+        let mut ops = FakeResolveOps { sidecar_ok: true, sidecar_build: "b100".into(), written: Vec::new(), downloaded: None };
+        let ctx = &mut ops as *mut FakeResolveOps as *mut std::ffi::c_void;
+        let r = resolve_reference(
+            "/compat/catalog.json", &root, &dir.join("ws"), &installed, &references, &profiles, "",
+            None, std::ptr::null_mut(), Some(fake_sidecar_identity), ctx,
+            Some(fake_write_state), ctx, Some(fake_download_candidate), ctx,
+        );
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.library, installed_dir.join("libroblox.so").display().to_string());
+        assert_eq!(r.profile, profile_path.display().to_string());
+        assert!(r.compatibility_manifests.is_empty());
+    }
+
+    #[test]
+    fn resolve_reference_catalog_paths() {
+        let dir = temp_dir("resolve-cat");
+        let root = dir.join("store");
+        let payloads = root.join("payloads");
+        let ref_id = pid(200);
+        std::fs::create_dir_all(payloads.join(&ref_id)).unwrap();
+        let profiles = vec![PlanProfile { version_name: "r2".into(), version_code: 200, elf_build_id: "b200".into() }];
+        let references = vec![serde_json::json!({
+            "version_name": "r2", "version_code": 200, "elf_build_id": "b200",
+            "payload_id": ref_id, "sidecar": "{\"k\":1}"
+        })];
+        let installed = serde_json::json!({"valid": false});
+        // Staged reference inspect ok: sidecar written, library resolved.
+        let mut ops = FakeResolveOps { sidecar_ok: false, sidecar_build: String::new(), written: Vec::new(), downloaded: None };
+        let mut fops = FakeOps { inspect: Map::new(), verify: Map::new(), approval_error: String::new() };
+        fops.inspect.insert(payloads.join(&ref_id).display().to_string(), inspect40(&ref_id, "sha"));
+        let rctx = &mut ops as *mut FakeResolveOps as *mut std::ffi::c_void;
+        let ictx = &fops as *const FakeOps as *mut std::ffi::c_void;
+        let r = resolve_reference(
+            "/compat/catalog.json", &root, &dir.join("ws"), &installed, &references, &profiles, "",
+            Some(fake_inspect), ictx, Some(fake_sidecar_identity), rctx,
+            Some(fake_write_state), rctx, Some(fake_download_candidate), rctx,
+        );
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.library, payloads.join(&ref_id).join("libroblox.so").display().to_string());
+        assert_eq!(ops.written.len(), 1);
+        assert!(ops.written[0].0.ends_with(&format!("reference-{ref_id}.json")));
+        assert_eq!(r.compatibility_manifests, vec!["/compat/catalog.json".to_string()]);
+        // No staged reference: downloads it.
+        fops.inspect.remove(&payloads.join(&ref_id).display().to_string());
+        ops.downloaded = Some(serde_json::json!({
+            "error": "", "staged": {"payload_directory": "/store/payloads/dl", "payload_id": ref_id, "error": ""}
+        }));
+        let r = resolve_reference(
+            "/compat/catalog.json", &root, &dir.join("ws"), &installed, &references, &profiles, "",
+            Some(fake_inspect), ictx, Some(fake_sidecar_identity), rctx,
+            Some(fake_write_state), rctx, Some(fake_download_candidate), rctx,
+        );
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.library, "/store/payloads/dl/libroblox.so");
+        // No reference at all: error with catalog detail appended.
+        let r = resolve_reference(
+            "/compat/catalog.json", &root, &dir.join("ws"), &installed, &[], &profiles, "manifest broken",
+            Some(fake_inspect), ictx, Some(fake_sidecar_identity), rctx,
+            Some(fake_write_state), rctx, Some(fake_download_candidate), rctx,
+        );
+        assert_eq!(r.error, "no catalog HostAbi reference matches a supported Roblox profile: manifest broken");
+    }
+
+    struct FakePromoteOps {
+        canary_results: Vec<serde_json::Value>,
+        canary_calls: usize,
+        promote_calls: Vec<String>,
+    }
+    unsafe extern "C" fn fake_canary(_opts: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &mut *(ctx as *mut FakePromoteOps) };
+        let idx = ops.canary_calls.min(ops.canary_results.len().saturating_sub(1));
+        ops.canary_calls += 1;
+        let v = ops.canary_results.get(idx).cloned().unwrap_or(serde_json::json!({"error": "no result"}));
+        CString::new(v.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_promote(
+        id: *const c_char, exact: i32, profile: *const c_char, compat: *const c_char,
+        log1: *const c_char, log2: *const c_char, ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        let ops = unsafe { &mut *(ctx as *mut FakePromoteOps) };
+        let g = |p: *const c_char| unsafe { CStr::from_ptr(p) }.to_string_lossy().to_string();
+        ops.promote_calls.push(format!("{}|{}|{}|{}|{}", g(id), exact, g(profile), g(compat), g(log1)));
+        let _ = log2;
+        let doc = serde_json::json!({"payload_id": g(id), "error": ""});
+        let _ = g(log2);
+        CString::new(doc.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_progress2(msg: *const c_char, ctx: *mut std::ffi::c_void) {
+        let ops = unsafe { &mut *(ctx as *mut FakePromoteOps) };
+        ops.promote_calls.push(format!("P:{}", unsafe { CStr::from_ptr(msg) }.to_string_lossy()));
+    }
+
+    fn promote_input(exact: bool) -> serde_json::Value {
+        serde_json::json!({
+            "run_canary": true, "exact_supported": exact,
+            "compatibility_manifest": "/compat/main.json",
+            "compatibility": "/compat/candidate.json",
+            "profile": "/host/profile.json",
+            "staged": {"payload_id": pid(7), "payload_directory": "/store/payloads/x", "version_name": "2.7"},
+            "canary_options": {"runtime_binary": "/bin/melon", "cache_root": "/cache", "state_root": "/state", "graphics_backend": 0}
+        })
+    }
+
+    #[test]
+    fn promote_candidate_canary_rules() {
+        // Exact: one canary run.
+        let mut ops = FakePromoteOps {
+            canary_results: vec![serde_json::json!({"error": "", "log_path": "/logs/a.txt", "spawn_error": 0, "exit_code": 0, "teardown_crash": false})],
+            canary_calls: 0, promote_calls: Vec::new(),
+        };
+        let ctx = &mut ops as *mut FakePromoteOps as *mut std::ffi::c_void;
+        let r = promote_candidate(&promote_input(true), Some(fake_canary), ctx, Some(fake_promote), ctx, Some(fake_progress2), ctx);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(ops.canary_calls, 1);
+        assert!(ops.promote_calls.iter().any(|c| c.contains("|1|")));
+        // Non-exact: two runs; second spawn EAGAIN is not a failure.
+        let mut ops = FakePromoteOps {
+            canary_results: vec![
+                serde_json::json!({"error": "", "log_path": "/logs/a.txt", "spawn_error": 0, "exit_code": 0, "teardown_crash": false}),
+                serde_json::json!({"error": "spawn busy", "log_path": "", "spawn_error": 11, "exit_code": -1, "teardown_crash": false}),
+            ],
+            canary_calls: 0, promote_calls: Vec::new(),
+        };
+        let ctx = &mut ops as *mut FakePromoteOps as *mut std::ffi::c_void;
+        let r = promote_candidate(&promote_input(false), Some(fake_canary), ctx, Some(fake_promote), ctx, Some(fake_progress2), ctx);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert!(!r.test_failed);
+        assert_eq!(r.test_problem, "could not be tested: spawn busy");
+        assert_eq!(ops.canary_calls, 2);
+        // Hard failure on first run stops and still promotes (by design).
+        let mut ops = FakePromoteOps {
+            canary_results: vec![serde_json::json!({"error": "crashed", "log_path": "/logs/x.txt", "spawn_error": 0, "exit_code": 1, "teardown_crash": false})],
+            canary_calls: 0, promote_calls: Vec::new(),
+        };
+        let ctx = &mut ops as *mut FakePromoteOps as *mut std::ffi::c_void;
+        let r = promote_candidate(&promote_input(false), Some(fake_canary), ctx, Some(fake_promote), ctx, Some(fake_progress2), ctx);
+        assert!(r.test_failed);
+        assert_eq!(r.test_problem, "failed its test launch: crashed; log: /logs/x.txt");
+        assert_eq!(ops.canary_calls, 1);
+        assert!(r.error.is_empty(), "promotion still happens: {}", r.error);
     }
 }

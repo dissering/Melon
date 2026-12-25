@@ -48,6 +48,20 @@ extern "C" {
 char* melon_uc_retry_store(const char* state_json, const char* data_root,
                            int64_t now);
 char* melon_uc_stored_version(const char* value_json);
+char* melon_uc_download_candidate(const char* input_json, size_t download_addr,
+                                  void* download_ctx, size_t stage_addr,
+                                  void* stage_ctx, size_t progress_addr,
+                                  void* progress_ctx);
+char* melon_uc_resolve_reference_full(const char* input_json,
+                                      size_t inspect_addr, void* inspect_ctx,
+                                      size_t sidecar_addr, void* sidecar_ctx,
+                                      size_t write_state_addr,
+                                      void* write_state_ctx,
+                                      size_t download_addr, void* download_ctx);
+char* melon_uc_promote_candidate(const char* input_json, size_t canary_addr,
+                                 void* canary_ctx, size_t promote_addr,
+                                 void* promote_ctx, size_t progress_addr,
+                                 void* progress_ctx);
 void melon_state_free_string(char* text);
 char* melon_uc_plan_candidates(const char* input_json);
 char* melon_uc_resolve_reference(const char* input_json);
@@ -318,56 +332,259 @@ ProviderChain BuildProviderChain(const UpdatePaths& paths) {
   return chain;
 }
 
+
+nlohmann::json StoreResultJson(const PayloadStoreResult& result) {
+  return {{"payload_id", result.payload_id},
+          {"payload_directory", result.payload_directory.string()},
+          {"host_abi_profile", result.host_abi_profile.string()},
+          {"compatibility_manifest", result.compatibility_manifest.string()},
+          {"approval_receipt", result.approval_receipt.string()},
+          {"version_name", result.version_name},
+          {"version_code", result.version_code},
+          {"build_id", result.build_id},
+          {"error", result.error}};
+}
+
+PayloadStoreResult StoreResultFromJson(const nlohmann::json& blob) {
+  PayloadStoreResult result;
+  if (!blob.is_object()) return result;
+  result.payload_id = blob.value("payload_id", std::string());
+  result.payload_directory = blob.value("payload_directory", std::string());
+  result.host_abi_profile = blob.value("host_abi_profile", std::string());
+  result.compatibility_manifest =
+      blob.value("compatibility_manifest", std::string());
+  result.approval_receipt = blob.value("approval_receipt", std::string());
+  result.version_name = blob.value("version_name", std::string());
+  result.version_code = blob.value("version_code", std::uint64_t{0});
+  result.build_id = blob.value("build_id", std::string());
+  result.error = blob.value("error", std::string());
+  return result;
+}
+
+nlohmann::json IntegrityJson(const PayloadIntegrityResult& payload) {
+  return {{"error", payload.error},
+          {"payload_id", payload.payload_id},
+          {"package_name", payload.metadata.package_name},
+          {"version_name", payload.metadata.version_name},
+          {"version_code", payload.metadata.version_code},
+          {"build_id", payload.metadata.build_id},
+          {"library_sha256", payload.metadata.library_sha256},
+          {"base_apk_sha256", payload.metadata.base_apk_sha256},
+          {"split_apk_sha256", payload.metadata.split_apk_sha256},
+          {"webrtc_library_sha256", payload.metadata.webrtc_library_sha256},
+          {"asset_file_count", payload.metadata.asset_file_count},
+          {"asset_tree_sha256", payload.metadata.asset_tree_sha256}};
+}
+
+Candidate DownloadCandidate(const ApkProvider* provider, PayloadStore* store,
+                            const ExpectedPayloadIdentity& identity,
+                            bool exact_supported, const UpdatePaths& paths,
+                            const std::filesystem::path& workspace,
+                            int progress_fd);
+
+template <typename Function>
+size_t UcAddressOf(Function function) {
+  size_t address = 0;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
+}
+
+extern "C" void UcProgressTrampoline(const char* message, void* ctx) {
+  Progress(*static_cast<const int*>(ctx), message != nullptr ? message : "");
+}
+
+struct DownloadOpsCtx {
+  const ApkProvider* provider;
+  ExpectedPayloadIdentity identity;
+  std::filesystem::path signing_trust_manifest;
+  std::filesystem::path workspace;
+  int progress_fd;
+  PreparedPayload prepared;
+  std::size_t preparation = 0;
+};
+
+extern "C" char* UcDownloadTrampoline(const char* version_name,
+                                      uint64_t version_code,
+                                      const char* download_dir, void* ctx) {
+  auto& ops = *static_cast<DownloadOpsCtx*>(ctx);
+  const ProviderVersion version{version_name != nullptr ? version_name : "",
+                                version_code, {}};
+  const ProviderDownloadResult downloaded = ops.provider->DownloadVerified(
+      version, download_dir != nullptr ? download_dir : std::filesystem::path(),
+      ops.progress_fd,
+      [&](const ProviderDownloadResult& archives) {
+        Progress(ops.progress_fd, "Verifying Roblox...");
+        ops.prepared = PreparePayloadFromArchives(
+            archives.archives, ops.identity, ops.signing_trust_manifest,
+            ops.workspace / ("prepare-" + std::to_string(++ops.preparation)),
+            archives.source + "-native");
+        return ops.prepared.error;
+      });
+  const nlohmann::json doc = {{"error", downloaded.error},
+                              {"source", downloaded.source},
+                              {"prepared_directory",
+                               ops.prepared.directory.string()}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* UcStageTrampoline(const char* prepared_dir, void* ctx) {
+  auto* store = static_cast<PayloadStore*>(ctx);
+  const auto staged = store->Stage(
+      prepared_dir != nullptr ? prepared_dir : std::filesystem::path());
+  return strdup(StoreResultJson(staged).dump().c_str());
+}
+
+extern "C" char* UcInspectTrampoline(const char* dir, void* /*ctx*/) {
+  const auto payload =
+      InspectPreparedPayload(dir != nullptr ? dir : std::filesystem::path());
+  return strdup(IntegrityJson(payload).dump().c_str());
+}
+
+extern "C" char* UcSidecarIdentityTrampoline(const char* path, void* /*ctx*/) {
+  const auto identity = ReadHostAbiSidecarIdentity(
+      path != nullptr ? path : std::filesystem::path());
+  const nlohmann::json doc = {{"ok", static_cast<bool>(identity)},
+                              {"elf_build_id", identity.elf_build_id}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" int UcWriteStateTrampoline(const char* path, const char* text,
+                                      void* /*ctx*/) {
+  const auto document = nlohmann::json::parse(
+      text != nullptr ? text : "", nullptr, false);
+  return WriteStateFile(path != nullptr ? path : std::filesystem::path(),
+                        document)
+             ? 1
+             : 0;
+}
+
+struct ResolveOpsCtx {
+  const ApkProvider* provider;
+  PayloadStore* store;
+  const UpdatePaths* paths;
+  int progress_fd;
+};
+
+extern "C" char* UcDownloadCandidateTrampoline(const char* identity_json,
+                                               int exact_supported,
+                                               const char* workspace,
+                                               void* ctx) {
+  auto& ops = *static_cast<ResolveOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
+                            nullptr, false);
+  ExpectedPayloadIdentity identity;
+  if (parsed.is_object()) {
+    identity.version_name = parsed.value("version_name", std::string());
+    identity.version_code = parsed.value("version_code", std::uint64_t{0});
+    if (parsed.contains("elf_build_id") &&
+        parsed["elf_build_id"].is_string()) {
+      identity.exact_build_id = parsed["elf_build_id"].get<std::string>();
+    }
+  }
+  const Candidate downloaded = DownloadCandidate(
+      ops.provider, ops.store, identity, exact_supported != 0, *ops.paths,
+      workspace != nullptr ? workspace : std::filesystem::path(),
+      ops.progress_fd);
+  const nlohmann::json doc = {
+      {"error", downloaded.error},
+      {"exact_supported", downloaded.exact_supported},
+      {"profile", downloaded.profile.string()},
+      {"compatibility", downloaded.compatibility.string()},
+      {"identity",
+       {{"version_name", downloaded.identity.version_name},
+        {"version_code", downloaded.identity.version_code},
+        {"exact_build_id", downloaded.identity.exact_build_id.has_value()
+                               ? nlohmann::json(*downloaded.identity.exact_build_id)
+                               : nullptr}}},
+      {"staged", StoreResultJson(downloaded.staged)},
+  };
+  return strdup(doc.dump().c_str());
+}
+
+struct PromoteOpsCtx {
+  const UpdateRequest* request;
+  PayloadStore* store;
+};
+
+extern "C" char* UcCanaryTrampoline(const char* options_json, void* ctx) {
+  auto& ops = *static_cast<PromoteOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(options_json != nullptr ? options_json : "",
+                            nullptr, false);
+  CanaryOptions options;
+  if (parsed.is_object()) {
+    options.runtime_binary = parsed.value("runtime_binary", std::string());
+    options.payload_directory =
+        parsed.value("payload_directory", std::string());
+    options.compatibility_manifest =
+        parsed.value("compatibility_manifest", std::string());
+    options.host_abi_profile =
+        parsed.value("host_abi_profile", std::string());
+    options.cache_root = parsed.value("cache_root", std::string());
+    options.state_root = parsed.value("state_root", std::string());
+    options.graphics_backend = static_cast<CanaryGraphicsBackend>(
+        parsed.value("graphics_backend", 0));
+  }
+  options.spawn = ops.request->canary_spawn;
+  const CanaryResult result = RunReadinessCanary(options);
+  const nlohmann::json doc = {{"error", result.error},
+                              {"log_path", result.log_path.string()},
+                              {"spawn_error", result.spawn_error},
+                              {"exit_code", result.exit_code},
+                              {"teardown_crash", result.teardown_crash}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* UcPromoteTrampoline(const char* payload_id, int exact_supported,
+                                     const char* profile, const char* compat,
+                                     const char* log1, const char* log2,
+                                     void* ctx) {
+  auto& ops = *static_cast<PromoteOpsCtx*>(ctx);
+  const std::string id = payload_id != nullptr ? payload_id : "";
+  const PayloadStoreResult promoted =
+      exact_supported != 0
+          ? ops.store->Promote(id)
+          : ops.store->PromoteProbation(
+                id, profile != nullptr ? profile : std::filesystem::path(),
+                compat != nullptr ? compat : std::filesystem::path(),
+                {log1 != nullptr ? log1 : "", log2 != nullptr ? log2 : ""});
+  return strdup(StoreResultJson(promoted).dump().c_str());
+}
+
 Candidate DownloadCandidate(const ApkProvider* provider, PayloadStore* store,
                             const ExpectedPayloadIdentity& identity,
                             bool exact_supported, const UpdatePaths& paths,
                             const std::filesystem::path& workspace,
                             int progress_fd) {
+  DownloadOpsCtx ctx{provider, identity, paths.signing_trust_manifest,
+                     workspace, progress_fd, {}, 0};
+  const nlohmann::json input = {
+      {"cache_root", paths.cache_root.string()},
+      {"guest_abi", std::string(compat::kGuestAbi)},
+      {"version_name", identity.version_name},
+      {"version_code", identity.version_code},
+      {"exact_build_id", identity.exact_build_id.has_value()
+                             ? nlohmann::json(*identity.exact_build_id)
+                             : nullptr},
+      {"exact_supported", exact_supported},
+  };
+  const std::string contents = TakeUcString(melon_uc_download_candidate(
+      input.dump().c_str(), UcAddressOf(&UcDownloadTrampoline), &ctx,
+      UcAddressOf(&UcStageTrampoline), store, UcAddressOf(&UcProgressTrampoline),
+      &progress_fd));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
   Candidate result;
   result.identity = identity;
   result.exact_supported = exact_supported;
-  Progress(progress_fd, "Downloading Roblox...");
-  StageTimer download_timer("download-and-verify");
-  const std::filesystem::path archives =
-      paths.cache_root / "downloads/native-updater/archives";
-  const std::filesystem::path download_directory =
-      archives / (std::string(compat::kGuestAbi) + "-" +
-                  std::to_string(identity.version_code));
-  {
-    std::error_code ignored;
-    std::vector<std::filesystem::path> stale;
-    for (std::filesystem::directory_iterator iterator(archives, ignored), end;
-         !ignored && iterator != end; iterator.increment(ignored)) {
-      if (iterator->path() != download_directory)
-        stale.push_back(iterator->path());
-    }
-    for (const auto& entry : stale) std::filesystem::remove_all(entry, ignored);
-  }
-  PreparedPayload prepared;
-  std::size_t preparation = 0;
-  const ProviderDownloadResult downloaded = provider->DownloadVerified(
-      ProviderVersion{identity.version_name, identity.version_code, {}},
-      download_directory, progress_fd,
-      [&](const ProviderDownloadResult& archives) {
-        Progress(progress_fd, "Verifying Roblox...");
-        prepared = PreparePayloadFromArchives(
-            archives.archives, identity, paths.signing_trust_manifest,
-            workspace / ("prepare-" + std::to_string(++preparation)),
-            archives.source + "-native");
-        return prepared.error;
-      });
-  if (!downloaded) {
-    result.error = downloaded.error;
+  if (blob.is_discarded() || !blob.is_object()) {
+    result.error = "invalid GitHub version";
     return result;
   }
-  download_timer.Report();
-  StageTimer stage_timer("stage");
-  result.staged = store->Stage(prepared.directory);
-  if (!result.staged) result.error = result.staged.error;
-  if (result.staged) {
-    std::error_code ignored;
-    std::filesystem::remove_all(download_directory, ignored);
+  if (blob.contains("staged") && blob["staged"].is_object()) {
+    result.staged = StoreResultFromJson(blob["staged"]);
   }
+  result.error = blob.value("error", std::string());
   return result;
 }
 
@@ -393,91 +610,65 @@ ReferenceProfile ResolveReference(
     const std::vector<SupportedPayloadProfile>& profiles,
     const ApkProvider* provider, PayloadStore* store,
     const std::filesystem::path& workspace, int progress_fd) {
-  ReferenceProfile result;
   std::string reference_error;
   const std::vector<CatalogReference> references =
       LoadCatalogReferences(paths.compatibility_manifest, &reference_error);
-  const std::filesystem::path payloads = paths.data_root / "payloads";
-  // An approved probation payload carries the sidecar derived for its own
-  // bytes, and is the closest reference to whatever Roblox ships next.
-  if (installed && !installed.host_abi_profile.empty()) {
-    std::error_code filesystem_error;
-    const HostAbiSidecarIdentity identity =
-        ReadHostAbiSidecarIdentity(installed.host_abi_profile);
-    if (identity && identity.elf_build_id == installed.build_id &&
-        std::filesystem::is_regular_file(
-            installed.payload_directory / "libroblox.so", filesystem_error)) {
-      result.library = installed.payload_directory / "libroblox.so";
-      result.profile = installed.host_abi_profile;
-      if (!installed.compatibility_manifest.empty() &&
-          std::filesystem::is_regular_file(installed.compatibility_manifest,
-                                           filesystem_error)) {
-        result.compatibility_manifests.push_back(
-            installed.compatibility_manifest);
+  nlohmann::json references_json = nlohmann::json::array();
+  for (const auto& reference : references) {
+    references_json.push_back(
+        {{"version_name", reference.profile.version_name},
+         {"version_code", reference.profile.version_code},
+         {"elf_build_id", reference.profile.elf_build_id},
+         {"payload_id", reference.payload_id},
+         {"sidecar", reference.sidecar}});
+  }
+  nlohmann::json profiles_json = nlohmann::json::array();
+  for (const auto& profile : profiles) {
+    profiles_json.push_back({{"version_name", profile.version_name},
+                             {"version_code", profile.version_code},
+                             {"elf_build_id", profile.elf_build_id}});
+  }
+  const nlohmann::json input = {
+      {"compatibility_manifest", paths.compatibility_manifest.string()},
+      {"data_root", paths.data_root.string()},
+      {"workspace", workspace.string()},
+      {"installed",
+       {{"valid", static_cast<bool>(installed)},
+        {"payload_id", installed.payload_id},
+        {"payload_directory", installed.payload_directory.string()},
+        {"host_abi_profile", installed.host_abi_profile.string()},
+        {"compatibility_manifest", installed.compatibility_manifest.string()},
+        {"build_id", installed.build_id}}},
+      {"profiles", std::move(profiles_json)},
+      {"references", std::move(references_json)},
+      {"reference_error", reference_error},
+  };
+  ResolveOpsCtx ctx{provider, store, &paths, progress_fd};
+  const std::string contents = TakeUcString(melon_uc_resolve_reference_full(
+      input.dump().c_str(), UcAddressOf(&UcInspectTrampoline), nullptr,
+      UcAddressOf(&UcSidecarIdentityTrampoline), nullptr,
+      UcAddressOf(&UcWriteStateTrampoline), nullptr,
+      UcAddressOf(&UcDownloadCandidateTrampoline), &ctx));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  ReferenceProfile result;
+  if (blob.is_discarded() || !blob.is_object()) {
+    result.error =
+        "no catalog HostAbi reference matches a supported Roblox profile";
+    return result;
+  }
+  result.library = blob.value("library", std::string());
+  result.profile = blob.value("profile", std::string());
+  result.runtime_fallback_library =
+      blob.value("runtime_fallback_library", std::string());
+  result.error = blob.value("error", std::string());
+  if (blob.contains("compatibility_manifests") &&
+      blob["compatibility_manifests"].is_array()) {
+    for (const auto& item : blob["compatibility_manifests"]) {
+      if (item.is_string()) {
+        result.compatibility_manifests.emplace_back(item.get<std::string>());
       }
-      if (std::filesystem::is_regular_file(paths.compatibility_manifest,
-                                           filesystem_error) &&
-          (result.compatibility_manifests.empty() ||
-           result.compatibility_manifests.front() !=
-               paths.compatibility_manifest)) {
-        result.compatibility_manifests.push_back(paths.compatibility_manifest);
-      }
-      // A machine-derived profile can lack the optional FMOD output-device
-      // anchors. The shipped reference payload stays staged and has them.
-      const std::optional<CatalogReference> shipped =
-          ResolveReferenceProfile(references, profiles, payloads);
-      if (shipped.has_value()) {
-        const std::filesystem::path shipped_directory =
-            payloads / shipped->payload_id;
-        const PayloadIntegrityResult shipped_payload =
-            InspectPreparedPayload(shipped_directory);
-        if (shipped->payload_id != installed.payload_id && shipped_payload &&
-            shipped_payload.payload_id == shipped->payload_id) {
-          result.runtime_fallback_library = shipped_directory / "libroblox.so";
-        }
-      }
-      return result;
     }
   }
-  const std::optional<CatalogReference> selected =
-      ResolveReferenceProfile(references, profiles, payloads);
-  if (!selected.has_value()) {
-    result.error = "no catalog HostAbi reference matches a supported Roblox "
-                   "profile";
-    if (!reference_error.empty()) result.error += ": " + reference_error;
-    return result;
-  }
-  // The deriver reads its reference from a file; this run's workspace holds it.
-  const std::filesystem::path sidecar =
-      workspace / ("reference-" + selected->payload_id + ".json");
-  if (!WriteStateFile(sidecar,
-                      nlohmann::json::parse(selected->sidecar, nullptr, false))) {
-    result.error = "cannot stage HostAbi reference " + sidecar.string();
-    return result;
-  }
-  const SupportedPayloadProfile& reference = selected->profile;
-  const std::filesystem::path reference_directory =
-      payloads / selected->payload_id;
-  const PayloadIntegrityResult reference_payload =
-      InspectPreparedPayload(reference_directory);
-  if (reference_payload &&
-      reference_payload.payload_id == selected->payload_id) {
-    result.library = reference_directory / "libroblox.so";
-    result.profile = sidecar;
-    result.compatibility_manifests.push_back(paths.compatibility_manifest);
-    return result;
-  }
-  Candidate downloaded =
-      DownloadCandidate(provider, store, ExactPayloadIdentity(reference), true,
-                        paths, workspace / "reference", progress_fd);
-  if (!downloaded) {
-    result.error = "cannot obtain HostAbi derivation reference " +
-                   reference.version_name + ": " + downloaded.error;
-    return result;
-  }
-  result.library = downloaded.staged.payload_directory / "libroblox.so";
-  result.profile = sidecar;
-  result.compatibility_manifests.push_back(paths.compatibility_manifest);
   return result;
 }
 
@@ -604,72 +795,49 @@ struct TestLaunch {
   bool failed = false;  // the build ran and failed, not just went untested
 };
 
-// A build that fails its test launch is installed all the same: an older one
-// cannot play either. logs holds the passing runs only.
-void RunCandidateCanaries(const UpdatePaths& paths, const Candidate& candidate,
-                          bool run_canary,
-                          CanaryGraphicsBackend graphics_backend,
-                          int progress_fd, const CanarySpawn& spawn,
-                          std::array<std::filesystem::path, 2>* logs,
-                          TestLaunch* test) {
-  if (!run_canary) return;
-  const std::size_t runs = candidate.exact_supported ? 1 : 2;
-  for (std::size_t index = 0; index < runs; ++index) {
-    Progress(progress_fd, candidate.exact_supported
-                              ? "Testing Roblox..."
-                              : "Testing latest Roblox (" +
-                                    std::to_string(index + 1) + "/2)...");
-    CanaryOptions canary;
-    canary.runtime_binary = paths.runtime_launcher.empty()
-                                ? paths.runtime_binary
-                                : paths.runtime_launcher;
-    canary.payload_directory = candidate.staged.payload_directory;
-    canary.compatibility_manifest = candidate.exact_supported
-                                        ? paths.compatibility_manifest
-                                        : candidate.compatibility;
-    canary.host_abi_profile = candidate.profile;
-    canary.cache_root = paths.cache_root;
-    canary.state_root = paths.state_root;
-    canary.graphics_backend = graphics_backend;
-    canary.spawn = spawn;
-    const CanaryResult canary_result = [&] {
-      StageTimer timer("canary[" + std::to_string(index + 1) + "/" +
-                       std::to_string(runs) + "]");
-      return RunReadinessCanary(canary);
-    }();
-    if (!canary_result) {
-      test->failed = canary_result.spawn_error != EAGAIN;
-      test->problem =
-          (test->failed ? "failed its test launch: " : "could not be tested: ") +
-          canary_result.error;
-      if (!canary_result.log_path.empty()) {
-        test->problem += "; log: " + canary_result.log_path.string();
-      }
-      std::fprintf(stderr, "[native-updater] warning: Roblox %s %s\n",
-                   candidate.staged.version_name.c_str(), test->problem.c_str());
-      return;
-    }
-    (*logs)[index] = canary_result.log_path;
-  }
-}
-
 PayloadStoreResult PromoteCandidate(const UpdatePaths& paths,
                                     const UpdateRequest& request,
                                     const Candidate& candidate,
                                     PayloadStore* store, std::string* error,
                                     TestLaunch* test) {
-  std::array<std::filesystem::path, 2> logs;
-  RunCandidateCanaries(paths, candidate, request.run_canary,
-                       request.canary_graphics_backend, request.progress_fd,
-                       request.canary_spawn, &logs, test);
-  Progress(request.progress_fd, "Installing Roblox...");
-  StageTimer promote_timer("promote");
-  PayloadStoreResult promoted =
-      candidate.exact_supported
-          ? store->Promote(candidate.staged.payload_id)
-          : store->PromoteProbation(candidate.staged.payload_id,
-                                    candidate.profile, candidate.compatibility,
-                                    logs);
+  PromoteOpsCtx ctx{&request, store};
+  const nlohmann::json input = {
+      {"run_canary", request.run_canary},
+      {"exact_supported", candidate.exact_supported},
+      {"compatibility_manifest", paths.compatibility_manifest.string()},
+      {"compatibility", candidate.compatibility.string()},
+      {"profile", candidate.profile.string()},
+      {"staged",
+       {{"payload_id", candidate.staged.payload_id},
+        {"payload_directory", candidate.staged.payload_directory.string()},
+        {"version_name", candidate.staged.version_name}}},
+      {"canary_options",
+       {{"runtime_binary",
+         paths.runtime_launcher.empty() ? paths.runtime_binary.string()
+                                        : paths.runtime_launcher.string()},
+        {"cache_root", paths.cache_root.string()},
+        {"state_root", paths.state_root.string()},
+        {"graphics_backend",
+         static_cast<int>(request.canary_graphics_backend)}}},
+  };
+  const std::string contents = TakeUcString(melon_uc_promote_candidate(
+      input.dump().c_str(), UcAddressOf(&UcCanaryTrampoline), &ctx,
+      UcAddressOf(&UcPromoteTrampoline), &ctx,
+      UcAddressOf(&UcProgressTrampoline),
+      const_cast<int*>(&request.progress_fd)));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  PayloadStoreResult promoted;
+  if (blob.is_discarded() || !blob.is_object()) {
+    *error = "cannot promote payload";
+    return promoted;
+  }
+  if (test != nullptr) {
+    test->failed = blob.value("test_failed", false);
+    test->problem = blob.value("test_problem", std::string());
+  }
+  if (blob.contains("promoted") && blob["promoted"].is_object()) {
+    promoted = StoreResultFromJson(blob["promoted"]);
+  }
   if (!promoted) *error = promoted.error;
   return promoted;
 }
