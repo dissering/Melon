@@ -1,153 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// The GameMode session state machine, client-library loading (dlmopen
+// namespace isolation), and affinity walk/restore live in the Rust
+// game-mode crate (crates/game-mode); this file is the thin C++ wrapper
+// behind the unchanged header API. The opaque Rust session pointer rides
+// in library_handle_; state_/owns_request_/detail_ mirror Rust state.
 #include "runtime/game_mode.h"
 
-#include <dirent.h>
-#include <dlfcn.h>
-#if defined(__GLIBC__)
-#include <link.h>
-#endif
-
-#include <cerrno>
-#include <cstdlib>
+#include <cstddef>
 #include <cstring>
 #include <string>
 #include <utility>
+
+extern "C" {
+int melon_gm_parse_policy(const char* value, int* out);
+const char* melon_gm_policy_name(int policy);
+int melon_gm_affinity_narrowed(const unsigned char* before,
+                               const unsigned char* after);
+size_t melon_gm_host_affinity_get();
+size_t melon_gm_host_affinity_set();
+void* melon_gm_start(int policy);
+void* melon_gm_start_bound(int policy, size_t request_start,
+                           size_t request_end, size_t query_status,
+                           size_t error_string, size_t affinity_get,
+                           size_t affinity_set, void* library_handle);
+int melon_gm_state(void* session);
+int melon_gm_owns(void* session);
+char* melon_gm_detail(void* session);
+char* melon_gm_stop(void* session);
+void melon_gm_free(void* session);
+void melon_gm_free_string(char* text);
+}
 
 namespace melon {
 namespace runtime {
 namespace {
 
-template <typename Function>
-bool ResolveFunction(void* library, const char* name, Function* function,
-                     std::string* error) {
-  static_assert(sizeof(Function) == sizeof(void*),
-                "GameMode function pointers must match dlsym pointers");
-  dlerror();
-  void* address = dlsym(library, name);
-  const char* lookup_error = dlerror();
-  if (lookup_error != nullptr || address == nullptr) {
-    if (error != nullptr) {
-      *error = lookup_error != nullptr ? lookup_error
-                                       : std::string("missing symbol ") + name;
-    }
-    return false;
-  }
-  std::memcpy(function, &address, sizeof(address));
-  return true;
-}
+static_assert(sizeof(cpu_set_t) == 128,
+              "GameMode affinity masks are exchanged as 128-byte sets");
 
-std::string ClientError(const GameModeClientApi& api,
-                        std::string_view fallback) {
-  if (api.error_string != nullptr) {
-    const char* error = api.error_string();
-    if (error != nullptr && *error != '\0') {
-      return error;
-    }
-  }
-  return std::string(fallback);
-}
-
-void* OpenClientLibrary(const char* name) {
-#if defined(__GLIBC__)
-  // Melon intentionally exports Bionic compatibility symbols for the
-  // Android payload. A normal dlopen() lets host libraries such as libdbus
-  // bind to those ABI-compatible-looking exports instead of glibc, which can
-  // corrupt the GameMode portal exchange. A new link-map namespace keeps the
-  // host client and all of its dependencies on the host ABI.
-  return dlmopen(LM_ID_NEWLM, name, RTLD_NOW | RTLD_LOCAL);
-#else
-  return dlopen(name, RTLD_NOW | RTLD_LOCAL);
-#endif
-}
-
-int GetThreadAffinity(cpu_set_t* mask) {
-  return sched_getaffinity(0, sizeof(*mask), mask);
-}
-
-// sched_setaffinity binds one thread, and GameMode pins every thread it finds,
-// so restoring the mask means walking the task list. Threads that exit while
-// the directory is being read are skipped, not treated as failures.
-int SetAffinityOfEveryThread(const cpu_set_t* mask) {
-  DIR* tasks = opendir("/proc/self/task");
-  if (tasks == nullptr) {
-    return sched_setaffinity(0, sizeof(*mask), mask);
-  }
-  int result = 0;
-  for (;;) {
-    // readdir() reports both end-of-directory and failure with a null return,
-    // so a read that dies partway must not pass for a completed walk.
-    errno = 0;
-    const dirent* entry = readdir(tasks);
-    if (entry == nullptr) {
-      if (errno != 0) {
-        result = -1;
-      }
-      break;
-    }
-    const long tid = std::strtol(entry->d_name, nullptr, 10);
-    if (tid <= 0) {
-      continue;
-    }
-    if (sched_setaffinity(static_cast<pid_t>(tid), sizeof(*mask), mask) != 0 &&
-        errno != ESRCH) {
-      result = -1;
-    }
-  }
-  closedir(tasks);
+std::string TakeString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_gm_free_string(text);
   return result;
+}
+
+template <typename Function>
+size_t AddressOf(Function function_pointer) {
+  static_assert(sizeof(Function) == sizeof(size_t),
+                "function pointers must be pointer-sized");
+  size_t address = 0;
+  std::memcpy(&address, &function_pointer, sizeof(address));
+  return address;
+}
+
+template <typename Function>
+Function FunctionFromAddress(size_t address) {
+  Function function = nullptr;
+  std::memcpy(&function, &address, sizeof(function));
+  return function;
 }
 
 }  // namespace
 
 CpuAffinityApi HostCpuAffinityApi() {
-  return CpuAffinityApi{&GetThreadAffinity, &SetAffinityOfEveryThread};
+  CpuAffinityApi api;
+  api.get = FunctionFromAddress<CpuAffinityApi::GetFn>(
+      melon_gm_host_affinity_get());
+  api.set = FunctionFromAddress<CpuAffinityApi::SetFn>(
+      melon_gm_host_affinity_set());
+  return api;
 }
 
 bool CpuAffinityNarrowed(const cpu_set_t& before, const cpu_set_t& after) {
-  if (CPU_COUNT(&after) >= CPU_COUNT(&before)) {
-    return false;
-  }
-  // A smaller set that escapes `before` is a move, not a narrowing, and the
-  // daemon's choice of CPUs is then the only one known to be permitted.
-  for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
-    if (CPU_ISSET(cpu, &after) && !CPU_ISSET(cpu, &before)) {
-      return false;
-    }
-  }
-  return true;
+  return melon_gm_affinity_narrowed(
+             reinterpret_cast<const unsigned char*>(&before),
+             reinterpret_cast<const unsigned char*>(&after)) != 0;
 }
 
 bool ParseGameModePolicy(std::string_view value, GameModePolicy* policy) {
   if (policy == nullptr) {
     return false;
   }
-  if (value == "auto") {
-    *policy = GameModePolicy::kAuto;
-    return true;
+  const std::string text(value);
+  int parsed = 0;
+  if (melon_gm_parse_policy(text.c_str(), &parsed) == 0) {
+    return false;
   }
-  if (value == "on" || value == "1" || value == "true") {
-    *policy = GameModePolicy::kOn;
-    return true;
-  }
-  if (value == "off" || value == "0" || value == "false") {
-    *policy = GameModePolicy::kOff;
-    return true;
-  }
-  return false;
+  *policy = static_cast<GameModePolicy>(parsed);
+  return true;
 }
 
 const char* GameModePolicyName(GameModePolicy policy) {
-  switch (policy) {
-    case GameModePolicy::kAuto:
-      return "auto";
-    case GameModePolicy::kOn:
-      return "on";
-    case GameModePolicy::kOff:
-      return "off";
-  }
-  return "invalid";
+  return melon_gm_policy_name(static_cast<int>(policy));
 }
 
-GameModeSession::~GameModeSession() { (void)Stop(); }
+GameModeSession::~GameModeSession() {
+  if (library_handle_ != nullptr) {
+    melon_gm_free(library_handle_);
+    library_handle_ = nullptr;
+  }
+}
 
 GameModeSession::GameModeSession(GameModeSession&& other) noexcept
     : api_(other.api_),
@@ -160,44 +113,14 @@ GameModeSession::GameModeSession(GameModeSession&& other) noexcept
 }
 
 GameModeSession GameModeSession::Start(GameModePolicy policy) {
-  if (policy == GameModePolicy::kOff) {
-    return StartBound(policy, {}, {}, nullptr);
-  }
-
-  void* library = OpenClientLibrary("libgamemode.so.0");
-  if (library == nullptr) {
-    library = OpenClientLibrary("libgamemode.so");
-  }
-  if (library == nullptr) {
-    GameModeSession session;
-    session.state_ = GameModeSessionState::kUnavailable;
-    const char* error = dlerror();
-    session.detail_ = error != nullptr ? error : "libgamemode is unavailable";
-    return session;
-  }
-
-  GameModeClientApi api;
-  std::string error;
-  if (!ResolveFunction(library, "real_gamemode_request_start",
-                       &api.request_start, &error) ||
-      !ResolveFunction(library, "real_gamemode_request_end", &api.request_end,
-                       &error) ||
-      !ResolveFunction(library, "real_gamemode_error_string",
-                       &api.error_string, &error)) {
-    dlclose(library);
-    GameModeSession session;
-    session.state_ = GameModeSessionState::kUnavailable;
-    session.detail_ = std::move(error);
-    return session;
-  }
-  (void)ResolveFunction(library, "real_gamemode_query_status",
-                        &api.query_status, nullptr);
-
-  GameModeSession session =
-      StartBound(policy, api, HostCpuAffinityApi(), library);
-  if (!session.owns_request_) {
-    session.CloseLibrary();
-  }
+  GameModeSession session;
+  session.library_handle_ =
+      melon_gm_start(static_cast<int>(policy));
+  session.state_ = static_cast<GameModeSessionState>(
+      melon_gm_state(session.library_handle_));
+  session.owns_request_ =
+      melon_gm_owns(session.library_handle_) != 0;
+  session.detail_ = TakeString(melon_gm_detail(session.library_handle_));
   return session;
 }
 
@@ -216,77 +139,40 @@ GameModeSession GameModeSession::StartBound(GameModePolicy policy,
                                             CpuAffinityApi affinity,
                                             void* library_handle) {
   GameModeSession session;
-  if (policy == GameModePolicy::kOff) {
-    return session;
-  }
   session.api_ = api;
-  session.library_handle_ = library_handle;
-  if (api.request_start == nullptr || api.request_end == nullptr) {
-    session.state_ = GameModeSessionState::kUnavailable;
-    session.detail_ = "libgamemode client entry points are unavailable";
-    return session;
-  }
-  if (api.query_status != nullptr && api.query_status() == 2) {
-    session.state_ = GameModeSessionState::kAlreadyActive;
-    return session;
-  }
-  cpu_set_t before;
-  CPU_ZERO(&before);
-  const bool affinity_readable =
-      policy != GameModePolicy::kOn && affinity.get != nullptr &&
-      affinity.set != nullptr && affinity.get(&before) == 0;
-  if (api.request_start() != 0) {
-    session.state_ = GameModeSessionState::kRequestFailed;
-    session.detail_ = ClientError(api, "GameMode request was rejected");
-    return session;
-  }
-  session.state_ = GameModeSessionState::kActive;
-  session.owns_request_ = true;
-  // The daemon pins before the request call returns, and re-pins every few
-  // seconds afterwards. Ending the request is what releases the pin.
-  cpu_set_t after;
-  CPU_ZERO(&after);
-  if (affinity_readable && affinity.get(&after) == 0 &&
-      CpuAffinityNarrowed(before, after)) {
-    session.state_ = GameModeSessionState::kDeclinedCorePinning;
-    session.detail_ = "GameMode pinned the process to a subset of its CPUs";
-    // A release that fails leaves the daemon holding the request, so keep
-    // owning it and let Stop() retry rather than reporting it released.
-    if (api.request_end() == 0) {
-      session.owns_request_ = false;
-    }
-    (void)affinity.set(&before);
-  }
+  session.library_handle_ = melon_gm_start_bound(
+      static_cast<int>(policy), AddressOf(api.request_start),
+      AddressOf(api.request_end), AddressOf(api.query_status),
+      AddressOf(api.error_string), AddressOf(affinity.get),
+      AddressOf(affinity.set), library_handle);
+  session.state_ = static_cast<GameModeSessionState>(
+      melon_gm_state(session.library_handle_));
+  session.owns_request_ =
+      melon_gm_owns(session.library_handle_) != 0;
+  session.detail_ = TakeString(melon_gm_detail(session.library_handle_));
   return session;
 }
 
 Status GameModeSession::Stop() {
-  if (!owns_request_) {
-    CloseLibrary();
+  if (library_handle_ == nullptr) {
     return Status::Ok();
   }
-
-  owns_request_ = false;
-  const int result = api_.request_end != nullptr ? api_.request_end() : -1;
-  if (result == 0) {
-    state_ = GameModeSessionState::kStopped;
-    detail_.clear();
-    CloseLibrary();
+  char* error_message = melon_gm_stop(library_handle_);
+  state_ = static_cast<GameModeSessionState>(
+      melon_gm_state(library_handle_));
+  owns_request_ = melon_gm_owns(library_handle_) != 0;
+  detail_ = TakeString(melon_gm_detail(library_handle_));
+  if (error_message == nullptr) {
     return Status::Ok();
   }
-
-  state_ = GameModeSessionState::kStopFailed;
-  detail_ = ClientError(api_, "GameMode release request failed");
-  const std::string detail = detail_;
-  CloseLibrary();
-  return Status::Error(StatusCode::kPlatformError, detail);
+  detail_ = TakeString(error_message);
+  return Status::Error(StatusCode::kPlatformError, detail_);
 }
 
 void GameModeSession::CloseLibrary() {
-  if (library_handle_ != nullptr) {
-    dlclose(library_handle_);
-    library_handle_ = nullptr;
-  }
+  // Library lifetime is owned by the Rust session (closed by its
+  // stop/drop paths); the C++ handle field holds the session pointer,
+  // which the destructor releases.
 }
 
 }  // namespace runtime

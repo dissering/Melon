@@ -487,6 +487,23 @@ add_custom_command(
 add_custom_target(melon_release_rust DEPENDS "${MELON_REL_LIB}")
 add_dependencies(melon_update melon_release_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_REL_LIB}")
+set(MELON_GM_LIB
+    "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
+add_custom_command(
+  OUTPUT "${MELON_GM_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/game-mode-rust/target"
+          "${MELON_CARGO}" build --release --offline
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/game-mode/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/game-mode-rust/target/release/libgame_mode.a"
+          "${MELON_GM_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/game-mode/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/game-mode/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_game_mode_rust DEPENDS "${MELON_GM_LIB}")
+add_dependencies(melon_runtime melon_game_mode_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_GM_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers
