@@ -241,7 +241,7 @@ fn custom_cache_key(profile: &DeviceProfile) -> String {
     consume(&mut hash, &profile.device_code);
     consume(&mut hash, &profile.device_sku);
     consume(&mut hash, &profile.soc_model);
-    format!("{hash:016x}")
+    format!("{}-custom-{hash:016x}", profile.name)
 }
 
 // --------------------------------------------------------------- proxy --
@@ -912,6 +912,333 @@ pub extern "C" fn melon_rc_free_string(p: *mut c_char) {
     }
 }
 
+
+// ------------------------------------------- resolved validity + export --
+//
+// Port of the Resolve() validity chain and the Export*Environment
+// assignment plans from runtime_config_file.cc. Input is the same JSON
+// shape from_environment() produces (the C++ wrapper rebuilds it from
+// the RuntimeConfig getters). Error strings and assignment order match.
+
+fn cfg_bool(cfg: &serde_json::Value, key: &str, default: bool) -> bool {
+    cfg.get(key).and_then(|v| v.as_bool()).unwrap_or(default)
+}
+
+fn cfg_str<'a>(cfg: &'a serde_json::Value, key: &str) -> &'a str {
+    cfg.get(key).and_then(|v| v.as_str()).unwrap_or("")
+}
+
+fn cfg_i64(cfg: &serde_json::Value, key: &str) -> i64 {
+    cfg.get(key).and_then(|v| v.as_i64()).unwrap_or(0)
+}
+
+fn policy_mode(cfg: &serde_json::Value, key: &str) -> i64 {
+    cfg.get(key)
+        .and_then(|p| p.get("mode"))
+        .and_then(|m| m.as_i64())
+        .unwrap_or(0)
+}
+
+pub fn resolved_validity(cfg: &serde_json::Value) -> String {
+    if policy_mode(cfg, "frame_rate") == 4 {
+        return "frame-rate policy is invalid".to_string();
+    }
+    if policy_mode(cfg, "vr_frame_rate") == 4 {
+        return "VR frame-rate policy is invalid".to_string();
+    }
+    if !cfg_bool(cfg, "vr_valid", true) {
+        return "VR configuration is invalid: MELON_VR_ENABLED must be 1/0, true/false, or on/off, and MELON_VR_MODE on, off, or auto".to_string();
+    }
+    if !cfg_bool(cfg, "device_profile_valid", true) {
+        return "device profile is invalid".to_string();
+    }
+    if !cfg_bool(cfg, "input_touch", false)
+        && !cfg_bool(cfg, "input_mouse", true)
+        && !cfg_bool(cfg, "input_keyboard", true)
+    {
+        return "device must expose at least one usable input capability".to_string();
+    }
+    if cfg_i64(cfg, "graphics_backend") == 5 {
+        return "graphics backend is invalid".to_string();
+    }
+    if !matches!(cfg_str(cfg, "theme_mode"), "roblox" | "system" | "light" | "dark") {
+        return "theme mode is invalid".to_string();
+    }
+    if !cfg_bool(cfg, "window_high_dpi_valid", true) {
+        return "window high-DPI policy is invalid".to_string();
+    }
+    if !matches!(cfg_str(cfg, "vsync_mode"), "auto" | "on" | "off") {
+        return "VSync policy is invalid".to_string();
+    }
+    let render_w = cfg_i64(cfg, "render_width");
+    let render_h = cfg_i64(cfg, "render_height");
+    if !(0..=7680).contains(&render_w) || !(0..=7680).contains(&render_h) {
+        return "graphics.render_width/render_height must be from 0 to 7680".to_string();
+    }
+    let quality = cfg_i64(cfg, "quality_level");
+    if !(0..=21).contains(&quality) {
+        return "graphics.quality_level must be from 0 to 21".to_string();
+    }
+    if !cfg_bool(cfg, "audio_output_device_valid", true) {
+        return "audio output device is invalid".to_string();
+    }
+    if !cfg_bool(cfg, "audio_input_device_valid", true) {
+        return "audio input device is invalid".to_string();
+    }
+    let perf = cfg.get("performance").cloned().unwrap_or(serde_json::Value::Null);
+    if !perf.get("memory_limit_valid").and_then(|v| v.as_bool()).unwrap_or(true) {
+        return "memory-limit policy is invalid".to_string();
+    }
+    if !perf.get("game_mode_valid").and_then(|v| v.as_bool()).unwrap_or(true) {
+        return "GameMode policy is invalid".to_string();
+    }
+    if !perf.get("physics_worker_mode_valid").and_then(|v| v.as_bool()).unwrap_or(true) {
+        return "physics worker policy is invalid".to_string();
+    }
+    let ca_valid = cfg
+        .get("ca_bundle")
+        .and_then(|c| c.get("valid"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(true);
+    if !ca_valid {
+        return "CA bundle path is invalid".to_string();
+    }
+    if !cfg_bool(cfg, "discord_rpc_valid", true) {
+        return "Discord Rich Presence configuration is invalid".to_string();
+    }
+    String::new()
+}
+
+fn frame_rate_value(policy: &serde_json::Value) -> String {
+    let mode = policy.get("mode").and_then(|m| m.as_i64()).unwrap_or(0);
+    let fps = policy.get("fixed_fps").and_then(|m| m.as_i64()).unwrap_or(0);
+    match mode {
+        0 => "-1".to_string(),
+        3 => "unlimited".to_string(),
+        2 => fps.to_string(),
+        _ => "display".to_string(),
+    }
+}
+
+fn on_off(b: bool) -> &'static str { if b { "on" } else { "off" } }
+fn one_zero(b: bool) -> &'static str { if b { "1" } else { "0" } }
+
+/// Returns (error, assignments, unsets). Assignments apply in order.
+pub fn export_plan(cfg: &serde_json::Value) -> (String, Vec<(String, String)>, Vec<String>) {
+    let mut assignments: Vec<(String, String)> = Vec::new();
+    let mut unsets: Vec<String> = Vec::new();
+    let perf = cfg.get("performance").cloned().unwrap_or(serde_json::Value::Null);
+    let perf_bool = |key: &str| perf.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+    // Pre-checks, in the C++ order.
+    let prechecks: [(bool, &str); 10] = [
+        (cfg_bool(cfg, "vr_valid", true), "cannot export an invalid VR configuration"),
+        ((0..=7680).contains(&cfg_i64(cfg, "render_width"))
+            && (0..=7680).contains(&cfg_i64(cfg, "render_height")),
+         "cannot export an invalid render resolution"),
+        (cfg_bool(cfg, "device_profile_valid", true), "cannot export an invalid device profile"),
+        (cfg_bool(cfg, "audio_output_device_valid", true), "cannot export an invalid audio output device"),
+        (cfg_bool(cfg, "audio_input_device_valid", true), "cannot export an invalid audio input device"),
+        (perf_bool("memory_limit_valid"), "cannot export an invalid memory-limit policy"),
+        (perf_bool("game_mode_valid"), "cannot export an invalid GameMode policy"),
+        (perf_bool("physics_worker_mode_valid"), "cannot export an invalid physics worker policy"),
+        (cfg.get("ca_bundle").and_then(|c| c.get("valid")).and_then(|v| v.as_bool()).unwrap_or(true),
+         "cannot export an invalid CA bundle path"),
+        (cfg_bool(cfg, "discord_rpc_valid", true), "cannot export an invalid Discord Rich Presence policy"),
+    ];
+    for (ok, message) in prechecks {
+        if !ok {
+            return (message.to_string(), assignments, unsets);
+        }
+    }
+    let device = cfg.get("device_profile").cloned().unwrap_or(serde_json::Value::Null);
+    let dev = |key: &str| device.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let device_class_name = match device.get("device_class").and_then(|v| v.as_i64()).unwrap_or(0) {
+        0 => "pc",
+        1 => "mobile",
+        2 => "console",
+        _ => "unknown",
+    };
+    let discord = cfg.get("discord_rpc").cloned().unwrap_or(serde_json::Value::Null);
+    let dtext = discord.get("text").cloned().unwrap_or(serde_json::Value::Null);
+    let dimg = discord.get("images").cloned().unwrap_or(serde_json::Value::Null);
+    let dbool = |key: &str| discord.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
+    let dstr = |obj: &serde_json::Value, key: &str| obj.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string();
+
+    let mut set = |name: &str, value: String| assignments.push((name.to_string(), value));
+    set("MELON_HEADLESS", one_zero(cfg_bool(cfg, "headless", false)).into());
+    set("MELON_VR_ENABLED", one_zero(cfg_bool(cfg, "vr_enabled", false)).into());
+    set("MELON_DEVICE_PROFILE", dev("name"));
+    set("MELON_DEVICE_CLASS", device_class_name.into());
+    set("MELON_DEVICE_PLATFORM_NAME", dev("platform_name"));
+    set("MELON_DEVICE_NAME", dev("display_name"));
+    set("MELON_DEVICE_MANUFACTURER", dev("manufacturer"));
+    set("MELON_DEVICE_MODEL", dev("model"));
+    set("MELON_DEVICE_BRAND", dev("brand"));
+    set("MELON_DEVICE_CODE", dev("device_code"));
+    set("MELON_DEVICE_SKU", dev("device_sku"));
+    set("MELON_DEVICE_SOC_MODEL", dev("soc_model"));
+    set("ROBLOX_LIB_PATH", cfg_str(cfg, "roblox_library_path").into());
+    set("MELON_GRAPHICS_BACKEND", cfg_str(cfg, "graphics_backend_name").into());
+    set("MELON_THEME", cfg_str(cfg, "theme_mode").into());
+    set("MELON_WIN_WIDTH", cfg_i64(cfg, "window_width").to_string());
+    set("MELON_WIN_HEIGHT", cfg_i64(cfg, "window_height").to_string());
+    set("MELON_WIN_TITLE", cfg_str(cfg, "window_title").into());
+    set("MELON_WIN_HIGH_DPI", one_zero(cfg_bool(cfg, "window_high_dpi", false)).into());
+    set("MELON_CLOSE_ON_LEAVE", one_zero(cfg_bool(cfg, "close_on_leave", false)).into());
+    set("MELON_TOUCH_MODE", on_off(cfg_bool(cfg, "input_touch", false)).into());
+    set("MELON_MOUSE_MODE", on_off(cfg_bool(cfg, "input_mouse", true)).into());
+    set("MELON_KEYBOARD_MODE", on_off(cfg_bool(cfg, "input_keyboard", true)).into());
+    set("MELON_RAW_MOUSE", on_off(cfg_bool(cfg, "input_raw_mouse", false)).into());
+    set("MELON_SYSTEM_CURSOR", on_off(cfg_bool(cfg, "input_system_cursor", false)).into());
+    set("MELON_HARDWARE_CURSOR", on_off(cfg_bool(cfg, "input_hardware_cursor", false)).into());
+    set("MELON_CONTROLLER_DEADZONE", cfg_i64(cfg, "input_deadzone").to_string());
+    set("MELON_SERVER_HISTORY", cfg_i64(cfg, "server_history").to_string());
+    set("MELON_OPEN_GAME_DIRECTLY", one_zero(cfg_bool(cfg, "open_game_directly", true)).into());
+    let desktop_playability = device.get("device_class").and_then(|v| v.as_i64()).unwrap_or(0) == 0;
+    set("MELON_DESKTOP_PLAYABILITY", one_zero(desktop_playability).into());
+    set("MELON_FRAME_RATE_LIMIT", frame_rate_value(cfg.get("frame_rate").unwrap_or(&serde_json::Value::Null)));
+    set("MELON_VR_FRAME_RATE_LIMIT", frame_rate_value(cfg.get("vr_frame_rate").unwrap_or(&serde_json::Value::Null)));
+    set("MELON_VR_ANTI_ALIASING", cfg_str(cfg, "vr_anti_aliasing").into());
+    set("MELON_VR_SPATIAL_TOOLBAR", on_off(cfg_bool(cfg, "vr_spatial_toolbar", true)).into());
+    set("MELON_VSYNC", cfg_str(cfg, "vsync_mode").into());
+    set("MELON_ETC2_BC_TRANSCODE", one_zero(cfg_bool(cfg, "texture_compression", true)).into());
+    set("MELON_ETC2_ENCODE_BUDGET", one_zero(cfg_bool(cfg, "smooth_texture_loading", true)).into());
+    set("MELON_ASSET_OVERLAY", one_zero(cfg_bool(cfg, "asset_overlay", true)).into());
+    set("MELON_TEXTURE_OVERRIDES", one_zero(cfg_bool(cfg, "texture_overrides", true)).into());
+    set("MELON_RENDER_WIDTH", cfg_i64(cfg, "render_width").to_string());
+    set("MELON_RENDER_HEIGHT", cfg_i64(cfg, "render_height").to_string());
+    set("MELON_QUALITY_LEVEL", cfg_i64(cfg, "quality_level").to_string());
+    set("MELON_MULTITHREADED_RENDERING", one_zero(perf_bool("multithreaded_rendering")).into());
+    let physics_name = match perf.get("physics_worker_mode").and_then(|v| v.as_i64()).unwrap_or(0) {
+        1 => "latency",
+        2 => "throughput",
+        _ => "auto",
+    };
+    set("MELON_PHYSICS_WORKER_MODE", physics_name.into());
+    set("MELON_MEMORY_LIMIT_MB", perf.get("memory_limit_mb").and_then(|v| v.as_u64()).unwrap_or(0).to_string());
+    let gamemode_name = match perf.get("game_mode").and_then(|v| v.as_i64()).unwrap_or(0) {
+        0 => "auto",
+        1 => "on",
+        2 => "off",
+        _ => "invalid",
+    };
+    set("MELON_GAMEMODE", gamemode_name.into());
+    set("MELON_AUDIO_OUTPUT_DEVICE", cfg_str(cfg, "audio_output_device").into());
+    set("MELON_AUDIO_INPUT_DEVICE", cfg_str(cfg, "audio_input_device").into());
+    set("MELON_USE_SYSTEM_PROXY", one_zero(cfg_bool(cfg, "use_system_proxy", false)).into());
+    set("MELON_DISCORD_RPC_ENABLED", one_zero(dbool("enabled")).into());
+    set("MELON_DISCORD_RPC_SHOW_PLACE_NAME", one_zero(dbool("show_place_name")).into());
+    set("MELON_DISCORD_RPC_SHOW_ELAPSED_TIME", one_zero(dbool("show_elapsed_time")).into());
+    set("MELON_DISCORD_RPC_JOIN_ENABLED", one_zero(dbool("join_enabled")).into());
+    set("MELON_DISCORD_RPC_PUBLIC_SERVERS_ONLY", one_zero(dbool("public_servers_only")).into());
+    set("MELON_DISCORD_RPC_JOIN_BUTTON_LABEL", dstr(&discord, "join_button_label"));
+    set("MELON_DISCORD_APPLICATION_ID", dstr(&discord, "application_id"));
+    set("MELON_DISCORD_RPC_TEXT_BROWSING", dstr(&dtext, "browsing"));
+    set("MELON_DISCORD_RPC_TEXT_JOINING", dstr(&dtext, "joining"));
+    set("MELON_DISCORD_RPC_TEXT_PLAYING", dstr(&dtext, "playing"));
+    set("MELON_DISCORD_RPC_TEXT_STATE", dstr(&dtext, "state"));
+    set("MELON_DISCORD_RPC_TEXT_UNKNOWN_PLACE", dstr(&dtext, "unknown_place"));
+    set("MELON_DISCORD_RPC_TEXT_TITLE", dstr(&dtext, "title"));
+    set("MELON_DISCORD_RPC_IMAGE_LARGE", dstr(&dimg, "large"));
+    set("MELON_DISCORD_RPC_IMAGE_LARGE_TEXT", dstr(&dimg, "large_text"));
+    set("MELON_DISCORD_RPC_IMAGE_SMALL", dstr(&dimg, "small"));
+    set("MELON_DISCORD_RPC_IMAGE_SMALL_TEXT", dstr(&dimg, "small_text"));
+
+    if let Some(options) = cfg.get("vr_options").and_then(|v| v.as_array()) {
+        for option in options {
+            if let Some(pair) = option.as_array() {
+                if pair.len() == 2 {
+                    if let (Some(k), Some(v)) = (pair[0].as_str(), pair[1].as_str()) {
+                        set(k, v.to_string());
+                    }
+                }
+            }
+        }
+    }
+    let ca = cfg.get("ca_bundle").cloned().unwrap_or(serde_json::Value::Null);
+    if ca.get("present").and_then(|v| v.as_bool()).unwrap_or(false) {
+        set("MELON_CA_BUNDLE", ca.get("path").and_then(|v| v.as_str()).unwrap_or("").to_string());
+    } else {
+        unsets.push("MELON_CA_BUNDLE".to_string());
+    }
+    match cfg.get("roblox_http_user_agent") {
+        Some(serde_json::Value::String(ua)) => {
+            assignments.push(("MELON_USER_AGENT".to_string(), ua.clone()));
+        }
+        _ => unsets.push("MELON_USER_AGENT".to_string()),
+    }
+    (String::new(), assignments, unsets)
+}
+
+pub fn proxy_export_plan(cfg: &serde_json::Value) -> Vec<(String, String)> {
+    let Some(proxy) = cfg.get("network_proxy") else { return Vec::new() };
+    if !proxy.get("present").and_then(|v| v.as_bool()).unwrap_or(false) {
+        return Vec::new();
+    }
+    let parsed = NetworkProxy {
+        scheme: proxy.get("scheme").and_then(|v| v.as_str()).unwrap_or("http").into(),
+        host: proxy.get("host").and_then(|v| v.as_str()).unwrap_or("").into(),
+        port: proxy.get("port").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
+        username: proxy.get("username").and_then(|v| v.as_str()).unwrap_or("").into(),
+        password: proxy.get("password").and_then(|v| v.as_str()).unwrap_or("").into(),
+    };
+    let url = build_network_proxy_url(&parsed, true);
+    let native = parsed.scheme == "http" && parsed.username.is_empty();
+    vec![
+        ("MELON_HTTP_PROXY_HOST".into(), parsed.host.clone()),
+        ("MELON_HTTP_PROXY_PORT".into(), parsed.port.to_string()),
+        ("MELON_HTTP_PROXY_SCHEME".into(), parsed.scheme.clone()),
+        ("MELON_HTTP_PROXY_USERNAME".into(), parsed.username.clone()),
+        ("MELON_HTTP_PROXY_PASSWORD".into(), parsed.password.clone()),
+        ("http_proxy".into(), url.clone()),
+        ("https_proxy".into(), url.clone()),
+        ("all_proxy".into(), url.clone()),
+        ("no_proxy".into(), String::new()),
+        ("NO_PROXY".into(), String::new()),
+        ("MELON_NATIVE_SET_HTTP_CLIENT_PROXY".into(), if native { "1" } else { "0" }.into()),
+    ]
+}
+
+#[no_mangle]
+pub extern "C" fn melon_rc_validity(config_json: *const c_char) -> *mut c_char {
+    if config_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let cfg: serde_json::Value =
+        serde_json::from_str(&cstr(config_json)).unwrap_or(serde_json::Value::Null);
+    CString::new(resolved_validity(&cfg)).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_rc_export_plan(config_json: *const c_char) -> *mut c_char {
+    if config_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let cfg: serde_json::Value =
+        serde_json::from_str(&cstr(config_json)).unwrap_or(serde_json::Value::Null);
+    let (error, assignments, unsets) = export_plan(&cfg);
+    let doc = serde_json::json!({
+        "error": error,
+        "assignments": assignments.iter().map(|(k, v)| serde_json::json!([k, v])).collect::<Vec<_>>(),
+        "unsets": unsets,
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_rc_proxy_plan(config_json: *const c_char) -> *mut c_char {
+    if config_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let cfg: serde_json::Value =
+        serde_json::from_str(&cstr(config_json)).unwrap_or(serde_json::Value::Null);
+    let assignments = proxy_export_plan(&cfg);
+    let doc = serde_json::json!({
+        "assignments": assignments.iter().map(|(k, v)| serde_json::json!([k, v])).collect::<Vec<_>>(),
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1011,8 +1338,8 @@ mod tests {
         assert_eq!(v["device_profile"]["display_name"], "My Deck");
         assert_eq!(v["device_profile"]["brand"], "Valve");
         let key1 = v["device_profile"]["cache_key"].as_str().unwrap().to_string();
-        assert_eq!(key1.len(), 16);
-        assert_ne!(key1, "pc-windows-11");
+        assert!(key1.starts_with("pc-windows-11-custom-"), "key: {key1}");
+        assert_eq!(key1.len(), "pc-windows-11-custom-".len() + 16);
         // Invalid override value invalidates and stops the chain.
         let v = from_map(&[
             ("MELON_DEVICE_NAME", "Ok"),
@@ -1105,5 +1432,139 @@ mod tests {
         assert_eq!(v["frame_rate"], serde_json::json!({"mode": 2, "fixed_fps": 120}));
         assert_eq!(v["ca_bundle"]["valid"], false);
         assert_eq!(v["ca_bundle"]["present"], true);
+    }
+
+    fn default_config() -> serde_json::Value {
+        from_map(&[])
+    }
+
+    fn mutate(cfg: &mut serde_json::Value, path: &[&str], value: serde_json::Value) {
+        let mut cur = cfg;
+        for key in &path[..path.len() - 1] {
+            cur = &mut cur[key];
+        }
+        cur[path[path.len() - 1]] = value;
+    }
+
+    #[test]
+    fn validity_chain() {
+        assert_eq!(resolved_validity(&default_config()), "");
+        let mut c = default_config();
+        mutate(&mut c, &["frame_rate", "mode"], serde_json::json!(4));
+        mutate(&mut c, &["quality_level"], serde_json::json!(99));
+        assert_eq!(resolved_validity(&c), "frame-rate policy is invalid"); // order wins
+
+        let mut c = default_config();
+        mutate(&mut c, &["vr_valid"], serde_json::json!(false));
+        assert!(resolved_validity(&c).starts_with("VR configuration is invalid"));
+
+        let mut c = default_config();
+        mutate(&mut c, &["input_touch"], serde_json::json!(false));
+        mutate(&mut c, &["input_mouse"], serde_json::json!(false));
+        mutate(&mut c, &["input_keyboard"], serde_json::json!(false));
+        assert_eq!(resolved_validity(&c), "device must expose at least one usable input capability");
+
+        let mut c = default_config();
+        mutate(&mut c, &["graphics_backend"], serde_json::json!(5));
+        assert_eq!(resolved_validity(&c), "graphics backend is invalid");
+
+        let mut c = default_config();
+        mutate(&mut c, &["theme_mode"], serde_json::json!("neon"));
+        assert_eq!(resolved_validity(&c), "theme mode is invalid");
+
+        let mut c = default_config();
+        mutate(&mut c, &["vsync_mode"], serde_json::json!("sometimes"));
+        assert_eq!(resolved_validity(&c), "VSync policy is invalid");
+
+        let mut c = default_config();
+        mutate(&mut c, &["quality_level"], serde_json::json!(22));
+        assert_eq!(resolved_validity(&c), "graphics.quality_level must be from 0 to 21");
+
+        let mut c = default_config();
+        mutate(&mut c, &["discord_rpc_valid"], serde_json::json!(false));
+        assert_eq!(resolved_validity(&c), "Discord Rich Presence configuration is invalid");
+    }
+
+    #[test]
+    fn export_plan_defaults() {
+        let (error, assignments, unsets) = export_plan(&default_config());
+        assert!(error.is_empty(), "{error}");
+        // 66 base assignments + MELON_USER_AGENT (pc profile UA present).
+        assert_eq!(assignments.len(), 67, "{assignments:?}");
+        assert_eq!(unsets, vec!["MELON_CA_BUNDLE".to_string()]);
+        let get = |name: &str| {
+            assignments.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone())
+        };
+        assert_eq!(get("MELON_HEADLESS").as_deref(), Some("0"));
+        assert_eq!(get("MELON_DEVICE_PROFILE").as_deref(), Some("pc-windows-11"));
+        assert_eq!(get("MELON_DEVICE_CLASS").as_deref(), Some("pc"));
+        assert_eq!(get("MELON_FRAME_RATE_LIMIT").as_deref(), Some("-1"));
+        assert_eq!(get("MELON_VR_FRAME_RATE_LIMIT").as_deref(), Some("unlimited"));
+        assert_eq!(get("MELON_PHYSICS_WORKER_MODE").as_deref(), Some("throughput"));
+        assert_eq!(get("MELON_GAMEMODE").as_deref(), Some("auto"));
+        assert_eq!(get("MELON_USER_AGENT").as_deref(), Some("Roblox/WinInet"));
+        assert_eq!(get("MELON_DESKTOP_PLAYABILITY").as_deref(), Some("1"));
+        assert_eq!(assignments[0].0, "MELON_HEADLESS"); // order preserved
+    }
+
+    #[test]
+    fn export_plan_prechecks_and_options() {
+        let mut c = default_config();
+        mutate(&mut c, &["vr_valid"], serde_json::json!(false));
+        let (error, _, _) = export_plan(&c);
+        assert_eq!(error, "cannot export an invalid VR configuration");
+
+        let mut c = default_config();
+        mutate(&mut c, &["render_width"], serde_json::json!(9999));
+        let (error, _, _) = export_plan(&c);
+        assert_eq!(error, "cannot export an invalid render resolution");
+
+        // vr_options append after base assignments; ca_bundle set not unset.
+        let mut c = from_map(&[
+            ("MELON_VR_RUNTIME", "wivrn"),
+            ("MELON_CA_BUNDLE", "/etc/ssl/cert.pem"),
+            ("MELON_USER_AGENT", ""),
+        ]);
+        let (error, assignments, unsets) = export_plan(&c);
+        assert!(error.is_empty(), "{error}");
+        assert!(assignments.contains(&("MELON_VR_RUNTIME".into(), "wivrn".into())));
+        assert!(assignments.contains(&("MELON_CA_BUNDLE".into(), "/etc/ssl/cert.pem".into())));
+        assert!(unsets.is_empty(), "{unsets:?}");
+        // Frame-rate value mapping incl. fallthrough to display.
+        assert_eq!(
+            frame_rate_value(&serde_json::json!({"mode": 1, "fixed_fps": 0})),
+            "display"
+        );
+        assert_eq!(
+            frame_rate_value(&serde_json::json!({"mode": 4, "fixed_fps": 0})),
+            "display"
+        );
+        assert_eq!(
+            frame_rate_value(&serde_json::json!({"mode": 2, "fixed_fps": 144})),
+            "144"
+        );
+    }
+
+    #[test]
+    fn proxy_export_plan_cases() {
+        assert!(proxy_export_plan(&default_config()).is_empty());
+        let c = from_map(&[
+            ("MELON_HTTP_PROXY_HOST", "127.0.0.1"),
+            ("MELON_HTTP_PROXY_PORT", "8080"),
+        ]);
+        let plan = proxy_export_plan(&c);
+        assert_eq!(plan.len(), 11);
+        assert!(plan.contains(&("http_proxy".into(), "http://127.0.0.1:8080".into())));
+        assert!(plan.contains(&("MELON_NATIVE_SET_HTTP_CLIENT_PROXY".into(), "1".into())));
+        let c = from_map(&[
+            ("MELON_HTTP_PROXY_HOST", "127.0.0.1"),
+            ("MELON_HTTP_PROXY_PORT", "1080"),
+            ("MELON_HTTP_PROXY_SCHEME", "socks5"),
+            ("MELON_HTTP_PROXY_USERNAME", "u"),
+            ("MELON_HTTP_PROXY_PASSWORD", "p"),
+        ]);
+        let plan = proxy_export_plan(&c);
+        assert!(plan.contains(&("MELON_NATIVE_SET_HTTP_CLIENT_PROXY".into(), "0".into())));
+        assert!(plan.contains(&("all_proxy".into(), "socks5h://u:p@127.0.0.1:1080".into())));
     }
 }

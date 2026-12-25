@@ -45,6 +45,9 @@ extern "C" {
 char* melon_rcf_load_file(const char* path);
 char* melon_rcf_parse_text(const char* text, const char* source);
 char* melon_rcf_validate(const char* yaml_json);
+char* melon_rc_validity(const char* config_json);
+char* melon_rc_export_plan(const char* config_json);
+char* melon_rc_proxy_plan(const char* config_json);
 char* melon_rcf_resolve(const char* yaml_json, int file_loaded,
                                 int eye_offset_present,
                                 int world_scale_present);
@@ -105,6 +108,144 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
   return error->empty();
 }
 
+// Serializes the resolved config into the JSON shape the Rust
+// runtime-config crate's validity/export planners consume (the same
+// shape its from_environment produces).
+nlohmann::json ConfigToJson(const RuntimeConfig& config) {
+  const DeviceProfile& device = config.device_profile();
+  const DiscordRpcConfig& discord = config.discord_rpc();
+  nlohmann::json vr_options = nlohmann::json::array();
+  for (const auto& [name, value] : config.vr_options()) {
+    vr_options.push_back({name, value});
+  }
+  nlohmann::json unsafe_overrides = nlohmann::json::array();
+  for (const auto& name : config.unsafe_detached_thread_overrides()) {
+    unsafe_overrides.push_back(name);
+  }
+  nlohmann::json json;
+  json["headless"] = config.headless();
+  json["vr_enabled"] = config.vr_enabled();
+  json["vr_mode"] = static_cast<int>(config.vr_mode());
+  json["vr_valid"] = config.vr_valid();
+  json["use_libsecret"] = config.use_libsecret();
+  json["open_game_directly"] = config.open_game_directly();
+  json["close_on_leave"] = config.close_on_leave();
+  json["roblox_library_path"] = config.roblox_library_path().string();
+  json["graphics_backend_name"] = config.graphics_backend_name();
+  json["graphics_backend"] = static_cast<int>(config.graphics_backend());
+  json["window_width"] = config.window().width;
+  json["window_height"] = config.window().height;
+  json["window_title"] = config.window().title;
+  json["window_high_dpi"] = config.window().high_dpi;
+  json["window_high_dpi_valid"] = config.window().high_dpi_valid;
+  json["theme_mode"] = config.theme_mode();
+  json["server_history"] = config.server_history();
+  json["device_profile"] = {
+      {"name", device.name},
+      {"cache_key", device.cache_key},
+      {"device_class", static_cast<int>(device.device_class)},
+      {"platform_name", device.platform_name},
+      {"display_name", device.display_name},
+      {"manufacturer", device.manufacturer},
+      {"model", device.model},
+      {"brand", device.brand},
+      {"device_code", device.device_code},
+      {"device_sku", device.device_sku},
+      {"soc_model", device.soc_model},
+      {"roblox_http_user_agent", device.roblox_http_user_agent},
+      {"touch_enabled", device.touch_enabled},
+      {"mouse_enabled", device.mouse_enabled},
+      {"keyboard_enabled", device.keyboard_enabled},
+      {"pc_hardware", device.pc_hardware},
+  };
+  json["device_profile_valid"] = config.device_profile_valid();
+  json["input_touch"] = config.input_capabilities().touch_enabled;
+  json["input_mouse"] = config.input_capabilities().mouse_enabled;
+  json["input_keyboard"] = config.input_capabilities().keyboard_enabled;
+  json["input_raw_mouse"] = config.input_capabilities().raw_mouse;
+  json["input_system_cursor"] = config.input_capabilities().system_cursor;
+  json["input_hardware_cursor"] = config.input_capabilities().hardware_cursor;
+  json["input_deadzone"] = config.input_capabilities().controller_deadzone;
+  json["roblox_http_user_agent"] =
+      config.roblox_http_user_agent().has_value()
+          ? nlohmann::json(*config.roblox_http_user_agent())
+          : nullptr;
+  json["frame_rate"] = {{"mode", static_cast<int>(config.frame_rate().mode)},
+                        {"fixed_fps", config.frame_rate().fixed_fps}};
+  json["vr_frame_rate"] = {
+      {"mode", static_cast<int>(config.vr_frame_rate().mode)},
+      {"fixed_fps", config.vr_frame_rate().fixed_fps}};
+  json["vr_anti_aliasing"] = config.vr_anti_aliasing();
+  json["vr_spatial_toolbar"] = config.vr_spatial_toolbar();
+  json["vr_options"] = std::move(vr_options);
+  json["vsync_mode"] = config.vsync_mode();
+  json["render_width"] = config.render_width();
+  json["render_height"] = config.render_height();
+  json["quality_level"] = config.quality_level();
+  json["texture_compression"] = config.texture_compression();
+  json["smooth_texture_loading"] = config.smooth_texture_loading();
+  json["asset_overlay"] = config.asset_overlay();
+  json["texture_overrides"] = config.texture_overrides();
+  json["performance"] = {
+      {"multithreaded_rendering", config.performance().multithreaded_rendering},
+      {"physical_core_count", config.performance().physical_core_count},
+      {"memory_limit_mb", config.performance().memory_limit_mb},
+      {"memory_limit_valid", config.performance().memory_limit_valid},
+      {"game_mode", static_cast<int>(config.performance().game_mode)},
+      {"game_mode_valid", config.performance().game_mode_valid},
+      {"physics_worker_mode",
+       static_cast<int>(config.performance().physics_worker_mode)},
+      {"physics_worker_mode_valid",
+       config.performance().physics_worker_mode_valid},
+  };
+  json["audio_output_device"] = config.audio_output_device();
+  json["audio_output_device_valid"] = config.audio_output_device_valid();
+  json["audio_input_device"] = config.audio_input_device();
+  json["audio_input_device_valid"] = config.audio_input_device_valid();
+  json["use_system_proxy"] = config.use_system_proxy();
+  if (config.network_proxy().has_value()) {
+    const NetworkProxyConfig& proxy = *config.network_proxy();
+    json["network_proxy"] = {{"present", true},
+                             {"scheme", proxy.scheme},
+                             {"host", proxy.host},
+                             {"port", proxy.port},
+                             {"username", proxy.username},
+                             {"password", proxy.password}};
+  } else {
+    json["network_proxy"] = {{"present", false}};
+  }
+  json["ca_bundle"] = {
+      {"present", config.ca_bundle().has_value()},
+      {"path", config.ca_bundle().has_value() ? config.ca_bundle()->string()
+                                               : std::string()},
+      {"valid", config.ca_bundle_valid()},
+  };
+  json["discord_rpc"] = {
+      {"enabled", discord.enabled},
+      {"show_place_name", discord.show_place_name},
+      {"show_elapsed_time", discord.show_elapsed_time},
+      {"join_enabled", discord.join_enabled},
+      {"public_servers_only", discord.public_servers_only},
+      {"join_button_label", discord.join_button_label},
+      {"application_id", discord.application_id},
+      {"text",
+       {{"title", discord.text.title},
+        {"browsing", discord.text.browsing},
+        {"joining", discord.text.joining},
+        {"playing", discord.text.playing},
+        {"state", discord.text.state},
+        {"unknown_place", discord.text.unknown_place}}},
+      {"images",
+       {{"large", discord.images.large},
+        {"large_text", discord.images.large_text},
+        {"small", discord.images.small},
+        {"small_text", discord.images.small_text}}},
+  };
+  json["discord_rpc_valid"] = config.discord_rpc_valid();
+  json["unsafe_overrides"] = std::move(unsafe_overrides);
+  return json;
+}
+
 bool ParseYaml(std::string_view contents, const std::string& source,
                ValueMap* values, bool* loaded, std::string* error);
 
@@ -121,19 +262,6 @@ bool ParseYaml(std::string_view contents, const std::string& source,
   const std::string outcome =
       TakeRcfString(melon_rcf_parse_text(text.c_str(), source.c_str()));
   return ApplyRcfOutcome(outcome, values, loaded, error);
-}
-
-std::string FrameRateValue(const FrameRatePolicy& policy) {
-  if (policy.mode == FrameRateLimitMode::kUnmanaged) {
-    return "-1";
-  }
-  if (policy.mode == FrameRateLimitMode::kUnlimited) {
-    return "unlimited";
-  }
-  if (policy.mode == FrameRateLimitMode::kFixed) {
-    return std::to_string(policy.fixed_fps);
-  }
-  return "display";
 }
 
 bool SetEnvironmentValue(const char* name, const std::string& value,
@@ -203,52 +331,9 @@ RuntimeConfigLoadResult Resolve(const Environment& environment, ValueMap yaml,
   }
   const LayeredEnvironment layered(environment, std::move(fallback));
   result.config = RuntimeConfig::FromEnvironment(layered);
-  if (!result.config.frame_rate().valid()) {
-    result.error = "frame-rate policy is invalid";
-  } else if (!result.config.vr_frame_rate().valid()) {
-    result.error = "VR frame-rate policy is invalid";
-  } else if (!result.config.vr_valid()) {
-    result.error = "VR configuration is invalid: MELON_VR_ENABLED must be "
-                   "1/0, true/false, or on/off, and MELON_VR_MODE on, off, "
-                   "or auto";
-  } else if (!result.config.device_profile_valid()) {
-    result.error = "device profile is invalid";
-  } else if (!result.config.input_capabilities().touch_enabled &&
-             !result.config.input_capabilities().mouse_enabled &&
-             !result.config.input_capabilities().keyboard_enabled) {
-    result.error = "device must expose at least one usable input capability";
-  } else if (result.config.graphics_backend() == GraphicsBackend::kUnknown) {
-    result.error = "graphics backend is invalid";
-  } else if (!result.config.theme_mode_valid()) {
-    result.error = "theme mode is invalid";
-  } else if (!result.config.window().high_dpi_valid) {
-    result.error = "window high-DPI policy is invalid";
-  } else if (result.config.vsync_mode() != "auto" &&
-             result.config.vsync_mode() != "on" &&
-             result.config.vsync_mode() != "off") {
-    result.error = "VSync policy is invalid";
-  } else if (result.config.render_width() < 0 ||
-             result.config.render_width() > 7680 ||
-             result.config.render_height() < 0 ||
-             result.config.render_height() > 7680) {
-    result.error = "graphics.render_width/render_height must be from 0 to 7680";
-  } else if (result.config.quality_level() < 0 ||
-             result.config.quality_level() > 21) {
-    result.error = "graphics.quality_level must be from 0 to 21";
-  } else if (!result.config.audio_output_device_valid()) {
-    result.error = "audio output device is invalid";
-  } else if (!result.config.audio_input_device_valid()) {
-    result.error = "audio input device is invalid";
-  } else if (!result.config.performance().memory_limit_valid) {
-    result.error = "memory-limit policy is invalid";
-  } else if (!result.config.performance().game_mode_valid) {
-    result.error = "GameMode policy is invalid";
-  } else if (!result.config.performance().physics_worker_mode_valid) {
-    result.error = "physics worker policy is invalid";
-  } else if (!result.config.ca_bundle_valid()) {
-    result.error = "CA bundle path is invalid";
-  } else if (!result.config.discord_rpc_valid()) {
-    result.error = "Discord Rich Presence configuration is invalid";
+  {
+    const std::string text = ConfigToJson(result.config).dump();
+    result.error = TakeRcfString(melon_rc_validity(text.c_str()));
   }
   return result;
 }
@@ -276,268 +361,64 @@ RuntimeConfigLoadResult LoadRuntimeConfigText(const Environment& environment,
   return Resolve(environment, std::move(yaml), std::move(result));
 }
 
+namespace {
+
+bool ApplyAssignments(const nlohmann::json& assignments, std::string* error) {
+  if (!assignments.is_array()) return true;
+  for (const auto& item : assignments) {
+    if (item.is_array() && item.size() == 2 && item[0].is_string() &&
+        item[1].is_string()) {
+      if (!SetEnvironmentValue(item[0].get<std::string>().c_str(),
+                               item[1].get<std::string>(), error)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+}  // namespace
+
 bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
                                     std::string* error) {
-  if (!config.vr_valid()) {
+  const std::string text = ConfigToJson(config).dump();
+  const auto blob = nlohmann::json::parse(
+      TakeRcfString(melon_rc_export_plan(text.c_str())), nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
     if (error != nullptr) *error = "cannot export an invalid VR configuration";
     return false;
   }
-  if (config.render_width() < 0 || config.render_width() > 7680 ||
-      config.render_height() < 0 || config.render_height() > 7680) {
-    if (error != nullptr) *error = "cannot export an invalid render resolution";
+  const std::string plan_error = blob.value("error", std::string());
+  if (!plan_error.empty()) {
+    if (error != nullptr) *error = plan_error;
     return false;
   }
-  if (!config.device_profile_valid()) {
-    if (error != nullptr) {
-      *error = "cannot export an invalid device profile";
-    }
+  if (blob.contains("assignments") &&
+      !ApplyAssignments(blob["assignments"], error)) {
     return false;
   }
-  if (!config.audio_output_device_valid()) {
-    if (error != nullptr) {
-      *error = "cannot export an invalid audio output device";
-    }
-    return false;
-  }
-  if (!config.audio_input_device_valid()) {
-    if (error != nullptr) {
-      *error = "cannot export an invalid audio input device";
-    }
-    return false;
-  }
-  if (!config.performance().memory_limit_valid) {
-    if (error != nullptr) {
-      *error = "cannot export an invalid memory-limit policy";
-    }
-    return false;
-  }
-  if (!config.performance().game_mode_valid) {
-    if (error != nullptr) {
-      *error = "cannot export an invalid GameMode policy";
-    }
-    return false;
-  }
-  if (!config.performance().physics_worker_mode_valid) {
-    if (error != nullptr) {
-      *error = "cannot export an invalid physics worker policy";
-    }
-    return false;
-  }
-  if (!config.ca_bundle_valid()) {
-    if (error != nullptr) {
-      *error = "cannot export an invalid CA bundle path";
-    }
-    return false;
-  }
-  if (!config.discord_rpc_valid()) {
-    if (error != nullptr) {
-      *error = "cannot export an invalid Discord Rich Presence policy";
-    }
-    return false;
-  }
-  const DeviceProfile& device = config.device_profile();
-  const bool base_exported =
-      SetEnvironmentValue("MELON_HEADLESS", config.headless() ? "1" : "0",
-                          error) &&
-      SetEnvironmentValue("MELON_VR_ENABLED", config.vr_enabled() ? "1" : "0",
-                          error) &&
-      SetEnvironmentValue("MELON_DEVICE_PROFILE", std::string(device.name),
-                          error) &&
-      SetEnvironmentValue("MELON_DEVICE_CLASS",
-                          std::string(DeviceClassName(device.device_class)),
-                          error) &&
-      SetEnvironmentValue("MELON_DEVICE_PLATFORM_NAME",
-                          std::string(device.platform_name), error) &&
-      SetEnvironmentValue("MELON_DEVICE_NAME",
-                          std::string(device.display_name), error) &&
-      SetEnvironmentValue("MELON_DEVICE_MANUFACTURER",
-                          std::string(device.manufacturer), error) &&
-      SetEnvironmentValue("MELON_DEVICE_MODEL", std::string(device.model),
-                          error) &&
-      SetEnvironmentValue("MELON_DEVICE_BRAND", std::string(device.brand),
-                          error) &&
-      SetEnvironmentValue("MELON_DEVICE_CODE",
-                          std::string(device.device_code), error) &&
-      SetEnvironmentValue("MELON_DEVICE_SKU", std::string(device.device_sku),
-                          error) &&
-      SetEnvironmentValue("MELON_DEVICE_SOC_MODEL",
-                          std::string(device.soc_model), error) &&
-      SetEnvironmentValue("ROBLOX_LIB_PATH",
-                          config.roblox_library_path().string(), error) &&
-      SetEnvironmentValue("MELON_GRAPHICS_BACKEND",
-                          config.graphics_backend_name(), error) &&
-      SetEnvironmentValue("MELON_THEME", config.theme_mode(), error) &&
-      SetEnvironmentValue("MELON_WIN_WIDTH",
-                          std::to_string(config.window().width), error) &&
-      SetEnvironmentValue("MELON_WIN_HEIGHT",
-                          std::to_string(config.window().height), error) &&
-      SetEnvironmentValue("MELON_WIN_TITLE", config.window().title, error) &&
-      SetEnvironmentValue("MELON_WIN_HIGH_DPI",
-                          config.window().high_dpi ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_CLOSE_ON_LEAVE",
-                          config.close_on_leave() ? "1" : "0", error) &&
-      SetEnvironmentValue(
-          "MELON_TOUCH_MODE",
-          config.input_capabilities().touch_enabled ? "on" : "off", error) &&
-      SetEnvironmentValue(
-          "MELON_MOUSE_MODE",
-          config.input_capabilities().mouse_enabled ? "on" : "off", error) &&
-      SetEnvironmentValue(
-          "MELON_KEYBOARD_MODE",
-          config.input_capabilities().keyboard_enabled ? "on" : "off", error) &&
-      SetEnvironmentValue("MELON_RAW_MOUSE",
-                          config.input_capabilities().raw_mouse ? "on" : "off",
-                          error) &&
-      SetEnvironmentValue(
-          "MELON_SYSTEM_CURSOR",
-          config.input_capabilities().system_cursor ? "on" : "off", error) &&
-      SetEnvironmentValue(
-          "MELON_HARDWARE_CURSOR",
-          config.input_capabilities().hardware_cursor ? "on" : "off", error) &&
-      SetEnvironmentValue(
-          "MELON_CONTROLLER_DEADZONE",
-          std::to_string(config.input_capabilities().controller_deadzone),
-          error) &&
-      SetEnvironmentValue("MELON_SERVER_HISTORY",
-                          std::to_string(config.server_history()), error) &&
-      SetEnvironmentValue("MELON_OPEN_GAME_DIRECTLY",
-                          config.open_game_directly() ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_DESKTOP_PLAYABILITY",
-                          config.desktop_playability() ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_FRAME_RATE_LIMIT",
-                          FrameRateValue(config.frame_rate()), error) &&
-      SetEnvironmentValue("MELON_VR_FRAME_RATE_LIMIT",
-                          FrameRateValue(config.vr_frame_rate()), error) &&
-      SetEnvironmentValue("MELON_VR_ANTI_ALIASING",
-                          config.vr_anti_aliasing(), error) &&
-      SetEnvironmentValue("MELON_VR_SPATIAL_TOOLBAR",
-                          config.vr_spatial_toolbar() ? "on" : "off", error) &&
-      SetEnvironmentValue("MELON_VSYNC", config.vsync_mode(), error) &&
-      SetEnvironmentValue("MELON_ETC2_BC_TRANSCODE",
-                          config.texture_compression() ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_ETC2_ENCODE_BUDGET",
-                          config.smooth_texture_loading() ? "1" : "0",
-                          error) &&
-      SetEnvironmentValue("MELON_ASSET_OVERLAY",
-                          config.asset_overlay() ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_TEXTURE_OVERRIDES",
-                          config.texture_overrides() ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_RENDER_WIDTH",
-                          std::to_string(config.render_width()), error) &&
-      SetEnvironmentValue("MELON_RENDER_HEIGHT",
-                          std::to_string(config.render_height()), error) &&
-      SetEnvironmentValue("MELON_QUALITY_LEVEL",
-                          std::to_string(config.quality_level()), error) &&
-      SetEnvironmentValue(
-          "MELON_MULTITHREADED_RENDERING",
-          config.performance().multithreaded_rendering ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_PHYSICS_WORKER_MODE",
-                          std::string(PhysicsWorkerModeName(
-                              config.performance().physics_worker_mode)),
-                          error) &&
-      SetEnvironmentValue("MELON_MEMORY_LIMIT_MB",
-                          std::to_string(config.performance().memory_limit_mb),
-                          error) &&
-      SetEnvironmentValue("MELON_GAMEMODE",
-                          GameModePolicyName(config.performance().game_mode),
-                          error) &&
-      SetEnvironmentValue("MELON_AUDIO_OUTPUT_DEVICE",
-                          config.audio_output_device(), error) &&
-      SetEnvironmentValue("MELON_AUDIO_INPUT_DEVICE",
-                          config.audio_input_device(), error) &&
-      SetEnvironmentValue("MELON_USE_SYSTEM_PROXY",
-                          config.use_system_proxy() ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_ENABLED",
-                          config.discord_rpc().enabled ? "1" : "0", error) &&
-      SetEnvironmentValue(
-          "MELON_DISCORD_RPC_SHOW_PLACE_NAME",
-          config.discord_rpc().show_place_name ? "1" : "0", error) &&
-      SetEnvironmentValue(
-          "MELON_DISCORD_RPC_SHOW_ELAPSED_TIME",
-          config.discord_rpc().show_elapsed_time ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_JOIN_ENABLED",
-                          config.discord_rpc().join_enabled ? "1" : "0",
-                          error) &&
-      SetEnvironmentValue(
-          "MELON_DISCORD_RPC_PUBLIC_SERVERS_ONLY",
-          config.discord_rpc().public_servers_only ? "1" : "0", error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_JOIN_BUTTON_LABEL",
-                          config.discord_rpc().join_button_label, error) &&
-      SetEnvironmentValue("MELON_DISCORD_APPLICATION_ID",
-                          config.discord_rpc().application_id, error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_TEXT_BROWSING",
-                          config.discord_rpc().text.browsing, error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_TEXT_JOINING",
-                          config.discord_rpc().text.joining, error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_TEXT_PLAYING",
-                          config.discord_rpc().text.playing, error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_TEXT_STATE",
-                          config.discord_rpc().text.state, error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_TEXT_UNKNOWN_PLACE",
-                          config.discord_rpc().text.unknown_place, error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_TEXT_TITLE",
-                          config.discord_rpc().text.title, error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_IMAGE_LARGE",
-                          config.discord_rpc().images.large, error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_IMAGE_LARGE_TEXT",
-                          config.discord_rpc().images.large_text, error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_IMAGE_SMALL",
-                          config.discord_rpc().images.small, error) &&
-      SetEnvironmentValue("MELON_DISCORD_RPC_IMAGE_SMALL_TEXT",
-                          config.discord_rpc().images.small_text, error);
-  if (!base_exported) {
-    return false;
-  }
-  for (const auto& [name, value] : config.vr_options()) {
-    if (!SetEnvironmentValue(name.c_str(), value, error)) {
-      return false;
+  if (blob.contains("unsets") && blob["unsets"].is_array()) {
+    for (const auto& name : blob["unsets"]) {
+      if (name.is_string() &&
+          !UnsetEnvironmentValue(name.get<std::string>().c_str(), error)) {
+        return false;
+      }
     }
   }
-  if (config.ca_bundle().has_value()) {
-    if (!SetEnvironmentValue("MELON_CA_BUNDLE",
-                             config.ca_bundle()->string(), error)) {
-      return false;
-    }
-  } else if (!UnsetEnvironmentValue("MELON_CA_BUNDLE", error)) {
-    return false;
-  }
-  if (config.roblox_http_user_agent().has_value() &&
-      !SetEnvironmentValue("MELON_USER_AGENT",
-                           *config.roblox_http_user_agent(), error)) {
-    return false;
-  }
-  if (!config.roblox_http_user_agent().has_value() &&
-      !UnsetEnvironmentValue("MELON_USER_AGENT", error)) {
-    return false;
-  }
-  return base_exported && ExportNetworkProxyEnvironment(config, error);
+  return ExportNetworkProxyEnvironment(config, error);
 }
 
 bool ExportNetworkProxyEnvironment(const RuntimeConfig& config,
                                    std::string* error) {
   if (!config.network_proxy().has_value()) return true;
-  const std::string proxy_url =
-      BuildNetworkProxyUrl(*config.network_proxy(), true);
-  const bool native_proxy = config.network_proxy()->scheme == "http" &&
-                            config.network_proxy()->username.empty();
-  return SetEnvironmentValue("MELON_HTTP_PROXY_HOST",
-                             config.network_proxy()->host, error) &&
-         SetEnvironmentValue("MELON_HTTP_PROXY_PORT",
-                             std::to_string(config.network_proxy()->port),
-                             error) &&
-         SetEnvironmentValue("MELON_HTTP_PROXY_SCHEME",
-                             config.network_proxy()->scheme, error) &&
-         SetEnvironmentValue("MELON_HTTP_PROXY_USERNAME",
-                             config.network_proxy()->username, error) &&
-         SetEnvironmentValue("MELON_HTTP_PROXY_PASSWORD",
-                             config.network_proxy()->password, error) &&
-         SetEnvironmentValue("http_proxy", proxy_url, error) &&
-         SetEnvironmentValue("https_proxy", proxy_url, error) &&
-         SetEnvironmentValue("all_proxy", proxy_url, error) &&
-         SetEnvironmentValue("no_proxy", "", error) &&
-         SetEnvironmentValue("NO_PROXY", "", error) &&
-         SetEnvironmentValue("MELON_NATIVE_SET_HTTP_CLIENT_PROXY",
-                             native_proxy ? "1" : "0", error);
+  const std::string text = ConfigToJson(config).dump();
+  const auto blob = nlohmann::json::parse(
+      TakeRcfString(melon_rc_proxy_plan(text.c_str())), nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) return false;
+  if (blob.contains("assignments")) {
+    return ApplyAssignments(blob["assignments"], error);
+  }
+  return true;
 }
 
 }  // namespace runtime
