@@ -1,456 +1,321 @@
-#include <unistd.h>
+// SPDX-License-Identifier: Apache-2.0
 
-#include <array>
-#include <charconv>
-#include <cstdlib>
-#include <filesystem>
+// melon_updater command dispatch (path resolution and the command
+// table) lives in the Rust updater-cli crate (crates/updater-cli);
+// this file is the thin C++ wrapper/main behind the unchanged binary.
+// Subsystem operations are forwarded through one op-dispatch
+// trampoline to the existing Rust-backed C++ implementations.
+#include <cstring>
 #include <iostream>
-#include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "update/android_manifest.h"
 #include "update/apk_bundle.h"
 #include "update/apk_signature.h"
-#include "update/apkpure_provider.h"
-#include "update/github_provider.h"
 #include "update/background_update_process.h"
 #include "update/compatibility_catalog.h"
+#include "update/github_provider.h"
 #include "update/host_abi_deriver.h"
-#include "update/melon_self_update.h"
-#include "update/update_config.h"
 #include "melon_release_key.h"
+#include "update/melon_self_update.h"
 #include "update/payload_store.h"
+#include "update/readiness_canary.h"
+#include "update/update_config.h"
 #include "update/update_coordinator.h"
 #include "update/zip_archive.h"
 
-#ifndef MELON_DEFAULT_COMPATIBILITY_MANIFEST
-#define MELON_DEFAULT_COMPATIBILITY_MANIFEST \
-  "config/roblox_compatibility.json"
+#ifndef MELON_PROJECT_VERSION
+#define MELON_PROJECT_VERSION "0.0.0"
 #endif
 
-#ifndef MELON_DEFAULT_SIGNING_TRUST_MANIFEST
-#define MELON_DEFAULT_SIGNING_TRUST_MANIFEST \
-  "config/roblox_signing_certificates.json"
-#endif
+extern "C" {
+char* melon_cli_run(const char* input_json, size_t op_addr, void* op_ctx);
+void melon_cli_free_string(char* text);
+}
 
 namespace {
 
-std::optional<std::string> Environment(std::string_view name) {
-  const char* value = std::getenv(std::string(name).c_str());
-  if (value == nullptr || value[0] == '\0') return std::nullopt;
-  return value;
+std::string TakeCliString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_cli_free_string(text);
+  return result;
 }
 
-std::filesystem::path XdgRoot(std::string_view variable,
-                              std::string_view fallback_suffix) {
-  const auto configured = Environment(variable);
-  if (configured.has_value() &&
-      std::filesystem::path(*configured).is_absolute()) {
-    return *configured;
+template <typename Function>
+size_t CliAddressOf(Function function) {
+  size_t address = 0;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
+}
+
+std::string Base64DecodeCli(const std::string& text) {
+  static const std::string kTable =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  auto value_of = [&kTable](char c) -> int {
+    const auto pos = kTable.find(c);
+    return pos == std::string::npos ? 0 : static_cast<int>(pos);
+  };
+  for (size_t i = 0; i + 4 <= text.size(); i += 4) {
+    const int padding = (text[i + 3] == '=') + (text[i + 2] == '=');
+    const unsigned merged =
+        (static_cast<unsigned>(value_of(text[i])) << 18U) |
+        (static_cast<unsigned>(value_of(text[i + 1])) << 12U) |
+        (static_cast<unsigned>(value_of(text[i + 2])) << 6U) |
+        static_cast<unsigned>(value_of(text[i + 3]));
+    out.push_back(static_cast<char>(merged >> 16U));
+    if (padding < 2) out.push_back(static_cast<char>(merged >> 8U));
+    if (padding < 1) out.push_back(static_cast<char>(merged));
   }
-  return std::filesystem::path(Environment("HOME").value_or("/root")) /
-         std::string(fallback_suffix);
+  return out;
 }
 
-std::filesystem::path ExecutablePath() {
-  std::array<char, 4097> path{};
-  const ssize_t size =
-      readlink("/proc/self/exe", path.data(), path.size() - 1U);
-  if (size <= 0 || static_cast<std::size_t>(size) >= path.size()) return {};
-  path[static_cast<std::size_t>(size)] = '\0';
-  return path.data();
-}
-
-std::filesystem::path InstalledMetadataEntry(std::string_view name,
-                                             bool directory_entry) {
-  const std::filesystem::path executable = ExecutablePath();
-  if (!executable.empty()) {
-    const std::filesystem::path directory = executable.parent_path();
-    const auto parent = directory.parent_path();
-    const bool private_binary = directory.filename() == "melon" &&
-        (parent.filename() == "lib" || parent.filename() == "lib64" ||
-         parent.filename() == "libexec");
-    const auto prefix = private_binary ? parent.parent_path() : parent;
-    for (const auto& metadata : {prefix / "share/melon/metadata",
-                                 prefix / "metadata"}) {
-      const auto candidate = metadata / name;
-      std::error_code error;
-      if (directory_entry ? std::filesystem::is_directory(candidate, error)
-                          : std::filesystem::is_regular_file(candidate, error)) {
-        return candidate;
-      }
-    }
+std::string Base64EncodeCli(const std::string& data) {
+  static const char kTable[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  for (size_t i = 0; i < data.size(); i += 3) {
+    const unsigned remaining = static_cast<unsigned>(data.size() - i);
+    const unsigned b0 = static_cast<unsigned char>(data[i]);
+    const unsigned b1 =
+        remaining > 1 ? static_cast<unsigned char>(data[i + 1]) : 0;
+    const unsigned b2 =
+        remaining > 2 ? static_cast<unsigned char>(data[i + 2]) : 0;
+    out.push_back(kTable[b0 >> 2U]);
+    out.push_back(kTable[((b0 & 3U) << 4U) | (b1 >> 4U)]);
+    out.push_back(remaining > 1 ? kTable[((b1 & 0xfU) << 2U) | (b2 >> 6U)]
+                                : '=');
+    out.push_back(remaining > 2 ? kTable[b2 & 0x3fU] : '=');
   }
-  return {};
+  return out;
 }
 
-std::filesystem::path InstalledMetadata(std::string_view filename) {
-  return InstalledMetadataEntry(filename, false);
-}
-
-melon::update::UpdatePaths ResolvePaths() {
+melon::update::UpdatePaths CliPathsFromJson(const nlohmann::json& blob) {
   melon::update::UpdatePaths paths;
-  paths.config_file = Environment("MELON_CONFIG_FILE")
-                          .value_or((XdgRoot("XDG_CONFIG_HOME", ".config") /
-                                     "melon/config.yaml")
-                                        .string());
-  paths.data_root =
-      Environment("MELON_DATA_ROOT")
-          .value_or(
-              (XdgRoot("XDG_DATA_HOME", ".local/share") / "melon").string());
-  paths.cache_root =
-      Environment("MELON_CACHE_ROOT")
-          .value_or(
-              (XdgRoot("XDG_CACHE_HOME", ".cache") / "melon").string());
-  paths.state_root =
-      Environment("MELON_STATE_ROOT")
-          .value_or((XdgRoot("XDG_STATE_HOME", ".local/state") / "melon")
-                        .string());
-  const std::filesystem::path installed_compatibility =
-      InstalledMetadata("roblox_compatibility.json");
-  const std::filesystem::path installed_trust =
-      InstalledMetadata("roblox_signing_certificates.json");
+  if (!blob.is_object()) return paths;
+  paths.config_file = blob.value("config_file", std::string());
+  paths.data_root = blob.value("data_root", std::string());
+  paths.cache_root = blob.value("cache_root", std::string());
+  paths.state_root = blob.value("state_root", std::string());
   paths.compatibility_manifest =
-      Environment("MELON_UPDATE_COMPATIBILITY_PATH")
-          .value_or(installed_compatibility.empty()
-                        ? MELON_DEFAULT_COMPATIBILITY_MANIFEST
-                        : installed_compatibility.string());
+      blob.value("compatibility_manifest", std::string());
   paths.signing_trust_manifest =
-      Environment("MELON_UPDATE_SIGNING_TRUST_PATH")
-          .value_or(installed_trust.empty()
-                        ? MELON_DEFAULT_SIGNING_TRUST_MANIFEST
-                        : installed_trust.string());
-  const melon::update::RuntimeLocation runtime =
-      melon::update::LocateRuntime(ExecutablePath());
-  const std::optional<std::string> canary_bin =
-      Environment("MELON_UPDATE_CANARY_BIN");
-  paths.runtime_launcher = canary_bin.value_or(runtime.launcher.string());
-  paths.runtime_binary =
-      Environment("MELON_UPDATE_RUNTIME_BINARY")
-          .value_or(canary_bin ? *canary_bin : runtime.binary.string());
+      blob.value("signing_trust_manifest", std::string());
+  paths.runtime_binary = blob.value("runtime_binary", std::string());
+  paths.runtime_launcher = blob.value("runtime_launcher", std::string());
   return paths;
 }
 
-int ProgressDescriptor() {
-  const auto value = Environment("MELON_UPDATE_PROGRESS_FD");
-  if (!value.has_value()) return -1;
-  int descriptor = -1;
-  const auto parsed =
-      std::from_chars(value->data(), value->data() + value->size(), descriptor);
-  return parsed.ec == std::errc() &&
-                 parsed.ptr == value->data() + value->size() && descriptor >= 0
-             ? descriptor
-             : -1;
+melon::update::PayloadStore CliStore(const melon::update::UpdatePaths& paths) {
+  return melon::update::PayloadStore(paths.data_root,
+                                     paths.compatibility_manifest,
+                                     paths.runtime_binary);
 }
 
-void Usage(std::ostream& output) {
-  output << "Usage: melon_updater COMMAND [OPTIONS]\n\n"
-            "Commands:\n"
-            "  update [--startup-preflight [--install-waiting]] "
-            "[--no-latest-check] "
-            "[--skip-canary] [--download-only]\n"
-            "  check-latest\n"
-            "  verify-current\n"
-            "  verify-apk APK\n"
-            "  prepare-apks OUTPUT APK [APK...]\n"
-            "  derive-host-abi OUTPUT REF_LIB REF_PROFILE CANDIDATE_DIR "
-            "[REF_COMPAT...]\n"
-            "  status\n"
-            "  rollback\n"
-            "  melon status [--force] [--offline]\n"
-            "  melon install\n"
-            "  melon auto\n";
+melon::update::MelonUpdaterEnvironment CliMelonEnv(
+    const nlohmann::json& input) {
+  const auto paths = CliPathsFromJson(
+      input.value("paths", nlohmann::json::object()));
+  return melon::update::SystemMelonUpdaterEnvironment(
+      paths.data_root, paths.cache_root,
+      input.value("version", std::string(MELON_PROJECT_VERSION)),
+      input.value("public_key_pem", std::string(kMelonReleasePublicKey)));
 }
 
-// Melon's own updates; the Roblox commands above never touch it.
-int MelonCommand(const melon::update::UpdatePaths& paths, int argc,
-                    char** argv) {
-  if (argc < 3) {
-    Usage(std::cerr);
-    return 2;
-  }
-  const std::string_view action = argv[2];
-  const auto environment = melon::update::SystemMelonUpdaterEnvironment(
-      paths.data_root, paths.cache_root, MELON_PROJECT_VERSION,
-      kMelonReleasePublicKey);
-  std::string error;
-  if (action == "status") {
-    bool force = false;
-    bool offline = false;
-    for (int index = 3; index < argc; ++index) {
-      const std::string_view option = argv[index];
-      if (option == "--force") {
-        force = true;
-      } else if (option == "--offline") {
-        offline = true;
-      } else {
-        std::cerr << "[native-updater] unknown option: " << option << '\n';
-        return 2;
+extern "C" char* CliOpTrampoline(const char* op, const char* input_json,
+                                 void* /*ctx*/) {
+  const std::string operation = op != nullptr ? op : "";
+  const auto input =
+      nlohmann::json::parse(input_json != nullptr ? input_json : "",
+                            nullptr, false);
+  nlohmann::json doc = nlohmann::json::object();
+  if (operation == "github_check_latest") {
+    const auto latest = melon::update::GitHubProvider().CheckLatest();
+    doc = {{"error", latest.error},
+           {"version_name", latest.version_name},
+           {"version_code", latest.version_code}};
+  } else if (operation == "store_status") {
+    const auto paths = CliPathsFromJson(input.value("paths", nlohmann::json::object()));
+    std::string error;
+    const std::string status = CliStore(paths).StatusJson(&error);
+    doc = {{"error", error}, {"json", status}};
+  } else if (operation == "store_verify_current") {
+    const auto paths = CliPathsFromJson(input.value("paths", nlohmann::json::object()));
+    const auto current = CliStore(paths).VerifyCurrent();
+    doc = {{"error", current.error}, {"payload_id", current.payload_id}};
+  } else if (operation == "store_rollback") {
+    const auto paths = CliPathsFromJson(input.value("paths", nlohmann::json::object()));
+    const auto rolled_back = CliStore(paths).Rollback();
+    doc = {{"error", rolled_back.error},
+           {"payload_id", rolled_back.payload_id}};
+  } else if (operation == "verify_apk_signature") {
+    const auto signature = melon::update::VerifyApkSignature(
+        input.value("path", std::string()));
+    nlohmann::json certs = nlohmann::json::array();
+    for (const auto& cert : signature.certificate_sha256) certs.push_back(cert);
+    doc = {{"error", signature.error}, {"certificates", std::move(certs)}};
+  } else if (operation == "read_zip_entry") {
+    const auto read = melon::update::ReadZipEntry(
+        input.value("path", std::string()),
+        input.value("entry", std::string()),
+        input.value("maximum", std::size_t{0}));
+    doc = {{"error", read.error},
+           {"bytes_b64", read ? Base64EncodeCli(read.bytes) : std::string()}};
+  } else if (operation == "parse_manifest") {
+    const auto identity = melon::update::ParseAndroidManifest(
+        Base64DecodeCli(input.value("bytes_b64", std::string())));
+    doc = {{"error", identity.error},
+           {"package_name", identity.package_name},
+           {"version_name", identity.version_name},
+           {"split_name", identity.split_name},
+           {"version_code", identity.version_code}};
+  } else if (operation == "load_catalog") {
+    const auto catalog = melon::update::LoadCompatibilityCatalog(
+        input.value("path", std::string()));
+    nlohmann::json profiles = nlohmann::json::array();
+    if (catalog) {
+      for (const auto& profile : catalog.profiles) {
+        profiles.push_back({{"version_name", profile.version_name},
+                            {"version_code", profile.version_code},
+                            {"elf_build_id", profile.elf_build_id}});
       }
     }
+    doc = {{"error", catalog.error}, {"profiles", std::move(profiles)}};
+  } else if (operation == "prepare_payload") {
+    std::vector<std::filesystem::path> archives;
+    const auto found = input.find("archives");
+    if (found != input.end() && found->is_array()) {
+      for (const auto& item : *found) {
+        if (item.is_string()) archives.emplace_back(item.get<std::string>());
+      }
+    }
+    const auto expected = input.value("expected", nlohmann::json::object());
+    melon::update::ExpectedPayloadIdentity identity;
+    identity.version_name = expected.value("version_name", std::string());
+    identity.version_code = expected.value("version_code", std::uint64_t{0});
+    const std::string build_id =
+        expected.value("exact_build_id", std::string());
+    if (!build_id.empty()) identity.exact_build_id = build_id;
+    const auto prepared = melon::update::PreparePayloadFromArchives(
+        archives, identity, input.value("trust_manifest", std::string()),
+        input.value("workspace", std::string()),
+        input.value("source", std::string()));
+    doc = {{"error", prepared.error}, {"directory", prepared.directory.string()}};
+  } else if (operation == "derive_host_abi") {
+    melon::update::HostAbiDerivationOptions options;
+    options.output_directory = input.value("output_directory", std::string());
+    options.reference_library = input.value("reference_library", std::string());
+    options.reference_profile = input.value("reference_profile", std::string());
+    options.candidate_payload_directory =
+        input.value("candidate_payload_directory", std::string());
+    const auto found = input.find("reference_compatibility_manifests");
+    if (found != input.end() && found->is_array()) {
+      for (const auto& item : *found) {
+        if (item.is_string()) {
+          options.reference_compatibility_manifests.emplace_back(
+              item.get<std::string>());
+        }
+      }
+    }
+    const auto derived = melon::update::DeriveHostAbiProfile(options);
+    doc = {{"error", derived.error},
+           {"profile", derived.profile.string()},
+           {"compatibility_manifest",
+            derived.compatibility_manifest.string()}};
+  } else if (operation == "load_update_config") {
+    const auto config = melon::update::LoadUpdateConfig(
+        input.value("path", std::string()));
+    doc = {{"error", config.error}, {"melon", config.config.melon}};
+  } else if (operation == "parse_canary_backend") {
+    melon::update::CanaryGraphicsBackend backend{};
+    const bool ok = melon::update::ParseCanaryGraphicsBackend(
+        input.value("name", std::string()), &backend);
+    doc = {{"value", ok ? nlohmann::json(static_cast<int>(backend))
+                       : nlohmann::json(nullptr)}};
+  } else if (operation == "enter_background") {
+    const bool entered = melon::update::EnterBackgroundUpdateMode(
+        static_cast<pid_t>(input.value("parent_pid", 0)));
+    doc = {{"entered", entered}};
+  } else if (operation == "run_update") {
+    const auto paths = CliPathsFromJson(input.value("paths", nlohmann::json::object()));
+    const auto request_json =
+        input.value("request", nlohmann::json::object());
+    melon::update::UpdateRequest request;
+    request.startup_preflight =
+        request_json.value("startup_preflight", false);
+    request.install_waiting = request_json.value("install_waiting", false);
+    request.check_latest = request_json.value("check_latest", true);
+    request.run_canary = request_json.value("run_canary", true);
+    request.download_only = request_json.value("download_only", false);
+    request.force_run_latest =
+        request_json.value("force_run_latest", false);
+    request.canary_graphics_backend =
+        static_cast<melon::update::CanaryGraphicsBackend>(
+            request_json.value("canary_graphics_backend", 0));
+    request.progress_fd = request_json.value("progress_fd", -1);
+    const auto updated = melon::update::RunUpdate(paths, request);
+    nlohmann::json warnings = nlohmann::json::array();
+    for (const auto& warning : updated.warnings) warnings.push_back(warning);
+    doc = {{"error", updated.error},
+           {"message", updated.message},
+           {"outdated", updated.outdated},
+           {"payload_id", updated.payload_id},
+           {"warnings", std::move(warnings)}};
+  } else if (operation == "melon_check") {
+    const auto env = CliMelonEnv(input);
+    std::string error;
     const auto status = melon::update::CheckMelonRelease(
-        environment, force, offline, &error);
+        env, input.value("force", false), input.value("offline", false),
+        &error);
     if (!status) {
-      std::cerr << "[native-updater] " << error << '\n';
-      return 1;
+      doc = {{"error", error}, {"status", nullptr}};
+    } else {
+      doc = {{"error", ""},
+             {"status",
+              {{"to_json", status->ToJson()},
+               {"newer", status->newer},
+               {"can_install", status->can_install},
+               {"latest", status->latest
+                              ? nlohmann::json(*status->latest)
+                              : nlohmann::json(nullptr)},
+               {"method_kind",
+                std::string(melon::update::InstallKindName(
+                    status->method.kind))}}}};
     }
-    std::cout << status->ToJson() << '\n';
-    return 0;
-  }
-  // One launch-time pass: obeys updates.melon and only an AppImage
-  // installs without asking, since packages need an administrator prompt.
-  if (action == "auto" && argc == 3) {
-    melon::update::CleanUpInterruptedInstall(environment);
-    const auto config = melon::update::LoadUpdateConfig(paths.config_file);
-    if (!config || config.config.melon == "off") return 0;
-    const auto status = melon::update::CheckMelonRelease(
-        environment, false, false, &error);
-    if (!status) {
-      std::cerr << "[native-updater] warning: Melon check: " << error
-                << '\n';
-      return 0;
-    }
-    if (!status->newer) return 0;
-    if (config.config.melon != "auto" || !status->can_install ||
-        status->method.kind != melon::update::InstallKind::kAppImage) {
-      std::cerr << "[native-updater] Melon " << *status->latest
-                << " is out\n";
-      return 0;
-    }
+  } else if (operation == "melon_cleanup") {
+    melon::update::CleanUpInterruptedInstall(CliMelonEnv(input));
+  } else if (operation == "melon_install") {
     std::string message;
-    if (!melon::update::InstallMelonRelease(environment, -1, &message,
-                                                  &error)) {
-      std::cerr << "[native-updater] warning: Melon update: " << error
-                << '\n';
-      return 0;
-    }
-    std::cerr << "[native-updater] " << message << '\n';
-    return 0;
+    std::string error;
+    const bool ok = melon::update::InstallMelonRelease(
+        CliMelonEnv(input), input.value("progress_fd", -1), &message, &error);
+    doc = {{"ok", ok}, {"message", message}, {"error", error}};
   }
-  if (action == "install" && argc == 3) {
-    std::string message;
-    if (!melon::update::InstallMelonRelease(
-            environment, ProgressDescriptor(), &message, &error)) {
-      std::cerr << "[native-updater] " << error << '\n';
-      return 1;
-    }
-    std::cerr << "[native-updater] " << message << '\n';
-    return 0;
-  }
-  Usage(std::cerr);
-  return 2;
+  return strdup(doc.dump().c_str());
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc < 2) {
-    Usage(std::cerr);
-    return 2;
+  std::vector<std::string> args;
+  for (int index = 1; index < argc; ++index) {
+    args.emplace_back(argv[index] != nullptr ? argv[index] : "");
   }
-  const melon::update::UpdatePaths paths = ResolvePaths();
-  const std::string_view command = argv[1];
-  melon::update::PayloadStore store(
-      paths.data_root, paths.compatibility_manifest, paths.runtime_binary);
-  if (command == "melon") return MelonCommand(paths, argc, argv);
-  if (command == "check-latest") {
-    if (argc != 2) return 2;
-    const melon::update::ProviderVersion latest =
-        melon::update::GitHubProvider().CheckLatest();
-    if (!latest) {
-      std::cerr << "[native-updater] " << latest.error << '\n';
-      return 1;
-    }
-    std::cout << latest.version_name << ' ' << latest.version_code << '\n';
-    return 0;
-  }
-  if (command == "status") {
-    if (argc != 2) return 2;
-    std::string error;
-    const std::string status = store.StatusJson(&error);
-    if (!error.empty()) {
-      std::cerr << "[native-updater] " << error << '\n';
-      return 1;
-    }
-    std::cout << status;
-    return 0;
-  }
-  if (command == "verify-current") {
-    if (argc != 2) return 2;
-    const auto current = store.VerifyCurrent();
-    if (!current) {
-      std::cerr << "[native-updater] " << current.error << '\n';
-      return 1;
-    }
-    std::cout << current.payload_id << '\n';
-    return 0;
-  }
-  if (command == "verify-apk") {
-    if (argc != 3) return 2;
-    const std::filesystem::path apk = argv[2];
-    const auto signature = melon::update::VerifyApkSignature(apk);
-    if (!signature) {
-      std::cerr << "[native-updater] " << signature.error << '\n';
-      return 1;
-    }
-    const auto encoded_manifest = melon::update::ReadZipEntry(
-        apk, "AndroidManifest.xml", 16U * 1024U * 1024U);
-    if (!encoded_manifest) {
-      std::cerr << "[native-updater] " << encoded_manifest.error << '\n';
-      return 1;
-    }
-    const auto identity =
-        melon::update::ParseAndroidManifest(encoded_manifest.bytes);
-    if (!identity) {
-      std::cerr << "[native-updater] " << identity.error << '\n';
-      return 1;
-    }
-    std::cout << identity.package_name << ' ' << identity.version_name << ' '
-              << identity.version_code << ' '
-              << (identity.split_name.empty() ? "base" : identity.split_name)
-              << '\n';
-    for (const std::string& certificate : signature.certificate_sha256) {
-      std::cout << certificate << '\n';
-    }
-    return 0;
-  }
-  if (command == "prepare-apks") {
-    if (argc < 4) return 2;
-    std::vector<std::filesystem::path> archives;
-    for (int index = 3; index < argc; ++index)
-      archives.emplace_back(argv[index]);
-    const auto encoded_manifest = melon::update::ReadZipEntry(
-        archives.front(), "AndroidManifest.xml", 16U * 1024U * 1024U);
-    if (!encoded_manifest) {
-      std::cerr << "[native-updater] " << encoded_manifest.error << '\n';
-      return 1;
-    }
-    const auto identity =
-        melon::update::ParseAndroidManifest(encoded_manifest.bytes);
-    const auto catalog = melon::update::LoadCompatibilityCatalog(
-        paths.compatibility_manifest);
-    if (!identity || !catalog) {
-      std::cerr << "[native-updater] "
-                << (!identity ? identity.error : catalog.error) << '\n';
-      return 1;
-    }
-    const auto profile = melon::update::FindSupportedProfile(
-        catalog.profiles, identity.version_name, identity.version_code);
-    if (!profile.has_value()) {
-      std::cerr << "[native-updater] APK is not exact-supported\n";
-      return 1;
-    }
-    const auto prepared = melon::update::PreparePayloadFromArchives(
-        archives, melon::update::ExactPayloadIdentity(*profile),
-        paths.signing_trust_manifest, argv[2], "native-local-import");
-    if (!prepared) {
-      std::cerr << "[native-updater] " << prepared.error << '\n';
-      return 1;
-    }
-    std::cout << prepared.directory << '\n';
-    return 0;
-  }
-  if (command == "rollback") {
-    if (argc != 2) return 2;
-    const auto rolled_back = store.Rollback();
-    if (!rolled_back) {
-      std::cerr << "[native-updater] " << rolled_back.error << '\n';
-      return 1;
-    }
-    std::cout << rolled_back.payload_id << '\n';
-    return 0;
-  }
-  if (command == "derive-host-abi") {
-    if (argc < 6) return 2;
-    melon::update::HostAbiDerivationOptions options;
-    options.output_directory = argv[2];
-    options.reference_library = argv[3];
-    options.reference_profile = argv[4];
-    options.candidate_payload_directory = argv[5];
-    for (int index = 6; index < argc; ++index) {
-      options.reference_compatibility_manifests.emplace_back(argv[index]);
-    }
-    const auto derived = melon::update::DeriveHostAbiProfile(options);
-    if (!derived) {
-      std::cerr << "[native-updater] " << derived.error << '\n';
-      return 1;
-    }
-    std::cout << derived.profile << '\n'
-              << derived.compatibility_manifest << '\n';
-    return 0;
-  }
-  if (command != "update") {
-    Usage(std::cerr);
-    return 2;
-  }
-  melon::update::UpdateRequest request;
-  request.progress_fd = ProgressDescriptor();
-  const std::string graphics_backend =
-      Environment("MELON_GRAPHICS_BACKEND").value_or("direct-vulkan");
-  if (!melon::update::ParseCanaryGraphicsBackend(
-          graphics_backend, &request.canary_graphics_backend)) {
-    std::cerr << "[native-updater] unsupported graphics backend: "
-              << graphics_backend << '\n';
-    return 2;
-  }
-  for (int index = 2; index < argc; ++index) {
-    const std::string_view option = argv[index];
-    if (option == "--startup-preflight") {
-      request.startup_preflight = true;
-    } else if (option == "--install-waiting") {
-      request.install_waiting = true;
-    } else if (option == "--no-latest-check") {
-      request.check_latest = false;
-    } else if (option == "--download-only") {
-      request.download_only = true;
-    } else if (option == "--skip-canary") {
-      request.run_canary = false;
-    } else if (option == "--force-run-latest") {
-      request.force_run_latest = true;
-    } else {
-      std::cerr << "[native-updater] unknown option: " << option << '\n';
-      return 2;
-    }
-  }
-  if (request.force_run_latest &&
-      (request.startup_preflight || request.download_only ||
-       !request.check_latest || !request.run_canary)) {
-    std::cerr << "[native-updater] --force-run-latest cannot be combined with "
-                 "--startup-preflight, --download-only, --no-latest-check, or "
-                 "--skip-canary\n";
-    return 2;
-  }
-  if (request.download_only) {
-    int parent = 0;
-    if (const auto value = Environment("MELON_UPDATE_PARENT_PID")) {
-      std::from_chars(value->data(), value->data() + value->size(), parent);
-    }
-    if (!melon::update::EnterBackgroundUpdateMode(parent)) return 0;
-  }
-  if (request.force_run_latest) {
-    std::cerr << "[native-updater] WARNING: latest Roblox will run once without "
-                 "approval and will not become the active payload\n";
-  }
-  const melon::update::UpdateResult updated =
-      melon::update::RunUpdate(paths, request);
-  for (const std::string& warning : updated.warnings) {
-    std::cerr << "[native-updater] warning: " << warning << '\n';
-  }
-  if (!updated) {
-    std::cerr << "[native-updater] " << updated.error << '\n';
-    return 1;
-  }
-  if (!updated.message.empty()) {
-    std::cerr << "[native-updater] " << updated.message << '\n';
-  }
-  // Still exits zero so the session launches, but the user has to be told:
-  // it is the Roblox servers, not Melon, that will refuse the join.
-  if (updated.outdated) {
-    std::cerr << "[native-updater] warning: the active Roblox payload is out "
-                 "of date and joining an experience can be refused\n";
-  }
-  if (!updated.payload_id.empty()) std::cout << updated.payload_id << '\n';
-  return 0;
+  const nlohmann::json input = {
+      {"args", args},
+      {"version", std::string(MELON_PROJECT_VERSION)},
+      {"public_key_pem", std::string(kMelonReleasePublicKey)}};
+  const std::string contents = TakeCliString(melon_cli_run(
+      input.dump().c_str(), CliAddressOf(&CliOpTrampoline), nullptr));
+  const auto blob =
+      nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) return 1;
+  const std::string out = blob.value("stdout", std::string());
+  const std::string err = blob.value("stderr", std::string());
+  if (!out.empty()) std::cout << out << std::flush;
+  if (!err.empty()) std::cerr << err << std::flush;
+  return blob.value("exit_code", 1);
 }

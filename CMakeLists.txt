@@ -741,6 +741,23 @@ add_custom_command(
 add_custom_target(melon_self_update_rust DEPENDS "${MELON_MSU_LIB}")
 add_dependencies(melon_update melon_self_update_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_MSU_LIB}")
+set(MELON_CLI_LIB
+    "${CMAKE_BINARY_DIR}/updater-cli-rust/libupdater_cli.a")
+add_custom_command(
+  OUTPUT "${MELON_CLI_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/updater-cli-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/updater-cli/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/updater-cli-rust/target/release/libupdater_cli.a"
+          "${MELON_CLI_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/updater-cli/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/updater-cli/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_updater_cli_rust DEPENDS "${MELON_CLI_LIB}")
+add_dependencies(melon_updater melon_updater_cli_rust)
+target_link_libraries(melon_updater PRIVATE "${MELON_CLI_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(

@@ -1,0 +1,17 @@
+[package]
+name = "updater-cli"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "melon_updater command dispatch (Rust port of src/update/main.cc)"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 2
