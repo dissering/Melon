@@ -2,7 +2,7 @@
 name = "update-state"
 version = "0.1.0"
 edition = "2021"
-description = "Guarded state-file IO, timed file locking, and update-config parsing for Melon updates (Rust ports of src/update/state_file.cc, file_lock.cc, update_config.cc)"
+description = "Guarded state-file IO, timed file locking, and update-config parsing and Roblox update offers for Melon updates (Rust ports of src/update/state_file.cc, file_lock.cc, update_config.cc)"
 license = "Apache-2.0"
 
 [lib]

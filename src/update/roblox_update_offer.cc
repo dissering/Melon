@@ -1,20 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// The offer state machine and catalog-path resolution live in the Rust
+// update-state crate (crates/update-state); this file is the thin C++
+// wrapper behind the unchanged header API. Compatibility-catalog loading
+// (pinned profile selection and archive sizes) stays here for now and
+// its results cross the FFI as plain values.
 #include "update/roblox_update_offer.h"
 
-#include <cstdlib>
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <string>
 
 #include "compat/guest_abi.h"
 #include "update/compatibility_catalog.h"
-#include "update/state_file.h"
+
+extern "C" {
+char* melon_offer_catalog_path(const char* executable, const char* fallback);
+char* melon_offer_read(const char* data_root, const char* runtime_build_id,
+                       const char* checked_name, uint64_t checked_code,
+                       int has_pinned, const char* pinned_name,
+                       uint64_t pinned_code, uint64_t pinned_archive_bytes);
+void melon_state_free_string(char* text);
+}
 
 namespace melon::update {
 namespace {
 
-struct Version {
-  std::string name;
-  std::uint64_t code = 0;
-};
+std::string TakeString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_state_free_string(text);
+  return result;
+}
 
 const nlohmann::json& Field(const nlohmann::json& object, const char* key) {
   static const nlohmann::json kNull;
@@ -23,6 +39,11 @@ const nlohmann::json& Field(const nlohmann::json& object, const char* key) {
   return found == object.end() ? kNull : *found;
 }
 
+struct Version {
+  std::string name;
+  std::uint64_t code = 0;
+};
+
 Version ReadVersion(const nlohmann::json& object) {
   const nlohmann::json& name = Field(object, "version_name");
   const nlohmann::json& code = Field(object, "version_code");
@@ -30,6 +51,8 @@ Version ReadVersion(const nlohmann::json& object) {
   return {name.get<std::string>(), code.get<std::uint64_t>()};
 }
 
+// Total archive bytes of the catalog entry for `version_code` on this
+// guest ABI (0 when the catalog or entry is unusable).
 std::uint64_t ArchiveBytes(const std::filesystem::path& catalog,
                            std::uint64_t version_code) {
   std::string error;
@@ -60,25 +83,9 @@ std::uint64_t ArchiveBytes(const std::filesystem::path& catalog,
 
 std::filesystem::path RobloxCatalogPath(const std::filesystem::path& executable,
                                         const std::filesystem::path& fallback) {
-  for (const char* name :
-       {"MELON_UPDATE_COMPATIBILITY_PATH", "MELON_COMPATIBILITY_MANIFEST"}) {
-    if (const char* value = std::getenv(name); value != nullptr && value[0] != '\0') {
-      return value;
-    }
-  }
-  const std::filesystem::path directory = executable.parent_path();
-  const std::filesystem::path parent = directory.parent_path();
-  const bool private_binary =
-      directory.filename() == "melon" &&
-      (parent.filename() == "lib" || parent.filename() == "lib64" ||
-       parent.filename() == "libexec");
-  const std::filesystem::path prefix = private_binary ? parent.parent_path() : parent;
-  for (const auto& metadata : {prefix / "share/melon/metadata", prefix / "metadata"}) {
-    const std::filesystem::path candidate = metadata / "roblox_compatibility.json";
-    std::error_code error;
-    if (std::filesystem::is_regular_file(candidate, error)) return candidate;
-  }
-  return fallback;
+  char* text = melon_offer_catalog_path(executable.c_str(), fallback.c_str());
+  if (text == nullptr) return fallback;
+  return std::filesystem::path(TakeString(text));
 }
 
 RobloxUpdateOffer ReadRobloxUpdateOffer(const std::filesystem::path& data_root,
@@ -86,36 +93,28 @@ RobloxUpdateOffer ReadRobloxUpdateOffer(const std::filesystem::path& data_root,
                                         std::string_view runtime_build_id,
                                         std::string_view checked_name,
                                         std::uint64_t checked_code) {
-  RobloxUpdateOffer offer;
-  const Version installed = ReadVersion(ReadStateFile(data_root / "current.json"));
-  offer.installed_name = installed.name;
-  offer.installed_code = installed.code;
   const CompatibilityCatalogResult supported = LoadCompatibilityCatalog(catalog);
   const std::optional<SupportedPayloadProfile> pinned =
       supported ? PreferredSupportedProfile(supported.profiles) : std::nullopt;
-  if (installed.code == 0) {
-    if (pinned) offer.download_bytes = ArchiveBytes(catalog, pinned->version_code);
-    return offer;
-  }
-  const nlohmann::json state = ReadStateFile(data_root / "update.json");
-  Version newest;
-  for (const Version& known :
-       {ReadVersion(Field(state, "latest_seen")),
-        ReadVersion(Field(state, "latest_downloaded")),
-        Version{std::string(checked_name), checked_code},
-        pinned ? Version{pinned->version_name, pinned->version_code} : Version{}}) {
-    if (known.code > newest.code) newest = known;
-  }
-  if (newest.code <= installed.code) return offer;
-  const nlohmann::json& rejected = Field(state, "latest_rejected");
-  const nlohmann::json& rejected_runtime = Field(rejected, "runtime_build_id");
-  if (!runtime_build_id.empty() && rejected_runtime.is_string() &&
-      rejected_runtime.get_ref<const std::string&>() == runtime_build_id &&
-      ReadVersion(rejected).code >= newest.code) {
-    return offer;
-  }
-  offer.newer_name = newest.name;
-  offer.newer_code = newest.code;
+  const std::uint64_t archive_bytes =
+      pinned ? ArchiveBytes(catalog, pinned->version_code) : 0;
+  const std::string runtime(runtime_build_id);
+  const std::string checked(checked_name);
+  const std::string pinned_name = pinned ? pinned->version_name : "";
+  char* text = melon_offer_read(
+      data_root.c_str(), runtime.c_str(), checked.c_str(), checked_code,
+      pinned ? 1 : 0, pinned_name.c_str(), pinned ? pinned->version_code : 0,
+      archive_bytes);
+  RobloxUpdateOffer offer;
+  if (text == nullptr) return offer;
+  const std::string contents = TakeString(text);
+  const auto json = nlohmann::json::parse(contents, nullptr, false);
+  if (json.is_discarded() || !json.is_object()) return offer;
+  offer.installed_name = json.value("installed_name", std::string());
+  offer.installed_code = json.value("installed_code", std::uint64_t{0});
+  offer.newer_name = json.value("newer_name", std::string());
+  offer.newer_code = json.value("newer_code", std::uint64_t{0});
+  offer.download_bytes = json.value("download_bytes", std::uint64_t{0});
   return offer;
 }
 
