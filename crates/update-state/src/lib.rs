@@ -6371,6 +6371,219 @@ pub extern "C" fn melon_uc_reference_payload_ids(input_json: *const c_char) -> *
     ).to_string())
 }
 
+
+// ------------------------------------------------- payload store leftovers --
+
+pub fn acquire_store_lock(root: &Path) -> Result<std::fs::File, String> {
+    std::fs::create_dir_all(root.join("payloads"))
+        .map_err(|_| "cannot create payload store".to_string())?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true)
+        .create(true)
+        .custom_flags(0o400000 | 0o2000000)
+        .mode(0o600);
+    let file = opts
+        .open(root.join(".payload-store.lock"))
+        .map_err(|_| "cannot open payload store lock".to_string())?;
+    lock_exclusive_within(file.as_raw_fd(), 30_000, "payload store lock")?;
+    Ok(file)
+}
+
+pub fn verify_installed_payload(
+    root: &Path,
+    payload_id: &str,
+    contents: &str,
+    inspect: Option<InspectFn>,
+    inspect_ctx: *mut std::ffi::c_void,
+    verify: Option<InspectFn>,
+    verify_ctx: *mut std::ffi::c_void,
+) -> bool {
+    let directory = root.join("payloads").join(payload_id);
+    let inspected = inspect_json(inspect, inspect_ctx, &directory);
+    let populated = populate_inspected(root, payload_id, contents, &inspected);
+    if !populated.error.is_empty() {
+        return false;
+    }
+    let verified = inspect_json(verify, verify_ctx, &directory);
+    meta_str(&verified, "error").is_empty()
+}
+
+pub fn collect_garbage(
+    root: &Path,
+    keep: &[String],
+) -> (Vec<String>, u64, String) {
+    // Every start gets here, and recovery hashes the whole installed
+    // payload, so that is left to the next publication.
+    if let Err(error) = no_pending_recovery(root) {
+        return (Vec::new(), 0, error);
+    }
+    let candidates = match garbage_candidates(root, keep) {
+        Ok(c) => c,
+        Err(error) => return (Vec::new(), 0, error),
+    };
+    let mut removed: Vec<String> = Vec::new();
+    let mut freed: u64 = 0;
+    for payload in &candidates {
+        let (ok, size) = remove_payload_tree(payload);
+        if ok {
+            freed += size;
+            removed.push(
+                payload
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_string())
+                    .unwrap_or_default(),
+            );
+        }
+    }
+    (removed, freed, String::new())
+}
+
+pub fn payload_status_json(root: &Path) -> Result<String, String> {
+    let current = read_payload_manifest(&root.join("current.json"), true);
+    let previous = read_payload_manifest(&root.join("previous_good.json"), true);
+    if !current.error.is_empty() {
+        return Err(current.error);
+    }
+    if !previous.error.is_empty() {
+        return Err(previous.error);
+    }
+    let updates = read_state_file(&root.join("update.json"))
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .filter(|v| v.is_object())
+        .unwrap_or(serde_json::Value::Null);
+    let parse_or_null = |contents: &str| -> serde_json::Value {
+        if contents.is_empty() {
+            serde_json::Value::Null
+        } else {
+            serde_json::from_str(contents).unwrap_or(serde_json::Value::Null)
+        }
+    };
+    let document = serde_json::json!({
+        "updates": updates,
+        "current": parse_or_null(&current.contents),
+        "previous_good": parse_or_null(&previous.contents),
+    });
+    let mut text = serde_json::to_string_pretty(&document).unwrap_or_default();
+    text.push('\n');
+    Ok(text)
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_acquire_lock(
+    root: *const c_char,
+    err_out: *mut *mut c_char,
+) -> i32 {
+    if root.is_null() {
+        return -1;
+    }
+    let root_path =
+        Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    match acquire_store_lock(root_path) {
+        Ok(file) => {
+            use std::os::unix::io::IntoRawFd;
+            file.into_raw_fd()
+        }
+        Err(error) => {
+            if !err_out.is_null() {
+                if let Ok(cs) = CString::new(error) {
+                    unsafe { *err_out = cs.into_raw() };
+                }
+            }
+            -1
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_verify_installed(
+    input_json: *const c_char,
+    inspect_addr: usize,
+    inspect_ctx: *mut std::ffi::c_void,
+    verify_addr: usize,
+    verify_ctx: *mut std::ffi::c_void,
+) -> i32 {
+    if input_json.is_null() {
+        return 0;
+    }
+    let input: serde_json::Value = serde_json::from_str(&cstr(input_json))
+        .unwrap_or(serde_json::Value::Null);
+    let get_str = |key: &str| {
+        input
+            .get(key)
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string()
+    };
+    if verify_installed_payload(
+        Path::new(&get_str("root")),
+        &get_str("payload_id"),
+        &get_str("contents"),
+        ops_fn(inspect_addr),
+        inspect_ctx,
+        ops_fn(verify_addr),
+        verify_ctx,
+    ) {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_collect_garbage(
+    input_json: *const c_char,
+) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value = serde_json::from_str(&cstr(input_json))
+        .unwrap_or(serde_json::Value::Null);
+    let root = input
+        .get("root")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let keep: Vec<String> = input
+        .get("keep")
+        .and_then(|v| v.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|i| i.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let (removed, freed, error) =
+        collect_garbage(Path::new(&root), &keep);
+    let doc = serde_json::json!({
+        "error": error,
+        "removed": removed,
+        "freed_bytes": freed,
+    });
+    out_string(&doc.to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_status_json(
+    input_json: *const c_char,
+) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value = serde_json::from_str(&cstr(input_json))
+        .unwrap_or(serde_json::Value::Null);
+    let root = input
+        .get("root")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let doc = match payload_status_json(Path::new(&root)) {
+        Ok(json) => serde_json::json!({"error": "", "json": json}),
+        Err(error) => serde_json::json!({"error": error, "json": ""}),
+    };
+    out_string(&doc.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -8904,5 +9117,70 @@ mod coordinator_leftover_tests {
             "x86_64",
         )
         .is_empty());
+    }
+}
+
+#[cfg(test)]
+mod payload_store_leftover_tests {
+    use super::*;
+
+
+    fn ps_test_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir()
+            .join(format!("melon-ps-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn acquire_lock_creates_and_locks() {
+        let root = PathBuf::from(format!(
+            "/tmp/melon-ps-lock-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let _file = acquire_store_lock(&root).unwrap();
+        assert!(root.join("payloads").is_dir());
+        assert!(root.join(".payload-store.lock").is_file());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn collect_garbage_removes_unreferenced() {
+        let root = ps_test_dir("garbage");
+        let payloads = root.join("payloads");
+        std::fs::create_dir_all(payloads.join("25104-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")).unwrap();
+        std::fs::write(payloads.join("25104-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/file"), b"keep").unwrap();
+        std::fs::create_dir_all(payloads.join("25104-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")).unwrap();
+        std::fs::write(payloads.join("25104-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/file"), b"drop-data").unwrap();
+        std::fs::write(
+            root.join("current.json"),
+            "{\"schema_version\":1,\"payload_id\":\"25104-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"payload_path\":\"payloads/25104-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+        )
+        .unwrap();
+        let (removed, freed, error) = collect_garbage(&root, &[]);
+        assert!(error.is_empty(), "{error}");
+        assert_eq!(removed, vec!["25104-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string()]);
+        assert!(freed >= 9);
+        assert!(payloads.join("25104-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/file").exists());
+        assert!(!payloads.join("25104-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb").exists());
+    }
+
+    #[test]
+    fn status_json_shapes() {
+        let root = ps_test_dir("status");
+        let text = payload_status_json(&root).unwrap();
+        assert!(text.contains("\"current\": null"), "{text}");
+        assert!(text.ends_with('\n'));
+        std::fs::write(
+            root.join("current.json"),
+            "{\"schema_version\":1,\"payload_id\":\"25104-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"payload_path\":\"payloads/25104-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"activated_at_epoch\":5}",
+        )
+        .unwrap();
+        std::fs::write(root.join("update.json"), "{\"phase\":\"current\"}").unwrap();
+        let text = payload_status_json(&root).unwrap();
+        assert!(text.contains("\"payload_id\": \"25104-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""), "{text}");
+        assert!(text.contains("\"phase\": \"current\""), "{text}");
     }
 }

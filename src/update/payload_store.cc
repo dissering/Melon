@@ -97,6 +97,12 @@ int melon_ps_no_pending_recovery(const char* root, char** err_out);
 char* melon_ps_remove_recovery(const char* path, int current_published,
                                const char* error_in);
 void melon_state_free_string(char* text);
+int melon_ps_acquire_lock(const char* root, char** err_out);
+int melon_ps_verify_installed(const char* input_json, size_t inspect_addr,
+                              void* inspect_ctx, size_t verify_addr,
+                              void* verify_ctx);
+char* melon_ps_collect_garbage(const char* input_json);
+char* melon_ps_status_json(const char* input_json);
 }
 
 namespace melon::update {
@@ -112,22 +118,13 @@ std::string TakePsString(char* text) {
 class StoreLock final {
  public:
   StoreLock(const std::filesystem::path& root, std::string* error) {
-    std::error_code filesystem_error;
-    std::filesystem::create_directories(root / "payloads", filesystem_error);
-    if (filesystem_error) {
-      *error = "cannot create payload store";
-      return;
+    char* error_message = nullptr;
+    descriptor_ = melon_ps_acquire_lock(root.c_str(), &error_message);
+    if (descriptor_ < 0 && error != nullptr) {
+      *error = error_message != nullptr ? error_message
+                                        : "cannot open payload store lock";
     }
-    descriptor_ = open((root / ".payload-store.lock").c_str(),
-                       O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    std::string lock_error = "cannot open payload store lock";
-    if (descriptor_ < 0 ||
-        !LockExclusiveWithin(descriptor_, std::chrono::seconds(30),
-                             "payload store lock", &lock_error)) {
-      *error = lock_error;
-      if (descriptor_ >= 0) close(descriptor_);
-      descriptor_ = -1;
-    }
+    melon_state_free_string(error_message);
   }
 
   ~StoreLock() {
@@ -145,40 +142,6 @@ bool ValidPayloadId(std::string_view value) {
   return melon_ps_valid_payload_id(text.c_str()) != 0;
 }
 
-std::string ReadRegular(const std::filesystem::path& path, std::size_t maximum,
-                        std::string* error, bool missing_ok = false) {
-  const int descriptor = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-  if (descriptor < 0) {
-    if (missing_ok && errno == ENOENT) return {};
-    *error = "cannot open payload-store file: " + path.string();
-    return {};
-  }
-  struct stat metadata = {};
-  if (fstat(descriptor, &metadata) != 0 || !S_ISREG(metadata.st_mode) ||
-      metadata.st_size < 0 ||
-      static_cast<std::uintmax_t>(metadata.st_size) > maximum) {
-    close(descriptor);
-    *error = "payload-store file is not a bounded regular file";
-    return {};
-  }
-  std::string contents;
-  contents.reserve(static_cast<std::size_t>(metadata.st_size));
-  std::array<char, 16U * 1024U> buffer{};
-  while (true) {
-    const ssize_t bytes = read(descriptor, buffer.data(), buffer.size());
-    if (bytes == 0) break;
-    if (bytes < 0) {
-      if (errno == EINTR) continue;
-      close(descriptor);
-      *error = "cannot read payload-store file";
-      return {};
-    }
-    contents.append(buffer.data(), static_cast<std::size_t>(bytes));
-  }
-  close(descriptor);
-  return contents;
-}
-
 extern "C" int PsManifestFaultTrampoline(const char* destination, int phase,
                                          void* ctx) {
   const auto& fault = *static_cast<const ManifestWriteFault*>(ctx);
@@ -189,299 +152,9 @@ extern "C" int PsManifestFaultTrampoline(const char* destination, int phase,
              : 0;
 }
 
-bool WriteAtomic(const std::filesystem::path& root,
-                 const std::filesystem::path& destination,
-                 std::string_view contents, std::string* error,
-                 const ManifestWriteFault& fault = {}) {
-  size_t fault_address = 0;
-  if (fault) {
-    auto function = &PsManifestFaultTrampoline;
-    std::memcpy(&fault_address, &function, sizeof(fault_address));
-  }
-  char* error_message = nullptr;
-  const int ok = melon_ps_write_atomic(
-      root.c_str(), destination.c_str(),
-      reinterpret_cast<const unsigned char*>(contents.data()), contents.size(),
-      fault_address,
-      fault ? const_cast<ManifestWriteFault*>(&fault) : nullptr,
-      &error_message);
-  if (ok != 0) return true;
-  if (error_message != nullptr) {
-    if (error != nullptr) *error = error_message;
-    melon_state_free_string(error_message);
-  } else if (error != nullptr) {
-    *error = "cannot create atomic payload manifest";
-  }
-  return false;
-}
-
-// One flush covers every file, directory entry and rename of a payload, where
-// an fsync per file would cost a slow disk one wait for each asset.
-bool FlushFilesystem(int descriptor) {
-  return melon_ps_flush_filesystem(descriptor) != 0;
-}
-
-// CopyTree publishes payloads read-only, so the directories have to be made
-// writable again before anything in them can be unlinked.
-bool RemovePayloadTree(const std::filesystem::path& payload,
-                       std::uintmax_t* freed_bytes) {
-  uint64_t freed = 0;
-  const bool ok =
-      melon_ps_remove_tree(payload.c_str(), freed_bytes != nullptr ? &freed : nullptr) != 0;
-  if (ok && freed_bytes != nullptr) *freed_bytes += freed;
-  return ok;
-}
-
-nlohmann::json MetadataContentJson(const PayloadMetadata& metadata) {
-  return {{"library_sha256", metadata.library_sha256},
-          {"base_apk_sha256", metadata.base_apk_sha256},
-          {"split_apk_sha256", metadata.split_apk_sha256},
-          {"webrtc_library_sha256", metadata.webrtc_library_sha256},
-          {"asset_tree_sha256", metadata.asset_tree_sha256},
-          {"asset_file_count", metadata.asset_file_count}};
-}
-
-bool SamePayloadContent(const PayloadMetadata& left,
-                        const PayloadMetadata& right) {
-  return melon_ps_same_content(MetadataContentJson(left).dump().c_str(),
-                               MetadataContentJson(right).dump().c_str()) != 0;
-}
-
-std::string TimestampSuffix() {
-  return TakePsString(melon_ps_timestamp_suffix());
-}
-
-bool QuarantinePayloadCollision(const std::filesystem::path& root,
-                                const std::filesystem::path& payload,
-                                std::string_view payload_id,
-                                std::string* error) {
-  const std::string id(payload_id);
-  char* error_message = nullptr;
-  if (melon_ps_quarantine(root.c_str(), payload.c_str(), id.c_str(),
-                          &error_message) != 0) {
-    return true;
-  }
-  if (error_message != nullptr) {
-    if (error != nullptr) *error = error_message;
-    melon_state_free_string(error_message);
-  } else if (error != nullptr) {
-    *error = "cannot quarantine corrupt payload collision";
-  }
-  return false;
-}
-
-// A payload tree is several hundred MiB. On a copy-on-write filesystem a
-// reflink shares the extents instead of duplicating them, and copy_file_range
-// keeps the bytes inside the kernel; both fall back to an ordinary copy.
-// A hard link is deliberately not used: CopyTree makes the result read-only
-// while the source stays writable, and a shared inode would break that.
-bool CloneOrCopyFile(const std::filesystem::path& source,
-                     const std::filesystem::path& destination) {
-  return melon_ps_clone_copy(source.c_str(), destination.c_str()) != 0;
-}
-
-bool CopyTree(const std::filesystem::path& source,
-              const std::filesystem::path& destination, std::string* error) {
-  char* error_message = nullptr;
-  if (melon_ps_copy_tree(source.c_str(), destination.c_str(),
-                         &error_message) != 0) {
-    return true;
-  }
-  if (error_message != nullptr) {
-    if (error != nullptr) *error = error_message;
-    melon_state_free_string(error_message);
-  } else if (error != nullptr) {
-    *error = "cannot copy payload into immutable store";
-  }
-  return false;
-}
-
-struct ManifestIdentity {
-  std::string payload_id;
-  std::string contents;
-  std::string error;
-
-  explicit operator bool() const { return error.empty(); }
-};
-
-ManifestIdentity ReadManifest(const std::filesystem::path& path,
-                              bool missing_ok = false) {
-  ManifestIdentity result;
-  const std::string contents = TakePsString(
-      melon_ps_read_manifest(path.c_str(), missing_ok ? 1 : 0));
-  const auto blob = nlohmann::json::parse(contents, nullptr, false);
-  if (blob.is_discarded() || !blob.is_object()) {
-    result.error = "active payload manifest is invalid";
-    return result;
-  }
-  result.payload_id = blob.value("payload_id", std::string());
-  result.contents = blob.value("contents", std::string());
-  result.error = blob.value("error", std::string());
-  return result;
-}
-
-bool ExactSupported(const std::filesystem::path& compatibility,
-                    const PayloadMetadata& metadata, std::string* error) {
-  const CompatibilityCatalogResult catalog =
-      LoadCompatibilityCatalog(compatibility);
-  if (!catalog) {
-    *error = catalog.error;
-    return false;
-  }
-  nlohmann::json profiles_json = nlohmann::json::array();
-  for (const auto& profile : catalog.profiles) {
-    profiles_json.push_back({{"version_name", profile.version_name},
-                             {"version_code", profile.version_code},
-                             {"elf_build_id", profile.elf_build_id}});
-  }
-  const bool found =
-      melon_ps_exact_supported(profiles_json.dump().c_str(),
-                               metadata.version_code,
-                               metadata.version_name.c_str(),
-                               metadata.build_id.c_str()) != 0;
-  if (!found) {
-    *error = "payload is not an exact default-supported profile";
-    return false;
-  }
-  return true;
-}
-
-nlohmann::json ActivationManifestJson(
-    const PayloadIntegrityResult& payload, const std::string& generation) {
-  const std::string input = nlohmann::json{
-      {"payload_id", payload.payload_id},
-      {"version_name", payload.metadata.version_name},
-      {"version_code", payload.metadata.version_code},
-      {"elf_build_id", payload.metadata.build_id},
-      {"payload_sha256", payload.metadata.library_sha256},
-      {"activated_at_epoch",
-       std::chrono::duration_cast<std::chrono::seconds>(
-           std::chrono::system_clock::now().time_since_epoch())
-           .count()},
-      {"generation", generation},
-  }.dump();
-  const auto manifest = nlohmann::json::parse(
-      TakePsString(melon_ps_activation_manifest(input.c_str())), nullptr,
-      false);
-  return manifest.is_object() ? manifest : nlohmann::json::object();
-}
-
-nlohmann::json ActivationManifest(const PayloadIntegrityResult& payload) {
-  return ActivationManifestJson(payload, "");
-}
-
-nlohmann::json ProbationActivationManifest(
-    const PayloadIntegrityResult& payload,
-    const CandidateApprovalResult& approval) {
-  return ActivationManifestJson(payload, approval.generation);
-}
-
-bool PopulateInspectedResult(
-    const std::filesystem::path& root, const ManifestIdentity& manifest,
-    PayloadStoreResult* result,
-    PayloadIntegrityResult* verified_payload = nullptr) {
-  // Validation/merging logic lives in the Rust update-state crate; the
-  // payload inspection itself stays a direct call.
-  result->payload_id = manifest.payload_id;
-  result->payload_directory = root / "payloads" / result->payload_id;
-  const PayloadIntegrityResult payload =
-      InspectPreparedPayload(result->payload_directory);
-  const nlohmann::json input = {
-      {"root", root.string()},
-      {"manifest",
-       {{"payload_id", manifest.payload_id},
-        {"contents", manifest.contents}}},
-      {"inspect",
-       {{"error", payload.error},
-        {"payload_id", payload.payload_id},
-        {"version_name", payload.metadata.version_name},
-        {"version_code", payload.metadata.version_code},
-        {"build_id", payload.metadata.build_id},
-        {"library_sha256", payload.metadata.library_sha256}}},
-  };
-  const std::string contents =
-      TakePsString(melon_ps_populate(input.dump().c_str()));
-  const auto blob = nlohmann::json::parse(contents, nullptr, false);
-  if (blob.is_discarded() || !blob.is_object()) {
-    result->error = "active payload manifest is invalid";
-    return false;
-  }
-  result->version_name = blob.value("version_name", std::string());
-  result->version_code = blob.value("version_code", std::uint64_t{0});
-  result->build_id = blob.value("build_id", std::string());
-  result->host_abi_profile = blob.value("host_abi_profile", std::string());
-  result->compatibility_manifest =
-      blob.value("compatibility_manifest", std::string());
-  result->approval_receipt = blob.value("approval_receipt", std::string());
-  result->error = blob.value("error", std::string());
-  if (!result->error.empty()) return false;
-  if (verified_payload != nullptr) *verified_payload = payload;
-  return true;
-}
-
-bool PersistPayloadSha256(const std::filesystem::path& root,
-                          const ManifestIdentity& manifest,
-                          const PayloadIntegrityResult& payload,
-                          std::string* error) {
-  const std::string contents = TakePsString(melon_ps_persist_sha256(
-      manifest.contents.c_str(), payload.metadata.library_sha256.c_str()));
-  const auto blob = nlohmann::json::parse(contents, nullptr, false);
-  if (blob.is_discarded() || !blob.is_object()) {
-    *error = "active payload manifest is invalid";
-    return false;
-  }
-  *error = blob.value("error", std::string());
-  if (!error->empty()) return false;
-  if (!blob.value("needs_write", false)) return true;
-  return WriteAtomic(root, root / "current.json",
-                     blob.value("contents", std::string()), error);
-}
-
-constexpr const char* kPreviousRecovery = ".previous_good-recovery.json";
-constexpr const char* kAbsentRecovery = ".previous_good-recovery.absent";
-
-// Inspect the directory entry itself: a dangling symlink is also a pending
-// recovery artifact, and an inspection failure must never authorize deletion.
-bool NoPendingRecovery(const std::filesystem::path& root, std::string* error) {
-  char* error_message = nullptr;
-  if (melon_ps_no_pending_recovery(root.c_str(), &error_message) != 0) {
-    return true;
-  }
-  if (error_message != nullptr) {
-    if (error != nullptr) *error = error_message;
-    melon_state_free_string(error_message);
-  } else if (error != nullptr) {
-    *error = "previous_good recovery is pending";
-  }
-  return false;
-}
-
-bool RemoveRecovery(const std::filesystem::path& recovery, std::string* error,
-                    bool current_published = false) {
-  const std::string contents = TakePsString(melon_ps_remove_recovery(
-      recovery.c_str(), current_published ? 1 : 0,
-      (error != nullptr ? *error : "").c_str()));
-  const auto blob = nlohmann::json::parse(contents, nullptr, false);
-  if (blob.is_discarded() || !blob.is_object()) return false;
-  if (error != nullptr) *error = blob.value("error", std::string());
-  return blob.value("ok", false);
-}
-
 extern "C" int PsVerifyInstalledTrampoline(const char* root,
                                            const char* payload_id,
-                                           const char* contents,
-                                           void* /*ctx*/) {
-  ManifestIdentity manifest;
-  manifest.payload_id = payload_id != nullptr ? payload_id : "";
-  manifest.contents = contents != nullptr ? contents : "";
-  PayloadStoreResult installed;
-  const std::filesystem::path root_path =
-      root != nullptr ? root : std::filesystem::path();
-  if (!PopulateInspectedResult(root_path, manifest, &installed)) {
-    return 0;
-  }
-  return VerifyPreparedPayload(installed.payload_directory) ? 1 : 0;
-}
+                                           const char* contents, void* ctx);
 
 size_t FaultAddress(const ManifestWriteFault& fault) {
   if (!fault) return 0;
@@ -664,6 +337,18 @@ size_t ValidateApprovalAddress() {
   return address;
 }
 
+extern "C" int PsVerifyInstalledTrampoline(const char* root,
+                                           const char* payload_id,
+                                           const char* contents,
+                                           void* /*ctx*/) {
+  const nlohmann::json input = {
+      {"root", root != nullptr ? root : ""},
+      {"payload_id", payload_id != nullptr ? payload_id : ""},
+      {"contents", contents != nullptr ? contents : ""}};
+  return melon_ps_verify_installed(input.dump().c_str(), InspectAddress(),
+                                   nullptr, VerifyPayloadAddress(), nullptr);
+}
+
 PayloadStoreResult StoreResultFromRust(char* raw) {
   if (raw == nullptr) {
     PayloadStoreResult result;
@@ -831,35 +516,26 @@ PayloadGarbageResult PayloadStore::CollectGarbage(
   PayloadGarbageResult result;
   StoreLock lock(root_, &result.error);
   if (!lock) return result;
-  // Every start gets here, and recovery hashes the whole installed payload, so
-  // that is left to the next publication.
-  if (!NoPendingRecovery(root_, &result.error)) return result;
-  // Candidate selection lives in the Rust update-state crate; tree
-  // removal below stays here.
   nlohmann::json keep_json = nlohmann::json::array();
   for (const std::string& id : keep) {
     keep_json.push_back(id);
   }
-  const std::string contents = TakePsString(melon_ps_garbage_candidates(
-      root_.c_str(), keep_json.dump().c_str()));
-  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  const nlohmann::json input = {{"root", root_.string()},
+                                {"keep", std::move(keep_json)}};
+  const auto blob = nlohmann::json::parse(
+      TakePsString(melon_ps_collect_garbage(input.dump().c_str())), nullptr,
+      false);
   if (blob.is_discarded() || !blob.is_object()) {
     result.error = "cannot inspect the payload store";
     return result;
   }
   result.error = blob.value("error", std::string());
   if (!result.error.empty()) return result;
-  std::vector<std::filesystem::path> superseded;
-  if (blob.contains("candidates") && blob["candidates"].is_array()) {
-    for (const auto& candidate : blob["candidates"]) {
-      if (candidate.is_string()) {
-        superseded.emplace_back(candidate.get<std::string>());
-      }
-    }
-  }
-  for (const std::filesystem::path& payload : superseded) {
-    if (RemovePayloadTree(payload, &result.freed_bytes)) {
-      result.removed.push_back(payload.filename().string());
+  result.freed_bytes = blob.value("freed_bytes", std::uint64_t{0});
+  const auto found = blob.find("removed");
+  if (found != blob.end() && found->is_array()) {
+    for (const auto& item : *found) {
+      if (item.is_string()) result.removed.push_back(item.get<std::string>());
     }
   }
   return result;
@@ -870,24 +546,16 @@ std::string PayloadStore::StatusJson(std::string* output_error) const {
   std::string* error = output_error != nullptr ? output_error : &local_error;
   StoreLock lock(root_, error);
   if (!lock) return {};
-  const ManifestIdentity current = ReadManifest(root_ / "current.json", true);
-  const ManifestIdentity previous =
-      ReadManifest(root_ / "previous_good.json", true);
-  if (!current.error.empty() || !previous.error.empty()) {
-    *error = !current.error.empty() ? current.error : previous.error;
+  const nlohmann::json input = {{"root", root_.string()}};
+  const auto blob = nlohmann::json::parse(
+      TakePsString(melon_ps_status_json(input.dump().c_str())), nullptr,
+      false);
+  if (blob.is_discarded() || !blob.is_object()) {
+    *error = "cannot inspect the payload store";
     return {};
   }
-  nlohmann::json document;
-  document["updates"] = ReadStateFile(root_ / "update.json");
-  document["current"] =
-      current.contents.empty()
-          ? nlohmann::json(nullptr)
-          : nlohmann::json::parse(current.contents, nullptr, false, true);
-  document["previous_good"] =
-      previous.contents.empty()
-          ? nlohmann::json(nullptr)
-          : nlohmann::json::parse(previous.contents, nullptr, false, true);
-  return document.dump(2) + "\n";
+  *error = blob.value("error", std::string());
+  return blob.value("json", std::string());
 }
 
 }  // namespace melon::update
