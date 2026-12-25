@@ -538,6 +538,23 @@ add_custom_command(
 add_custom_target(melon_apkpure_provider_rust DEPENDS "${MELON_APK_LIB}")
 add_dependencies(melon_update melon_apkpure_provider_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_APK_LIB}")
+set(MELON_PI_LIB
+    "${CMAKE_BINARY_DIR}/payload-integrity-rust/libpayload_integrity.a")
+add_custom_command(
+  OUTPUT "${MELON_PI_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/payload-integrity-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/payload-integrity/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/payload-integrity-rust/target/release/libpayload_integrity.a"
+          "${MELON_PI_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/payload-integrity/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/payload-integrity/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_payload_integrity_rust DEPENDS "${MELON_PI_LIB}")
+add_dependencies(melon_update melon_payload_integrity_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_PI_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(

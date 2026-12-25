@@ -1,104 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// SHA-256 hashing (text/file/asset-tree) and prepared-payload
+// inspection live in the Rust payload-integrity crate
+// (crates/payload-integrity); this file is the thin C++ wrapper behind
+// the unchanged header API. The opaque Rust digest rides in context_;
+// VerifyPreparedPayload's digest-record orchestration stays here.
 #include "update/payload_integrity.h"
 
-#define JSON_NOEXCEPTION 1
-#include <fcntl.h>
-#include <openssl/evp.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
-#include <algorithm>
-#include <array>
-#include <atomic>
-#include <cctype>
-#include <cerrno>
-#include <filesystem>
-#include <limits>
-#include <mutex>
 #include <nlohmann/json.hpp>
 #include <string>
-#include <thread>
+#include <utility>
 #include <vector>
 
 #include "compat/file_digest_record.h"
 #include "compat/guest_abi.h"
 
+extern "C" {
+void* melon_pi_digest_new();
+int melon_pi_digest_update(void* digest, const unsigned char* data,
+                           size_t size);
+char* melon_pi_digest_final_hex(void* digest, size_t max_chars);
+void melon_pi_digest_free(void* digest);
+char* melon_pi_hash_text(const unsigned char* data, size_t size,
+                         size_t max_hex_chars);
+char* melon_pi_hash_file(const char* path, char** err_out);
+char* melon_pi_hash_tree(const char* path, uint64_t* count_out,
+                         char** err_out);
+char* melon_pi_inspect(const char* directory, const char* split_apk_file,
+                       const char* split_hash_key);
+void melon_pi_free_string(char* text);
+}
+
 namespace melon::update {
 namespace {
 
-bool LowerHex(std::string_view value, std::size_t size) {
-  return value.size() == size &&
-         std::all_of(value.begin(), value.end(), [](unsigned char character) {
-           return std::isdigit(character) ||
-                  (character >= 'a' && character <= 'f');
-         });
+std::string TakeString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_pi_free_string(text);
+  return result;
 }
 
-std::string ReadMetadata(const std::filesystem::path& path,
-                         std::string* error) {
-  const int descriptor = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-  if (descriptor < 0) {
-    *error = "payload metadata is unavailable";
-    return {};
-  }
-  struct stat metadata = {};
-  if (fstat(descriptor, &metadata) != 0 || !S_ISREG(metadata.st_mode) ||
-      metadata.st_size < 0 || metadata.st_size > 1024 * 1024) {
-    close(descriptor);
-    *error = "payload metadata is not a bounded regular file";
-    return {};
-  }
-  std::string contents;
-  contents.reserve(static_cast<std::size_t>(metadata.st_size));
-  std::array<char, 16U * 1024U> buffer{};
-  while (true) {
-    const ssize_t bytes = read(descriptor, buffer.data(), buffer.size());
-    if (bytes == 0) break;
-    if (bytes < 0) {
-      if (errno == EINTR) continue;
-      close(descriptor);
-      *error = "cannot read payload metadata";
-      return {};
-    }
-    contents.append(buffer.data(), static_cast<std::size_t>(bytes));
-  }
-  close(descriptor);
-  return contents;
-}
-
-std::string FormatHex(const unsigned char* data, std::size_t size,
-                      std::size_t max_chars = 0) {
-  static constexpr char kHex[] = "0123456789abcdef";
-  const std::size_t limit =
-      (max_chars > 0 && max_chars < size * 2U) ? max_chars : size * 2U;
-  std::string hex;
-  hex.reserve(limit);
-  for (std::size_t i = 0; i < size && hex.size() < limit; ++i) {
-    hex.push_back(kHex[(data[i] >> 4) & 0x0f]);
-    if (hex.size() < limit) {
-      hex.push_back(kHex[data[i] & 0x0f]);
-    }
-  }
-  return hex;
+bool TakeError(char* error_message, std::string* error) {
+  if (error_message == nullptr) return false;
+  if (error != nullptr) *error = error_message;
+  melon_pi_free_string(error_message);
+  return true;
 }
 
 }  // namespace
 
-FileDigest::FileDigest() : context_(EVP_MD_CTX_new()) {
-  if (context_ != nullptr &&
-      EVP_DigestInit_ex(context_, EVP_sha256(), nullptr) != 1) {
-    EVP_MD_CTX_free(context_);
-    context_ = nullptr;
-  }
-}
+FileDigest::FileDigest()
+    : context_(reinterpret_cast<evp_md_ctx_st*>(melon_pi_digest_new())) {}
 
 FileDigest::~FileDigest() {
-  if (context_ != nullptr) EVP_MD_CTX_free(context_);
+  if (context_ != nullptr) {
+    melon_pi_digest_free(context_);
+    context_ = nullptr;
+  }
 }
 
 bool FileDigest::Update(const void* data, std::size_t size) {
   if (size == 0) return context_ != nullptr;
   return context_ != nullptr && data != nullptr &&
-         EVP_DigestUpdate(context_, data, size) == 1;
+         melon_pi_digest_update(
+             context_, reinterpret_cast<const unsigned char*>(data), size) != 0;
 }
 
 bool FileDigest::Update(std::string_view bytes) {
@@ -106,28 +71,16 @@ bool FileDigest::Update(std::string_view bytes) {
 }
 
 std::string FileDigest::FinalHex(std::size_t max_chars) {
-  unsigned char digest[EVP_MAX_MD_SIZE] = {};
-  unsigned int size = 0;
-  if (context_ == nullptr ||
-      EVP_DigestFinal_ex(context_, digest, &size) != 1 || size != 32U) {
-    return {};
-  }
-  return FormatHex(digest, size, max_chars);
+  if (context_ == nullptr) return {};
+  return TakeString(melon_pi_digest_final_hex(context_, max_chars));
 }
 
 std::string HashText(std::string_view text, std::size_t max_hex_chars,
                      std::string* error) {
-  unsigned char digest[EVP_MAX_MD_SIZE];
-  unsigned int len = 0;
-  if (EVP_Digest(text.data(), text.size(), digest, &len, EVP_sha256(),
-                 nullptr) != 1 ||
-      len != 32U) {
-    if (error != nullptr && error->empty()) {
-      *error = "cannot compute SHA-256 text digest";
-    }
-    return {};
-  }
-  return FormatHex(digest, len, max_hex_chars);
+  (void)error;
+  return TakeString(melon_pi_hash_text(
+      reinterpret_cast<const unsigned char*>(text.data()), text.size(),
+      max_hex_chars));
 }
 
 std::string HashText(std::string_view text, std::string* error) {
@@ -136,270 +89,59 @@ std::string HashText(std::string_view text, std::string* error) {
 
 std::string HashRegularFile(const std::filesystem::path& path,
                             std::string* output_error) {
-  std::string local_error;
-  std::string* error = output_error != nullptr ? output_error : &local_error;
-  const int descriptor = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-  if (descriptor < 0) {
-    *error = "cannot open regular file for hashing: " + path.string();
-    return {};
-  }
-  struct stat metadata = {};
-  if (fstat(descriptor, &metadata) != 0 || !S_ISREG(metadata.st_mode)) {
-    close(descriptor);
-    *error = "hash input is not a regular file: " + path.string();
-    return {};
-  }
-  FileDigest digest;
-  if (!digest.valid()) {
-    close(descriptor);
-    *error = "cannot initialise the file digest";
-    return {};
-  }
-  std::vector<unsigned char> buffer(256U * 1024U);
-  while (true) {
-    const ssize_t bytes = read(descriptor, buffer.data(), buffer.size());
-    if (bytes == 0) break;
-    if (bytes < 0) {
-      if (errno == EINTR) continue;
-      close(descriptor);
-      *error = "cannot hash regular file: " + path.string();
-      return {};
+  char* error_message = nullptr;
+  char* hex = melon_pi_hash_file(path.c_str(), &error_message);
+  if (hex == nullptr) {
+    if (!TakeError(error_message, output_error) && output_error != nullptr) {
+      *output_error = "cannot hash regular file: " + path.string();
     }
-    if (!digest.Update(buffer.data(), static_cast<std::size_t>(bytes))) {
-      close(descriptor);
-      *error = "cannot hash regular file: " + path.string();
-      return {};
-    }
+    return {};
   }
-  close(descriptor);
-  const std::string hex = digest.FinalHex();
-  if (hex.empty()) *error = "cannot finalise the hash of " + path.string();
-  return hex;
+  return TakeString(hex);
 }
 
 std::string HashAssetTree(const std::filesystem::path& root,
                           std::size_t* file_count, std::string* output_error) {
-  std::string local_error;
-  std::string* error = output_error != nullptr ? output_error : &local_error;
-  std::error_code filesystem_error;
-  const auto root_status =
-      std::filesystem::symlink_status(root, filesystem_error);
-  if (filesystem_error || !std::filesystem::is_directory(root_status) ||
-      std::filesystem::is_symlink(root_status)) {
-    *error = "asset root is not a real directory";
-    return {};
-  }
-  std::vector<std::filesystem::path> relative_files;
-  std::filesystem::recursive_directory_iterator iterator(
-      root, std::filesystem::directory_options::none, filesystem_error);
-  const std::filesystem::recursive_directory_iterator end;
-  while (!filesystem_error && iterator != end) {
-    const auto status = iterator->symlink_status(filesystem_error);
-    if (filesystem_error) break;
-    if (std::filesystem::is_symlink(status)) {
-      *error = "asset tree contains a symbolic link";
-      return {};
+  uint64_t count = 0;
+  char* error_message = nullptr;
+  char* hex = melon_pi_hash_tree(root.c_str(), &count, &error_message);
+  if (hex == nullptr) {
+    if (!TakeError(error_message, output_error) && output_error != nullptr) {
+      *output_error = "cannot enumerate asset tree";
     }
-    if (std::filesystem::is_regular_file(status)) {
-      relative_files.push_back(iterator->path().lexically_relative(root));
-    } else if (!std::filesystem::is_directory(status)) {
-      *error = "asset tree contains a non-regular entry";
-      return {};
-    }
-    iterator.increment(filesystem_error);
-  }
-  if (filesystem_error) {
-    *error = "cannot enumerate asset tree";
     return {};
   }
-  std::sort(relative_files.begin(), relative_files.end(),
-            [](const auto& left, const auto& right) {
-              return left.generic_string() < right.generic_string();
-            });
-  // Each file digest is independent; only the fold below depends on the sorted
-  // order, so the per-file work spreads across cores without changing the
-  // result. An asset tree holds a few thousand files.
-  std::vector<std::string> digests(relative_files.size());
-  std::atomic<std::size_t> next_index{0};
-  std::mutex error_mutex;
-  std::string first_error;
-  const auto hash_range = [&]() {
-    while (true) {
-      const std::size_t index = next_index.fetch_add(1);
-      if (index >= relative_files.size()) return;
-      {
-        const std::lock_guard<std::mutex> lock(error_mutex);
-        if (!first_error.empty()) return;
-      }
-      std::string local_failure;
-      std::string digest =
-          HashRegularFile(root / relative_files[index], &local_failure);
-      if (!local_failure.empty()) {
-        const std::lock_guard<std::mutex> lock(error_mutex);
-        if (first_error.empty()) first_error = std::move(local_failure);
-        return;
-      }
-      digests[index] = std::move(digest);
-    }
-  };
-  unsigned int workers = std::thread::hardware_concurrency();
-  if (workers == 0U) workers = 1U;
-  workers = std::min<unsigned int>(workers, 8U);
-  workers = std::min<unsigned int>(
-      workers, static_cast<unsigned int>(relative_files.size()));
-  std::vector<std::thread> pool;
-  pool.reserve(workers > 0U ? workers - 1U : 0U);
-  for (unsigned int index = 1; index < workers; ++index) {
-    pool.emplace_back(hash_range);
-  }
-  if (workers > 0U) hash_range();
-  for (std::thread& worker : pool) worker.join();
-  if (!first_error.empty()) {
-    *error = first_error;
-    return {};
-  }
-  FileDigest tree;
-  if (!tree.valid()) {
-    *error = "cannot initialise asset tree digest";
-    return {};
-  }
-  for (std::size_t index = 0; index < relative_files.size(); ++index) {
-    const unsigned char terminator = 0;
-    if (!tree.Update(digests[index]) || !tree.Update("  ") ||
-        !tree.Update(relative_files[index].generic_string()) ||
-        !tree.Update(&terminator, 1)) {
-      *error = "cannot update asset tree digest";
-      return {};
-    }
-  }
-  if (file_count != nullptr) *file_count = relative_files.size();
-  const std::string tree_hex = tree.FinalHex();
-  if (tree_hex.empty()) {
-    *error = "cannot finalise asset tree digest";
-    return {};
-  }
-  return tree_hex;
+  if (file_count != nullptr) *file_count = static_cast<std::size_t>(count);
+  return TakeString(hex);
 }
 
 PayloadIntegrityResult InspectPreparedPayload(
     const std::filesystem::path& directory) {
   PayloadIntegrityResult result;
-  std::error_code filesystem_error;
-  const auto root_status =
-      std::filesystem::symlink_status(directory, filesystem_error);
-  if (filesystem_error || !std::filesystem::is_directory(root_status) ||
-      std::filesystem::is_symlink(root_status)) {
-    result.error = "payload root is not a real directory";
-    return result;
-  }
-  for (const std::filesystem::path& relative : {
-           std::filesystem::path("libroblox.so"),
-           std::filesystem::path("sober_apk/base.apk"),
-           std::filesystem::path("sober_apk") / compat::kGuestSplitApkFile,
-           std::filesystem::path("roblox_payload.json"),
-       }) {
-    const auto status =
-        std::filesystem::symlink_status(directory / relative, filesystem_error);
-    if (filesystem_error || !std::filesystem::is_regular_file(status) ||
-        std::filesystem::is_symlink(status)) {
-      result.error = "payload is missing regular file: " + relative.string();
-      return result;
-    }
-  }
-  for (const std::filesystem::path& relative : {
-           std::filesystem::path("assets"),
-           std::filesystem::path("assets/content"),
-       }) {
-    const auto status =
-        std::filesystem::symlink_status(directory / relative, filesystem_error);
-    if (filesystem_error || !std::filesystem::is_directory(status) ||
-        std::filesystem::is_symlink(status)) {
-      result.error = "payload is missing real directory: " + relative.string();
-      return result;
-    }
-  }
-  const std::string contents =
-      ReadMetadata(directory / "roblox_payload.json", &result.error);
-  if (!result.error.empty()) return result;
-  const nlohmann::json document =
-      nlohmann::json::parse(contents, nullptr, false, true);
-  if (document.is_discarded() || !document.is_object() ||
-      !document.contains("schema_version") ||
-      !document["schema_version"].is_number_integer() ||
-      document["schema_version"] != 1 || !document.contains("version_code") ||
-      !document["version_code"].is_number_unsigned() ||
-      !document.contains("sha256") || !document["sha256"].is_object() ||
-      !document.contains("assets") || !document["assets"].is_object()) {
+  const std::string split_file(compat::kGuestSplitApkFile);
+  const std::string split_key(compat::kGuestSplitApkHashKey);
+  const std::string contents = TakeString(melon_pi_inspect(
+      directory.c_str(), split_file.c_str(), split_key.c_str()));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
     result.error = "payload metadata schema is invalid";
     return result;
   }
-  for (const char* field : {"package", "version_name", "elf_build_id"}) {
-    if (!document.contains(field) || !document[field].is_string()) {
-      result.error = "payload metadata identity or hashes are invalid";
-      return result;
-    }
-  }
-  for (const std::string& field :
-       {std::string("libroblox"), std::string("base_apk"),
-        std::string(compat::kGuestSplitApkHashKey)}) {
-    if (!document["sha256"].contains(field) ||
-        !document["sha256"][field].is_string()) {
-      result.error = "payload metadata identity or hashes are invalid";
-      return result;
-    }
-  }
-  if (!document["assets"].contains("sha256_tree") ||
-      !document["assets"]["sha256_tree"].is_string()) {
-    result.error = "payload metadata identity or hashes are invalid";
-    return result;
-  }
-  result.metadata.package_name = document.value("package", "");
-  result.metadata.version_name = document.value("version_name", "");
-  result.metadata.version_code = document["version_code"].get<std::uint64_t>();
-  result.metadata.build_id = document.value("elf_build_id", "");
-  result.metadata.library_sha256 = document["sha256"].value("libroblox", "");
-  result.metadata.base_apk_sha256 = document["sha256"].value("base_apk", "");
-  result.metadata.split_apk_sha256 =
-      document["sha256"].value(std::string(compat::kGuestSplitApkHashKey), "");
-  if (!document["assets"].contains("file_count") ||
-      !document["assets"]["file_count"].is_number_unsigned() ||
-      document["assets"]["file_count"] >
-          std::numeric_limits<std::size_t>::max()) {
-    result.error = "payload metadata asset count is invalid";
-    return result;
-  }
+  result.error = blob.value("error", std::string());
+  result.payload_id = blob.value("payload_id", std::string());
+  result.metadata.package_name = blob.value("package_name", std::string());
+  result.metadata.version_name = blob.value("version_name", std::string());
+  result.metadata.version_code = blob.value("version_code", std::uint64_t{0});
+  result.metadata.build_id = blob.value("build_id", std::string());
+  result.metadata.library_sha256 = blob.value("library_sha256", std::string());
+  result.metadata.base_apk_sha256 = blob.value("base_apk_sha256", std::string());
+  result.metadata.split_apk_sha256 = blob.value("split_apk_sha256", std::string());
+  result.metadata.webrtc_library_sha256 =
+      blob.value("webrtc_library_sha256", std::string());
   result.metadata.asset_file_count =
-      document["assets"]["file_count"].get<std::size_t>();
+      blob.value("asset_file_count", std::uint64_t{0});
   result.metadata.asset_tree_sha256 =
-      document["assets"].value("sha256_tree", "");
-  if (document["sha256"].contains("librobloxwebrtc")) {
-    const auto& webrtc = document["sha256"]["librobloxwebrtc"];
-    const auto status = std::filesystem::symlink_status(
-        directory / "librobloxwebrtc.so", filesystem_error);
-    if (!webrtc.is_string() || !LowerHex(webrtc.get<std::string>(), 64)) {
-      result.error = "payload metadata identity or hashes are invalid";
-      return result;
-    }
-    if (filesystem_error || !std::filesystem::is_regular_file(status) ||
-        std::filesystem::is_symlink(status)) {
-      result.error = "payload is missing regular file: librobloxwebrtc.so";
-      return result;
-    }
-    result.metadata.webrtc_library_sha256 = webrtc.get<std::string>();
-  }
-  if (result.metadata.package_name != "com.roblox.client" ||
-      result.metadata.version_name.empty() ||
-      result.metadata.version_code == 0 ||
-      !LowerHex(result.metadata.build_id, 40) ||
-      !LowerHex(result.metadata.library_sha256, 64) ||
-      !LowerHex(result.metadata.base_apk_sha256, 64) ||
-      !LowerHex(result.metadata.split_apk_sha256, 64) ||
-      !LowerHex(result.metadata.asset_tree_sha256, 64)) {
-    result.error = "payload metadata identity or hashes are invalid";
-    return result;
-  }
-  result.payload_id = std::to_string(result.metadata.version_code) + "-" +
-                      result.metadata.build_id;
+      blob.value("asset_tree_sha256", std::string());
   return result;
 }
 
