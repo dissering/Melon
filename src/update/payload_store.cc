@@ -40,6 +40,12 @@ int melon_ps_same_content(const char* left_json, const char* right_json);
 char* melon_ps_timestamp_suffix();
 char* melon_ps_populate(const char* input_json);
 char* melon_ps_persist_sha256(const char* contents, const char* library_sha256);
+int melon_ps_clone_copy(const char* source, const char* destination);
+int melon_ps_copy_tree(const char* source, const char* destination,
+                       char** err_out);
+int melon_ps_remove_tree(const char* path, uint64_t* freed_out);
+int melon_ps_quarantine(const char* root, const char* payload,
+                        const char* payload_id, char** err_out);
 int melon_ps_exact_supported(const char* profiles_json, uint64_t version_code,
                              const char* version_name, const char* build_id);
 int melon_ps_write_atomic(const char* root, const char* destination,
@@ -178,33 +184,11 @@ bool FlushFilesystem(int descriptor) {
 // writable again before anything in them can be unlinked.
 bool RemovePayloadTree(const std::filesystem::path& payload,
                        std::uintmax_t* freed_bytes) {
-  std::error_code error;
-  std::filesystem::permissions(payload, std::filesystem::perms::owner_write,
-                               std::filesystem::perm_options::add, error);
-  std::filesystem::recursive_directory_iterator iterator(
-      payload, std::filesystem::directory_options::none, error);
-  const std::filesystem::recursive_directory_iterator end;
-  std::uintmax_t bytes = 0;
-  while (!error && iterator != end) {
-    std::error_code entry_error;
-    const auto status = iterator->symlink_status(entry_error);
-    if (!entry_error) {
-      if (std::filesystem::is_directory(status)) {
-        std::filesystem::permissions(iterator->path(),
-                                     std::filesystem::perms::owner_write,
-                                     std::filesystem::perm_options::add,
-                                     entry_error);
-      } else if (std::filesystem::is_regular_file(status)) {
-        bytes += std::filesystem::file_size(iterator->path(), entry_error);
-      }
-    }
-    iterator.increment(error);
-  }
-  std::error_code removal;
-  std::filesystem::remove_all(payload, removal);
-  if (removal) return false;
-  if (freed_bytes != nullptr) *freed_bytes += bytes;
-  return true;
+  uint64_t freed = 0;
+  const bool ok =
+      melon_ps_remove_tree(payload.c_str(), freed_bytes != nullptr ? &freed : nullptr) != 0;
+  if (ok && freed_bytes != nullptr) *freed_bytes += freed;
+  return ok;
 }
 
 nlohmann::json MetadataContentJson(const PayloadMetadata& metadata) {
@@ -230,64 +214,19 @@ bool QuarantinePayloadCollision(const std::filesystem::path& root,
                                 const std::filesystem::path& payload,
                                 std::string_view payload_id,
                                 std::string* error) {
-  std::error_code filesystem_error;
-  const std::filesystem::path quarantine =
-      root / "quarantine" /
-      (std::string(payload_id) + "-" + TimestampSuffix());
-  std::filesystem::create_directories(quarantine.parent_path(),
-                                      filesystem_error);
-  if (filesystem_error) {
-    *error = "cannot create corrupt payload quarantine: " +
-             filesystem_error.message();
-    return false;
+  const std::string id(payload_id);
+  char* error_message = nullptr;
+  if (melon_ps_quarantine(root.c_str(), payload.c_str(), id.c_str(),
+                          &error_message) != 0) {
+    return true;
   }
-
-  const auto status =
-      std::filesystem::symlink_status(payload, filesystem_error);
-  if (filesystem_error) {
-    *error = "cannot inspect corrupt payload collision: " +
-             filesystem_error.message();
-    return false;
+  if (error_message != nullptr) {
+    if (error != nullptr) *error = error_message;
+    melon_state_free_string(error_message);
+  } else if (error != nullptr) {
+    *error = "cannot quarantine corrupt payload collision";
   }
-  const bool read_only_directory =
-      std::filesystem::is_directory(status) &&
-      !std::filesystem::is_symlink(status) &&
-      (status.permissions() & std::filesystem::perms::owner_write) ==
-          std::filesystem::perms::none;
-  if (read_only_directory) {
-    // Moving a directory across parents updates its `..` entry. Linux denies
-    // that operation for the read-only roots intentionally produced by
-    // CopyTree, so briefly restore owner-write only on the collision root.
-    std::filesystem::permissions(payload,
-                                 std::filesystem::perms::owner_write,
-                                 std::filesystem::perm_options::add,
-                                 filesystem_error);
-    if (filesystem_error) {
-      *error = "cannot unlock corrupt payload collision: " +
-               filesystem_error.message();
-      return false;
-    }
-  }
-
-  std::filesystem::rename(payload, quarantine, filesystem_error);
-  if (filesystem_error) {
-    if (read_only_directory) {
-      std::error_code ignored;
-      std::filesystem::permissions(payload, status.permissions(),
-                                   std::filesystem::perm_options::replace,
-                                   ignored);
-    }
-    *error = "cannot quarantine corrupt payload collision: " +
-             filesystem_error.message();
-    return false;
-  }
-  if (read_only_directory) {
-    std::error_code ignored;
-    std::filesystem::permissions(quarantine, status.permissions(),
-                                 std::filesystem::perm_options::replace,
-                                 ignored);
-  }
-  return true;
+  return false;
 }
 
 // A payload tree is several hundred MiB. On a copy-on-write filesystem a
@@ -297,163 +236,23 @@ bool QuarantinePayloadCollision(const std::filesystem::path& root,
 // while the source stays writable, and a shared inode would break that.
 bool CloneOrCopyFile(const std::filesystem::path& source,
                      const std::filesystem::path& destination) {
-  const int input = open(source.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-  if (input < 0) return false;
-  struct stat metadata = {};
-  if (fstat(input, &metadata) != 0 || !S_ISREG(metadata.st_mode)) {
-    close(input);
-    return false;
-  }
-  const int output =
-      open(destination.c_str(),
-           O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
-  if (output < 0) {
-    close(input);
-    return false;
-  }
-  bool copied = false;
-#if defined(__linux__) && defined(FICLONE)
-  struct stat cloned_metadata = {};
-  copied = ioctl(output, FICLONE, input) == 0 &&
-           fstat(output, &cloned_metadata) == 0 &&
-           cloned_metadata.st_size == metadata.st_size;
-#endif
-#if defined(__linux__)
-  if (!copied) {
-    off_t remaining = metadata.st_size;
-    copied = true;
-    while (remaining > 0) {
-      const ssize_t moved = copy_file_range(
-          input, nullptr, output, nullptr, static_cast<size_t>(remaining), 0);
-      if (moved < 0 && errno == EINTR) continue;
-      if (moved <= 0) {
-        copied = false;
-        break;
-      }
-      remaining -= moved;
-    }
-    // copy_file_range advances both file offsets, so a partial move must be
-    // undone completely before the portable fallback can start from zero.
-    if (!copied && (ftruncate(output, 0) != 0 ||
-                    lseek(input, 0, SEEK_SET) != 0 ||
-                    lseek(output, 0, SEEK_SET) != 0)) {
-      close(input);
-      close(output);
-      std::error_code ignored;
-      std::filesystem::remove(destination, ignored);
-      return false;
-    }
-  }
-#endif
-  if (!copied) {
-    std::array<char, 256U * 1024U> buffer{};
-    while (true) {
-      const ssize_t bytes = read(input, buffer.data(), buffer.size());
-      if (bytes == 0) break;
-      if (bytes < 0) {
-        if (errno == EINTR) continue;
-        close(input);
-        close(output);
-        std::error_code ignored;
-        std::filesystem::remove(destination, ignored);
-        return false;
-      }
-      std::size_t offset = 0;
-      while (offset < static_cast<std::size_t>(bytes)) {
-        const ssize_t written =
-            write(output, buffer.data() + offset,
-                  static_cast<std::size_t>(bytes) - offset);
-        if (written < 0 && errno == EINTR) continue;
-        if (written <= 0) {
-          close(input);
-          close(output);
-          std::error_code ignored;
-          std::filesystem::remove(destination, ignored);
-          return false;
-        }
-        offset += static_cast<std::size_t>(written);
-      }
-    }
-  }
-  close(input);
-  const bool closed = close(output) == 0;
-  if (!closed) {
-    std::error_code ignored;
-    std::filesystem::remove(destination, ignored);
-    return false;
-  }
-  return true;
+  return melon_ps_clone_copy(source.c_str(), destination.c_str()) != 0;
 }
 
 bool CopyTree(const std::filesystem::path& source,
               const std::filesystem::path& destination, std::string* error) {
-  std::error_code filesystem_error;
-  if (!std::filesystem::create_directory(destination, filesystem_error)) {
-    *error = "cannot create immutable payload staging directory";
-    return false;
+  char* error_message = nullptr;
+  if (melon_ps_copy_tree(source.c_str(), destination.c_str(),
+                         &error_message) != 0) {
+    return true;
   }
-  std::filesystem::recursive_directory_iterator iterator(
-      source, std::filesystem::directory_options::none, filesystem_error);
-  const std::filesystem::recursive_directory_iterator end;
-  while (!filesystem_error && iterator != end) {
-    const auto status = iterator->symlink_status(filesystem_error);
-    if (filesystem_error) break;
-    const std::filesystem::path relative =
-        iterator->path().lexically_relative(source);
-    const std::filesystem::path output = destination / relative;
-    if (std::filesystem::is_symlink(status) ||
-        (!std::filesystem::is_directory(status) &&
-         !std::filesystem::is_regular_file(status))) {
-      *error = "payload tree contains an unsafe entry";
-      return false;
-    }
-    if (std::filesystem::is_directory(status)) {
-      std::filesystem::create_directory(output, filesystem_error);
-    } else if (!CloneOrCopyFile(iterator->path(), output)) {
-      std::filesystem::copy_file(iterator->path(), output,
-                                 std::filesystem::copy_options::none,
-                                 filesystem_error);
-    }
-    if (filesystem_error) break;
-    iterator.increment(filesystem_error);
-  }
-  if (filesystem_error) {
+  if (error_message != nullptr) {
+    if (error != nullptr) *error = error_message;
+    melon_state_free_string(error_message);
+  } else if (error != nullptr) {
     *error = "cannot copy payload into immutable store";
-    return false;
   }
-  std::filesystem::recursive_directory_iterator permission_iterator(
-      destination, std::filesystem::directory_options::none, filesystem_error);
-  while (!filesystem_error && permission_iterator != end) {
-    const auto status = permission_iterator->symlink_status(filesystem_error);
-    if (filesystem_error) break;
-    std::filesystem::permissions(permission_iterator->path(),
-                                 std::filesystem::is_directory(status)
-                                     ? std::filesystem::perms::owner_read |
-                                           std::filesystem::perms::owner_exec |
-                                           std::filesystem::perms::group_read |
-                                           std::filesystem::perms::group_exec |
-                                           std::filesystem::perms::others_read |
-                                           std::filesystem::perms::others_exec
-                                     : std::filesystem::perms::owner_read |
-                                           std::filesystem::perms::group_read |
-                                           std::filesystem::perms::others_read,
-                                 std::filesystem::perm_options::replace,
-                                 filesystem_error);
-    permission_iterator.increment(filesystem_error);
-  }
-  std::filesystem::permissions(
-      destination,
-      std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec |
-          std::filesystem::perms::group_read |
-          std::filesystem::perms::group_exec |
-          std::filesystem::perms::others_read |
-          std::filesystem::perms::others_exec,
-      std::filesystem::perm_options::replace, filesystem_error);
-  if (filesystem_error) {
-    *error = "cannot make staged payload immutable";
-    return false;
-  }
-  return true;
+  return false;
 }
 
 struct ManifestIdentity {

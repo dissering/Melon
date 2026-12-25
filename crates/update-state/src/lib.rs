@@ -2055,6 +2055,396 @@ pub extern "C" fn melon_ps_remove_recovery(
     CString::new(doc.to_string()).unwrap_or_default().into_raw()
 }
 
+
+// ------------------------------------------------------- payload trees --
+//
+// Port of CloneOrCopyFile / CopyTree / RemovePayloadTree /
+// QuarantinePayloadCollision from payload_store.cc. The reflink and
+// copy_file_range fast paths are attempted exactly like the C++, with
+// the buffered copy as fallback.
+
+use std::io::{Read as _, Write as _};
+use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
+use std::os::unix::io::{AsRawFd as _, FromRawFd as _, IntoRawFd as _};
+
+const O_CLOEXEC_: i32 = 0o2000000;
+const O_NOFOLLOW_: i32 = 0o400000;
+const O_DIRECTORY_: i32 = 0o200000;
+
+extern "C" {
+    fn ioctl(fd: i32, request: u64, arg: i32) -> i32;
+    fn copy_file_range(
+        fd_in: i32,
+        off_in: *mut i64,
+        fd_out: i32,
+        off_out: *mut i64,
+        len: usize,
+        flags: u32,
+    ) -> isize;
+    fn close(fd: i32) -> i32;
+    fn ftruncate(fd: i32, length: i64) -> i32;
+    fn lseek(fd: i32, offset: i64, whence: i32) -> i64;
+}
+
+const FICLONE: u64 = 0x4004_9409;
+const SEEK_SET: i32 = 0;
+
+fn close_fd(file: std::fs::File) -> bool {
+    let fd = file.into_raw_fd();
+    let rc = unsafe { close(fd) };
+    rc == 0
+}
+
+fn plain_copy(input_fd: i32, output_fd: i32) -> bool {
+    // Buffered fallback on raw fds (offsets are where the caller left them).
+    let mut buffer = vec![0u8; 256 * 1024];
+    loop {
+        let mut chunk = [0u8; 0];
+        let _ = &mut chunk;
+        // SAFETY: read via a File view over the borrowed fd.
+        let mut borrowed = unsafe { std::fs::File::from_raw_fd(input_fd) };
+        let result = borrowed.read(&mut buffer);
+        std::mem::forget(borrowed);
+        match result {
+            Ok(0) => return true,
+            Ok(n) => {
+                let mut offset = 0;
+                while offset < n {
+                    let mut out = unsafe { std::fs::File::from_raw_fd(output_fd) };
+                    let written = out.write(&buffer[offset..n]);
+                    std::mem::forget(out);
+                    match written {
+                        Ok(0) => return false,
+                        Ok(w) => offset += w,
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                        Err(_) => return false,
+                    }
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return false,
+        }
+    }
+}
+
+pub fn clone_or_copy_file(source: &Path, destination: &Path) -> bool {
+    let mut in_opts = std::fs::OpenOptions::new();
+    in_opts.read(true).custom_flags(O_NOFOLLOW_ | O_CLOEXEC_);
+    let input = match in_opts.open(source) {
+        Ok(f) => f,
+        Err(_) => return false,
+    };
+    let metadata = match input.metadata() {
+        Ok(m) if m.is_file() => m,
+        _ => return false,
+    };
+    let mut out_opts = std::fs::OpenOptions::new();
+    out_opts
+        .write(true)
+        .create_new(true)
+        .custom_flags(O_NOFOLLOW_ | O_CLOEXEC_)
+        .mode(0o600);
+    let output = match out_opts.open(destination) {
+        Ok(f) => f,
+        Err(_) => return false,
+    };
+    let in_fd = input.as_raw_fd();
+    let out_fd = output.as_raw_fd();
+    let size = metadata.len() as i64;
+
+    let mut copied = false;
+    // Reflink attempt (Linux): clone extents, verify resulting size.
+    let clone_rc = unsafe { ioctl(out_fd, FICLONE, in_fd) };
+    if clone_rc == 0 {
+        if let Ok(meta) = output.metadata() {
+            copied = meta.len() as i64 == size;
+        }
+    }
+    if !copied {
+        // copy_file_range fast path; on partial failure rewind both fds
+        // completely before the portable fallback.
+        let mut remaining = size;
+        let mut cfr_ok = true;
+        while remaining > 0 {
+            let moved = unsafe {
+                copy_file_range(in_fd, std::ptr::null_mut(), out_fd, std::ptr::null_mut(), remaining as usize, 0)
+            };
+            if moved < 0 {
+                if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                cfr_ok = false;
+                break;
+            }
+            if moved == 0 {
+                cfr_ok = false;
+                break;
+            }
+            remaining -= moved as i64;
+        }
+        copied = cfr_ok && remaining == 0;
+        if !copied {
+            let rewind_ok = unsafe { ftruncate(out_fd, 0) } == 0
+                && unsafe { lseek(in_fd, 0, SEEK_SET) } == 0
+                && unsafe { lseek(out_fd, 0, SEEK_SET) } == 0;
+            if !rewind_ok {
+                drop(input);
+                drop(output);
+                let _ = std::fs::remove_file(destination);
+                return false;
+            }
+        }
+    }
+    if !copied && !plain_copy(in_fd, out_fd) {
+        drop(input);
+        drop(output);
+        let _ = std::fs::remove_file(destination);
+        return false;
+    }
+    drop(input);
+    if !close_fd(output) {
+        let _ = std::fs::remove_file(destination);
+        return false;
+    }
+    true
+}
+
+fn plain_copy_create_new(source: &Path, destination: &Path) -> bool {
+    let mut in_opts = std::fs::OpenOptions::new();
+    in_opts.read(true).custom_flags(O_NOFOLLOW_ | O_CLOEXEC_);
+    let Ok(mut input) = in_opts.open(source) else { return false };
+    let mut out_opts = std::fs::OpenOptions::new();
+    out_opts
+        .write(true)
+        .create_new(true)
+        .custom_flags(O_NOFOLLOW_ | O_CLOEXEC_)
+        .mode(0o600);
+    let Ok(mut output) = out_opts.open(destination) else { return false };
+    let mut buffer = vec![0u8; 256 * 1024];
+    loop {
+        match input.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => {
+                if output.write_all(&buffer[..n]).is_err() {
+                    let _ = std::fs::remove_file(destination);
+                    return false;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                let _ = std::fs::remove_file(destination);
+                return false;
+            }
+        }
+    }
+    true
+}
+
+pub fn copy_tree(source: &Path, destination: &Path) -> Result<(), String> {
+    match std::fs::create_dir(destination) {
+        Ok(()) => {}
+        Err(_) => return Err("cannot create immutable payload staging directory".to_string()),
+    }
+    fn walk(src: &Path, dst: &Path) -> Result<(), String> {
+        let entries = match std::fs::read_dir(src) {
+            Ok(e) => e,
+            Err(_) => return Err("cannot copy payload into immutable store".to_string()),
+        };
+        for entry in entries {
+            let entry = match entry {
+                Ok(e) => e,
+                Err(_) => return Err("cannot copy payload into immutable store".to_string()),
+            };
+            let meta = match std::fs::symlink_metadata(entry.path()) {
+                Ok(m) => m,
+                Err(_) => return Err("cannot copy payload into immutable store".to_string()),
+            };
+            let file_type = meta.file_type();
+            let output = dst.join(entry.file_name());
+            if file_type.is_symlink() || !(file_type.is_dir() || file_type.is_file()) {
+                return Err("payload tree contains an unsafe entry".to_string());
+            }
+            if file_type.is_dir() {
+                std::fs::create_dir(&output)
+                    .map_err(|_| "cannot copy payload into immutable store".to_string())?;
+                walk(&entry.path(), &output)?;
+            } else if !clone_or_copy_file(&entry.path(), &output) {
+                // std::filesystem::copy_file(none) semantics: fails when
+                // the destination already exists.
+                if std::fs::symlink_metadata(&output).is_ok() || !plain_copy_create_new(&entry.path(), &output) {
+                    return Err("cannot copy payload into immutable store".to_string());
+                }
+            }
+        }
+        Ok(())
+    }
+    walk(source, destination)?;
+    // Make the whole tree read-only (files 0444, directories 0555).
+    fn lock_down(path: &Path) -> Result<(), String> {
+        let message = "cannot make staged payload immutable".to_string();
+        let meta = std::fs::symlink_metadata(path).map_err(|_| message.clone())?;
+        let mode = if meta.is_dir() { 0o555 } else { 0o444 };
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode))
+            .map_err(|_| message.clone())?;
+        if meta.is_dir() {
+            for entry in std::fs::read_dir(path).map_err(|_| message.clone())? {
+                let entry = entry.map_err(|_| message.clone())?;
+                lock_down(&entry.path())?;
+            }
+        }
+        Ok(())
+    }
+    lock_down(destination)
+}
+
+pub fn remove_payload_tree(payload: &Path) -> (bool, u64) {
+    // Best-effort owner-write on the root, mirroring the C++.
+    if let Ok(meta) = std::fs::symlink_metadata(payload) {
+        let mode = meta.permissions().mode() | 0o200;
+        let _ = std::fs::set_permissions(payload, std::fs::Permissions::from_mode(mode));
+    } else if !payload.symlink_metadata().is_ok() {
+        // Missing root: remove_all on a nonexistent path is a no-op success.
+        return (true, 0);
+    }
+    fn remove_rec(path: &Path, freed: &mut u64) -> bool {
+        let meta = match std::fs::symlink_metadata(path) {
+            Ok(m) => m,
+            Err(_) => return true, // vanished mid-walk: nothing to do
+        };
+        if meta.file_type().is_symlink() || !meta.is_dir() {
+            if meta.is_file() {
+                *freed += meta.len();
+            }
+            return std::fs::remove_file(path).is_ok();
+        }
+        // Directory: unlock, recurse, then remove the directory itself.
+        let mode = meta.permissions().mode() | 0o200;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return false;
+        };
+        let mut ok = true;
+        for entry in entries.flatten() {
+            if !remove_rec(&entry.path(), freed) {
+                ok = false;
+            }
+        }
+        ok && std::fs::remove_dir(path).is_ok()
+    }
+    let mut freed = 0u64;
+    let ok = remove_rec(payload, &mut freed);
+    (ok, if ok { freed } else { 0 })
+}
+
+pub fn quarantine_collision(
+    root: &Path,
+    payload: &Path,
+    payload_id: &str,
+) -> Result<(), String> {
+    let quarantine = root
+        .join("quarantine")
+        .join(format!("{}-{}", payload_id, timestamp_suffix_now()));
+    if let Some(parent) = quarantine.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| {
+            format!("cannot create corrupt payload quarantine: {}", errno_text(&e))
+        })?;
+    }
+    let meta = std::fs::symlink_metadata(payload)
+        .map_err(|e| format!("cannot inspect corrupt payload collision: {}", errno_text(&e)))?;
+    let read_only_directory = meta.is_dir()
+        && !meta.file_type().is_symlink()
+        && meta.permissions().mode() & 0o200 == 0;
+    let original_mode = meta.permissions().mode();
+    if read_only_directory {
+        let unlocked = std::fs::Permissions::from_mode(original_mode | 0o200);
+        std::fs::set_permissions(payload, unlocked).map_err(|e| {
+            format!("cannot unlock corrupt payload collision: {}", errno_text(&e))
+        })?;
+    }
+    if let Err(e) = std::fs::rename(payload, &quarantine) {
+        if read_only_directory {
+            let _ = std::fs::set_permissions(payload, std::fs::Permissions::from_mode(original_mode));
+        }
+        return Err(format!(
+            "cannot quarantine corrupt payload collision: {}",
+            errno_text(&e)
+        ));
+    }
+    if read_only_directory {
+        let _ = std::fs::set_permissions(&quarantine, std::fs::Permissions::from_mode(original_mode));
+    }
+    Ok(())
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_clone_copy(source: *const c_char, destination: *const c_char) -> i32 {
+    if source.is_null() || destination.is_null() {
+        return 0;
+    }
+    let s = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(source) }.to_bytes()));
+    let d = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(destination) }.to_bytes()));
+    if clone_or_copy_file(s, d) { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_copy_tree(source: *const c_char, destination: *const c_char, err_out: *mut *mut c_char) -> i32 {
+    if source.is_null() || destination.is_null() {
+        return 0;
+    }
+    let s = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(source) }.to_bytes()));
+    let d = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(destination) }.to_bytes()));
+    match copy_tree(s, d) {
+        Ok(()) => 1,
+        Err(message) => {
+            if !err_out.is_null() {
+                if let Ok(cs) = CString::new(message) {
+                    unsafe { *err_out = cs.into_raw() };
+                }
+            }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_remove_tree(path: *const c_char, freed_out: *mut u64) -> i32 {
+    if path.is_null() {
+        return 0;
+    }
+    let p = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(path) }.to_bytes()));
+    let (ok, freed) = remove_payload_tree(p);
+    if ok && !freed_out.is_null() {
+        unsafe { *freed_out = freed };
+    }
+    if ok { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_quarantine(
+    root: *const c_char,
+    payload: *const c_char,
+    payload_id: *const c_char,
+    err_out: *mut *mut c_char,
+) -> i32 {
+    if root.is_null() || payload.is_null() {
+        return 0;
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let payload_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(payload) }.to_bytes()));
+    match quarantine_collision(root_path, payload_path, &cstr(payload_id)) {
+        Ok(()) => 1,
+        Err(message) => {
+            if !err_out.is_null() {
+                if let Ok(cs) = CString::new(message) {
+                    unsafe { *err_out = cs.into_raw() };
+                }
+            }
+            0
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2901,5 +3291,94 @@ mod tests {
         let f = std::fs::File::create(dir.join("x")).unwrap();
         use std::os::unix::io::AsRawFd;
         assert!(flush_filesystem(f.as_raw_fd()));
+    }
+
+    #[test]
+    fn clone_copy_cases() {
+        let dir = temp_dir("clone");
+        std::fs::create_dir_all(&dir).unwrap();
+        let src = dir.join("src.bin");
+        std::fs::write(&src, b"payload-bytes").unwrap();
+        let dst = dir.join("dst.bin");
+        assert!(clone_or_copy_file(&src, &dst));
+        assert_eq!(std::fs::read(&dst).unwrap(), b"payload-bytes");
+        // EXCL: second copy to same destination fails.
+        assert!(!clone_or_copy_file(&src, &dst));
+        assert!(!clone_or_copy_file(&dir.join("missing"), &dir.join("x.bin")));
+        assert!(!clone_or_copy_file(&dir, &dir.join("y.bin")));
+        // Empty file.
+        let empty = dir.join("empty");
+        std::fs::write(&empty, b"").unwrap();
+        assert!(clone_or_copy_file(&empty, &dir.join("empty2")));
+        assert_eq!(std::fs::metadata(dir.join("empty2")).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn copy_tree_and_lockdown() {
+        let dir = temp_dir("copytree");
+        let src = dir.join("src");
+        std::fs::create_dir_all(src.join("sub/deep")).unwrap();
+        std::fs::write(src.join("a.txt"), b"alpha").unwrap();
+        std::fs::write(src.join("sub/b.txt"), b"beta").unwrap();
+        let dst = dir.join("dst");
+        copy_tree(&src, &dst).unwrap();
+        assert_eq!(std::fs::read(dst.join("a.txt")).unwrap(), b"alpha");
+        assert_eq!(std::fs::read(dst.join("sub/b.txt")).unwrap(), b"beta");
+        let file_mode = std::fs::metadata(dst.join("a.txt")).unwrap().permissions().mode() & 0o777;
+        let dir_mode = std::fs::metadata(dst.join("sub")).unwrap().permissions().mode() & 0o777;
+        assert_eq!(file_mode, 0o444);
+        assert_eq!(dir_mode, 0o555);
+        // Existing destination is an error.
+        assert_eq!(
+            copy_tree(&src, &dst).unwrap_err(),
+            "cannot create immutable payload staging directory"
+        );
+        // Symlink inside source is unsafe.
+        let src2 = dir.join("src2");
+        std::fs::create_dir_all(&src2).unwrap();
+        std::os::unix::fs::symlink(src.join("a.txt"), src2.join("link")).unwrap();
+        assert_eq!(
+            copy_tree(&src2, &dir.join("dst2")).unwrap_err(),
+            "payload tree contains an unsafe entry"
+        );
+    }
+
+    #[test]
+    fn remove_tree_readonly_and_missing() {
+        let dir = temp_dir("rmtree");
+        let src = dir.join("src");
+        std::fs::create_dir_all(src.join("sub")).unwrap();
+        std::fs::write(src.join("a.txt"), b"12345").unwrap();
+        std::fs::write(src.join("sub/b.txt"), b"678").unwrap();
+        let dst = dir.join("dst");
+        copy_tree(&src, &dst).unwrap();
+        let (ok, freed) = remove_payload_tree(&dst);
+        assert!(ok);
+        assert_eq!(freed, 8);
+        assert!(!dst.exists());
+        // Missing path: success with zero freed (remove_all semantics).
+        let (ok, freed) = remove_payload_tree(&dir.join("nope"));
+        assert!(ok && freed == 0);
+    }
+
+    #[test]
+    fn quarantine_readonly_payload() {
+        let dir = temp_dir("quarantine");
+        let payload = dir.join("payloads/1-abc");
+        std::fs::create_dir_all(&payload).unwrap();
+        std::fs::write(payload.join("lib.so"), b"x").unwrap();
+        std::fs::set_permissions(&payload, std::fs::Permissions::from_mode(0o555)).unwrap();
+        quarantine_collision(&dir, &payload, "1-abc").unwrap();
+        assert!(!payload.exists());
+        let qdir = dir.join("quarantine");
+        let moved: Vec<String> = std::fs::read_dir(&qdir).unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        assert_eq!(moved.len(), 1);
+        assert!(moved[0].starts_with("1-abc-"), "{}", moved[0]);
+        let mode = std::fs::metadata(qdir.join(&moved[0])).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o555); // original permissions restored
+        // Missing payload: inspect error.
+        let err = quarantine_collision(&dir, &dir.join("nope"), "9-z").unwrap_err();
+        assert!(err.starts_with("cannot inspect corrupt payload collision: "), "{err}");
     }
 }
