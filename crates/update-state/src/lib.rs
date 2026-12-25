@@ -4181,6 +4181,371 @@ pub extern "C" fn melon_uc_promote_candidate(
     CString::new(doc.to_string()).unwrap_or_default().into_raw()
 }
 
+
+// ------------------------------------------------------- unsafe latest --
+//
+// Port of RunUnsafeLatest flow decisions from update_coordinator.cc.
+// Provider check/download, staged-candidate lookup, voice-library
+// restaging, reference resolution, HostAbi derivation, and the launch
+// itself arrive via callbacks.
+
+pub type CheckLatestFn =
+    unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut c_char;
+pub type FindStagedFn =
+    unsafe extern "C" fn(*const c_char, i32, *mut std::ffi::c_void) -> *mut c_char;
+pub type AddVoiceFn = unsafe extern "C" fn(
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *mut std::ffi::c_void,
+) -> *mut c_char;
+pub type ResolveRefFn =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type DeriveFn =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type LaunchUnsafeFn =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+
+fn candidate_from_json(value: &serde_json::Value) -> CandidateOutcome {
+    let staged = value
+        .get("staged")
+        .map(store_result_from)
+        .unwrap_or_default();
+    let identity = value.get("identity").cloned().unwrap_or(serde_json::Value::Null);
+    CandidateOutcome {
+        staged,
+        version_name: identity
+            .get("version_name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        version_code: identity.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
+        exact_build_id: identity
+            .get("exact_build_id")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        exact_supported: value
+            .get("exact_supported")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        profile: value.get("profile").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        compatibility: value
+            .get("compatibility")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        error: value.get("error").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+    }
+}
+
+fn candidate_ok(candidate: &CandidateOutcome) -> bool {
+    candidate.error.is_empty()
+        && candidate.staged.error.is_empty()
+        && !candidate.staged.payload_id.is_empty()
+}
+
+extern "C" {
+    fn mkdtemp(template: *mut c_char) -> *mut c_char;
+}
+
+pub fn unique_directory(parent: &Path) -> Result<PathBuf, String> {
+    std::fs::create_dir_all(parent)
+        .map_err(|_| "cannot create native updater cache".to_string())?;
+    let mut pattern = CString::new(
+        parent
+            .join(".update-XXXXXX")
+            .as_os_str()
+            .as_bytes(),
+    )
+    .map_err(|_| "cannot create native updater workspace".to_string())?;
+    let created = unsafe { mkdtemp(pattern.as_ptr() as *mut c_char) };
+    if created.is_null() {
+        return Err("cannot create native updater workspace".to_string());
+    }
+    Ok(PathBuf::from(
+        unsafe { CStr::from_ptr(created) }.to_string_lossy().to_string(),
+    ))
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct UnsafeLatestOutcome {
+    pub payload_id: String,
+    pub message: String,
+    pub error: String,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn run_unsafe_latest(
+    input: &serde_json::Value,
+    check_latest: Option<CheckLatestFn>,
+    check_ctx: *mut std::ffi::c_void,
+    find_staged: Option<FindStagedFn>,
+    find_ctx: *mut std::ffi::c_void,
+    download_candidate: Option<DownloadCandidateFn>,
+    download_ctx: *mut std::ffi::c_void,
+    add_voice: Option<AddVoiceFn>,
+    add_voice_ctx: *mut std::ffi::c_void,
+    resolve_ref: Option<ResolveRefFn>,
+    resolve_ctx: *mut std::ffi::c_void,
+    derive: Option<DeriveFn>,
+    derive_ctx: *mut std::ffi::c_void,
+    launch: Option<LaunchUnsafeFn>,
+    launch_ctx: *mut std::ffi::c_void,
+    progress_fn: Option<ProgressFn>,
+    progress_ctx: *mut std::ffi::c_void,
+) -> UnsafeLatestOutcome {
+    let mut outcome = UnsafeLatestOutcome::default();
+    if input.get("startup_preflight").and_then(|v| v.as_bool()).unwrap_or(false)
+        || !input.get("check_latest").and_then(|v| v.as_bool()).unwrap_or(false)
+    {
+        outcome.error =
+            "unsafe latest launch requires an explicit latest-version check".to_string();
+        return outcome;
+    }
+    progress(progress_fn, progress_ctx, "Checking latest Roblox...");
+    let latest = callback_result(check_latest, |f| unsafe { f(check_ctx) });
+    let latest_valid = latest.get("valid").and_then(|v| v.as_bool()).unwrap_or(false);
+    if !latest_valid {
+        outcome.error = format!(
+            "cannot check latest Roblox for unsafe launch: {}",
+            latest.get("error").and_then(|v| v.as_str()).unwrap_or("")
+        );
+        return outcome;
+    }
+    let cache_root = PathBuf::from(
+        input.get("cache_root").and_then(|v| v.as_str()).unwrap_or(""),
+    );
+    let workspace = match unique_directory(&cache_root.join("downloads/native-updater")) {
+        Ok(w) => w,
+        Err(e) => {
+            outcome.error = e;
+            return outcome;
+        }
+    };
+    let cleanup = |workspace: &Path| {
+        remove_tree_best_effort(workspace);
+    };
+
+    let latest_name = latest.get("version_name").and_then(|v| v.as_str()).unwrap_or("");
+    let latest_code = latest.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0);
+    let profiles: Vec<PlanProfile> = input
+        .get("profiles")
+        .and_then(|v| v.as_array())
+        .map(|items| items.iter().map(plan_profile).collect())
+        .unwrap_or_default();
+    let exact = profiles
+        .iter()
+        .find(|p| p.version_name == latest_name && p.version_code == latest_code);
+    let identity_json = serde_json::json!({
+        "version_name": latest_name,
+        "version_code": latest_code,
+        "exact_build_id": exact.map(|e| e.elf_build_id.as_str()),
+    });
+    let exact_flag = exact.is_some();
+
+    let mut candidate = {
+        let found = callback_result(find_staged, |f| {
+            let id_cs = CString::new(identity_json.to_string()).unwrap_or_default();
+            unsafe { f(id_cs.as_ptr(), if exact_flag { 1 } else { 0 }, find_ctx) }
+        });
+        candidate_from_json(&found)
+    };
+    if !candidate_ok(&candidate) {
+        let downloaded = callback_result(download_candidate, |f| {
+            let id_cs = CString::new(identity_json.to_string()).unwrap_or_default();
+            let ws = workspace.join("candidate");
+            let ws_cs = CString::new(ws.as_os_str().as_bytes()).unwrap_or_default();
+            unsafe { f(id_cs.as_ptr(), if exact_flag { 1 } else { 0 }, ws_cs.as_ptr(), download_ctx) }
+        });
+        candidate = candidate_from_json(&downloaded);
+    }
+    if candidate_ok(&candidate) {
+        let restaged = callback_result(add_voice, |f| {
+            let staged_cs =
+                CString::new(result_json(&candidate.staged).to_string()).unwrap_or_default();
+            let id_cs = CString::new(identity_json.to_string()).unwrap_or_default();
+            let ws = workspace.join("restage");
+            let ws_cs = CString::new(ws.as_os_str().as_bytes()).unwrap_or_default();
+            unsafe {
+                f(
+                    staged_cs.as_ptr(),
+                    id_cs.as_ptr(),
+                    ws_cs.as_ptr(),
+                    add_voice_ctx,
+                )
+            }
+        });
+        let restaged_result = store_result_from(&restaged);
+        if !(restaged_result.error.is_empty() && !restaged_result.payload_id.is_empty()) {
+            candidate.error = restaged_result.error;
+        }
+    }
+    if !candidate_ok(&candidate) {
+        outcome.error = format!(
+            "cannot prepare latest Roblox for unsafe launch: {}",
+            candidate.error
+        );
+        cleanup(&workspace);
+        return outcome;
+    }
+
+    if !candidate.exact_supported {
+        let reference = callback_result(resolve_ref, |f| {
+            let ws_cs = CString::new(workspace.as_os_str().as_bytes()).unwrap_or_default();
+            unsafe { f(ws_cs.as_ptr(), resolve_ctx) }
+        });
+        let ref_ok = reference.get("error").and_then(|v| v.as_str()).map(|e| e.is_empty()).unwrap_or(false)
+            && !reference.get("library").and_then(|v| v.as_str()).unwrap_or("").is_empty()
+            && !reference.get("profile").and_then(|v| v.as_str()).unwrap_or("").is_empty();
+        if !ref_ok {
+            outcome.error = format!(
+                "cannot prepare latest Roblox for unsafe launch: {}",
+                reference.get("error").and_then(|v| v.as_str()).unwrap_or("")
+            );
+            cleanup(&workspace);
+            return outcome;
+        }
+        let manifests: Vec<serde_json::Value> = reference
+            .get("compatibility_manifests")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        let derive_options = serde_json::json!({
+            "reference_library": reference.get("library").and_then(|v| v.as_str()).unwrap_or(""),
+            "reference_profile": reference.get("profile").and_then(|v| v.as_str()).unwrap_or(""),
+            "reference_compatibility_manifests": manifests,
+            "runtime_fallback_library": reference.get("runtime_fallback_library").and_then(|v| v.as_str()).unwrap_or(""),
+            "candidate_payload_directory": candidate.staged.payload_directory,
+            "output_directory": workspace.join("derived").display().to_string(),
+        });
+        let derived = callback_result(derive, |f| {
+            let cs = CString::new(derive_options.to_string()).unwrap_or_default();
+            unsafe { f(cs.as_ptr(), derive_ctx) }
+        });
+        let derived_ok = derived.get("error").and_then(|v| v.as_str()).map(|e| e.is_empty()).unwrap_or(false)
+            && !derived.get("profile").and_then(|v| v.as_str()).unwrap_or("").is_empty()
+            && !derived.get("compatibility_manifest").and_then(|v| v.as_str()).unwrap_or("").is_empty();
+        if !derived_ok {
+            outcome.error = format!(
+                "cannot derive latest Roblox HostAbi profile: {}",
+                derived.get("error").and_then(|v| v.as_str()).unwrap_or("")
+            );
+            cleanup(&workspace);
+            return outcome;
+        }
+        candidate.profile = derived
+            .get("profile")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+        candidate.compatibility = derived
+            .get("compatibility_manifest")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string();
+    }
+
+    let runtime_launcher = input
+        .get("runtime_launcher")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let runtime_binary = if runtime_launcher.is_empty() {
+        input.get("runtime_binary").and_then(|v| v.as_str()).unwrap_or("")
+    } else {
+        runtime_launcher
+    };
+    let launch_options = serde_json::json!({
+        "runtime_binary": runtime_binary,
+        "payload_directory": candidate.staged.payload_directory,
+        "compatibility_manifest": if candidate.exact_supported {
+            input.get("compatibility_manifest").and_then(|v| v.as_str()).unwrap_or("")
+        } else {
+            candidate.compatibility.as_str()
+        },
+        "host_abi_profile": candidate.profile,
+    });
+    progress(
+        progress_fn,
+        progress_ctx,
+        "Launching unapproved latest Roblox...",
+    );
+    let launched = callback_result(launch, |f| {
+        let cs = CString::new(launch_options.to_string()).unwrap_or_default();
+        unsafe { f(cs.as_ptr(), launch_ctx) }
+    });
+    outcome.payload_id = candidate.staged.payload_id.clone();
+    let launched_ok = launched.get("error").and_then(|v| v.as_str()).map(|e| e.is_empty()).unwrap_or(false)
+        && launched.get("exit_code").and_then(|v| v.as_i64()).unwrap_or(-1) == 0;
+    if !launched_ok {
+        outcome.error = format!(
+            "unsafe latest Roblox {} did not complete: {}",
+            candidate.staged.version_name,
+            launched.get("error").and_then(|v| v.as_str()).unwrap_or("")
+        );
+        cleanup(&workspace);
+        return outcome;
+    }
+    outcome.message = format!(
+        "unsafe latest Roblox {} exited successfully; active payload was not changed",
+        candidate.staged.version_name
+    );
+    cleanup(&workspace);
+    outcome
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn melon_uc_unsafe_latest(
+    input_json: *const c_char,
+    check_addr: usize,
+    check_ctx: *mut std::ffi::c_void,
+    find_addr: usize,
+    find_ctx: *mut std::ffi::c_void,
+    download_addr: usize,
+    download_ctx: *mut std::ffi::c_void,
+    voice_addr: usize,
+    voice_ctx: *mut std::ffi::c_void,
+    resolve_addr: usize,
+    resolve_ctx: *mut std::ffi::c_void,
+    derive_addr: usize,
+    derive_ctx: *mut std::ffi::c_void,
+    launch_addr: usize,
+    launch_ctx: *mut std::ffi::c_void,
+    progress_addr: usize,
+    progress_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let outcome = run_unsafe_latest(
+        &input,
+        fn_from_addr(check_addr),
+        check_ctx,
+        fn_from_addr(find_addr),
+        find_ctx,
+        fn_from_addr(download_addr),
+        download_ctx,
+        fn_from_addr(voice_addr),
+        voice_ctx,
+        fn_from_addr(resolve_addr),
+        resolve_ctx,
+        fn_from_addr(derive_addr),
+        derive_ctx,
+        fn_from_addr(launch_addr),
+        launch_ctx,
+        fn_from_addr(progress_addr),
+        progress_ctx,
+    );
+    let doc = serde_json::json!({
+        "error": outcome.error,
+        "payload_id": outcome.payload_id,
+        "message": outcome.message,
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5763,5 +6128,198 @@ mod tests {
         assert_eq!(r.test_problem, "failed its test launch: crashed; log: /logs/x.txt");
         assert_eq!(ops.canary_calls, 1);
         assert!(r.error.is_empty(), "promotion still happens: {}", r.error);
+    }
+
+    struct FakeUnsafeOps {
+        latest: serde_json::Value,
+        staged_candidate: serde_json::Value,
+        download_candidate: serde_json::Value,
+        voice_result: serde_json::Value,
+        reference: serde_json::Value,
+        derived: serde_json::Value,
+        launch_result: serde_json::Value,
+        calls: Vec<String>,
+        launch_options: Vec<serde_json::Value>,
+    }
+    unsafe extern "C" fn fake_check(ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &mut *(ctx as *mut FakeUnsafeOps) };
+        ops.calls.push("check".into());
+        CString::new(ops.latest.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_find(id_json: *const c_char, _exact: i32, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &mut *(ctx as *mut FakeUnsafeOps) };
+        ops.calls.push(format!("find:{}", unsafe { CStr::from_ptr(id_json) }.to_string_lossy()));
+        CString::new(ops.staged_candidate.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_download_cand(id_json: *const c_char, exact: i32, _ws: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &mut *(ctx as *mut FakeUnsafeOps) };
+        ops.calls.push(format!("download:{exact}:{}", unsafe { CStr::from_ptr(id_json) }.to_string_lossy()));
+        CString::new(ops.download_candidate.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_add_voice(_s: *const c_char, _i: *const c_char, _w: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &mut *(ctx as *mut FakeUnsafeOps) };
+        ops.calls.push("voice".into());
+        CString::new(ops.voice_result.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_resolve_ref(_ws: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &mut *(ctx as *mut FakeUnsafeOps) };
+        ops.calls.push("resolve".into());
+        CString::new(ops.reference.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_derive(opts: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &mut *(ctx as *mut FakeUnsafeOps) };
+        ops.calls.push(format!("derive:{}", unsafe { CStr::from_ptr(opts) }.to_string_lossy()));
+        CString::new(ops.derived.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_launch(opts: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &mut *(ctx as *mut FakeUnsafeOps) };
+        let text = unsafe { CStr::from_ptr(opts) }.to_string_lossy().to_string();
+        ops.launch_options.push(serde_json::from_str(&text).unwrap_or(serde_json::Value::Null));
+        ops.calls.push("launch".into());
+        CString::new(ops.launch_result.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_progress3(msg: *const c_char, ctx: *mut std::ffi::c_void) {
+        let ops = unsafe { &mut *(ctx as *mut FakeUnsafeOps) };
+        ops.calls.push(format!("P:{}", unsafe { CStr::from_ptr(msg) }.to_string_lossy()));
+    }
+
+    fn unsafe_input(cache: &Path, exact: bool) -> serde_json::Value {
+        let _ = exact;
+        serde_json::json!({
+            "startup_preflight": false, "check_latest": true,
+            "cache_root": cache.display().to_string(),
+            "runtime_binary": "/bin/melon", "runtime_launcher": "",
+            "compatibility_manifest": "/compat/main.json",
+            "profiles": [{"version_name": "2.7", "version_code": 7, "elf_build_id": "b7"}]
+        })
+    }
+
+    fn staged_candidate(exact: bool) -> serde_json::Value {
+        serde_json::json!({
+            "error": "", "exact_supported": exact, "profile": "", "compatibility": "",
+            "identity": {"version_name": "2.7", "version_code": 7, "exact_build_id": "b7"},
+            "staged": {"payload_id": pid(7), "payload_directory": "/store/payloads/x",
+                       "version_name": "2.7", "version_code": 7, "build_id": "b7", "error": ""}
+        })
+    }
+
+    fn run_unsafe(ops: &mut FakeUnsafeOps, input: &serde_json::Value) -> UnsafeLatestOutcome {
+        let ctx = ops as *mut FakeUnsafeOps as *mut std::ffi::c_void;
+        run_unsafe_latest(
+            input,
+            Some(fake_check), ctx,
+            Some(fake_find), ctx,
+            Some(fake_download_cand), ctx,
+            Some(fake_add_voice), ctx,
+            Some(fake_resolve_ref), ctx,
+            Some(fake_derive), ctx,
+            Some(fake_launch), ctx,
+            Some(fake_progress3), ctx,
+        )
+    }
+
+    fn base_ops() -> FakeUnsafeOps {
+        FakeUnsafeOps {
+            latest: serde_json::json!({"valid": true, "error": "", "version_name": "2.7", "version_code": 7}),
+            staged_candidate: staged_candidate(true),
+            download_candidate: staged_candidate(true),
+            voice_result: serde_json::json!({"payload_id": pid(7), "payload_directory": "/store/payloads/x", "error": ""}),
+            reference: serde_json::json!({"error": "", "library": "/ref/lib.so", "profile": "/ref/profile.json", "compatibility_manifests": ["/compat/main.json"], "runtime_fallback_library": ""}),
+            derived: serde_json::json!({"error": "", "profile": "/derived/profile.json", "compatibility_manifest": "/derived/compat.json"}),
+            launch_result: serde_json::json!({"error": "", "exit_code": 0}),
+            calls: Vec::new(),
+            launch_options: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn unsafe_latest_exact_happy() {
+        let dir = temp_dir("unsafe-exact");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut ops = base_ops();
+        let input = unsafe_input(&dir, true);
+        let r = run_unsafe(&mut ops, &input);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.payload_id, pid(7));
+        assert!(r.message.contains("exited successfully"), "{}", r.message);
+        assert!(ops.calls.iter().any(|c| c == "check"));
+        assert!(ops.calls.iter().any(|c| c.starts_with("find:")));
+        assert!(!ops.calls.iter().any(|c| c.starts_with("resolve")));
+        // Workspace cleaned up.
+        let cache_root = dir.join("downloads/native-updater");
+        let leftovers = std::fs::read_dir(&cache_root).map(|rd| rd.count()).unwrap_or(0);
+        assert_eq!(leftovers, 0);
+        // Launch used the exact compatibility manifest.
+        assert_eq!(ops.launch_options[0]["compatibility_manifest"], "/compat/main.json");
+    }
+
+    #[test]
+    fn unsafe_latest_guards_and_download() {
+        let dir = temp_dir("unsafe-guards");
+        std::fs::create_dir_all(&dir).unwrap();
+        // Preflight guard fires before any callback.
+        let mut ops = base_ops();
+        let mut input = unsafe_input(&dir, true);
+        input["startup_preflight"] = serde_json::json!(true);
+        let r = run_unsafe(&mut ops, &input);
+        assert_eq!(r.error, "unsafe latest launch requires an explicit latest-version check");
+        assert!(ops.calls.is_empty());
+        // Latest check failure wraps the provider error.
+        let mut ops = base_ops();
+        ops.latest = serde_json::json!({"valid": false, "error": "boom", "version_name": "", "version_code": 0});
+        let r = run_unsafe(&mut ops, &unsafe_input(&dir, true));
+        assert_eq!(r.error, "cannot check latest Roblox for unsafe launch: boom");
+        // No staged candidate: downloads.
+        let mut ops = base_ops();
+        ops.staged_candidate = serde_json::json!({"error": "", "staged": {"payload_id": "", "error": ""}});
+        let r = run_unsafe(&mut ops, &unsafe_input(&dir, true));
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert!(ops.calls.iter().any(|c| c.starts_with("download:1:")));
+    }
+
+    #[test]
+    fn unsafe_latest_nonexact_derives() {
+        let dir = temp_dir("unsafe-nonexact");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut ops = base_ops();
+        ops.staged_candidate = staged_candidate(false);
+        ops.download_candidate = staged_candidate(false);
+        ops.latest = serde_json::json!({"valid": true, "error": "", "version_name": "2.8", "version_code": 8});
+        let mut input = unsafe_input(&dir, false);
+        input["profiles"] = serde_json::json!([{"version_name": "2.7", "version_code": 7, "elf_build_id": "b7"}]);
+        let r = run_unsafe(&mut ops, &input);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert!(ops.calls.iter().any(|c| c.starts_with("derive:")));
+        assert_eq!(ops.launch_options[0]["compatibility_manifest"], "/derived/compat.json");
+        assert_eq!(ops.launch_options[0]["host_abi_profile"], "/derived/profile.json");
+        // Derive failure wraps.
+        let mut ops = base_ops();
+        ops.staged_candidate = staged_candidate(false);
+        ops.latest = serde_json::json!({"valid": true, "error": "", "version_name": "2.8", "version_code": 8});
+        ops.derived = serde_json::json!({"error": "no anchors", "profile": "", "compatibility_manifest": ""});
+        let r = run_unsafe(&mut ops, &input);
+        assert_eq!(r.error, "cannot derive latest Roblox HostAbi profile: no anchors");
+        // Launch failure wraps with version name.
+        let mut ops = base_ops();
+        ops.launch_result = serde_json::json!({"error": "crashed on start", "exit_code": 1});
+        let r = run_unsafe(&mut ops, &unsafe_input(&dir, true));
+        assert_eq!(r.error, "unsafe latest Roblox 2.7 did not complete: crashed on start");
+        assert_eq!(r.payload_id, pid(7));
+    }
+
+    #[test]
+    fn unique_directory_behaviour() {
+        let dir = temp_dir("unique-dir");
+        let parent = dir.join("cache/downloads");
+        let created = unique_directory(&parent).unwrap();
+        assert!(created.is_dir());
+        assert!(created.file_name().unwrap().to_string_lossy().starts_with(".update-"));
+        // Parent that cannot be created (a file in the way) errors.
+        let blocker = dir.join("blocker");
+        std::fs::write(&blocker, b"x").unwrap();
+        assert_eq!(
+            unique_directory(&blocker.join("sub")).unwrap_err(),
+            "cannot create native updater cache"
+        );
     }
 }

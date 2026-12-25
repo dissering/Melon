@@ -62,6 +62,15 @@ char* melon_uc_promote_candidate(const char* input_json, size_t canary_addr,
                                  void* canary_ctx, size_t promote_addr,
                                  void* promote_ctx, size_t progress_addr,
                                  void* progress_ctx);
+char* melon_uc_unsafe_latest(const char* input_json, size_t check_addr,
+                              void* check_ctx, size_t find_addr,
+                              void* find_ctx, size_t download_addr,
+                              void* download_ctx, size_t voice_addr,
+                              void* voice_ctx, size_t resolve_addr,
+                              void* resolve_ctx, size_t derive_addr,
+                              void* derive_ctx, size_t launch_addr,
+                              void* launch_ctx, size_t progress_addr,
+                              void* progress_ctx);
 void melon_state_free_string(char* text);
 char* melon_uc_plan_candidates(const char* input_json);
 char* melon_uc_resolve_reference(const char* input_json);
@@ -672,121 +681,212 @@ ReferenceProfile ResolveReference(
   return result;
 }
 
+
+struct UnsafeOpsCtx {
+  const UpdatePaths* paths;
+  const ApkProvider* provider;
+  PayloadStore* store;
+  const std::vector<SupportedPayloadProfile>* profiles;
+  const PayloadStoreResult* installed;
+  int progress_fd;
+};
+
+nlohmann::json CandidateJson(const Candidate& candidate) {
+  return {{"error", candidate.error},
+          {"exact_supported", candidate.exact_supported},
+          {"profile", candidate.profile.string()},
+          {"compatibility", candidate.compatibility.string()},
+          {"identity",
+           {{"version_name", candidate.identity.version_name},
+            {"version_code", candidate.identity.version_code},
+            {"exact_build_id",
+             candidate.identity.exact_build_id.has_value()
+                 ? nlohmann::json(*candidate.identity.exact_build_id)
+                 : nullptr}}},
+          {"staged", StoreResultJson(candidate.staged)}};
+}
+
+ExpectedPayloadIdentity IdentityFromJson(const nlohmann::json& json) {
+  ExpectedPayloadIdentity identity;
+  if (json.is_object()) {
+    identity.version_name = json.value("version_name", std::string());
+    identity.version_code = json.value("version_code", std::uint64_t{0});
+    if (json.contains("exact_build_id") &&
+        json["exact_build_id"].is_string()) {
+      identity.exact_build_id = json["exact_build_id"].get<std::string>();
+    }
+  }
+  return identity;
+}
+
+extern "C" char* UcCheckLatestTrampoline(void* ctx) {
+  auto& ops = *static_cast<UnsafeOpsCtx*>(ctx);
+  const ProviderVersion latest = ops.provider->CheckLatest();
+  const nlohmann::json doc = {{"valid", static_cast<bool>(latest)},
+                              {"error", latest.error},
+                              {"version_name", latest.version_name},
+                              {"version_code", latest.version_code}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* UcFindStagedTrampoline(const char* identity_json, int exact,
+                                        void* ctx) {
+  auto& ops = *static_cast<UnsafeOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
+                            nullptr, false);
+  const Candidate candidate = FindStagedCandidate(
+      *ops.paths, IdentityFromJson(parsed), exact != 0);
+  return strdup(CandidateJson(candidate).dump().c_str());
+}
+
+extern "C" char* UcUnsafeDownloadTrampoline(const char* identity_json,
+                                            int exact_supported,
+                                            const char* workspace,
+                                            void* ctx) {
+  auto& ops = *static_cast<UnsafeOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
+                            nullptr, false);
+  const Candidate downloaded = DownloadCandidate(
+      ops.provider, ops.store, IdentityFromJson(parsed), exact_supported != 0,
+      *ops.paths, workspace != nullptr ? workspace : std::filesystem::path(),
+      ops.progress_fd);
+  return strdup(CandidateJson(downloaded).dump().c_str());
+}
+
+extern "C" char* UcAddVoiceTrampoline(const char* staged_json,
+                                      const char* identity_json,
+                                      const char* workspace, void* ctx) {
+  auto& ops = *static_cast<UnsafeOpsCtx*>(ctx);
+  const auto staged_blob =
+      nlohmann::json::parse(staged_json != nullptr ? staged_json : "",
+                            nullptr, false);
+  const auto identity_blob =
+      nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
+                            nullptr, false);
+  const PayloadStoreResult restaged = AddMissingVoiceLibrary(
+      *ops.paths, StoreResultFromJson(staged_blob),
+      IdentityFromJson(identity_blob),
+      workspace != nullptr ? workspace : std::filesystem::path());
+  return strdup(StoreResultJson(restaged).dump().c_str());
+}
+
+extern "C" char* UcResolveRefTrampoline(const char* workspace, void* ctx) {
+  auto& ops = *static_cast<UnsafeOpsCtx*>(ctx);
+  const ReferenceProfile reference = ResolveReference(
+      *ops.paths, *ops.installed, *ops.profiles, ops.provider, ops.store,
+      workspace != nullptr ? workspace : std::filesystem::path(),
+      ops.progress_fd);
+  nlohmann::json manifests = nlohmann::json::array();
+  for (const auto& manifest : reference.compatibility_manifests) {
+    manifests.push_back(manifest.string());
+  }
+  const nlohmann::json doc = {{"error", reference.error},
+                              {"library", reference.library.string()},
+                              {"profile", reference.profile.string()},
+                              {"compatibility_manifests", std::move(manifests)},
+                              {"runtime_fallback_library",
+                               reference.runtime_fallback_library.string()}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* UcDeriveTrampoline(const char* options_json, void* /*ctx*/) {
+  const auto parsed =
+      nlohmann::json::parse(options_json != nullptr ? options_json : "",
+                            nullptr, false);
+  HostAbiDerivationOptions options;
+  if (parsed.is_object()) {
+    options.reference_library =
+        parsed.value("reference_library", std::string());
+    options.reference_profile =
+        parsed.value("reference_profile", std::string());
+    options.runtime_fallback_library =
+        parsed.value("runtime_fallback_library", std::string());
+    options.candidate_payload_directory =
+        parsed.value("candidate_payload_directory", std::string());
+    options.output_directory =
+        parsed.value("output_directory", std::string());
+    if (parsed.contains("reference_compatibility_manifests") &&
+        parsed["reference_compatibility_manifests"].is_array()) {
+      for (const auto& item : parsed["reference_compatibility_manifests"]) {
+        if (item.is_string()) {
+          options.reference_compatibility_manifests.emplace_back(
+              item.get<std::string>());
+        }
+      }
+    }
+  }
+  const HostAbiDerivationResult derived = DeriveHostAbiProfile(options);
+  const nlohmann::json doc = {{"error", derived.error},
+                              {"profile", derived.profile.string()},
+                              {"compatibility_manifest",
+                               derived.compatibility_manifest.string()}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* UcLaunchUnsafeTrampoline(const char* options_json,
+                                          void* /*ctx*/) {
+  const auto parsed =
+      nlohmann::json::parse(options_json != nullptr ? options_json : "",
+                            nullptr, false);
+  UnsafeLatestRunOptions options;
+  if (parsed.is_object()) {
+    options.runtime_binary = parsed.value("runtime_binary", std::string());
+    options.payload_directory =
+        parsed.value("payload_directory", std::string());
+    options.compatibility_manifest =
+        parsed.value("compatibility_manifest", std::string());
+    options.host_abi_profile =
+        parsed.value("host_abi_profile", std::string());
+  }
+  const UnsafeLatestRunResult launched = RunUnsafeLatestCandidate(options);
+  const nlohmann::json doc = {{"error", launched.error},
+                              {"exit_code", launched.exit_code}};
+  return strdup(doc.dump().c_str());
+}
+
 UpdateResult RunUnsafeLatest(
     const UpdatePaths& paths, const UpdateRequest& request,
     const std::vector<SupportedPayloadProfile>& profiles,
     const PayloadStoreResult& installed, PayloadStore* store,
     const ApkProvider& provider) {
-  UpdateResult result;
-  if (request.startup_preflight || !request.check_latest) {
-    result.error =
-        "unsafe latest launch requires an explicit latest-version check";
-    return result;
+  UnsafeOpsCtx ctx{&paths, &provider, store, &profiles, &installed,
+                   request.progress_fd};
+  nlohmann::json profiles_json = nlohmann::json::array();
+  for (const auto& profile : profiles) {
+    profiles_json.push_back({{"version_name", profile.version_name},
+                             {"version_code", profile.version_code},
+                             {"elf_build_id", profile.elf_build_id}});
   }
-
-  Progress(request.progress_fd, "Checking latest Roblox...");
-  const ProviderVersion latest = [&] {
-    StageTimer timer("check-latest");
-    return provider.CheckLatest();
-  }();
-  if (!latest) {
-    result.error = "cannot check latest Roblox for unsafe launch: " +
-                   latest.error;
-    return result;
-  }
-
-  std::string workspace_error;
-  const std::filesystem::path workspace = UniqueDirectory(
-      paths.cache_root / "downloads/native-updater", &workspace_error);
-  if (!workspace_error.empty()) {
-    result.error = workspace_error;
-    return result;
-  }
-  std::error_code filesystem_error;
-  const auto cleanup = [&]() {
-    std::filesystem::remove_all(workspace, filesystem_error);
+  const nlohmann::json input = {
+      {"startup_preflight", request.startup_preflight},
+      {"check_latest", request.check_latest},
+      {"cache_root", paths.cache_root.string()},
+      {"runtime_binary", paths.runtime_binary.string()},
+      {"runtime_launcher", paths.runtime_launcher.string()},
+      {"compatibility_manifest", paths.compatibility_manifest.string()},
+      {"profiles", std::move(profiles_json)},
   };
-
-  ExpectedPayloadIdentity identity;
-  identity.version_name = latest.version_name;
-  identity.version_code = latest.version_code;
-  const std::optional<SupportedPayloadProfile> exact =
-      FindSupportedProfile(profiles, identity.version_name, identity.version_code);
-  if (exact.has_value()) identity.exact_build_id = exact->elf_build_id;
-  Candidate candidate = FindStagedCandidate(paths, identity, exact.has_value());
-  if (!candidate) {
-    candidate = DownloadCandidate(&provider, store, identity, exact.has_value(),
-                                  paths, workspace / "candidate",
-                                  request.progress_fd);
-  }
-  if (candidate) {
-    const PayloadStoreResult restaged = AddMissingVoiceLibrary(
-        paths, candidate.staged, candidate.identity, workspace / "restage");
-    if (!restaged) candidate.error = restaged.error;
-  }
-  if (!candidate) {
-    result.error = "cannot prepare latest Roblox for unsafe launch: " +
-                   candidate.error;
-    cleanup();
+  UpdateResult result;
+  const std::string contents = TakeUcString(melon_uc_unsafe_latest(
+      input.dump().c_str(), UcAddressOf(&UcCheckLatestTrampoline), &ctx,
+      UcAddressOf(&UcFindStagedTrampoline), &ctx,
+      UcAddressOf(&UcUnsafeDownloadTrampoline), &ctx,
+      UcAddressOf(&UcAddVoiceTrampoline), &ctx,
+      UcAddressOf(&UcResolveRefTrampoline), &ctx,
+      UcAddressOf(&UcDeriveTrampoline), nullptr,
+      UcAddressOf(&UcLaunchUnsafeTrampoline), nullptr,
+      UcAddressOf(&UcProgressTrampoline),
+      const_cast<int*>(&request.progress_fd)));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
+    result.error = "cannot prepare latest Roblox for unsafe launch";
     return result;
   }
-
-  if (!candidate.exact_supported) {
-    const ReferenceProfile reference = ResolveReference(
-        paths, installed, profiles, &provider, store, workspace,
-        request.progress_fd);
-    if (!reference) {
-      result.error = "cannot prepare latest Roblox for unsafe launch: " +
-                     reference.error;
-      cleanup();
-      return result;
-    }
-    HostAbiDerivationOptions derivation;
-    derivation.reference_library = reference.library;
-    derivation.reference_profile = reference.profile;
-    derivation.reference_compatibility_manifests =
-        reference.compatibility_manifests;
-    derivation.runtime_fallback_library = reference.runtime_fallback_library;
-    derivation.candidate_payload_directory = candidate.staged.payload_directory;
-    derivation.output_directory = workspace / "derived";
-    Progress(request.progress_fd, "Deriving latest Roblox compatibility...");
-    const HostAbiDerivationResult derived = [&] {
-      StageTimer timer("derive-host-abi");
-      return DeriveHostAbiProfile(derivation);
-    }();
-    if (!derived) {
-      result.error = "cannot derive latest Roblox HostAbi profile: " +
-                     derived.error;
-      cleanup();
-      return result;
-    }
-    candidate.profile = derived.profile;
-    candidate.compatibility = derived.compatibility_manifest;
-  }
-
-  // Staging preserves the immutable APK for inspection, but this path must
-  // never promote it or alter the normal current payload.
-  UnsafeLatestRunOptions launch;
-  launch.runtime_binary = paths.runtime_launcher.empty()
-                              ? paths.runtime_binary
-                              : paths.runtime_launcher;
-  launch.payload_directory = candidate.staged.payload_directory;
-  launch.compatibility_manifest = candidate.exact_supported
-                                      ? paths.compatibility_manifest
-                                      : candidate.compatibility;
-  launch.host_abi_profile = candidate.profile;
-  Progress(request.progress_fd, "Launching unapproved latest Roblox...");
-  const UnsafeLatestRunResult launched = RunUnsafeLatestCandidate(launch);
-  result.payload_id = candidate.staged.payload_id;
-  if (!launched) {
-    result.error = "unsafe latest Roblox " + candidate.staged.version_name +
-                   " did not complete: " + launched.error;
-    cleanup();
-    return result;
-  }
-  result.message = "unsafe latest Roblox " + candidate.staged.version_name +
-                   " exited successfully; active payload was not changed";
-  cleanup();
+  result.error = blob.value("error", std::string());
+  result.payload_id = blob.value("payload_id", std::string());
+  result.message = blob.value("message", std::string());
   return result;
 }
 
