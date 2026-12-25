@@ -1,0 +1,19 @@
+[package]
+name = "host-abi-deriver"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "HostAbi profile derivation: ELF inspection, APS2 relocations, Capstone signature matching"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+capstone = "0.14"
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 2

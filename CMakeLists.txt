@@ -690,6 +690,23 @@ add_custom_command(
 add_custom_target(melon_apk_bundle_rust DEPENDS "${MELON_AB_LIB}")
 add_dependencies(melon_update melon_apk_bundle_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_AB_LIB}")
+set(MELON_HAD_LIB
+    "${CMAKE_BINARY_DIR}/host-abi-deriver-rust/libhost_abi_deriver.a")
+add_custom_command(
+  OUTPUT "${MELON_HAD_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/host-abi-deriver-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/host-abi-deriver/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/host-abi-deriver-rust/target/release/libhost_abi_deriver.a"
+          "${MELON_HAD_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/host-abi-deriver/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/host-abi-deriver/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_host_abi_deriver_rust DEPENDS "${MELON_HAD_LIB}")
+add_dependencies(melon_update melon_host_abi_deriver_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_HAD_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(
