@@ -1,24 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// APKPure metadata scraping (version markers, embedded download URLs,
+// ZIP magic) lives in the Rust apkpure-provider crate
+// (crates/apkpure-provider); this file keeps the HTTP fetch, the
+// libcurl-based trusted-URL check (passed to Rust as a callback), and
+// the download orchestration behind the unchanged header API.
 #include "update/apkpure_provider.h"
 
-#include <sys/statvfs.h>
-
-#include <algorithm>
 #include <cctype>
-#include <charconv>
-#include <filesystem>
-#include <fstream>
+#include <cstring>
 #include <string>
 #include <utility>
 
+#include <nlohmann/json.hpp>
+
 #include "compat/guest_abi.h"
-#include "update/http_download.h"
+
+extern "C" {
+char* melon_apk_parse_latest(const unsigned char* metadata, size_t len,
+                             size_t trust_addr, void* trust_ctx);
+char* melon_apk_parse_exact(const unsigned char* metadata, size_t len,
+                            const char* version, uint64_t version_code,
+                            size_t trust_addr, void* trust_ctx);
+int melon_apk_zip_magic(const char* path);
+void melon_apk_free_string(char* text);
+}
 
 namespace melon::update {
 namespace {
 
 constexpr std::size_t kMaximumMetadataBytes = 4U * 1024U * 1024U;
 constexpr std::size_t kMaximumArchiveBytes = 1024ULL * 1024ULL * 1024ULL;
-constexpr std::size_t kMaximumExactCandidates = 4;
 constexpr std::string_view kApiUrl =
     "https://api.pureapk.com/m/v3/cms/app_version?hl=en-US&package_name="
     "com.roblox.client";
@@ -27,75 +39,31 @@ const std::vector<std::string> kMetadataHosts = {"api.pureapk.com"};
 const std::vector<std::string> kDownloadHosts = {"pureapk.com", "apkpure.com",
                                                  "winudf.com"};
 
+extern "C" int ApkPureTrustTrampoline(const char* url, void* ctx) {
+  const auto& hosts = *static_cast<const std::vector<std::string>*>(ctx);
+  return IsTrustedHttpsUrl(url != nullptr ? url : "", hosts) ? 1 : 0;
+}
+
+size_t TrustAddress() {
+  size_t address = 0;
+  auto function = &ApkPureTrustTrampoline;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
+}
+
+std::string TakeString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_apk_free_string(text);
+  return result;
+}
+
+bool ZipMagic(const std::filesystem::path& path) {
+  return melon_apk_zip_magic(path.c_str()) != 0;
+}
+
 bool VersionCharacter(unsigned char character) {
   return std::isalnum(character) || character == '.' || character == '+' ||
          character == '_' || character == '-';
-}
-
-struct VersionMarker {
-  std::size_t begin = 0;
-  std::size_t colon = 0;
-  std::string value;
-};
-
-std::vector<VersionMarker> VersionMarkers(std::string_view metadata) {
-  std::vector<VersionMarker> markers;
-  for (std::size_t index = 0; index < metadata.size(); ++index) {
-    if (!std::isdigit(static_cast<unsigned char>(metadata[index])) ||
-        (index > 0 &&
-         VersionCharacter(static_cast<unsigned char>(metadata[index - 1])))) {
-      continue;
-    }
-    std::size_t end = index;
-    bool dot = false;
-    while (end < metadata.size() &&
-           VersionCharacter(static_cast<unsigned char>(metadata[end]))) {
-      dot = dot || metadata[end] == '.';
-      ++end;
-    }
-    if (dot && end < metadata.size() && metadata[end] == ':') {
-      markers.push_back(VersionMarker{
-          index, end, std::string(metadata.substr(index, end - index))});
-      index = end;
-    }
-  }
-  return markers;
-}
-
-bool UrlCharacter(unsigned char character) {
-  return std::isalnum(character) ||
-         std::string_view("-@:%._+~#=?&/()")
-                 .find(static_cast<char>(character)) != std::string_view::npos;
-}
-
-std::vector<std::pair<std::string, bool>> DownloadsInRecord(
-    std::string_view record) {
-  std::vector<std::pair<std::string, bool>> downloads;
-  for (std::size_t index = 0; index < record.size(); ++index) {
-    bool xapk = false;
-    std::size_t url_begin = std::string_view::npos;
-    if (record.substr(index, 5) == "XAPKJ" && index + 7 < record.size()) {
-      xapk = true;
-      url_begin = index + 7;
-    } else if (record.substr(index, 4) == "APKJ" && index + 6 < record.size()) {
-      url_begin = index + 6;
-    }
-    if (url_begin == std::string_view::npos ||
-        record.substr(url_begin, 8) != "https://") {
-      continue;
-    }
-    std::size_t url_end = url_begin;
-    while (url_end < record.size() &&
-           UrlCharacter(static_cast<unsigned char>(record[url_end]))) {
-      ++url_end;
-    }
-    const std::string url(record.substr(url_begin, url_end - url_begin));
-    if (IsTrustedHttpsUrl(url, kDownloadHosts)) {
-      downloads.emplace_back(url, xapk);
-    }
-    index = url_end;
-  }
-  return downloads;
 }
 
 HttpBytesResult FetchMetadata(std::string_view architecture) {
@@ -115,60 +83,21 @@ HttpBytesResult FetchMetadata(std::string_view architecture) {
   return DownloadBytes(request);
 }
 
-std::uint64_t VersionCode(std::string_view metadata,
-                          const VersionMarker& marker) {
-  const std::size_t begin = marker.begin > 128 ? marker.begin - 128 : 0;
-  for (std::size_t position = marker.begin; position-- > begin;) {
-    if (static_cast<unsigned char>(metadata[position]) != 0x2a ||
-        position + 3 >= marker.begin)
-      continue;
-    const std::size_t length =
-        static_cast<unsigned char>(metadata[position + 1]);
-    const std::size_t code_begin = position + 2;
-    const std::size_t name_tag = code_begin + length;
-    if (length == 0 || length > 20 || name_tag + 2 != marker.begin ||
-        static_cast<unsigned char>(metadata[name_tag]) != 0x32 ||
-        static_cast<unsigned char>(metadata[name_tag + 1]) !=
-            marker.value.size())
-      continue;
-    std::uint64_t code = 0;
-    const auto parsed = std::from_chars(metadata.data() + code_begin,
-                                        metadata.data() + name_tag, code);
-    if (parsed.ec == std::errc() && parsed.ptr == metadata.data() + name_tag)
-      return code;
-  }
-  return 0;
-}
-
-bool ZipMagic(const std::filesystem::path& path) {
-  std::ifstream input(path, std::ios::binary);
-  char magic[4] = {};
-  input.read(magic, sizeof(magic));
-  return input.gcount() == 4 && magic[0] == 'P' && magic[1] == 'K' &&
-         (magic[2] == 3 || magic[2] == 5 || magic[2] == 7) &&
-         (magic[3] == 4 || magic[3] == 6 || magic[3] == 8);
-}
-
 }  // namespace
 
 ProviderVersion ParseApkPureLatestMetadata(std::string_view metadata) {
   ProviderVersion result;
-  const auto markers = VersionMarkers(metadata);
-  for (std::size_t index = 0; index < markers.size(); ++index) {
-    const auto& marker = markers[index];
-    const std::uint64_t code = VersionCode(metadata, marker);
-    const std::size_t end =
-        index + 1 < markers.size() ? markers[index + 1].begin : metadata.size();
-    if (code > result.version_code &&
-        !DownloadsInRecord(
-             metadata.substr(marker.colon + 1, end - marker.colon - 1))
-             .empty()) {
-      result.version_name = marker.value;
-      result.version_code = code;
-    }
-  }
-  if (!result)
+  const std::string contents = TakeString(melon_apk_parse_latest(
+      reinterpret_cast<const unsigned char*>(metadata.data()), metadata.size(),
+      TrustAddress(), const_cast<std::vector<std::string>*>(&kDownloadHosts)));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
     result.error = "APKPure metadata contains no downloadable version identity";
+    return result;
+  }
+  result.version_name = blob.value("version_name", std::string());
+  result.version_code = blob.value("version_code", std::uint64_t{0});
+  result.error = blob.value("error", std::string());
   return result;
 }
 
@@ -176,28 +105,24 @@ std::vector<std::string> ParseApkPureExactDownloadUrls(
     std::string_view metadata, std::string_view version, std::string* error,
     std::uint64_t version_code) {
   if (error != nullptr) error->clear();
+  const std::string wanted(version);
+  const std::string contents = TakeString(melon_apk_parse_exact(
+      reinterpret_cast<const unsigned char*>(metadata.data()), metadata.size(),
+      wanted.c_str(), version_code, TrustAddress(),
+      const_cast<std::vector<std::string>*>(&kDownloadHosts)));
   std::vector<std::string> result;
-  const auto markers = VersionMarkers(metadata);
-  for (std::size_t index = 0; index < markers.size(); ++index) {
-    if (markers[index].value != version ||
-        (version_code != 0 &&
-         VersionCode(metadata, markers[index]) != version_code))
-      continue;
-    const std::size_t record_end =
-        index + 1 < markers.size() ? markers[index + 1].begin : metadata.size();
-    const auto downloads = DownloadsInRecord(metadata.substr(
-        markers[index].colon + 1, record_end - markers[index].colon - 1));
-    if (!downloads.empty() &&
-        std::find(result.begin(), result.end(), downloads.front().first) ==
-            result.end()) {
-      result.push_back(downloads.front().first);
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
+    if (error != nullptr) {
+      *error = "APKPure does not offer the requested exact version";
     }
+    return result;
   }
-  if (result.empty() && error != nullptr) {
-    *error = "APKPure does not offer the requested exact version";
-  } else if (result.size() > kMaximumExactCandidates) {
-    result.clear();
-    if (error != nullptr) *error = "APKPure returned too many candidates";
+  if (error != nullptr) *error = blob.value("error", std::string());
+  if (blob.contains("urls") && blob["urls"].is_array()) {
+    for (const auto& url : blob["urls"]) {
+      if (url.is_string()) result.push_back(url.get<std::string>());
+    }
   }
   return result;
 }

@@ -1,0 +1,12 @@
+[package]
+name = "apkpure-provider"
+version = "0.1.0"
+edition = "2021"
+description = "APKPure metadata scraping for the Melon updater (Rust port of src/update/apkpure_provider.cc parsing)"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+serde_json = "1"
