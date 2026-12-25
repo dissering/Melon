@@ -366,6 +366,71 @@ fn play_new_instance() -> Result<String, String> {
     Ok(name)
 }
 
+fn fflags_path() -> PathBuf {
+    config_home().join("melon/fflags.json")
+}
+
+fn read_fflags() -> serde_json::Map<String, serde_json::Value> {
+    read_json(&fflags_path())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+fn write_fflags(map: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
+    let path = fflags_path();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let text = serde_json::to_string_pretty(&serde_json::Value::Object(map.clone()))
+        .map_err(|e| format!("cannot serialize fflags: {e}"))?;
+    fs::write(&tmp, format!("{text}\n")).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    fs::rename(&tmp, &path).map_err(|e| format!("cannot replace {}: {e}", path.display()))
+}
+
+#[tauri::command]
+fn get_fflags() -> BTreeMap<String, String> {
+    read_fflags()
+        .iter()
+        .map(|(k, v)| {
+            let s = match v {
+                serde_json::Value::Bool(b) => {
+                    if *b {
+                        "True".to_string()
+                    } else {
+                        "False".to_string()
+                    }
+                }
+                serde_json::Value::String(s) => s.clone(),
+                other => other.to_string(),
+            };
+            (k.clone(), s)
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn set_fflag(name: String, value: Option<String>) -> Result<(), String> {
+    if name.is_empty() || name.len() > 128 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(format!("invalid flag name {name:?}"));
+    }
+    let mut map = read_fflags();
+    match value {
+        Some(v) => {
+            map.insert(name, serde_json::Value::String(v));
+        }
+        None => {
+            map.remove(&name);
+        }
+    }
+    write_fflags(&map)
+}
+
+#[tauri::command]
+fn clear_fflags() -> Result<(), String> {
+    write_fflags(&serde_json::Map::new())
+}
+
 #[tauri::command]
 fn get_settings() -> BTreeMap<String, String> {
     let yaml = fs::read_to_string(core_config_path()).unwrap_or_default();
@@ -377,6 +442,25 @@ fn get_settings() -> BTreeMap<String, String> {
         ("graphics", "quality_level"),
         ("graphics", "frame_rate_limit"),
         ("updates", "source"),
+        ("window", "width"),
+        ("window", "height"),
+        ("window", "title"),
+        ("window", "high_dpi"),
+        ("window", "close_on_leave"),
+        ("input", "raw_mouse"),
+        ("input", "system_cursor"),
+        ("input", "hardware_cursor"),
+        ("audio", "output_device"),
+        ("audio", "input_device"),
+        ("appearance", "theme"),
+        ("device", "name"),
+        ("device", "platform"),
+        ("device", "manufacturer"),
+        ("device", "model"),
+        ("device", "brand"),
+        ("device", "code"),
+        ("device", "sku"),
+        ("device", "soc_model"),
     ] {
         out.insert(
             format!("{section}.{key}"),
@@ -395,6 +479,25 @@ fn set_setting(key: String, value: String) -> Result<(), String> {
         "graphics.quality_level",
         "graphics.frame_rate_limit",
         "updates.source",
+        "window.width",
+        "window.height",
+        "window.title",
+        "window.high_dpi",
+        "window.close_on_leave",
+        "input.raw_mouse",
+        "input.system_cursor",
+        "input.hardware_cursor",
+        "audio.output_device",
+        "audio.input_device",
+        "appearance.theme",
+        "device.name",
+        "device.platform",
+        "device.manufacturer",
+        "device.model",
+        "device.brand",
+        "device.code",
+        "device.sku",
+        "device.soc_model",
     ];
     if !known.contains(&key.as_str()) {
         return Err(format!("unknown setting {key}"));
@@ -444,7 +547,7 @@ fn open_config_file() -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_status, ping, play, play_new_instance, get_settings, set_setting, open_config_file])
+        .invoke_handler(tauri::generate_handler![get_status, ping, play, play_new_instance, get_settings, set_setting, open_config_file, get_fflags, set_fflag, clear_fflags])
         .run(tauri::generate_context!())
         .expect("error while running Melon");
 }
