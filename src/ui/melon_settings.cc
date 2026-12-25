@@ -80,6 +80,10 @@ constexpr char kWindowStyle[] = R"(
 /* GTK sets symbolic stroke width from this weight, not the SVG; 400 reads
    faint at 16 px next to the labels. */
 image { -gtk-icon-weight: 700; }
+/* Settings pages are fixed, not documents: no tab close buttons. Recent
+   libadwaita has no property for this (the old show-close-buttons was
+   removed), so hide the internal button and veto close-page below. */
+.tab-close-button { display: none; }
 /* Toggles: filled highlight when on (window foreground fill, dark knob),
    soft translucent track when off. No accent colour involved. */
 switch { background-color: alpha(@window_fg_color, 0.16); }
@@ -3113,7 +3117,6 @@ void AddTab(SettingsWindow* window, GtkWidget* child, const char* name,
               const char* title, const char* icon_name) {
   AdwTabPage* page = adw_tab_view_append(window->tabs, child);
   adw_tab_page_set_title(page, title);
-  g_object_set(page, "show-close-button", FALSE, nullptr);
   if (icon_name != nullptr && icon_name[0] != '\0') {
     adw_tab_page_set_icon(
         page, G_ICON(g_themed_icon_new(icon_name)));
@@ -3188,9 +3191,18 @@ void AddLauncherPages(SettingsWindow* window) {
   }
 }
 
+// Settings pages are fixed destinations, not closable documents:
+// veto every close request (tab button, middle click, Ctrl+W).
+gboolean VetoTabClose(AdwTabView* /*view*/, AdwTabPage* /*page*/,
+                      gpointer /*user_data*/) {
+  return TRUE;
+}
+
 GtkWidget* BuildPages(SettingsWindow* window) {
   GtkWidget* tabs = GTK_WIDGET(adw_tab_view_new());
   window->tabs = ADW_TAB_VIEW(tabs);
+  g_signal_connect(window->tabs, "close-page", G_CALLBACK(VetoTabClose),
+                   nullptr);
   AddLauncherPages(window);
   for (const SettingsPage& page : melon::ui::SettingsPages()) {
     // A clamp of our own instead of AdwPreferencesPage, whose fixed 600 px
@@ -3343,7 +3355,7 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
 
   GtkWidget* tab_bar = GTK_WIDGET(adw_tab_bar_new());
   adw_tab_bar_set_view(ADW_TAB_BAR(tab_bar), window->tabs);
-  g_object_set(tab_bar, "autohide", FALSE, "show-close-buttons", FALSE, nullptr);
+  g_object_set(tab_bar, "autohide", FALSE, nullptr);
   GtkWidget* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_box_append(GTK_BOX(outer), tab_bar);
   gtk_box_append(GTK_BOX(outer), toolbar);
