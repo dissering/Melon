@@ -608,6 +608,341 @@ pub extern "C" fn melon_offer_read(
     CString::new(doc.to_string()).unwrap_or_default().into_raw()
 }
 
+
+// ------------------------------------------------ compatibility catalog --
+//
+// Port of src/update/compatibility_catalog.cc. The size bound, schema
+// check, and profile filtering are identical; error strings match.
+// guest_abi is passed in because the C++ side selects it per build
+// (compat::kGuestAbi). JSON documents cross the FFI as text.
+
+const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
+
+fn json_out(doc: &serde_json::Value) -> *mut c_char {
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SupportedProfile {
+    pub version_name: String,
+    pub version_code: u64,
+    pub elf_build_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CatalogReference {
+    pub profile: SupportedProfile,
+    pub payload_id: String,
+    pub sidecar: String,
+}
+
+fn lower_build_id(value: &str) -> bool {
+    value.len() == 40
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
+fn read_manifest(path: &Path) -> Result<String, String> {
+    let mut opts = OpenOptions::new();
+    opts.read(true).custom_flags(O_NOFOLLOW | O_CLOEXEC);
+    let mut file = match opts.open(path) {
+        Ok(f) => f,
+        Err(_) => {
+            return Err(format!(
+                "compatibility manifest is unavailable: {}",
+                path.display()
+            ))
+        }
+    };
+    match file.metadata() {
+        Ok(meta) if meta.is_file() && meta.len() <= MAX_MANIFEST_BYTES => {}
+        _ => return Err("compatibility manifest is not a bounded regular file".to_string()),
+    }
+    let mut contents = String::new();
+    match file.read_to_string(&mut contents) {
+        Ok(_) => Ok(contents),
+        Err(_) => Err("cannot read compatibility manifest".to_string()),
+    }
+}
+
+pub fn read_compatibility_catalog(path: &Path) -> Result<serde_json::Value, String> {
+    let contents = read_manifest(path)?;
+    let document: serde_json::Value =
+        serde_json::from_str(&contents).unwrap_or(serde_json::Value::Null);
+    let schema_ok = document
+        .get("schema_version")
+        .and_then(|v| v.as_i64())
+        .map(|v| v == 1)
+        .unwrap_or(false);
+    let profiles_ok = matches!(document.get("profiles"), Some(serde_json::Value::Array(_)));
+    if !document.is_object() || !schema_ok || !profiles_ok {
+        return Err("compatibility manifest has an unsupported schema".to_string());
+    }
+    Ok(document)
+}
+
+fn field_string(object: &serde_json::Value, key: &str) -> Option<String> {
+    match object.get(key) {
+        Some(serde_json::Value::String(s)) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+pub fn load_compatibility_catalog(path: &Path, guest_abi: &str) -> (Vec<SupportedProfile>, String) {
+    let document = match read_compatibility_catalog(path) {
+        Ok(d) => d,
+        Err(error) => return (Vec::new(), error),
+    };
+    let mut profiles: Vec<SupportedProfile> = Vec::new();
+    let entries = match document.get("profiles") {
+        Some(serde_json::Value::Array(items)) => items.clone(),
+        _ => Vec::new(),
+    };
+    for profile in &entries {
+        if !profile.is_object() {
+            continue;
+        }
+        let flag_error = match profile.get("status") {
+            Some(serde_json::Value::String(_)) | None => false,
+            Some(_) => true,
+        } || match profile.get("default_allowed") {
+            Some(serde_json::Value::Bool(_)) | None => false,
+            Some(_) => true,
+        } || match profile.get("allow_legacy_binary_patches") {
+            Some(serde_json::Value::Bool(_)) | None => false,
+            Some(_) => true,
+        };
+        if flag_error {
+            return (profiles, "compatibility profile flags have invalid types".to_string());
+        }
+        let status = field_string(profile, "status").unwrap_or_default();
+        let default_allowed = matches!(profile.get("default_allowed"), Some(serde_json::Value::Bool(true)));
+        let allow_legacy = match profile.get("allow_legacy_binary_patches") {
+            Some(serde_json::Value::Bool(b)) => *b,
+            _ => true,
+        };
+        if status != "supported" || !default_allowed || allow_legacy {
+            continue;
+        }
+        let declared_abi = match profile.get("abi") {
+            None => None,
+            Some(serde_json::Value::String(s)) => Some(s.clone()),
+            Some(_) => {
+                return (profiles, "supported compatibility profile is incomplete".to_string());
+            }
+        };
+        let profile_abi = declared_abi.as_deref().unwrap_or("x86_64");
+        if profile_abi != guest_abi {
+            continue;
+        }
+        let version_name = field_string(profile, "version_name");
+        let version_code = profile.get("version_code").and_then(|v| v.as_u64());
+        let elf_build_id = field_string(profile, "elf_build_id");
+        let (Some(version_name), Some(version_code), Some(elf_build_id)) =
+            (version_name, version_code, elf_build_id)
+        else {
+            return (profiles, "supported compatibility profile is incomplete".to_string());
+        };
+        let lowered: String = elf_build_id
+            .chars()
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        if version_name.is_empty() || version_code == 0 || !lower_build_id(&lowered) {
+            return (
+                profiles,
+                "supported compatibility profile has invalid identity".to_string(),
+            );
+        }
+        profiles.push(SupportedProfile {
+            version_name,
+            version_code,
+            elf_build_id: lowered,
+        });
+    }
+    if profiles.is_empty() {
+        return (profiles, "compatibility manifest has no default-supported payload".to_string());
+    }
+    (profiles, String::new())
+}
+
+pub fn preferred_supported_profile(profiles: &[SupportedProfile]) -> Option<SupportedProfile> {
+    let mut best: Option<&SupportedProfile> = None;
+    for profile in profiles {
+        match best {
+            Some(current) if current.version_code >= profile.version_code => {}
+            _ => best = Some(profile),
+        }
+    }
+    best.cloned()
+}
+
+pub fn find_supported_profile(
+    profiles: &[SupportedProfile],
+    version_name: &str,
+    version_code: u64,
+) -> Option<SupportedProfile> {
+    profiles
+        .iter()
+        .find(|p| p.version_name == version_name && (version_code == 0 || p.version_code == version_code))
+        .cloned()
+}
+
+pub fn load_catalog_references(path: &Path, guest_abi: &str) -> (Vec<CatalogReference>, String) {
+    let document = match read_compatibility_catalog(path) {
+        Ok(d) => d,
+        Err(error) => return (Vec::new(), error),
+    };
+    let mut references = Vec::new();
+    let mut error = String::new();
+    let entries = match document.get("profiles") {
+        Some(serde_json::Value::Array(items)) => items.clone(),
+        _ => Vec::new(),
+    };
+    for entry in &entries {
+        if !entry.is_object() || entry.get("host_abi_reference").is_none() {
+            continue;
+        }
+        let abi = field_string(entry, "abi").unwrap_or_else(|| "x86_64".to_string());
+        if abi != guest_abi {
+            continue;
+        }
+        let reference = entry.get("host_abi_reference").cloned().unwrap_or(serde_json::Value::Null);
+        let version_name = field_string(entry, "version_name");
+        let elf_build_id = field_string(entry, "elf_build_id");
+        let version_code = entry.get("version_code").and_then(|v| v.as_u64());
+        let valid = reference.is_object()
+            && matches!(entry.get("host_abi_profile"), Some(v) if v.is_object())
+            && version_name.is_some()
+            && elf_build_id.as_deref().map(lower_build_id).unwrap_or(false)
+            && version_code.is_some();
+        if !valid {
+            if !error.is_empty() {
+                error.push_str("; ");
+            }
+            error.push_str("invalid host_abi_reference for ");
+            error.push_str(version_name.as_deref().unwrap_or("?"));
+            error.push_str(" (");
+            match entry.get("version_code") {
+                Some(v) => error.push_str(&v.to_string()),
+                None => error.push('?'),
+            }
+            error.push(')');
+            continue;
+        }
+        let version_name = version_name.unwrap();
+        let elf_build_id = elf_build_id.unwrap();
+        let version_code = version_code.unwrap();
+        let payload_id = format!("{version_code}-{elf_build_id}");
+        let mut sidecar = match reference {
+            serde_json::Value::Object(map) => map,
+            _ => serde_json::Map::new(),
+        };
+        sidecar.insert("schema_version".into(), serde_json::json!(1));
+        sidecar.insert("elf_build_id".into(), serde_json::Value::String(elf_build_id.clone()));
+        sidecar.insert("payload_id".into(), serde_json::Value::String(payload_id.clone()));
+        sidecar.insert("payload_path".into(), serde_json::Value::String(format!("payloads/{payload_id}")));
+        sidecar.insert(
+            "profile".into(),
+            entry.get("host_abi_profile").cloned().unwrap_or(serde_json::Value::Null),
+        );
+        let mut sidecar_text = serde_json::to_string_pretty(&serde_json::Value::Object(sidecar))
+            .unwrap_or_default();
+        sidecar_text.push('\n');
+        references.push(CatalogReference {
+            profile: SupportedProfile {
+                version_name,
+                version_code,
+                elf_build_id,
+            },
+            payload_id,
+            sidecar: sidecar_text,
+        });
+    }
+    (references, error)
+}
+
+// -------------------------------------------------------------- C ABI --
+
+fn profile_json(profile: &SupportedProfile) -> serde_json::Value {
+    serde_json::json!({
+        "version_name": profile.version_name,
+        "version_code": profile.version_code,
+        "elf_build_id": profile.elf_build_id,
+    })
+}
+
+fn profiles_from_json(text: &str) -> Vec<SupportedProfile> {
+    let parsed: serde_json::Value = serde_json::from_str(text).unwrap_or(serde_json::Value::Null);
+    let mut profiles = Vec::new();
+    if let Some(items) = parsed.as_array() {
+        for item in items {
+            profiles.push(SupportedProfile {
+                version_name: field_string(item, "version_name").unwrap_or_default(),
+                version_code: item.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
+                elf_build_id: field_string(item, "elf_build_id").unwrap_or_default(),
+            });
+        }
+    }
+    profiles
+}
+
+fn path_from(p: *const c_char) -> PathBuf {
+    PathBuf::from(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(p) }.to_bytes()))
+}
+
+#[no_mangle]
+pub extern "C" fn melon_cat_read_document(path: *const c_char) -> *mut c_char {
+    if path.is_null() { return std::ptr::null_mut(); }
+    match read_compatibility_catalog(&path_from(path)) {
+        Ok(document) => json_out(&serde_json::json!({"ok": true, "error": "", "document": document})),
+        Err(error) => json_out(&serde_json::json!({"ok": false, "error": error, "document": null})),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_cat_load(path: *const c_char, guest_abi: *const c_char) -> *mut c_char {
+    if path.is_null() { return std::ptr::null_mut(); }
+    let (profiles, error) = load_compatibility_catalog(&path_from(path), &cstr(guest_abi));
+    let items: Vec<serde_json::Value> = profiles.iter().map(profile_json).collect();
+    json_out(&serde_json::json!({"error": error, "profiles": items}))
+}
+
+#[no_mangle]
+pub extern "C" fn melon_cat_preferred(profiles_json: *const c_char) -> *mut c_char {
+    match preferred_supported_profile(&profiles_from_json(&cstr(profiles_json))) {
+        Some(profile) => json_out(&profile_json(&profile)),
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_cat_find(profiles_json: *const c_char, version_name: *const c_char, version_code: u64) -> *mut c_char {
+    match find_supported_profile(&profiles_from_json(&cstr(profiles_json)), &cstr(version_name), version_code) {
+        Some(profile) => json_out(&profile_json(&profile)),
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_cat_references(path: *const c_char, guest_abi: *const c_char) -> *mut c_char {
+    if path.is_null() { return std::ptr::null_mut(); }
+    let (references, error) = load_catalog_references(&path_from(path), &cstr(guest_abi));
+    let items: Vec<serde_json::Value> = references
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "version_name": r.profile.version_name,
+                "version_code": r.profile.version_code,
+                "elf_build_id": r.profile.elf_build_id,
+                "payload_id": r.payload_id,
+                "sidecar": r.sidecar,
+            })
+        })
+        .collect();
+    json_out(&serde_json::json!({"error": error, "references": items}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -807,5 +1142,109 @@ mod tests {
         // Empty prefix metadata dir: fallback returned.
         let empty = temp_dir("catalog-empty");
         assert_eq!(roblox_catalog_path(&empty.join("bin/x"), &fallback), fallback);
+    }
+
+    fn build_id40() -> String { "a".repeat(40) }
+
+    fn catalog_text(profiles: &str) -> String {
+        format!(r#"{{"schema_version":1,"profiles":[{profiles}]}}"#)
+    }
+
+    fn supported_profile(name: &str, code: u64) -> String {
+        format!(r#"{{"status":"supported","default_allowed":true,"allow_legacy_binary_patches":false,"abi":"x86_64","version_name":"{name}","version_code":{code},"elf_build_id":"{}"}}"#, build_id40())
+    }
+
+    #[test]
+    fn catalog_read_errors() {
+        let dir = temp_dir("cat-read");
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("missing.json");
+        assert_eq!(read_compatibility_catalog(&missing).unwrap_err(), format!("compatibility manifest is unavailable: {}", missing.display()));
+        assert_eq!(read_compatibility_catalog(&dir).unwrap_err(), "compatibility manifest is not a bounded regular file");
+        let bad = dir.join("bad.json");
+        std::fs::write(&bad, r#"{"schema_version":2,"profiles":[]}"#).unwrap();
+        assert_eq!(read_compatibility_catalog(&bad).unwrap_err(), "compatibility manifest has an unsupported schema");
+        std::fs::write(&bad, "not json").unwrap();
+        assert_eq!(read_compatibility_catalog(&bad).unwrap_err(), "compatibility manifest has an unsupported schema");
+        std::fs::write(&bad, r#"{"schema_version":1}"#).unwrap();
+        assert_eq!(read_compatibility_catalog(&bad).unwrap_err(), "compatibility manifest has an unsupported schema");
+    }
+
+    #[test]
+    fn catalog_load_filters_and_errors() {
+        let dir = temp_dir("cat-load");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("catalog.json");
+        // One good profile (uppercase build id lowercases), others skipped
+        // for status/default/legacy/abi reasons; non-object skipped.
+        let big = build_id40().to_uppercase();
+        let profiles = format!(
+            "{},7,{},{},{},{}",
+            supported_profile("r1", 100).replace(&build_id40(), &big),
+            r#"{"status":"beta","default_allowed":true,"allow_legacy_binary_patches":false,"abi":"x86_64","version_name":"r2","version_code":200,"elf_build_id":"X"}"#,
+            r#"{"status":"supported","default_allowed":false,"allow_legacy_binary_patches":false,"abi":"x86_64","version_name":"r3","version_code":300,"elf_build_id":"X"}"#,
+            r#"{"status":"supported","default_allowed":true,"abi":"x86_64","version_name":"r4","version_code":400,"elf_build_id":"X"}"#,
+            r#"{"status":"supported","default_allowed":true,"allow_legacy_binary_patches":false,"abi":"arm64-v8a","version_name":"r5","version_code":500,"elf_build_id":"X"}"#
+        );
+        std::fs::write(&path, catalog_text(&profiles)).unwrap();
+        let (loaded, error) = load_compatibility_catalog(&path, "x86_64");
+        assert!(error.is_empty(), "error: {error}");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].version_name, "r1");
+        assert_eq!(loaded[0].elf_build_id, build_id40());
+        // Preferred = highest code, first on ties; find by name/code.
+        let (loaded2, _) = load_compatibility_catalog(&path, "x86_64");
+        assert_eq!(preferred_supported_profile(&loaded2).unwrap().version_name, "r1");
+        assert!(find_supported_profile(&loaded2, "r1", 0).is_some());
+        assert!(find_supported_profile(&loaded2, "r1", 999).is_none());
+        assert!(preferred_supported_profile(&[]).is_none());
+        // Flag type errors.
+        std::fs::write(&path, catalog_text(r#"{"status":5}"#)).unwrap();
+        let (_, error) = load_compatibility_catalog(&path, "x86_64");
+        assert_eq!(error, "compatibility profile flags have invalid types");
+        std::fs::write(&path, catalog_text(r#"{"status":"supported","default_allowed":"yes"}"#)).unwrap();
+        let (_, error) = load_compatibility_catalog(&path, "x86_64");
+        assert_eq!(error, "compatibility profile flags have invalid types");
+        // Incomplete supported profile (bad abi type, missing fields).
+        std::fs::write(&path, catalog_text(r#"{"status":"supported","default_allowed":true,"allow_legacy_binary_patches":false,"abi":7}"#)).unwrap();
+        let (_, error) = load_compatibility_catalog(&path, "x86_64");
+        assert_eq!(error, "supported compatibility profile is incomplete");
+        std::fs::write(&path, catalog_text(&supported_profile("", 0))).unwrap();
+        let (_, error) = load_compatibility_catalog(&path, "x86_64");
+        assert_eq!(error, "supported compatibility profile has invalid identity");
+        // Nothing supported.
+        std::fs::write(&path, catalog_text(r#"{"status":"beta"}"#)).unwrap();
+        let (loaded, error) = load_compatibility_catalog(&path, "x86_64");
+        assert!(loaded.is_empty());
+        assert_eq!(error, "compatibility manifest has no default-supported payload");
+    }
+
+    #[test]
+    fn catalog_references_sidecar_and_errors() {
+        let dir = temp_dir("cat-refs");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("catalog.json");
+        let bid = build_id40();
+        let profiles = r#"{"abi":"x86_64","version_name":"r1","version_code":100,"elf_build_id":"BID","host_abi_reference":{"deriv":"x"},"host_abi_profile":{"k":1}}"#
+            .replace("BID", &bid);
+        std::fs::write(&path, catalog_text(&profiles)).unwrap();
+        let (refs, error) = load_catalog_references(&path, "x86_64");
+        assert!(error.is_empty(), "error: {error}");
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0].payload_id, format!("100-{bid}"));
+        let sidecar: serde_json::Value = serde_json::from_str(&refs[0].sidecar).unwrap();
+        assert_eq!(sidecar["payload_path"], format!("payloads/100-{bid}"));
+        assert_eq!(sidecar["schema_version"], 1);
+        assert_eq!(sidecar["deriv"], "x");
+        assert!(refs[0].sidecar.ends_with('\n'));
+        // Invalid reference accumulates the named error; wrong abi skipped.
+        let profiles = format!(
+            r#"{{"abi":"x86_64","version_name":"bad","version_code":7,"elf_build_id":"short","host_abi_reference":{{}},"host_abi_profile":{{}}}},"#,
+        );
+        let profiles = format!(r#"{profiles}{{"abi":"arm64-v8a","version_name":"skip","version_code":1,"elf_build_id":"{bid}","host_abi_reference":{{}},"host_abi_profile":{{}}}}"#);
+        std::fs::write(&path, catalog_text(&profiles)).unwrap();
+        let (refs, error) = load_catalog_references(&path, "x86_64");
+        assert!(refs.is_empty());
+        assert_eq!(error, "invalid host_abi_reference for bad (7)");
     }
 }
