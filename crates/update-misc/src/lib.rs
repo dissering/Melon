@@ -488,3 +488,355 @@ mod tests {
         assert!(!enter_background_update_mode(999999));
     }
 }
+
+// --------------------------------------------------------- system probe --
+
+extern "C" {
+    fn access(path: *const c_char, mode: i32) -> i32;
+}
+
+const F_OK: i32 = 0;
+const W_OK: i32 = 2;
+const X_OK: i32 = 1;
+
+fn access_ok(path: &Path, mode: i32) -> bool {
+    match CString::new(path.as_os_str().as_encoded_bytes()) {
+        Ok(cs) => {
+            let rc = unsafe { access(cs.as_ptr(), mode) };
+            rc == 0
+        }
+        Err(_) => false,
+    }
+}
+
+/// stdout of `argv`, or None when it fails to run or exits nonzero.
+/// Mirrors the C++ Capture: output accumulation stops being appended
+/// once 4096 bytes are buffered (in 512-byte reads), then trailing
+/// newlines/spaces are trimmed.
+pub fn capture_command(argv: &[String]) -> Option<String> {
+    if argv.is_empty() {
+        return None;
+    }
+    let output = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let mut out: Vec<u8> = Vec::new();
+    for chunk in output.stdout.chunks(512) {
+        if out.len() < 4096 {
+            out.extend_from_slice(chunk);
+        }
+    }
+    let mut text = String::from_utf8_lossy(&out).to_string();
+    while text.ends_with('\n') || text.ends_with(' ') {
+        text.pop();
+    }
+    Some(text)
+}
+
+pub fn package_owner(manager: &str, path: &Path) -> Option<String> {
+    let path_string = path.display().to_string();
+    let out = match manager {
+        "pacman" => capture_command(&[
+            "pacman".to_string(),
+            "-Qqo".to_string(),
+            path_string,
+        ]),
+        "dpkg" => {
+            let captured = capture_command(&[
+                "dpkg-query".to_string(),
+                "-S".to_string(),
+                path_string,
+            ])?;
+            // "melon: /usr/bin/melon-core"; a diversion or several
+            // owners are ambiguous.
+            if captured.contains('\n') {
+                return None;
+            }
+            match captured.find(':') {
+                Some(at) => Some(captured[..at].to_string()),
+                None => Some(captured),
+            }
+        }
+        "rpm" => capture_command(&[
+            "rpm".to_string(),
+            "-qf".to_string(),
+            "--qf".to_string(),
+            "%{NAME}".to_string(),
+            path_string,
+        ]),
+        _ => None,
+    }?;
+    if out.is_empty() || out.contains(' ') || out.contains('\n') {
+        return None;
+    }
+    Some(out)
+}
+
+pub fn on_path(program: &str) -> bool {
+    let dirs = match std::env::var("PATH") {
+        Ok(p) if !p.is_empty() => p,
+        _ => "/usr/local/bin:/usr/bin:/bin".to_string(),
+    };
+    for dir in dirs.split(':') {
+        if dir.is_empty() {
+            continue;
+        }
+        if access_ok(&Path::new(dir).join(program), X_OK) {
+            return true;
+        }
+    }
+    false
+}
+
+pub fn has_program(program: &str) -> bool {
+    on_path(if program == "dpkg" { "dpkg-query" } else { program })
+}
+
+pub fn writable_regular_file(file: &Path) -> bool {
+    match std::fs::symlink_metadata(file) {
+        Ok(meta) if meta.is_file() => {}
+        _ => return false,
+    }
+    let parent = file.parent().unwrap_or_else(|| Path::new(""));
+    access_ok(parent, W_OK) && access_ok(file, W_OK)
+}
+
+fn lexically_normal(path: &str) -> String {
+    let absolute = path.starts_with('/');
+    let trailing_slash = path.len() > 1 && path.ends_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for component in path.split('/') {
+        match component {
+            "" | "." => {}
+            ".." => {
+                match parts.last() {
+                    Some(last) if *last != ".." => {
+                        parts.pop();
+                    }
+                    _ if !absolute => parts.push(".."),
+                    _ => {}
+                }
+            }
+            other => parts.push(other),
+        }
+    }
+    let mut result = String::new();
+    if absolute {
+        result.push('/');
+    }
+    result.push_str(&parts.join("/"));
+    if trailing_slash && !result.ends_with('/') {
+        result.push('/');
+    }
+    if result.is_empty() {
+        result.push('.');
+    }
+    result
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct SystemProbeData {
+    pub executable: String,
+    pub appimage_variable: Option<String>,
+    pub flatpak: bool,
+    pub os_id: String,
+    pub os_version_id: String,
+}
+
+pub fn system_probe_data() -> SystemProbeData {
+    let executable = std::fs::read_link("/proc/self/exe")
+        .map(|p| p.display().to_string())
+        .unwrap_or_default();
+    // APPIMAGE passes on to every child, so it names this copy only
+    // while the updater runs from the AppImage's own mount.
+    let appimage = std::env::var("APPIMAGE").ok();
+    let appdir = std::env::var("APPDIR").unwrap_or_default();
+    let mut mount = if appdir.is_empty() {
+        String::new()
+    } else {
+        lexically_normal(&appdir)
+    };
+    if !mount.is_empty() && !mount.ends_with('/') {
+        mount.push('/');
+    }
+    let appimage_variable = match &appimage {
+        Some(value) if mount.len() > 1 && executable.starts_with(&mount) => {
+            Some(value.clone())
+        }
+        _ => None,
+    };
+    let flatpak = access_ok(Path::new("/.flatpak-info"), F_OK)
+        || std::env::var("FLATPAK_ID")
+            .map(|v| !v.is_empty())
+            .unwrap_or(false);
+    let os_release = std::fs::read_to_string("/etc/os-release")
+        .or_else(|_| std::fs::read_to_string("/usr/lib/os-release"))
+        .unwrap_or_default();
+    SystemProbeData {
+        executable,
+        appimage_variable,
+        flatpak,
+        os_id: os_release_field(&os_release, "ID"),
+        os_version_id: os_release_field(&os_release, "VERSION_ID"),
+    }
+}
+
+pub fn system_probe_facts() -> ProbeFacts {
+    let data = system_probe_data();
+    let appimage_present = data
+        .appimage_variable
+        .as_deref()
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+    let mut programs: Vec<(String, bool)> = Vec::new();
+    for name in [
+        "pacman", "dpkg", "rpm", "paru", "yay", "pikaur", "aura", "trizen",
+        "pkexec",
+    ] {
+        programs.push((name.to_string(), has_program(name)));
+    }
+    let mut owners: Vec<(String, Option<String>)> = Vec::new();
+    for manager in ["pacman", "dpkg", "rpm"] {
+        if has_program(manager) {
+            owners.push((
+                manager.to_string(),
+                package_owner(manager, Path::new(&data.executable)),
+            ));
+        }
+    }
+    ProbeFacts {
+        flatpak: data.flatpak,
+        appimage_writable: appimage_present
+            && data
+                .appimage_variable
+                .as_deref()
+                .map(|v| writable_regular_file(Path::new(v)))
+                .unwrap_or(false),
+        appimage_variable: data.appimage_variable,
+        executable: data.executable,
+        os_id: data.os_id,
+        os_version_id: data.os_version_id,
+        programs,
+        owners,
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_um_detect_system() -> *mut c_char {
+    let method = detect_install_method(&system_probe_facts());
+    let doc = serde_json::json!({
+        "kind": method.kind,
+        "appimage": method.appimage,
+        "package": method.package,
+        "distro_version": method.distro_version,
+        "self_update": method.self_update,
+        "command": method.command,
+        "reason": method.reason,
+    });
+    out_string(&doc.to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn melon_um_system_probe() -> *mut c_char {
+    let data = system_probe_data();
+    let doc = serde_json::json!({
+        "executable": data.executable,
+        "appimage_variable": data.appimage_variable,
+        "flatpak": data.flatpak,
+        "os_id": data.os_id,
+        "os_version_id": data.os_version_id,
+    });
+    out_string(&doc.to_string())
+}
+
+#[no_mangle]
+pub extern "C" fn melon_um_owner(
+    manager: *const c_char,
+    path: *const c_char,
+) -> *mut c_char {
+    match package_owner(&cstr(manager), Path::new(&cstr(path))) {
+        Some(owner) => out_string(&owner),
+        None => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_um_on_path(program: *const c_char) -> i32 {
+    if has_program(&cstr(program)) {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_um_writable_regular(path: *const c_char) -> i32 {
+    if writable_regular_file(Path::new(&cstr(path))) {
+        1
+    } else {
+        0
+    }
+}
+
+#[cfg(test)]
+mod system_probe_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn capture_trims_and_checks_exit() {
+        assert_eq!(
+            capture_command(&["echo".to_string(), "hi there".to_string()]),
+            Some("hi there".to_string())
+        );
+        assert_eq!(capture_command(&["false".to_string()]), None);
+        assert_eq!(
+            capture_command(&["/nonexistent/melon-probe".to_string()]),
+            None
+        );
+        assert_eq!(capture_command(&[]), None);
+    }
+
+    #[test]
+    fn on_path_and_writable_checks() {
+        let dir = std::env::temp_dir()
+            .join(format!("melon-um-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let prog = dir.join("probe-program");
+        std::fs::write(&prog, b"#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&prog, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let previous = std::env::var("PATH").unwrap_or_default();
+        std::env::set_var("PATH", dir.display().to_string());
+        assert!(on_path("probe-program"));
+        assert!(!on_path("probe-program-missing"));
+        std::env::set_var("PATH", &previous);
+        assert!(writable_regular_file(&prog));
+        assert!(!writable_regular_file(&dir.join("missing")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn system_probe_smoke() {
+        let data = system_probe_data();
+        assert!(!data.executable.is_empty());
+        let facts = system_probe_facts();
+        assert_eq!(facts.executable, data.executable);
+        // dpkg-query mapping: has_program("dpkg") tracks dpkg-query.
+        assert_eq!(has_program("dpkg"), on_path("dpkg-query"));
+        let method = detect_install_method(&facts);
+        assert!((0..=6).contains(&method.kind));
+    }
+
+    #[test]
+    fn lexical_normal_cases() {
+        assert_eq!(lexically_normal("/tmp/.mount/AppRun"), "/tmp/.mount/AppRun");
+        assert_eq!(lexically_normal("/a/./b/../c"), "/a/c");
+        assert_eq!(lexically_normal("a/b"), "a/b");
+    }
+}
