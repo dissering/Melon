@@ -44,8 +44,21 @@
 #include "update/update_config.h"
 #include "update/zip_archive.h"
 
+extern "C" {
+char* melon_uc_retry_store(const char* state_json, const char* data_root,
+                           int64_t now);
+char* melon_uc_stored_version(const char* value_json);
+void melon_state_free_string(char* text);
+}
+
 namespace melon::update {
 namespace {
+
+std::string TakeUcString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_state_free_string(text);
+  return result;
+}
 
 class UpdateLock final {
  public:
@@ -164,13 +177,14 @@ std::filesystem::path UniqueDirectory(const std::filesystem::path& parent,
 }
 
 ProviderVersion StoredVersion(const nlohmann::json& value) {
-  if (!value.is_object() || !value.contains("version_name") ||
-      !value["version_name"].is_string() || !value.contains("version_code") ||
-      !value["version_code"].is_number_unsigned())
+  const std::string contents =
+      TakeUcString(melon_uc_stored_version(value.dump().c_str()));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
     return {};
-  return {value["version_name"].get<std::string>(),
-          value["version_code"].get<std::uint64_t>(),
-          {}};
+  }
+  return {blob.value("version_name", std::string()),
+          blob.value("version_code", std::uint64_t{0}), {}};
 }
 
 struct Candidate {
@@ -277,53 +291,18 @@ void RecordRetry(nlohmann::json* retry, const std::string& key,
 
 // The store with expired entries dropped. Stable 0.6.0 shares this data and
 // still writes its "download_failed" map and rejections/*.txt markers, so
-// they are read in on every run and left in place.
+// they are read in on every run and left in place. The import/prune logic
+// lives in the Rust update-state crate.
 nlohmann::json& RetryStore(nlohmann::json* state,
                            const std::filesystem::path& data_root,
                            std::int64_t now) {
-  if (!state->contains("retry_after") || !(*state)["retry_after"].is_object())
-    (*state)["retry_after"] = nlohmann::json::object();
-  nlohmann::json& retry = (*state)["retry_after"];
-  // An older time from the other build must not shorten a backoff.
-  const auto import = [&](const std::string& key, std::int64_t at,
-                          std::string_view reason) {
-    const nlohmann::json& existing = retry[key];
-    if (existing.is_object() && existing.contains("at") &&
-        existing["at"].is_number_integer() &&
-        existing["at"].get<std::int64_t>() >= at)
-      return;
-    RecordRetry(&retry, key, at, reason);
-  };
-  if (state->contains("download_failed") &&
-      (*state)["download_failed"].is_object()) {
-    for (const auto& entry : (*state)["download_failed"].items()) {
-      if (entry.value().is_number_integer())
-        import("download:" + entry.key(), entry.value().get<std::int64_t>(),
-               "");
-    }
+  const std::string contents = TakeUcString(melon_uc_retry_store(
+      state->dump().c_str(), data_root.c_str(), now));
+  const auto updated = nlohmann::json::parse(contents, nullptr, false);
+  if (!updated.is_discarded() && updated.is_object()) {
+    *state = updated;
   }
-  std::error_code error;
-  for (std::filesystem::directory_iterator it(data_root / "rejections", error),
-       end;
-       !error && it != end; it.increment(error)) {
-    struct stat status {};
-    if (it->path().extension() != ".txt" ||
-        lstat(it->path().c_str(), &status) != 0 || !S_ISREG(status.st_mode))
-      continue;
-    std::string reason;
-    std::ifstream input(it->path());
-    std::getline(input, reason);
-    import("rejected:" + it->path().stem().string(), status.st_mtime, reason);
-  }
-  const std::int64_t retry_after =
-      std::chrono::duration_cast<std::chrono::seconds>(kRetryAfter).count();
-  for (auto it = retry.begin(); it != retry.end();) {
-    const bool live = it->is_object() && it->contains("at") &&
-                      (*it)["at"].is_number_integer() &&
-                      now - (*it)["at"].get<std::int64_t>() < retry_after;
-    it = live ? std::next(it) : retry.erase(it);
-  }
-  return retry;
+  return (*state)["retry_after"];
 }
 
 ProviderChain BuildProviderChain(const UpdatePaths& paths) {

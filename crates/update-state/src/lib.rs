@@ -943,6 +943,180 @@ pub extern "C" fn melon_cat_references(path: *const c_char, guest_abi: *const c_
     json_out(&serde_json::json!({"error": error, "references": items}))
 }
 
+
+// ------------------------------------------------------------- retry store --
+//
+// Port of RetryStore / StoredVersion from update_coordinator.cc: the
+// update.json "retry_after" map holds every build a background run
+// leaves alone for 6 hours, importing the legacy "download_failed" map
+// and rejections/*.txt markers (read-only; left in place for the older
+// build that shares this data). Error-free and total: malformed entries
+// are dropped by the prune, matching the C++.
+
+pub const RETRY_AFTER_SECONDS: i64 = 6 * 60 * 60;
+
+fn record_retry(
+    retry: &mut serde_json::Map<String, serde_json::Value>,
+    key: &str,
+    at: i64,
+    reason: &[u8],
+) {
+    let truncated: String = String::from_utf8_lossy(&reason[..reason.len().min(512)]).to_string();
+    retry.insert(
+        key.to_string(),
+        serde_json::json!({"at": at, "reason": truncated}),
+    );
+}
+
+fn import_retry(
+    retry: &mut serde_json::Map<String, serde_json::Value>,
+    key: &str,
+    at: i64,
+    reason: &[u8],
+) {
+    if let Some(existing) = retry.get(key) {
+        if existing.is_object() {
+            if let Some(existing_at) = existing.get("at").and_then(|v| v.as_i64()) {
+                if existing_at >= at {
+                    return;
+                }
+            }
+        }
+    }
+    record_retry(retry, key, at, reason);
+}
+
+fn path_extension(file_name: &str) -> Option<String> {
+    // std::filesystem::path::extension(): empty for dotfiles with a
+    // single leading dot, the suffix after the last dot otherwise.
+    if file_name == ".." {
+        return None;
+    }
+    match file_name.rfind('.') {
+        Some(0) | None => None,
+        Some(at) => Some(file_name[at..].to_string()),
+    }
+}
+
+fn path_stem(file_name: &str) -> String {
+    // std::filesystem::path::stem(): filename minus extension.
+    match file_name.rfind('.') {
+        Some(0) | None => file_name.to_string(),
+        Some(at) => file_name[..at].to_string(),
+    }
+}
+
+pub fn retry_store(state: &serde_json::Value, data_root: &Path, now: i64) -> serde_json::Value {
+    let mut state = state.clone();
+    if !matches!(state.get("retry_after"), Some(serde_json::Value::Object(_))) {
+        state["retry_after"] = serde_json::Value::Object(serde_json::Map::new());
+    }
+    // Legacy download_failed map imports first.
+    let legacy: Vec<(String, i64)> = match state.get("download_failed") {
+        Some(serde_json::Value::Object(map)) => map
+            .iter()
+            .filter_map(|(k, v)| v.as_i64().map(|at| (k.clone(), at)))
+            .collect(),
+        _ => Vec::new(),
+    };
+    {
+        let retry = state["retry_after"].as_object_mut().unwrap();
+        for (key, at) in legacy {
+            import_retry(retry, &format!("download:{key}"), at, b"");
+        }
+    }
+    // Rejection markers: rejections/<stem>.txt first line is the reason,
+    // the file mtime is the rejection time.
+    if let Ok(entries) = std::fs::read_dir(data_root.join("rejections")) {
+        let mut markers: Vec<(String, i64, Vec<u8>)> = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let file_name = entry.file_name().to_string_lossy().to_string();
+            if path_extension(&file_name).as_deref() != Some(".txt") {
+                continue;
+            }
+            let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
+            if !meta.is_file() {
+                continue;
+            }
+            use std::os::unix::fs::MetadataExt;
+            let reason = std::fs::read(&path)
+                .map(|bytes| {
+                    let end = bytes.iter().position(|b| *b == b'\n').unwrap_or(bytes.len());
+                    bytes[..end].to_vec()
+                })
+                .unwrap_or_default();
+            markers.push((
+                format!("rejected:{}", path_stem(&file_name)),
+                meta.mtime(),
+                reason,
+            ));
+        }
+        markers.sort();
+        let retry = state["retry_after"].as_object_mut().unwrap();
+        for (key, at, reason) in &markers {
+            import_retry(retry, key, *at, reason);
+        }
+    }
+    // Prune expired/malformed entries.
+    if let Some(retry) = state.get_mut("retry_after").and_then(|v| v.as_object_mut()) {
+        retry.retain(|_, entry| {
+            entry.is_object()
+                && entry
+                    .get("at")
+                    .and_then(|v| v.as_i64())
+                    .map(|at| now - at < RETRY_AFTER_SECONDS)
+                    .unwrap_or(false)
+        });
+    }
+    state
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StoredVersion {
+    pub name: String,
+    pub code: u64,
+}
+
+pub fn stored_version(value: &serde_json::Value) -> StoredVersion {
+    let name = match value.get("version_name") {
+        Some(serde_json::Value::String(s)) => s.clone(),
+        _ => return StoredVersion::default(),
+    };
+    match value.get("version_code").and_then(|v| v.as_u64()) {
+        Some(code) => StoredVersion { name, code },
+        None => StoredVersion::default(),
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_retry_store(
+    state_json: *const c_char,
+    data_root: *const c_char,
+    now: i64,
+) -> *mut c_char {
+    if state_json.is_null() || data_root.is_null() {
+        return std::ptr::null_mut();
+    }
+    let state: serde_json::Value =
+        serde_json::from_str(&cstr(state_json)).unwrap_or(serde_json::Value::Null);
+    let root = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(data_root) }.to_bytes()));
+    let updated = retry_store(&state, root, now);
+    CString::new(updated.to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_stored_version(value_json: *const c_char) -> *mut c_char {
+    if value_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let value: serde_json::Value =
+        serde_json::from_str(&cstr(value_json)).unwrap_or(serde_json::Value::Null);
+    let version = stored_version(&value);
+    let doc = serde_json::json!({"version_name": version.name, "version_code": version.code});
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1246,5 +1420,111 @@ mod tests {
         let (refs, error) = load_catalog_references(&path, "x86_64");
         assert!(refs.is_empty());
         assert_eq!(error, "invalid host_abi_reference for bad (7)");
+    }
+
+    fn set_mtime(path: &Path, secs: i64) {
+        #[repr(C)]
+        struct Timespec { tv_sec: i64, tv_nsec: i64 }
+        extern "C" { fn utimensat(dirfd: i32, pathname: *const u8, times: *const Timespec, flags: i32) -> i32; }
+        let cpath = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();
+        let times = [Timespec { tv_sec: secs, tv_nsec: 0 }, Timespec { tv_sec: secs, tv_nsec: 0 }];
+        let rc = unsafe { utimensat(-100, cpath.as_ptr() as *const u8, times.as_ptr(), 0) };
+        assert_eq!(rc, 0, "utimensat failed");
+    }
+
+    fn parse_state(text: &str) -> serde_json::Value {
+        serde_json::from_str(text).unwrap()
+    }
+
+    #[test]
+    fn retry_store_imports_legacy_and_prunes() {
+        let dir = temp_dir("retry-basic");
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = parse_state(r#"{"download_failed":{"25104":1000,"bad":"x","float":1.5},"other":1}"#);
+        let out = retry_store(&state, &dir, 1000 + 100);
+        assert_eq!(out["other"], 1);
+        assert_eq!(out["retry_after"]["download:25104"]["at"], 1000);
+        assert_eq!(out["retry_after"]["download:25104"]["reason"], "");
+        assert!(out["retry_after"].get("download:bad").is_none());
+        assert!(out["retry_after"].get("download:float").is_none());
+        // download_failed left in place for the older build.
+        assert!(out.get("download_failed").is_some());
+        // Boundary: exactly 6h old expires.
+        let out = retry_store(&state, &dir, 1000 + 6 * 3600);
+        assert!(out["retry_after"].as_object().unwrap().is_empty());
+        let out = retry_store(&state, &dir, 1000 + 6 * 3600 - 1);
+        assert!(out["retry_after"].get("download:25104").is_some());
+    }
+
+    #[test]
+    fn retry_store_keeps_newer_existing() {
+        let dir = temp_dir("retry-newer");
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = parse_state(r#"{"retry_after":{"download:1":{"at":5000,"reason":"newer"}},"download_failed":{"1":1000}}"#);
+        let out = retry_store(&state, &dir, 5000);
+        assert_eq!(out["retry_after"]["download:1"]["reason"], "newer");
+        assert_eq!(out["retry_after"]["download:1"]["at"], 5000);
+        // Older existing is replaced by a newer import.
+        let state = parse_state(r#"{"retry_after":{"download:1":{"at":10,"reason":"old"}},"download_failed":{"1":1000}}"#);
+        let out = retry_store(&state, &dir, 1100);
+        assert_eq!(out["retry_after"]["download:1"]["at"], 1000);
+    }
+
+    #[test]
+    fn retry_store_prunes_malformed() {
+        let dir = temp_dir("retry-malformed");
+        std::fs::create_dir_all(&dir).unwrap();
+        let state = parse_state(r#"{"retry_after":{"a":5,"b":{"x":1},"c":{"at":1.5},"d":{"at":9999999999,"reason":"future"}}}"#);
+        let out = retry_store(&state, &dir, 1000);
+        let retry = out["retry_after"].as_object().unwrap();
+        assert_eq!(retry.len(), 1);
+        assert!(retry.contains_key("d")); // future at: negative age is live
+    }
+
+    #[test]
+    fn retry_store_rejection_markers() {
+        let dir = temp_dir("retry-rej");
+        let rej = dir.join("rejections");
+        std::fs::create_dir_all(&rej).unwrap();
+        let f = rej.join("buildx.txt");
+        std::fs::write(&f, b"canary crashed\nsecond line\n").unwrap();
+        set_mtime(&f, 2000);
+        // Non-.txt ignored; directory named *.txt ignored; symlink ignored.
+        std::fs::write(rej.join("note.md"), b"nope").unwrap();
+        std::fs::create_dir_all(rej.join("dir.txt")).unwrap();
+        std::os::unix::fs::symlink(&f, rej.join("link.txt")).unwrap();
+        let out = retry_store(&parse_state("{}"), &dir, 2100);
+        let entry = &out["retry_after"]["rejected:buildx"];
+        assert_eq!(entry["at"], 2000);
+        assert_eq!(entry["reason"], "canary crashed");
+        assert_eq!(out["retry_after"].as_object().unwrap().len(), 1);
+        // Expired marker prunes.
+        let out = retry_store(&parse_state("{}"), &dir, 2000 + 6 * 3600);
+        assert!(out["retry_after"].as_object().unwrap().is_empty());
+    }
+
+    #[test]
+    fn retry_store_reason_truncation() {
+        let dir = temp_dir("retry-trunc");
+        let rej = dir.join("rejections");
+        std::fs::create_dir_all(&rej).unwrap();
+        let f = rej.join("big.txt");
+        std::fs::write(&f, "x".repeat(600)).unwrap();
+        set_mtime(&f, 5000);
+        let out = retry_store(&parse_state("{}"), &dir, 5000);
+        assert_eq!(out["retry_after"]["rejected:big"]["reason"].as_str().unwrap().len(), 512);
+    }
+
+    #[test]
+    fn stored_version_parsing() {
+        assert_eq!(
+            stored_version(&parse_state(r#"{"version_name":"r","version_code":7}"#)),
+            StoredVersion { name: "r".into(), code: 7 }
+        );
+        assert_eq!(stored_version(&parse_state(r#"{"version_name":"r"}"#)), StoredVersion::default());
+        assert_eq!(stored_version(&parse_state(r#"{"version_name":5,"version_code":7}"#)), StoredVersion::default());
+        assert_eq!(stored_version(&parse_state(r#"{"version_name":"r","version_code":-1}"#)), StoredVersion::default());
+        assert_eq!(stored_version(&parse_state(r#"{"version_name":"r","version_code":1.5}"#)), StoredVersion::default());
+        assert_eq!(stored_version(&serde_json::Value::Null), StoredVersion::default());
     }
 }
