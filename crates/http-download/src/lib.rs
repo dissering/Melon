@@ -7,7 +7,68 @@
 
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_void};
-use std::path::PathBuf;
+use sha2::{Digest, Sha256};
+use std::io::{Read as _, Write as _};
+
+fn errno_text(e: &std::io::Error) -> String {
+    let text = e.to_string();
+    match text.rfind(" (os error ") {
+        Some(at) => text[..at].to_string(),
+        None => text,
+    }
+}
+
+fn format_hex(data: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut hex = String::with_capacity(data.len() * 2);
+    for &byte in data {
+        hex.push(HEX[(byte >> 4) as usize & 0xf] as char);
+        hex.push(HEX[byte as usize & 0xf] as char);
+    }
+    hex
+}
+use std::os::unix::fs::OpenOptionsExt as _;
+use std::os::unix::io::AsRawFd as _;
+
+fn hash_regular_file(path: &Path) -> Result<String, String> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true).custom_flags(0o400000 | 0o2000000);
+    let mut file = match opts.open(path) {
+        Ok(f) => f,
+        Err(_) => {
+            return Err(format!(
+                "cannot open regular file for hashing: {}",
+                path.display()
+            ))
+        }
+    };
+    match file.metadata() {
+        Ok(meta) if meta.is_file() => {}
+        _ => {
+            return Err(format!(
+                "hash input is not a regular file: {}",
+                path.display()
+            ))
+        }
+    }
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 256 * 1024];
+    loop {
+        match file.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(n) => hasher.update(&buffer[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                return Err(format!(
+                    "cannot hash regular file: {}",
+                    path.display()
+                ))
+            }
+        }
+    }
+    Ok(format_hex(&hasher.finalize()))
+}
+use std::path::{Path, PathBuf};
 
 // libcurl URL API (urlapi.h): part indices.
 const CURLUPART_URL: i32 = 0;
@@ -576,6 +637,17 @@ pub extern "C" fn melon_http_strong_etag(value: *const c_char) -> i32 {
 }
 
 #[no_mangle]
+#[no_mangle]
+pub extern "C" fn melon_http_free_bytes(p: *mut u8) {
+    if !p.is_null() {
+        extern "C" {
+            fn free(p: *mut std::ffi::c_void);
+        }
+        unsafe { free(p as *mut _) };
+    }
+}
+
+#[no_mangle]
 pub extern "C" fn melon_http_free_string(p: *mut c_char) {
     if !p.is_null() {
         unsafe { let _ = CString::from_raw(p); }
@@ -770,5 +842,1274 @@ mod tests {
         assert!(!describe_curl_failure(60, "certificate expired").contains("may be blocking"));
         assert!(describe_curl_failure(35, "Connection reset").contains("may be blocking"));
         assert_eq!(describe_curl_failure(47, "plain"), "plain");
+    }
+}
+
+// ------------------------------------------------------------ transfer --
+//
+// Rust port of the curl transfer loops (DownloadBytesAttempt /
+// DownloadFileAttempt / DownloadBytes / DownloadFile) from
+// http_download.cc, driving libcurl through FFI so wire behavior is
+// unchanged. Pure decision logic (trust, headers, retry) is above.
+
+use std::os::unix::io::FromRawFd;
+use std::sync::Once;
+use std::time::{Duration, Instant};
+
+extern "C" {
+    fn curl_global_init(flags: i32) -> i32;
+    fn curl_easy_init() -> *mut std::ffi::c_void;
+    fn curl_easy_setopt(handle: *mut std::ffi::c_void, option: i32, ...) -> i32;
+    fn curl_easy_perform(handle: *mut std::ffi::c_void) -> i32;
+    fn curl_easy_getinfo(handle: *mut std::ffi::c_void, info: i32, ...) -> i32;
+    fn curl_easy_cleanup(handle: *mut std::ffi::c_void);
+    fn curl_easy_strerror(code: i32) -> *const c_char;
+    fn curl_slist_append(list: *mut std::ffi::c_void, s: *const c_char) -> *mut std::ffi::c_void;
+    fn curl_slist_free_all(list: *mut std::ffi::c_void);
+    fn send(fd: i32, buf: *const u8, len: usize, flags: i32) -> isize;
+    fn nanosleep(req: *const Timespec, rem: *mut Timespec) -> i32;
+    fn flock(fd: i32, op: i32) -> i32;
+    fn malloc(size: usize) -> *mut std::ffi::c_void;
+    fn free(p: *mut std::ffi::c_void);
+    fn mkstemp(template: *mut c_char) -> i32;
+    fn fsync(fd: i32) -> i32;
+    fn close(fd: i32) -> i32;
+}
+
+#[repr(C)]
+struct Timespec {
+    tv_sec: i64,
+    tv_nsec: i64,
+}
+
+const CURLE_OK: i32 = 0;
+const CURL_GLOBAL_DEFAULT: i32 = 3;
+const CURL_ERROR_SIZE: usize = 256;
+
+// CURLOPT options (curl.h enum values).
+const CURLOPT_WRITEDATA: i32 = 10001;
+const CURLOPT_URL: i32 = 10002;
+const CURLOPT_RANGE: i32 = 10007;
+const CURLOPT_ERRORBUFFER: i32 = 10010;
+const CURLOPT_WRITEFUNCTION: i32 = 20011;
+const CURLOPT_USERAGENT: i32 = 10018;
+const CURLOPT_LOW_SPEED_LIMIT: i32 = 19;
+const CURLOPT_LOW_SPEED_TIME: i32 = 20;
+const CURLOPT_HTTPHEADER: i32 = 10023;
+const CURLOPT_HEADERDATA: i32 = 10029;
+const CURLOPT_NOPROGRESS: i32 = 43;
+const CURLOPT_FOLLOWLOCATION: i32 = 52;
+const CURLOPT_XFERINFODATA: i32 = 10057;
+const CURLOPT_CAINFO: i32 = 10065;
+const CURLOPT_HEADERFUNCTION: i32 = 20079;
+const CURLOPT_HTTPGET: i32 = 80;
+const CURLOPT_NOSIGNAL: i32 = 99;
+const CURLOPT_ACCEPT_ENCODING: i32 = 10102;
+const CURLOPT_TIMEOUT_MS: i32 = 155;
+const CURLOPT_CONNECTTIMEOUT_MS: i32 = 156;
+const CURLOPT_PROTOCOLS_STR: i32 = 10318;
+const CURLOPT_REDIR_PROTOCOLS_STR: i32 = 10319;
+const CURLOPT_SUPPRESS_CONNECT_HEADERS: i32 = 265;
+const CURLOPT_XFERINFOFUNCTION: i32 = 20219;
+
+const CURLINFO_REDIRECT_URL: i32 = 0x100000 + 31;
+const CURLINFO_RESPONSE_CODE: i32 = 0x200000 + 2;
+
+const MSG_NOSIGNAL: i32 = 0x4000;
+
+static CURL_INIT: Once = Once::new();
+static mut CURL_INIT_STATUS: i32 = 0;
+
+fn ensure_curl() -> i32 {
+    CURL_INIT.call_once(|| {
+        let status = unsafe { curl_global_init(CURL_GLOBAL_DEFAULT) };
+        unsafe { CURL_INIT_STATUS = status };
+    });
+    unsafe { CURL_INIT_STATUS }
+}
+
+fn curl_strerror(code: i32) -> String {
+    let ptr = unsafe { curl_easy_strerror(code) };
+    if ptr.is_null() {
+        return String::new();
+    }
+    unsafe { CStr::from_ptr(ptr) }.to_string_lossy().to_string()
+}
+
+fn curl_failure_message(code: i32, buffer: &[u8; CURL_ERROR_SIZE]) -> String {
+    if buffer.first() == Some(&0) {
+        describe_curl_failure(code, &curl_strerror(code))
+    } else {
+        let end = buffer.iter().position(|b| *b == 0).unwrap_or(buffer.len());
+        describe_curl_failure(code, &String::from_utf8_lossy(&buffer[..end]))
+    }
+}
+
+fn publish_message(descriptor: i32, message: &str) {
+    if descriptor < 0 {
+        return;
+    }
+    let packet = format!("P{message}");
+    unsafe {
+        send(
+            descriptor,
+            packet.as_ptr(),
+            packet.len(),
+            MSG_NOSIGNAL,
+        );
+    }
+}
+
+fn sleep_ms(milliseconds: i64) {
+    if milliseconds <= 0 {
+        return;
+    }
+    let mut req = Timespec {
+        tv_sec: milliseconds / 1000,
+        tv_nsec: (milliseconds % 1000) * 1_000_000,
+    };
+    loop {
+        let rc = unsafe { nanosleep(&req, &mut req) };
+        if rc == 0 {
+            return;
+        }
+        if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return;
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct HttpTransferRequest {
+    pub url: String,
+    pub headers: Vec<String>,
+    pub allowed_hosts: Vec<String>,
+    pub ca_bundle: String,
+    pub maximum_bytes: usize,
+    pub connect_timeout_ms: i64,
+    pub transfer_timeout_ms: i64,
+    pub low_speed_bytes_per_second: i64,
+    pub low_speed_seconds: i64,
+    pub maximum_attempts: i32,
+    pub retry_delay_ms: i64,
+    pub maximum_redirects: i32,
+    pub progress_label: String,
+    pub allow_http_loopback: bool,
+}
+
+impl Default for HttpTransferRequest {
+    fn default() -> Self {
+        HttpTransferRequest {
+            url: String::new(),
+            headers: Vec::new(),
+            allowed_hosts: Vec::new(),
+            ca_bundle: String::new(),
+            maximum_bytes: 0,
+            connect_timeout_ms: 10000,
+            transfer_timeout_ms: 120000,
+            low_speed_bytes_per_second: 1024,
+            low_speed_seconds: 60,
+            maximum_attempts: 3,
+            retry_delay_ms: 2000,
+            maximum_redirects: 5,
+            progress_label: "Roblox".to_string(),
+            allow_http_loopback: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct HttpBytesResult {
+    pub bytes: Vec<u8>,
+    pub status_code: i64,
+    pub final_url: String,
+    pub error: String,
+}
+
+impl HttpBytesResult {
+    pub fn ok(&self) -> bool {
+        self.error.is_empty()
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct HttpFileResult {
+    pub bytes_written: u64,
+    pub sha256: String,
+    pub final_url: String,
+    pub error: String,
+}
+
+impl HttpFileResult {
+    pub fn ok(&self) -> bool {
+        self.error.is_empty()
+    }
+}
+
+struct CurlHandle(*mut std::ffi::c_void);
+impl Drop for CurlHandle {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { curl_easy_cleanup(self.0) };
+        }
+    }
+}
+
+struct CurlSlist(*mut std::ffi::c_void);
+impl Drop for CurlSlist {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe { curl_slist_free_all(self.0) };
+        }
+    }
+}
+
+fn build_headers(values: &[String]) -> Result<CurlSlist, String> {
+    let mut list: *mut std::ffi::c_void = std::ptr::null_mut();
+    for value in values {
+        let cs = CString::new(value.as_str())
+            .map_err(|_| "cannot allocate HTTP request headers".to_string())?;
+        let next = unsafe { curl_slist_append(list, cs.as_ptr()) };
+        if next.is_null() {
+            if !list.is_null() {
+                unsafe { curl_slist_free_all(list) };
+            }
+            return Err("cannot allocate HTTP request headers".to_string());
+        }
+        list = next;
+    }
+    Ok(CurlSlist(list))
+}
+
+fn find_host_ca_bundle() -> String {
+    for candidate in ["/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"] {
+        if let Some(resolved) = canonical_ca_bundle_path(candidate) {
+            return resolved;
+        }
+    }
+    String::new()
+}
+
+fn canonical_ca_bundle_path(path: &str) -> Option<String> {
+    if path.is_empty() || !path.starts_with('/') {
+        return None;
+    }
+    let resolved = std::fs::canonicalize(path).ok()?;
+    let resolved_str = resolved.display().to_string();
+    if !resolved_str.starts_with('/') {
+        return None;
+    }
+    let file = std::fs::File::open(&resolved).ok()?;
+    let meta = file.metadata().ok()?;
+    use std::os::unix::fs::PermissionsExt as _;
+    let usable = meta.is_file()
+        && meta.len() > 0
+        && meta.permissions().mode() & 0o444 != 0;
+    if usable {
+        Some(resolved_str)
+    } else {
+        None
+    }
+}
+
+fn set_ca_bundle(handle: *mut std::ffi::c_void, request: &HttpTransferRequest) -> bool {
+    let ca_bundle = if request.ca_bundle.is_empty() {
+        find_host_ca_bundle()
+    } else {
+        request.ca_bundle.clone()
+    };
+    if ca_bundle.is_empty() {
+        return true;
+    }
+    let Ok(cs) = CString::new(ca_bundle) else { return false };
+    unsafe { curl_easy_setopt(handle, CURLOPT_CAINFO, cs.as_ptr()) == CURLE_OK }
+}
+
+fn configure(
+    handle: *mut std::ffi::c_void,
+    request: &HttpTransferRequest,
+    url: &str,
+    headers: *mut std::ffi::c_void,
+    error_buffer: &mut [u8; CURL_ERROR_SIZE],
+) -> bool {
+    let Ok(url_cs) = CString::new(url) else { return false };
+    let set = |option: i32, value: usize| -> bool {
+        unsafe { curl_easy_setopt(handle, option, value) == CURLE_OK }
+    };
+    let allow_http = request.allow_http_loopback && url.starts_with("http://");
+    let protocols = if allow_http { c"http,https" } else { c"https" };
+    set(CURLOPT_URL, url_cs.as_ptr() as usize)
+        && set(CURLOPT_HTTPGET, 1)
+        && set(CURLOPT_FOLLOWLOCATION, 0)
+        && set(CURLOPT_PROTOCOLS_STR, protocols.as_ptr() as usize)
+        && set(CURLOPT_REDIR_PROTOCOLS_STR, protocols.as_ptr() as usize)
+        && set(CURLOPT_NOSIGNAL, 1)
+        && set(CURLOPT_CONNECTTIMEOUT_MS, request.connect_timeout_ms as usize)
+        && set(CURLOPT_TIMEOUT_MS, request.transfer_timeout_ms as usize)
+        && set(CURLOPT_LOW_SPEED_LIMIT, request.low_speed_bytes_per_second as usize)
+        && set(CURLOPT_LOW_SPEED_TIME, request.low_speed_seconds as usize)
+        && set(CURLOPT_ACCEPT_ENCODING, c"".as_ptr() as usize)
+        && set(CURLOPT_USERAGENT, c"Melon-native-updater/1".as_ptr() as usize)
+        && set(CURLOPT_ERRORBUFFER, error_buffer.as_mut_ptr() as usize)
+        && set_ca_bundle(handle, request)
+        && (headers.is_null() || set(CURLOPT_HTTPHEADER, headers as usize))
+}
+
+fn redirect_url(handle: *mut std::ffi::c_void) -> String {
+    let mut value: *mut c_char = std::ptr::null_mut();
+    let rc = unsafe { curl_easy_getinfo(handle, CURLINFO_REDIRECT_URL, &mut value) };
+    if rc != CURLE_OK || value.is_null() {
+        return String::new();
+    }
+    let text = unsafe { CStr::from_ptr(value) }.to_string_lossy().to_string();
+    text
+}
+
+fn response_code(handle: *mut std::ffi::c_void) -> i64 {
+    let mut code: i64 = 0;
+    unsafe { curl_easy_getinfo(handle, CURLINFO_RESPONSE_CODE, &mut code) };
+    code
+}
+
+struct BytesWriter {
+    output: *mut Vec<u8>,
+    maximum: usize,
+    exceeded: bool,
+}
+
+extern "C" fn write_bytes_cb(data: *mut c_char, size: usize, count: usize, opaque: *mut std::ffi::c_void) -> usize {
+    if opaque.is_null() || data.is_null() {
+        return 0;
+    }
+    if count != 0 && size > usize::MAX / count {
+        return 0;
+    }
+    let bytes = size * count;
+    let writer = unsafe { &mut *(opaque as *mut BytesWriter) };
+    let output = unsafe { &mut *writer.output };
+    if bytes > writer.maximum || output.len() > writer.maximum - bytes {
+        writer.exceeded = true;
+        return 0;
+    }
+    let slice = unsafe { std::slice::from_raw_parts(data as *const u8, bytes) };
+    output.extend_from_slice(slice);
+    bytes
+}
+
+fn download_bytes_attempt(
+    request: &HttpTransferRequest,
+) -> (HttpBytesResult, bool) {
+    let mut result = HttpBytesResult::default();
+    let mut retryable = false;
+    let mut current = request.url.clone();
+    for redirect in 0..=request.maximum_redirects {
+        let handle_ptr = unsafe { curl_easy_init() };
+        if handle_ptr.is_null() {
+            result.error = "curl_easy_init failed".to_string();
+            return (result, retryable);
+        }
+        let handle = CurlHandle(handle_ptr);
+        let headers = match build_headers(&request.headers) {
+            Ok(h) => h,
+            Err(e) => {
+                result.error = e;
+                return (result, retryable);
+            }
+        };
+        let mut error_buffer = [0u8; CURL_ERROR_SIZE];
+        if !configure(handle.0, request, &current, headers.0, &mut error_buffer) {
+            result.error = "cannot configure HTTPS request".to_string();
+            return (result, retryable);
+        }
+        result.bytes.clear();
+        let mut writer = BytesWriter {
+            output: &mut result.bytes,
+            maximum: request.maximum_bytes,
+            exceeded: false,
+        };
+        unsafe {
+            curl_easy_setopt(handle.0, CURLOPT_WRITEFUNCTION, write_bytes_cb as usize);
+            curl_easy_setopt(handle.0, CURLOPT_WRITEDATA, &mut writer as *mut BytesWriter as usize);
+        }
+        let status = unsafe { curl_easy_perform(handle.0) };
+        if status != CURLE_OK {
+            result.error = if writer.exceeded {
+                "HTTPS response exceeds its size limit".to_string()
+            } else {
+                curl_failure_message(status, &error_buffer)
+            };
+            retryable = !writer.exceeded && retryable_transport(status);
+            return (result, retryable);
+        }
+        result.status_code = response_code(handle.0);
+        if redirect_status(result.status_code) {
+            let next = redirect_url(handle.0);
+            let trusted = !next.is_empty() && redirect < request.maximum_redirects;
+            if !trusted || is_trusted_https_url(&next, &request.allowed_hosts).is_err() {
+                if result.error.is_empty() {
+                    // Trust failure messages mirror IsTrustedHttpsUrl's error
+                    // when the URL was otherwise well-formed.
+                    result.error = match is_trusted_https_url(&next, &request.allowed_hosts) {
+                        Err(e) => e,
+                        Ok(()) => "invalid HTTPS redirect".to_string(),
+                    };
+                    if next.is_empty() || redirect >= request.maximum_redirects {
+                        result.error = "invalid HTTPS redirect".to_string();
+                    }
+                }
+                return (result, retryable);
+            }
+            current = next;
+            continue;
+        }
+        if result.status_code < 200 || result.status_code >= 300 {
+            result.error = status_failure("request", &current, result.status_code);
+            retryable = retryable_status(result.status_code);
+            return (result, retryable);
+        }
+        result.final_url = current;
+        return (result, retryable);
+    }
+    result.error = "too many HTTPS redirects".to_string();
+    (result, retryable)
+}
+
+struct TransferProgressState {
+    descriptor: i32,
+    label: String,
+    resumed_bytes: i64,
+    started: bool,
+    reported_at: Instant,
+    reported_bytes: i64,
+}
+
+extern "C" fn progress_cb(
+    opaque: *mut std::ffi::c_void,
+    expected: f64,
+    now: f64,
+    _ultotal: f64,
+    _ulnow: f64,
+) -> i32 {
+    if opaque.is_null() {
+        return 0;
+    }
+    let progress = unsafe { &mut *(opaque as *mut TransferProgressState) };
+    if progress.descriptor < 0 {
+        return 0;
+    }
+    let elapsed = progress.reported_at.elapsed();
+    let elapsed_ms = elapsed.as_millis() as i64;
+    let outcome = progress_message(
+        &progress.label,
+        progress.resumed_bytes,
+        expected as i64,
+        now as i64,
+        elapsed_ms,
+        progress.started,
+        progress.reported_bytes,
+    );
+    if let Some((message, reported)) = outcome {
+        progress.started = true;
+        progress.reported_at = Instant::now();
+        progress.reported_bytes = reported;
+        publish_message(progress.descriptor, &message);
+    }
+    0
+}
+
+struct HeaderSink {
+    state: HeaderState,
+}
+
+extern "C" fn header_cb(data: *mut c_char, size: usize, count: usize, opaque: *mut std::ffi::c_void) -> usize {
+    if count != 0 && size > usize::MAX / count {
+        return 0;
+    }
+    if opaque.is_null() || data.is_null() {
+        return size * count;
+    }
+    let bytes = size * count;
+    let sink = unsafe { &mut *(opaque as *mut HeaderSink) };
+    let slice = unsafe { std::slice::from_raw_parts(data as *const u8, bytes) };
+    feed_header_line(&mut sink.state, slice, Some(http_write_state_adapter), std::ptr::null_mut())
+}
+
+extern "C" fn http_write_state_adapter(path: *const c_char, text: *const c_char, _ctx: *mut std::ffi::c_void) -> i32 {
+    if path.is_null() || text.is_null() {
+        return 0;
+    }
+    let path_s = unsafe { CStr::from_ptr(path) }.to_string_lossy().to_string();
+    let text_s = unsafe { CStr::from_ptr(text) }.to_string_lossy().to_string();
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text_s) else {
+        return 0;
+    };
+    if write_state_file_local(Path::new(&path_s), &value) { 1 } else { 0 }
+}
+
+fn write_state_file_local(path: &Path, value: &serde_json::Value) -> bool {
+    use std::os::unix::io::AsRawFd as _;
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() && std::fs::create_dir_all(parent).is_err() {
+            return false;
+        }
+    }
+    let pattern = format!("{}.XXXXXX", path.display());
+    let Ok(mut template) = CString::new(pattern) else { return false };
+    let mut template_bytes = template.into_bytes_with_nul();
+    let fd = unsafe { mkstemp(template_bytes.as_mut_ptr() as *mut c_char) };
+    if fd < 0 {
+        return false;
+    }
+    let temp_path = String::from_utf8_lossy(&template_bytes).trim_end_matches('\0').to_string();
+    let mut contents = match serde_json::to_string_pretty(value) {
+        Ok(s) => s,
+        Err(_) => {
+            unsafe { close(fd) };
+            let _ = std::fs::remove_file(&temp_path);
+            return false;
+        }
+    };
+    contents.push('\n');
+    let mut file = unsafe { std::fs::File::from_raw_fd(fd) };
+    let wrote = file.write_all(contents.as_bytes()).is_ok() && file.flush().is_ok();
+    let dir_sync_child = unsafe { fsync(fd) } == 0;
+    drop(file);
+    if !wrote || !dir_sync_child {
+        let _ = std::fs::remove_file(&temp_path);
+        return false;
+    }
+    if std::fs::rename(&temp_path, path).is_err() {
+        let _ = std::fs::remove_file(&temp_path);
+        return false;
+    }
+    if let Some(parent) = path.parent() {
+        if let Ok(dir) = std::fs::File::open(parent) {
+            let _ = dir.sync_all();
+        }
+    }
+    true
+}
+
+fn read_state_object(path: &Path) -> Option<serde_json::Value> {
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true).custom_flags(0o400000 | 0o2000000 | 0o4000);
+    let mut file = opts.open(path).ok()?;
+    let meta = file.metadata().ok()?;
+    if !meta.is_file() || meta.len() > 65536 {
+        return None;
+    }
+    let mut contents = String::new();
+    file.read_to_string(&mut contents).ok()?;
+    let parsed: serde_json::Value = serde_json::from_str(&contents).ok()?;
+    if parsed.is_object() {
+        Some(parsed)
+    } else {
+        None
+    }
+}
+
+struct FileWriterState {
+    file: std::fs::File,
+    maximum: usize,
+    written: usize,
+    sha: Option<sha2::Sha256>,
+    exceeded: bool,
+    write_failed: bool,
+    hash_failed: bool,
+    headers: *const HeaderState,
+}
+
+extern "C" fn file_write_cb(data: *mut c_char, size: usize, count: usize, opaque: *mut std::ffi::c_void) -> usize {
+    if opaque.is_null() || data.is_null() {
+        return 0;
+    }
+    if count != 0 && size > usize::MAX / count {
+        return 0;
+    }
+    let bytes = size * count;
+    let writer = unsafe { &mut *(opaque as *mut FileWriterState) };
+    let status = unsafe { (*writer.headers).status };
+    if status != 200 && status != 206 {
+        return bytes;
+    }
+    if bytes > writer.maximum || writer.written > writer.maximum - bytes {
+        writer.exceeded = true;
+        return 0;
+    }
+    let slice = unsafe { std::slice::from_raw_parts(data as *const u8, bytes) };
+    let mut offset = 0;
+    while offset < bytes {
+        match writer.file.write(&slice[offset..]) {
+            Ok(0) => {
+                writer.write_failed = true;
+                return 0;
+            }
+            Ok(n) => offset += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                writer.write_failed = true;
+                return 0;
+            }
+        }
+    }
+    if let Some(hasher) = writer.sha.as_mut() {
+        hasher.update(slice);
+    }
+    writer.written += bytes;
+    bytes
+}
+
+fn download_file_attempt(
+    request: &HttpTransferRequest,
+    temporary: &Path,
+    progress_fd: i32,
+) -> (HttpFileResult, bool) {
+    use std::os::unix::io::AsRawFd as _;
+    let mut result = HttpFileResult::default();
+    let mut retryable = false;
+    let state_path = PathBuf::from(format!("{}.json", temporary.display()));
+    let state = read_state_object(&state_path);
+    let mut etag = String::new();
+    if let Some(state) = &state {
+        let url_matches = state.get("url").and_then(|v| v.as_str()) == Some(request.url.as_str());
+        if url_matches {
+            if let Some(e) = state.get("etag").and_then(|v| v.as_str()) {
+                etag = e.to_string();
+            }
+        }
+    }
+    let mut existing: u64 = match std::fs::metadata(temporary) {
+        Ok(m) if m.is_file() => m.len(),
+        _ => u64::MAX, // forces the reset branch below like ec in C++
+    };
+    if existing == u64::MAX || existing > request.maximum_bytes as u64 || !strong_etag(etag.as_bytes()) {
+        let _ = std::fs::remove_file(temporary);
+        let _ = std::fs::remove_file(&state_path);
+        existing = 0;
+        etag.clear();
+    }
+    let mut progress = TransferProgressState {
+        descriptor: progress_fd,
+        label: request.progress_label.clone(),
+        resumed_bytes: existing as i64,
+        started: false,
+        reported_at: Instant::now(),
+        reported_bytes: 0,
+    };
+    let mut current = request.url.clone();
+    for redirect in 0..=request.maximum_redirects {
+        let resuming = existing > 0;
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true)
+            .create(true)
+            .custom_flags(0o400000 | 0o2000000)
+            .mode(0o600);
+        if !resuming {
+            opts.truncate(true);
+        }
+        let mut file = match opts.open(temporary) {
+            Ok(f) => f,
+            Err(e) => {
+                result.error = format!(
+                    "cannot create temporary download: {}",
+                    errno_text(&e)
+                );
+                return (result, retryable);
+            }
+        };
+        if resuming {
+            use std::io::Seek as _;
+            if file.seek(std::io::SeekFrom::End(0)).is_err() {
+                let e = std::io::Error::last_os_error();
+                result.error = format!(
+                    "cannot resume temporary download: {}",
+                    errno_text(&e)
+                );
+                let _ = std::fs::remove_file(temporary);
+                return (result, retryable);
+            }
+        }
+        let handle_ptr = unsafe { curl_easy_init() };
+        if handle_ptr.is_null() {
+            let _ = std::fs::remove_file(temporary);
+            result.error = "curl_easy_init failed".to_string();
+            return (result, retryable);
+        }
+        let handle = CurlHandle(handle_ptr);
+        let mut header_values = request.headers.clone();
+        if resuming {
+            header_values.push(format!("If-Range: {etag}"));
+        }
+        let headers = match build_headers(&header_values) {
+            Ok(h) => h,
+            Err(e) => {
+                result.error = e;
+                let _ = std::fs::remove_file(temporary);
+                return (result, retryable);
+            }
+        };
+        let mut error_buffer = [0u8; CURL_ERROR_SIZE];
+        if !configure(handle.0, request, &current, headers.0, &mut error_buffer) {
+            let _ = std::fs::remove_file(temporary);
+            result.error = "cannot configure HTTPS download".to_string();
+            return (result, retryable);
+        }
+        let mut sink = HeaderSink {
+            state: HeaderState {
+                expected_etag: etag.clone(),
+                url: request.url.clone(),
+                state_path: state_path.display().to_string(),
+                offset: existing,
+                maximum: request.maximum_bytes as u64,
+                ..Default::default()
+            },
+        };
+        let mut writer = FileWriterState {
+            file: unsafe { std::fs::File::from_raw_fd(file.as_raw_fd()) },
+            maximum: request.maximum_bytes,
+            written: existing as usize,
+            sha: if resuming { None } else { Some(sha2::Sha256::new()) },
+            exceeded: false,
+            write_failed: false,
+            hash_failed: false,
+            headers: &sink.state as *const HeaderState,
+        };
+        std::mem::forget(file);
+        unsafe {
+            curl_easy_setopt(handle.0, CURLOPT_ACCEPT_ENCODING, c"identity".as_ptr() as usize);
+            curl_easy_setopt(handle.0, CURLOPT_SUPPRESS_CONNECT_HEADERS, 1usize);
+            curl_easy_setopt(handle.0, CURLOPT_HEADERFUNCTION, header_cb as usize);
+            curl_easy_setopt(handle.0, CURLOPT_HEADERDATA, &mut sink as *mut HeaderSink as usize);
+            curl_easy_setopt(handle.0, CURLOPT_WRITEFUNCTION, file_write_cb as usize);
+            curl_easy_setopt(handle.0, CURLOPT_WRITEDATA, &mut writer as *mut FileWriterState as usize);
+            curl_easy_setopt(handle.0, CURLOPT_NOPROGRESS, if progress_fd < 0 { 1usize } else { 0usize });
+            curl_easy_setopt(handle.0, CURLOPT_XFERINFOFUNCTION, progress_cb as usize);
+            curl_easy_setopt(handle.0, CURLOPT_XFERINFODATA, &mut progress as *mut TransferProgressState as usize);
+            if resuming {
+                let range = CString::new(format!("{existing}-")).unwrap_or_default();
+                curl_easy_setopt(handle.0, CURLOPT_RANGE, range.as_ptr() as usize);
+                std::mem::forget(range);
+            }
+        }
+        let status = unsafe { curl_easy_perform(handle.0) };
+        let http_status = response_code(handle.0);
+        let synced = writer.file.sync_all().is_ok();
+        let response_state = sink.state.clone();
+        let writer_written = writer.written;
+        let writer_exceeded = writer.exceeded;
+        let writer_failed = writer.write_failed || writer.hash_failed;
+        let writer_hash_failed = writer.hash_failed;
+        let sha_hex = writer.sha.as_ref().map(|h| format_hex(&h.clone().finalize()));
+        drop(writer);
+        if synced && retryable_status(http_status) {
+            result.error = status_failure("download", &current, http_status);
+            retryable = true;
+            return (result, retryable);
+        }
+        if redirect_status(http_status) {
+            let next = redirect_url(handle.0);
+            let trusted = !next.is_empty()
+                && redirect < request.maximum_redirects
+                && is_trusted_https_url(&next, &request.allowed_hosts).is_ok();
+            if !trusted {
+                let _ = std::fs::remove_file(temporary);
+                result.error = match is_trusted_https_url(&next, &request.allowed_hosts) {
+                    Err(e) => e,
+                    Ok(()) => "invalid HTTPS redirect".to_string(),
+                };
+                if next.is_empty() || redirect >= request.maximum_redirects {
+                    result.error = "invalid HTTPS redirect".to_string();
+                }
+                return (result, retryable);
+            }
+            current = next;
+            continue;
+        }
+        if response_state.restart || (resuming && status == 33) {
+            let _ = std::fs::remove_file(temporary);
+            let _ = std::fs::remove_file(&state_path);
+            result.error = "HTTPS download must restart with a complete archive".to_string();
+            retryable = true;
+            return (result, retryable);
+        }
+        if status != CURLE_OK || writer_failed || response_state.failed || !synced {
+            if writer_hash_failed {
+                result.error = "cannot compute SHA-256 digest during download".to_string();
+            } else if writer_exceeded {
+                result.error = "HTTPS download exceeds its size limit".to_string();
+            } else if writer_failed || response_state.failed || !synced {
+                result.error = "cannot persist HTTPS download".to_string();
+            } else {
+                result.error = curl_failure_message(status, &error_buffer);
+                retryable = retryable_transport(status);
+            }
+            if !retryable {
+                let _ = std::fs::remove_file(temporary);
+            }
+            return (result, retryable);
+        }
+        if (http_status != 200 && http_status != 206) || writer_written == 0 {
+            result.error = status_failure("download", &current, http_status);
+            retryable = retryable_status(http_status);
+            if !retryable {
+                let _ = std::fs::remove_file(temporary);
+            }
+            return (result, retryable);
+        }
+        if http_status == 206 && writer_written as u64 != response_state.total {
+            result.error = "HTTPS download has an incomplete content range".to_string();
+            retryable = true;
+            return (result, retryable);
+        }
+        result.bytes_written = writer_written as u64;
+        result.sha256 = if resuming {
+            match hash_regular_file(temporary) {
+                Ok(h) => h,
+                Err(e) => {
+                    result.error = e.clone();
+                    String::new()
+                }
+            }
+        } else {
+            sha_hex.unwrap_or_default()
+        };
+        if result.sha256.is_empty() {
+            let _ = std::fs::remove_file(temporary);
+            if result.error.is_empty() {
+                result.error = "cannot finalize SHA-256 digest of downloaded file".to_string();
+            }
+            return (result, retryable);
+        }
+        result.final_url = current;
+        return (result, retryable);
+    }
+    let _ = std::fs::remove_file(temporary);
+    result.error = "too many HTTPS redirects".to_string();
+    (result, retryable)
+}
+
+fn lock_exclusive_within(fd: i32, wait_ms: u64, what: &str) -> Result<(), String> {
+    const LOCK_EX: i32 = 2;
+    const LOCK_NB: i32 = 4;
+    let deadline = Instant::now() + Duration::from_millis(wait_ms);
+    let mut announced = false;
+    loop {
+        let rc = unsafe { flock(fd, LOCK_EX | LOCK_NB) };
+        if rc == 0 {
+            return Ok(());
+        }
+        let e = std::io::Error::last_os_error();
+        if e.raw_os_error() == Some(4) {
+            continue;
+        }
+        if e.raw_os_error() != Some(11) && e.raw_os_error() != Some(35) {
+            return Err(format!("cannot lock {what}: {}", errno_text(&e)));
+        }
+        if Instant::now() >= deadline {
+            return Err(format!(
+                "another Melon held the {what} for {} s",
+                wait_ms / 1000
+            ));
+        }
+        if !announced {
+            announced = true;
+            eprint!("  [update] waiting for another Melon to release the {what}\n");
+        }
+        std::thread::sleep(Duration::from_millis(250));
+    }
+}
+
+pub fn download_bytes(request: &HttpTransferRequest) -> HttpBytesResult {
+    let mut result = HttpBytesResult::default();
+    if request.maximum_bytes == 0 {
+        result.error = "HTTP byte limit is zero".to_string();
+        return result;
+    }
+    if let Err(e) = is_trusted_https_url(&request.url, &request.allowed_hosts) {
+        result.error = e;
+        return result;
+    }
+    let init = ensure_curl();
+    if init != CURLE_OK {
+        result.error = curl_strerror(init);
+        return result;
+    }
+    let attempts = if request.maximum_attempts > 0 { request.maximum_attempts } else { 1 };
+    let mut attempt = 1;
+    loop {
+        let (next, retryable) = download_bytes_attempt(request);
+        result = next;
+        if result.ok() || !retryable || attempt >= attempts {
+            return result;
+        }
+        sleep_ms(request.retry_delay_ms * attempt as i64);
+        attempt += 1;
+    }
+}
+
+pub fn download_file(
+    request: &HttpTransferRequest,
+    destination: &Path,
+    progress_fd: i32,
+) -> HttpFileResult {
+    let mut result = HttpFileResult::default();
+    if request.maximum_bytes == 0 {
+        result.error = "HTTP byte limit is zero".to_string();
+        return result;
+    }
+    if let Err(e) = is_trusted_https_url(&request.url, &request.allowed_hosts) {
+        result.error = e;
+        return result;
+    }
+    let init = ensure_curl();
+    if init != CURLE_OK {
+        result.error = curl_strerror(init);
+        return result;
+    }
+    if let Some(parent) = destination.parent() {
+        if !parent.as_os_str().is_empty() && std::fs::create_dir_all(parent).is_err() {
+            result.error = "cannot create download directory".to_string();
+            return result;
+        }
+    }
+    let temporary = PathBuf::from(format!("{}.part", destination.display()));
+    let state_path = PathBuf::from(format!("{}.json", temporary.display()));
+    let lock_path = format!("{}.lock", destination.display());
+    let mut lock_opts = std::fs::OpenOptions::new();
+    lock_opts
+        .write(true)
+        .create(true)
+        .custom_flags(0o400000 | 0o2000000)
+        .mode(0o600);
+    let lock_file = match lock_opts.open(&lock_path) {
+        Ok(f) => f,
+        Err(_) => {
+            result.error = "cannot open HTTPS download lock".to_string();
+            return result;
+        }
+    };
+    if let Err(e) = lock_exclusive_within(lock_file.as_raw_fd(), 600_000, "Roblox download lock") {
+        result.error = e;
+        return result;
+    }
+    let attempts = if request.maximum_attempts > 0 { request.maximum_attempts } else { 1 };
+    let mut attempt = 1;
+    loop {
+        let (next, retryable) = download_file_attempt(request, &temporary, progress_fd);
+        result = next;
+        if result.ok() {
+            break;
+        }
+        if !retryable || attempt >= attempts {
+            if !retryable {
+                let _ = std::fs::remove_file(&temporary);
+                let _ = std::fs::remove_file(&state_path);
+            }
+            return result;
+        }
+        publish_message(
+            progress_fd,
+            &format!("Retrying {} download...", request.progress_label),
+        );
+        sleep_ms(request.retry_delay_ms * attempt as i64);
+        attempt += 1;
+    }
+    if std::fs::rename(&temporary, destination).is_err() {
+        result.error = "cannot publish completed download".to_string();
+    } else {
+        let _ = std::fs::remove_file(&state_path);
+    }
+    result
+}
+
+#[no_mangle]
+pub extern "C" fn melon_http_download_bytes(
+    input_json: *const c_char,
+    out_ptr: *mut *mut u8,
+    out_len: *mut usize,
+    err_out: *mut *mut c_char,
+    status_out: *mut i64,
+    final_url_out: *mut *mut c_char,
+) -> i32 {
+    if input_json.is_null() {
+        return 0;
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let request = request_from_json(&input);
+    let result = download_bytes(&request);
+    if !status_out.is_null() {
+        unsafe { *status_out = result.status_code };
+    }
+    if !final_url_out.is_null() {
+        if let Ok(cs) = CString::new(result.final_url.clone()) {
+            unsafe { *final_url_out = cs.into_raw() };
+        }
+    }
+    if !result.error.is_empty() {
+        if !err_out.is_null() {
+            if let Ok(cs) = CString::new(result.error) {
+                unsafe { *err_out = cs.into_raw() };
+            }
+        }
+        return 0;
+    }
+    let ptr = if result.bytes.is_empty() {
+        std::ptr::null_mut()
+    } else {
+        let raw = unsafe { malloc(result.bytes.len()) } as *mut u8;
+        if raw.is_null() {
+            return 0;
+        }
+        unsafe {
+            std::ptr::copy_nonoverlapping(result.bytes.as_ptr(), raw, result.bytes.len());
+        }
+        raw
+    };
+    if !out_ptr.is_null() {
+        unsafe { *out_ptr = ptr };
+    }
+    if !out_len.is_null() {
+        unsafe { *out_len = result.bytes.len() };
+    }
+    1
+}
+
+#[no_mangle]
+pub extern "C" fn melon_http_download_file(
+    input_json: *const c_char,
+    destination: *const c_char,
+    progress_fd: i32,
+) -> *mut c_char {
+    if input_json.is_null() || destination.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let request = request_from_json(&input);
+    let dest = PathBuf::from(unsafe { CStr::from_ptr(destination) }.to_string_lossy().to_string());
+    let result = download_file(&request, &dest, progress_fd);
+    let doc = serde_json::json!({
+        "error": result.error,
+        "bytes_written": result.bytes_written,
+        "sha256": result.sha256,
+        "final_url": result.final_url,
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
+fn request_from_json(input: &serde_json::Value) -> HttpTransferRequest {
+    let get_str = |k: &str| input.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let get_list = |k: &str| -> Vec<String> {
+        input
+            .get(k)
+            .and_then(|v| v.as_array())
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|i| i.as_str().map(|s| s.to_string()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let get_long = |k: &str, default: i64| input.get(k).and_then(|v| v.as_i64()).unwrap_or(default);
+    HttpTransferRequest {
+        url: get_str("url"),
+        headers: get_list("headers"),
+        allowed_hosts: get_list("allowed_hosts"),
+        ca_bundle: get_str("ca_bundle"),
+        maximum_bytes: input.get("maximum_bytes").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
+        connect_timeout_ms: get_long("connect_timeout_ms", 10000),
+        transfer_timeout_ms: get_long("transfer_timeout_ms", 120000),
+        low_speed_bytes_per_second: get_long("low_speed_bytes_per_second", 1024),
+        low_speed_seconds: get_long("low_speed_seconds", 60),
+        maximum_attempts: get_long("maximum_attempts", 3) as i32,
+        retry_delay_ms: get_long("retry_delay_ms", 2000),
+        maximum_redirects: get_long("maximum_redirects", 5) as i32,
+        progress_label: {
+            let label = get_str("progress_label");
+            if label.is_empty() { "Roblox".to_string() } else { label }
+        },
+        allow_http_loopback: false,
+    }
+}
+
+#[cfg(test)]
+mod transfer_tests {
+    use super::*;
+    use std::io::Write as _;
+    use std::time::Duration;
+
+    const SERVER_SCRIPT: &str = r#"
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+BODY = b"0123456789ABCDEFGHIJ"
+ETAG = '"v1"'
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *args):
+        pass
+    def _send(self, code, body, extra=()):
+        self.send_response(code)
+        self.send_header("ETag", ETAG)
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in extra:
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+    def do_GET(self):
+        if self.path == "/ok":
+            self._send(200, BODY)
+        elif self.path == "/redir":
+            self.send_response(302)
+            self.send_header("Location", "/ok")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+        elif self.path == "/range":
+            rng = self.headers.get("Range", "")
+            if_range = self.headers.get("If-Range")
+            if if_range is not None and if_range != ETAG:
+                self._send(200, BODY)
+            elif rng.startswith("bytes=") and rng.endswith("-"):
+                start = int(rng[6:-1])
+                chunk = BODY[start:]
+                self._send(206, chunk, [("Content-Range", f"bytes {start}-{len(BODY)-1}/{len(BODY)}")])
+            else:
+                self._send(200, BODY)
+        elif self.path == "/big":
+            self._send(200, b"b" * 5000)
+        else:
+            self._send(404, b"missing")
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+with open(sys.argv[1], "w") as fh:
+    fh.write(str(server.server_address[1]))
+server.serve_forever()
+"#;
+
+    struct TestServer {
+        child: std::process::Child,
+        base: String,
+    }
+
+    fn start_server(dir: &Path) -> TestServer {
+        let script = dir.join("server.py");
+        std::fs::write(&script, SERVER_SCRIPT).unwrap();
+        let port_file = dir.join("port.txt");
+        let child = std::process::Command::new("python3")
+            .arg(&script)
+            .arg(&port_file)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("python3 available");
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Ok(text) = std::fs::read_to_string(&port_file) {
+                if let Ok(port) = text.trim().parse::<u16>() {
+                    return TestServer { child, base: format!("http://127.0.0.1:{port}") };
+                }
+            }
+            assert!(std::time::Instant::now() < deadline, "server did not start");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    impl Drop for TestServer {
+        fn drop(&mut self) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+
+    fn temp_root(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("melon-http-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn request(url: String, maximum: usize) -> HttpTransferRequest {
+        HttpTransferRequest {
+            url,
+            maximum_bytes: maximum,
+            allowed_hosts: vec!["127.0.0.1".into()],
+            maximum_attempts: 1,
+            allow_http_loopback: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn bytes_download_and_status() {
+        let dir = temp_root("bytes");
+        let server = start_server(&dir);
+        let (result, retryable) = download_bytes_attempt(&request(format!("{}/ok", server.base), 1000));
+        assert!(result.error.is_empty(), "{}", result.error);
+        assert_eq!(result.bytes, b"0123456789ABCDEFGHIJ");
+        assert_eq!(result.status_code, 200);
+        assert!(!retryable);
+        // 404 -> status failure naming the host, not retryable.
+        let (result, retryable) = download_bytes_attempt(&request(format!("{}/missing", server.base), 1000));
+        assert_eq!(result.error, "127.0.0.1 request returned status 404");
+        assert!(!retryable);
+        // Oversized body trips the writer limit.
+        let (result, _) = download_bytes_attempt(&request(format!("{}/big", server.base), 1000));
+        assert_eq!(result.error, "HTTPS response exceeds its size limit");
+        // Redirect to plain http is refused by the trust check.
+        let (result, _) = download_bytes_attempt(&request(format!("{}/redir", server.base), 1000));
+        assert!(result.error.contains("credential-free HTTPS"), "{}", result.error);
+    }
+
+    #[test]
+    fn file_download_and_resume() {
+        let dir = temp_root("file");
+        let server = start_server(&dir);
+        let req = request(format!("{}/range", server.base), 1000);
+        let temporary = dir.join("download.part");
+        // Fresh download.
+        let (result, _) = download_file_attempt(&req, &temporary, -1);
+        assert!(result.error.is_empty(), "{}", result.error);
+        assert_eq!(std::fs::read(&temporary).unwrap(), b"0123456789ABCDEFGHIJ");
+        assert_eq!(result.bytes_written, 20);
+        // Resume: seed partial + state, server honors If-Range with 206.
+        std::fs::write(&temporary, b"0123456789").unwrap();
+        let state_path = PathBuf::from(format!("{}.json", temporary.display()));
+        std::fs::write(&state_path, serde_json::json!({"url": req.url, "etag": "\"v1\""}).to_string()).unwrap();
+        let (result, _) = download_file_attempt(&req, &temporary, -1);
+        assert!(result.error.is_empty(), "{}", result.error);
+        assert_eq!(std::fs::read(&temporary).unwrap(), b"0123456789ABCDEFGHIJ");
+        assert_eq!(result.bytes_written, 20);
+        let expected_sha = format_hex(&sha2::Sha256::digest(b"0123456789ABCDEFGHIJ"));
+        assert_eq!(result.sha256, expected_sha);
+        // Stale etag: server answers 200 -> restart-required error, retryable.
+        std::fs::write(&temporary, b"0123456789").unwrap();
+        std::fs::write(&state_path, serde_json::json!({"url": req.url, "etag": "\"other\""}).to_string()).unwrap();
+        let (result, retryable) = download_file_attempt(&req, &temporary, -1);
+        assert_eq!(result.error, "HTTPS download must restart with a complete archive");
+        assert!(retryable);
+        assert!(!temporary.exists());
+    }
+
+    #[test]
+    fn file_download_public_wrapper() {
+        let dir = temp_root("filewrap");
+        let server = start_server(&dir);
+        // Public wrapper requires a trusted https URL, so it refuses local http.
+        let req = request(format!("{}/ok", server.base), 1000);
+        let result = download_file(&req, &dir.join("out.bin"), -1);
+        assert!(result.error.contains("credential-free HTTPS"), "{}", result.error);
+        assert!(!dir.join("out.bin").exists());
+        // Zero byte limit still diagnosed before trust in the C++ order is
+        // trust first for nonzero; maximum 0 hits the limit error here
+        // because our wrapper checks limit first only when trust passes --
+        // mirror check: DownloadBytes checks max==0 OR trust together.
+        let mut req0 = request(format!("{}/ok", server.base), 0);
+        req0.allowed_hosts = vec!["127.0.0.1".into()];
+        let result = download_bytes(&req0);
+        assert_eq!(result.error, "HTTP byte limit is zero");
     }
 }
