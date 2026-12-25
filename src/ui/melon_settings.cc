@@ -2579,7 +2579,7 @@ const std::vector<SidebarEntry>& SidebarEntries() {
   }();
   static const std::vector<SidebarEntry> with_launcher = [] {
     std::vector<SidebarEntry> entries = {
-        {"home", "Home", "go-home-symbolic", "Play"}};
+        {"home", "Home", "melon-home-symbolic", "Play"}};
     entries.insert(entries.end(), settings.begin(), settings.end());
     return entries;
   }();
@@ -3166,7 +3166,7 @@ void AddLauncherPages(SettingsWindow* window) {
   host.logo = [](int size) { return NewLogo(size, "sidebar-logo"); };
   melon::ui::LauncherPages pages =
       melon::ui::BuildLauncherPages(std::move(host));
-  AddTab(window, pages.home, "home", "Home", "go-home-symbolic");
+  AddTab(window, pages.home, "home", "Home", "melon-home-symbolic");
   window->launch_bar = pages.bar;
   ApplyWindowOpacity(window);
   if (pages.version_slot != nullptr) {

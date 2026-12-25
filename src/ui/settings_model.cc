@@ -523,7 +523,7 @@ const std::vector<SettingsPage>& SettingsPages() {
   static std::vector<SettingsPage> built = {
       {"game",
        "Game",
-       "input-gaming-symbolic",
+       "melon-game-symbolic",
        "Display & input",
        {
            {"Window",
@@ -574,7 +574,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"graphics",
        "Graphics",
-       "video-display-symbolic",
+       "melon-display-symbolic",
        "Display & input",
        {
            {"Rendering",
@@ -631,7 +631,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"input",
        "Input",
-       "input-keyboard-symbolic",
+       "melon-keyboard-symbolic",
        "Display & input",
        {
            {"Mouse and touch",
@@ -779,7 +779,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"files",
        "Files",
-       "folder-symbolic",
+       "melon-folder-symbolic",
        "Customize",
        {
            {"Custom files",
@@ -817,7 +817,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"audio",
        "Audio",
-       "audio-speakers-symbolic",
+       "melon-sound-symbolic",
        "System",
        {
            {"Devices",
@@ -936,7 +936,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"advanced",
        "Advanced",
-       "preferences-system-symbolic",
+       "melon-system-symbolic",
        "Other",
        {
            {"Fast flags",
@@ -1096,7 +1096,7 @@ const std::vector<SettingsPage>& SettingsPages() {
        }},
       {"about",
        "About",
-       "help-about-symbolic",
+       "melon-info-symbolic",
        "Other",
        {
            {"Updates",

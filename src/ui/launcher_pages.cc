@@ -602,7 +602,7 @@ void FillServers(Launcher* launcher) {
   if (days.empty()) {
     const bool off = launcher->host.value("launcher.server_history") == "0";
     GtkWidget* empty = adw_status_page_new();
-    adw_status_page_set_icon_name(ADW_STATUS_PAGE(empty), "network-server-symbolic");
+    adw_status_page_set_icon_name(ADW_STATUS_PAGE(empty), "melon-servers-symbolic");
     adw_status_page_set_title(ADW_STATUS_PAGE(empty),
                               off ? "Server history is off" : "No servers yet");
     adw_status_page_set_description(
