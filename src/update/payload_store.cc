@@ -38,6 +38,8 @@ char* melon_ps_garbage_candidates(const char* root, const char* keep_json);
 char* melon_ps_activation_manifest(const char* input_json);
 int melon_ps_same_content(const char* left_json, const char* right_json);
 char* melon_ps_timestamp_suffix();
+char* melon_ps_populate(const char* input_json);
+char* melon_ps_persist_sha256(const char* contents, const char* library_sha256);
 int melon_ps_exact_supported(const char* profiles_json, uint64_t version_code,
                              const char* version_name, const char* build_id);
 void melon_state_free_string(char* text);
@@ -565,63 +567,42 @@ bool PopulateInspectedResult(
     const std::filesystem::path& root, const ManifestIdentity& manifest,
     PayloadStoreResult* result,
     PayloadIntegrityResult* verified_payload = nullptr) {
+  // Validation/merging logic lives in the Rust update-state crate; the
+  // payload inspection itself stays a direct call.
   result->payload_id = manifest.payload_id;
   result->payload_directory = root / "payloads" / result->payload_id;
   const PayloadIntegrityResult payload =
       InspectPreparedPayload(result->payload_directory);
-  if (!payload || payload.payload_id != result->payload_id) {
-    result->error =
-        payload ? "current payload identity mismatch" : payload.error;
-    return false;
-  }
-  result->version_name = payload.metadata.version_name;
-  result->version_code = payload.metadata.version_code;
-  result->build_id = payload.metadata.build_id;
-  if (verified_payload != nullptr) *verified_payload = payload;
-  const nlohmann::json document =
-      nlohmann::json::parse(manifest.contents, nullptr, false, true);
-  if (document.is_discarded() || !document.is_object() ||
-      !document.contains("version_name") ||
-      !document["version_name"].is_string() ||
-      !document.contains("elf_build_id") ||
-      !document["elf_build_id"].is_string() ||
-      !document.contains("version_code") ||
-      !document["version_code"].is_number_unsigned() ||
-      document["version_code"] == 0 ||
-      document.value("version_name", "") != payload.metadata.version_name ||
-      document.value("version_code", 0ULL) != payload.metadata.version_code ||
-      document.value("elf_build_id", "") != payload.metadata.build_id) {
+  const nlohmann::json input = {
+      {"root", root.string()},
+      {"manifest",
+       {{"payload_id", manifest.payload_id},
+        {"contents", manifest.contents}}},
+      {"inspect",
+       {{"error", payload.error},
+        {"payload_id", payload.payload_id},
+        {"version_name", payload.metadata.version_name},
+        {"version_code", payload.metadata.version_code},
+        {"build_id", payload.metadata.build_id},
+        {"library_sha256", payload.metadata.library_sha256}}},
+  };
+  const std::string contents =
+      TakePsString(melon_ps_populate(input.dump().c_str()));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
     result->error = "active payload manifest is invalid";
     return false;
   }
-  const auto cached_sha256 = document.find("payload_sha256");
-  if (cached_sha256 != document.end() &&
-      (!cached_sha256->is_string() ||
-       cached_sha256->get_ref<const std::string&>() !=
-           payload.metadata.library_sha256)) {
-    result->error = "active payload manifest hash does not match payload";
-    return false;
-  }
-  for (const char* field : {"host_abi_profile_path",
-                            "compatibility_manifest_path", "approval_path"}) {
-    if (document.contains(field) && !document[field].is_string()) {
-      result->error = "active payload approval reference set is invalid";
-      return false;
-    }
-  }
-  const std::string profile = document.value("host_abi_profile_path", "");
-  const std::string compatibility =
-      document.value("compatibility_manifest_path", "");
-  const std::string receipt = document.value("approval_path", "");
-  if (!profile.empty() || !compatibility.empty() || !receipt.empty()) {
-    if (profile.empty() || compatibility.empty() || receipt.empty()) {
-      result->error = "active payload approval reference set is incomplete";
-      return false;
-    }
-    result->host_abi_profile = root / profile;
-    result->compatibility_manifest = root / compatibility;
-    result->approval_receipt = root / receipt;
-  }
+  result->version_name = blob.value("version_name", std::string());
+  result->version_code = blob.value("version_code", std::uint64_t{0});
+  result->build_id = blob.value("build_id", std::string());
+  result->host_abi_profile = blob.value("host_abi_profile", std::string());
+  result->compatibility_manifest =
+      blob.value("compatibility_manifest", std::string());
+  result->approval_receipt = blob.value("approval_receipt", std::string());
+  result->error = blob.value("error", std::string());
+  if (!result->error.empty()) return false;
+  if (verified_payload != nullptr) *verified_payload = payload;
   return true;
 }
 
@@ -629,25 +610,18 @@ bool PersistPayloadSha256(const std::filesystem::path& root,
                           const ManifestIdentity& manifest,
                           const PayloadIntegrityResult& payload,
                           std::string* error) {
-  nlohmann::json document =
-      nlohmann::json::parse(manifest.contents, nullptr, false, true);
-  if (document.is_discarded() || !document.is_object()) {
+  const std::string contents = TakePsString(melon_ps_persist_sha256(
+      manifest.contents.c_str(), payload.metadata.library_sha256.c_str()));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
     *error = "active payload manifest is invalid";
     return false;
   }
-  const auto cached = document.find("payload_sha256");
-  if (cached != document.end()) {
-    if (!cached->is_string() ||
-        cached->get_ref<const std::string&>() !=
-            payload.metadata.library_sha256) {
-      *error = "active payload manifest hash does not match payload";
-      return false;
-    }
-    return true;
-  }
-  document["payload_sha256"] = payload.metadata.library_sha256;
-  return WriteAtomic(root, root / "current.json", document.dump(2) + "\n",
-                     error);
+  *error = blob.value("error", std::string());
+  if (!error->empty()) return false;
+  if (!blob.value("needs_write", false)) return true;
+  return WriteAtomic(root, root / "current.json",
+                     blob.value("contents", std::string()), error);
 }
 
 constexpr const char* kPreviousRecovery = ".previous_good-recovery.json";

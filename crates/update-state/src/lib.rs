@@ -1658,6 +1658,171 @@ pub extern "C" fn melon_ps_exact_supported(
     }
 }
 
+
+// ------------------------------------------- populated store result --
+//
+// Port of PopulateInspectedResult's manifest validation and
+// PersistPayloadSha256's decision logic from payload_store.cc.
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PopulatedResult {
+    pub payload_id: String,
+    pub payload_directory: String,
+    pub version_name: String,
+    pub version_code: u64,
+    pub build_id: String,
+    pub host_abi_profile: String,
+    pub compatibility_manifest: String,
+    pub approval_receipt: String,
+    pub error: String,
+}
+
+pub fn populate_inspected(
+    root: &Path,
+    manifest_payload_id: &str,
+    manifest_contents: &str,
+    inspect: &serde_json::Value,
+) -> PopulatedResult {
+    let mut result = PopulatedResult {
+        payload_id: manifest_payload_id.to_string(),
+        payload_directory: root
+            .join("payloads")
+            .join(manifest_payload_id)
+            .display()
+            .to_string(),
+        ..Default::default()
+    };
+    let inspect_error = inspect.get("error").and_then(|v| v.as_str()).unwrap_or("");
+    let inspect_id = inspect.get("payload_id").and_then(|v| v.as_str()).unwrap_or("");
+    if !inspect_error.is_empty() || inspect_id != manifest_payload_id {
+        result.error = if inspect_error.is_empty() {
+            "current payload identity mismatch".to_string()
+        } else {
+            inspect_error.to_string()
+        };
+        return result;
+    }
+    let inspect_name = inspect.get("version_name").and_then(|v| v.as_str()).unwrap_or("");
+    let inspect_code = inspect.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0);
+    let inspect_build = inspect.get("build_id").and_then(|v| v.as_str()).unwrap_or("");
+    let inspect_library = inspect.get("library_sha256").and_then(|v| v.as_str()).unwrap_or("");
+    result.version_name = inspect_name.to_string();
+    result.version_code = inspect_code;
+    result.build_id = inspect_build.to_string();
+
+    let document: serde_json::Value =
+        serde_json::from_str(manifest_contents).unwrap_or(serde_json::Value::Null);
+    let manifest_valid = document.is_object()
+        && matches!(document.get("version_name"), Some(serde_json::Value::String(_)))
+        && matches!(document.get("elf_build_id"), Some(serde_json::Value::String(_)))
+        && document.get("version_code").and_then(|v| v.as_u64()).map(|c| c != 0).unwrap_or(false)
+        && document.get("version_name").and_then(|v| v.as_str()).unwrap_or("") == inspect_name
+        && document.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0) == inspect_code
+        && document.get("elf_build_id").and_then(|v| v.as_str()).unwrap_or("") == inspect_build;
+    if !manifest_valid {
+        result.error = "active payload manifest is invalid".to_string();
+        return result;
+    }
+    if let Some(cached) = document.get("payload_sha256") {
+        if cached.as_str() != Some(inspect_library) {
+            result.error = "active payload manifest hash does not match payload".to_string();
+            return result;
+        }
+    }
+    for field in ["host_abi_profile_path", "compatibility_manifest_path", "approval_path"] {
+        if let Some(value) = document.get(field) {
+            if !value.is_string() {
+                result.error = "active payload approval reference set is invalid".to_string();
+                return result;
+            }
+        }
+    }
+    let profile = document.get("host_abi_profile_path").and_then(|v| v.as_str()).unwrap_or("");
+    let compatibility = document.get("compatibility_manifest_path").and_then(|v| v.as_str()).unwrap_or("");
+    let receipt = document.get("approval_path").and_then(|v| v.as_str()).unwrap_or("");
+    if !profile.is_empty() || !compatibility.is_empty() || !receipt.is_empty() {
+        if profile.is_empty() || compatibility.is_empty() || receipt.is_empty() {
+            result.error = "active payload approval reference set is incomplete".to_string();
+            return result;
+        }
+        result.host_abi_profile = root.join(profile).display().to_string();
+        result.compatibility_manifest = root.join(compatibility).display().to_string();
+        result.approval_receipt = root.join(receipt).display().to_string();
+    }
+    result
+}
+
+/// Returns (error, needs_write, new_contents_pretty_with_newline).
+pub fn persist_sha256_decision(
+    manifest_contents: &str,
+    library_sha256: &str,
+) -> (String, bool, String) {
+    let mut document: serde_json::Value =
+        serde_json::from_str(manifest_contents).unwrap_or(serde_json::Value::Null);
+    if !document.is_object() {
+        return ("active payload manifest is invalid".to_string(), false, String::new());
+    }
+    if let Some(cached) = document.get("payload_sha256") {
+        if cached.as_str() != Some(library_sha256) {
+            return (
+                "active payload manifest hash does not match payload".to_string(),
+                false,
+                String::new(),
+            );
+        }
+        return (String::new(), false, String::new());
+    }
+    document["payload_sha256"] = serde_json::Value::String(library_sha256.to_string());
+    let mut text = serde_json::to_string_pretty(&document).unwrap_or_default();
+    text.push('\n');
+    (String::new(), true, text)
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_populate(input_json: *const c_char) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let root = PathBuf::from(input.get("root").and_then(|v| v.as_str()).unwrap_or(""));
+    let manifest = input.get("manifest").cloned().unwrap_or(serde_json::Value::Null);
+    let inspect = input.get("inspect").cloned().unwrap_or(serde_json::Value::Null);
+    let r = populate_inspected(
+        &root,
+        manifest.get("payload_id").and_then(|v| v.as_str()).unwrap_or(""),
+        manifest.get("contents").and_then(|v| v.as_str()).unwrap_or(""),
+        &inspect,
+    );
+    let doc = serde_json::json!({
+        "error": r.error,
+        "payload_id": r.payload_id,
+        "payload_directory": r.payload_directory,
+        "version_name": r.version_name,
+        "version_code": r.version_code,
+        "build_id": r.build_id,
+        "host_abi_profile": r.host_abi_profile,
+        "compatibility_manifest": r.compatibility_manifest,
+        "approval_receipt": r.approval_receipt,
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_persist_sha256(contents: *const c_char, library_sha256: *const c_char) -> *mut c_char {
+    if contents.is_null() {
+        return std::ptr::null_mut();
+    }
+    let (error, needs_write, new_contents) =
+        persist_sha256_decision(&cstr(contents), &cstr(library_sha256));
+    let doc = serde_json::json!({
+        "error": error,
+        "needs_write": needs_write,
+        "contents": new_contents,
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2326,5 +2491,94 @@ mod tests {
         assert!(!exact_supported_find(&profiles, 25104, "2.750.2046", "xyz"));
         assert!(!exact_supported_find(&profiles, 1, "2.750.2046", "abc"));
         assert!(!exact_supported_find(&profiles, 25104, "other", "abc"));
+    }
+
+    fn inspect_ok() -> serde_json::Value {
+        serde_json::json!({
+            "error": "", "payload_id": pid(25104), "version_name": "2.750.2046",
+            "version_code": 25104, "build_id": "abc", "library_sha256": "ff00"
+        })
+    }
+
+    fn manifest_contents(extra: &str) -> String {
+        format!(
+            r#"{{"schema_version":1,"payload_id":"{}","payload_path":"payloads/{}","version_name":"2.750.2046","version_code":25104,"elf_build_id":"abc"{extra}}}"#,
+            pid(25104), pid(25104)
+        )
+    }
+
+    #[test]
+    fn populate_happy_paths() {
+        let root = Path::new("/store");
+        let r = populate_inspected(root, &pid(25104), &manifest_contents(""), &inspect_ok());
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.payload_directory, format!("/store/payloads/{}", pid(25104)));
+        assert_eq!(r.version_name, "2.750.2046");
+        assert!(r.host_abi_profile.is_empty());
+        // Cached sha matching is accepted.
+        let r = populate_inspected(root, &pid(25104), &manifest_contents(r#","payload_sha256":"ff00""#), &inspect_ok());
+        assert!(r.error.is_empty(), "{}", r.error);
+        // Full approval reference set resolves under root.
+        let r = populate_inspected(
+            root, &pid(25104),
+            &manifest_contents(r#","host_abi_profile_path":"host_abi_profiles/x.json","compatibility_manifest_path":"compatibility_profiles/x.json","approval_path":"approvals/x.json""#),
+            &inspect_ok(),
+        );
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.host_abi_profile, "/store/host_abi_profiles/x.json");
+        assert_eq!(r.approval_receipt, "/store/approvals/x.json");
+    }
+
+    #[test]
+    fn populate_errors() {
+        let root = Path::new("/store");
+        // Inspect failure passes through.
+        let bad = serde_json::json!({"error": "payload root is not a real directory", "payload_id": pid(25104)});
+        let r = populate_inspected(root, &pid(25104), &manifest_contents(""), &bad);
+        assert_eq!(r.error, "payload root is not a real directory");
+        // Identity mismatch with otherwise-valid inspect.
+        let mut other = inspect_ok();
+        other["payload_id"] = serde_json::json!(pid(999));
+        let r = populate_inspected(root, &pid(25104), &manifest_contents(""), &other);
+        assert_eq!(r.error, "current payload identity mismatch");
+        // Manifest identity fields disagreeing with inspect.
+        let wrong = manifest_contents("").replace("\"version_code\":25104", "\"version_code\":7");
+        let r = populate_inspected(root, &pid(25104), &wrong, &inspect_ok());
+        assert_eq!(r.error, "active payload manifest is invalid");
+        assert_eq!(r.version_code, 25104); // still populated from inspect
+        // Cached sha mismatch / non-string.
+        let r = populate_inspected(root, &pid(25104), &manifest_contents(r#","payload_sha256":"00ff""#), &inspect_ok());
+        assert_eq!(r.error, "active payload manifest hash does not match payload");
+        let r = populate_inspected(root, &pid(25104), &manifest_contents(r#","payload_sha256":5"#), &inspect_ok());
+        assert_eq!(r.error, "active payload manifest hash does not match payload");
+        // Approval reference non-string and incomplete set.
+        let r = populate_inspected(root, &pid(25104), &manifest_contents(r#","approval_path":7"#), &inspect_ok());
+        assert_eq!(r.error, "active payload approval reference set is invalid");
+        let r = populate_inspected(root, &pid(25104), &manifest_contents(r#","host_abi_profile_path":"h.json""#), &inspect_ok());
+        assert_eq!(r.error, "active payload approval reference set is incomplete");
+    }
+
+    #[test]
+    fn persist_sha256_decisions() {
+        let contents = manifest_contents("");
+        let (error, needs_write, new_contents) = persist_sha256_decision(&contents, "ff00");
+        assert!(error.is_empty());
+        assert!(needs_write);
+        assert!(new_contents.contains("\"payload_sha256\": \"ff00\""), "{new_contents}");
+        assert!(new_contents.ends_with('\n'));
+        // Already persisted with same value: no write.
+        let (error, needs_write, _) = persist_sha256_decision(
+            &manifest_contents(r#","payload_sha256":"ff00""#), "ff00");
+        assert!(error.is_empty() && !needs_write);
+        // Different cached value: hard error.
+        let (error, needs_write, _) = persist_sha256_decision(
+            &manifest_contents(r#","payload_sha256":"00ff""#), "ff00");
+        assert_eq!(error, "active payload manifest hash does not match payload");
+        assert!(!needs_write);
+        // Non-object / garbage contents.
+        let (error, _, _) = persist_sha256_decision("[1,2]", "ff00");
+        assert_eq!(error, "active payload manifest is invalid");
+        let (error, _, _) = persist_sha256_decision("not json", "ff00");
+        assert_eq!(error, "active payload manifest is invalid");
     }
 }
