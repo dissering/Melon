@@ -828,6 +828,23 @@ add_custom_command(
 add_custom_target(melon_discord_rpc_rust DEPENDS "${MELON_DRPC_LIB}")
 add_dependencies(melon_runtime melon_discord_rpc_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_DRPC_LIB}")
+set(MELON_SLOG_LIB
+    "${CMAKE_BINARY_DIR}/session-log-rust/libsession_log.a")
+add_custom_command(
+  OUTPUT "${MELON_SLOG_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/session-log-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/session-log/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/session-log-rust/target/release/libsession_log.a"
+          "${MELON_SLOG_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/session-log/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/session-log/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_session_log_rust DEPENDS "${MELON_SLOG_LIB}")
+add_dependencies(melon_runtime melon_session_log_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_SLOG_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers

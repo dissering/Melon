@@ -64,6 +64,7 @@ class SessionLog final {
  private:
   void Stop();
 
+  void* handle_ = nullptr;
   bool attempted_ = false;
   bool active_ = false;
   int original_stdout_ = -1;
