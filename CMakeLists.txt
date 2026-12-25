@@ -555,6 +555,23 @@ add_custom_command(
 add_custom_target(melon_game_mode_rust DEPENDS "${MELON_GM_LIB}")
 add_dependencies(melon_runtime melon_game_mode_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_GM_LIB}")
+set(MELON_RCF_LIB
+    "${CMAKE_BINARY_DIR}/runtime-config-file-rust/libruntime_config_file.a")
+add_custom_command(
+  OUTPUT "${MELON_RCF_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/runtime-config-file-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/runtime-config-file/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/runtime-config-file-rust/target/release/libruntime_config_file.a"
+          "${MELON_RCF_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/runtime-config-file/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/runtime-config-file/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_runtime_config_file_rust DEPENDS "${MELON_RCF_LIB}")
+add_dependencies(melon_runtime melon_runtime_config_file_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_RCF_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers

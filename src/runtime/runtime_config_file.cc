@@ -1,9 +1,6 @@
 #include "runtime/runtime_config_file.h"
 
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#include <yaml.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <array>
@@ -21,8 +18,6 @@
 namespace melon {
 namespace runtime {
 namespace {
-
-constexpr std::size_t kMaximumRuntimeConfigBytes = 1024U * 1024U;
 
 using ValueMap = std::unordered_map<std::string, std::string>;
 
@@ -46,83 +41,39 @@ class LayeredEnvironment final : public Environment {
   ValueMap fallback_;
 };
 
-std::string Scalar(const yaml_node_t* node) {
-  if (node == nullptr || node->type != YAML_SCALAR_NODE) {
-    return {};
-  }
-  return std::string(reinterpret_cast<const char*>(node->data.scalar.value),
-                     node->data.scalar.length);
+extern "C" {
+char* melon_rcf_load_file(const char* path);
+char* melon_rcf_parse_text(const char* text, const char* source);
+void melon_rcf_free_string(char* text);
 }
 
-bool ReadMapping(yaml_document_t* document, const yaml_node_t* mapping,
-                 const std::string& section, ValueMap* values,
-                 std::string* error) {
-  if (mapping == nullptr || mapping->type != YAML_MAPPING_NODE) {
-    *error = section + " must be a mapping";
-    return false;
-  }
-  std::unordered_set<std::string> keys;
-  for (yaml_node_pair_t* pair = mapping->data.mapping.pairs.start;
-       pair != mapping->data.mapping.pairs.top; ++pair) {
-    const yaml_node_t* key_node = yaml_document_get_node(document, pair->key);
-    const yaml_node_t* value_node =
-        yaml_document_get_node(document, pair->value);
-    const std::string key = Scalar(key_node);
-    if (key.empty() || value_node == nullptr) {
-      *error = section + " contains a non-scalar or empty key";
-      return false;
-    }
-    if (!keys.insert(key).second) {
-      *error = section + " contains duplicate key: " + key;
-      return false;
-    }
-    const std::string value = Scalar(value_node);
-    if (value_node->type != YAML_SCALAR_NODE) {
-      *error = section + "." + key + " must be a scalar";
-      return false;
-    }
-    (*values)[section + "." + key] = value;
-  }
-  return true;
+std::string TakeRcfString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_rcf_free_string(text);
+  return result;
 }
 
-bool ReadNestedMapping(yaml_document_t* document, const yaml_node_t* mapping,
-                       const std::string& section, int remaining_depth,
-                       ValueMap* values, std::string* error) {
-  if (mapping == nullptr || mapping->type != YAML_MAPPING_NODE) {
-    *error = section + " must be a mapping";
+// Shared tail of LoadYaml/ParseYaml below: decode the Rust outcome JSON
+// into the caller's map/error. Returns false exactly when Rust reported
+// an error (a missing file is loaded=false with no error and succeeds).
+bool ApplyRcfOutcome(const std::string& contents, ValueMap* values,
+                     bool* loaded, std::string* error) {
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
+    *error = "invalid YAML in runtime configuration";
+    *loaded = false;
     return false;
   }
-  std::unordered_set<std::string> keys;
-  for (yaml_node_pair_t* pair = mapping->data.mapping.pairs.start;
-       pair != mapping->data.mapping.pairs.top; ++pair) {
-    const yaml_node_t* key_node = yaml_document_get_node(document, pair->key);
-    const yaml_node_t* value_node =
-        yaml_document_get_node(document, pair->value);
-    const std::string key = Scalar(key_node);
-    if (key.empty() || value_node == nullptr) {
-      *error = section + " contains a non-scalar or empty key";
-      return false;
-    }
-    if (!keys.insert(key).second) {
-      *error = section + " contains duplicate key: " + key;
-      return false;
-    }
-    const std::string path = section + "." + key;
-    if (value_node->type == YAML_SCALAR_NODE) {
-      (*values)[path] = Scalar(value_node);
-      continue;
-    }
-    if (value_node->type != YAML_MAPPING_NODE || remaining_depth <= 0) {
-      *error = path + " must be a scalar";
-      return false;
-    }
-    if (!ReadNestedMapping(document, value_node, path, remaining_depth - 1,
-                           values, error)) {
-      return false;
+  *loaded = blob.value("loaded", false);
+  *error = blob.value("error", std::string());
+  if (blob.contains("values") && blob["values"].is_object()) {
+    for (const auto& [key, value] : blob["values"].items()) {
+      if (value.is_string()) {
+        (*values)[key] = value.get<std::string>();
+      }
     }
   }
-  return true;
+  return error->empty();
 }
 
 bool ParseBoolean(std::string_view value, bool* parsed) {
@@ -974,127 +925,17 @@ bool ParseYaml(std::string_view contents, const std::string& source,
 
 bool LoadYaml(const std::filesystem::path& path, ValueMap* values, bool* loaded,
               std::string* error) {
-  const int descriptor = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-  if (descriptor < 0) {
-    if (errno == ENOENT) {
-      *loaded = false;
-      return true;
-    }
-    *error = "cannot open runtime configuration: " + path.string();
-    return false;
-  }
-
-  struct stat metadata = {};
-  if (fstat(descriptor, &metadata) != 0 || !S_ISREG(metadata.st_mode) ||
-      metadata.st_size < 0 ||
-      static_cast<std::uintmax_t>(metadata.st_size) >
-          kMaximumRuntimeConfigBytes) {
-    (void)close(descriptor);
-    *error =
-        "runtime configuration must be a regular file no larger than 1 MiB";
-    return false;
-  }
-
-  std::string contents;
-  contents.reserve(static_cast<std::size_t>(metadata.st_size));
-  std::array<char, 16U * 1024U> buffer = {};
-  while (true) {
-    const ssize_t bytes = read(descriptor, buffer.data(), buffer.size());
-    if (bytes == 0) {
-      break;
-    }
-    if (bytes < 0) {
-      if (errno == EINTR) {
-        continue;
-      }
-      (void)close(descriptor);
-      *error = "cannot read runtime configuration: " + path.string();
-      return false;
-    }
-    if (contents.size() + static_cast<std::size_t>(bytes) >
-        kMaximumRuntimeConfigBytes) {
-      (void)close(descriptor);
-      *error = "runtime configuration exceeds 1 MiB";
-      return false;
-    }
-    contents.append(buffer.data(), static_cast<std::size_t>(bytes));
-  }
-  if (close(descriptor) != 0) {
-    *error = "cannot close runtime configuration: " + path.string();
-    return false;
-  }
-  return ParseYaml(contents, path.string(), values, loaded, error);
+  const std::string contents =
+      TakeRcfString(melon_rcf_load_file(path.c_str()));
+  return ApplyRcfOutcome(contents, values, loaded, error);
 }
 
 bool ParseYaml(std::string_view contents, const std::string& source,
                ValueMap* values, bool* loaded, std::string* error) {
-  yaml_parser_t parser;
-  if (!yaml_parser_initialize(&parser)) {
-    *error = "cannot initialize YAML parser";
-    return false;
-  }
-  yaml_document_t document;
-  yaml_parser_set_input_string(
-      &parser, reinterpret_cast<const unsigned char*>(contents.data()),
-      contents.size());
-  const bool parsed = yaml_parser_load(&parser, &document) != 0;
-  if (!parsed) {
-    *error = "invalid YAML in " + source;
-    yaml_parser_delete(&parser);
-    return false;
-  }
-  yaml_node_t* root = yaml_document_get_root_node(&document);
-  bool valid = true;
-  if (root == nullptr || root->type != YAML_MAPPING_NODE) {
-    *error = "runtime configuration root must be a mapping";
-    valid = false;
-  } else {
-    std::unordered_set<std::string> top_level_keys;
-    for (yaml_node_pair_t* pair = root->data.mapping.pairs.start;
-         valid && pair != root->data.mapping.pairs.top; ++pair) {
-      const yaml_node_t* key_node =
-          yaml_document_get_node(&document, pair->key);
-      const yaml_node_t* value_node =
-          yaml_document_get_node(&document, pair->value);
-      const std::string key = Scalar(key_node);
-      if (key.empty() || !top_level_keys.insert(key).second) {
-        *error = "runtime configuration has an empty or duplicate key";
-        valid = false;
-      } else if (key == "version") {
-        if (value_node == nullptr || value_node->type != YAML_SCALAR_NODE) {
-          *error = "version must be a scalar";
-          valid = false;
-        } else {
-          (*values)["version"] = Scalar(value_node);
-        }
-      } else if (key == "device") {
-        if (value_node != nullptr && value_node->type == YAML_SCALAR_NODE) {
-          (*values)["device"] = Scalar(value_node);
-        } else if (value_node != nullptr &&
-                   value_node->type == YAML_MAPPING_NODE) {
-          (*values)["device.__mapping"] = "true";
-          valid = ReadMapping(&document, value_node, key, values, error);
-        } else {
-          *error = "device must be a preset scalar or detailed mapping";
-          valid = false;
-        }
-      } else if (key == "runtime" || key == "appearance" || key == "auth" ||
-                 key == "vr" || key == "graphics" || key == "performance" ||
-                 key == "audio" || key == "window" || key == "input" ||
-                 key == "compatibility" || key == "network" ||
-                 key == "overlay" || key == "assets" || key == "launcher") {
-        valid = ReadMapping(&document, value_node, key, values, error);
-      } else if (key == "integrations") {
-        valid = ReadNestedMapping(&document, value_node, key, 2, values, error);
-      }
-      // Other top-level sections are owned by subsystems such as the
-      // updater. This loader ignores rather than misparses them.
-    }
-  }
-  yaml_document_delete(&document);
-  yaml_parser_delete(&parser);
-  *loaded = valid;
-  return valid;
+  const std::string text(contents);
+  const std::string outcome =
+      TakeRcfString(melon_rcf_parse_text(text.c_str(), source.c_str()));
+  return ApplyRcfOutcome(outcome, values, loaded, error);
 }
 
 std::string FrameRateValue(const FrameRatePolicy& policy) {
