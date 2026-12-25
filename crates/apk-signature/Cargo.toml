@@ -1,0 +1,18 @@
+[package]
+name = "apk-signature"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "APK Signature Scheme v2/v3 verification (Rust port of src/update/apk_signature.cc)"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 2
