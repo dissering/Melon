@@ -409,6 +409,16 @@ RuntimeConfig RuntimeConfig::FromEnvironment(const Environment& environment) {
       config.render_height_ = static_cast<int>(height);
     }
   }
+  {
+    const std::string quality_text =
+        environment.GetOr("MELON_QUALITY_LEVEL", "0");
+    char* quality_end = nullptr;
+    const long quality = std::strtol(quality_text.c_str(), &quality_end, 10);
+    if (quality_end != quality_text.c_str() && quality_end != nullptr &&
+        *quality_end == '\0' && quality >= 0 && quality <= 21) {
+      config.quality_level_ = static_cast<int>(quality);
+    }
+  }
   // Built-in optimizations, always on (no toggles).
   config.texture_compression_ = true;
   config.smooth_texture_loading_ = true;

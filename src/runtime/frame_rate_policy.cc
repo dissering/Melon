@@ -199,6 +199,15 @@ bool UpdateRobloxSettings(const std::filesystem::path &android_data_root,
 
 }
 
+bool WriteRobloxQualityLevel(const std::filesystem::path &android_data_root,
+                             int level, std::string *error) {
+  return UpdateRobloxSettings(
+      android_data_root,
+      {{"token", "SavedQualityLevel", std::to_string(level)},
+       {"int", "GraphicsQualityLevel", std::to_string(level)}},
+      error);
+}
+
 bool WriteRobloxFramerateCap(const std::filesystem::path &android_data_root,
                              int fps, std::string *error) {
   return UpdateRobloxSettings(

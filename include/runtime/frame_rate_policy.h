@@ -43,6 +43,8 @@ bool MergeFrameRateClientSettingsOverrides(const FrameRatePolicy &policy,
 
 std::optional<int> RobloxSettingsFramerateCap(const FrameRatePolicy &policy);
 
+bool WriteRobloxQualityLevel(const std::filesystem::path &android_data_root,
+                             int level, std::string *error);
 bool WriteRobloxFramerateCap(const std::filesystem::path &android_data_root,
                              int fps, std::string *error);
 

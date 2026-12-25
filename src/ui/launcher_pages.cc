@@ -1,4 +1,5 @@
 #include "launcher_pages.h"
+#include "runtime/session_log.h"
 
 #include <adwaita.h>
 #include <time.h>
@@ -51,15 +52,12 @@ constexpr std::size_t kIconBytesMaximum = 1024 * 1024;
 
 struct Launcher {
   LauncherHost host;
-  GtkWidget* status_title = nullptr;
-  GtkWidget* status_detail = nullptr;
-  GtkWidget* status_dot = nullptr;
+  GtkWidget* roblox_version_label = nullptr;
+  GtkWidget* melon_version_label = nullptr;
   // Home's banner, and its scene and picture layers.
   GtkWidget* banner = nullptr;
   GtkWidget* picture = nullptr;
   GtkWidget* version_slot = nullptr;
-  GtkWidget* quick = nullptr;
-  GtkWidget* edit = nullptr;
   GtkWidget* shelf = nullptr;
   GtkWidget* shelf_empty = nullptr;
   GtkWidget* servers = nullptr;
@@ -67,12 +65,9 @@ struct Launcher {
   bool game_starting = false;
   bool game_running = false;
   bool updating = false;
-  bool hovered = false;
   bool filling = false;
   guint refresh_source = 0;
   // The tiles shown, so a refresh can update them in place and keep focus.
-  std::vector<const Setting*> quick_shown;
-  std::vector<GtkWidget*> quick_controls;
   // Place names and icons from the cache, and the thread that fills it.
   std::map<std::int64_t, melon::places::CachedPlace> places;
   std::map<std::int64_t, GdkTexture*> icons;
@@ -367,400 +362,20 @@ const Setting* SettingOf(gpointer object) {
   return static_cast<const Setting*>(g_object_get_data(G_OBJECT(object), "setting"));
 }
 
-void OnQuickSwitch(GObject* object, GParamSpec*, gpointer user_data) {
-  auto* launcher = static_cast<Launcher*>(user_data);
-  if (launcher->filling) return;
-  const bool on = gtk_switch_get_active(GTK_SWITCH(object));
-  launcher->host.set(SettingOf(object)->key, on ? "true" : "false");
-}
-
 gboolean OnRefreshIdle(gpointer user_data);
 
-void OnQuickChoice(GObject* object, GParamSpec*, gpointer user_data) {
-  auto* launcher = static_cast<Launcher*>(user_data);
-  if (launcher->filling) return;
-  const Setting* setting = SettingOf(object);
-  const guint selected = gtk_drop_down_get_selected(GTK_DROP_DOWN(object));
-  if (setting->kind == SettingKind::kFrameRate) {
-    if (selected == static_cast<guint>(FrameRateMode::kCustom)) {
-      // A custom rate needs a number, which the Graphics page asks for. The
-      // tile goes back to the saved rate.
-      launcher->host.open_page("graphics");
-      launcher->host.toast("Set a custom frame rate here");
-      if (launcher->refresh_source == 0) {
-        launcher->refresh_source = g_idle_add(OnRefreshIdle, launcher);
-      }
-      return;
-    }
-    if (selected < setting->choices.size()) {
-      FrameRate rate;
-      rate.mode = static_cast<FrameRateMode>(selected);
-      launcher->host.set(setting->key, FrameRateValue(rate));
-    }
-    return;
-  }
-  if (selected < setting->choices.size()) {
-    launcher->host.set(setting->key, std::string(setting->choices[selected].value));
-  }
-}
-
-void SetupChoiceLabel(GtkSignalListItemFactory*, GObject* item, gpointer short_label) {
-  GtkWidget* label = gtk_label_new(nullptr);
-  gtk_label_set_xalign(GTK_LABEL(label), 0);
-  if (short_label != nullptr) {
-    // A small natural width keeps four tiles on a line; hexpand then lets
-    // the text use the whole button and cuts it only when the tile is narrow.
-    gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
-    gtk_label_set_max_width_chars(GTK_LABEL(label), 8);
-    gtk_widget_set_hexpand(label, TRUE);
-  }
-  gtk_list_item_set_child(GTK_LIST_ITEM(item), label);
-}
-
-void BindChoiceLabel(GtkSignalListItemFactory*, GObject* item, gpointer) {
-  auto* text = GTK_STRING_OBJECT(gtk_list_item_get_item(GTK_LIST_ITEM(item)));
-  gtk_label_set_text(GTK_LABEL(gtk_list_item_get_child(GTK_LIST_ITEM(item))),
-                     gtk_string_object_get_string(text));
-}
-
-GtkListItemFactory* ChoiceLabels(bool short_label) {
-  GtkListItemFactory* factory = gtk_signal_list_item_factory_new();
-  g_signal_connect(factory, "setup", G_CALLBACK(SetupChoiceLabel),
-                   short_label ? GINT_TO_POINTER(1) : nullptr);
-  g_signal_connect(factory, "bind", G_CALLBACK(BindChoiceLabel), nullptr);
-  return factory;
-}
-
-bool SwitchOn(const Setting& setting, const std::string& value) {
-  return (value.empty() ? std::string(setting.default_value) : value) == "true";
-}
-
 // A dropdown's choices for `value`, with the one it shows in `selected`.
-std::vector<std::string> ChoiceTexts(const Setting& setting, const std::string& value,
-                                     guint* selected) {
-  std::vector<std::string> labels;
-  for (const SettingChoice& choice : setting.choices) labels.emplace_back(choice.label);
-  *selected = 0;
-  if (setting.kind == SettingKind::kFrameRate) {
-    const FrameRate rate = ParseFrameRate(value);
-    *selected = static_cast<guint>(rate.mode);
-    if (rate.mode == FrameRateMode::kCustom && *selected < labels.size()) {
-      labels[*selected] = std::to_string(rate.custom) + " FPS";
-    }
-    return labels;
-  }
-  const std::size_t index = ChoiceIndex(setting, value);
-  if (index == kNoChoice) {
-    labels.emplace_back(value);
-    *selected = static_cast<guint>(labels.size() - 1);
-  } else {
-    *selected = static_cast<guint>(index);
-  }
-  return labels;
-}
-
-GtkWidget* QuickTile(Launcher* launcher, const Setting& setting) {
-  // One cell of the strip: the group across the top, then the name and its
-  // switch. A dropdown takes the name's place.
-  GtkWidget* tile = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_add_css_class(tile, "quick-tile");
-  GtkWidget* text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
-  gtk_widget_set_vexpand(text, TRUE);
-  gtk_widget_set_valign(text, GTK_ALIGN_CENTER);
-  gtk_box_append(GTK_BOX(tile), text);
-  GtkWidget* caption = Label(std::string(QuickSettingContext(setting.key)), "caption");
-  gtk_widget_add_css_class(caption, "dim-label");
-  gtk_label_set_ellipsize(GTK_LABEL(caption), PANGO_ELLIPSIZE_END);
-  gtk_label_set_max_width_chars(GTK_LABEL(caption), 10);
-  gtk_box_append(GTK_BOX(text), caption);
-  const std::string value = launcher->host.value(setting.key);
-  GtkWidget* control = nullptr;
-  if (setting.kind == SettingKind::kToggle) {
-    GtkWidget* name = Label(std::string(setting.title), "heading");
-    gtk_label_set_wrap(GTK_LABEL(name), TRUE);
-    gtk_label_set_lines(GTK_LABEL(name), 2);
-    gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
-    gtk_label_set_max_width_chars(GTK_LABEL(name), 10);
-    gtk_widget_set_tooltip_text(name, std::string(setting.title).c_str());
-    gtk_widget_set_hexpand(name, TRUE);
-    GtkWidget* line = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    gtk_box_append(GTK_BOX(line), name);
-    gtk_box_append(GTK_BOX(text), line);
-    control = gtk_switch_new();
-    gtk_switch_set_active(GTK_SWITCH(control), SwitchOn(setting, value));
-    gtk_widget_set_valign(control, GTK_ALIGN_CENTER);
-    g_signal_connect(control, "notify::active", G_CALLBACK(OnQuickSwitch), launcher);
-    gtk_box_append(GTK_BOX(line), control);
-  } else {
-    guint selected = 0;
-    const std::vector<std::string> labels = ChoiceTexts(setting, value, &selected);
-    std::vector<const char*> strings;
-    for (const std::string& label : labels) strings.push_back(label.c_str());
-    strings.push_back(nullptr);
-    control = gtk_drop_down_new_from_strings(strings.data());
-    // The button's text is cut short so four tiles fit a line; the list shows
-    // each choice whole.
-    GtkListItemFactory* button = ChoiceLabels(true);
-    GtkListItemFactory* list = ChoiceLabels(false);
-    gtk_drop_down_set_factory(GTK_DROP_DOWN(control), button);
-    gtk_drop_down_set_list_factory(GTK_DROP_DOWN(control), list);
-    g_object_unref(button);
-    g_object_unref(list);
-    gtk_drop_down_set_selected(GTK_DROP_DOWN(control), selected);
-    gtk_widget_add_css_class(control, "quick-choice");
-    gtk_widget_set_tooltip_text(control, std::string(setting.title).c_str());
-    g_signal_connect(control, "notify::selected", G_CALLBACK(OnQuickChoice), launcher);
-    gtk_box_append(GTK_BOX(text), control);
-  }
-  g_object_set_data(G_OBJECT(control), "tile", tile);
-  g_object_set_data(G_OBJECT(control), "setting", const_cast<Setting*>(&setting));
-  SetAccessibleLabel(control, std::string(setting.title));
-  gtk_widget_set_sensitive(tile, launcher->host.active(setting.key));
-  gtk_widget_set_hexpand(tile, TRUE);
-  launcher->quick_controls.push_back(control);
-  return tile;
-}
-
 // Sets a shown tile to the saved value. False when its dropdown's choices
 // changed, which needs a new tile.
-bool UpdateQuickTile(Launcher* launcher, GtkWidget* control, const Setting& setting) {
-  const std::string value = launcher->host.value(setting.key);
-  auto* tile = static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(control), "tile"));
-  gtk_widget_set_sensitive(tile, launcher->host.active(setting.key));
-  if (setting.kind == SettingKind::kToggle) {
-    gtk_switch_set_active(GTK_SWITCH(control), SwitchOn(setting, value));
-    return true;
-  }
-  guint selected = 0;
-  const std::vector<std::string> labels = ChoiceTexts(setting, value, &selected);
-  GListModel* model = gtk_drop_down_get_model(GTK_DROP_DOWN(control));
-  if (g_list_model_get_n_items(model) != labels.size()) return false;
-  for (guint index = 0; index < labels.size(); ++index) {
-    if (labels[index] != gtk_string_list_get_string(GTK_STRING_LIST(model), index)) {
-      return false;
-    }
-  }
-  gtk_drop_down_set_selected(GTK_DROP_DOWN(control), selected);
-  return true;
-}
-
-std::vector<const Setting*> QuickInUse(Launcher* launcher) {
-  const std::string saved = launcher->host.value(kQuickSettingsKey);
-  return ChosenQuickSettings(
-      QuickSettingsInUse(saved, std::getenv(kQuickSettingsVariable)));
-}
-
-void FillQuick(Launcher* launcher) {
-  const std::vector<const Setting*> chosen = QuickInUse(launcher);
-  // Updating in place keeps keyboard focus on the control just used.
-  bool updated = chosen == launcher->quick_shown;
-  for (std::size_t index = 0; updated && index < chosen.size(); ++index) {
-    updated = UpdateQuickTile(launcher, launcher->quick_controls[index], *chosen[index]);
-  }
-  if (updated) return;
-  RemoveChildren(launcher->quick);
-  launcher->quick_controls.clear();
-  launcher->quick_shown = chosen;
-  for (const Setting* setting : chosen) {
-    AddTile(launcher->quick, QuickTile(launcher, *setting));
-  }
-}
-
-void ShowEdit(Launcher* launcher) {
-  const bool shown = launcher->hovered || gtk_widget_has_focus(launcher->edit);
-  gtk_widget_set_opacity(launcher->edit, shown ? 1 : 0);
-}
-
-void OnHeroEnter(GtkEventControllerMotion*, double, double, gpointer user_data) {
-  auto* launcher = static_cast<Launcher*>(user_data);
-  launcher->hovered = true;
-  ShowEdit(launcher);
-}
-
-void OnHeroLeave(GtkEventControllerMotion*, gpointer user_data) {
-  auto* launcher = static_cast<Launcher*>(user_data);
-  launcher->hovered = false;
-  ShowEdit(launcher);
-}
-
-void OnEditFocus(GtkEventControllerFocus*, gpointer user_data) {
-  ShowEdit(static_cast<Launcher*>(user_data));
-}
-
-struct QuickPicker {
-  Launcher* launcher = nullptr;
-  std::vector<const Setting*> picked;
-  std::vector<std::pair<const Setting*, GtkWidget*>> checks;
-  GtkWidget* count = nullptr;
-  GtkWidget* done = nullptr;
-  bool filling = false;
-};
-
-void ShowPicked(QuickPicker* picker) {
-  picker->filling = true;
-  const bool full = picker->picked.size() >= kQuickSettingsMax;
-  for (const auto& [setting, check] : picker->checks) {
-    const bool on = std::find(picker->picked.begin(), picker->picked.end(),
-                              setting) != picker->picked.end();
-    gtk_check_button_set_active(GTK_CHECK_BUTTON(check), on);
-    gtk_widget_set_sensitive(gtk_widget_get_parent(gtk_widget_get_parent(check)),
-                             on || !full);
-  }
-  const std::string count = std::to_string(picker->picked.size()) + " of " +
-                            std::to_string(kQuickSettingsMax) + " chosen";
-  gtk_label_set_text(GTK_LABEL(picker->count), count.c_str());
-  gtk_widget_set_sensitive(picker->done, !picker->picked.empty());
-  picker->filling = false;
-}
-
-void OnPickToggled(GtkCheckButton* check, gpointer user_data) {
-  auto* picker = static_cast<QuickPicker*>(user_data);
-  if (picker->filling) return;
-  const Setting* setting = SettingOf(check);
-  auto found = std::find(picker->picked.begin(), picker->picked.end(), setting);
-  if (gtk_check_button_get_active(check)) {
-    if (found == picker->picked.end() &&
-        picker->picked.size() < kQuickSettingsMax) {
-      picker->picked.push_back(setting);
-    }
-  } else if (found != picker->picked.end()) {
-    picker->picked.erase(found);
-  }
-  ShowPicked(picker);
-}
-
-void OnPickReset(GtkButton*, gpointer user_data) {
-  auto* picker = static_cast<QuickPicker*>(user_data);
-  picker->picked = ChosenQuickSettings("");
-  ShowPicked(picker);
-}
-
-void OnPickCancel(GtkButton* button, gpointer) {
-  adw_dialog_close(ADW_DIALOG(gtk_widget_get_ancestor(GTK_WIDGET(button),
-                                                      ADW_TYPE_DIALOG)));
-}
-
-void OnPickDone(GtkButton* button, gpointer user_data) {
-  auto* picker = static_cast<QuickPicker*>(user_data);
-  const std::string saved = FormatQuickSettings(picker->picked);
-  // The defaults are left unset, so a later release can change them.
-  picker->launcher->host.save(
-      kQuickSettingsKey,
-      saved == FormatQuickSettings(ChosenQuickSettings("")) ? "" : saved);
-  // Tiles set from saved values must not save them again.
-  picker->launcher->filling = true;
-  FillQuick(picker->launcher);
-  picker->launcher->filling = false;
-  OnPickCancel(button, nullptr);
-}
-
-void OnEditClicked(GtkButton* button, gpointer user_data) {
-  auto* launcher = static_cast<Launcher*>(user_data);
-  auto* picker = new QuickPicker;
-  picker->launcher = launcher;
-  picker->picked = QuickInUse(launcher);
-
-  AdwDialog* dialog = adw_dialog_new();
-  adw_dialog_set_title(dialog, "Quick settings");
-  adw_dialog_set_content_width(dialog, 460);
-  adw_dialog_set_content_height(dialog, 620);
-  g_object_set_data_full(G_OBJECT(dialog), "picker", picker,
-                         [](gpointer data) { delete static_cast<QuickPicker*>(data); });
-
-  GtkWidget* header = adw_header_bar_new();
-  adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(header), FALSE);
-  adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(header), FALSE);
-  GtkWidget* cancel = gtk_button_new_with_label("Cancel");
-  g_signal_connect(cancel, "clicked", G_CALLBACK(OnPickCancel), nullptr);
-  adw_header_bar_pack_start(ADW_HEADER_BAR(header), cancel);
-  picker->done = gtk_button_new_with_label("Done");
-  gtk_widget_add_css_class(picker->done, "suggested-action");
-  g_signal_connect(picker->done, "clicked", G_CALLBACK(OnPickDone), picker);
-  adw_header_bar_pack_end(ADW_HEADER_BAR(header), picker->done);
-
-  GtkWidget* body = gtk_box_new(GTK_ORIENTATION_VERTICAL, 18);
-  gtk_widget_set_margin_top(body, 6);
-  gtk_widget_set_margin_bottom(body, 18);
-  gtk_widget_set_margin_start(body, 18);
-  gtk_widget_set_margin_end(body, 18);
-  GtkWidget* intro = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-  GtkWidget* hint =
-      Label("Pick up to " + std::to_string(kQuickSettingsMax) + " to show on Home.");
-  gtk_widget_add_css_class(hint, "dim-label");
-  gtk_widget_set_hexpand(hint, TRUE);
-  picker->count = Label("", "caption-heading");
-  GtkWidget* reset = gtk_button_new_with_label("Reset");
-  gtk_widget_add_css_class(reset, "flat");
-  gtk_widget_set_tooltip_text(reset, "Go back to the default four");
-  g_signal_connect(reset, "clicked", G_CALLBACK(OnPickReset), picker);
-  gtk_box_append(GTK_BOX(intro), hint);
-  gtk_box_append(GTK_BOX(intro), picker->count);
-  gtk_box_append(GTK_BOX(intro), reset);
-  gtk_box_append(GTK_BOX(body), intro);
-
-  GtkWidget* group = nullptr;
-  std::string_view group_title;
-  for (const QuickSettingCandidate& candidate : QuickSettingCandidates()) {
-    if (group == nullptr || candidate.page_title != group_title) {
-      group = adw_preferences_group_new();
-      group_title = candidate.page_title;
-      adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group),
-                                      std::string(group_title).c_str());
-      gtk_box_append(GTK_BOX(body), group);
-    }
-    GtkWidget* row = adw_action_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row),
-                                  std::string(candidate.setting->title).c_str());
-    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-    adw_action_row_set_subtitle(ADW_ACTION_ROW(row),
-                                std::string(candidate.context).c_str());
-    GtkWidget* check = gtk_check_button_new();
-    gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
-    g_object_set_data(G_OBJECT(check), "setting",
-                      const_cast<Setting*>(candidate.setting));
-    g_signal_connect(check, "toggled", G_CALLBACK(OnPickToggled), picker);
-    adw_action_row_add_prefix(ADW_ACTION_ROW(row), check);
-    adw_action_row_set_activatable_widget(ADW_ACTION_ROW(row), check);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), row);
-    picker->checks.emplace_back(candidate.setting, check);
-  }
-
-  GtkWidget* scrolled = gtk_scrolled_window_new();
-  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled), GTK_POLICY_NEVER,
-                                 GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled), body);
-  GtkWidget* toolbar = adw_toolbar_view_new();
-  adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), header);
-  adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(toolbar), scrolled);
-  adw_dialog_set_child(dialog, toolbar);
-  ShowPicked(picker);
-  adw_dialog_present(dialog, GTK_WIDGET(button));
-}
+;
 
 void FillStatus(Launcher* launcher) {
-  const bool ready = !launcher->host.roblox_version.empty();
-  const std::string text =
-      HomeStatusText(launcher->game_starting, launcher->game_running,
-                     launcher->host.roblox_version, launcher->host.roblox_download_bytes);
-  gtk_label_set_text(GTK_LABEL(launcher->status_title), text.c_str());
-  if (launcher->status_detail != nullptr) {
-    const std::string backend = launcher->host.value("graphics.backend");
-    const std::string rw = launcher->host.value("graphics.render_width");
-    const std::string rh = launcher->host.value("graphics.render_height");
-    const std::string quality =
-        (rw.empty() || rw == "0" || rh.empty() || rh == "0")
-            ? "Window size"
-            : rw + " x " + rh;
-    std::string device = launcher->host.value("device.name");
-    if (device.empty()) device = "Default preset";
-    gtk_label_set_text(
-        GTK_LABEL(launcher->status_detail),
-        ("Renderer: " + (backend.empty() ? std::string("direct-vulkan") : backend) +
-         "  ·  Quality: " + quality + "  ·  Device: " + device)
-            .c_str());
+  if (launcher->roblox_version_label != nullptr) {
+    const std::string text = launcher->host.roblox_version.empty()
+                                 ? "Roblox not downloaded"
+                                 : "Roblox " + launcher->host.roblox_version;
+    gtk_label_set_text(GTK_LABEL(launcher->roblox_version_label), text.c_str());
   }
-  gtk_widget_remove_css_class(launcher->status_dot, ready ? "warn" : "ok");
-  gtk_widget_add_css_class(launcher->status_dot, ready ? "ok" : "warn");
 }
 
 GtkWidget* ShelfEmpty() {
@@ -835,8 +450,6 @@ void FillShelf(Launcher* launcher) {
 void FillHome(Launcher* launcher) {
   launcher->filling = true;
   FillStatus(launcher);
-  FillQuick(launcher);
-  FillShelf(launcher);
   launcher->filling = false;
 }
 
@@ -908,59 +521,20 @@ GtkWidget* BuildBanner(Launcher* launcher) {
   GtkWidget* tagline = Label("Roblox, running natively on Linux", "home-tagline");
   gtk_label_set_ellipsize(GTK_LABEL(tagline), PANGO_ELLIPSIZE_END);
   gtk_box_append(GTK_BOX(words), tagline);
-  launcher->status_detail = Label("", "caption");
-  gtk_widget_add_css_class(launcher->status_detail, "dim-label");
-  gtk_label_set_ellipsize(GTK_LABEL(launcher->status_detail), PANGO_ELLIPSIZE_END);
-  gtk_box_append(GTK_BOX(words), launcher->status_detail);
+  launcher->roblox_version_label = Label("", "caption");
+  gtk_widget_add_css_class(launcher->roblox_version_label, "dim-label");
+  gtk_label_set_ellipsize(GTK_LABEL(launcher->roblox_version_label),
+                          PANGO_ELLIPSIZE_END);
+  gtk_box_append(GTK_BOX(words), launcher->roblox_version_label);
+  launcher->melon_version_label =
+      Label("Melon " + melon::runtime::CurrentSessionBuildInformation().version,
+            "caption");
+  gtk_widget_add_css_class(launcher->melon_version_label, "dim-label");
+  gtk_label_set_ellipsize(GTK_LABEL(launcher->melon_version_label),
+                          PANGO_ELLIPSIZE_END);
+  gtk_box_append(GTK_BOX(words), launcher->melon_version_label);
   gtk_box_append(GTK_BOX(top), words);
-  GtkWidget* status = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-  gtk_widget_add_css_class(status, "home-status");
-  gtk_widget_set_valign(status, GTK_ALIGN_CENTER);
-  launcher->status_dot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_add_css_class(launcher->status_dot, "status-dot");
-  gtk_widget_set_valign(launcher->status_dot, GTK_ALIGN_CENTER);
-  launcher->status_title = Label("");
-  gtk_label_set_ellipsize(GTK_LABEL(launcher->status_title), PANGO_ELLIPSIZE_END);
-  gtk_box_append(GTK_BOX(status), launcher->status_dot);
-  gtk_box_append(GTK_BOX(status), launcher->status_title);
-  gtk_box_append(GTK_BOX(top), status);
   gtk_box_append(GTK_BOX(content), top);
-
-  GtkWidget* quick_header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-  GtkWidget* quick_title = Label("QUICK SETTINGS", "caption-heading");
-  gtk_widget_add_css_class(quick_title, "accent");
-  gtk_widget_set_hexpand(quick_title, TRUE);
-  gtk_widget_set_valign(quick_title, GTK_ALIGN_CENTER);
-  launcher->edit = gtk_button_new();
-  GtkWidget* edit_content = adw_button_content_new();
-  adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(edit_content),
-                                   "melon-edit-symbolic");
-  adw_button_content_set_label(ADW_BUTTON_CONTENT(edit_content), "Edit");
-  gtk_button_set_child(GTK_BUTTON(launcher->edit), edit_content);
-  gtk_widget_add_css_class(launcher->edit, "flat");
-  gtk_widget_add_css_class(launcher->edit, "quick-edit");
-  gtk_widget_set_tooltip_text(launcher->edit, "Choose the quick settings");
-  gtk_widget_set_opacity(launcher->edit, 0);
-  g_signal_connect(launcher->edit, "clicked", G_CALLBACK(OnEditClicked), launcher);
-  GtkEventController* focus = gtk_event_controller_focus_new();
-  g_signal_connect(focus, "enter", G_CALLBACK(OnEditFocus), launcher);
-  g_signal_connect(focus, "leave", G_CALLBACK(OnEditFocus), launcher);
-  gtk_widget_add_controller(launcher->edit, focus);
-  gtk_box_append(GTK_BOX(quick_header), quick_title);
-  gtk_box_append(GTK_BOX(quick_header), launcher->edit);
-  gtk_widget_set_margin_top(quick_header, 36);
-  gtk_widget_set_margin_bottom(quick_header, 6);
-  gtk_box_append(GTK_BOX(content), quick_header);
-
-  // Cells 1 px apart over the strip's lighter fill, which shows as dividers.
-  launcher->quick = TileRow(1);
-  gtk_widget_add_css_class(launcher->quick, "quick-strip");
-  gtk_widget_set_overflow(launcher->quick, GTK_OVERFLOW_HIDDEN);
-  gtk_box_append(GTK_BOX(content), launcher->quick);
-  GtkEventController* motion = gtk_event_controller_motion_new();
-  g_signal_connect(motion, "enter", G_CALLBACK(OnHeroEnter), launcher);
-  g_signal_connect(motion, "leave", G_CALLBACK(OnHeroLeave), launcher);
-  gtk_widget_add_controller(banner, motion);
 
   GtkWidget* clamp = adw_clamp_new();
   adw_clamp_set_maximum_size(ADW_CLAMP(clamp), kPageMaxWidth);
@@ -979,23 +553,6 @@ GtkWidget* BuildHome(Launcher* launcher) {
   gtk_box_append(GTK_BOX(page), banner);
   GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 24);
 
-  GtkWidget* shelf_header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-  GtkWidget* shelf_title = Label("Jump back in", "heading");
-  gtk_widget_set_hexpand(shelf_title, TRUE);
-  GtkWidget* all = gtk_button_new_with_label("All servers");
-  gtk_widget_add_css_class(all, "flat");
-  g_signal_connect(all, "clicked", G_CALLBACK(OnAllServers), launcher);
-  gtk_box_append(GTK_BOX(shelf_header), shelf_title);
-  gtk_box_append(GTK_BOX(shelf_header), all);
-  GtkWidget* shelf_section = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
-  gtk_box_append(GTK_BOX(shelf_section), shelf_header);
-  launcher->shelf = TileRow(14);
-  gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(launcher->shelf), kShelfSize);
-  gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(launcher->shelf), kShelfSize);
-  gtk_box_append(GTK_BOX(shelf_section), launcher->shelf);
-  launcher->shelf_empty = ShelfEmpty();
-  gtk_box_append(GTK_BOX(shelf_section), launcher->shelf_empty);
-  gtk_box_append(GTK_BOX(content), shelf_section);
   // The banner already spaces the shelf from what is above it.
   GtkWidget* clamp = Clamped(content);
   gtk_widget_set_margin_top(content, 8);
@@ -1045,7 +602,7 @@ void FillServers(Launcher* launcher) {
   if (days.empty()) {
     const bool off = launcher->host.value("launcher.server_history") == "0";
     GtkWidget* empty = adw_status_page_new();
-    adw_status_page_set_icon_name(ADW_STATUS_PAGE(empty), "melon-servers-symbolic");
+    adw_status_page_set_icon_name(ADW_STATUS_PAGE(empty), "network-server-symbolic");
     adw_status_page_set_title(ADW_STATUS_PAGE(empty),
                               off ? "Server history is off" : "No servers yet");
     adw_status_page_set_description(
@@ -1309,7 +866,6 @@ gboolean OnRefreshIdle(gpointer user_data) {
   auto* launcher = static_cast<Launcher*>(user_data);
   launcher->refresh_source = 0;
   launcher->filling = true;
-  FillQuick(launcher);
   launcher->filling = false;
   return G_SOURCE_REMOVE;
 }
@@ -1321,11 +877,10 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
   launcher->host = std::move(host);
   LauncherPages pages;
   pages.home = BuildHome(launcher);
-  pages.servers = BuildServers(launcher);
   pages.bar = BuildBar(launcher);
   pages.version_slot = launcher->version_slot;
   // The shelf keeps its three a line: two would leave one card alone.
-  pages.tile_rows = {launcher->quick};
+  pages.tile_rows = {launcher->shelf};
   launcher->filling = true;
   launcher->filling = false;
   // The bar lives as long as the window, so it owns the state.
@@ -1366,9 +921,8 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
     FillStatus(launcher);
     fill_play();
   };
-  pages.refresh_history = [launcher, home = pages.home, servers = pages.servers] {
+  pages.refresh_history = [launcher, home = pages.home] {
     if (gtk_widget_get_mapped(home)) OnHomeMapped(home, launcher);
-    if (gtk_widget_get_mapped(servers)) OnServersMapped(servers, launcher);
   };
   const auto last_server = [launcher] {
     return RecentServers(melon::session::ReadServerHistory(launcher->host.servers_file), 1);

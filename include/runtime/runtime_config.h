@@ -201,6 +201,8 @@ class RuntimeConfig {
   bool smooth_texture_loading() const { return smooth_texture_loading_; }
   int render_width() const { return render_width_; }
   int render_height() const { return render_height_; }
+  // 0 = automatic (Roblox chooses), 1-21 = manual graphics quality level.
+  int quality_level() const { return quality_level_; }
   // Off, the asset_overlay folder is ignored.
   bool asset_overlay() const { return asset_overlay_; }
   bool texture_overrides() const { return texture_overrides_; }
@@ -262,6 +264,7 @@ class RuntimeConfig {
   bool smooth_texture_loading_ = true;
   int render_width_ = 0;
   int render_height_ = 0;
+  int quality_level_ = 0;
   bool asset_overlay_ = true;
   bool texture_overrides_ = true;
   PerformancePolicy performance_;

@@ -559,6 +559,15 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
     }
     (*environment)["MELON_RENDER_HEIGHT"] = *height;
   }
+  if (const auto quality = value("graphics.quality_level");
+      quality.has_value()) {
+    int parsed = 0;
+    if (!ParsePositiveInt(*quality, &parsed) || parsed > 21) {
+      *error = "graphics.quality_level must be from 0 to 21";
+      return false;
+    }
+    (*environment)["MELON_QUALITY_LEVEL"] = *quality;
+  }
   if (const auto compression = value("graphics.texture_compression");
       compression.has_value()) {
     bool parsed = false;
@@ -1192,6 +1201,9 @@ RuntimeConfigLoadResult Resolve(const Environment& environment, ValueMap yaml,
              result.config.render_height() < 0 ||
              result.config.render_height() > 7680) {
     result.error = "graphics.render_width/render_height must be from 0 to 7680";
+  } else if (result.config.quality_level() < 0 ||
+             result.config.quality_level() > 21) {
+    result.error = "graphics.quality_level must be from 0 to 21";
   } else if (!result.config.audio_output_device_valid()) {
     result.error = "audio output device is invalid";
   } else if (!result.config.audio_input_device_valid()) {
@@ -1383,6 +1395,8 @@ bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
                           std::to_string(config.render_width()), error) &&
       SetEnvironmentValue("MELON_RENDER_HEIGHT",
                           std::to_string(config.render_height()), error) &&
+      SetEnvironmentValue("MELON_QUALITY_LEVEL",
+                          std::to_string(config.quality_level()), error) &&
       SetEnvironmentValue(
           "MELON_MULTITHREADED_RENDERING",
           config.performance().multithreaded_rendering ? "1" : "0", error) &&

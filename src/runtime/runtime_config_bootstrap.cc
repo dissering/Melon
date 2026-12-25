@@ -99,6 +99,7 @@ graphics:
   # the game renders at that size and is stretched to the window.
   # render_width: 1920
   # render_height: 1080
+  # quality_level: 0 to 21, 0 is automatic (Roblox chooses)
   # Boolean (default: true): keep ETC2/EAC textures compressed as BC7/BC4/BC5
   # on the GPU to use less video memory. Set false if textures look wrong;
   # new textures are then still compressed while video memory is low.

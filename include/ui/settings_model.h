@@ -45,6 +45,8 @@ enum class SettingKind {
   kSound,
   // On when the desktop's default apps send Roblox links to Melon.
   kLinkHandler,
+  // A horizontal slider (GtkScale) with its value shown at the right.
+  kSlider,
 };
 
 struct SettingChoice {

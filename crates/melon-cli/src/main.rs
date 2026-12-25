@@ -95,6 +95,7 @@ fn defaults() -> Value {
         "frame_rate_limit": "unlimited",
         "render_width": 0,
         "render_height": 0,
+        "quality_level": 0,
         "roblox_library": "",
         "allow_unverified_build": false,
         "force_run_latest": false,
@@ -504,6 +505,15 @@ fn validate(cfg: &Value) -> Result<(), String> {
             }
         }
     }
+    match cfg.get("quality_level") {
+        None | Some(Value::Null) => {}
+        Some(v) => {
+            let ok = v.as_i64().map(|n| (0..=21).contains(&n)).unwrap_or(false);
+            if !ok {
+                return Err("config 'quality_level' must be a whole number from 0 to 21 (0 is automatic)".to_string());
+            }
+        }
+    }
     one_of("device_preset", &["pc", "mobile", "console", "pc-windows-11", "mobile-pixel-7", "console-ps5"])?;
     one_of("update_mode", &["off", "notify", "auto"])?;
     one_of("roblox_update_mode", &["off", "notify", "auto"])?;
@@ -754,6 +764,10 @@ fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
     pairs.push((
         vec!["graphics", "render_height"],
         cfg.get("render_height").cloned().unwrap_or_else(|| json!(0)),
+    ));
+    pairs.push((
+        vec!["graphics", "quality_level"],
+        cfg.get("quality_level").cloned().unwrap_or_else(|| json!(0)),
     ));
     pairs.into_iter().filter(|(_, v)| !v.is_null()).collect()
 }
@@ -1128,6 +1142,38 @@ fn parse_play(argv: &[String]) -> Result<ParsedPlay, String> {
     Ok(p)
 }
 
+/// Isolated instances share the default instance's downloaded payloads
+/// (symlink) instead of re-downloading Roblox per instance. An existing
+/// real payloads dir is left untouched.
+fn ensure_shared_payloads(instance: &Instance) {
+    if !instance.isolated {
+        return;
+    }
+    let shared = data_home().join("melon/payloads");
+    let link = instance.data_home.join("melon/payloads");
+    if let Ok(meta) = link.symlink_metadata() {
+        if meta.file_type().is_symlink() {
+            return;
+        }
+        // An empty real dir (from an aborted first launch) gives way to the
+        // shared link; a populated one is left untouched.
+        let empty = link.is_dir()
+            && fs::read_dir(&link).map(|mut d| d.next().is_none()).unwrap_or(false);
+        if !empty {
+            return;
+        }
+        let _ = fs::remove_dir(&link);
+    }
+    if let Some(parent) = link.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::create_dir_all(&shared);
+    #[cfg(unix)]
+    {
+        let _ = std::os::unix::fs::symlink(&shared, &link);
+    }
+}
+
 fn play(argv: &[String]) -> i32 {
     let parsed = match parse_play(argv) {
         Ok(p) => p,
@@ -1211,6 +1257,7 @@ fn play(argv: &[String]) -> i32 {
             }
         }
     }
+    ensure_shared_payloads(&instance);
     let uri = parsed.uri.as_deref().unwrap_or("");
     let cmd = match build_command(&cfg, parsed.uri.as_deref(), &parsed.extra) {
         Ok(c) => c,

@@ -640,6 +640,21 @@ void RefreshRow(Row* row, bool keep_edit) {
               Text(value.empty() ? setting.default_value : value).c_str(),
               nullptr));
       break;
+    case SettingKind::kSlider: {
+      const double current = g_ascii_strtod(
+          Text(value.empty() ? setting.default_value : value).c_str(), nullptr);
+      gtk_range_set_value(GTK_RANGE(row->custom), current);
+      GtkWidget* label = GTK_WIDGET(g_object_get_data(G_OBJECT(row->custom), "value-label"));
+      if (label != nullptr) {
+        const int level = static_cast<int>(current + 0.5);
+        gtk_label_set_text(
+            GTK_LABEL(label),
+            level == 0 && !setting.zero_label.empty()
+                ? Text(setting.zero_label).c_str()
+                : std::to_string(level).c_str());
+      }
+      break;
+    }
     case SettingKind::kText:
     case SettingKind::kPassword:
     case SettingKind::kFile: {
@@ -917,6 +932,10 @@ void ShowSaved(Row* row, std::size_t before, bool saved,
 }
 
 std::string SteppedValue(const Row& row) {
+  if (row.setting->kind == SettingKind::kSlider) {
+    return std::to_string(
+        static_cast<int>(gtk_range_get_value(GTK_RANGE(row.custom)) + 0.5));
+  }
   if (row.setting->kind == SettingKind::kNumber) {
     return melon::ui::NumberValue(
         gtk_spin_button_get_value(SpinOf(row.widget)), row.setting->step);
@@ -983,8 +1002,8 @@ void OnUndo(GtkButton*, gpointer user_data) {
   RefreshRows(window);
 }
 
-// Holding + on a spin row steps it many times a second. The file is saved
-// once, half a second after the last step.
+void OnSliderChanged(GtkRange* range, gpointer user_data);
+
 void OnSteppedValueChanged(GObject*, GParamSpec*, gpointer user_data) {
   Row* row = static_cast<Row*>(user_data);
   SettingsWindow* window = row->window;
@@ -1014,6 +1033,23 @@ void OnSteppedValueChanged(GObject*, GParamSpec*, gpointer user_data) {
         return G_SOURCE_REMOVE;
       },
       window);
+}
+
+void OnSliderChanged(GtkRange* range, gpointer user_data) {
+  auto* row = static_cast<Row*>(user_data);
+  if (row->custom != nullptr) {
+    GtkWidget* label =
+        GTK_WIDGET(g_object_get_data(G_OBJECT(row->custom), "value-label"));
+    if (label != nullptr) {
+      const int level = static_cast<int>(gtk_range_get_value(range) + 0.5);
+      gtk_label_set_text(
+          GTK_LABEL(label),
+          level == 0 && !row->setting->zero_label.empty()
+              ? Text(row->setting->zero_label).c_str()
+              : std::to_string(level).c_str());
+    }
+  }
+  OnSteppedValueChanged(nullptr, nullptr, user_data);
 }
 
 // A spin button keeps typed text until Enter or focus loss; rows that change
@@ -2272,6 +2308,25 @@ void AddRow(SettingsWindow* window, GtkWidget* container,
       g_signal_connect(SpinOf(row.custom), "notify::value",
                        G_CALLBACK(OnSteppedValueChanged), &row);
       break;
+    case SettingKind::kSlider: {
+      GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+      GtkWidget* scale = gtk_scale_new_with_range(
+          GTK_ORIENTATION_HORIZONTAL, setting.minimum, setting.maximum,
+          setting.step);
+      gtk_widget_set_hexpand(scale, TRUE);
+      gtk_range_set_increments(GTK_RANGE(scale), setting.step, setting.step);
+      GtkWidget* value_label = gtk_label_new("");
+      gtk_widget_set_size_request(value_label, 36, -1);
+      gtk_label_set_xalign(GTK_LABEL(value_label), 1.0);
+      g_object_set_data(G_OBJECT(scale), "value-label", value_label);
+      gtk_box_append(GTK_BOX(box), scale);
+      gtk_box_append(GTK_BOX(box), value_label);
+      row.widget = box;
+      row.custom = scale;
+      g_signal_connect(scale, "value-changed", G_CALLBACK(OnSliderChanged),
+                       &row);
+      break;
+    }
     case SettingKind::kNumber:
       row.widget =
           NewNumberRow(setting.minimum, setting.maximum, setting.step);
@@ -2524,8 +2579,7 @@ const std::vector<SidebarEntry>& SidebarEntries() {
   }();
   static const std::vector<SidebarEntry> with_launcher = [] {
     std::vector<SidebarEntry> entries = {
-        {"home", "Home", "melon-home-symbolic", "Play"},
-        {"servers", "Servers", "melon-servers-symbolic", "Play"}};
+        {"home", "Home", "go-home-symbolic", "Play"}};
     entries.insert(entries.end(), settings.begin(), settings.end());
     return entries;
   }();
@@ -3059,6 +3113,7 @@ void AddTab(SettingsWindow* window, GtkWidget* child, const char* name,
               const char* title, const char* icon_name) {
   AdwTabPage* page = adw_tab_view_append(window->tabs, child);
   adw_tab_page_set_title(page, title);
+  g_object_set(page, "show-close-button", FALSE, nullptr);
   if (icon_name != nullptr && icon_name[0] != '\0') {
     adw_tab_page_set_icon(
         page, G_ICON(g_themed_icon_new(icon_name)));
@@ -3111,9 +3166,7 @@ void AddLauncherPages(SettingsWindow* window) {
   host.logo = [](int size) { return NewLogo(size, "sidebar-logo"); };
   melon::ui::LauncherPages pages =
       melon::ui::BuildLauncherPages(std::move(host));
-  AddTab(window, pages.home, "home", "Home", "melon-home-symbolic");
-  AddTab(window, pages.servers, "servers", "Servers",
-         "melon-servers-symbolic");
+  AddTab(window, pages.home, "home", "Home", "go-home-symbolic");
   window->launch_bar = pages.bar;
   ApplyWindowOpacity(window);
   if (pages.version_slot != nullptr) {
@@ -3236,6 +3289,21 @@ void OnVisiblePage(GObject*, GParamSpec*, gpointer user_data) {
 }
 
 // Blox7-style layout: a tab bar across the top, the chosen page below it.
+// KDE's layout adds the window icon to each header bar, doubling the
+// artwork beside the in-window logo. Empty when the layout has no icon.
+std::string DecorationLayoutWithoutIcon() {
+  gchar* layout = nullptr;
+  g_object_get(gtk_settings_get_default(), "gtk-decoration-layout", &layout,
+               nullptr);
+  std::string text = layout != nullptr ? layout : "";
+  g_free(layout);
+  const size_t at = text.find("icon");
+  if (at == std::string::npos) return {};
+  text.erase(at, 4);
+  if (at < text.size() && text[at] == ',') text.erase(at, 1);
+  return text;
+}
+
 GtkWidget* BuildTabsView(SettingsWindow* window,
                          AdwApplicationWindow* window_widget) {
   GtkWidget* toasts = adw_toast_overlay_new();
@@ -3245,6 +3313,13 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
   GtkWidget* header = adw_header_bar_new();
   window->content_toolbar = ADW_TOOLBAR_VIEW(toolbar);
   window->content_header = ADW_HEADER_BAR(header);
+  {
+    const std::string layout = DecorationLayoutWithoutIcon();
+    if (!layout.empty()) {
+      adw_header_bar_set_decoration_layout(window->content_header,
+                                           layout.c_str());
+    }
+  }
   window->content_title = GTK_LABEL(gtk_label_new("Melon"));
   adw_header_bar_set_title_widget(window->content_header,
                                   GTK_WIDGET(window->content_title));
@@ -3268,7 +3343,7 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
 
   GtkWidget* tab_bar = GTK_WIDGET(adw_tab_bar_new());
   adw_tab_bar_set_view(ADW_TAB_BAR(tab_bar), window->tabs);
-  g_object_set(tab_bar, "autohide", FALSE, nullptr);
+  g_object_set(tab_bar, "autohide", FALSE, "show-close-buttons", FALSE, nullptr);
   GtkWidget* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_box_append(GTK_BOX(outer), tab_bar);
   gtk_box_append(GTK_BOX(outer), toolbar);

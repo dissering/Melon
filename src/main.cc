@@ -928,6 +928,19 @@ int main(int argc, char* argv[]) {
           std::error_code mkdir_error;
           std::filesystem::create_directories(child_data_root, mkdir_error);
           if (mkdir_error) continue;
+          // Share the parent instance's downloaded payloads instead of
+          // re-downloading Roblox for every instance.
+          const std::filesystem::path child_payloads =
+              child_data_root / "payloads";
+          if (std::filesystem::is_directory(child_payloads, mkdir_error) &&
+              !std::filesystem::is_symlink(child_payloads, mkdir_error) &&
+              std::filesystem::is_empty(child_payloads, mkdir_error)) {
+            std::filesystem::remove(child_payloads, mkdir_error);
+          }
+          if (!std::filesystem::exists(child_payloads, mkdir_error)) {
+            std::filesystem::create_symlink(paths.data_root() / "payloads",
+                                            child_payloads, mkdir_error);
+          }
           auto probe = melon::runtime::SingleInstanceLock::Acquire(
               child_data_root / "instance.lock");
           if (!probe.acquired()) continue;
@@ -1171,6 +1184,18 @@ int main(int argc, char* argv[]) {
               << " instead of its built-in CAs\n";
   }
   {
+    {
+      std::string quality_error;
+      const int quality_level = runtime_config.config.quality_level();
+      if (melon::runtime::WriteRobloxQualityLevel(
+              paths.android_data_root(), quality_level, &quality_error)) {
+        std::cout << "  [runtime] Roblox graphics quality=" << quality_level
+                  << '\n';
+      } else {
+        std::cerr << "  [runtime] cannot set Roblox graphics quality: "
+                  << quality_error << '\n';
+      }
+    }
     if (const std::optional<int> framerate_cap =
             melon::runtime::RobloxSettingsFramerateCap(
                 runtime_config.config.frame_rate())) {
