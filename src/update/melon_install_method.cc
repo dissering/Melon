@@ -1,5 +1,6 @@
 #include "update/melon_install_method.h"
 
+#include <nlohmann/json.hpp>
 #include <utility>
 
 #include <fcntl.h>
@@ -18,73 +19,20 @@
 
 extern char** environ;
 
+extern "C" {
+const char* melon_um_kind_name(int kind);
+char* melon_um_os_release_field(const char* text, const char* key);
+char* melon_um_detect(const char* input_json);
+void melon_um_free_string(char* text);
+}
+
 namespace melon::update {
 namespace {
 
 using Path = std::filesystem::path;
 
-constexpr char kReleasePackage[] = "melon";
-constexpr char kFlatpakCommand[] =
-    "flatpak update io.github.dissering.Melon";
-
 bool Under(const Path& path, std::string_view prefix) {
   return path.string().rfind(prefix, 0) == 0;
-}
-
-InstallMethod NotSelfUpdated(InstallKind kind, std::string reason,
-                             std::string command = {}) {
-  InstallMethod method;
-  method.kind = kind;
-  method.reason = std::move(reason);
-  method.command = std::move(command);
-  return method;
-}
-
-InstallMethod FromPackage(const InstallProbe& probe, InstallKind kind,
-                          std::string package) {
-  InstallMethod method;
-  method.kind = kind;
-  method.package = std::move(package);
-  // The release .pkg and the AUR source package share the name "melon",
-  // so pacman installs always go through the AUR helper.
-  if (kind == InstallKind::kArch) {
-    const std::pair<const char*, const char*> helpers[] = {
-        {"paru", "paru -S "}, {"yay", "yay -S "}, {"pikaur", "pikaur -S "},
-        {"aura", "aura -A "}, {"trizen", "trizen -S "}};
-    for (const auto& [helper, install] : helpers) {
-      if (probe.has_program(helper)) {
-        method.reason = "Installed from the AUR as " + method.package +
-                        "; update it with " + helper + ".";
-        method.command = install + method.package;
-        return method;
-      }
-    }
-    method.reason = "Installed from the AUR as " + method.package +
-                    "; build the new release with makepkg.";
-    method.command = "git clone https://aur.archlinux.org/" + method.package +
-                     ".git && cd " + method.package + " && makepkg -si";
-    return method;
-  }
-  if (method.package != kReleasePackage) {
-    method.reason = "Installed as " + method.package +
-                    "; update it with your package manager.";
-    return method;
-  }
-  if (kind == InstallKind::kRpm) {
-    if (probe.os_id != "fedora") {
-      method.reason =
-          "The release .rpm is built for Fedora; update with your package "
-          "manager.";
-      return method;
-    }
-    method.distro_version = probe.os_version_id;
-  }
-  if (!probe.has_program("pkexec")) {
-    method.reason = "Installing a package needs pkexec, which is not installed.";
-    return method;
-  }
-  method.self_update = true;
-  return method;
 }
 
 // stdout of `argv`, or nullopt when it fails to run or exits nonzero.
@@ -175,84 +123,77 @@ bool OnPath(std::string_view program) {
 }
 
 std::string OsReleaseField(const std::string& text, std::string_view key) {
-  std::size_t at = 0;
-  while (at < text.size()) {
-    const std::size_t end = std::min(text.find('\n', at), text.size());
-    std::string_view line(text.data() + at, end - at);
-    if (line.size() > key.size() && line.substr(0, key.size()) == key &&
-        line[key.size()] == '=') {
-      line.remove_prefix(key.size() + 1);
-      if (line.size() >= 2 && (line.front() == '"' || line.front() == '\'') &&
-          line.back() == line.front()) {
-        line = line.substr(1, line.size() - 2);
-      }
-      return std::string(line);
-    }
-    at = end + 1;
-  }
-  return {};
+  char* raw = melon_um_os_release_field(text.c_str(),
+                                        std::string(key).c_str());
+  std::string result = raw != nullptr ? raw : "";
+  melon_um_free_string(raw);
+  return result;
 }
 
 }  // namespace
 
 std::string_view InstallKindName(InstallKind kind) {
-  switch (kind) {
-    case InstallKind::kAppImage:
-      return "appimage";
-    case InstallKind::kArch:
-      return "arch";
-    case InstallKind::kDeb:
-      return "deb";
-    case InstallKind::kRpm:
-      return "rpm";
-    case InstallKind::kFlatpak:
-      return "flatpak";
-    case InstallKind::kNix:
-      return "nix";
-    case InstallKind::kSource:
-      return "source";
-  }
-  return "source";
+  return melon_um_kind_name(static_cast<int>(kind));
 }
 
 InstallMethod DetectInstallMethod(const InstallProbe& probe) {
-  if (probe.flatpak) {
-    return NotSelfUpdated(InstallKind::kFlatpak,
-                          "Flatpak installs its own updates.", kFlatpakCommand);
+  // Probe answers are pre-evaluated for the fixed candidate name sets the
+  // Rust detection logic consults (pacman/dpkg/rpm, the AUR helpers, and
+  // pkexec); owners are only queried for managers present, as in C++.
+  nlohmann::json programs = nlohmann::json::object();
+  for (const char* name :
+       {"pacman", "dpkg", "rpm", "paru", "yay", "pikaur", "aura", "trizen",
+        "pkexec"}) {
+    programs[name] = probe.has_program(name);
   }
-  if (probe.appimage_variable && !probe.appimage_variable->empty()) {
-    InstallMethod method;
-    method.kind = InstallKind::kAppImage;
-    method.appimage = *probe.appimage_variable;
-    if (method.appimage.is_absolute() &&
-        probe.writable_regular_file(method.appimage)) {
-      method.self_update = true;
-    } else {
-      method.reason = "Melon cannot replace " + method.appimage.string() +
-                      "; download the new AppImage instead.";
-    }
-    return method;
-  }
-  if (Under(probe.executable, "/nix/store/")) {
-    return NotSelfUpdated(
-        InstallKind::kNix,
-        "Installed with Nix; update it through your Nix configuration.");
-  }
-  if (Under(probe.executable, "/usr/")) {
-    constexpr std::pair<std::string_view, InstallKind> kManagers[] = {
-        {"pacman", InstallKind::kArch},
-        {"dpkg", InstallKind::kDeb},
-        {"rpm", InstallKind::kRpm}};
-    for (const auto& [manager, kind] : kManagers) {
-      if (!probe.has_program(manager)) continue;
+  nlohmann::json owners = nlohmann::json::object();
+  for (const char* manager : {"pacman", "dpkg", "rpm"}) {
+    if (probe.has_program(manager)) {
       if (auto owner = probe.owner(manager, probe.executable)) {
-        return FromPackage(probe, kind, std::move(*owner));
+        owners[manager] = *owner;
       }
     }
   }
-  return NotSelfUpdated(
-      InstallKind::kSource,
-      "Built from source; update the checkout and build again.");
+  const bool appimage_present =
+      probe.appimage_variable.has_value() && !probe.appimage_variable->empty();
+  const nlohmann::json input = {
+      {"flatpak", probe.flatpak},
+      {"appimage_variable",
+       appimage_present
+           ? nlohmann::json(*probe.appimage_variable)
+           : nullptr},
+      {"appimage_writable",
+       appimage_present &&
+           probe.writable_regular_file(*probe.appimage_variable)},
+      {"executable", probe.executable.string()},
+      {"os_id", probe.os_id},
+      {"os_version_id", probe.os_version_id},
+      {"programs", std::move(programs)},
+      {"owners", std::move(owners)},
+  };
+  char* raw = melon_um_detect(input.dump().c_str());
+  InstallMethod method;
+  if (raw == nullptr) {
+    method.kind = InstallKind::kSource;
+    method.reason = "Built from source; update the checkout and build again.";
+    return method;
+  }
+  const std::string contents = raw;
+  melon_um_free_string(raw);
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
+    method.kind = InstallKind::kSource;
+    method.reason = "Built from source; update the checkout and build again.";
+    return method;
+  }
+  method.kind = static_cast<InstallKind>(blob.value("kind", 6));
+  method.appimage = blob.value("appimage", std::string());
+  method.package = blob.value("package", std::string());
+  method.distro_version = blob.value("distro_version", std::string());
+  method.self_update = blob.value("self_update", false);
+  method.command = blob.value("command", std::string());
+  method.reason = blob.value("reason", std::string());
+  return method;
 }
 
 InstallProbe SystemInstallProbe() {
