@@ -1,0 +1,12 @@
+[package]
+name = "android-manifest"
+version = "0.1.0"
+edition = "2021"
+description = "Android binary XML manifest identity parsing (Rust port of src/update/android_manifest.cc)"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+serde_json = "1"

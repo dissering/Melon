@@ -622,6 +622,23 @@ add_custom_command(
 add_custom_target(melon_update_misc_rust DEPENDS "${MELON_UM_LIB}")
 add_dependencies(melon_update melon_update_misc_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_UM_LIB}")
+set(MELON_AM_LIB
+    "${CMAKE_BINARY_DIR}/android-manifest-rust/libandroid_manifest.a")
+add_custom_command(
+  OUTPUT "${MELON_AM_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/android-manifest-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/android-manifest/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/android-manifest-rust/target/release/libandroid_manifest.a"
+          "${MELON_AM_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/android-manifest/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/android-manifest/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_android_manifest_rust DEPENDS "${MELON_AM_LIB}")
+add_dependencies(melon_update melon_android_manifest_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_AM_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(
