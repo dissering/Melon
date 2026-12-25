@@ -44,6 +44,49 @@
 #include "update/update_config.h"
 #include "update/zip_archive.h"
 
+struct RunOpsTable {
+  size_t check_latest;
+  void* check_ctx;
+  size_t inspect_current;
+  void* inspect_ctx;
+  size_t verify_current;
+  void* verify_ctx;
+  size_t rollback;
+  void* rollback_ctx;
+  size_t find_staged;
+  void* find_ctx;
+  size_t download_candidate;
+  void* download_ctx;
+  size_t add_voice;
+  void* add_voice_ctx;
+  size_t resolve_ref;
+  void* resolve_ctx;
+  size_t derive;
+  void* derive_ctx;
+  size_t promote_candidate;
+  void* promote_ctx;
+  size_t new_native_libs;
+  void* new_native_libs_ctx;
+  size_t rejection_key;
+  void* rejection_key_ctx;
+  size_t runtime_id;
+  void* runtime_id_ctx;
+  size_t needs_repair;
+  void* needs_repair_ctx;
+  size_t lacks_fmod;
+  void* lacks_fmod_ctx;
+  size_t garbage;
+  void* garbage_ctx;
+  size_t reference_ids;
+  void* reference_ids_ctx;
+  size_t save_state;
+  void* save_state_ctx;
+  size_t unsafe_latest;
+  void* unsafe_ctx;
+  size_t progress;
+  void* progress_ctx;
+};
+
 extern "C" {
 char* melon_uc_retry_store(const char* state_json, const char* data_root,
                            int64_t now);
@@ -71,6 +114,7 @@ char* melon_uc_unsafe_latest(const char* input_json, size_t check_addr,
                               void* derive_ctx, size_t launch_addr,
                               void* launch_ctx, size_t progress_addr,
                               void* progress_ctx);
+char* melon_uc_run_update(const char* input_json, const RunOpsTable* ops);
 void melon_state_free_string(char* text);
 char* melon_uc_plan_candidates(const char* input_json);
 char* melon_uc_resolve_reference(const char* input_json);
@@ -1179,6 +1223,257 @@ RuntimeLocation LocateRuntime(const std::filesystem::path& updater) {
   return location;
 }
 
+
+struct RunOpsCtx {
+  const UpdatePaths* paths;
+  const UpdateRequest* request;
+  const ApkProvider* provider;
+  PayloadStore* store;
+  const std::vector<SupportedPayloadProfile>* profiles;
+};
+
+extern "C" char* RuCheckLatestTrampoline(void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const ProviderVersion latest = ops.provider->CheckLatest();
+  const nlohmann::json doc = {{"valid", static_cast<bool>(latest)},
+                              {"error", latest.error},
+                              {"version_name", latest.version_name},
+                              {"version_code", latest.version_code}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* RuInspectCurrentTrampoline(void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  return strdup(StoreResultJson(ops.store->InspectCurrent()).dump().c_str());
+}
+
+extern "C" char* RuVerifyCurrentTrampoline(void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const std::filesystem::path digest_dir =
+      ops.paths->cache_root.empty()
+          ? std::filesystem::path()
+          : ops.paths->cache_root / compat::kFileDigestRecordDirectory;
+  return strdup(StoreResultJson(ops.store->VerifyCurrent(digest_dir))
+                    .dump()
+                    .c_str());
+}
+
+extern "C" char* RuRollbackTrampoline(void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  return strdup(StoreResultJson(ops.store->Rollback()).dump().c_str());
+}
+
+extern "C" char* RuFindStagedTrampoline(const char* identity_json, int exact,
+                                        int verify, void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
+                            nullptr, false);
+  const Candidate candidate = FindStagedCandidate(
+      *ops.paths, IdentityFromJson(parsed), exact != 0, verify != 0);
+  return strdup(CandidateJson(candidate).dump().c_str());
+}
+
+extern "C" char* RuDownloadCandidateTrampoline(const char* identity_json,
+                                               int exact_supported,
+                                               const char* workspace,
+                                               void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
+                            nullptr, false);
+  const Candidate downloaded = DownloadCandidate(
+      ops.provider, ops.store, IdentityFromJson(parsed), exact_supported != 0,
+      *ops.paths, workspace != nullptr ? workspace : std::filesystem::path(),
+      ops.request->progress_fd);
+  return strdup(CandidateJson(downloaded).dump().c_str());
+}
+
+extern "C" char* RuAddVoiceTrampoline(const char* staged_json,
+                                      const char* identity_json,
+                                      const char* workspace, void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const auto staged_blob =
+      nlohmann::json::parse(staged_json != nullptr ? staged_json : "",
+                            nullptr, false);
+  const auto identity_blob =
+      nlohmann::json::parse(identity_json != nullptr ? identity_json : "",
+                            nullptr, false);
+  const PayloadStoreResult restaged = AddMissingVoiceLibrary(
+      *ops.paths, StoreResultFromJson(staged_blob),
+      IdentityFromJson(identity_blob),
+      workspace != nullptr ? workspace : std::filesystem::path());
+  return strdup(StoreResultJson(restaged).dump().c_str());
+}
+
+extern "C" char* RuResolveRefTrampoline(const char* input_json, void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(input_json != nullptr ? input_json : "",
+                            nullptr, false);
+  PayloadStoreResult installed;
+  std::filesystem::path workspace;
+  if (parsed.is_object()) {
+    workspace = parsed.value("workspace", std::string());
+    if (parsed.contains("installed") && parsed["installed"].is_object() &&
+        parsed["installed"].value("valid", false)) {
+      installed = StoreResultFromJson(parsed["installed"]);
+    }
+  }
+  const ReferenceProfile reference = ResolveReference(
+      *ops.paths, installed, *ops.profiles, ops.provider, ops.store, workspace,
+      ops.request->progress_fd);
+  nlohmann::json manifests = nlohmann::json::array();
+  for (const auto& manifest : reference.compatibility_manifests) {
+    manifests.push_back(manifest.string());
+  }
+  const nlohmann::json doc = {{"error", reference.error},
+                              {"library", reference.library.string()},
+                              {"profile", reference.profile.string()},
+                              {"compatibility_manifests", std::move(manifests)},
+                              {"runtime_fallback_library",
+                               reference.runtime_fallback_library.string()}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* RuPromoteCandidateTrampoline(const char* input_json,
+                                              void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(input_json != nullptr ? input_json : "",
+                            nullptr, false);
+  Candidate candidate;
+  std::string error;
+  TestLaunch test;
+  PayloadStoreResult promoted;
+  if (parsed.is_object()) {
+    candidate.staged =
+        parsed.contains("staged") ? StoreResultFromJson(parsed["staged"])
+                                  : PayloadStoreResult{};
+    candidate.identity.version_name = candidate.staged.version_name;
+    candidate.identity.version_code = candidate.staged.version_code;
+    candidate.exact_supported = parsed.value("exact_supported", false);
+    candidate.profile = parsed.value("profile", std::string());
+    candidate.compatibility = parsed.value("compatibility", std::string());
+    promoted = PromoteCandidate(*ops.paths, *ops.request, candidate,
+                                ops.store, &error, &test);
+  }
+  const nlohmann::json doc = {{"error", error},
+                              {"test_failed", test.failed},
+                              {"test_problem", test.problem},
+                              {"promoted", StoreResultJson(promoted)}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* RuNewNativeLibsTrampoline(const char* reference_dir,
+                                           const char* candidate_dir,
+                                           void* /*ctx*/) {
+  std::string error;
+  const auto added = NewNativeLibraries(
+      reference_dir != nullptr ? reference_dir : std::filesystem::path(),
+      candidate_dir != nullptr ? candidate_dir : std::filesystem::path(),
+      &error);
+  nlohmann::json added_json = nlohmann::json::array();
+  for (const auto& name : added) {
+    added_json.push_back(name);
+  }
+  const nlohmann::json doc = {{"error", error}, {"added", std::move(added_json)}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* RuRejectionKeyTrampoline(const char* staged_json, int backend,
+                                          void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(staged_json != nullptr ? staged_json : "",
+                            nullptr, false);
+  Candidate candidate;
+  candidate.staged = StoreResultFromJson(parsed);
+  const std::string key = RejectionKey(
+      *ops.paths, candidate, static_cast<CanaryGraphicsBackend>(backend));
+  return strdup(key.c_str());
+}
+
+extern "C" char* RuRuntimeIdTrampoline(const char* path, void* /*ctx*/) {
+  const compat::BuildIdResult runtime =
+      compat::ReadElfBuildId(path != nullptr ? path : "");
+  const nlohmann::json doc = {{"ok", static_cast<bool>(runtime)},
+                              {"build_id", runtime.build_id}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" int RuNeedsRepairTrampoline(const char* current_json, void* /*ctx*/) {
+  const auto parsed =
+      nlohmann::json::parse(current_json != nullptr ? current_json : "",
+                            nullptr, false);
+  return NeedsRepair(StoreResultFromJson(parsed)) ? 1 : 0;
+}
+
+extern "C" int RuLacksFmodTrampoline(const char* path, void* /*ctx*/) {
+  return LacksFmodBridge(path != nullptr ? path : std::filesystem::path())
+             ? 1
+             : 0;
+}
+
+extern "C" char* RuGarbageTrampoline(const char* keep_json, void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(keep_json != nullptr ? keep_json : "",
+                            nullptr, false);
+  std::vector<std::string> keep;
+  if (parsed.is_array()) {
+    for (const auto& item : parsed) {
+      if (item.is_string()) keep.push_back(item.get<std::string>());
+    }
+  }
+  const PayloadGarbageResult collected = ops.store->CollectGarbage(keep);
+  const nlohmann::json doc = {{"error", collected.error},
+                              {"removed_count", collected.removed.size()},
+                              {"freed_bytes",
+                               static_cast<uint64_t>(collected.freed_bytes)}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* RuRefIdsTrampoline(void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const auto ids = ReferencePayloadIds(*ops.paths, *ops.profiles);
+  nlohmann::json array = nlohmann::json::array();
+  for (const auto& id : ids) {
+    array.push_back(id);
+  }
+  return strdup(array.dump().c_str());
+}
+
+extern "C" void RuSaveStateTrampoline(const char* state_json, void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(state_json != nullptr ? state_json : "",
+                            nullptr, false);
+  if (parsed.is_object()) {
+    (void)WriteStateFile(ops.paths->data_root / "update.json", parsed);
+  }
+}
+
+extern "C" char* RuUnsafeLatestTrampoline(const char* installed_json,
+                                          void* ctx) {
+  auto& ops = *static_cast<RunOpsCtx*>(ctx);
+  const auto parsed =
+      nlohmann::json::parse(installed_json != nullptr ? installed_json : "",
+                            nullptr, false);
+  PayloadStoreResult installed;
+  if (parsed.is_object() && parsed.value("valid", false)) {
+    installed = StoreResultFromJson(parsed);
+  }
+  const UpdateResult unsafe = RunUnsafeLatest(
+      *ops.paths, *ops.request, *ops.profiles, installed, ops.store,
+      *ops.provider);
+  const nlohmann::json doc = {{"error", unsafe.error},
+                              {"payload_id", unsafe.payload_id},
+                              {"message", unsafe.message}};
+  return strdup(doc.dump().c_str());
+}
+
+
 UpdateResult RunUpdate(const UpdatePaths& paths, const UpdateRequest& request,
                        const ApkProvider* source) {
   UpdateResult result;
@@ -1188,488 +1483,85 @@ UpdateResult RunUpdate(const UpdatePaths& paths, const UpdateRequest& request,
   RemoveStaleWorkspaces(paths.cache_root / "downloads/native-updater");
 
   auto state = ReadStateFile(paths.data_root / "update.json");
-  if (!state.is_object()) state = nlohmann::json::object();
-  state["schema_version"] = 1;
-  state["metadata_status"] = "unchecked";
-  std::uint64_t supported_version_code = 0;
-  const auto save_phase = [&](std::string_view phase) {
-    state["phase"] = phase;
-    state["updated_at"] = std::time(nullptr);
-    (void)WriteStateFile(paths.data_root / "update.json", state);
-  };
-  const auto finish = [&]() {
-    PayloadStore store(paths.data_root, paths.compatibility_manifest,
-                       paths.runtime_binary);
-    const auto active = store.InspectCurrent();
-    state["active"] =
-        active ? nlohmann::json{{"payload_id", active.payload_id},
-                                {"version_name", active.version_name},
-                                {"version_code", active.version_code}}
-               : nlohmann::json(nullptr);
-    result.stale =
-        active &&
-        active.version_code < std::max(
-            supported_version_code, StoredVersion(state["latest_seen"]).version_code);
-    result.outdated =
-        active &&
-        active.version_code < StoredVersion(state["latest_seen"]).version_code;
-    state["message"] = result.message;
-    state["error"] = result.error;
-    state["stale"] = result.stale;
-    if (!result)
-      save_phase("error");
-    else if (result.changed)
-      save_phase(result.stale ? "blocked" : "current");
-    else if (state["phase"] == "checking") {
-      save_phase(state["metadata_status"] == "unavailable"
-                     ? "metadata-unavailable"
-                 : result.stale ? "blocked"
-                                : "current");
-    } else
-      save_phase(state["phase"].get<std::string>());
-    return result;
-  };
-  state["phase"] = "checking";
-  const UpdateConfigResult configured = LoadUpdateConfig(paths.config_file);
-  result.warnings = configured.warnings;
-  if (!configured) {
-    result.error = configured.error;
-    return finish();
-  }
-  if (configured.config.source != "apk-pure" &&
-      configured.config.source != "auto" && configured.config.source != "github") {
-    result.error = "native updater supports only the direct APK providers";
-    return finish();
-  }
-  const CompatibilityCatalogResult catalog =
-      LoadCompatibilityCatalog(paths.compatibility_manifest);
-  if (!catalog) {
-    result.error = catalog.error;
-    return finish();
-  }
-  const auto preferred = PreferredSupportedProfile(catalog.profiles);
-  if (!preferred.has_value()) {
-    result.error = "no preferred supported Roblox profile is available";
-    return finish();
-  }
-  supported_version_code = preferred->version_code;
-
   PayloadStore store(paths.data_root, paths.compatibility_manifest,
                      paths.runtime_binary);
-  const PayloadStoreResult current =
-      request.download_only
-          ? store.InspectCurrent()
-          : store.VerifyCurrent(
-                paths.cache_root.empty()
-                    ? std::filesystem::path()
-                    : paths.cache_root / compat::kFileDigestRecordDirectory);
-  PayloadStoreResult installed = current;
-  if (!current && !current.payload_id.empty() &&
-      !current.host_abi_profile.empty() &&
-      !current.compatibility_manifest.empty()) {
-    // Integrity was already checked. A receipt from an older runtime is still
-    // a valid derivation reference, but it must pass probation again before it
-    // can become runnable with this runtime.
-    installed.error.clear();
-  } else if (!current) {
-    installed = store.InspectCurrent();
-  }
+  const CompatibilityCatalogResult catalog =
+      LoadCompatibilityCatalog(paths.compatibility_manifest);
   const ProviderChain providers = BuildProviderChain(paths);
   const ApkProvider& provider = source != nullptr ? *source : providers;
-  if (request.force_run_latest) {
-    UpdateResult unsafe =
-        RunUnsafeLatest(paths, request, catalog.profiles, installed, &store,
-                        provider);
-    unsafe.warnings = std::move(result.warnings);
-    result = std::move(unsafe);
-    return finish();
-  }
-  if (!configured.config.automatic &&
-      (request.startup_preflight || request.download_only)) {
-    save_phase("disabled");
-    if (current || request.download_only) {
-      result.payload_id = current.payload_id;
-      result.message = "automatic Roblox updates are disabled";
-      return finish();
-    }
-    // A newer build sharing this data, such as the nightly, can leave a
-    // Roblox version this build cannot run. Go back to the version before it.
-    if (const PayloadStoreResult previous = store.Rollback(); previous) {
-      const PayloadStoreResult verified = store.VerifyCurrent(
-          paths.cache_root.empty()
-              ? std::filesystem::path()
-              : paths.cache_root / compat::kFileDigestRecordDirectory);
-      if (verified) {
-        result.payload_id = verified.payload_id;
-        result.changed = true;
-        result.message =
-            "automatic Roblox updates are disabled; using the installed "
-            "Roblox " + verified.version_name + " this version supports";
-        return finish();
-      }
-    }
-    result.error =
-        "no runnable payload is installed and automatic updates are disabled";
-    return finish();
-  }
-  std::optional<ProviderVersion> latest_version;
-  // Startup skips discovery unless Roblox refuses the installed build.
-  const bool check_latest =
-      request.check_latest &&
-      (!request.startup_preflight || request.install_waiting);
-  if (request.startup_preflight && !check_latest) {
-    state["metadata_status"] = "deferred";
-  }
-  if (check_latest) {
-    Progress(request.progress_fd, "Checking Roblox...");
-    const ProviderVersion latest = [&] {
-      StageTimer timer("check-latest");
-      return provider.CheckLatest();
-    }();
-    state["checked_at"] = std::time(nullptr);
-    if (latest) {
-      state["metadata_status"] = "available";
-      latest_version = latest;
-      if (StoredVersion(state["latest_seen"]).version_code <=
-          latest.version_code) {
-        state["latest_seen"] = {{"version_name", latest.version_name},
-                                {"version_code", latest.version_code}};
-      }
-    } else {
-      state["metadata_status"] = "unavailable";
-      result.warnings.push_back("update metadata is temporarily unavailable: " +
-                                latest.error);
-    }
-  }
-  const ProviderVersion downloaded = StoredVersion(state["latest_downloaded"]);
-  if (downloaded && (!latest_version ||
-                     downloaded.version_code > latest_version->version_code) &&
-      (!request.startup_preflight || current ||
-       FindSupportedProfile(catalog.profiles, downloaded.version_name,
-                             downloaded.version_code))) {
-    const ExpectedPayloadIdentity identity{
-        downloaded.version_name, downloaded.version_code, {}};
-    if (FindStagedCandidate(paths, identity, false, false))
-      latest_version = downloaded;
-  }
-  if (request.download_only && !latest_version) {
-    result.payload_id = current.payload_id;
-    result.message = "cannot discover a newer Roblox release";
-    return finish();
-  }
-  // Startup skips discovery, so with nothing newer downloaded it only needs
-  // the preferred supported version.
-  const bool nothing_newer =
-      latest_version ? current.version_code >= latest_version->version_code
-                     : request.startup_preflight;
-  const bool up_to_date = current && nothing_newer &&
-                          current.version_code >= preferred->version_code;
-  // Once per payload and runtime: a repair that cannot add the bridge, or
-  // fails probation, must not repeat on every launch.
-  const compat::BuildIdResult runtime_identity =
-      compat::ReadElfBuildId(paths.runtime_binary.string());
-  const nlohmann::json repair_marker = {
-      {"payload_id", current.payload_id},
-      {"runtime_build_id", runtime_identity.build_id}};
-  const bool repair = up_to_date && !request.download_only &&
-                      runtime_identity && installed &&
-                      installed.payload_id == current.payload_id &&
-                      !installed.host_abi_profile.empty() &&
-                      state.value("repair_attempted", nlohmann::json()) !=
-                          repair_marker &&
-                      NeedsRepair(current);
-  if (up_to_date && !repair) {
-    result.payload_id = current.payload_id;
-    result.message = "Roblox " + current.version_name + " is installed";
-    if (!request.download_only) {
-      auto keep = ReferencePayloadIds(paths, catalog.profiles);
-      if (downloaded && state["latest_downloaded"].contains("payload_id") &&
-          state["latest_downloaded"]["payload_id"].is_string()) {
-        keep.push_back(
-            state["latest_downloaded"]["payload_id"].get<std::string>());
-      }
-      result.message += CollectSupersededPayloads(&store, keep);
-    }
-    return finish();
-  }
-  // A working Roblox starts at once; Home's Update installs the newer one.
-  if (request.startup_preflight && !request.install_waiting && current &&
-      !repair) {
-    result.payload_id = current.payload_id;
-    result.message = "Roblox " + current.version_name +
-                     " is installed; a newer Roblox waits for Update";
-    return finish();
-  }
-  std::vector<UpdateCandidatePlan> plans;
-  if (repair) {
-    UpdateCandidatePlan plan;
-    plan.identity = {current.version_name, current.version_code, std::nullopt};
-    plan.reuse_installed = true;
-    plan.origin = "repair";
-    plans.push_back(std::move(plan));
-    state["repair_attempted"] = repair_marker;
-  } else {
-    plans = PlanUpdateCandidates(
-        catalog.profiles, *preferred,
-        latest_version.has_value() ? &*latest_version : nullptr, current,
-        installed);
-  }
-  if (plans.empty()) {
-    if (!current) {
-      result.error = "no Roblox payload is available to install";
-      return finish();
-    }
-    result.payload_id = current.payload_id;
-    result.message = "installed Roblox " + current.version_name + " (" +
-                     std::to_string(current.version_code) + ") remains installed";
-    return finish();
-  }
-
-  const std::filesystem::path workspace = UniqueDirectory(
-      paths.cache_root / "downloads/native-updater", &result.error);
-  if (!result.error.empty()) return finish();
-  std::error_code filesystem_error;
-  const auto cleanup = [&]() {
-    std::filesystem::remove_all(workspace, filesystem_error);
+  RunOpsCtx ctx{&paths, &request, &provider, &store, &catalog.profiles};
+  const RunOpsTable ops{
+      UcAddressOf(&RuCheckLatestTrampoline), &ctx,
+      UcAddressOf(&RuInspectCurrentTrampoline), &ctx,
+      UcAddressOf(&RuVerifyCurrentTrampoline), &ctx,
+      UcAddressOf(&RuRollbackTrampoline), &ctx,
+      UcAddressOf(&RuFindStagedTrampoline), &ctx,
+      UcAddressOf(&RuDownloadCandidateTrampoline), &ctx,
+      UcAddressOf(&RuAddVoiceTrampoline), &ctx,
+      UcAddressOf(&RuResolveRefTrampoline), &ctx,
+      UcAddressOf(&UcDeriveTrampoline), nullptr,
+      UcAddressOf(&RuPromoteCandidateTrampoline), &ctx,
+      UcAddressOf(&RuNewNativeLibsTrampoline), nullptr,
+      UcAddressOf(&RuRejectionKeyTrampoline), &ctx,
+      UcAddressOf(&RuRuntimeIdTrampoline), nullptr,
+      UcAddressOf(&RuNeedsRepairTrampoline), nullptr,
+      UcAddressOf(&RuLacksFmodTrampoline), nullptr,
+      UcAddressOf(&RuGarbageTrampoline), &ctx,
+      UcAddressOf(&RuRefIdsTrampoline), &ctx,
+      UcAddressOf(&RuSaveStateTrampoline), &ctx,
+      UcAddressOf(&RuUnsafeLatestTrampoline), &ctx,
+      UcAddressOf(&UcProgressTrampoline),
+      const_cast<int*>(&request.progress_fd),
   };
-
-  // Read at launch: a newer Roblox that this Melon build failed to run
-  // means Melon itself needs updating.
-  const auto note_rejected = [&](const Candidate& candidate) {
-    const compat::BuildIdResult runtime =
-        compat::ReadElfBuildId(paths.runtime_binary.string());
-    if (!runtime) return;
-    // An older build's record must not hide a newer one's.
-    const auto previous = state.find("latest_rejected");
-    if (previous != state.end() && previous->is_object() &&
-        previous->value("runtime_build_id", nlohmann::json()) ==
-            runtime.build_id &&
-        StoredVersion(*previous).version_code > candidate.staged.version_code) {
-      return;
-    }
-    state["latest_rejected"] = {
-        {"payload_id", candidate.staged.payload_id},
-        {"version_name", candidate.staged.version_name},
-        {"version_code", candidate.staged.version_code},
-        {"runtime_build_id", runtime.build_id}};
+  nlohmann::json profiles_json = nlohmann::json::array();
+  for (const auto& profile : catalog.profiles) {
+    profiles_json.push_back({{"version_name", profile.version_name},
+                             {"version_code", profile.version_code},
+                             {"elf_build_id", profile.elf_build_id}});
+  }
+  const nlohmann::json input = {
+      {"data_root", paths.data_root.string()},
+      {"cache_root", paths.cache_root.string()},
+      {"state_root", paths.state_root.string()},
+      {"config_file", paths.config_file.string()},
+      {"compatibility_manifest", paths.compatibility_manifest.string()},
+      {"runtime_binary", paths.runtime_binary.string()},
+      {"runtime_launcher", paths.runtime_launcher.string()},
+      {"guest_abi", std::string(compat::kGuestAbi)},
+      {"startup_preflight", request.startup_preflight},
+      {"install_waiting", request.install_waiting},
+      {"check_latest", request.check_latest},
+      {"run_canary", request.run_canary},
+      {"download_only", request.download_only},
+      {"force_run_latest", request.force_run_latest},
+      {"canary_graphics_backend",
+       static_cast<int>(request.canary_graphics_backend)},
+      {"canary_backend_name",
+       std::string(CanaryGraphicsBackendName(request.canary_graphics_backend))},
+      {"state", state.is_object() ? state : nlohmann::json::object()},
+      {"profiles", std::move(profiles_json)},
   };
-  // Every candidate's reason, so a failed install shows each one.
-  std::string blocked;
-  const auto block = [&](const std::string& reason) {
-    blocked += (blocked.empty() ? "" : "; ") + reason;
-  };
-  // Background runs that already have a working Roblox leave a build alone
-  // for a while after its download failed, so a blocked provider costs one
-  // request per kRetryAfter instead of one per launch.
-  const std::int64_t now = std::time(nullptr);
-  nlohmann::json& retry = RetryStore(&state, paths.data_root, now);
-  const bool back_off =
-      (request.startup_preflight || request.download_only) && current;
-  std::size_t attempt = 0;
-  // Includes a rejected payload: it stays staged so the next launch
-  // recognises it instead of downloading it again.
-  std::vector<std::string> examined =
-      ReferencePayloadIds(paths, catalog.profiles);
-  for (const UpdateCandidatePlan& plan : plans) {
-    const std::string description = PlanDescription(plan);
-    ++attempt;
-    Candidate candidate;
-    bool rederive_installed = false;
-    if (plan.reuse_installed) {
-      candidate.staged = installed;
-      candidate.identity = plan.identity;
-      candidate.exact_supported = plan.exact_supported;
-      candidate.profile = installed.host_abi_profile;
-      candidate.compatibility = installed.compatibility_manifest;
-      // Derived again from the shipped reference, which has the bridge.
-      if (!plan.exact_supported &&
-          LacksFmodBridge(installed.compatibility_manifest)) {
-        candidate.profile.clear();
-        candidate.compatibility.clear();
-        rederive_installed = true;
-      }
-    } else {
-      candidate =
-          FindStagedCandidate(paths, plan.identity, plan.exact_supported);
-      const std::string download_key =
-          "download:" + std::to_string(plan.identity.version_code);
-      if (!candidate && back_off && retry.contains(download_key)) {
-        block(description + " was not downloaded again: it failed less than " +
-              std::to_string(kRetryAfter.count()) + " hours ago");
-        continue;
-      }
-      if (!candidate) {
-        save_phase("downloading");
-        candidate = DownloadCandidate(
-            &provider, &store, plan.identity, plan.exact_supported, paths,
-            workspace / ("candidate-" + std::to_string(attempt)),
-            request.progress_fd);
-        if (candidate) {
-          retry.erase(download_key);
-        } else {
-          RecordRetry(&retry, download_key, now, candidate.error);
-        }
-      }
-    }
-    if (candidate) {
-      const PayloadStoreResult restaged = AddMissingVoiceLibrary(
-          paths, candidate.staged, candidate.identity,
-          workspace / ("restage-" + std::to_string(attempt)));
-      if (!restaged) candidate.error = restaged.error;
-    }
-    if (!candidate) {
-      save_phase("blocked");
-      block(description + " could not be prepared: " + candidate.error);
-      continue;
-    }
-    examined.push_back(candidate.staged.payload_id);
-    if (StoredVersion(state["latest_downloaded"]).version_code <=
-        candidate.staged.version_code) {
-      state["latest_downloaded"] = {
-          {"payload_id", candidate.staged.payload_id},
-          {"version_name", candidate.staged.version_name},
-          {"version_code", candidate.staged.version_code}};
-    }
-    const std::string rejection_key =
-        RejectionKey(paths, candidate, request.canary_graphics_backend);
-    const bool rejected =
-        (request.startup_preflight || request.download_only) && current &&
-        !rejection_key.empty() && retry.contains(rejection_key);
-    if (request.download_only && !rejected) {
-      result.payload_id = current.payload_id;
-      result.message = "Roblox " + candidate.staged.version_name +
-                       " is downloaded; Update on Home installs it";
-      save_phase("ready");
-      cleanup();
-      return finish();
-    }
-    if (rejected) {
-      note_rejected(candidate);
-      block(description + " cannot run with this Melon");
-      continue;
-    }
-
-    save_phase("verifying");
-    std::string candidate_error;
-    // Only a build Melon cannot run at all; a failed test launch is not.
-    bool candidate_rejected = false;
-    const auto check_libraries = [&](const std::filesystem::path& reference) {
-      const std::vector<std::string> added = NewNativeLibraries(
-          reference, candidate.staged.payload_directory, &candidate_error);
-      if (added.empty()) return;
-      candidate_error = "it ships native libraries Melon does not load:";
-      for (const std::string& name : added) candidate_error += " " + name;
-      candidate_rejected = true;
-    };
-    if (!candidate.exact_supported) {
-      check_libraries(paths.data_root / "payloads" /
-                      (std::to_string(preferred->version_code) + "-" +
-                       preferred->elf_build_id));
-    }
-    if (candidate_error.empty() && !candidate.exact_supported &&
-        candidate.profile.empty()) {
-      const ReferenceProfile reference = ResolveReference(
-          paths, rederive_installed ? PayloadStoreResult{} : installed,
-          catalog.profiles, &provider, &store, workspace,
-          request.progress_fd);
-      if (!reference) {
-        candidate_error = reference.error;
-      } else {
-        // The preferred payload may not have been staged for the check above.
-        check_libraries(reference.library.parent_path());
-      }
-      if (candidate_error.empty() && reference) {
-        HostAbiDerivationOptions derivation;
-        derivation.reference_library = reference.library;
-        derivation.reference_profile = reference.profile;
-        derivation.reference_compatibility_manifests =
-            reference.compatibility_manifests;
-        derivation.runtime_fallback_library =
-            reference.runtime_fallback_library;
-        derivation.candidate_payload_directory =
-            candidate.staged.payload_directory;
-        derivation.output_directory =
-            workspace / ("derived-" + std::to_string(attempt));
-        Progress(request.progress_fd,
-                 "Checking latest Roblox compatibility...");
-        const HostAbiDerivationResult derived = [&] {
-          StageTimer timer("derive-host-abi");
-          return DeriveHostAbiProfile(derivation);
-        }();
-        if (!derived) {
-          candidate_error = derived.error;
-          candidate_rejected = true;
-        } else {
-          candidate.profile = derived.profile;
-          candidate.compatibility = derived.compatibility_manifest;
-        }
-      }
-    }
-    PayloadStoreResult promoted;
-    TestLaunch test;
-    if (candidate_error.empty()) {
-      promoted = PromoteCandidate(paths, request, candidate, &store,
-                                  &candidate_error, &test);
-    }
-    if (candidate_error.empty() && promoted) {
-      // Only a test that ran and passed clears an earlier failure.
-      const bool passed = request.run_canary && test.problem.empty();
-      if (test.failed) {
-        note_rejected(candidate);
-      } else if (passed && StoredVersion(state["latest_rejected"]).version_code <=
-                               promoted.version_code) {
-        state.erase("latest_rejected");
-      }
-      result.changed = !current || current.payload_id != promoted.payload_id;
-      result.payload_id = promoted.payload_id;
-      const std::string label = "Roblox " + promoted.version_name + " (" +
-                                std::to_string(promoted.version_code) + ")";
-      if (candidate.exact_supported) {
-        result.message = "installed exact-supported " + label;
-      } else if (passed) {
-        result.message = label + " passed two " +
-                         std::string(CanaryGraphicsBackendName(
-                             request.canary_graphics_backend)) +
-                         " graphics canaries and is current";
-      } else {
-        result.message = "installed " + label +
-                         (request.run_canary ? "" : " without a test launch");
-      }
-      if (!test.problem.empty()) result.message += "; " + test.problem;
-      if (!blocked.empty()) result.message += "; " + blocked;
-      result.message += CollectSupersededPayloads(&store, examined);
-      cleanup();
-      return finish();
-    }
-    if (candidate_rejected) {
-      if (!rejection_key.empty()) {
-        RecordRetry(&retry, rejection_key, now, candidate_error);
-        // On disk now, as the marker file was: a crash before the end of the
-        // run must not run the same failing canary again.
-        (void)WriteStateFile(paths.data_root / "update.json", state);
-      }
-      note_rejected(candidate);
-    }
-    block(description + " was rejected: " + candidate_error);
+  const std::string contents =
+      TakeUcString(melon_uc_run_update(input.dump().c_str(), &ops));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
+    result.error = "no Roblox payload could be installed";
+    return result;
   }
-
-  cleanup();
-  if (!current) {
-    result.error = "no Roblox payload could be installed; " + blocked;
-    return finish();
+  result.changed = blob.value("changed", false);
+  result.stale = blob.value("stale", false);
+  result.outdated = blob.value("outdated", false);
+  result.payload_id = blob.value("payload_id", std::string());
+  result.message = blob.value("message", std::string());
+  result.error = blob.value("error", std::string());
+  if (blob.contains("warnings") && blob["warnings"].is_array()) {
+    for (const auto& warning : blob["warnings"]) {
+      if (warning.is_string()) {
+        result.warnings.push_back(warning.get<std::string>());
+      }
+    }
   }
-  save_phase("blocked");
-  result.payload_id = current.payload_id;
-  result.stale = latest_version.has_value() &&
-                 current.version_code < latest_version->version_code;
-  result.message = "kept Roblox " + current.version_name + " (" +
-                   std::to_string(current.version_code) + "); " + blocked;
-  if (result.stale) {
-    result.message += "; Roblox " + latest_version->version_name +
-                      " is published, so this session can be rejected as "
-                      "outdated";
-  }
-  return finish();
+  return result;
 }
 
 }  // namespace melon::update

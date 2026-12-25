@@ -4546,6 +4546,1057 @@ pub extern "C" fn melon_uc_unsafe_latest(
     CString::new(doc.to_string()).unwrap_or_default().into_raw()
 }
 
+
+// ------------------------------------------------------------- RunUpdate --
+//
+// Port of the RunUpdate top-level flow decisions from
+// update_coordinator.cc. The store lock and stale-workspace sweep stay
+// in the C++ wrapper; everything else (config/catalog gates, current /
+// installed resolution, latest discovery, backoff/rejection bookkeeping
+// in update.json, candidate loop, promotion outcomes) is mirrored here
+// against the same state-file writes (save_phase) the C++ performs.
+
+pub type CheckLatestCb = unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut c_char;
+pub type StoreOpCb = unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut c_char;
+pub type FindStagedCb =
+    unsafe extern "C" fn(*const c_char, i32, i32, *mut std::ffi::c_void) -> *mut c_char;
+pub type CandidateDownloadCb =
+    unsafe extern "C" fn(*const c_char, i32, *const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type AddVoiceCb = unsafe extern "C" fn(
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *mut std::ffi::c_void,
+) -> *mut c_char;
+pub type ResolveRefCb =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type DeriveCb =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type PromoteCandidateCb =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type NewNativeLibsCb =
+    unsafe extern "C" fn(*const c_char, *const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type RejectionKeyCb =
+    unsafe extern "C" fn(*const c_char, i32, *mut std::ffi::c_void) -> *mut c_char;
+pub type RuntimeIdCb =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type NeedsRepairCb = unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> i32;
+pub type LacksFmodCb = unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> i32;
+pub type GarbageCb =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type RefIdsCb = unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut c_char;
+pub type SaveStateCb = unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void);
+pub type UnsafeLatestCb =
+    unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+
+#[repr(C)]
+pub struct RunOps {
+    pub check_latest: usize,
+    pub check_ctx: *mut std::ffi::c_void,
+    pub inspect_current: usize,
+    pub inspect_ctx: *mut std::ffi::c_void,
+    pub verify_current: usize,
+    pub verify_ctx: *mut std::ffi::c_void,
+    pub rollback: usize,
+    pub rollback_ctx: *mut std::ffi::c_void,
+    pub find_staged: usize,
+    pub find_ctx: *mut std::ffi::c_void,
+    pub download_candidate: usize,
+    pub download_ctx: *mut std::ffi::c_void,
+    pub add_voice: usize,
+    pub add_voice_ctx: *mut std::ffi::c_void,
+    pub resolve_ref: usize,
+    pub resolve_ctx: *mut std::ffi::c_void,
+    pub derive: usize,
+    pub derive_ctx: *mut std::ffi::c_void,
+    pub promote_candidate: usize,
+    pub promote_ctx: *mut std::ffi::c_void,
+    pub new_native_libs: usize,
+    pub new_native_libs_ctx: *mut std::ffi::c_void,
+    pub rejection_key: usize,
+    pub rejection_key_ctx: *mut std::ffi::c_void,
+    pub runtime_id: usize,
+    pub runtime_id_ctx: *mut std::ffi::c_void,
+    pub needs_repair: usize,
+    pub needs_repair_ctx: *mut std::ffi::c_void,
+    pub lacks_fmod: usize,
+    pub lacks_fmod_ctx: *mut std::ffi::c_void,
+    pub garbage: usize,
+    pub garbage_ctx: *mut std::ffi::c_void,
+    pub reference_ids: usize,
+    pub reference_ids_ctx: *mut std::ffi::c_void,
+    pub save_state: usize,
+    pub save_state_ctx: *mut std::ffi::c_void,
+    pub unsafe_latest: usize,
+    pub unsafe_ctx: *mut std::ffi::c_void,
+    pub progress: usize,
+    pub progress_ctx: *mut std::ffi::c_void,
+}
+
+fn ops_fn<T>(addr: usize) -> Option<T>
+where
+    T: Copy,
+{
+    if addr == 0 {
+        None
+    } else {
+        Some(unsafe { std::mem::transmute_copy(&addr) })
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RunUpdateResult {
+    pub changed: bool,
+    pub stale: bool,
+    pub outdated: bool,
+    pub payload_id: String,
+    pub message: String,
+    pub error: String,
+    pub warnings: Vec<String>,
+}
+
+struct RunFlow<'a> {
+    ops: &'a RunOps,
+}
+
+impl RunFlow<'_> {
+    fn call_json<F>(&self, f: Option<F>, ctx: *mut std::ffi::c_void, call: impl FnOnce(F) -> *mut c_char) -> serde_json::Value
+    where
+        F: Copy,
+    {
+        callback_result(f, call)
+    }
+    fn progress(&self, message: &str) {
+        progress(ops_fn::<ProgressFn>(self.ops.progress), self.ops.progress_ctx, message);
+    }
+    fn save_phase(&self, state: &mut serde_json::Value, phase: &str) {
+        state["phase"] = serde_json::json!(phase);
+        state["updated_at"] = serde_json::json!(now_epoch_secs());
+        if let Some(f) = ops_fn::<SaveStateCb>(self.ops.save_state) {
+            if let Ok(cs) = CString::new(state.to_string()) {
+                unsafe { f(cs.as_ptr(), self.ops.save_state_ctx) };
+            }
+        }
+    }
+    fn inspect_current(&self) -> StoreResult {
+        let v = self.call_json(ops_fn::<StoreOpCb>(self.ops.inspect_current), self.ops.inspect_ctx, |f| {
+            unsafe { f(self.ops.inspect_ctx) }
+        });
+        store_result_from(&v)
+    }
+    fn verify_current(&self) -> StoreResult {
+        let v = self.call_json(ops_fn::<StoreOpCb>(self.ops.verify_current), self.ops.verify_ctx, |f| {
+            unsafe { f(self.ops.verify_ctx) }
+        });
+        store_result_from(&v)
+    }
+    fn finish(
+        &self,
+        state: &mut serde_json::Value,
+        result: &mut RunUpdateResult,
+        supported_version_code: u64,
+    ) -> RunUpdateResult {
+        let active = self.inspect_current();
+        let active_valid = active.error.is_empty() && !active.payload_id.is_empty();
+        state["active"] = if active_valid {
+            serde_json::json!({
+                "payload_id": active.payload_id,
+                "version_name": active.version_name,
+                "version_code": active.version_code,
+            })
+        } else {
+            serde_json::Value::Null
+        };
+        let latest_seen_code = stored_version(
+            state.get("latest_seen").unwrap_or(&serde_json::Value::Null),
+        )
+        .code;
+        result.stale = active_valid
+            && active.version_code < supported_version_code.max(latest_seen_code);
+        result.outdated = active_valid && active.version_code < latest_seen_code;
+        state["message"] = serde_json::json!(result.message);
+        state["error"] = serde_json::json!(result.error);
+        state["stale"] = serde_json::json!(result.stale);
+        if !result.error.is_empty() {
+            self.save_phase(state, "error");
+        } else if result.changed {
+            self.save_phase(state, if result.stale { "blocked" } else { "current" });
+        } else if state.get("phase").and_then(|v| v.as_str()) == Some("checking") {
+            let phase = if state.get("metadata_status").and_then(|v| v.as_str()) == Some("unavailable") {
+                "metadata-unavailable"
+            } else if result.stale {
+                "blocked"
+            } else {
+                "current"
+            };
+            self.save_phase(state, phase);
+        } else {
+            let phase = state
+                .get("phase")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            self.save_phase(state, &phase);
+        }
+        result.clone()
+    }
+    fn collect_garbage_suffix(&self, keep: &[String]) -> String {
+        let keep_env = std::env::var("MELON_KEEP_OLD_PAYLOADS").unwrap_or_default();
+        if !keep_env.is_empty() && keep_env != "0" {
+            return String::new();
+        }
+        let keep_json = serde_json::Value::Array(
+            keep.iter().map(|k| serde_json::Value::String(k.clone())).collect(),
+        );
+        let collected = self.call_json(ops_fn::<GarbageCb>(self.ops.garbage), self.ops.garbage_ctx, |f| {
+            let cs = CString::new(keep_json.to_string()).unwrap_or_default();
+            unsafe { f(cs.as_ptr(), self.ops.garbage_ctx) }
+        });
+        if !collected.get("error").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
+            return String::new();
+        }
+        let removed = collected.get("removed_count").and_then(|v| v.as_u64()).unwrap_or(0);
+        if removed == 0 {
+            return String::new();
+        }
+        let freed = collected.get("freed_bytes").and_then(|v| v.as_u64()).unwrap_or(0);
+        format!(
+            "; freed {} MiB from {removed} superseded payload{}",
+            freed / (1024 * 1024),
+            if removed == 1 { "" } else { "s" }
+        )
+    }
+    fn reference_payload_ids(&self) -> Vec<String> {
+        let v = self.call_json(ops_fn::<RefIdsCb>(self.ops.reference_ids), self.ops.reference_ids_ctx, |f| {
+            unsafe { f(self.ops.reference_ids_ctx) }
+        });
+        match v.as_array() {
+            Some(items) => items
+                .iter()
+                .filter_map(|i| i.as_str().map(|s| s.to_string()))
+                .collect(),
+            None => Vec::new(),
+        }
+    }
+    fn runtime_build_id(&self, runtime_binary: &str) -> (bool, String) {
+        let v = self.call_json(ops_fn::<RuntimeIdCb>(self.ops.runtime_id), self.ops.runtime_id_ctx, |f| {
+            let cs = CString::new(runtime_binary).unwrap_or_default();
+            unsafe { f(cs.as_ptr(), self.ops.runtime_id_ctx) }
+        });
+        (
+            v.get("ok").and_then(|x| x.as_bool()).unwrap_or(false),
+            v.get("build_id").and_then(|x| x.as_str()).unwrap_or("").to_string(),
+        )
+    }
+}
+
+fn retry_insert(state: &mut serde_json::Value, key: &str, at: i64, reason: &str) {
+    let truncated: String = String::from_utf8_lossy(&reason.as_bytes()[..reason.len().min(512)]).to_string();
+    if !matches!(state.get("retry_after"), Some(serde_json::Value::Object(_))) {
+        state["retry_after"] = serde_json::Value::Object(serde_json::Map::new());
+    }
+    state["retry_after"][key] = serde_json::json!({"at": at, "reason": truncated});
+}
+
+fn retry_contains(state: &serde_json::Value, key: &str) -> bool {
+    state
+        .get("retry_after")
+        .and_then(|r| r.as_object())
+        .map(|m| m.contains_key(key))
+        .unwrap_or(false)
+}
+
+pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResult {
+    let flow = RunFlow { ops };
+    let mut result = RunUpdateResult::default();
+    let mut state = input
+        .get("state")
+        .filter(|s| s.is_object())
+        .cloned()
+        .unwrap_or_else(|| serde_json::json!({}));
+    state["schema_version"] = serde_json::json!(1);
+    state["metadata_status"] = serde_json::json!("unchecked");
+    let mut supported_version_code: u64 = 0;
+
+    let data_root = PathBuf::from(input.get("data_root").and_then(|v| v.as_str()).unwrap_or(""));
+    let cache_root = PathBuf::from(input.get("cache_root").and_then(|v| v.as_str()).unwrap_or(""));
+    let compatibility_manifest = input
+        .get("compatibility_manifest")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let guest_abi = input.get("guest_abi").and_then(|v| v.as_str()).unwrap_or("");
+    let config_file = Path::new(input.get("config_file").and_then(|v| v.as_str()).unwrap_or(""));
+    let runtime_binary = input
+        .get("runtime_binary")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+
+    state["phase"] = serde_json::json!("checking");
+    let configured = load_update_config(config_file);
+    result.warnings = configured.warnings.clone();
+    if !configured.error.is_empty() {
+        result.error = configured.error.clone();
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    }
+    if !matches!(configured.config.source.as_str(), "apk-pure" | "auto" | "github") {
+        result.error = "native updater supports only the direct APK providers".to_string();
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    }
+    let (profiles, catalog_error) =
+        load_compatibility_catalog(Path::new(&compatibility_manifest), guest_abi);
+    if !catalog_error.is_empty() {
+        result.error = catalog_error;
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    }
+    let Some(preferred) = preferred_supported_profile(&profiles) else {
+        result.error = "no preferred supported Roblox profile is available".to_string();
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    };
+    supported_version_code = preferred.version_code;
+
+    let download_only = input.get("download_only").and_then(|v| v.as_bool()).unwrap_or(false);
+    let startup_preflight = input
+        .get("startup_preflight")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let install_waiting = input
+        .get("install_waiting")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+    let force_run_latest = input
+        .get("force_run_latest")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+
+    let current = if download_only {
+        flow.inspect_current()
+    } else {
+        flow.verify_current()
+    };
+    let current_valid = current.error.is_empty() && !current.payload_id.is_empty();
+    let mut installed = current.clone();
+    if !current_valid
+        && !current.payload_id.is_empty()
+        && !current.host_abi_profile.is_empty()
+        && !current.compatibility_manifest.is_empty()
+    {
+        installed.error.clear();
+    } else if !current_valid {
+        installed = flow.inspect_current();
+    }
+
+    if force_run_latest {
+        let unsafe_result = flow.call_json(ops_fn::<UnsafeLatestCb>(ops.unsafe_latest), ops.unsafe_ctx, |f| {
+            let mut v = result_json(&installed);
+            v["valid"] = serde_json::json!(installed.error.is_empty() && !installed.payload_id.is_empty());
+            let cs = CString::new(v.to_string()).unwrap_or_default();
+            unsafe { f(cs.as_ptr(), ops.unsafe_ctx) }
+        });
+        let warnings = result.warnings.clone();
+        result = RunUpdateResult {
+            payload_id: unsafe_result
+                .get("payload_id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            message: unsafe_result
+                .get("message")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            error: unsafe_result
+                .get("error")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            warnings,
+            ..Default::default()
+        };
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    }
+
+    if !configured.config.automatic && (startup_preflight || download_only) {
+        flow.save_phase(&mut state, "disabled");
+        if current_valid || download_only {
+            result.payload_id = current.payload_id.clone();
+            result.message = "automatic Roblox updates are disabled".to_string();
+            return flow.finish(&mut state, &mut result, supported_version_code);
+        }
+        let previous = flow.call_json(ops_fn::<StoreOpCb>(ops.rollback), ops.rollback_ctx, |f| {
+            unsafe { f(ops.rollback_ctx) }
+        });
+        let previous_result = store_result_from(&previous);
+        if previous_result.error.is_empty() && !previous_result.payload_id.is_empty() {
+            let verified = flow.verify_current();
+            if verified.error.is_empty() && !verified.payload_id.is_empty() {
+                result.payload_id = verified.payload_id.clone();
+                result.changed = true;
+                result.message = format!(
+                    "automatic Roblox updates are disabled; using the installed Roblox {} this version supports",
+                    verified.version_name
+                );
+                return flow.finish(&mut state, &mut result, supported_version_code);
+            }
+        }
+        result.error =
+            "no runnable payload is installed and automatic updates are disabled".to_string();
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    }
+
+    let mut latest_version: Option<StoredVersion> = None;
+    let check_latest = input.get("check_latest").and_then(|v| v.as_bool()).unwrap_or(false)
+        && (!startup_preflight || install_waiting);
+    if startup_preflight && !check_latest {
+        state["metadata_status"] = serde_json::json!("deferred");
+    }
+    if check_latest {
+        flow.progress("Checking Roblox...");
+        let latest = flow.call_json(ops_fn::<CheckLatestCb>(ops.check_latest), ops.check_ctx, |f| {
+            unsafe { f(ops.check_ctx) }
+        });
+        state["checked_at"] = serde_json::json!(now_epoch_secs());
+        let latest_valid = latest.get("valid").and_then(|v| v.as_bool()).unwrap_or(false);
+        if latest_valid {
+            state["metadata_status"] = serde_json::json!("available");
+            let version = StoredVersion {
+                name: latest.get("version_name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                code: latest.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
+            };
+            if stored_version(state.get("latest_seen").unwrap_or(&serde_json::Value::Null)).code
+                <= version.code
+            {
+                state["latest_seen"] = serde_json::json!({
+                    "version_name": version.name,
+                    "version_code": version.code,
+                });
+            }
+            latest_version = Some(version);
+        } else {
+            state["metadata_status"] = serde_json::json!("unavailable");
+            result.warnings.push(format!(
+                "update metadata is temporarily unavailable: {}",
+                latest.get("error").and_then(|v| v.as_str()).unwrap_or("")
+            ));
+        }
+    }
+
+    let downloaded = stored_version(
+        state.get("latest_downloaded").unwrap_or(&serde_json::Value::Null),
+    );
+    let downloaded_valid = !downloaded.name.is_empty() && downloaded.code > 0;
+    if downloaded_valid
+        && (latest_version.is_none()
+            || downloaded.code > latest_version.as_ref().map(|l| l.code).unwrap_or(0))
+        && (!startup_preflight
+            || current_valid
+            || profiles.iter().any(|p| {
+                p.version_name == downloaded.name && p.version_code == downloaded.code
+            }))
+    {
+        let identity = serde_json::json!({
+            "version_name": downloaded.name,
+            "version_code": downloaded.code,
+            "exact_build_id": null,
+        });
+        let found = flow.call_json(ops_fn::<FindStagedCb>(ops.find_staged), ops.find_ctx, |f| {
+            let cs = CString::new(identity.to_string()).unwrap_or_default();
+            unsafe { f(cs.as_ptr(), 0, 0, ops.find_ctx) }
+        });
+        let found_candidate = candidate_from_json(&found);
+        if candidate_ok(&found_candidate) {
+            latest_version = Some(downloaded.clone());
+        }
+    }
+
+    if download_only && latest_version.is_none() {
+        result.payload_id = current.payload_id.clone();
+        result.message = "cannot discover a newer Roblox release".to_string();
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    }
+
+    let nothing_newer = match &latest_version {
+        Some(latest) => current.version_code >= latest.code,
+        None => startup_preflight,
+    };
+    let up_to_date = current_valid && nothing_newer && current.version_code >= preferred.version_code;
+    let (runtime_ok, runtime_build_id) = flow.runtime_build_id(&runtime_binary);
+    let repair_marker = serde_json::json!({
+        "payload_id": current.payload_id,
+        "runtime_build_id": runtime_build_id,
+    });
+    let installed_valid = installed.error.is_empty() && !installed.payload_id.is_empty();
+    let repair = up_to_date
+        && !download_only
+        && runtime_ok
+        && installed_valid
+        && installed.payload_id == current.payload_id
+        && !installed.host_abi_profile.is_empty()
+        && state.get("repair_attempted") != Some(&repair_marker)
+        && match ops_fn::<NeedsRepairCb>(ops.needs_repair) {
+            Some(f) => {
+                let cs = CString::new(result_json(&current).to_string()).unwrap_or_default();
+                let rc = unsafe { f(cs.as_ptr(), ops.needs_repair_ctx) };
+                rc != 0
+            }
+            None => false,
+        };
+    if up_to_date && !repair {
+        result.payload_id = current.payload_id.clone();
+        result.message = format!("Roblox {} is installed", current.version_name);
+        if !download_only {
+            let mut keep = flow.reference_payload_ids();
+            if downloaded_valid {
+                if let Some(id) = state
+                    .get("latest_downloaded")
+                    .and_then(|d| d.get("payload_id"))
+                    .and_then(|v| v.as_str())
+                {
+                    keep.push(id.to_string());
+                }
+            }
+            result.message.push_str(&flow.collect_garbage_suffix(&keep));
+        }
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    }
+    if startup_preflight && !install_waiting && current_valid && !repair {
+        result.payload_id = current.payload_id.clone();
+        result.message = format!(
+            "Roblox {} is installed; a newer Roblox waits for Update",
+            current.version_name
+        );
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    }
+
+    let plans: Vec<serde_json::Value> = if repair {
+        state["repair_attempted"] = repair_marker;
+        vec![serde_json::json!({
+            "version_name": current.version_name,
+            "version_code": current.version_code,
+            "exact_build_id": null,
+            "exact_supported": false,
+            "reuse_installed": true,
+            "origin": "repair",
+        })]
+    } else {
+        let plan_input = serde_json::json!({
+            "profiles": profiles.iter().map(|p| serde_json::json!({
+                "version_name": p.version_name,
+                "version_code": p.version_code,
+                "elf_build_id": p.elf_build_id,
+            })).collect::<Vec<_>>(),
+            "preferred": {
+                "version_name": preferred.version_name,
+                "version_code": preferred.version_code,
+                "elf_build_id": preferred.elf_build_id,
+            },
+            "latest": match &latest_version {
+                Some(l) => serde_json::json!({
+                    "present": true, "valid": true,
+                    "version_name": l.name, "version_code": l.code,
+                }),
+                None => serde_json::json!({}),
+            },
+            "current": {"valid": current_valid, "version_code": current.version_code},
+            "installed": {
+                "valid": installed_valid,
+                "version_name": installed.version_name,
+                "version_code": installed.version_code,
+                "has_host_abi_profile": !installed.host_abi_profile.is_empty(),
+                "has_compatibility_manifest": !installed.compatibility_manifest.is_empty(),
+            },
+        });
+        plan_update_candidates(&plan_input)
+    };
+    if plans.is_empty() {
+        if !current_valid {
+            result.error = "no Roblox payload is available to install".to_string();
+            return flow.finish(&mut state, &mut result, supported_version_code);
+        }
+        result.payload_id = current.payload_id.clone();
+        result.message = format!(
+            "installed Roblox {} ({}) remains installed",
+            current.version_name, current.version_code
+        );
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    }
+
+    let workspace = match unique_directory(&cache_root.join("downloads/native-updater")) {
+        Ok(w) => w,
+        Err(e) => {
+            result.error = e;
+            return flow.finish(&mut state, &mut result, supported_version_code);
+        }
+    };
+    let mut blocked = String::new();
+    let mut block = |reason: String| {
+        if !blocked.is_empty() {
+            blocked.push_str("; ");
+        }
+        blocked.push_str(&reason);
+    };
+    let now = now_epoch_secs();
+    state = retry_store(&state, &data_root, now);
+    let back_off = (startup_preflight || download_only) && current_valid;
+    let mut attempt: usize = 0;
+    let mut examined = flow.reference_payload_ids();
+    let backend_name = input
+        .get("canary_backend_name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let backend_code = input
+        .get("canary_graphics_backend")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(0);
+
+    for plan in &plans {
+        let description = format!(
+            "Roblox {} ({})",
+            plan.get("version_name").and_then(|v| v.as_str()).unwrap_or(""),
+            plan.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0)
+        );
+        attempt += 1;
+        let exact_supported = plan.get("exact_supported").and_then(|v| v.as_bool()).unwrap_or(false);
+        let reuse_installed = plan.get("reuse_installed").and_then(|v| v.as_bool()).unwrap_or(false);
+        let identity_json = serde_json::json!({
+            "version_name": plan.get("version_name").and_then(|v| v.as_str()).unwrap_or(""),
+            "version_code": plan.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
+            "exact_build_id": plan.get("exact_build_id"),
+        });
+        let mut candidate: CandidateOutcome;
+        let mut rederive_installed = false;
+        if reuse_installed {
+            candidate = CandidateOutcome {
+                staged: installed.clone(),
+                version_name: plan.get("version_name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                version_code: plan.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
+                exact_build_id: plan.get("exact_build_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                exact_supported,
+                profile: installed.host_abi_profile.clone(),
+                compatibility: installed.compatibility_manifest.clone(),
+                error: String::new(),
+            };
+            let lacks = if exact_supported {
+                false
+            } else {
+                match ops_fn::<LacksFmodCb>(ops.lacks_fmod) {
+                    Some(f) => {
+                        let cs = CString::new(installed.compatibility_manifest.as_str()).unwrap_or_default();
+                        let rc = unsafe { f(cs.as_ptr(), ops.lacks_fmod_ctx) };
+                        rc != 0
+                    }
+                    None => false,
+                }
+            };
+            if !exact_supported && lacks {
+                candidate.profile.clear();
+                candidate.compatibility.clear();
+                rederive_installed = true;
+            }
+        } else {
+            let found = flow.call_json(ops_fn::<FindStagedCb>(ops.find_staged), ops.find_ctx, |f| {
+                let cs = CString::new(identity_json.to_string()).unwrap_or_default();
+                unsafe { f(cs.as_ptr(), if exact_supported { 1 } else { 0 }, 1, ops.find_ctx) }
+            });
+            candidate = candidate_from_json(&found);
+            let download_key = format!(
+                "download:{}",
+                plan.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0)
+            );
+            if !candidate_ok(&candidate) && back_off && retry_contains(&state, &download_key) {
+                block(format!(
+                    "{description} was not downloaded again: it failed less than 6 hours ago"
+                ));
+                continue;
+            }
+            if !candidate_ok(&candidate) {
+                flow.save_phase(&mut state, "downloading");
+                let downloaded = flow.call_json(ops_fn::<DownloadCandidateFn>(ops.download_candidate), ops.download_ctx, |f| {
+                    let id_cs = CString::new(identity_json.to_string()).unwrap_or_default();
+                    let ws = workspace.join(format!("candidate-{attempt}"));
+                    let ws_cs = CString::new(ws.as_os_str().as_bytes()).unwrap_or_default();
+                    unsafe { f(id_cs.as_ptr(), if exact_supported { 1 } else { 0 }, ws_cs.as_ptr(), ops.download_ctx) }
+                });
+                candidate = candidate_from_json(&downloaded);
+                if candidate_ok(&candidate) {
+                    if let Some(retry) = state
+                        .get_mut("retry_after")
+                        .and_then(|v| v.as_object_mut())
+                    {
+                        retry.remove(&download_key);
+                    }
+                } else {
+                    retry_insert(&mut state, &download_key, now, &candidate.error.clone());
+                }
+            }
+        }
+        if candidate_ok(&candidate) {
+            let restaged = flow.call_json(ops_fn::<AddVoiceFn>(ops.add_voice), ops.add_voice_ctx, |f| {
+                let staged_cs =
+                    CString::new(result_json(&candidate.staged).to_string()).unwrap_or_default();
+                let id_cs = CString::new(identity_json.to_string()).unwrap_or_default();
+                let ws = workspace.join(format!("restage-{attempt}"));
+                let ws_cs = CString::new(ws.as_os_str().as_bytes()).unwrap_or_default();
+                unsafe { f(staged_cs.as_ptr(), id_cs.as_ptr(), ws_cs.as_ptr(), ops.add_voice_ctx) }
+            });
+            let restaged_result = store_result_from(&restaged);
+            if restaged_result.error.is_empty() && restaged_result.payload_id.is_empty()
+                || !restaged_result.error.is_empty()
+            {
+                candidate.error = restaged_result.error.clone();
+            }
+        }
+        if !candidate_ok(&candidate) {
+            flow.save_phase(&mut state, "blocked");
+            block(format!("{description} could not be prepared: {}", candidate.error));
+            continue;
+        }
+        examined.push(candidate.staged.payload_id.clone());
+        if stored_version(state.get("latest_downloaded").unwrap_or(&serde_json::Value::Null)).code
+            <= candidate.staged.version_code
+        {
+            state["latest_downloaded"] = serde_json::json!({
+                "payload_id": candidate.staged.payload_id,
+                "version_name": candidate.staged.version_name,
+                "version_code": candidate.staged.version_code,
+            });
+        }
+        let rejection_key = match ops_fn::<RejectionKeyCb>(ops.rejection_key) {
+            Some(f) => {
+                let staged_cs =
+                    CString::new(result_json(&candidate.staged).to_string()).unwrap_or_default();
+                let raw = unsafe { f(staged_cs.as_ptr(), backend_code as i32, ops.rejection_key_ctx) };
+                if raw.is_null() {
+                    String::new()
+                } else {
+                    let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().to_string();
+                    unsafe {
+                        let _ = CString::from_raw(raw);
+                    }
+                    text
+                }
+            }
+            None => String::new(),
+        };
+        let rejected = (startup_preflight || download_only)
+            && current_valid
+            && !rejection_key.is_empty()
+            && retry_contains(&state, &rejection_key);
+        if download_only && !rejected {
+            result.payload_id = current.payload_id.clone();
+            result.message = format!(
+                "Roblox {} is downloaded; Update on Home installs it",
+                candidate.staged.version_name
+            );
+            flow.save_phase(&mut state, "ready");
+            remove_tree_best_effort(&workspace);
+            return flow.finish(&mut state, &mut result, supported_version_code);
+        }
+        let mut note_rejected = |state: &mut serde_json::Value, candidate: &CandidateOutcome| {
+            let (runtime_ok, runtime_id) = flow.runtime_build_id(&runtime_binary);
+            if !runtime_ok {
+                return;
+            }
+            if let Some(previous) = state.get("latest_rejected") {
+                let previous_runtime = previous.get("runtime_build_id");
+                if previous.is_object()
+                    && previous_runtime == Some(&serde_json::Value::String(runtime_id.clone()))
+                    && stored_version(previous).code > candidate.staged.version_code
+                {
+                    return;
+                }
+            }
+            state["latest_rejected"] = serde_json::json!({
+                "payload_id": candidate.staged.payload_id,
+                "version_name": candidate.staged.version_name,
+                "version_code": candidate.staged.version_code,
+                "runtime_build_id": runtime_id,
+            });
+        };
+        if rejected {
+            note_rejected(&mut state, &candidate);
+            block(format!("{description} cannot run with this Melon"));
+            continue;
+        }
+
+        flow.save_phase(&mut state, "verifying");
+        let mut candidate_error = String::new();
+        let mut candidate_rejected = false;
+        let mut check_libraries = |reference_dir: &str,
+                                   candidate_error: &mut String,
+                                   candidate_rejected: &mut bool| {
+            let v = flow.call_json(ops_fn::<NewNativeLibsCb>(ops.new_native_libs), ops.new_native_libs_ctx, |f| {
+                let ref_cs = CString::new(reference_dir).unwrap_or_default();
+                let cand_cs =
+                    CString::new(candidate.staged.payload_directory.as_str()).unwrap_or_default();
+                unsafe { f(ref_cs.as_ptr(), cand_cs.as_ptr(), ops.new_native_libs_ctx) }
+            });
+            let listing_error = v.get("error").and_then(|x| x.as_str()).unwrap_or("");
+            if !listing_error.is_empty() {
+                *candidate_error = listing_error.to_string();
+                return;
+            }
+            let added: Vec<String> = v
+                .get("added")
+                .and_then(|x| x.as_array())
+                .map(|items| {
+                    items
+                        .iter()
+                        .filter_map(|i| i.as_str().map(|s| s.to_string()))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if added.is_empty() {
+                return;
+            }
+            *candidate_error = "it ships native libraries Melon does not load:".to_string();
+            for name in &added {
+                candidate_error.push(' ');
+                candidate_error.push_str(name);
+            }
+            *candidate_rejected = true;
+        };
+        if !candidate.exact_supported {
+            let preferred_ref = format!(
+                "{}/payloads/{}-{}",
+                data_root.display(),
+                preferred.version_code,
+                preferred.elf_build_id
+            );
+            check_libraries(&preferred_ref, &mut candidate_error, &mut candidate_rejected);
+        }
+        if candidate_error.is_empty() && !candidate.exact_supported && candidate.profile.is_empty() {
+            let resolve_input = serde_json::json!({
+                "installed": if rederive_installed {
+                    serde_json::json!({"valid": false})
+                } else {
+                    serde_json::json!({
+                        "valid": installed_valid,
+                        "payload_id": installed.payload_id,
+                        "payload_directory": installed.payload_directory,
+                        "host_abi_profile": installed.host_abi_profile,
+                        "compatibility_manifest": installed.compatibility_manifest,
+                        "build_id": installed.build_id,
+                    })
+                },
+            });
+            let reference = flow.call_json(ops_fn::<ResolveRefCb>(ops.resolve_ref), ops.resolve_ctx, |f| {
+                let mut input = resolve_input.clone();
+                input["workspace"] = serde_json::json!(workspace.display().to_string());
+                let cs = CString::new(input.to_string()).unwrap_or_default();
+                unsafe { f(cs.as_ptr(), ops.resolve_ctx) }
+            });
+            let ref_error = reference.get("error").and_then(|v| v.as_str()).unwrap_or("");
+            let ref_ok = ref_error.is_empty()
+                && !reference.get("library").and_then(|v| v.as_str()).unwrap_or("").is_empty()
+                && !reference.get("profile").and_then(|v| v.as_str()).unwrap_or("").is_empty();
+            if !ref_ok {
+                candidate_error = ref_error.to_string();
+            } else {
+                let library = reference.get("library").and_then(|v| v.as_str()).unwrap_or("");
+                let reference_dir = Path::new(library)
+                    .parent()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_default();
+                check_libraries(&reference_dir, &mut candidate_error, &mut candidate_rejected);
+            }
+            if candidate_error.is_empty() && ref_ok {
+                flow.progress("Checking latest Roblox compatibility...");
+                let manifests: Vec<serde_json::Value> = reference
+                    .get("compatibility_manifests")
+                    .and_then(|v| v.as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                let derive_options = serde_json::json!({
+                    "reference_library": reference.get("library").and_then(|v| v.as_str()).unwrap_or(""),
+                    "reference_profile": reference.get("profile").and_then(|v| v.as_str()).unwrap_or(""),
+                    "reference_compatibility_manifests": manifests,
+                    "runtime_fallback_library": reference.get("runtime_fallback_library").and_then(|v| v.as_str()).unwrap_or(""),
+                    "candidate_payload_directory": candidate.staged.payload_directory,
+                    "output_directory": workspace.join(format!("derived-{attempt}")).display().to_string(),
+                });
+                let derived = flow.call_json(ops_fn::<DeriveCb>(ops.derive), ops.derive_ctx, |f| {
+                    let cs = CString::new(derive_options.to_string()).unwrap_or_default();
+                    unsafe { f(cs.as_ptr(), ops.derive_ctx) }
+                });
+                let derived_ok = derived.get("error").and_then(|v| v.as_str()).map(|e| e.is_empty()).unwrap_or(false)
+                    && !derived.get("profile").and_then(|v| v.as_str()).unwrap_or("").is_empty()
+                    && !derived.get("compatibility_manifest").and_then(|v| v.as_str()).unwrap_or("").is_empty();
+                if !derived_ok {
+                    candidate_error = derived
+                        .get("error")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    candidate_rejected = true;
+                } else {
+                    candidate.profile = derived
+                        .get("profile")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    candidate.compatibility = derived
+                        .get("compatibility_manifest")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .to_string();
+                }
+            }
+        }
+
+        let mut promoted = StoreResult::default();
+        let mut test_failed = false;
+        let mut test_problem = String::new();
+        if candidate_error.is_empty() {
+            let promote_input = serde_json::json!({
+                "run_canary": input.get("run_canary").and_then(|v| v.as_bool()).unwrap_or(true),
+                "exact_supported": candidate.exact_supported,
+                "compatibility_manifest": compatibility_manifest,
+                "compatibility": candidate.compatibility,
+                "profile": candidate.profile,
+                "staged": {
+                    "payload_id": candidate.staged.payload_id,
+                    "payload_directory": candidate.staged.payload_directory,
+                    "version_name": candidate.staged.version_name,
+                },
+                "canary_options": {
+                    "runtime_binary": if input.get("runtime_launcher").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
+                        runtime_binary.as_str()
+                    } else {
+                        input.get("runtime_launcher").and_then(|v| v.as_str()).unwrap_or("")
+                    },
+                    "cache_root": cache_root.display().to_string(),
+                    "state_root": input.get("state_root").and_then(|v| v.as_str()).unwrap_or(""),
+                    "graphics_backend": backend_code,
+                },
+            });
+            // The promote callback performs canaries+promotion itself.
+            let promoted_json = flow.call_json(ops_fn::<PromoteCandidateCb>(ops.promote_candidate), ops.promote_ctx, |f| {
+                let cs = CString::new(promote_input.to_string()).unwrap_or_default();
+                unsafe { f(cs.as_ptr(), ops.promote_ctx) }
+            });
+            promoted = store_result_from(
+                promoted_json.get("promoted").unwrap_or(&serde_json::Value::Null),
+            );
+            test_failed = promoted_json
+                .get("test_failed")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            test_problem = promoted_json
+                .get("test_problem")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            if promoted.error.is_empty() && promoted.payload_id.is_empty()
+                || !promoted.error.is_empty()
+            {
+                candidate_error = promoted.error.clone();
+            }
+        }
+        if candidate_error.is_empty() && promoted.error.is_empty() && !promoted.payload_id.is_empty() {
+            let passed = input.get("run_canary").and_then(|v| v.as_bool()).unwrap_or(true)
+                && test_problem.is_empty();
+            if test_failed {
+                note_rejected(&mut state, &candidate);
+            } else if passed
+                && stored_version(state.get("latest_rejected").unwrap_or(&serde_json::Value::Null)).code
+                    <= promoted.version_code
+            {
+                state.as_object_mut().map(|m| m.remove("latest_rejected"));
+            }
+            result.changed = !current_valid || current.payload_id != promoted.payload_id;
+            result.payload_id = promoted.payload_id.clone();
+            let label = format!("Roblox {} ({})", promoted.version_name, promoted.version_code);
+            result.message = if candidate.exact_supported {
+                format!("installed exact-supported {label}")
+            } else if passed {
+                format!("{label} passed two {backend_name} graphics canaries and is current")
+            } else {
+                format!(
+                    "installed {label}{}",
+                    if input.get("run_canary").and_then(|v| v.as_bool()).unwrap_or(true) {
+                        ""
+                    } else {
+                        " without a test launch"
+                    }
+                )
+            };
+            if !test_problem.is_empty() {
+                result.message.push_str(&format!("; {test_problem}"));
+            }
+            if !blocked.is_empty() {
+                result.message.push_str(&format!("; {blocked}"));
+            }
+            result.message.push_str(&flow.collect_garbage_suffix(&examined));
+            remove_tree_best_effort(&workspace);
+            return flow.finish(&mut state, &mut result, supported_version_code);
+        }
+        if candidate_rejected {
+            if !rejection_key.is_empty() {
+                retry_insert(&mut state, &rejection_key, now, &candidate_error.clone());
+                if let Some(f) = ops_fn::<SaveStateCb>(ops.save_state) {
+                    if let Ok(cs) = CString::new(state.to_string()) {
+                        unsafe { f(cs.as_ptr(), ops.save_state_ctx) };
+                    }
+                }
+            }
+            note_rejected(&mut state, &candidate);
+        }
+        block(format!("{description} was rejected: {candidate_error}"));
+    }
+
+    remove_tree_best_effort(&workspace);
+    if !current_valid {
+        result.error = format!("no Roblox payload could be installed; {blocked}");
+        return flow.finish(&mut state, &mut result, supported_version_code);
+    }
+    flow.save_phase(&mut state, "blocked");
+    result.payload_id = current.payload_id.clone();
+    result.stale = latest_version
+        .as_ref()
+        .map(|l| current.version_code < l.code)
+        .unwrap_or(false);
+    result.message = format!(
+        "kept Roblox {} ({}); {blocked}",
+        current.version_name, current.version_code
+    );
+    if result.stale {
+        if let Some(latest) = &latest_version {
+            result.message.push_str(&format!(
+                "; Roblox {} is published, so this session can be rejected as outdated",
+                latest.name
+            ));
+        }
+    }
+    flow.finish(&mut state, &mut result, supported_version_code)
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_run_update(
+    input_json: *const c_char,
+    ops: *const RunOps,
+) -> *mut c_char {
+    if input_json.is_null() || ops.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let ops_ref = unsafe { &*ops };
+    let result = run_update_flow(&input, ops_ref);
+    let doc = serde_json::json!({
+        "changed": result.changed,
+        "stale": result.stale,
+        "outdated": result.outdated,
+        "payload_id": result.payload_id,
+        "message": result.message,
+        "error": result.error,
+        "warnings": result.warnings,
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -6321,5 +7372,294 @@ mod tests {
             unique_directory(&blocker.join("sub")).unwrap_err(),
             "cannot create native updater cache"
         );
+    }
+
+    struct FakeRun {
+        latest: serde_json::Value,
+        inspect: serde_json::Value,
+        verify: serde_json::Value,
+        rollback_result: serde_json::Value,
+        find: serde_json::Value,
+        download: serde_json::Value,
+        voice: serde_json::Value,
+        reference: serde_json::Value,
+        derived: serde_json::Value,
+        promote: serde_json::Value,
+        newlibs: serde_json::Value,
+        rejection_key: String,
+        runtime_id: serde_json::Value,
+        needs_repair: bool,
+        lacks_fmod: bool,
+        garbage: serde_json::Value,
+        refids: serde_json::Value,
+        unsafe_latest: serde_json::Value,
+        saved: Vec<serde_json::Value>,
+        calls: Vec<String>,
+    }
+    fn fake_json(ctx: *mut std::ffi::c_void, pick: impl Fn(&FakeRun) -> serde_json::Value) -> *mut c_char {
+        let ops = unsafe { &*(ctx as *const FakeRun) };
+        CString::new(pick(ops).to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fr_check(ctx: *mut std::ffi::c_void) -> *mut c_char {
+        unsafe { &mut *(ctx as *mut FakeRun) }.calls.push("check".into());
+        fake_json(ctx, |o| o.latest.clone())
+    }
+    unsafe extern "C" fn fr_inspect(ctx: *mut std::ffi::c_void) -> *mut c_char {
+        fake_json(ctx, |o| o.inspect.clone())
+    }
+    unsafe extern "C" fn fr_verify(ctx: *mut std::ffi::c_void) -> *mut c_char {
+        fake_json(ctx, |o| o.verify.clone())
+    }
+    unsafe extern "C" fn fr_rollback(ctx: *mut std::ffi::c_void) -> *mut c_char {
+        fake_json(ctx, |o| o.rollback_result.clone())
+    }
+    unsafe extern "C" fn fr_find(id: *const c_char, _e: i32, _v: i32, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        unsafe { &mut *(ctx as *mut FakeRun) }.calls.push(format!("find:{}", unsafe { CStr::from_ptr(id) }.to_string_lossy()));
+        fake_json(ctx, |o| o.find.clone())
+    }
+    unsafe extern "C" fn fr_download(id: *const c_char, _e: i32, _ws: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        unsafe { &mut *(ctx as *mut FakeRun) }.calls.push(format!("download:{}", unsafe { CStr::from_ptr(id) }.to_string_lossy()));
+        fake_json(ctx, |o| o.download.clone())
+    }
+    unsafe extern "C" fn fr_voice(_s: *const c_char, _i: *const c_char, _w: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        fake_json(ctx, |o| o.voice.clone())
+    }
+    unsafe extern "C" fn fr_resolve(_ws: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        unsafe { &mut *(ctx as *mut FakeRun) }.calls.push("resolve".into());
+        fake_json(ctx, |o| o.reference.clone())
+    }
+    unsafe extern "C" fn fr_derive(_o: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        unsafe { &mut *(ctx as *mut FakeRun) }.calls.push("derive".into());
+        fake_json(ctx, |o| o.derived.clone())
+    }
+    unsafe extern "C" fn fr_promote(input: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        unsafe { &mut *(ctx as *mut FakeRun) }.calls.push(format!("promote:{}", unsafe { CStr::from_ptr(input) }.to_string_lossy()));
+        fake_json(ctx, |o| o.promote.clone())
+    }
+    unsafe extern "C" fn fr_newlibs(_r: *const c_char, _c: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        fake_json(ctx, |o| o.newlibs.clone())
+    }
+    unsafe extern "C" fn fr_rejection(_s: *const c_char, _b: i32, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &*(ctx as *const FakeRun) };
+        CString::new(ops.rejection_key.as_str()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fr_runtime_id(_p: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        fake_json(ctx, |o| o.runtime_id.clone())
+    }
+    unsafe extern "C" fn fr_needs_repair(_j: *const c_char, ctx: *mut std::ffi::c_void) -> i32 {
+        if unsafe { &*(ctx as *const FakeRun) }.needs_repair { 1 } else { 0 }
+    }
+    unsafe extern "C" fn fr_lacks(_p: *const c_char, ctx: *mut std::ffi::c_void) -> i32 {
+        if unsafe { &*(ctx as *const FakeRun) }.lacks_fmod { 1 } else { 0 }
+    }
+    unsafe extern "C" fn fr_garbage(_k: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        fake_json(ctx, |o| o.garbage.clone())
+    }
+    unsafe extern "C" fn fr_refids(ctx: *mut std::ffi::c_void) -> *mut c_char {
+        fake_json(ctx, |o| o.refids.clone())
+    }
+    unsafe extern "C" fn fr_save(state: *const c_char, ctx: *mut std::ffi::c_void) {
+        let ops = unsafe { &mut *(ctx as *mut FakeRun) };
+        ops.saved.push(serde_json::from_str(unsafe { CStr::from_ptr(state) }.to_string_lossy().as_ref()).unwrap_or(serde_json::Value::Null));
+    }
+    unsafe extern "C" fn fr_unsafe(_installed: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        fake_json(ctx, |o| o.unsafe_latest.clone())
+    }
+    unsafe extern "C" fn fr_progress(msg: *const c_char, ctx: *mut std::ffi::c_void) {
+        let ops = unsafe { &mut *(ctx as *mut FakeRun) };
+        ops.calls.push(format!("P:{}", unsafe { CStr::from_ptr(msg) }.to_string_lossy()));
+    }
+
+    fn run_ops_for(fake: &mut FakeRun) -> RunOps {
+        let ctx = fake as *mut FakeRun as *mut std::ffi::c_void;
+        RunOps {
+            check_latest: fr_check as usize, check_ctx: ctx,
+            inspect_current: fr_inspect as usize, inspect_ctx: ctx,
+            verify_current: fr_verify as usize, verify_ctx: ctx,
+            rollback: fr_rollback as usize, rollback_ctx: ctx,
+            find_staged: fr_find as usize, find_ctx: ctx,
+            download_candidate: fr_download as usize, download_ctx: ctx,
+            add_voice: fr_voice as usize, add_voice_ctx: ctx,
+            resolve_ref: fr_resolve as usize, resolve_ctx: ctx,
+            derive: fr_derive as usize, derive_ctx: ctx,
+            promote_candidate: fr_promote as usize, promote_ctx: ctx,
+            new_native_libs: fr_newlibs as usize, new_native_libs_ctx: ctx,
+            rejection_key: fr_rejection as usize, rejection_key_ctx: ctx,
+            runtime_id: fr_runtime_id as usize, runtime_id_ctx: ctx,
+            needs_repair: fr_needs_repair as usize, needs_repair_ctx: ctx,
+            lacks_fmod: fr_lacks as usize, lacks_fmod_ctx: ctx,
+            garbage: fr_garbage as usize, garbage_ctx: ctx,
+            reference_ids: fr_refids as usize, reference_ids_ctx: ctx,
+            save_state: fr_save as usize, save_state_ctx: ctx,
+            unsafe_latest: fr_unsafe as usize, unsafe_ctx: ctx,
+            progress: fr_progress as usize, progress_ctx: ctx,
+        }
+    }
+
+    fn store_json(id: &str, name: &str, code: u64, build: &str) -> serde_json::Value {
+        serde_json::json!({
+            "payload_id": id, "payload_directory": format!("/store/payloads/{id}"),
+            "version_name": name, "version_code": code, "build_id": build,
+            "host_abi_profile": "", "compatibility_manifest": "", "approval_receipt": "",
+            "error": ""
+        })
+    }
+
+    fn run_setup(dir: &Path, automatic: bool) -> (PathBuf, PathBuf) {
+        std::fs::create_dir_all(dir).unwrap();
+        let config = dir.join("config.yaml");
+        std::fs::write(&config, format!(
+            "version: 1\nupdates:\n  automatic: {automatic}\n  source: github\n"
+        )).unwrap();
+        let catalog = dir.join("catalog.json");
+        std::fs::write(&catalog, format!(
+            r#"{{"schema_version":1,"profiles":[{{"status":"supported","default_allowed":true,"allow_legacy_binary_patches":false,"abi":"x86_64","version_name":"2.7","version_code":7,"elf_build_id":"{}"}}]}}"#,
+            "a".repeat(40)
+        )).unwrap();
+        (config, catalog)
+    }
+
+    fn run_input(dir: &Path, config: &Path, catalog: &Path, overrides: serde_json::Value) -> serde_json::Value {
+        let mut v = serde_json::json!({
+            "data_root": dir.join("data").display().to_string(),
+            "cache_root": dir.join("cache").display().to_string(),
+            "state_root": dir.join("state").display().to_string(),
+            "config_file": config.display().to_string(),
+            "compatibility_manifest": catalog.display().to_string(),
+            "runtime_binary": "/bin/melon",
+            "runtime_launcher": "",
+            "guest_abi": "x86_64",
+            "startup_preflight": false,
+            "install_waiting": false,
+            "check_latest": true,
+            "run_canary": true,
+            "download_only": false,
+            "force_run_latest": false,
+            "canary_graphics_backend": 0,
+            "canary_backend_name": "direct-vulkan",
+            "state": {}
+        });
+        if let Some(obj) = overrides.as_object() {
+            for (k, val) in obj {
+                v[k] = val.clone();
+            }
+        }
+        v
+    }
+
+    fn base_run_fake() -> FakeRun {
+        let current = store_json(&pid(7), "2.7", 7, &"a".repeat(40));
+        FakeRun {
+            latest: serde_json::json!({"valid": true, "error": "", "version_name": "2.7", "version_code": 7}),
+            inspect: current.clone(),
+            verify: current.clone(),
+            rollback_result: serde_json::Value::Null,
+            find: serde_json::json!({"error": "", "exact_supported": true, "profile": "", "compatibility": "", "identity": {"version_name": "2.7", "version_code": 7, "exact_build_id": "a"}, "staged": current.clone()}),
+            download: serde_json::json!({"error": "", "exact_supported": true, "profile": "", "compatibility": "", "identity": {"version_name": "2.7", "version_code": 7, "exact_build_id": "a"}, "staged": current.clone()}),
+            voice: current.clone(),
+            reference: serde_json::json!({"error": "", "library": "/ref/lib.so", "profile": "/ref/p.json", "compatibility_manifests": [], "runtime_fallback_library": ""}),
+            derived: serde_json::json!({"error": "", "profile": "/d/p.json", "compatibility_manifest": "/d/c.json"}),
+            promote: serde_json::json!({"error": "", "test_failed": false, "test_problem": "", "promoted": current.clone()}),
+            newlibs: serde_json::json!({"error": "", "added": []}),
+            rejection_key: "rejected:x".into(),
+            runtime_id: serde_json::json!({"ok": true, "build_id": "rt1"}),
+            needs_repair: false,
+            lacks_fmod: false,
+            garbage: serde_json::json!({"error": "", "removed_count": 0, "freed_bytes": 0}),
+            refids: serde_json::json!([]),
+            unsafe_latest: serde_json::json!({"error": "", "payload_id": pid(7), "message": "ok"}),
+            saved: Vec::new(),
+            calls: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn run_update_disabled_and_up_to_date() {
+        let dir = temp_dir("run-disabled");
+        let (config, catalog) = run_setup(&dir, false);
+        let mut fake = base_run_fake();
+        let ops = run_ops_for(&mut fake);
+        let input = run_input(&dir, &config, &catalog, serde_json::json!({"startup_preflight": true}));
+        let r = run_update_flow(&input, &ops);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.message, "automatic Roblox updates are disabled");
+        assert!(fake.saved.iter().any(|s| s["phase"] == "disabled"), "{:?}", fake.saved);
+
+        // Up to date: latest == current == preferred.
+        let dir = temp_dir("run-uptodate");
+        let (config, catalog) = run_setup(&dir, true);
+        let mut fake = base_run_fake();
+        fake.garbage = serde_json::json!({"error": "", "removed_count": 2, "freed_bytes": 3 * 1024 * 1024});
+        let ops = run_ops_for(&mut fake);
+        let r = run_update_flow(&run_input(&dir, &config, &catalog, serde_json::json!({})), &ops);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.message, "Roblox 2.7 is installed; freed 3 MiB from 2 superseded payloads");
+        assert!(!fake.calls.iter().any(|c| c.starts_with("download:")));
+    }
+
+    #[test]
+    fn run_update_promotes_newer() {
+        let dir = temp_dir("run-promote");
+        let (config, catalog) = run_setup(&dir, true);
+        let mut fake = base_run_fake();
+        fake.latest = serde_json::json!({"valid": true, "error": "", "version_name": "2.8", "version_code": 8});
+        fake.verify = store_json(&pid(7), "2.7", 7, &"a".repeat(40));
+        fake.download = serde_json::json!({
+            "error": "", "exact_supported": false, "profile": "", "compatibility": "",
+            "identity": {"version_name": "2.8", "version_code": 8, "exact_build_id": null},
+            "staged": store_json(&pid(8), "2.8", 8, "b")
+        });
+        fake.find = serde_json::json!({"error": "", "staged": {"payload_id": "", "error": ""}});
+        fake.promote = serde_json::json!({
+            "error": "", "test_failed": false, "test_problem": "",
+            "promoted": store_json(&pid(8), "2.8", 8, "b")
+        });
+        let ops = run_ops_for(&mut fake);
+        let r = run_update_flow(&run_input(&dir, &config, &catalog, serde_json::json!({})), &ops);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert!(r.changed);
+        assert!(r.message.contains("passed two direct-vulkan graphics canaries"), "{}", r.message);
+        assert!(fake.saved.iter().any(|s| s["phase"] == "downloading"));
+        assert!(fake.saved.iter().any(|s| s["latest_downloaded"]["payload_id"] == pid(8)));
+        assert!(fake.calls.iter().any(|c| c.starts_with("promote:")));
+    }
+
+    #[test]
+    fn run_update_rejected_by_newlibs_and_backoff() {
+        let dir = temp_dir("run-rejected");
+        let (config, catalog) = run_setup(&dir, true);
+        let mut fake = base_run_fake();
+        fake.latest = serde_json::json!({"valid": true, "error": "", "version_name": "2.8", "version_code": 8});
+        fake.find = serde_json::json!({"error": "", "staged": {"payload_id": "", "error": ""}});
+        fake.download = serde_json::json!({
+            "error": "", "exact_supported": false, "profile": "", "compatibility": "",
+            "identity": {"version_name": "2.8", "version_code": 8, "exact_build_id": null},
+            "staged": store_json(&pid(8), "2.8", 8, "b")
+        });
+        fake.newlibs = serde_json::json!({"error": "", "added": ["libfoo.so"]});
+        let ops = run_ops_for(&mut fake);
+        let r = run_update_flow(&run_input(&dir, &config, &catalog, serde_json::json!({})), &ops);
+        assert!(r.error.is_empty(), "kept current: {}", r.error);
+        assert!(r.message.contains("kept Roblox 2.7 (7)"), "{}", r.message);
+        assert!(r.message.contains("was rejected: it ships native libraries Melon does not load: libfoo.so"), "{}", r.message);
+        assert!(r.stale);
+        // rejection recorded into retry_after + latest_rejected in saved state.
+        let last = fake.saved.last().unwrap();
+        assert!(last["retry_after"].get("rejected:x").is_some(), "{last}");
+        assert_eq!(last["latest_rejected"]["payload_id"], pid(8));
+    }
+
+    #[test]
+    fn run_update_force_unsafe_latest() {
+        let dir = temp_dir("run-force");
+        let (config, catalog) = run_setup(&dir, true);
+        let mut fake = base_run_fake();
+        fake.unsafe_latest = serde_json::json!({"error": "", "payload_id": pid(9), "message": "unsafe ok"});
+        let ops = run_ops_for(&mut fake);
+        let input = run_input(&dir, &config, &catalog, serde_json::json!({"force_run_latest": true}));
+        let r = run_update_flow(&input, &ops);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.message, "unsafe ok");
+        assert_eq!(r.payload_id, pid(9));
     }
 }
