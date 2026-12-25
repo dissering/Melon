@@ -6584,6 +6584,106 @@ pub extern "C" fn melon_ps_status_json(
     out_string(&doc.to_string())
 }
 
+
+// ------------------------------------------------- coordinator entry glue --
+
+pub fn acquire_update_lock(root: &Path) -> Result<std::fs::File, String> {
+    std::fs::create_dir_all(root)
+        .map_err(|_| "cannot create updater data root".to_string())?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true)
+        .create(true)
+        .custom_flags(0o400000 | 0o2000000)
+        .mode(0o600);
+    let file = opts
+        .open(root.join(".native-update.lock"))
+        .map_err(|_| "cannot open native updater lock".to_string())?;
+    lock_exclusive_within(file.as_raw_fd(), 600_000, "Roblox updater lock")?;
+    Ok(file)
+}
+
+/// The update lock is held, so no live run owns one of these.
+pub fn remove_stale_workspaces(parent: &Path) {
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return;
+    };
+    let mut stale: Vec<PathBuf> = Vec::new();
+    for entry in entries.flatten() {
+        if entry.file_name().to_string_lossy().starts_with(".update-") {
+            stale.push(entry.path());
+        }
+    }
+    for entry in stale {
+        let is_real_dir = std::fs::symlink_metadata(&entry)
+            .map(|m| m.is_dir() && !m.file_type().is_symlink())
+            .unwrap_or(false);
+        if is_real_dir {
+            let _ = std::fs::remove_dir_all(&entry);
+        } else {
+            let _ = std::fs::remove_file(&entry);
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_acquire_update_lock(
+    root: *const c_char,
+    err_out: *mut *mut c_char,
+) -> i32 {
+    if root.is_null() {
+        return -1;
+    }
+    let root_path =
+        Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    match acquire_update_lock(root_path) {
+        Ok(file) => {
+            use std::os::unix::io::IntoRawFd;
+            file.into_raw_fd()
+        }
+        Err(error) => {
+            if !err_out.is_null() {
+                if let Ok(cs) = CString::new(error) {
+                    unsafe { *err_out = cs.into_raw() };
+                }
+            }
+            -1
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_remove_stale_workspaces(parent: *const c_char) {
+    if parent.is_null() {
+        return;
+    }
+    let parent_path =
+        Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(parent) }.to_bytes()));
+    remove_stale_workspaces(parent_path);
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_trace_enabled() -> i32 {
+    if trace_enabled() {
+        1
+    } else {
+        0
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_trace_report(name: *const c_char, elapsed_ms: i64) {
+    if name.is_null() {
+        return;
+    }
+    let name = cstr(name);
+    if name.is_empty() {
+        return;
+    }
+    if trace_enabled() {
+        eprint!("  [update] {name} {elapsed_ms} ms\n");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -9182,5 +9282,31 @@ mod payload_store_leftover_tests {
         let text = payload_status_json(&root).unwrap();
         assert!(text.contains("\"payload_id\": \"25104-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\""), "{text}");
         assert!(text.contains("\"phase\": \"current\""), "{text}");
+    }
+}
+
+#[cfg(test)]
+mod coordinator_entry_tests {
+    use super::*;
+
+    #[test]
+    fn update_lock_and_stale_workspaces() {
+        let root = PathBuf::from(format!(
+            "/tmp/melon-uc-lock-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let _file = acquire_update_lock(&root).unwrap();
+        assert!(root.join(".native-update.lock").is_file());
+        // Stale workspace cleanup removes only .update-* entries.
+        let parent = root.join("ws");
+        std::fs::create_dir_all(parent.join(".update-abc")).unwrap();
+        std::fs::create_dir_all(parent.join("keep")).unwrap();
+        std::fs::write(parent.join(".update-file"), b"x").unwrap();
+        remove_stale_workspaces(&parent);
+        assert!(!parent.join(".update-abc").exists());
+        assert!(!parent.join(".update-file").exists());
+        assert!(parent.join("keep").exists());
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -120,6 +120,10 @@ char* melon_uc_plan_candidates(const char* input_json);
 char* melon_uc_resolve_reference(const char* input_json);
 char* melon_uc_locate_runtime(const char* updater);
 int melon_uc_lacks_fmod(const char* text);
+int melon_uc_acquire_update_lock(const char* root, char** err_out);
+void melon_uc_remove_stale_workspaces(const char* parent);
+int melon_uc_trace_enabled();
+void melon_uc_trace_report(const char* name, int64_t elapsed_ms);
 char* melon_uc_find_staged(const char* input_json, size_t inspect_addr,
                            void* inspect_ctx, size_t verify_addr,
                            void* verify_ctx);
@@ -151,22 +155,13 @@ std::string TakeUcString(char* text) {
 class UpdateLock final {
  public:
   UpdateLock(const std::filesystem::path& root, std::string* error) {
-    std::error_code filesystem_error;
-    std::filesystem::create_directories(root, filesystem_error);
-    if (filesystem_error) {
-      *error = "cannot create updater data root";
-      return;
+    char* error_message = nullptr;
+    descriptor_ = melon_uc_acquire_update_lock(root.c_str(), &error_message);
+    if (descriptor_ < 0 && error != nullptr) {
+      *error = error_message != nullptr ? error_message
+                                        : "cannot open native updater lock";
     }
-    descriptor_ = open((root / ".native-update.lock").c_str(),
-                       O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-    std::string lock_error = "cannot open native updater lock";
-    if (descriptor_ < 0 ||
-        !LockExclusiveWithin(descriptor_, std::chrono::minutes(10),
-                             "Roblox updater lock", &lock_error)) {
-      if (descriptor_ >= 0) close(descriptor_);
-      descriptor_ = -1;
-      *error = lock_error;
-    }
+    melon_state_free_string(error_message);
   }
 
   ~UpdateLock() {
@@ -185,18 +180,6 @@ void Progress(int descriptor, std::string_view message) {
   (void)send(descriptor, packet.data(), packet.size(), MSG_NOSIGNAL);
 }
 
-bool TraceFlagEnabled(const char* name) {
-  const char* value = std::getenv(name);
-  return value != nullptr && value[0] != '\0' && std::strcmp(value, "0") != 0;
-}
-
-bool UpdateTraceEnabled() {
-  static const bool enabled = TraceFlagEnabled("MELON_UPDATE_TRACE") ||
-                              TraceFlagEnabled("MELON_TRACE_ALL") ||
-                              TraceFlagEnabled("MELON_FULL_TRACE");
-  return enabled;
-}
-
 // A first install downloads, verifies, canaries, and promotes several hundred
 // MiB. Without a per-stage breakdown there is no way to tell which stage owns
 // the wall-clock time, so the timer reports one line per stage on request.
@@ -212,12 +195,10 @@ class StageTimer final {
 
   void Report() {
     if (name_.empty()) return;
-    if (UpdateTraceEnabled()) {
-      const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-          std::chrono::steady_clock::now() - start_);
-      std::fprintf(stderr, "  [update] %s %lld ms\n", name_.c_str(),
-                   static_cast<long long>(elapsed.count()));
-    }
+    const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - start_);
+    melon_uc_trace_report(name_.c_str(),
+                          static_cast<int64_t>(elapsed.count()));
     name_.clear();
   }
 
@@ -228,21 +209,7 @@ class StageTimer final {
 
 // The update lock is held, so no live run owns one of these.
 void RemoveStaleWorkspaces(const std::filesystem::path& parent) {
-  std::error_code filesystem_error;
-  std::vector<std::filesystem::path> stale;
-  std::filesystem::directory_iterator iterator(
-      parent, std::filesystem::directory_options::none, filesystem_error);
-  const std::filesystem::directory_iterator end;
-  while (!filesystem_error && iterator != end) {
-    if (iterator->path().filename().string().rfind(".update-", 0) == 0) {
-      stale.push_back(iterator->path());
-    }
-    iterator.increment(filesystem_error);
-  }
-  for (const std::filesystem::path& entry : stale) {
-    std::error_code ignored;
-    std::filesystem::remove_all(entry, ignored);
-  }
+  melon_uc_remove_stale_workspaces(parent.c_str());
 }
 
 ProviderVersion StoredVersion(const nlohmann::json& value) {
