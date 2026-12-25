@@ -504,6 +504,23 @@ add_custom_command(
 add_custom_target(melon_github_provider_rust DEPENDS "${MELON_GHP_LIB}")
 add_dependencies(melon_update melon_github_provider_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_GHP_LIB}")
+set(MELON_PIN_LIB
+    "${CMAKE_BINARY_DIR}/pinned-provider-rust/libpinned_provider.a")
+add_custom_command(
+  OUTPUT "${MELON_PIN_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/pinned-provider-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/pinned-provider/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/pinned-provider-rust/target/release/libpinned_provider.a"
+          "${MELON_PIN_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/pinned-provider/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/pinned-provider/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_pinned_provider_rust DEPENDS "${MELON_PIN_LIB}")
+add_dependencies(melon_update melon_pinned_provider_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_PIN_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(

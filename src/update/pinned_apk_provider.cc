@@ -1,30 +1,38 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Pinned-source matching and archive validation live in the Rust
+// pinned-provider crate (crates/pinned-provider); this file keeps the
+// catalog read, the libcurl-based trusted-URL check, and the download
+// orchestration behind the unchanged header API. (The Rust side defers
+// only the trust check: every archive-level failure shares one error
+// string, so the split is not observable.)
 #include "update/pinned_apk_provider.h"
 
-#define JSON_NOEXCEPTION 1
-#include <algorithm>
-#include <cctype>
 #include <nlohmann/json.hpp>
-#include <unordered_set>
+#include <string>
 #include <utility>
 
 #include "compat/guest_abi.h"
 #include "update/compatibility_catalog.h"
 #include "update/payload_integrity.h"
 
+extern "C" {
+char* melon_pin_load(const char* document_json, const char* version_name,
+                     uint64_t version_code, const char* abi);
+void melon_pin_free_string(char* text);
+}
+
 namespace melon::update {
 namespace {
 
-constexpr std::size_t kMaximumArchiveBytes = 1024ULL * 1024ULL * 1024ULL;
 const std::vector<std::string> kDownloadHosts = {
     "github.com", "release-assets.githubusercontent.com",
     "objects.githubusercontent.com"};
 
-bool HexDigest(const std::string& value, std::size_t size) {
-  return value.size() == size &&
-         std::all_of(value.begin(), value.end(), [](unsigned char character) {
-           return (character >= '0' && character <= '9') ||
-                  (character >= 'a' && character <= 'f');
-         });
+std::string TakeString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_pin_free_string(text);
+  return result;
 }
 
 bool MatchesArchive(const std::filesystem::path& path,
@@ -39,8 +47,8 @@ bool MatchesArchive(const std::filesystem::path& path,
 }  // namespace
 
 PinnedApkSource LoadPinnedApkSource(const std::filesystem::path& manifest,
-                                   const ProviderVersion& version,
-                                   std::string_view abi) {
+                                    const ProviderVersion& version,
+                                    std::string_view abi) {
   PinnedApkSource result;
   if (!version) {
     result.error = "invalid pinned APK version";
@@ -53,62 +61,31 @@ PinnedApkSource LoadPinnedApkSource(const std::filesystem::path& manifest,
         "pinned APK source manifest is unavailable or invalid: " + error;
     return result;
   }
-  // Catalog entries without archives are builds the mirror lacks.
-  for (const auto& source : document["profiles"]) {
-    if (!source.is_object() || !source.contains("abi") ||
-        source["abi"] != abi || !source.contains("version_name") ||
-        source["version_name"] != version.version_name ||
-        !source.contains("version_code") ||
-        source["version_code"] != version.version_code ||
-        !source.contains("archives"))
-      continue;
-    if (!result.archives.empty()) {
-      result.error = "pinned APK source is duplicated";
-      return result;
-    }
-    if (!source.contains("elf_build_id") ||
-        !source["elf_build_id"].is_string() ||
-        !HexDigest(source["elf_build_id"].get<std::string>(), 40) ||
-        !source.contains("archives") || !source["archives"].is_array() ||
-        source["archives"].empty() || source["archives"].size() > 4) {
-      result.error = "pinned APK source has invalid identity or archives";
-      return result;
-    }
-    result.build_id = source["elf_build_id"].get<std::string>();
-    std::unordered_set<std::string> filenames;
-    for (const auto& entry : source["archives"]) {
-      if (!entry.is_object() || !entry.contains("filename") ||
-          !entry["filename"].is_string() || !entry.contains("url") ||
-          !entry["url"].is_string() || !entry.contains("sha256") ||
-          !entry["sha256"].is_string() || !entry.contains("size") ||
-          !entry["size"].is_number_unsigned()) {
-        result.error = "pinned APK archive is incomplete";
-        return result;
-      }
-      PinnedApkArchive archive{entry["filename"].get<std::string>(),
-                               entry["url"].get<std::string>(),
-                               entry["sha256"].get<std::string>(),
-                               entry["size"].get<std::size_t>()};
-      if (archive.filename.empty() || archive.filename.size() > 128 ||
-          !std::all_of(archive.filename.begin(), archive.filename.end(),
-                       [](unsigned char character) {
-                         return std::isalnum(character) || character == '.' ||
-                                character == '_' || character == '-';
-                       }) ||
-          std::filesystem::path(archive.filename).extension() != ".apk" ||
-          !filenames.insert(archive.filename).second ||
-          archive.size == 0 || archive.size > kMaximumArchiveBytes ||
-          !HexDigest(archive.sha256, 64) ||
-          !IsTrustedHttpsUrl(archive.url, kDownloadHosts)) {
+  const std::string abi_text(abi);
+  const std::string contents = TakeString(melon_pin_load(
+      document.dump().c_str(), version.version_name.c_str(),
+      version.version_code, abi_text.c_str()));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
+    result.error = "pinned APK source has invalid identity or archives";
+    return result;
+  }
+  result.build_id = blob.value("build_id", std::string());
+  result.error = blob.value("error", std::string());
+  if (blob.contains("archives") && blob["archives"].is_array()) {
+    for (const auto& item : blob["archives"]) {
+      PinnedApkArchive archive;
+      archive.filename = item.value("filename", std::string());
+      archive.url = item.value("url", std::string());
+      archive.sha256 = item.value("sha256", std::string());
+      archive.size = item.value("size", std::size_t{0});
+      if (!IsTrustedHttpsUrl(archive.url, kDownloadHosts)) {
         result.error = "pinned APK archive has an invalid name, URL, or digest";
         return result;
       }
       result.archives.push_back(std::move(archive));
     }
   }
-  if (result.archives.empty())
-    result.error = "no pinned APK source for Roblox " + version.version_name +
-                   " (" + std::string(abi) + ")";
   return result;
 }
 
