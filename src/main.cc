@@ -917,6 +917,34 @@ int main(int argc, char* argv[]) {
             "Melon is already running, but the requested experience "
             "could not be sent to it.");
       } else if (instance_lock->already_running()) {
+        // Multi-instance: relaunch self as the next free isolated instance
+        // (2, 3, ...) under state/instances/<n>, mirroring the CLI, instead
+        // of refusing. The probe lock is released on exec (O_CLOEXEC) and
+        // the child re-acquires its own per-data-root lock.
+        for (int n = 2; n < 100; ++n) {
+          const std::filesystem::path base =
+              paths.state_root() / "instances" / std::to_string(n);
+          const std::filesystem::path child_data_root = base / "data" / "melon";
+          std::error_code mkdir_error;
+          std::filesystem::create_directories(child_data_root, mkdir_error);
+          if (mkdir_error) continue;
+          auto probe = melon::runtime::SingleInstanceLock::Acquire(
+              child_data_root / "instance.lock");
+          if (!probe.acquired()) continue;
+          setenv("MELON_MULTI_INSTANCE", "1", 1);
+          setenv("XDG_CONFIG_HOME", (base / "config").c_str(), 1);
+          setenv("XDG_DATA_HOME", (base / "data").c_str(), 1);
+          setenv("XDG_STATE_HOME", (base / "state").c_str(), 1);
+          std::fprintf(stderr,
+                       "  [melon] already running; starting instance %d\n", n);
+          std::fflush(stderr);
+          char self[4096];
+          const ssize_t len = ::readlink("/proc/self/exe", self, sizeof(self) - 1);
+          if (len <= 0) break;
+          self[len] = '\0';
+          ::execv(self, argv);
+          break;
+        }
         std::cerr << "[FATAL] Melon is already running for this user\n";
         (void)melon::runtime::ShowFailureDialog(
             environment, "An instance of Melon is already running.");

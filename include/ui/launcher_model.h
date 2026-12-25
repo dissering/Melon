@@ -84,7 +84,7 @@ int WindowOpacityInUse(std::string_view saved, const char* variable);
 enum class HomeBackground { kMelon, kOff, kCustom };
 
 struct HomeBackgroundChoice {
-  HomeBackground kind = HomeBackground::kMelon;
+  HomeBackground kind = HomeBackground::kOff;
   // The picture; set only for kCustom.
   std::string image;
 };

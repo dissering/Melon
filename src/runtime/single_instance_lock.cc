@@ -198,6 +198,15 @@ SingleInstanceLock SingleInstanceLock::AcquireForCurrentUser() {
 
 SingleInstanceLock SingleInstanceLock::AcquireForLaunch(
     const Environment& environment, const RuntimePaths& paths) {
+  // Multi-instance (the `melon` CLI sets this for isolated instances, each
+  // with its own data root): lock per data root instead of per user, so
+  // instances with distinct roots run side by side while a second launch
+  // into the same profile still reports already-running.
+  if (environment.GetOr("MELON_MULTI_INSTANCE", "0") == "1") {
+    std::error_code create_error;
+    std::filesystem::create_directories(paths.data_root(), create_error);
+    return Acquire(paths.data_root() / "instance.lock");
+  }
   const std::optional<std::string> canary =
       environment.Get("MELON_ISOLATED_CANARY");
   if (!canary.has_value() || canary->empty() || *canary == "0") {

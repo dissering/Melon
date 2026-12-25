@@ -566,12 +566,13 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       *error = "graphics.texture_compression must be true or false";
       return false;
     }
-    (*environment)["MELON_ETC2_BC_TRANSCODE"] = parsed ? "1" : "0";
+    // Built-in optimization: always on; the file value is validated above
+    // but no longer honoured (there is no toggle for it any more).
+    (*environment)["MELON_ETC2_BC_TRANSCODE"] = "1";
   }
+  (*environment)["MELON_ETC2_ENCODE_BUDGET"] = "1";
   for (const auto& [key, variable] :
-       {std::pair{"graphics.smooth_texture_loading",
-                  "MELON_ETC2_ENCODE_BUDGET"},
-        std::pair{"assets.overlay", "MELON_ASSET_OVERLAY"},
+       {std::pair{"assets.overlay", "MELON_ASSET_OVERLAY"},
         std::pair{"assets.texture_overrides", "MELON_TEXTURE_OVERRIDES"}}) {
     if (const auto setting = value(key); setting.has_value()) {
       bool parsed = false;
@@ -592,7 +593,7 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       *error = "performance.multithreaded_rendering must be true or false";
       return false;
     }
-    (*environment)["MELON_MULTITHREADED_RENDERING"] = parsed ? "1" : "0";
+    (*environment)["MELON_MULTITHREADED_RENDERING"] = "1";
   }
   if (const auto physics_worker_mode = value("performance.physics_worker_mode");
       physics_worker_mode.has_value()) {
@@ -603,8 +604,7 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
           "throughput";
       return false;
     }
-    (*environment)["MELON_PHYSICS_WORKER_MODE"] =
-        std::string(PhysicsWorkerModeName(parsed));
+    (*environment)["MELON_PHYSICS_WORKER_MODE"] = "throughput";
   }
   if (const auto memory_limit = value("performance.memory_limit_mb");
       memory_limit.has_value()) {
@@ -613,8 +613,7 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       *error = "performance.memory_limit_mb must be a non-negative integer";
       return false;
     }
-    (*environment)["MELON_MEMORY_LIMIT_MB"] =
-        std::to_string(parsed.memory_limit_mb);
+    (*environment)["MELON_MEMORY_LIMIT_MB"] = "0";
   }
   if (const auto game_mode = value("performance.gamemode");
       game_mode.has_value()) {
@@ -623,7 +622,7 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
       *error = "performance.gamemode must be auto, on, or off";
       return false;
     }
-    (*environment)["MELON_GAMEMODE"] = GameModePolicyName(parsed);
+    (*environment)["MELON_GAMEMODE"] = "auto";
   }
   if (const auto output_device = value("audio.output_device");
       output_device.has_value()) {

@@ -9,7 +9,7 @@ namespace melon::update {
 
 struct UpdateConfig {
   bool automatic = true;
-  std::string source = "apk-pure";
+  std::string source = "github";
   // auto, notify or off.
   std::string melon = "auto";
 };

@@ -276,10 +276,10 @@ updates:
   # backend, and promote only on success. An existing current payload is
   # preserved when probation fails.
   automatic: true
-  # String (default: apk-pure): direct x86_64 APK provider selection. Both
-  # accepted values resolve the provider chain, which currently starts with
-  # APKPure. Supported values: auto, apk-pure.
-  source: apk-pure
+  # String (default: github): direct x86_64 APK provider selection. github
+  # uses the Roblox-DeployHistory-Updates/android-runner releases; apk-pure
+  # and auto resolve the provider chain. Supported: auto, github, apk-pure.
+  source: github
   # String (default: auto): Melon's own updates. auto checks GitHub at
   # most every 6 hours and an AppImage installs a new release by itself;
   # notify only checks; off never asks GitHub. A Roblox build that needs

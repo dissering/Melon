@@ -32,7 +32,6 @@
 #include "ui/alert_dialog.h"
 #include "ui/launcher_model.h"
 #include "ui/settings_model.h"
-#include "melon/vr/runtime_manifests.h"
 
 namespace melon::ui {
 
@@ -53,32 +52,21 @@ constexpr std::size_t kIconBytesMaximum = 1024 * 1024;
 struct Launcher {
   LauncherHost host;
   GtkWidget* status_title = nullptr;
+  GtkWidget* status_detail = nullptr;
   GtkWidget* status_dot = nullptr;
   // Home's banner, and its scene and picture layers.
   GtkWidget* banner = nullptr;
-  GtkWidget* backdrop = nullptr;
-  GtkWidget* scene = nullptr;
   GtkWidget* picture = nullptr;
-  // The picture shown or loading, so a refresh does not decode it again unless
-  // the file changed.
-  std::string picture_path;
-  std::filesystem::file_time_type picture_time;
   GtkWidget* version_slot = nullptr;
   GtkWidget* quick = nullptr;
   GtkWidget* edit = nullptr;
   GtkWidget* shelf = nullptr;
   GtkWidget* shelf_empty = nullptr;
   GtkWidget* servers = nullptr;
-  GtkWidget* skip = nullptr;
   GtkWidget* play = nullptr;
-  // Shown while vr.play_button is on.
-  GtkWidget* play_vr = nullptr;
   bool game_starting = false;
   bool game_running = false;
   bool updating = false;
-  // Why Play VR cannot find a runtime, or empty.
-  std::string vr_tooltip;
-  gint64 vr_tooltip_time = 0;
   bool hovered = false;
   bool filling = false;
   guint refresh_source = 0;
@@ -749,261 +737,28 @@ void OnEditClicked(GtkButton* button, gpointer user_data) {
   adw_dialog_present(dialog, GTK_WIDGET(button));
 }
 
-// Home's night scene. Points are fractions of the banner; a hill line's y is
-// a fraction of its band at the bottom.
-struct ScenePoint {
-  double x;
-  double y;
-};
-constexpr ScenePoint kStars[] = {
-    {0.06, 0.36}, {0.12, 0.13}, {0.19, 0.42}, {0.27, 0.22}, {0.34, 0.08},
-    {0.41, 0.30}, {0.47, 0.15}, {0.55, 0.38}, {0.60, 0.10}, {0.71, 0.26},
-    {0.77, 0.07}, {0.83, 0.34}, {0.89, 0.18}, {0.95, 0.40}, {0.98, 0.09}};
-constexpr ScenePoint kFarHills[] = {
-    {0, 0.58},    {0.08, 0.46}, {0.17, 0.54}, {0.28, 0.34}, {0.40, 0.50}, {0.50, 0.41},
-    {0.61, 0.56}, {0.72, 0.30}, {0.83, 0.47}, {0.92, 0.38}, {1, 0.46}};
-constexpr ScenePoint kNearHills[] = {
-    {0, 0.52},    {0.11, 0.40}, {0.23, 0.56}, {0.37, 0.36}, {0.51, 0.52},
-    {0.65, 0.40}, {0.79, 0.56}, {0.91, 0.44}, {1, 0.50}};
-
-void SetRgb(cairo_t* cr, unsigned rgb) {
-  cairo_set_source_rgb(cr, ((rgb >> 16) & 0xff) / 255.0, ((rgb >> 8) & 0xff) / 255.0,
-                       (rgb & 0xff) / 255.0);
-}
-
-// `band` is the hills' height in pixels, so a taller banner adds sky, not hill.
-template <std::size_t N>
-void FillHills(cairo_t* cr, int width, int height, double band,
-               const ScenePoint (&line)[N], unsigned rgb) {
-  const double top = height - band;
-  cairo_move_to(cr, 0, height);
-  for (const ScenePoint& point : line) {
-    cairo_line_to(cr, point.x * width, top + point.y * band);
-  }
-  cairo_line_to(cr, width, height);
-  cairo_close_path(cr);
-  SetRgb(cr, rgb);
-  cairo_fill(cr);
-}
-
-void DrawScene(GtkDrawingArea*, cairo_t* cr, int width, int height, gpointer) {
-  const auto started = std::chrono::steady_clock::now();
-  cairo_pattern_t* sky = cairo_pattern_create_linear(0, 0, 0, height);
-  for (const auto& [at, rgb] : {std::pair<double, unsigned>{0, 0x16151e},
-                                {0.38, 0x1b1927},
-                                {0.66, 0x2a2340},
-                                {0.86, 0x45364f},
-                                {1, 0x33293d}}) {
-    cairo_pattern_add_color_stop_rgb(sky, at, ((rgb >> 16) & 0xff) / 255.0,
-                                     ((rgb >> 8) & 0xff) / 255.0, (rgb & 0xff) / 255.0);
-  }
-  cairo_set_source(cr, sky);
-  cairo_paint(cr);
-  cairo_pattern_destroy(sky);
-
-  cairo_set_source_rgba(cr, 1, 1, 1, 0.5);
-  for (const ScenePoint& star : kStars) {
-    cairo_arc(cr, star.x * width, star.y * height, 1, 0, 2 * M_PI);
-    cairo_fill(cr);
-  }
-
-  // A crescent: the moon with an offset disc cut out of it. It sits in the
-  // header bar's band, clear of the words and the status at any width.
-  const double moon_x = width * 0.58;
-  const double moon_y = 38;
-  const double radius = 18;
-  cairo_push_group(cr);
-  cairo_set_source_rgb(cr, 0.92, 0.9, 0.97);
-  cairo_arc(cr, moon_x, moon_y, radius, 0, 2 * M_PI);
-  cairo_fill(cr);
-  cairo_set_operator(cr, CAIRO_OPERATOR_CLEAR);
-  cairo_arc(cr, moon_x + radius * 0.52, moon_y - radius * 0.28, radius, 0, 2 * M_PI);
-  cairo_fill(cr);
-  cairo_pop_group_to_source(cr);
-  cairo_paint_with_alpha(cr, 0.5);
-
-  FillHills(cr, width, height, 134, kFarHills, 0x282236);
-  FillHills(cr, width, height, 88, kNearHills, 0x18151f);
-
-  static bool logged = false;
-  if (!logged) {
-    logged = true;
-    const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::steady_clock::now() - started);
-    std::cerr << "  [launcher] drew Home's scene at " << width << 'x' << height << " in "
-              << elapsed.count() / 1000.0 << " ms\n";
-  }
-}
-
-// The banner's background layers, faded out toward the bottom and drawn at
-// the window's opacity as one group. Fading to clear rather than to the page's
-// colour lets the banner meet a see-through page without a seam.
-struct MelonBackdrop {
-  GtkWidget parent;
-  double opacity;
-};
-struct MelonBackdropClass {
-  GtkWidgetClass parent_class;
-};
-G_DEFINE_TYPE(MelonBackdrop, melon_backdrop, GTK_TYPE_WIDGET)
-
-void melon_backdrop_init(MelonBackdrop* self) { self->opacity = 1; }
-
-void BackdropDispose(GObject* object) {
-  while (GtkWidget* child = gtk_widget_get_first_child(GTK_WIDGET(object))) {
-    gtk_widget_unparent(child);
-  }
-  G_OBJECT_CLASS(melon_backdrop_parent_class)->dispose(object);
-}
-
-void BackdropSnapshot(GtkWidget* widget, GtkSnapshot* snapshot) {
-  const float width = static_cast<float>(gtk_widget_get_width(widget));
-  const float height = static_cast<float>(gtk_widget_get_height(widget));
-  gtk_snapshot_push_opacity(snapshot,
-                            reinterpret_cast<MelonBackdrop*>(widget)->opacity);
-  gtk_snapshot_push_mask(snapshot, GSK_MASK_MODE_ALPHA);
-  const graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, width, height);
-  const graphene_point_t top = GRAPHENE_POINT_INIT(0, 0);
-  const graphene_point_t bottom = GRAPHENE_POINT_INIT(0, height);
-  const GskColorStop fade[] = {{0, {1, 1, 1, 1}}, {0.45f, {1, 1, 1, 1}}, {1, {1, 1, 1, 0}}};
-  gtk_snapshot_append_linear_gradient(snapshot, &bounds, &top, &bottom, fade, 3);
-  gtk_snapshot_pop(snapshot);
-  for (GtkWidget* child = gtk_widget_get_first_child(widget); child != nullptr;
-       child = gtk_widget_get_next_sibling(child)) {
-    gtk_widget_snapshot_child(widget, child, snapshot);
-  }
-  gtk_snapshot_pop(snapshot);
-  gtk_snapshot_pop(snapshot);
-}
-
-void melon_backdrop_class_init(MelonBackdropClass* klass) {
-  G_OBJECT_CLASS(klass)->dispose = BackdropDispose;
-  GTK_WIDGET_CLASS(klass)->snapshot = BackdropSnapshot;
-  gtk_widget_class_set_layout_manager_type(GTK_WIDGET_CLASS(klass), GTK_TYPE_BIN_LAYOUT);
-}
-
-void ShowBackground(GtkWidget* banner, HomeBackground kind) {
-  const auto layer = [banner](const char* name) {
-    return static_cast<GtkWidget*>(g_object_get_data(G_OBJECT(banner), name));
-  };
-  gtk_widget_set_visible(layer("scene"), kind == HomeBackground::kMelon);
-  gtk_widget_set_visible(layer("fill"), kind == HomeBackground::kOff);
-  gtk_widget_set_visible(layer("picture"), kind == HomeBackground::kCustom);
-  gtk_widget_set_visible(layer("shade"), kind == HomeBackground::kCustom);
-}
-
-std::string FileName(const char* path) {
-  gchar* name = g_path_get_basename(path);
-  std::string shown = name;
-  g_free(name);
-  return shown;
-}
-
-// Decodes the picture already scaled to fit kBannerPictureWidth x
-// kBannerPictureHeight, so a large photo costs no more than a small one.
-void LoadPicture(GTask* task, gpointer, gpointer data, GCancellable*) {
-  const auto* path = static_cast<const char*>(data);
-  const auto started = std::chrono::steady_clock::now();
-  GError* error = nullptr;
-  GdkPixbuf* pixbuf = gdk_pixbuf_new_from_file_at_scale(path, kBannerPictureWidth,
-                                                        kBannerPictureHeight, TRUE, &error);
-  if (pixbuf == nullptr) {
-    g_task_return_error(task, error);
-    return;
-  }
-  const int width = gdk_pixbuf_get_width(pixbuf);
-  const int height = gdk_pixbuf_get_height(pixbuf);
-  GBytes* pixels = gdk_pixbuf_read_pixel_bytes(pixbuf);
-  GdkTexture* texture = gdk_memory_texture_new(
-      width, height,
-      gdk_pixbuf_get_has_alpha(pixbuf) ? GDK_MEMORY_R8G8B8A8 : GDK_MEMORY_R8G8B8, pixels,
-      static_cast<gsize>(gdk_pixbuf_get_rowstride(pixbuf)));
-  g_bytes_unref(pixels);
-  g_object_unref(pixbuf);
-  const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
-      std::chrono::steady_clock::now() - started);
-  std::cerr << "  [launcher] loaded Home's picture " << FileName(path) << " at " << width
-            << 'x' << height << " in " << elapsed.count() << " ms\n";
-  g_task_return_pointer(task, texture, g_object_unref);
-}
-
-void OnPictureLoaded(GObject* source, GAsyncResult* result, gpointer) {
-  GtkWidget* picture = GTK_WIDGET(source);
-  const auto* path = static_cast<const char*>(g_task_get_task_data(G_TASK(result)));
-  GError* error = nullptr;
-  auto* texture =
-      static_cast<GdkTexture*>(g_task_propagate_pointer(G_TASK(result), &error));
-  // Every load, of a new path or a changed file, takes the next number; a
-  // slower earlier one must not land over it.
-  if (g_object_get_data(G_OBJECT(picture), "load") !=
-      g_object_get_data(G_OBJECT(result), "load")) {
-    if (texture != nullptr) g_object_unref(texture);
-    g_clear_error(&error);
-    return;
-  }
-  if (texture == nullptr) {
-    std::cerr << "  [launcher] Home's picture " << FileName(path) << ": "
-              << (error != nullptr ? error->message : "unreadable") << "; showing Off\n";
-    g_clear_error(&error);
-    // The task keeps the picture alive, not the banner: a closed window
-    // unparents both.
-    GtkWidget* backdrop = gtk_widget_get_parent(picture);
-    GtkWidget* banner = backdrop != nullptr ? gtk_widget_get_parent(backdrop) : nullptr;
-    if (banner == nullptr) return;
-    g_object_set_data(G_OBJECT(banner), "picture-failed", GINT_TO_POINTER(1));
-    ShowBackground(banner, HomeBackground::kOff);
-    return;
-  }
-  gtk_picture_set_paintable(GTK_PICTURE(picture), GDK_PAINTABLE(texture));
-  g_object_unref(texture);
-}
-
-void FillBackground(Launcher* launcher) {
-  const HomeBackgroundChoice choice = HomeBackgroundInUse(
-      launcher->host.value(kHomeBackgroundKey), std::getenv(kHomeBackgroundVariable),
-      launcher->host.value(kHomeBackgroundImageKey),
-      std::getenv(kHomeBackgroundImageVariable));
-  GtkWidget* banner = launcher->banner;
-  std::error_code time_error;
-  const std::filesystem::file_time_type picture_time =
-      choice.kind == HomeBackground::kCustom
-          ? std::filesystem::last_write_time(choice.image, time_error)
-          : std::filesystem::file_time_type();
-  if (choice.kind == HomeBackground::kCustom &&
-      (choice.image != launcher->picture_path || picture_time != launcher->picture_time)) {
-    launcher->picture_path = choice.image;
-    launcher->picture_time = picture_time;
-    g_object_set_data(G_OBJECT(banner), "picture-failed", nullptr);
-    gtk_picture_set_paintable(GTK_PICTURE(launcher->picture), nullptr);
-    const gpointer load = GUINT_TO_POINTER(
-        GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(launcher->picture), "load")) + 1);
-    g_object_set_data(G_OBJECT(launcher->picture), "load", load);
-    GTask* task = g_task_new(launcher->picture, nullptr, OnPictureLoaded, nullptr);
-    g_task_set_task_data(task, g_strdup(choice.image.c_str()), g_free);
-    g_object_set_data(G_OBJECT(task), "load", load);
-    g_task_run_in_thread(task, LoadPicture);
-    g_object_unref(task);
-  }
-  auto* backdrop = reinterpret_cast<MelonBackdrop*>(launcher->backdrop);
-  const double opacity = WindowOpacityInUse(launcher->host.value(kWindowOpacityKey),
-                                            std::getenv(kWindowOpacityVariable)) /
-                         100.0;
-  if (backdrop->opacity != opacity) {
-    backdrop->opacity = opacity;
-    gtk_widget_queue_draw(launcher->backdrop);
-  }
-  const bool failed = g_object_get_data(G_OBJECT(banner), "picture-failed") != nullptr;
-  ShowBackground(banner, choice.kind == HomeBackground::kCustom && failed
-                             ? HomeBackground::kOff
-                             : choice.kind);
-}
-
 void FillStatus(Launcher* launcher) {
   const bool ready = !launcher->host.roblox_version.empty();
   const std::string text =
       HomeStatusText(launcher->game_starting, launcher->game_running,
                      launcher->host.roblox_version, launcher->host.roblox_download_bytes);
   gtk_label_set_text(GTK_LABEL(launcher->status_title), text.c_str());
+  if (launcher->status_detail != nullptr) {
+    const std::string backend = launcher->host.value("graphics.backend");
+    const std::string rw = launcher->host.value("graphics.render_width");
+    const std::string rh = launcher->host.value("graphics.render_height");
+    const std::string quality =
+        (rw.empty() || rw == "0" || rh.empty() || rh == "0")
+            ? "Window size"
+            : rw + " x " + rh;
+    std::string device = launcher->host.value("device.name");
+    if (device.empty()) device = "Default preset";
+    gtk_label_set_text(
+        GTK_LABEL(launcher->status_detail),
+        ("Renderer: " + (backend.empty() ? std::string("direct-vulkan") : backend) +
+         "  ·  Quality: " + quality + "  ·  Device: " + device)
+            .c_str());
+  }
   gtk_widget_remove_css_class(launcher->status_dot, ready ? "warn" : "ok");
   gtk_widget_add_css_class(launcher->status_dot, ready ? "ok" : "warn");
 }
@@ -1077,18 +832,11 @@ void FillShelf(Launcher* launcher) {
   }
 }
 
-void FillSkip(Launcher* launcher) {
-  gtk_switch_set_active(GTK_SWITCH(launcher->skip),
-                        launcher->host.value(kOpenGameDirectlyKey) == "true");
-}
-
 void FillHome(Launcher* launcher) {
   launcher->filling = true;
   FillStatus(launcher);
-  FillBackground(launcher);
   FillQuick(launcher);
   FillShelf(launcher);
-  FillSkip(launcher);
   launcher->filling = false;
 }
 
@@ -1129,32 +877,11 @@ GtkWidget* Scrolled(GtkWidget* child) {
 // Full width and under the window's header bar, which Home makes clear. Its
 // words line up with the page below it.
 GtkWidget* BuildBanner(Launcher* launcher) {
-  GtkWidget* banner = gtk_overlay_new();
+  // Blox7-style header: a plain box, logo and status words, no scene layers.
+  GtkWidget* banner = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   launcher->banner = banner;
   gtk_widget_add_css_class(banner, "home-banner");
   gtk_widget_set_overflow(banner, GTK_OVERFLOW_HIDDEN);
-  launcher->backdrop = GTK_WIDGET(g_object_new(melon_backdrop_get_type(), nullptr));
-  gtk_widget_set_can_target(launcher->backdrop, FALSE);
-  gtk_overlay_set_child(GTK_OVERLAY(banner), launcher->backdrop);
-
-  launcher->scene = gtk_drawing_area_new();
-  gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(launcher->scene), DrawScene, nullptr,
-                                 nullptr);
-  GtkWidget* fill = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_add_css_class(fill, "home-banner-fill");
-  launcher->picture = gtk_picture_new();
-  gtk_picture_set_content_fit(GTK_PICTURE(launcher->picture), GTK_CONTENT_FIT_COVER);
-  gtk_picture_set_can_shrink(GTK_PICTURE(launcher->picture), TRUE);
-  // Darker on the left, where the words are, whatever the picture.
-  GtkWidget* shade = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_add_css_class(shade, "home-banner-shade");
-  for (GtkWidget* layer : {launcher->scene, fill, launcher->picture, shade}) {
-    gtk_widget_set_parent(layer, launcher->backdrop);
-  }
-  g_object_set_data(G_OBJECT(banner), "scene", launcher->scene);
-  g_object_set_data(G_OBJECT(banner), "fill", fill);
-  g_object_set_data(G_OBJECT(banner), "picture", launcher->picture);
-  g_object_set_data(G_OBJECT(banner), "shade", shade);
 
   GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_widget_set_margin_start(content, kPageMargin);
@@ -1181,6 +908,10 @@ GtkWidget* BuildBanner(Launcher* launcher) {
   GtkWidget* tagline = Label("Roblox, running natively on Linux", "home-tagline");
   gtk_label_set_ellipsize(GTK_LABEL(tagline), PANGO_ELLIPSIZE_END);
   gtk_box_append(GTK_BOX(words), tagline);
+  launcher->status_detail = Label("", "caption");
+  gtk_widget_add_css_class(launcher->status_detail, "dim-label");
+  gtk_label_set_ellipsize(GTK_LABEL(launcher->status_detail), PANGO_ELLIPSIZE_END);
+  gtk_box_append(GTK_BOX(words), launcher->status_detail);
   gtk_box_append(GTK_BOX(top), words);
   GtkWidget* status = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   gtk_widget_add_css_class(status, "home-status");
@@ -1235,8 +966,7 @@ GtkWidget* BuildBanner(Launcher* launcher) {
   adw_clamp_set_maximum_size(ADW_CLAMP(clamp), kPageMaxWidth);
   adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), kPageMaxWidth);
   adw_clamp_set_child(ADW_CLAMP(clamp), content);
-  gtk_overlay_add_overlay(GTK_OVERLAY(banner), clamp);
-  gtk_overlay_set_measure_overlay(GTK_OVERLAY(banner), clamp, TRUE);
+  gtk_box_append(GTK_BOX(banner), clamp);
   return banner;
 }
 
@@ -1527,13 +1257,6 @@ GtkWidget* BuildServers(Launcher* launcher) {
   return page;
 }
 
-void OnSkipChanged(GObject* object, GParamSpec*, gpointer user_data) {
-  auto* launcher = static_cast<Launcher*>(user_data);
-  if (launcher->filling) return;
-  launcher->host.set(kOpenGameDirectlyKey,
-                     gtk_switch_get_active(GTK_SWITCH(object)) ? "true" : "false");
-}
-
 void OnPlay(GtkButton*, gpointer user_data) {
   Launch(static_cast<Launcher*>(user_data), "");
 }
@@ -1543,43 +1266,9 @@ std::string Env(const char* name) {
   return value != nullptr ? value : "";
 }
 
-melon::vr::VrRuntimeCheck CheckVr(Launcher* launcher) {
-  const auto setting = [launcher](std::string_view key) {
-    return launcher->host.active(key) ? launcher->host.value(key)
-                                      : std::string();
-  };
-  std::string runtime = setting("vr.runtime");
-  if (runtime.empty()) runtime = "auto";
-  // The variable wins over the file, as it does at launch.
-  std::string manifest = Env("XR_RUNTIME_JSON");
-  if (manifest.empty()) manifest = setting("vr.runtime_manifest");
-  return melon::vr::CheckVrRuntime(
-      runtime, manifest, Env("HOME"), Env("XDG_CONFIG_HOME"),
-      Env("XDG_CONFIG_DIRS"), Env("XDG_RUNTIME_DIR"));
-}
 
-void OnVrMissingResponse(AdwAlertDialog*, const char* response,
-                         gpointer user_data) {
-  if (g_strcmp0(response, "settings") == 0) {
-    static_cast<Launcher*>(user_data)->host.open_page("vr");
-  }
-}
 
-void OnPlayVr(GtkButton* button, gpointer user_data) {
-  auto* launcher = static_cast<Launcher*>(user_data);
-  if (launcher->game_starting || launcher->game_running) return;
-  const std::string missing = CheckVr(launcher).missing;
-  if (missing.empty()) {
-    launcher->host.play_vr();
-    return;
-  }
-  AdwDialog* dialog = NewAlertDialog(
-      "VR can't start", (missing + ".").c_str(), "close", "Close", "settings",
-      "VR settings", ADW_RESPONSE_SUGGESTED, "settings");
-  g_signal_connect(dialog, "response", G_CALLBACK(OnVrMissingResponse),
-                   launcher);
-  adw_dialog_present(dialog, GTK_WIDGET(button));
-}
+
 
 // Why Play is grayed, or null.
 const char* PlayBlocked(const Launcher& launcher) {
@@ -1590,54 +1279,13 @@ const char* PlayBlocked(const Launcher& launcher) {
 
 // Asked on hover, so it follows a runtime starting or stopping. GTK asks again
 // on every pointer move; the check scans /proc, so reuse it for a second.
-gboolean OnPlayVrTooltip(GtkWidget*, int, int, gboolean, GtkTooltip* tooltip,
-                         gpointer user_data) {
-  auto* launcher = static_cast<Launcher*>(user_data);
-  if (const char* blocked = PlayBlocked(*launcher)) {
-    gtk_tooltip_set_text(tooltip, blocked);
-    return TRUE;
-  }
-  const gint64 now = g_get_monotonic_time();
-  if (now - launcher->vr_tooltip_time > G_USEC_PER_SEC) {
-    const auto check = CheckVr(launcher);
-    launcher->vr_tooltip = check.missing.empty()
-                               ? "Ready to play in VR with " + check.runtime
-                               : check.missing + ".";
-    launcher->vr_tooltip_time = now;
-  }
-  gtk_tooltip_set_text(tooltip, launcher->vr_tooltip.c_str());
-  return TRUE;
-}
 
-void FillPlayVr(Launcher* launcher) {
-  const bool shown = launcher->host.value(kVrPlayButtonKey) == "true";
-  gtk_widget_set_visible(launcher->play_vr, shown);
-  if (shown) {
-    gtk_widget_add_css_class(launcher->play, "with-vr");
-  } else {
-    gtk_widget_remove_css_class(launcher->play, "with-vr");
-  }
-}
 
 GtkWidget* BuildBar(Launcher* launcher) {
   GtkWidget* bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 14);
   gtk_widget_add_css_class(bar, "launch-bar");
-  launcher->skip = gtk_switch_new();
-  gtk_widget_set_valign(launcher->skip, GTK_ALIGN_CENTER);
-  SetAccessibleLabel(launcher->skip, "Skip launcher");
-  g_signal_connect(launcher->skip, "notify::active", G_CALLBACK(OnSkipChanged),
-                   launcher);
-  GtkWidget* text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
-  gtk_widget_set_valign(text, GTK_ALIGN_CENTER);
-  gtk_widget_set_hexpand(text, TRUE);
-  // Both shorten, so the bar never sets the window's minimum width.
-  GtkWidget* title = Label("Skip launcher", "heading");
-  gtk_label_set_ellipsize(GTK_LABEL(title), PANGO_ELLIPSIZE_END);
-  gtk_box_append(GTK_BOX(text), title);
-  GtkWidget* detail = Label("Open Roblox directly next time", "caption");
-  gtk_widget_add_css_class(detail, "dim-label");
-  gtk_label_set_ellipsize(GTK_LABEL(detail), PANGO_ELLIPSIZE_END);
-  gtk_box_append(GTK_BOX(text), detail);
+  GtkWidget* spacer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_widget_set_hexpand(spacer, TRUE);
   GtkWidget* play = gtk_button_new();
   GtkWidget* play_content = adw_button_content_new();
   adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(play_content),
@@ -1649,26 +1297,9 @@ GtkWidget* BuildBar(Launcher* launcher) {
   gtk_widget_set_valign(play, GTK_ALIGN_CENTER);
   g_signal_connect(play, "clicked", G_CALLBACK(OnPlay), launcher);
   launcher->play = play;
-  GtkWidget* play_vr = gtk_button_new();
-  GtkWidget* play_vr_content = adw_button_content_new();
-  adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(play_vr_content),
-                                   "melon-vr-symbolic");
-  adw_button_content_set_label(ADW_BUTTON_CONTENT(play_vr_content), "Play VR");
-  gtk_button_set_child(GTK_BUTTON(play_vr), play_vr_content);
-  gtk_widget_add_css_class(play_vr, "launch-play-vr");
-  gtk_widget_set_valign(play_vr, GTK_ALIGN_CENTER);
-  gtk_widget_set_visible(play_vr, FALSE);
-  g_signal_connect(play_vr, "clicked", G_CALLBACK(OnPlayVr), launcher);
-  gtk_widget_set_has_tooltip(play_vr, TRUE);
-  g_signal_connect(play_vr, "query-tooltip", G_CALLBACK(OnPlayVrTooltip),
-                   launcher);
-  launcher->play_vr = play_vr;
-  gtk_box_append(GTK_BOX(bar), launcher->skip);
-  gtk_box_append(GTK_BOX(bar), text);
-  // Play VR and Play are one group of launch actions.
+  gtk_box_append(GTK_BOX(bar), spacer);
   GtkWidget* actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
   gtk_widget_set_valign(actions, GTK_ALIGN_CENTER);
-  gtk_box_append(GTK_BOX(actions), play_vr);
   gtk_box_append(GTK_BOX(actions), play);
   gtk_box_append(GTK_BOX(bar), actions);
   return bar;
@@ -1678,10 +1309,7 @@ gboolean OnRefreshIdle(gpointer user_data) {
   auto* launcher = static_cast<Launcher*>(user_data);
   launcher->refresh_source = 0;
   launcher->filling = true;
-  FillBackground(launcher);
   FillQuick(launcher);
-  FillSkip(launcher);
-  FillPlayVr(launcher);
   launcher->filling = false;
   return G_SOURCE_REMOVE;
 }
@@ -1699,8 +1327,6 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
   // The shelf keeps its three a line: two would leave one card alone.
   pages.tile_rows = {launcher->quick};
   launcher->filling = true;
-  FillSkip(launcher);
-  FillPlayVr(launcher);
   launcher->filling = false;
   // The bar lives as long as the window, so it owns the state.
   g_object_set_data_full(G_OBJECT(pages.bar), "launcher", launcher,
@@ -1730,9 +1356,7 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
   };
   const auto fill_play = [launcher] {
     const char* blocked = PlayBlocked(*launcher);
-    for (GtkWidget* button : {launcher->play, launcher->play_vr}) {
-      gtk_widget_set_sensitive(button, blocked == nullptr);
-    }
+    gtk_widget_set_sensitive(launcher->play, blocked == nullptr);
     gtk_widget_set_tooltip_text(launcher->play, blocked);
   };
   pages.set_game_state = [launcher, fill_play](bool starting, bool running) {

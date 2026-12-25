@@ -73,14 +73,21 @@ using melon::ui::SettingsPage;
 
 using melon::platform::kApplicationId;
 
-// Night theme: always dark, accentless neutral greys (no colour accent).
+// Night theme: always dark, truly accentless: the accent variables take
+// the normal card/button colours, so nothing is colour-highlighted.
 // Dialogs read the same variables, so they match.
 constexpr char kWindowStyle[] = R"(
 /* GTK sets symbolic stroke width from this weight, not the SVG; 400 reads
    faint at 16 px next to the labels. */
 image { -gtk-icon-weight: 700; }
+/* Toggles: filled highlight when on (window foreground fill, dark knob),
+   soft translucent track when off. No accent colour involved. */
+switch { background-color: alpha(@window_fg_color, 0.16); }
+switch slider { background-color: var(--window-fg-color); }
+switch:checked, row switch:checked { background-color: var(--window-fg-color); }
+switch:checked slider, row switch:checked slider { background-color: #1f1f23; }
 :root {
-  --accent-bg-color: #6e6e73; --accent-color: #b8b8bc; --accent-fg-color: #ffffff;
+  --accent-bg-color: #2a2a2e; --accent-color: #e6e6ea; --accent-fg-color: #e6e6ea;
   --window-bg-color: #1f1f23; --window-fg-color: #e6e6ea;
   --view-bg-color: #1f1f23; --view-fg-color: #e6e6ea;
   --headerbar-bg-color: #1f1f23; --headerbar-backdrop-color: #1f1f23;
@@ -93,7 +100,7 @@ image { -gtk-icon-weight: 700; }
 }
 .navigation-sidebar > row { min-height: 44px; margin: 1px 6px; padding: 0 14px; }
 .navigation-sidebar > row:selected {
-  background-color: var(--accent-bg-color); color: #ffffff;
+  background-color: var(--accent-bg-color); color: var(--window-fg-color);
 }
 /* Every card: one fill, one edge, one radius. */
 list.boxed-list, .card, .shelf-empty {
@@ -110,8 +117,8 @@ list.boxed-list, .card, .shelf-empty {
   min-width: 6px; min-height: 6px; border-radius: 99px;
   background-color: rgba(230, 230, 234, 0.4);
 }
-.version-pill.update { background-color: var(--accent-bg-color); color: #ffffff; }
-.version-pill.update .dot { background-color: #ffffff; }
+.version-pill.update { background-color: var(--accent-bg-color); color: var(--window-fg-color); }
+.version-pill.update .dot { background-color: var(--window-fg-color); }
 .about-name { font-size: 2em; font-weight: 700; }
 .about-version { color: rgba(230, 230, 234, 0.6); }
 .about-roblox {
@@ -152,17 +159,17 @@ banner.update-strip.urgent > revealer > widget {
    button; only switches and the round Rejoin buttons differ. */
 headerbar.over-banner { background: none; box-shadow: none; }
 /* Home's banner. Its backdrop widget fades every background out at the bottom. */
-.home-banner { min-height: 292px; }
+.home-banner { min-height: 0; }
 .home-banner-fill {
   background-color: #26252c;
-  background-image: linear-gradient(to bottom, alpha(#6e6e73, 0.1),
-                                    alpha(#6e6e73, 0) 55%);
+  background-image: linear-gradient(to bottom, alpha(#2a2a2e, 0.1),
+                                    alpha(#2a2a2e, 0) 55%);
 }
 .home-banner-shade {
   background-image: linear-gradient(to right, alpha(#0e0e12, 0.72),
                                     alpha(#0e0e12, 0.15) 60%);
 }
-.home-top { margin-top: 58px; }
+.home-top { margin-top: 20px; }
 .home-wordmark {
   font-size: 2.4em; font-weight: 800; letter-spacing: -0.02em;
   text-shadow: 0 1px 2px alpha(black, 0.35);
@@ -275,9 +282,8 @@ struct SettingsWindow {
   FFlagsDocument fflags;
   GtkWidget* widget = nullptr;
   std::deque<Row> rows;
-  AdwNavigationSplitView* split = nullptr;
-  AdwNavigationPage* content_page = nullptr;
-  GtkStack* stack = nullptr;
+  AdwTabView* tabs = nullptr;
+  GtkLabel* content_title = nullptr;
   AdwToastOverlay* toasts = nullptr;
   AdwToast* last_toast = nullptr;
   std::vector<std::string> output_devices;
@@ -319,7 +325,6 @@ struct SettingsWindow {
   bool melon_can_install = false;
   // The newest release, once a check has found one; empty before.
   std::string melon_latest;
-  GtkListBox* sidebar = nullptr;
   GtkWidget* version_pill = nullptr;
   GtkLabel* version_pill_label = nullptr;
   std::string roblox_version;
@@ -1940,6 +1945,8 @@ std::string MelonSubtitle(const melon::runtime::MelonUpdaterStatus& status) {
 void StartMelonJob(SettingsWindow* window, MelonJob::Action action);
 void OpenPage(SettingsWindow* window, std::string_view name);
 
+const char* CurrentPageName(const SettingsWindow* window);
+
 void ShowUpdateStrip(SettingsWindow* window) {
   if (window->update_strip == nullptr) return;
   const melon::ui::UpdateStrip strip =
@@ -1954,8 +1961,7 @@ void ShowUpdateStrip(SettingsWindow* window) {
   } else {
     gtk_widget_remove_css_class(GTK_WIDGET(window->update_strip), "urgent");
   }
-  const bool home =
-      g_strcmp0(gtk_stack_get_visible_child_name(window->stack), "home") == 0;
+  const bool home = g_strcmp0(CurrentPageName(window), "home") == 0;
   adw_banner_set_revealed(window->update_strip, home && !strip.title.empty());
 }
 
@@ -2526,64 +2532,14 @@ const std::vector<SidebarEntry>& SidebarEntries() {
   return with_launcher;
 }
 
-const SidebarEntry& PageOf(const SettingsWindow& window, GtkListBoxRow* row) {
-  return SidebarEntries()[static_cast<std::size_t>(
-      gtk_list_box_row_get_index(row))];
-}
 
 // Puts a section name above the first sidebar row of each section.
-void SetSidebarHeader(GtkListBoxRow* row, GtkListBoxRow* before,
-                      gpointer user_data) {
-  const auto& window = *static_cast<const SettingsWindow*>(user_data);
-  const SidebarEntry& page = PageOf(window, row);
-  if (before != nullptr && PageOf(window, before).section == page.section) {
-    gtk_list_box_row_set_header(row, nullptr);
-    return;
-  }
-  char* upper = g_utf8_strup(page.section.data(),
-                             static_cast<gssize>(page.section.size()));
-  GtkWidget* label = gtk_label_new(upper);
-  g_free(upper);
-  gtk_label_set_xalign(GTK_LABEL(label), 0);
-  gtk_widget_add_css_class(label, "caption-heading");
-  gtk_widget_add_css_class(label, "dim-label");
-  gtk_widget_set_margin_start(label, 14);
-  gtk_widget_set_margin_top(label, before == nullptr ? 6 : 18);
-  gtk_widget_set_margin_bottom(label, 6);
-  gtk_list_box_row_set_header(row, label);
-}
 
-void OnPageSelected(GtkListBox*, GtkListBoxRow* row, gpointer user_data) {
-  auto* window = static_cast<SettingsWindow*>(user_data);
-  if (row == nullptr) {
-    return;
-  }
-  const SidebarEntry& page = PageOf(*window, row);
-  gtk_stack_set_visible_child_name(window->stack, Text(page.name).c_str());
-  adw_navigation_page_set_title(window->content_page,
-                                Text(page.title).c_str());
-}
 
 // On a narrow window the sidebar and the settings take turns.
-void OnPageActivated(GtkListBox*, GtkListBoxRow*, gpointer user_data) {
-  adw_navigation_split_view_set_show_content(
-      static_cast<SettingsWindow*>(user_data)->split, TRUE);
-}
 
 // KDE's layout adds the window icon to each header bar, doubling the artwork.
 // Empty when the layout has no icon.
-std::string DecorationLayoutWithoutIcon() {
-  gchar* layout = nullptr;
-  g_object_get(gtk_settings_get_default(), "gtk-decoration-layout", &layout,
-               nullptr);
-  std::string text = layout != nullptr ? layout : "";
-  g_free(layout);
-  const size_t at = text.find("icon");
-  if (at == std::string::npos) return {};
-  text.erase(at, 4);
-  if (at < text.size() && text[at] == ',') text.erase(at, 1);
-  return text;
-}
 
 // The Melon artwork beside the name. The artwork is built in, so it shows
 // whether or not the icon theme has Melon's icon installed.
@@ -2602,41 +2558,12 @@ GtkWidget* NewLogo(int size, const char* css_class) {
   return image;
 }
 
-GtkWidget* BuildSidebarTitle() {
-  // The artwork has clear space around it, so the gap to the name is small.
-  GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 4);
-  if (GtkWidget* image = NewLogo(28, "sidebar-logo")) {
-    // Puts the artwork's left corner on the sidebar icons' left edge.
-    gtk_widget_set_margin_start(image, 10);
-    gtk_box_append(GTK_BOX(box), image);
-  }
-  GtkWidget* label = gtk_label_new("Melon");
-  gtk_widget_add_css_class(label, "title");
-  gtk_widget_add_css_class(label, "sidebar-title");
-  gtk_label_set_xalign(GTK_LABEL(label), 0);
-  // Tells this app apart from the Mac edition.
-  GtkWidget* edition = gtk_label_new("Android edition");
-  gtk_widget_add_css_class(edition, "caption");
-  gtk_widget_add_css_class(edition, "dim-label");
-  gtk_label_set_xalign(GTK_LABEL(edition), 0);
-  GtkWidget* text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_set_valign(text, GTK_ALIGN_CENTER);
-  // Replaces the header-bar title padding, which the caption doesn't get.
-  gtk_widget_set_margin_start(text, 12);
-  gtk_box_append(GTK_BOX(text), label);
-  gtk_box_append(GTK_BOX(text), edition);
-  gtk_box_append(GTK_BOX(box), text);
-  return box;
-}
+
+void OpenPage(SettingsWindow* window, std::string_view name);
 
 void OnVersionPillClicked(GtkButton*, gpointer user_data) {
-  auto* window = static_cast<SettingsWindow*>(user_data);
-  const int last = static_cast<int>(SidebarEntries().size()) - 1;
-  gtk_list_box_select_row(window->sidebar,
-                          gtk_list_box_get_row_at_index(window->sidebar, last));
-  adw_navigation_split_view_set_show_content(window->split, TRUE);
+  OpenPage(static_cast<SettingsWindow*>(user_data), "about");
 }
-
 GtkWidget* BuildVersionPill(SettingsWindow* window) {
   GtkWidget* dot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
   gtk_widget_add_css_class(dot, "dot");
@@ -2660,54 +2587,6 @@ GtkWidget* BuildVersionPill(SettingsWindow* window) {
   return pill;
 }
 
-GtkWidget* BuildSidebar(SettingsWindow* window) {
-  GtkWidget* list = gtk_list_box_new();
-  window->sidebar = GTK_LIST_BOX(list);
-  gtk_widget_add_css_class(list, "navigation-sidebar");
-  gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_BROWSE);
-  gtk_list_box_set_header_func(GTK_LIST_BOX(list), SetSidebarHeader, window,
-                               nullptr);
-  for (const SidebarEntry& page : SidebarEntries()) {
-    GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    gtk_box_append(GTK_BOX(box),
-                   gtk_image_new_from_icon_name(Text(page.icon_name).c_str()));
-    GtkWidget* label = gtk_label_new(Text(page.title).c_str());
-    gtk_label_set_xalign(GTK_LABEL(label), 0);
-    gtk_widget_set_hexpand(label, TRUE);
-    gtk_box_append(GTK_BOX(box), label);
-    gtk_list_box_append(GTK_LIST_BOX(list), box);
-    SetAccessibleLabel(gtk_widget_get_parent(box), Text(page.title));
-  }
-  SetAccessibleLabel(list, "Settings pages");
-  g_signal_connect(list, "row-selected", G_CALLBACK(OnPageSelected), window);
-  g_signal_connect(list, "row-activated", G_CALLBACK(OnPageActivated),
-                   window);
-
-  GtkWidget* scrolled = gtk_scrolled_window_new();
-  gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scrolled),
-                                 GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-  gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scrolled), list);
-
-  // The artwork and name sit at the left, in line with the rows below.
-  GtkWidget* header = adw_header_bar_new();
-  adw_header_bar_set_show_title(ADW_HEADER_BAR(header), FALSE);
-  const std::string layout = DecorationLayoutWithoutIcon();
-  if (!layout.empty()) {
-    adw_header_bar_set_decoration_layout(ADW_HEADER_BAR(header), layout.c_str());
-  }
-  GtkWidget* title = BuildSidebarTitle();
-  gtk_widget_set_margin_start(title, 4);
-  adw_header_bar_pack_start(ADW_HEADER_BAR(header), title);
-  GtkWidget* toolbar = adw_toolbar_view_new();
-  adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), header);
-  adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(toolbar), scrolled);
-  // Home and Servers come first; Settings opens on the page after them.
-  gtk_list_box_select_row(
-      GTK_LIST_BOX(list),
-      gtk_list_box_get_row_at_index(GTK_LIST_BOX(list),
-                                    window->start_on_settings ? 2 : 0));
-  return toolbar;
-}
 
 GtkWidget* BuildNotice(SettingsWindow* window) {
   GtkWidget* icon =
@@ -2911,18 +2790,20 @@ GtkWidget* BuildAboutGroup(SettingsWindow* window) {
 }
 
 void OpenPage(SettingsWindow* window, std::string_view name) {
-  const std::vector<SidebarEntry>& entries = SidebarEntries();
-  for (std::size_t index = 0; index < entries.size(); ++index) {
-    if (entries[index].name == name) {
-      gtk_list_box_select_row(
-          window->sidebar,
-          gtk_list_box_get_row_at_index(window->sidebar, static_cast<int>(index)));
-      adw_navigation_split_view_set_show_content(window->split, TRUE);
+  if (window->tabs == nullptr) return;
+  GtkSelectionModel* pages = adw_tab_view_get_pages(window->tabs);
+  const guint count = g_list_model_get_n_items(G_LIST_MODEL(pages));
+  for (guint index = 0; index < count; ++index) {
+    AdwTabPage* page =
+        ADW_TAB_PAGE(g_list_model_get_item(G_LIST_MODEL(pages), index));
+    const char* page_name = static_cast<const char*>(
+        g_object_get_data(G_OBJECT(page), "melon-page-name"));
+    if (page_name != nullptr && name == page_name) {
+      adw_tab_view_set_selected_page(window->tabs, page);
       return;
     }
   }
 }
-
 void RaiseLauncher(SettingsWindow* window, const std::string& activation_token = {}) {
   window->tray.reset();
   if (!activation_token.empty()) {
@@ -3174,7 +3055,28 @@ void LaunchGame(SettingsWindow* window, const std::string& link, bool vr = false
   if (!TryLaunchGame(window, link, vr) && window->tray != nullptr) RaiseLauncher(window);
 }
 
-void AddLauncherPages(SettingsWindow* window, GtkWidget* stack) {
+void AddTab(SettingsWindow* window, GtkWidget* child, const char* name,
+              const char* title, const char* icon_name) {
+  AdwTabPage* page = adw_tab_view_append(window->tabs, child);
+  adw_tab_page_set_title(page, title);
+  if (icon_name != nullptr && icon_name[0] != '\0') {
+    adw_tab_page_set_icon(
+        page, G_ICON(g_themed_icon_new(icon_name)));
+  }
+  g_object_set_data_full(G_OBJECT(page), "melon-page-name", g_strdup(name),
+                         g_free);
+}
+
+const char* CurrentPageName(const SettingsWindow* window) {
+  if (window->tabs == nullptr) return "";
+  AdwTabPage* page = adw_tab_view_get_selected_page(window->tabs);
+  if (page == nullptr) return "";
+  const char* name =
+      static_cast<const char*>(g_object_get_data(G_OBJECT(page), "melon-page-name"));
+  return name != nullptr ? name : "";
+}
+
+void AddLauncherPages(SettingsWindow* window) {
   melon::ui::LauncherHost host;
   host.servers_file = window->servers_file;
   host.place_cache = window->place_cache;
@@ -3209,8 +3111,9 @@ void AddLauncherPages(SettingsWindow* window, GtkWidget* stack) {
   host.logo = [](int size) { return NewLogo(size, "sidebar-logo"); };
   melon::ui::LauncherPages pages =
       melon::ui::BuildLauncherPages(std::move(host));
-  gtk_stack_add_named(GTK_STACK(stack), pages.home, "home");
-  gtk_stack_add_named(GTK_STACK(stack), pages.servers, "servers");
+  AddTab(window, pages.home, "home", "Home", "melon-home-symbolic");
+  AddTab(window, pages.servers, "servers", "Servers",
+         "melon-servers-symbolic");
   window->launch_bar = pages.bar;
   ApplyWindowOpacity(window);
   if (pages.version_slot != nullptr) {
@@ -3233,9 +3136,9 @@ void AddLauncherPages(SettingsWindow* window, GtkWidget* stack) {
 }
 
 GtkWidget* BuildPages(SettingsWindow* window) {
-  GtkWidget* stack = gtk_stack_new();
-  window->stack = GTK_STACK(stack);
-  AddLauncherPages(window, stack);
+  GtkWidget* tabs = GTK_WIDGET(adw_tab_view_new());
+  window->tabs = ADW_TAB_VIEW(tabs);
+  AddLauncherPages(window);
   for (const SettingsPage& page : melon::ui::SettingsPages()) {
     // A clamp of our own instead of AdwPreferencesPage, whose fixed 600 px
     // clamp leaves wide empty gutters.
@@ -3304,17 +3207,16 @@ GtkWidget* BuildPages(SettingsWindow* window) {
       gtk_box_append(GTK_BOX(groups), BuildLinksGroup(window));
       gtk_box_append(GTK_BOX(groups), BuildAboutGroup(window));
     }
-    gtk_stack_add_named(GTK_STACK(stack), page_widget,
-                        Text(page.name).c_str());
+    AddTab(window, page_widget, Text(page.name).c_str(),
+           Text(page.title).c_str(), Text(page.icon_name).c_str());
   }
-  return stack;
+  return tabs;
 }
 
 // Home's banner runs under a clear header bar; the other pages keep theirs.
 void OnVisiblePage(GObject*, GParamSpec*, gpointer user_data) {
   auto* window = static_cast<SettingsWindow*>(user_data);
-  const bool home =
-      g_strcmp0(gtk_stack_get_visible_child_name(window->stack), "home") == 0;
+  const bool home = g_strcmp0(CurrentPageName(window), "home") == 0;
   adw_toolbar_view_set_extend_content_to_top_edge(window->content_toolbar, home);
   adw_header_bar_set_show_title(window->content_header, !home);
   if (home) {
@@ -3323,16 +3225,19 @@ void OnVisiblePage(GObject*, GParamSpec*, gpointer user_data) {
     gtk_widget_remove_css_class(GTK_WIDGET(window->content_header), "over-banner");
   }
   ShowUpdateStrip(window);
+  if (window->content_title != nullptr) {
+    const std::string_view current = CurrentPageName(window);
+    std::string_view title = "Melon";
+    for (const SidebarEntry& entry : SidebarEntries()) {
+      if (entry.name == current) title = entry.title;
+    }
+    gtk_label_set_text(window->content_title, std::string(title).c_str());
+  }
 }
 
-// The sidebar of pages beside the settings of the chosen one.
-GtkWidget* BuildSplitView(SettingsWindow* window,
-                          AdwApplicationWindow* window_widget) {
-  GtkWidget* split = adw_navigation_split_view_new();
-  window->split = ADW_NAVIGATION_SPLIT_VIEW(split);
-  adw_navigation_split_view_set_min_sidebar_width(window->split, 224);
-  adw_navigation_split_view_set_max_sidebar_width(window->split, 260);
-
+// Blox7-style layout: a tab bar across the top, the chosen page below it.
+GtkWidget* BuildTabsView(SettingsWindow* window,
+                         AdwApplicationWindow* window_widget) {
   GtkWidget* toasts = adw_toast_overlay_new();
   window->toasts = ADW_TOAST_OVERLAY(toasts);
   adw_toast_overlay_set_child(window->toasts, BuildPages(window));
@@ -3340,14 +3245,16 @@ GtkWidget* BuildSplitView(SettingsWindow* window,
   GtkWidget* header = adw_header_bar_new();
   window->content_toolbar = ADW_TOOLBAR_VIEW(toolbar);
   window->content_header = ADW_HEADER_BAR(header);
+  window->content_title = GTK_LABEL(gtk_label_new("Melon"));
+  adw_header_bar_set_title_widget(window->content_header,
+                                  GTK_WIDGET(window->content_title));
   adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), header);
-  // A top bar, so Home's banner runs under it and nothing on the page moves.
   GtkWidget* strip = adw_banner_new("");
   gtk_widget_add_css_class(strip, "update-strip");
   window->update_strip = ADW_BANNER(strip);
   g_signal_connect(strip, "button-clicked", G_CALLBACK(OnUpdateStripClicked), window);
   adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), strip);
-  g_signal_connect(window->stack, "notify::visible-child-name",
+  g_signal_connect(window->tabs, "notify::selected-page",
                    G_CALLBACK(OnVisiblePage), window);
   OnVisiblePage(nullptr, nullptr, window);
   StartRobloxJob(window, false);
@@ -3358,13 +3265,13 @@ GtkWidget* BuildSplitView(SettingsWindow* window,
                                     window->launch_bar);
   }
   adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(toolbar), toasts);
-  window->content_page = adw_navigation_page_new(toolbar, "Settings");
-  adw_navigation_split_view_set_content(window->split, window->content_page);
 
-  // The sidebar selects its first row, which needs the pages above.
-  adw_navigation_split_view_set_sidebar(
-      window->split,
-      adw_navigation_page_new(BuildSidebar(window), "Melon"));
+  GtkWidget* tab_bar = GTK_WIDGET(adw_tab_bar_new());
+  adw_tab_bar_set_view(ADW_TAB_BAR(tab_bar), window->tabs);
+  g_object_set(tab_bar, "autohide", FALSE, nullptr);
+  GtkWidget* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_box_append(GTK_BOX(outer), tab_bar);
+  gtk_box_append(GTK_BOX(outer), toolbar);
 
   // The launcher's four-tile rows go to two a line before tiles get too
   // narrow. The last matching breakpoint wins, so the narrow one repeats it.
@@ -3385,15 +3292,13 @@ GtkWidget* BuildSplitView(SettingsWindow* window,
   }
   AdwBreakpoint* narrow =
       adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 620sp"));
-  GValue collapsed = G_VALUE_INIT;
-  g_value_init(&collapsed, G_TYPE_BOOLEAN);
-  g_value_set_boolean(&collapsed, TRUE);
-  adw_breakpoint_add_setter(narrow, G_OBJECT(split), "collapsed", &collapsed);
-  g_value_unset(&collapsed);
   two_a_line(narrow);
   g_value_unset(&two);
   adw_application_window_add_breakpoint(window_widget, narrow);
-  return split;
+
+  // Home and Servers come first; Settings opens on the page after them.
+  OpenPage(window, window->start_on_settings ? SidebarEntries()[2].name : "home");
+  return outer;
 }
 
 GtkWidget* BuildProblemPage(const SettingsWindow& window,
@@ -3522,7 +3427,7 @@ void OnActivate(GtkApplication* application, gpointer user_data) {
   const bool loaded = window->document.Load(&error);
   if (loaded) {
     FindAudioDevices(window);
-    content = BuildSplitView(window, ADW_APPLICATION_WINDOW(window_widget));
+    content = BuildTabsView(window, ADW_APPLICATION_WINDOW(window_widget));
     RefreshRows(window);
   } else {
     content = adw_toolbar_view_new();

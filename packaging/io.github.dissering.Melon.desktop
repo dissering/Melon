@@ -4,7 +4,7 @@ Type=Application
 Name=Melon
 GenericName=Roblox Player
 Comment=Play Roblox on Linux
-Exec=env SDL_VIDEODRIVER=wayland,x11 melon-core %u
+Exec=env SDL_VIDEODRIVER=wayland,x11 MELON_OPEN_GAME_DIRECTLY=0 melon-core %u
 Icon=io.github.dissering.Melon
 StartupWMClass=io.github.dissering.Melon
 Categories=Game;

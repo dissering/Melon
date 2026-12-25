@@ -1,0 +1,12 @@
+# Modified by vii. See README credits.
+[Desktop Entry]
+Type=Application
+Name=Melon (Game)
+GenericName=Roblox Player
+Comment=Play Roblox on Linux (straight to the game, no launcher)
+Exec=env SDL_VIDEODRIVER=wayland,x11 melon-core --play %u
+Icon=io.github.dissering.Melon
+StartupWMClass=io.github.dissering.Melon
+Categories=Game;
+Terminal=false
+X-Melon-Managed=true

@@ -32,6 +32,7 @@
 #include "update/apk_provider.h"
 #include "update/file_lock.h"
 #include "update/apkpure_provider.h"
+#include "update/github_provider.h"
 #include "update/compatibility_catalog.h"
 #include "update/host_abi_deriver.h"
 #include "update/payload_integrity.h"
@@ -329,6 +330,7 @@ ProviderChain BuildProviderChain(const UpdatePaths& paths) {
   ProviderChain chain;
   if (!paths.compatibility_manifest.empty())
     chain.Add(std::make_unique<PinnedApkProvider>(paths.compatibility_manifest));
+  chain.Add(std::make_unique<GitHubProvider>());
   chain.Add(std::make_unique<ApkPureProvider>());
   return chain;
 }
@@ -972,7 +974,7 @@ UpdateResult RunUpdate(const UpdatePaths& paths, const UpdateRequest& request,
     return finish();
   }
   if (configured.config.source != "apk-pure" &&
-      configured.config.source != "auto") {
+      configured.config.source != "auto" && configured.config.source != "github") {
     result.error = "native updater supports only the direct APK providers";
     return finish();
   }

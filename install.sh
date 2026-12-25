@@ -31,6 +31,46 @@ if [ -f "$SRC_DIR/melon.svg" ]; then
     cp "$SRC_DIR/melon.svg" "$PREFIX/share/icons/hicolor/scalable/apps/melon.svg"
 fi
 
+# Desktop shortcuts when the C++ core is installed alongside:
+# "Melon" opens the launcher, "Melon (Game)" goes straight to the game.
+if [ -x "$PREFIX/bin/melon-core" ]; then
+    APPS_DIR="$PREFIX/share/applications"
+    mkdir -p "$APPS_DIR"
+    cat > "$APPS_DIR/io.github.dissering.Melon.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Melon
+GenericName=Roblox Player
+Comment=Play Roblox on Linux
+Exec=env SDL_VIDEODRIVER=wayland,x11 MELON_OPEN_GAME_DIRECTLY=0 $PREFIX/bin/melon-core %u
+Icon=io.github.dissering.Melon
+StartupWMClass=io.github.dissering.Melon
+Categories=Game;
+Terminal=false
+MimeType=x-scheme-handler/roblox;x-scheme-handler/roblox-player;
+X-Melon-Managed=true
+Actions=settings;
+
+[Desktop Action settings]
+Name=Settings
+Exec=$PREFIX/bin/melon-core --settings
+EOF
+    cat > "$APPS_DIR/io.github.dissering.Melon-game.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Melon (Game)
+GenericName=Roblox Player
+Comment=Play Roblox on Linux (straight to the game, no launcher)
+Exec=env SDL_VIDEODRIVER=wayland,x11 $PREFIX/bin/melon-core --play %u
+Icon=io.github.dissering.Melon
+StartupWMClass=io.github.dissering.Melon
+Categories=Game;
+Terminal=false
+X-Melon-Managed=true
+EOF
+    update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
+fi
+
 # Create the config file on first install (never overwrites your edits).
 "$PREFIX/bin/melon" init || true
 "$PREFIX/bin/melon" install-handler || true

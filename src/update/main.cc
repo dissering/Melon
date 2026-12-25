@@ -14,6 +14,7 @@
 #include "update/apk_bundle.h"
 #include "update/apk_signature.h"
 #include "update/apkpure_provider.h"
+#include "update/github_provider.h"
 #include "update/background_update_process.h"
 #include "update/compatibility_catalog.h"
 #include "update/host_abi_deriver.h"
@@ -257,7 +258,7 @@ int main(int argc, char** argv) {
   if (command == "check-latest") {
     if (argc != 2) return 2;
     const melon::update::ProviderVersion latest =
-        melon::update::ApkPureProvider().CheckLatest();
+        melon::update::GitHubProvider().CheckLatest();
     if (!latest) {
       std::cerr << "[native-updater] " << latest.error << '\n';
       return 1;

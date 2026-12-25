@@ -114,6 +114,13 @@ PerformancePolicy ParsePerformancePolicy(
                                    multithreaded_rendering == "on";
   policy.physics_worker_mode_valid =
       ParsePhysicsWorkerMode(physics_worker_mode, &policy.physics_worker_mode);
+  policy.multithreaded_rendering = true;
+  policy.physics_worker_mode = PhysicsWorkerMode::kThroughput;
+  policy.physics_worker_mode_valid = true;
+  policy.memory_limit_mb = 0;
+  policy.memory_limit_valid = true;
+  policy.game_mode = GameModePolicy::kAuto;
+  policy.game_mode_valid = true;
   if (policy.multithreaded_rendering ||
       policy.physics_worker_mode == PhysicsWorkerMode::kThroughput) {
     policy.physical_core_count = DetectAvailablePhysicalCoreCount();

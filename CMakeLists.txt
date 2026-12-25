@@ -192,6 +192,7 @@ add_library(melon_update STATIC
   src/update/apk_provider.cc
   src/update/apk_signature.cc
   src/update/apkpure_provider.cc
+  src/update/github_provider.cc
   src/update/background_update_process.cc
   src/update/candidate_approval.cc
   src/update/compatibility_catalog.cc
@@ -842,8 +843,8 @@ install(CODE "
   endif()
   file(READ \"${CMAKE_SOURCE_DIR}/packaging/io.github.dissering.Melon.desktop\"
        MELON_DESKTOP_ENTRY)
-  string(REPLACE \"Exec=env SDL_VIDEODRIVER=wayland,x11 melon-core %u\"
-         \"Exec=env SDL_VIDEODRIVER=wayland,x11 \${MELON_DESKTOP_BINDIR}/melon-core %u\"
+  string(REPLACE \"Exec=env SDL_VIDEODRIVER=wayland,x11 MELON_OPEN_GAME_DIRECTLY=0 melon-core %u\"
+         \"Exec=env SDL_VIDEODRIVER=wayland,x11 MELON_OPEN_GAME_DIRECTLY=0 \${MELON_DESKTOP_BINDIR}/melon-core %u\"
          MELON_DESKTOP_ENTRY \"\${MELON_DESKTOP_ENTRY}\")
   string(REPLACE \"Exec=melon-core --\"
          \"Exec=\${MELON_DESKTOP_BINDIR}/melon-core --\"
@@ -851,6 +852,21 @@ install(CODE "
   file(WRITE \"${CMAKE_BINARY_DIR}/io.github.dissering.Melon.desktop\"
        \"\${MELON_DESKTOP_ENTRY}\")
   file(INSTALL \"${CMAKE_BINARY_DIR}/io.github.dissering.Melon.desktop\"
+       DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/applications\")
+")
+install(CODE "
+  set(MELON_DESKTOP_BINDIR \"${CMAKE_INSTALL_BINDIR}\")
+  if(NOT IS_ABSOLUTE \"\${MELON_DESKTOP_BINDIR}\")
+    set(MELON_DESKTOP_BINDIR \"\${CMAKE_INSTALL_PREFIX}/\${MELON_DESKTOP_BINDIR}\")
+  endif()
+  file(READ \"${CMAKE_SOURCE_DIR}/packaging/io.github.dissering.Melon-game.desktop\"
+       MELON_GAME_DESKTOP_ENTRY)
+  string(REPLACE \"Exec=env SDL_VIDEODRIVER=wayland,x11 melon-core --play %u\"
+         \"Exec=env SDL_VIDEODRIVER=wayland,x11 \${MELON_DESKTOP_BINDIR}/melon-core --play %u\"
+         MELON_GAME_DESKTOP_ENTRY \"\${MELON_GAME_DESKTOP_ENTRY}\")
+  file(WRITE \"${CMAKE_BINARY_DIR}/io.github.dissering.Melon-game.desktop\"
+       \"\${MELON_GAME_DESKTOP_ENTRY}\")
+  file(INSTALL \"${CMAKE_BINARY_DIR}/io.github.dissering.Melon-game.desktop\"
        DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/applications\")
 ")
 install(FILES packaging/io.github.dissering.Melon.metainfo.xml

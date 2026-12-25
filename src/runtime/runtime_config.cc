@@ -409,10 +409,9 @@ RuntimeConfig RuntimeConfig::FromEnvironment(const Environment& environment) {
       config.render_height_ = static_cast<int>(height);
     }
   }
-  config.texture_compression_ =
-      environment.GetOr("MELON_ETC2_BC_TRANSCODE", "1") != "0";
-  config.smooth_texture_loading_ =
-      environment.GetOr("MELON_ETC2_ENCODE_BUDGET", "1") != "0";
+  // Built-in optimizations, always on (no toggles).
+  config.texture_compression_ = true;
+  config.smooth_texture_loading_ = true;
   config.asset_overlay_ =
       environment.GetOr("MELON_ASSET_OVERLAY", "1") != "0";
   config.texture_overrides_ =
