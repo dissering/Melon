@@ -49,6 +49,10 @@ char* melon_uc_retry_store(const char* state_json, const char* data_root,
                            int64_t now);
 char* melon_uc_stored_version(const char* value_json);
 void melon_state_free_string(char* text);
+char* melon_uc_plan_candidates(const char* input_json);
+char* melon_uc_resolve_reference(const char* input_json);
+char* melon_uc_locate_runtime(const char* updater);
+int melon_uc_lacks_fmod(const char* text);
 }
 
 namespace melon::update {
@@ -706,67 +710,90 @@ std::optional<CatalogReference> ResolveReferenceProfile(
     const std::vector<CatalogReference>& references,
     const std::vector<SupportedPayloadProfile>& profiles,
     const std::filesystem::path& payloads) {
-  const auto staged = [&](const CatalogReference& reference) {
-    std::error_code ignored;
-    return !payloads.empty() &&
-           std::filesystem::is_directory(payloads / reference.payload_id,
-                                         ignored);
-  };
-  // Newest one available: the shorter the distance to the candidate, the more
-  // signatures survive derivation. A staged one comes first, because the
-  // newest may be a build this network cannot download.
-  std::optional<CatalogReference> selected;
-  bool selected_staged = false;
-  for (const CatalogReference& reference : references) {
-    const bool supported = std::any_of(
-        profiles.begin(), profiles.end(),
-        [&](const SupportedPayloadProfile& profile) {
-          return profile.elf_build_id == reference.profile.elf_build_id &&
-                 profile.version_code == reference.profile.version_code;
-        });
-    if (!supported) continue;
-    const bool is_staged = staged(reference);
-    if (!selected.has_value() || (is_staged && !selected_staged) ||
-        (is_staged == selected_staged &&
-         selected->profile.version_code < reference.profile.version_code)) {
-      selected = reference;
-      selected_staged = is_staged;
-    }
+  // Selection logic lives in the Rust update-state crate.
+  nlohmann::json references_json = nlohmann::json::array();
+  for (const auto& reference : references) {
+    references_json.push_back(
+        {{"version_name", reference.profile.version_name},
+         {"version_code", reference.profile.version_code},
+         {"elf_build_id", reference.profile.elf_build_id},
+         {"payload_id", reference.payload_id},
+         {"sidecar", reference.sidecar}});
   }
-  return selected;
+  nlohmann::json profiles_json = nlohmann::json::array();
+  for (const auto& profile : profiles) {
+    profiles_json.push_back({{"version_name", profile.version_name},
+                             {"version_code", profile.version_code},
+                             {"elf_build_id", profile.elf_build_id}});
+  }
+  const nlohmann::json input = {{"references", std::move(references_json)},
+                                {"profiles", std::move(profiles_json)},
+                                {"payloads", payloads.string()}};
+  const std::string contents =
+      TakeUcString(melon_uc_resolve_reference(input.dump().c_str()));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) return std::nullopt;
+  const int index = blob.value("index", -1);
+  if (index < 0 || static_cast<size_t>(index) >= references.size()) {
+    return std::nullopt;
+  }
+  return references[static_cast<size_t>(index)];
 }
 
 std::vector<UpdateCandidatePlan> PlanUpdateCandidates(
     const std::vector<SupportedPayloadProfile>& profiles,
     const SupportedPayloadProfile& preferred, const ProviderVersion* latest,
     const PayloadStoreResult& current, const PayloadStoreResult& installed) {
-  // One build for everyone, the newest known; no older build stands behind it.
+  // Planning logic lives in the Rust update-state crate.
+  nlohmann::json profiles_json = nlohmann::json::array();
+  for (const auto& profile : profiles) {
+    profiles_json.push_back({{"version_name", profile.version_name},
+                             {"version_code", profile.version_code},
+                             {"elf_build_id", profile.elf_build_id}});
+  }
+  const nlohmann::json input = {
+      {"profiles", std::move(profiles_json)},
+      {"preferred",
+       {{"version_name", preferred.version_name},
+        {"version_code", preferred.version_code},
+        {"elf_build_id", preferred.elf_build_id}}},
+      {"latest",
+       latest == nullptr
+           ? nlohmann::json::object()
+           : nlohmann::json{{"present", true},
+                            {"valid", static_cast<bool>(*latest)},
+                            {"version_name", latest->version_name},
+                            {"version_code", latest->version_code}}},
+      {"current",
+       {{"valid", static_cast<bool>(current)},
+        {"version_code", current.version_code}}},
+      {"installed",
+       {{"valid", static_cast<bool>(installed)},
+        {"version_name", installed.version_name},
+        {"version_code", installed.version_code},
+        {"has_host_abi_profile", !installed.host_abi_profile.empty()},
+        {"has_compatibility_manifest",
+         !installed.compatibility_manifest.empty()}}},
+  };
+  const std::string contents =
+      TakeUcString(melon_uc_plan_candidates(input.dump().c_str()));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
   std::vector<UpdateCandidatePlan> plans;
-  const bool runnable = static_cast<bool>(current);
-  const std::uint64_t runnable_code = runnable ? current.version_code : 0;
-  const bool latest_known = latest != nullptr && *latest &&
-                            latest->version_code >= preferred.version_code;
-  if (latest_known && (!runnable || latest->version_code > runnable_code)) {
+  if (blob.is_discarded() || !blob.is_object() ||
+      !blob.contains("plans") || !blob["plans"].is_array()) {
+    return plans;
+  }
+  for (const auto& item : blob["plans"]) {
     UpdateCandidatePlan plan;
-    plan.identity.version_name = latest->version_name;
-    plan.identity.version_code = latest->version_code;
-    const std::optional<SupportedPayloadProfile> exact = FindSupportedProfile(
-        profiles, latest->version_name, latest->version_code);
-    if (exact.has_value()) plan.identity.exact_build_id = exact->elf_build_id;
-    plan.exact_supported = exact.has_value();
-    plan.reuse_installed = installed &&
-                           installed.version_name == latest->version_name &&
-                           installed.version_code == latest->version_code &&
-                           !installed.host_abi_profile.empty() &&
-                           !installed.compatibility_manifest.empty();
-    plan.origin = "provider latest";
-    plans.push_back(std::move(plan));
-  } else if (!latest_known &&
-             (!runnable || preferred.version_code > runnable_code)) {
-    UpdateCandidatePlan plan;
-    plan.identity = ExactPayloadIdentity(preferred);
-    plan.exact_supported = true;
-    plan.origin = "supported catalog";
+    plan.identity.version_name = item.value("version_name", std::string());
+    plan.identity.version_code = item.value("version_code", std::uint64_t{0});
+    if (item.contains("exact_build_id") &&
+        item["exact_build_id"].is_string()) {
+      plan.identity.exact_build_id = item["exact_build_id"].get<std::string>();
+    }
+    plan.exact_supported = item.value("exact_supported", false);
+    plan.reuse_installed = item.value("reuse_installed", false);
+    plan.origin = item.value("origin", std::string());
     plans.push_back(std::move(plan));
   }
   return plans;
@@ -816,13 +843,9 @@ std::vector<std::string> NewNativeLibraries(
 
 bool LacksFmodBridge(const std::filesystem::path& compatibility_manifest) {
   std::ifstream input(compatibility_manifest);
-  const nlohmann::json manifest = nlohmann::json::parse(input, nullptr, false);
-  if (!manifest.is_object() || !manifest.contains("profiles") ||
-      !manifest["profiles"].is_array() || manifest["profiles"].empty() ||
-      !manifest["profiles"][0].is_object()) {
-    return false;
-  }
-  return !manifest["profiles"][0].contains("fmod_output_device_bridge");
+  const std::string text((std::istreambuf_iterator<char>(input)),
+                         std::istreambuf_iterator<char>());
+  return melon_uc_lacks_fmod(text.c_str()) != 0;
 }
 
 // The split APK ships librobloxwebrtc.so and the payload records none.
@@ -874,24 +897,17 @@ PayloadStoreResult AddMissingVoiceLibrary(
 }
 
 RuntimeLocation LocateRuntime(const std::filesystem::path& updater) {
-  const std::filesystem::path directory = updater.parent_path();
+  const std::string contents =
+      TakeUcString(melon_uc_locate_runtime(updater.c_str()));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
   RuntimeLocation location;
-  location.launcher = directory / "melon";
-  const std::string library = directory.parent_path().filename().string();
-  if (directory.filename() == "melon" &&
-      (library == "lib" || library == "lib64" || library == "libexec")) {
-    const std::filesystem::path public_runtime =
-        directory.parent_path().parent_path() / "bin/melon";
-    std::error_code error;
-    if (std::filesystem::is_regular_file(public_runtime, error)) {
-      location.launcher = public_runtime;
-    }
+  if (blob.is_discarded() || !blob.is_object()) {
+    location.launcher = updater.parent_path() / "melon";
+    location.binary = location.launcher;
+    return location;
   }
-  // The runtime beside the updater is the same build without any wrapper.
-  std::error_code error;
-  location.binary = std::filesystem::is_regular_file(directory / "melon", error)
-                        ? directory / "melon"
-                        : location.launcher;
+  location.launcher = blob.value("launcher", std::string());
+  location.binary = blob.value("binary", std::string());
   return location;
 }
 

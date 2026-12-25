@@ -1117,6 +1117,211 @@ pub extern "C" fn melon_uc_stored_version(value_json: *const c_char) -> *mut c_c
     CString::new(doc.to_string()).unwrap_or_default().into_raw()
 }
 
+
+// ------------------------------------------------------- update planning --
+//
+// Port of PlanUpdateCandidates / ResolveReferenceProfile / LocateRuntime /
+// LacksFmodBridge from update_coordinator.cc. Inputs arrive as one JSON
+// document; filesystem probes mirror the C++ std::filesystem semantics
+// (is_directory/is_regular_file follow symlinks).
+
+#[derive(Clone, Debug, PartialEq)]
+struct PlanProfile {
+    version_name: String,
+    version_code: u64,
+    elf_build_id: String,
+}
+
+fn plan_profile(value: &serde_json::Value) -> PlanProfile {
+    PlanProfile {
+        version_name: value.get("version_name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        version_code: value.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
+        elf_build_id: value.get("elf_build_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+    }
+}
+
+pub fn plan_update_candidates(input: &serde_json::Value) -> Vec<serde_json::Value> {
+    let profiles: Vec<PlanProfile> = input
+        .get("profiles")
+        .and_then(|v| v.as_array())
+        .map(|items| items.iter().map(plan_profile).collect())
+        .unwrap_or_default();
+    let preferred = input.get("preferred").map(plan_profile).unwrap_or(PlanProfile {
+        version_name: String::new(),
+        version_code: 0,
+        elf_build_id: String::new(),
+    });
+    let current = input.get("current").cloned().unwrap_or(serde_json::Value::Null);
+    let runnable = current.get("valid").and_then(|v| v.as_bool()).unwrap_or(false);
+    let runnable_code = if runnable {
+        current.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0)
+    } else {
+        0
+    };
+    let latest = input.get("latest").cloned().unwrap_or(serde_json::Value::Null);
+    let latest_present = latest.get("present").and_then(|v| v.as_bool()).unwrap_or(false);
+    let latest_valid = latest.get("valid").and_then(|v| v.as_bool()).unwrap_or(false);
+    let latest_code = latest.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0);
+    let latest_name = latest.get("version_name").and_then(|v| v.as_str()).unwrap_or("");
+    let latest_known = latest_present && latest_valid && latest_code >= preferred.version_code;
+
+    let mut plans = Vec::new();
+    if latest_known && (!runnable || latest_code > runnable_code) {
+        let exact = profiles
+            .iter()
+            .find(|p| p.version_name == latest_name && p.version_code == latest_code);
+        let installed = input.get("installed").cloned().unwrap_or(serde_json::Value::Null);
+        let reuse_installed = installed.get("valid").and_then(|v| v.as_bool()).unwrap_or(false)
+            && installed.get("version_name").and_then(|v| v.as_str()).unwrap_or("") == latest_name
+            && installed.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0) == latest_code
+            && installed.get("has_host_abi_profile").and_then(|v| v.as_bool()).unwrap_or(false)
+            && installed.get("has_compatibility_manifest").and_then(|v| v.as_bool()).unwrap_or(false);
+        plans.push(serde_json::json!({
+            "version_name": latest_name,
+            "version_code": latest_code,
+            "exact_build_id": exact.map(|e| e.elf_build_id.as_str()),
+            "exact_supported": exact.is_some(),
+            "reuse_installed": reuse_installed,
+            "origin": "provider latest",
+        }));
+    } else if !latest_known && (!runnable || preferred.version_code > runnable_code) {
+        plans.push(serde_json::json!({
+            "version_name": preferred.version_name,
+            "version_code": preferred.version_code,
+            "exact_build_id": preferred.elf_build_id,
+            "exact_supported": true,
+            "reuse_installed": false,
+            "origin": "supported catalog",
+        }));
+    }
+    plans
+}
+
+pub fn resolve_reference_index(
+    references: &[serde_json::Value],
+    profiles: &[PlanProfile],
+    payloads: &Path,
+) -> Option<usize> {
+    let mut selected: Option<usize> = None;
+    let mut selected_staged = false;
+    for (index, reference) in references.iter().enumerate() {
+        let ref_code = reference.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0);
+        let ref_build = reference.get("elf_build_id").and_then(|v| v.as_str()).unwrap_or("");
+        let supported = profiles
+            .iter()
+            .any(|p| p.elf_build_id == ref_build && p.version_code == ref_code);
+        if !supported {
+            continue;
+        }
+        let payload_id = reference.get("payload_id").and_then(|v| v.as_str()).unwrap_or("");
+        let staged = !payloads.as_os_str().is_empty() && payloads.join(payload_id).is_dir();
+        let take = match selected {
+            None => true,
+            Some(current) => {
+                let current_code = references[current]
+                    .get("version_code")
+                    .and_then(|v| v.as_u64())
+                    .unwrap_or(0);
+                (staged && !selected_staged)
+                    || (staged == selected_staged && current_code < ref_code)
+            }
+        };
+        if take {
+            selected = Some(index);
+            selected_staged = staged;
+        }
+    }
+    selected
+}
+
+pub fn locate_runtime(updater: &Path) -> (PathBuf, PathBuf) {
+    let directory = updater.parent().unwrap_or(Path::new(""));
+    let mut launcher = directory.join("melon");
+    let file_name = |p: &Path| {
+        p.file_name()
+            .map(|f| f.to_string_lossy().to_string())
+            .unwrap_or_default()
+    };
+    let parent = directory.parent().unwrap_or(Path::new(""));
+    let library = file_name(parent);
+    if file_name(directory) == "melon" && matches!(library.as_str(), "lib" | "lib64" | "libexec") {
+        let public_runtime = parent.parent().unwrap_or(Path::new("")).join("bin/melon");
+        if public_runtime.is_file() {
+            launcher = public_runtime;
+        }
+    }
+    let beside = directory.join("melon");
+    let binary = if beside.is_file() { beside } else { launcher.clone() };
+    (launcher, binary)
+}
+
+pub fn lacks_fmod_bridge(manifest_text: &str) -> bool {
+    let document: serde_json::Value =
+        serde_json::from_str(manifest_text).unwrap_or(serde_json::Value::Null);
+    let Some(profiles) = document.get("profiles").and_then(|v| v.as_array()) else {
+        return false;
+    };
+    let Some(first) = profiles.first() else { return false };
+    if !first.is_object() {
+        return false;
+    }
+    first.get("fmod_output_device_bridge").is_none()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_plan_candidates(input_json: *const c_char) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let plans = plan_update_candidates(&input);
+    let doc = serde_json::json!({"plans": plans});
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_resolve_reference(input_json: *const c_char) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let profiles: Vec<PlanProfile> = input
+        .get("profiles")
+        .and_then(|v| v.as_array())
+        .map(|items| items.iter().map(plan_profile).collect())
+        .unwrap_or_default();
+    let references: Vec<serde_json::Value> = input
+        .get("references")
+        .and_then(|v| v.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let payloads = PathBuf::from(input.get("payloads").and_then(|v| v.as_str()).unwrap_or(""));
+    let index = resolve_reference_index(&references, &profiles, &payloads).map(|i| i as i64).unwrap_or(-1);
+    let doc = serde_json::json!({"index": index});
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_locate_runtime(updater: *const c_char) -> *mut c_char {
+    if updater.is_null() {
+        return std::ptr::null_mut();
+    }
+    let p = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(updater) }.to_bytes()));
+    let (launcher, binary) = locate_runtime(p);
+    let doc = serde_json::json!({
+        "launcher": launcher.display().to_string(),
+        "binary": binary.display().to_string(),
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_lacks_fmod(text: *const c_char) -> i32 {
+    if lacks_fmod_bridge(&cstr(text)) { 1 } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1526,5 +1731,128 @@ mod tests {
         assert_eq!(stored_version(&parse_state(r#"{"version_name":"r","version_code":-1}"#)), StoredVersion::default());
         assert_eq!(stored_version(&parse_state(r#"{"version_name":"r","version_code":1.5}"#)), StoredVersion::default());
         assert_eq!(stored_version(&serde_json::Value::Null), StoredVersion::default());
+    }
+
+    fn plan_input() -> serde_json::Value {
+        serde_json::json!({
+            "profiles": [
+                {"version_name":"r1","version_code":100,"elf_build_id":"aaa"},
+                {"version_name":"r2","version_code":200,"elf_build_id":"bbb"}
+            ],
+            "preferred": {"version_name":"r2","version_code":200,"elf_build_id":"bbb"},
+            "latest": {"present": true, "valid": true, "version_name": "r3", "version_code": 300},
+            "current": {"valid": true, "version_code": 200},
+            "installed": {"valid": true, "version_name": "r3", "version_code": 300,
+                          "has_host_abi_profile": true, "has_compatibility_manifest": true}
+        })
+    }
+
+    #[test]
+    fn plan_latest_wins_and_reuse() {
+        let plans = plan_update_candidates(&plan_input());
+        assert_eq!(plans.len(), 1);
+        assert_eq!(plans[0]["origin"], "provider latest");
+        assert_eq!(plans[0]["version_name"], "r3");
+        assert_eq!(plans[0]["exact_supported"], false); // r3 not in catalog
+        assert_eq!(plans[0]["reuse_installed"], true);
+        // No host_abi_profile: reuse off.
+        let mut input = plan_input();
+        input["installed"]["has_host_abi_profile"] = serde_json::json!(false);
+        assert_eq!(plan_update_candidates(&input)[0]["reuse_installed"], false);
+        // Exact supported when latest is in the catalog.
+        let mut input = plan_input();
+        input["latest"]["version_name"] = serde_json::json!("r2");
+        input["latest"]["version_code"] = serde_json::json!(200);
+        input["current"]["version_code"] = serde_json::json!(100);
+        let plans = plan_update_candidates(&input);
+        assert_eq!(plans[0]["exact_supported"], true);
+        assert_eq!(plans[0]["exact_build_id"], "bbb");
+    }
+
+    #[test]
+    fn plan_catalog_fallback_and_none() {
+        // Latest older than preferred: catalog wins.
+        let mut input = plan_input();
+        input["current"]["version_code"] = serde_json::json!(100);
+        input["latest"]["version_code"] = serde_json::json!(150);
+        input["latest"]["version_name"] = serde_json::json!("r15");
+        let plans = plan_update_candidates(&input);
+        assert_eq!(plans.len(), 1);
+        assert_eq!(plans[0]["origin"], "supported catalog");
+        assert_eq!(plans[0]["exact_build_id"], "bbb");
+        // Latest equals runnable code: no plans.
+        let mut input = plan_input();
+        input["latest"]["version_code"] = serde_json::json!(200);
+        input["latest"]["version_name"] = serde_json::json!("r2");
+        assert!(plan_update_candidates(&input).is_empty());
+        // No latest, current ahead of preferred: no plans.
+        let mut input = plan_input();
+        input["latest"] = serde_json::json!({"present": false});
+        input["current"]["version_code"] = serde_json::json!(999);
+        assert!(plan_update_candidates(&input).is_empty());
+        // Nothing runnable, no latest: catalog plan.
+        input["current"] = serde_json::json!({"valid": false, "version_code": 0});
+        let plans = plan_update_candidates(&input);
+        assert_eq!(plans.len(), 1);
+        assert_eq!(plans[0]["origin"], "supported catalog");
+    }
+
+    #[test]
+    fn resolve_reference_selection() {
+        let dir = temp_dir("resolve-ref");
+        let payloads = dir.join("payloads");
+        std::fs::create_dir_all(payloads.join("100-aaa")).unwrap();
+        let profiles = vec![
+            PlanProfile { version_name: "r1".into(), version_code: 100, elf_build_id: "aaa".into() },
+            PlanProfile { version_name: "r2".into(), version_code: 200, elf_build_id: "bbb".into() },
+        ];
+        let references = vec![
+            serde_json::json!({"version_code": 200, "elf_build_id": "bbb", "payload_id": "200-bbb"}),
+            serde_json::json!({"version_code": 100, "elf_build_id": "aaa", "payload_id": "100-aaa"}),
+            serde_json::json!({"version_code": 300, "elf_build_id": "ccc", "payload_id": "300-ccc"}),
+        ];
+        // Staged older (100-aaa on disk) beats newer unstaged (200-bbb);
+        // unsupported 300-ccc skipped.
+        assert_eq!(resolve_reference_index(&references, &profiles, &payloads), Some(1));
+        // Nothing staged: newest supported wins.
+        assert_eq!(resolve_reference_index(&references, &profiles, &dir.join("empty")), Some(0));
+        // No supported references.
+        assert_eq!(resolve_reference_index(&references[2..], &profiles, &payloads), None);
+        // Empty payloads path: nothing counts as staged.
+        assert_eq!(resolve_reference_index(&references, &profiles, Path::new("")), Some(0));
+    }
+
+    #[test]
+    fn locate_runtime_layouts() {
+        let dir = temp_dir("locate");
+        // Plain bin layout.
+        let (launcher, binary) = locate_runtime(&dir.join("bin/melon_updater"));
+        assert_eq!(launcher, dir.join("bin/melon"));
+        assert_eq!(binary, launcher);
+        // Binary beside updater wins when present.
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::write(dir.join("bin/melon"), b"x").unwrap();
+        let (_, binary) = locate_runtime(&dir.join("bin/melon_updater"));
+        assert_eq!(binary, dir.join("bin/melon"));
+        // Private lib64 layout prefers <prefix>/bin/melon.
+        let priv_dir = dir.join("lib64/melon");
+        std::fs::create_dir_all(&priv_dir).unwrap();
+        let (launcher, binary) = locate_runtime(&priv_dir.join("melon_updater"));
+        assert_eq!(launcher, dir.join("bin/melon"));
+        assert_eq!(binary, launcher); // no beside-binary yet
+        std::fs::write(priv_dir.join("melon"), b"x").unwrap();
+        let (launcher, binary) = locate_runtime(&priv_dir.join("melon_updater"));
+        assert_eq!(binary, priv_dir.join("melon"));
+        assert_eq!(launcher, dir.join("bin/melon"));
+    }
+
+    #[test]
+    fn lacks_fmod_cases() {
+        assert!(lacks_fmod_bridge(r#"{"profiles":[{"elf_build_id":"x"}]}"#));
+        assert!(!lacks_fmod_bridge(r#"{"profiles":[{"fmod_output_device_bridge":{}}]}"#));
+        assert!(!lacks_fmod_bridge(r#"{"profiles":[]}"#));
+        assert!(!lacks_fmod_bridge(r#"{"profiles":[5]}"#));
+        assert!(!lacks_fmod_bridge(r#"{"other":1}"#));
+        assert!(!lacks_fmod_bridge("not json"));
     }
 }
