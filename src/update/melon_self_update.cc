@@ -1,19 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Melon self-update (release check, signed-download verification, and
+// installation) lives in the Rust melon-self-update crate
+// (crates/melon-self-update); this file is the thin C++ wrapper behind
+// the unchanged header API. HTTP transfers, release parsing, Ed25519
+// verification, and state files are forwarded through one op-dispatch
+// trampoline to the existing Rust-backed C++ implementations.
 #include "update/melon_self_update.h"
 
-#include <fcntl.h>
-#include <openssl/evp.h>
 #include <spawn.h>
-#include <sys/file.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <ctime>
-#include <memory>
+#include <string>
+#include <vector>
+
 #include <nlohmann/json.hpp>
 
 #include "update/file_lock.h"
@@ -22,305 +26,171 @@
 
 extern char** environ;
 
+extern "C" {
+char* melon_msu_check(const char* input_json, size_t op_addr, void* op_ctx);
+char* melon_msu_cleanup(const char* input_json, size_t op_addr, void* op_ctx);
+char* melon_msu_install(const char* input_json, size_t op_addr, void* op_ctx);
+void melon_msu_free_string(char* text);
+}
+
 namespace melon::update {
 namespace {
 
-using Path = std::filesystem::path;
-
-constexpr std::size_t kMaxAssetBytes = std::size_t{1} << 30;
-constexpr std::size_t kMaxSumsBytes = 64 * 1024;
-const std::vector<std::string> kDownloadHosts = {
-    "github.com", "release-assets.githubusercontent.com",
-    "objects.githubusercontent.com"};
-
-bool Fail(std::string* error, std::string message) {
-  if (error != nullptr) *error = std::move(message);
-  return false;
+std::string TakeMsuString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_msu_free_string(text);
+  return result;
 }
 
-void Say(int descriptor, const std::string& message) {
-  if (descriptor < 0) return;
-  const std::string packet = "P" + message;
-  (void)send(descriptor, packet.data(), packet.size(), MSG_NOSIGNAL);
+nlohmann::json MsuBlob(const std::string& contents) {
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) return nlohmann::json::object();
+  return blob;
 }
 
-Path StoreRoot(const MelonUpdaterEnvironment& env) {
-  return env.data_root / "self-update";
+template <typename Function>
+size_t MsuAddressOf(Function function) {
+  size_t address = 0;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
 }
 
-HttpTransferRequest SmallRequest(std::string url, std::size_t limit) {
+std::string Base64Decode(const std::string& text) {
+  static const std::string kTable =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  auto value_of = [&kTable](char c) -> int {
+    const auto pos = kTable.find(c);
+    return pos == std::string::npos ? 0 : static_cast<int>(pos);
+  };
+  for (size_t i = 0; i + 4 <= text.size(); i += 4) {
+    const int padding = (text[i + 3] == '=') + (text[i + 2] == '=');
+    const unsigned merged =
+        (static_cast<unsigned>(value_of(text[i])) << 18U) |
+        (static_cast<unsigned>(value_of(text[i + 1])) << 12U) |
+        (static_cast<unsigned>(value_of(text[i + 2])) << 6U) |
+        static_cast<unsigned>(value_of(text[i + 3]));
+    out.push_back(static_cast<char>(merged >> 16U));
+    if (padding < 2) out.push_back(static_cast<char>(merged >> 8U));
+    if (padding < 1) out.push_back(static_cast<char>(merged));
+  }
+  return out;
+}
+
+std::string Base64Encode(const std::string& data) {
+  static const char kTable[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  for (size_t i = 0; i < data.size(); i += 3) {
+    const unsigned remaining = static_cast<unsigned>(data.size() - i);
+    const unsigned b0 = static_cast<unsigned char>(data[i]);
+    const unsigned b1 =
+        remaining > 1 ? static_cast<unsigned char>(data[i + 1]) : 0;
+    const unsigned b2 =
+        remaining > 2 ? static_cast<unsigned char>(data[i + 2]) : 0;
+    out.push_back(kTable[b0 >> 2U]);
+    out.push_back(kTable[((b0 & 3U) << 4U) | (b1 >> 4U)]);
+    out.push_back(remaining > 1 ? kTable[((b1 & 0xfU) << 2U) | (b2 >> 6U)]
+                                : '=');
+    out.push_back(remaining > 2 ? kTable[b2 & 0x3fU] : '=');
+  }
+  return out;
+}
+
+nlohmann::json RequestToJson(const HttpTransferRequest& request) {
+  return {{"url", request.url},
+          {"headers", request.headers},
+          {"allowed_hosts", request.allowed_hosts},
+          {"ca_bundle", request.ca_bundle.string()},
+          {"maximum_bytes", request.maximum_bytes},
+          {"connect_timeout_ms", request.connect_timeout_ms},
+          {"transfer_timeout_ms", request.transfer_timeout_ms},
+          {"low_speed_bytes_per_second", request.low_speed_bytes_per_second},
+          {"low_speed_seconds", request.low_speed_seconds},
+          {"maximum_attempts", request.maximum_attempts},
+          {"retry_delay_ms", request.retry_delay_ms},
+          {"maximum_redirects", request.maximum_redirects},
+          {"progress_label", request.progress_label}};
+}
+
+HttpTransferRequest RequestFromJson(const nlohmann::json& blob) {
   HttpTransferRequest request;
-  request.url = std::move(url);
-  request.allowed_hosts = kDownloadHosts;
-  request.maximum_bytes = limit;
-  request.connect_timeout_ms = 5000;
-  request.transfer_timeout_ms = 20000;
-  request.maximum_attempts = 2;
+  if (!blob.is_object()) return request;
+  request.url = blob.value("url", std::string());
+  request.ca_bundle = blob.value("ca_bundle", std::string());
+  request.maximum_bytes = blob.value("maximum_bytes", std::size_t{0});
+  request.connect_timeout_ms = blob.value("connect_timeout_ms", 10000L);
+  request.transfer_timeout_ms = blob.value("transfer_timeout_ms", 120000L);
+  request.low_speed_bytes_per_second =
+      blob.value("low_speed_bytes_per_second", 1024L);
+  request.low_speed_seconds = blob.value("low_speed_seconds", 60L);
+  request.maximum_attempts = blob.value("maximum_attempts", 3);
+  request.retry_delay_ms = blob.value("retry_delay_ms", 2000L);
+  request.maximum_redirects = blob.value("maximum_redirects", 5);
+  request.progress_label = blob.value("progress_label", std::string("Roblox"));
+  const auto strings = [&blob](const char* key) {
+    std::vector<std::string> values;
+    const auto found = blob.find(key);
+    if (found != blob.end() && found->is_array()) {
+      for (const auto& item : *found) {
+        if (item.is_string()) values.push_back(item.get<std::string>());
+      }
+    }
+    return values;
+  };
+  request.headers = strings("headers");
+  request.allowed_hosts = strings("allowed_hosts");
   return request;
 }
 
-std::string StringField(const nlohmann::json& object, const char* key) {
-  const auto it = object.find(key);
-  return it != object.end() && it->is_string() ? it->get<std::string>()
-                                               : std::string();
+nlohmann::json MethodToJson(const InstallMethod& method) {
+  return {{"kind", std::string(InstallKindName(method.kind))},
+          {"appimage", method.appimage.string()},
+          {"package", method.package},
+          {"distro_version", method.distro_version},
+          {"self_update", method.self_update},
+          {"command", method.command},
+          {"reason", method.reason}};
 }
 
-std::optional<std::string> Sha256File(const Path& file) {
-  const int descriptor = open(file.c_str(), O_RDONLY | O_CLOEXEC);
-  if (descriptor < 0) return std::nullopt;
-  std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> context(
-      EVP_MD_CTX_new(), EVP_MD_CTX_free);
-  bool ok = context && EVP_DigestInit_ex(context.get(), EVP_sha256(), nullptr);
-  std::vector<unsigned char> buffer(1 << 16);
-  while (ok) {
-    const ssize_t got = read(descriptor, buffer.data(), buffer.size());
-    if (got == 0) break;
-    if (got < 0) {
-      ok = errno == EINTR;
-      continue;
-    }
-    ok = EVP_DigestUpdate(context.get(), buffer.data(),
-                          static_cast<std::size_t>(got)) == 1;
+InstallMethod MethodFromJson(const nlohmann::json& blob) {
+  InstallMethod method;
+  if (!blob.is_object()) return method;
+  const std::string kind = blob.value("kind", std::string());
+  const struct {
+    const char* name;
+    InstallKind kind;
+  } kKinds[] = {{"appimage", InstallKind::kAppImage},
+                {"arch", InstallKind::kArch},
+                {"deb", InstallKind::kDeb},
+                {"rpm", InstallKind::kRpm},
+                {"flatpak", InstallKind::kFlatpak},
+                {"nix", InstallKind::kNix},
+                {"source", InstallKind::kSource}};
+  for (const auto& candidate : kKinds) {
+    if (kind == candidate.name) method.kind = candidate.kind;
   }
-  close(descriptor);
-  unsigned char digest[EVP_MAX_MD_SIZE];
-  unsigned int length = 0;
-  if (!ok || EVP_DigestFinal_ex(context.get(), digest, &length) != 1) {
-    return std::nullopt;
-  }
-  std::string hex;
-  constexpr char kDigits[] = "0123456789abcdef";
-  for (unsigned int i = 0; i < length; ++i) {
-    hex.push_back(kDigits[digest[i] >> 4]);
-    hex.push_back(kDigits[digest[i] & 15]);
-  }
-  return hex;
+  method.appimage = blob.value("appimage", std::string());
+  method.package = blob.value("package", std::string());
+  method.distro_version = blob.value("distro_version", std::string());
+  method.self_update = blob.value("self_update", false);
+  method.command = blob.value("command", std::string());
+  method.reason = blob.value("reason", std::string());
+  return method;
 }
 
-bool CopyFile(const Path& from, const Path& to, std::string* error) {
-  const int in = open(from.c_str(), O_RDONLY | O_CLOEXEC);
-  if (in < 0) return Fail(error, "cannot read " + from.string() + ": " + std::strerror(errno));
-  const int out = open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
-  if (out < 0) {
-    const int saved = errno;
-    close(in);
-    return Fail(error, "cannot create " + to.string() + ": " + std::strerror(saved));
-  }
-  std::string failure;
-  std::vector<char> buffer(1 << 16);
-  for (;;) {
-    const ssize_t got = read(in, buffer.data(), buffer.size());
-    if (got == 0) break;
-    if (got < 0) {
-      if (errno == EINTR) continue;
-      failure = "cannot read " + from.string() + ": " + std::strerror(errno);
-      break;
-    }
-    for (ssize_t done = 0; done < got && failure.empty();) {
-      const ssize_t wrote = write(out, buffer.data() + done,
-                                  static_cast<std::size_t>(got - done));
-      if (wrote < 0 && errno == EINTR) continue;
-      if (wrote <= 0) {
-        failure = "cannot write " + to.string() + ": " + std::strerror(errno);
-      } else {
-        done += wrote;
-      }
-    }
-    if (!failure.empty()) break;
-  }
-  if (failure.empty() && fsync(out) != 0) {
-    failure = "cannot sync " + to.string() + ": " + std::strerror(errno);
-  }
-  close(in);
-  if (close(out) != 0 && failure.empty()) {
-    failure = "cannot write " + to.string() + ": " + std::strerror(errno);
-  }
-  if (!failure.empty()) {
-    (void)unlink(to.c_str());
-    return Fail(error, failure);
-  }
-  return true;
-}
-
-void SyncDirectory(const Path& directory) {
-  const int descriptor =
-      open(directory.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-  if (descriptor < 0) return;
-  (void)fsync(descriptor);
-  close(descriptor);
-}
-
-std::string PkexecFailure(int status) {
-  if (status == 126) return "the administrator prompt was dismissed";
-  if (status == 127) {
-    return "the administrator password was not accepted, or no "
-           "authentication agent is running";
-  }
-  if (status < 0) return "the package manager could not be started";
-  return "the package manager exited with status " + std::to_string(status);
-}
-
-std::optional<MelonRelease> FetchLatest(
-    const MelonUpdaterEnvironment& env, std::string* error) {
-  HttpTransferRequest request = SmallRequest(kMelonLatestReleaseUrl, 512 * 1024);
-  request.allowed_hosts = {"api.github.com"};
-  request.headers = {"Accept: application/vnd.github+json"};
-  const HttpBytesResult reply = env.fetch(request);
-  if (!reply) {
-    Fail(error, "cannot reach GitHub: " + reply.error);
-    return std::nullopt;
-  }
-  auto release = ParseLatestRelease(reply.bytes, error);
-  if (!release) return std::nullopt;
-  nlohmann::json assets = nlohmann::json::array();
-  for (const ReleaseAsset& asset : release->assets) assets.push_back(asset.name);
-  std::error_code ignored;
-  std::filesystem::create_directories(StoreRoot(env), ignored);
-  (void)WriteStateFile(StoreRoot(env) / "latest.json",
-                       {{"checked_at", env.now()},
-                        {"version", release->version},
-                        {"page", release->page},
-                        {"assets", assets}});
-  return release;
-}
-
-// A release this process is too old to be, installed by an earlier run of
-// this same install; another copy's update does not replace this one.
-std::string PendingVersion(const MelonUpdaterEnvironment& env) {
-  const nlohmann::json installed =
-      ReadStateFile(StoreRoot(env) / "installed.json");
-  if (!installed.is_object() ||
-      StringField(installed, "kind") != InstallKindName(env.method.kind) ||
-      StringField(installed, "appimage") != env.method.appimage.string()) {
-    return {};
-  }
-  const std::string version = StringField(installed, "version");
-  return CompareVersions(version, env.running_version).value_or(0) > 0
-             ? version
-             : std::string();
-}
-
-struct Verified {
-  std::string asset;
-  std::string sha256;
-  const ReleaseAsset* file = nullptr;
-};
-
-std::optional<Verified> VerifyRelease(const MelonUpdaterEnvironment& env,
-                                      const MelonRelease& release,
-                                      std::string* error) {
-  const auto name = AssetNameFor(env.method, release.version);
-  const ReleaseAsset* asset = name ? release.Find(*name) : nullptr;
-  if (asset == nullptr) {
-    Fail(error, "Melon " + release.version + " has no download for this install");
-    return std::nullopt;
-  }
-  const ReleaseAsset* sums = release.Find(kSumsAsset);
-  const ReleaseAsset* signature = release.Find(kSumsSignatureAsset);
-  if (sums == nullptr || signature == nullptr) {
-    Fail(error, "Melon " + release.version + " is not signed");
-    return std::nullopt;
-  }
-  const HttpBytesResult sums_text = env.fetch(SmallRequest(sums->url, kMaxSumsBytes));
-  if (!sums_text) {
-    Fail(error, "cannot download SHA256SUMS: " + sums_text.error);
-    return std::nullopt;
-  }
-  const HttpBytesResult signature_bytes =
-      env.fetch(SmallRequest(signature->url, 1024));
-  if (!signature_bytes) {
-    Fail(error, "cannot download SHA256SUMS.sig: " + signature_bytes.error);
-    return std::nullopt;
-  }
-  // The tag is signed with the sums: the AppImage's name never changes, so an
-  // old release's signed files could otherwise be republished as a new one.
-  if (!VerifyEd25519("melon v" + release.version + "\n" + sums_text.bytes,
-                     signature_bytes.bytes, env.public_key_pem, error)) {
-    return std::nullopt;
-  }
-  const auto table = ParseSums(sums_text.bytes, error);
-  if (!table) return std::nullopt;
-  const auto entry = table->find(*name);
-  if (entry == table->end()) {
-    Fail(error, "the signed SHA256SUMS does not list " + *name);
-    return std::nullopt;
-  }
-  return Verified{*name, entry->second, asset};
-}
-
-std::string IncomingPrefix(const Path& target) {
-  return "." + target.filename().string() + ".new-";
-}
-
-// Callers hold the install lock, so no copy here is still being written.
-void RemoveIncomingCopies(const Path& target) {
-  const std::string prefix = IncomingPrefix(target);
-  std::error_code listing;
-  for (const auto& entry :
-       std::filesystem::directory_iterator(target.parent_path(), listing)) {
-    if (entry.path().filename().string().rfind(prefix, 0) == 0) {
-      (void)unlink(entry.path().c_str());
-    }
-  }
-}
-
-// The new file goes next to the AppImage and is renamed over it, so the
-// AppImage is whole at every moment and the running copy keeps its open file.
-bool InstallAppImage(const MelonUpdaterEnvironment& env, const Path& file,
-                     const std::string& sha256, std::string* error) {
-  const Path target = env.method.appimage;
-  const Path previous = target.string() + ".previous";
-  const Path incoming =
-      target.parent_path() / (IncomingPrefix(target) + std::to_string(getpid()));
-  RemoveIncomingCopies(target);
-  if (!CopyFile(file, incoming, error)) return false;
-  if (chmod(incoming.c_str(), 0755) != 0) {
-    const int saved = errno;
-    (void)unlink(incoming.c_str());
-    return Fail(error, "cannot make " + incoming.string() +
-                           " executable: " + std::strerror(saved));
-  }
-  if (Sha256File(incoming) != sha256) {
-    (void)unlink(incoming.c_str());
-    return Fail(error, incoming.string() + " does not match the signed SHA256SUMS");
-  }
-  (void)unlink(previous.c_str());
-  if (link(target.c_str(), previous.c_str()) != 0) {
-    std::fprintf(stderr, "[native-updater] warning: cannot keep %s: %s\n",
-                 previous.c_str(), std::strerror(errno));
-  }
-  if (rename(incoming.c_str(), target.c_str()) != 0) {
-    const int saved = errno;
-    (void)unlink(incoming.c_str());
-    return Fail(error, "cannot replace " + target.string() + ": " +
-                           std::strerror(saved));
-  }
-  SyncDirectory(target.parent_path());
-  return true;
-}
-
-bool InstallPackage(const MelonUpdaterEnvironment& env, const Path& file,
-                    std::string* error) {
-  std::vector<std::string> argv = {"pkexec"};
-  switch (env.method.kind) {
-    case InstallKind::kDeb:
-      argv.insert(argv.end(), {"apt-get", "install", "-y"});
-      break;
-    case InstallKind::kRpm:
-      argv.insert(argv.end(), {"dnf", "install", "-y"});
-      break;
-    default:
-      return Fail(error, "Melon cannot install this kind of update");
-  }
-  argv.push_back(file.string());
-  const int status = env.run ? env.run(argv) : -1;
-  if (status != 0) return Fail(error, PkexecFailure(status));
-  return true;
+nlohmann::json EnvInput(const MelonUpdaterEnvironment& env) {
+  return {{"data_root", env.data_root.string()},
+          {"cache_root", env.cache_root.string()},
+          {"running_version", env.running_version},
+          {"public_key_pem", env.public_key_pem},
+          {"method", MethodToJson(env.method)}};
 }
 
 int RunProgram(const std::vector<std::string>& argv) {
   std::vector<char*> args;
-  for (const std::string& arg : argv) args.push_back(const_cast<char*>(arg.c_str()));
+  for (const std::string& arg : argv)
+    args.push_back(const_cast<char*>(arg.c_str()));
   args.push_back(nullptr);
   pid_t pid = -1;
   if (posix_spawnp(&pid, args[0], nullptr, nullptr, args.data(), environ) != 0) {
@@ -332,6 +202,110 @@ int RunProgram(const std::vector<std::string>& argv) {
   }
   if (waited != pid) return -1;
   return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+extern "C" char* MsuOpTrampoline(const char* op, const char* input_json,
+                                 void* ctx) {
+  const std::string operation = op != nullptr ? op : "";
+  const auto input =
+      nlohmann::json::parse(input_json != nullptr ? input_json : "",
+                            nullptr, false);
+  const auto* env = static_cast<const MelonUpdaterEnvironment*>(ctx);
+  nlohmann::json doc = nlohmann::json::object();
+  if (operation == "fetch") {
+    const HttpTransferRequest request =
+        RequestFromJson(input.value("request", nlohmann::json::object()));
+    const HttpBytesResult reply = env != nullptr && env->fetch
+                                      ? env->fetch(request)
+                                      : HttpBytesResult{};
+    doc = {{"error", reply.error},
+           {"bytes_b64", Base64Encode(reply.bytes)}};
+  } else if (operation == "download") {
+    const HttpTransferRequest request =
+        RequestFromJson(input.value("request", nlohmann::json::object()));
+    const std::filesystem::path destination =
+        input.value("destination", std::string());
+    const int progress_fd = input.value("progress_fd", -1);
+    const HttpDownloadResult downloaded =
+        env != nullptr && env->download
+            ? env->download(request, destination, progress_fd)
+            : HttpDownloadResult{};
+    doc = {{"error", downloaded.error},
+           {"sha256", downloaded.sha256},
+           {"bytes_written", downloaded.bytes_written},
+           {"final_url", downloaded.final_url}};
+  } else if (operation == "run") {
+    std::vector<std::string> argv;
+    const auto found = input.find("argv");
+    if (found != input.end() && found->is_array()) {
+      for (const auto& item : *found) {
+        if (item.is_string()) argv.push_back(item.get<std::string>());
+      }
+    }
+    const int status = env != nullptr && env->run ? env->run(argv) : -1;
+    doc = {{"status", status}};
+  } else if (operation == "now") {
+    doc = {{"now", env != nullptr && env->now ? env->now() : std::int64_t{0}}};
+  } else if (operation == "parse_latest") {
+    std::string error;
+    const auto release = ParseLatestRelease(
+        Base64Decode(input.value("body_b64", std::string())), &error);
+    nlohmann::json assets = nlohmann::json::array();
+    if (release) {
+      for (const auto& asset : release->assets) {
+        assets.push_back({{"name", asset.name},
+                          {"url", asset.url},
+                          {"size", asset.size}});
+      }
+      doc = {{"error", ""},
+             {"version", release->version},
+             {"page", release->page},
+             {"assets", std::move(assets)}};
+    } else {
+      doc = {{"error", error}};
+    }
+  } else if (operation == "parse_sums") {
+    std::string error;
+    const auto table =
+        ParseSums(Base64Decode(input.value("text_b64", std::string())), &error);
+    if (table) {
+      nlohmann::json entries = nlohmann::json::object();
+      for (const auto& [name, hash] : *table) entries[name] = hash;
+      doc = {{"error", ""}, {"entries", std::move(entries)}};
+    } else {
+      doc = {{"error", error}};
+    }
+  } else if (operation == "verify_ed25519") {
+    std::string error;
+    const bool ok = VerifyEd25519(
+        Base64Decode(input.value("message_b64", std::string())),
+        Base64Decode(input.value("signature_b64", std::string())),
+        input.value("pem", std::string()), &error);
+    doc = {{"ok", ok}, {"error", error}};
+  } else if (operation == "asset_name") {
+    const auto method = MethodFromJson(
+        input.value("method", nlohmann::json::object()));
+    const auto name =
+        AssetNameFor(method, input.value("version", std::string()));
+    doc = {{"name", name ? nlohmann::json(*name) : nlohmann::json(nullptr)}};
+  } else if (operation == "compare") {
+    const auto value = CompareVersions(input.value("a", std::string()),
+                                       input.value("b", std::string()));
+    doc = {{"value", value ? nlohmann::json(*value) : nlohmann::json(nullptr)}};
+  } else if (operation == "read_state") {
+    doc = {{"document",
+            ReadStateFile(input.value("path", std::string()))}};
+  } else if (operation == "write_state") {
+    const bool ok = WriteStateFile(input.value("path", std::string()),
+                                   input.value("document",
+                                               nlohmann::json(nullptr)));
+    doc = {{"ok", ok}};
+  }
+  return strdup(doc.dump().c_str());
+}
+
+const MelonUpdaterEnvironment* MsuEnvOf(const MelonUpdaterEnvironment& env) {
+  return &env;
 }
 
 }  // namespace
@@ -353,177 +327,58 @@ std::string MelonStatus::ToJson() const {
 }
 
 std::optional<MelonStatus> CheckMelonRelease(
-    const MelonUpdaterEnvironment& env, bool force, bool offline,
+    const MelonUpdaterEnvironment& environment, bool force, bool offline,
     std::string* error) {
-  MelonStatus status;
-  status.installed = env.running_version;
-  status.installed_pending = PendingVersion(env);
-  status.method = env.method;
-  std::vector<std::string> assets;
-  const nlohmann::json last = ReadStateFile(StoreRoot(env) / "latest.json");
-  const auto checked_at = last.is_object() ? last.find("checked_at") : last.end();
-  const std::int64_t checked =
-      last.is_object() && checked_at != last.end() &&
-              checked_at->is_number_integer()
-          ? checked_at->get<std::int64_t>()
-          : 0;
-  const auto age = std::chrono::seconds(env.now() - checked);
-  const bool stale = !last.is_object() || age < std::chrono::seconds(0) ||
-                     age >= kMelonCheckInterval;
-  std::optional<MelonRelease> release;
-  if (!offline && (force || stale)) {
-    std::string fetch_error;
-    release = FetchLatest(env, &fetch_error);
-    if (!release && (force || !last.is_object())) {
-      Fail(error, fetch_error);
-      return std::nullopt;
-    }
+  nlohmann::json input = EnvInput(environment);
+  input["force"] = force;
+  input["offline"] = offline;
+  const auto blob = MsuBlob(TakeMsuString(melon_msu_check(
+      input.dump().c_str(), MsuAddressOf(&MsuOpTrampoline),
+      const_cast<void*>(static_cast<const void*>(MsuEnvOf(environment))))));
+  if (!blob.value("error", std::string()).empty() ||
+      !blob.contains("status") || blob["status"].is_null()) {
+    if (error != nullptr) *error = blob.value("error", std::string());
+    return std::nullopt;
   }
-  if (release) {
-    status.latest = release->version;
-    status.page = release->page;
-    status.checked_at = env.now();
-    for (const ReleaseAsset& asset : release->assets) assets.push_back(asset.name);
-  } else if (last.is_object()) {
-    if (const std::string version = StringField(last, "version"); !version.empty()) {
-      status.latest = version;
-    }
-    status.page = StringField(last, "page");
-    status.checked_at = checked;
-    if (const auto names = last.find("assets");
-        names != last.end() && names->is_array()) {
-      for (const nlohmann::json& name : *names) {
-        if (name.is_string()) assets.push_back(name.get<std::string>());
-      }
-    }
+  const auto& status = blob["status"];
+  MelonStatus result;
+  result.installed = status.value("installed", std::string());
+  if (status.contains("latest") && status["latest"].is_string()) {
+    result.latest = status["latest"].get<std::string>();
   }
-  const std::string effective = status.installed_pending.empty()
-                                    ? env.running_version
-                                    : status.installed_pending;
-  status.newer = status.latest &&
-                 CompareVersions(*status.latest, effective).value_or(0) > 0;
-  if (!env.method.self_update) {
-    status.note = env.method.reason;
-    // The release's own deb or Fedora rpm on a machine without pkexec.
-    const auto asset = status.newer && env.method.package == "melon"
-                           ? AssetNameFor(env.method, *status.latest)
-                           : std::nullopt;
-    if (asset && std::find(assets.begin(), assets.end(), *asset) != assets.end()) {
-      const std::string url =
-          std::string(kReleaseDownloadPrefix) + "v" + *status.latest + "/" + *asset;
-      if (env.method.kind == InstallKind::kDeb) {
-        status.method.command = "curl -LO " + url + " && sudo apt install ./" + *asset;
-      } else if (env.method.kind == InstallKind::kRpm) {
-        status.method.command = "sudo dnf install " + url;
-      }
-    }
-  } else if (env.public_key_pem.empty()) {
-    status.note = "This build has no release key, so it cannot check a download.";
-  } else if (status.newer) {
-    const auto listed = [&assets](const std::string& name) {
-      return std::find(assets.begin(), assets.end(), name) != assets.end();
-    };
-    const auto asset = AssetNameFor(env.method, *status.latest);
-    status.can_install = asset && listed(*asset) && listed(kSumsAsset) &&
-                         listed(kSumsSignatureAsset);
-    if (!status.can_install) {
-      status.note = asset && listed(*asset)
-                        ? "It is not signed, so it cannot be installed."
-                        : "It has no download for this install.";
-    }
-  }
-  return status;
+  result.installed_pending =
+      status.value("installed_pending", std::string());
+  result.page = status.value("page", std::string());
+  result.method =
+      MethodFromJson(status.value("method", nlohmann::json::object()));
+  result.checked_at = status.value("checked_at", std::int64_t{0});
+  result.newer = status.value("newer", false);
+  result.can_install = status.value("can_install", false);
+  result.note = status.value("note", std::string());
+  return result;
 }
 
-void CleanUpInterruptedInstall(const MelonUpdaterEnvironment& env) {
-  if (env.method.kind != InstallKind::kAppImage || env.method.appimage.empty()) {
-    return;
-  }
-  const int lock = open((StoreRoot(env) / ".install.lock").c_str(),
-                        O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-  if (lock < 0) return;
-  if (flock(lock, LOCK_EX | LOCK_NB) == 0) {
-    RemoveIncomingCopies(env.method.appimage);
-  }
-  close(lock);
+void CleanUpInterruptedInstall(const MelonUpdaterEnvironment& environment) {
+  const nlohmann::json input = EnvInput(environment);
+  (void)TakeMsuString(melon_msu_cleanup(
+      input.dump().c_str(), MsuAddressOf(&MsuOpTrampoline),
+      const_cast<void*>(static_cast<const void*>(MsuEnvOf(environment)))));
 }
 
-bool InstallMelonRelease(const MelonUpdaterEnvironment& env,
-                            int progress_fd, std::string* message,
-                            std::string* error) {
-  if (!env.method.self_update) return Fail(error, env.method.reason);
-  if (env.public_key_pem.empty()) {
-    return Fail(error, "this build has no release key, so it cannot check a download");
-  }
-  // The launch-time pass and the Settings button can both get here.
-  std::error_code ignored;
-  std::filesystem::create_directories(StoreRoot(env), ignored);
-  struct Lock {
-    int descriptor;
-    ~Lock() {
-      if (descriptor >= 0) close(descriptor);
-    }
-  } lock{open((StoreRoot(env) / ".install.lock").c_str(),
-              O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600)};
-  std::string lock_error = "cannot open the Melon update lock";
-  if (lock.descriptor < 0 ||
-      !LockExclusiveWithin(lock.descriptor, std::chrono::minutes(10),
-                           "Melon update lock", &lock_error)) {
-    return Fail(error, lock_error);
-  }
-  Say(progress_fd, "Checking for a new Melon...");
-  const auto release = FetchLatest(env, error);
-  if (!release) return false;
-  const std::string pending = PendingVersion(env);
-  const std::string effective = pending.empty() ? env.running_version : pending;
-  if (CompareVersions(release->version, effective).value_or(0) <= 0) {
-    if (message != nullptr) {
-      *message = pending.empty()
-                     ? "Melon " + effective + " is the newest release"
-                     : "Melon " + pending + " is installed; restart Melon to use it";
-    }
+bool InstallMelonRelease(const MelonUpdaterEnvironment& environment,
+                         int progress_fd, std::string* message,
+                         std::string* error) {
+  nlohmann::json input = EnvInput(environment);
+  input["progress_fd"] = progress_fd;
+  const auto blob = MsuBlob(TakeMsuString(melon_msu_install(
+      input.dump().c_str(), MsuAddressOf(&MsuOpTrampoline),
+      const_cast<void*>(static_cast<const void*>(MsuEnvOf(environment))))));
+  if (blob.value("ok", false)) {
+    if (message != nullptr) *message = blob.value("message", std::string());
     return true;
   }
-  const auto verified = VerifyRelease(env, *release, error);
-  if (!verified) return false;
-
-  HttpTransferRequest request;
-  request.url = verified->file->url;
-  request.allowed_hosts = kDownloadHosts;
-  request.maximum_bytes = kMaxAssetBytes;
-  request.transfer_timeout_ms = 0;
-  request.progress_label = "Melon " + release->version;
-  const Path directory = env.cache_root / "melon" / release->version;
-  std::filesystem::create_directories(directory, ignored);
-  const Path file = directory / verified->asset;
-  const HttpDownloadResult download = env.download(request, file, progress_fd);
-  const auto discard = [&] { std::filesystem::remove_all(env.cache_root / "melon", ignored); };
-  if (!download) {
-    discard();
-    return Fail(error, "cannot download " + verified->asset + ": " + download.error);
-  }
-  if (download.sha256 != verified->sha256 ||
-      download.bytes_written != verified->file->size) {
-    discard();
-    return Fail(error, verified->asset + " does not match the signed SHA256SUMS");
-  }
-
-  Say(progress_fd, "Installing Melon " + release->version + "...");
-  const bool installed = env.method.kind == InstallKind::kAppImage
-                             ? InstallAppImage(env, file, verified->sha256, error)
-                             : InstallPackage(env, file, error);
-  discard();
-  if (!installed) return false;
-  (void)WriteStateFile(StoreRoot(env) / "installed.json",
-                       {{"version", release->version},
-                        {"kind", std::string(InstallKindName(env.method.kind))},
-                        {"appimage", env.method.appimage.string()},
-                        {"installed_at", env.now()}});
-  if (message != nullptr) {
-    *message = "Installed Melon " + release->version +
-               "; it starts the next time Melon opens";
-  }
-  return true;
+  if (error != nullptr) *error = blob.value("error", std::string());
+  return false;
 }
 
 MelonUpdaterEnvironment SystemMelonUpdaterEnvironment(
@@ -536,8 +391,8 @@ MelonUpdaterEnvironment SystemMelonUpdaterEnvironment(
   env.public_key_pem = std::move(public_key_pem);
   env.method = DetectInstallMethod(SystemInstallProbe());
   env.fetch = DownloadBytes;
-  env.download = [](const HttpTransferRequest& request, const Path& destination,
-                    int progress_fd) {
+  env.download = [](const HttpTransferRequest& request,
+                    const std::filesystem::path& destination, int progress_fd) {
     return DownloadFile(request, destination, progress_fd);
   };
   env.run = RunProgram;

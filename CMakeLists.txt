@@ -724,6 +724,23 @@ add_custom_command(
 add_custom_target(melon_apk_signature_rust DEPENDS "${MELON_APS_LIB}")
 add_dependencies(melon_update melon_apk_signature_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_APS_LIB}")
+set(MELON_MSU_LIB
+    "${CMAKE_BINARY_DIR}/melon-self-update-rust/libmelon_self_update.a")
+add_custom_command(
+  OUTPUT "${MELON_MSU_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/melon-self-update-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/melon-self-update/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/melon-self-update-rust/target/release/libmelon_self_update.a"
+          "${MELON_MSU_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/melon-self-update/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/melon-self-update/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_self_update_rust DEPENDS "${MELON_MSU_LIB}")
+add_dependencies(melon_update melon_self_update_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_MSU_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(

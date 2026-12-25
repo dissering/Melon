@@ -1,0 +1,18 @@
+[package]
+name = "melon-self-update"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Melon self-update: release check and verified install (Rust port of src/update/melon_self_update.cc)"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+sha2 = "0.10"
+
+[profile.release]
+opt-level = 2
