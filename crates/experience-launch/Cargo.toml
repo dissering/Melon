@@ -1,0 +1,17 @@
+[package]
+name = "experience-launch"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Roblox experience launch parsing: launch JSON, roblox:// URIs, WebView launchGame (Rust port of roblox_launch_uri.cc + launch-bridge parsing)"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 2

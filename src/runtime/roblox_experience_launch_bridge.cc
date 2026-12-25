@@ -9,6 +9,12 @@
 
 #include "runtime/status_factories.h"
 
+extern "C" {
+char* melon_exp_parse_launch_json(const char* text);
+void melon_exp_free_string(char* text);
+}
+
+
 namespace melon {
 namespace runtime {
 namespace {
@@ -16,45 +22,37 @@ namespace {
 constexpr char kExperienceProtocolClass[] =
     "com/roblox/universalapp/experience/JNIExperienceProtocol";
 constexpr char kConnectionPointerField[] = "f10205a";
-constexpr std::size_t kMaximumLaunchStringBytes = 16 * 1024;
-
-Status ReadOptionalInteger(const nlohmann::json &object, const char *name,
-                           int64_t *value) {
-  const auto found = object.find(name);
-  if (found == object.end() || found->is_null()) {
-    return Status::Ok();
-  }
-  if (!found->is_number_integer()) {
-    return Invalid(std::string("experience launch field is not an integer: ") +
-                   name);
-  }
-  if (found->is_number_unsigned() &&
-      found->get<uint64_t>() >
-          static_cast<uint64_t>(std::numeric_limits<int64_t>::max())) {
-    return Invalid(std::string("experience launch integer is out of range: ") +
-                   name);
-  }
-  *value = found->get<int64_t>();
-  return Status::Ok();
+std::string TakeExpString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_exp_free_string(text);
+  return result;
 }
 
-Status ReadOptionalString(const nlohmann::json &object, const char *name,
-                          std::string *value) {
-  const auto found = object.find(name);
-  if (found == object.end() || found->is_null()) {
-    return Status::Ok();
-  }
-  if (!found->is_string()) {
-    return Invalid(std::string("experience launch field is not a string: ") +
-                   name);
-  }
-  if (found->get_ref<const std::string &>().size() >
-      kMaximumLaunchStringBytes) {
-    return Invalid(std::string("experience launch field is too large: ") +
-                   name);
-  }
-  *value = found->get<std::string>();
-  return Status::Ok();
+RobloxExperienceLaunchRequest ExpRequestFromJson(const nlohmann::json& blob) {
+  RobloxExperienceLaunchRequest request;
+  if (!blob.is_object()) return request;
+  request.place_id = blob.value("place_id", int64_t{0});
+  request.user_id = blob.value("user_id", int64_t{0});
+  request.conversation_id = blob.value("conversation_id", int64_t{0});
+  request.referred_by_player_id =
+      blob.value("referred_by_player_id", int64_t{0});
+  request.game_instance_id = blob.value("game_instance_id", std::string());
+  request.reserved_server_access_code =
+      blob.value("reserved_server_access_code", std::string());
+  request.call_id = blob.value("call_id", std::string());
+  request.referral_page = blob.value("referral_page", std::string());
+  request.access_code = blob.value("access_code", std::string());
+  request.link_code = blob.value("link_code", std::string());
+  request.launch_data = blob.value("launch_data", std::string());
+  request.event_id = blob.value("event_id", std::string());
+  request.game_join_context = blob.value("game_join_context", std::string());
+  request.join_attempt_id = blob.value("join_attempt_id", std::string());
+  request.join_attempt_origin =
+      blob.value("join_attempt_origin", std::string());
+  request.iso_context = blob.value("iso_context", std::string());
+  request.game_id_to_exclude = blob.value("game_id_to_exclude", std::string());
+  request.canonical_json = blob.value("canonical_json", std::string());
+  return request;
 }
 
 } // namespace
@@ -70,74 +68,18 @@ Status ParseRobloxExperienceLaunchJson(const std::string &json,
     return Invalid("experience launch output is null");
   }
   *request = {};
-  if (json.empty() || json.size() > kMaximumExperienceLaunchJsonBytes) {
-    return Invalid("experience launch JSON size is invalid");
-  }
-
-  const nlohmann::json document =
-      nlohmann::json::parse(json.begin(), json.end(), nullptr, false);
-  if (document.is_discarded() || !document.is_object()) {
+  const auto blob = nlohmann::json::parse(
+      TakeExpString(melon_exp_parse_launch_json(json.c_str())), nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
     return Invalid("experience launch payload is not a JSON object");
   }
-
-  RobloxExperienceLaunchRequest parsed;
-  Status status = ReadOptionalInteger(document, "placeId", &parsed.place_id);
-  if (status.ok()) {
-    status = ReadOptionalInteger(document, "userId", &parsed.user_id);
+  const int code = blob.value("code", 1);
+  if (code != 0) {
+    return Status::Error(static_cast<StatusCode>(code),
+                         blob.value("error", std::string()));
   }
-  if (status.ok()) {
-    status = ReadOptionalInteger(document, "conversationId",
-                                 &parsed.conversation_id);
-  }
-  if (status.ok()) {
-    status = ReadOptionalInteger(document, "referredByPlayerId",
-                                 &parsed.referred_by_player_id);
-  }
-  struct StringField {
-    const char *name;
-    std::string RobloxExperienceLaunchRequest::*member;
-  };
-  constexpr StringField kStringFields[] = {
-      {"gameInstanceId", &RobloxExperienceLaunchRequest::game_instance_id},
-      {"reservedServerAccessCode",
-       &RobloxExperienceLaunchRequest::reserved_server_access_code},
-      {"callId", &RobloxExperienceLaunchRequest::call_id},
-      {"referralPage", &RobloxExperienceLaunchRequest::referral_page},
-      {"accessCode", &RobloxExperienceLaunchRequest::access_code},
-      {"linkCode", &RobloxExperienceLaunchRequest::link_code},
-      {"launchData", &RobloxExperienceLaunchRequest::launch_data},
-      {"eventId", &RobloxExperienceLaunchRequest::event_id},
-      {"gameJoinContext", &RobloxExperienceLaunchRequest::game_join_context},
-      {"joinAttemptId", &RobloxExperienceLaunchRequest::join_attempt_id},
-      {"joinAttemptOrigin",
-       &RobloxExperienceLaunchRequest::join_attempt_origin},
-      {"isoContext", &RobloxExperienceLaunchRequest::iso_context},
-      {"gameIdToExclude", &RobloxExperienceLaunchRequest::game_id_to_exclude},
-  };
-  for (const StringField &field : kStringFields) {
-    if (!status.ok()) {
-      break;
-    }
-    status = ReadOptionalString(document, field.name, &(parsed.*field.member));
-  }
-  if (!status.ok()) {
-    return status;
-  }
-  // This matches APK ug.l: a launch must identify a place or a user. Melon
-  // currently supports place joins only, so reject follow-user requests at the
-  // boundary rather than silently launching place 0.
-  if (parsed.place_id <= 0) {
-    return Invalid("experience launch requires a positive placeId");
-  }
-  if (parsed.user_id < 0 || parsed.conversation_id < 0 ||
-      parsed.referred_by_player_id < 0) {
-    return Invalid("experience launch identifiers cannot be negative");
-  }
-  parsed.canonical_json = document.dump();
-  if (parsed.canonical_json.size() > kMaximumExperienceLaunchJsonBytes) {
-    return Invalid("canonical experience launch JSON is too large");
-  }
-  *request = std::move(parsed);
+  *request = ExpRequestFromJson(
+      blob.value("request", nlohmann::json::object()));
   return Status::Ok();
 }
 

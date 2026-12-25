@@ -862,6 +862,24 @@ add_custom_command(
 add_custom_target(melon_graphics_policy_rust DEPENDS "${MELON_GLP_LIB}")
 add_dependencies(melon_runtime melon_graphics_policy_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_GLP_LIB}")
+set(MELON_EXP_LIB
+    "${CMAKE_BINARY_DIR}/experience-launch-rust/libexperience_launch.a")
+add_custom_command(
+  OUTPUT "${MELON_EXP_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/experience-launch-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/experience-launch/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/experience-launch-rust/target/release/libexperience_launch.a"
+          "${MELON_EXP_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/experience-launch/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/experience-launch/Cargo.toml"
+          "${CMAKE_SOURCE_DIR}/crates/experience-launch/build.rs"
+  VERBATIM)
+add_custom_target(melon_experience_launch_rust DEPENDS "${MELON_EXP_LIB}")
+add_dependencies(melon_runtime melon_experience_launch_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_EXP_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers
