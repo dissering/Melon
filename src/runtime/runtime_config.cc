@@ -1,144 +1,109 @@
 // Modified by vii. See README credits.
+// SPDX-License-Identifier: Apache-2.0
+
+// RuntimeConfig construction from the environment (FromEnvironment and
+// the proxy/deadzone/graphics-backend helpers) lives in the Rust
+// runtime-config crate (crates/runtime-config); this file is the thin
+// C++ wrapper behind the unchanged header API. Environment reads go
+// through a callback trampoline so the variable list lives in Rust.
 #include "runtime/runtime_config.h"
 
-#include "runtime/server_history.h"
-
-#include <algorithm>
-#include <array>
-#include <cerrno>
-#include <charconv>
-#include <climits>
 #include <cstdlib>
-#include <optional>
-#include <tuple>
-#include <utility>
+#include <cstring>
+#include <string>
+
+#include <nlohmann/json.hpp>
 
 #ifndef MELON_DISCORD_APPLICATION_ID
 #define MELON_DISCORD_APPLICATION_ID ""
 #endif
 
+extern "C" {
+char* melon_rc_from_env(size_t get_addr, size_t free_addr, void* ctx,
+                        const char* bundled_app_id);
+int melon_rc_parse_deadzone(const char* value);
+int melon_rc_graphics_backend(const char* value);
+char* melon_rc_parse_proxy(const char* host, const char* port,
+                           const char* scheme, const char* username,
+                           const char* password);
+char* melon_rc_build_proxy_url(const char* scheme, const char* host, int port,
+                               const char* username, const char* password,
+                               int include_credentials);
+void melon_rc_free_string(char* text);
+}
+
 namespace melon {
 namespace runtime {
 namespace {
 
-std::string EncodeProxyCredential(std::string_view value) {
-  constexpr char hex[] = "0123456789ABCDEF";
-  std::string encoded;
-  for (unsigned char byte : value) {
-    if ((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
-        (byte >= '0' && byte <= '9') || byte == '-' || byte == '.' ||
-        byte == '_' || byte == '~') {
-      encoded += static_cast<char>(byte);
-    } else {
-      encoded += '%';
-      encoded += hex[byte >> 4];
-      encoded += hex[byte & 15];
-    }
-  }
-  return encoded;
+extern "C" char* RcEnvGetTrampoline(const char* name, void* ctx) {
+  const auto& environment = *static_cast<const Environment*>(ctx);
+  const auto value = environment.Get(name != nullptr ? name : "");
+  if (!value.has_value()) return nullptr;
+  return strdup(value->c_str());
 }
 
-constexpr std::array<std::string_view, 7> kUnsafeDetachedThreadOverrides = {
-    "MELON_APP_BRIDGE_APP_START_THREAD",
-    "MELON_CALL_REAL_APP_BRIDGE_INIT_THREAD",
-    "MELON_START_LUA_APP_DM_THREAD",
-    "MELON_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE_THREAD",
-    "MELON_CALL_REAL_APP_BRIDGE_START_THREAD",
-    "MELON_SEND_APP_READY_THREAD",
-    "MELON_SEND_GAME_LOADED_THREAD",
-};
-
-bool LegacyEnabled(const Environment& environment, std::string_view name) {
-  const std::optional<std::string> value = environment.Get(name);
-  return value.has_value() && !value->empty() && *value != "0";
+extern "C" void RcEnvFreeTrampoline(char* text, void* /*ctx*/) {
+  std::free(text);
 }
 
-bool IsDiscordApplicationId(std::string_view value) {
-  return value.empty() ||
-         (value.size() >= 17 && value.size() <= 20 &&
-          std::all_of(value.begin(), value.end(), [](unsigned char byte) {
-            return byte >= '0' && byte <= '9';
-          }));
+size_t AddressOf(bool free_fn) {
+  size_t address = 0;
+  if (free_fn) {
+    auto function = &RcEnvFreeTrampoline;
+    std::memcpy(&address, &function, sizeof(address));
+  } else {
+    auto function = &RcEnvGetTrampoline;
+    std::memcpy(&address, &function, sizeof(address));
+  }
+  return address;
 }
 
-bool IsDiscordOptionalText(std::string_view value, std::size_t maximum) {
-  return value.size() <= maximum &&
-         std::none_of(value.begin(), value.end(), [](unsigned char byte) {
-           return byte < 0x20 || byte == 0x7f;
-         });
+std::string TakeString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_rc_free_string(text);
+  return result;
 }
 
-bool IsDiscordText(std::string_view value, std::size_t maximum) {
-  return !value.empty() && IsDiscordOptionalText(value, maximum);
-}
-
-bool ReadBoolean(const Environment& environment, std::string_view name,
-                 bool default_value, bool* valid) {
-  const std::optional<std::string> value = environment.Get(name);
-  if (!value.has_value()) {
-    return default_value;
-  }
-  if (*value == "1" || *value == "true" || *value == "on") {
-    return true;
-  }
-  if (*value == "0" || *value == "false" || *value == "off") {
-    return false;
-  }
-  *valid = false;
-  return default_value;
-}
-
-std::optional<bool> InputEnabled(const Environment& environment,
-                                 std::string_view name) {
-  const std::optional<std::string> value = environment.Get(name);
-  if (!value.has_value()) {
-    return std::nullopt;
-  }
-  return *value == "on" || *value == "1" || *value == "true";
-}
-
-bool ApplyDeviceProfileOverride(const Environment& environment,
-                                std::string_view variable, std::size_t maximum,
-                                std::string* target, bool* customized) {
-  const std::optional<std::string> value = environment.Get(variable);
-  if (!value.has_value()) {
-    return true;
-  }
-  if (!IsValidDeviceProfileValue(*value, maximum)) {
-    return false;
-  }
-  if (*target != *value) {
-    *customized = true;
-    *target = *value;
-  }
-  return true;
-}
-
-bool DesktopPlayabilityEnabled(const Environment& environment) {
-  const std::optional<std::string> value =
-      environment.Get("MELON_DESKTOP_PLAYABILITY");
-  return !value.has_value() ||
-         (*value != "0" && *value != "off" && *value != "false");
-}
-
-int ReadPositiveInt(const Environment& environment, std::string_view name,
-                    int default_value) {
-  const std::optional<std::string> value = environment.Get(name);
-  if (!value.has_value() || value->empty()) {
-    return default_value;
-  }
-
-  errno = 0;
-  char* end = nullptr;
-  const long parsed = std::strtol(value->c_str(), &end, 10);
-  if (end == value->c_str() || errno == ERANGE || parsed <= 0 ||
-      parsed > INT_MAX) {
-    return default_value;
-  }
-  return static_cast<int>(parsed);
+FrameRatePolicy FrameRateFromJson(const nlohmann::json& json) {
+  FrameRatePolicy policy;
+  policy.mode = static_cast<FrameRateLimitMode>(json.value("mode", 0));
+  policy.fixed_fps = json.value("fixed_fps", 0);
+  return policy;
 }
 
 }  // namespace
+
+std::optional<int> ParseControllerDeadzone(std::string_view value) {
+  const std::string text(value);
+  const int parsed = melon_rc_parse_deadzone(text.c_str());
+  if (parsed < 0) return std::nullopt;
+  return parsed;
+}
+
+std::optional<NetworkProxyConfig> ParseNetworkProxyConfig(
+    std::string_view host, std::string_view port, std::string_view scheme,
+    std::string_view username, std::string_view password) {
+  const std::string host_text(host);
+  const std::string port_text(port);
+  const std::string scheme_text(scheme);
+  const std::string username_text(username);
+  const std::string password_text(password);
+  char* raw = melon_rc_parse_proxy(host_text.c_str(), port_text.c_str(),
+                                   scheme_text.c_str(), username_text.c_str(),
+                                   password_text.c_str());
+  if (raw == nullptr) return std::nullopt;
+  const auto blob =
+      nlohmann::json::parse(TakeString(raw), nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) return std::nullopt;
+  NetworkProxyConfig proxy;
+  proxy.scheme = blob.value("scheme", std::string());
+  proxy.host = blob.value("host", std::string());
+  proxy.port = blob.value("port", 0);
+  proxy.username = blob.value("username", std::string());
+  proxy.password = blob.value("password", std::string());
+  return proxy;
+}
 
 std::optional<NetworkProxyConfig> ReadNetworkProxy(
     const Environment& environment) {
@@ -157,395 +122,209 @@ std::optional<NetworkProxyConfig> ReadNetworkProxy(
       environment.GetOr("MELON_HTTP_PROXY_PASSWORD", ""));
 }
 
-namespace {
-
-
-}
-
-std::optional<int> ParseControllerDeadzone(std::string_view value) {
-  int parsed = 0;
-  const char* end = value.data() + value.size();
-  const auto result = std::from_chars(value.data(), end, parsed);
-  if (result.ec != std::errc() || result.ptr != end || parsed < 0 ||
-      parsed > kMaximumControllerDeadzone) {
-    return std::nullopt;
-  }
-  return parsed;
-}
-
-std::optional<NetworkProxyConfig> ParseNetworkProxyConfig(
-    std::string_view host, std::string_view port, std::string_view scheme,
-    std::string_view username, std::string_view password) {
-  std::string normalized_scheme;
-  if (scheme == "http" || scheme == "https") {
-    // Desktop resolvers commonly label the proxy selected for an HTTPS URL as
-    // `https://` even when the local endpoint speaks plain HTTP CONNECT.
-    normalized_scheme = "http";
-  } else if (scheme == "socks" || scheme == "socks5" ||
-             scheme == "socks5h") {
-    normalized_scheme = "socks5h";
-  } else {
-    return std::nullopt;
-  }
-  if ((username.empty() && !password.empty()) ||
-      username.find('\0') != std::string_view::npos ||
-      password.find('\0') != std::string_view::npos ||
-      (normalized_scheme == "socks5h" &&
-       (username.size() > 255 || password.size() > 255))) {
-    return std::nullopt;
-  }
-  if (host.empty() || port.empty() || host.find("://") != std::string::npos ||
-      std::any_of(host.begin(), host.end(), [](unsigned char character) {
-        return character <= 0x20 || character == 0x7f || character == '/' ||
-               character == '\\' || character == '@' || character == '[' ||
-               character == ']' || character == '?' || character == '#';
-      })) {
-    return std::nullopt;
-  }
-  int parsed_port = 0;
-  const auto conversion =
-      std::from_chars(port.data(), port.data() + port.size(), parsed_port);
-  if (conversion.ec != std::errc() ||
-      conversion.ptr != port.data() + port.size() || parsed_port <= 0 ||
-      parsed_port > 65535) {
-    return std::nullopt;
-  }
-  return NetworkProxyConfig{std::move(normalized_scheme), std::string(host),
-                            parsed_port, std::string(username),
-                            std::string(password)};
-}
-
 std::string BuildNetworkProxyUrl(const NetworkProxyConfig& proxy,
                                  bool include_credentials) {
-  const bool ipv6 = proxy.host.find(':') != std::string::npos;
-  const std::string credentials =
-      include_credentials && !proxy.username.empty()
-          ? EncodeProxyCredential(proxy.username) + ":" +
-                EncodeProxyCredential(proxy.password) + "@"
-          : std::string();
-  return proxy.scheme + "://" + credentials + (ipv6 ? "[" : "") +
-         proxy.host + (ipv6 ? "]" : "") + ":" + std::to_string(proxy.port);
+  return TakeString(melon_rc_build_proxy_url(
+      proxy.scheme.c_str(), proxy.host.c_str(), proxy.port,
+      proxy.username.c_str(), proxy.password.c_str(),
+      include_credentials ? 1 : 0));
 }
 
 RuntimeConfig RuntimeConfig::FromEnvironment(const Environment& environment) {
+  const std::string contents = TakeString(melon_rc_from_env(
+      AddressOf(false), AddressOf(true),
+      const_cast<Environment*>(&environment), MELON_DISCORD_APPLICATION_ID));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
   RuntimeConfig config;
-  config.headless_ = LegacyEnabled(environment, "MELON_HEADLESS");
-  if (environment.Get("MELON_VR_ENABLED").has_value()) {
-    config.vr_enabled_ = ReadBoolean(environment, "MELON_VR_ENABLED",
-                                     kDefaultVrEnabled, &config.vr_valid_);
-    config.vr_mode_ = config.vr_enabled_ ? VrMode::kOn : VrMode::kOff;
-  } else if (const auto mode = environment.Get("MELON_VR_MODE");
-             mode.has_value()) {
-    if (*mode == "auto") {
-      config.vr_mode_ = VrMode::kAuto;
-    } else {
-      config.vr_enabled_ = ReadBoolean(environment, "MELON_VR_MODE",
-                                       kDefaultVrEnabled, &config.vr_valid_);
-      config.vr_mode_ = config.vr_enabled_ ? VrMode::kOn : VrMode::kOff;
-    }
+  if (blob.is_discarded() || !blob.is_object()) {
+    return config;
   }
-  config.use_libsecret_ = environment.GetOr("MELON_USE_LIBSECRET", "0") == "1";
-  config.open_game_directly_ =
-      environment.GetOr("MELON_OPEN_GAME_DIRECTLY", "0") == "1";
-  config.close_on_leave_ =
-      environment.GetOr("MELON_CLOSE_ON_LEAVE", "0") == "1";
-  config.roblox_library_path_ = environment.GetOr(
-      "ROBLOX_LIB_PATH", config.roblox_library_path_.string());
-  config.graphics_backend_name_ = environment.GetOr(
-      "MELON_GRAPHICS_BACKEND", config.graphics_backend_name_);
-  config.graphics_backend_ =
-      ParseGraphicsBackend(config.graphics_backend_name_);
-  config.window_.width =
-      ReadPositiveInt(environment, "MELON_WIN_WIDTH", config.window_.width);
-  config.window_.height = ReadPositiveInt(environment, "MELON_WIN_HEIGHT",
-                                          config.window_.height);
-  config.window_.title =
-      environment.GetOr("MELON_WIN_TITLE", config.window_.title);
-  config.window_.high_dpi = ReadBoolean(environment, "MELON_WIN_HIGH_DPI",
-                                        config.window_.high_dpi,
-                                        &config.window_.high_dpi_valid);
-  config.theme_mode_ =
-      environment.GetOr("MELON_THEME", config.theme_mode_);
-  if (const auto servers = environment.Get("MELON_SERVER_HISTORY");
-      servers.has_value()) {
-    config.server_history_ =
-        melon::session::ParseServerHistoryLimit(*servers).value_or(
-            config.server_history_);
+  config.headless_ = blob.value("headless", false);
+  config.vr_enabled_ = blob.value("vr_enabled", false);
+  config.vr_mode_ = static_cast<VrMode>(blob.value("vr_mode", 0));
+  config.vr_valid_ = blob.value("vr_valid", true);
+  config.use_libsecret_ = blob.value("use_libsecret", false);
+  config.open_game_directly_ = blob.value("open_game_directly", true);
+  config.close_on_leave_ = blob.value("close_on_leave", false);
+  config.roblox_library_path_ =
+      blob.value("roblox_library_path", std::string("rbx_bin/libroblox.so"));
+  config.graphics_backend_name_ =
+      blob.value("graphics_backend_name", std::string("direct-vulkan"));
+  config.graphics_backend_ = static_cast<GraphicsBackend>(
+      blob.value("graphics_backend", 2));
+  config.window_.width = blob.value("window_width", 1280);
+  config.window_.height = blob.value("window_height", 720);
+  config.window_.title = blob.value("window_title", std::string("Roblox"));
+  config.window_.high_dpi = blob.value("window_high_dpi", false);
+  config.window_.high_dpi_valid = blob.value("window_high_dpi_valid", true);
+  config.theme_mode_ = blob.value("theme_mode", std::string("roblox"));
+  config.server_history_ = blob.value("server_history", 20);
+
+  if (blob.contains("device_profile") && blob["device_profile"].is_object()) {
+    const auto& profile = blob["device_profile"];
+    DeviceProfile parsed;
+    parsed.name = profile.value("name", std::string());
+    parsed.cache_key = profile.value("cache_key", std::string());
+    parsed.device_class =
+        static_cast<DeviceClass>(profile.value("device_class", 0));
+    parsed.platform_name = profile.value("platform_name", std::string());
+    parsed.display_name = profile.value("display_name", std::string());
+    parsed.manufacturer = profile.value("manufacturer", std::string());
+    parsed.model = profile.value("model", std::string());
+    parsed.brand = profile.value("brand", std::string());
+    parsed.device_code = profile.value("device_code", std::string());
+    parsed.device_sku = profile.value("device_sku", std::string());
+    parsed.soc_model = profile.value("soc_model", std::string());
+    parsed.roblox_http_user_agent =
+        profile.value("roblox_http_user_agent", std::string());
+    parsed.touch_enabled = profile.value("touch_enabled", false);
+    parsed.mouse_enabled = profile.value("mouse_enabled", true);
+    parsed.keyboard_enabled = profile.value("keyboard_enabled", true);
+    parsed.pc_hardware = profile.value("pc_hardware", true);
+    config.device_profile_ = std::move(parsed);
   }
-  const std::optional<std::string> configured_device =
-      environment.Get("MELON_DEVICE_PROFILE");
-  const bool has_explicit_device =
-      configured_device.has_value() && !configured_device->empty();
-  const bool has_legacy_playability =
-      environment.Get("MELON_DESKTOP_PLAYABILITY").has_value();
-  std::string_view selected_device = kDefaultDeviceProfileName;
-  if (has_explicit_device) {
-    selected_device = *configured_device;
-  } else if (has_legacy_playability) {
-    selected_device = DesktopPlayabilityEnabled(environment)
-                          ? std::string_view("pc-windows-11")
-                          : std::string_view("mobile-pixel-7");
-  }
-  const DeviceProfile* profile = FindDeviceProfile(selected_device);
-  config.device_profile_valid_ = profile != nullptr;
-  if (profile != nullptr) {
-    config.device_profile_ = *profile;
-  }
-  if (!has_legacy_playability || has_explicit_device) {
-    config.input_capabilities_.touch_enabled =
-        config.device_profile_.touch_enabled;
-    config.input_capabilities_.mouse_enabled =
-        config.device_profile_.mouse_enabled;
-    config.input_capabilities_.keyboard_enabled =
-        config.device_profile_.keyboard_enabled;
-  }
-  if (const std::optional<bool> touch =
-          InputEnabled(environment, "MELON_TOUCH_MODE");
-      touch.has_value()) {
-    config.input_capabilities_.touch_enabled = *touch;
-  }
-  if (const std::optional<bool> mouse =
-          InputEnabled(environment, "MELON_MOUSE_MODE");
-      mouse.has_value()) {
-    config.input_capabilities_.mouse_enabled = *mouse;
-  }
-  if (const std::optional<bool> keyboard =
-          InputEnabled(environment, "MELON_KEYBOARD_MODE");
-      keyboard.has_value()) {
-    config.input_capabilities_.keyboard_enabled = *keyboard;
-  }
-  if (const std::optional<bool> raw_mouse =
-          InputEnabled(environment, "MELON_RAW_MOUSE");
-      raw_mouse.has_value()) {
-    config.input_capabilities_.raw_mouse = *raw_mouse;
-  }
-  if (const std::optional<bool> system_cursor =
-          InputEnabled(environment, "MELON_SYSTEM_CURSOR");
-      system_cursor.has_value()) {
-    config.input_capabilities_.system_cursor = *system_cursor;
-  }
-  if (const std::optional<bool> hardware_cursor =
-          InputEnabled(environment, "MELON_HARDWARE_CURSOR");
-      hardware_cursor.has_value()) {
-    config.input_capabilities_.hardware_cursor = *hardware_cursor;
-  }
-  if (const auto deadzone = environment.Get("MELON_CONTROLLER_DEADZONE");
-      deadzone.has_value()) {
-    config.input_capabilities_.controller_deadzone =
-        ParseControllerDeadzone(*deadzone).value_or(
-            config.input_capabilities_.controller_deadzone);
-  }
-  bool customized_device = false;
-  config.device_profile_valid_ =
-      config.device_profile_valid_ &&
-      ApplyDeviceProfileOverride(environment, "MELON_DEVICE_PLATFORM_NAME",
-                                 128, &config.device_profile_.platform_name,
-                                 &customized_device) &&
-      ApplyDeviceProfileOverride(environment, "MELON_DEVICE_NAME", 128,
-                                 &config.device_profile_.display_name,
-                                 &customized_device) &&
-      ApplyDeviceProfileOverride(environment, "MELON_DEVICE_MANUFACTURER",
-                                 128, &config.device_profile_.manufacturer,
-                                 &customized_device) &&
-      ApplyDeviceProfileOverride(environment, "MELON_DEVICE_MODEL", 128,
-                                 &config.device_profile_.model,
-                                 &customized_device) &&
-      ApplyDeviceProfileOverride(environment, "MELON_DEVICE_BRAND", 64,
-                                 &config.device_profile_.brand,
-                                 &customized_device) &&
-      ApplyDeviceProfileOverride(environment, "MELON_DEVICE_CODE", 64,
-                                 &config.device_profile_.device_code,
-                                 &customized_device) &&
-      ApplyDeviceProfileOverride(environment, "MELON_DEVICE_SKU", 64,
-                                 &config.device_profile_.device_sku,
-                                 &customized_device) &&
-      ApplyDeviceProfileOverride(environment, "MELON_DEVICE_SOC_MODEL", 128,
-                                 &config.device_profile_.soc_model,
-                                 &customized_device);
-  if (customized_device && config.device_profile_valid_) {
-    config.device_profile_.cache_key =
-        BuildCustomDeviceProfileCacheKey(config.device_profile_);
-  }
-  const std::optional<std::string> configured_user_agent =
-      environment.Get("MELON_USER_AGENT");
-  if (configured_user_agent.has_value() && !configured_user_agent->empty()) {
-    config.roblox_http_user_agent_ = *configured_user_agent;
-  } else if (!config.device_profile_.roblox_http_user_agent.empty()) {
+  config.device_profile_valid_ = blob.value("device_profile_valid", true);
+  config.input_capabilities_.touch_enabled = blob.value("input_touch", false);
+  config.input_capabilities_.mouse_enabled = blob.value("input_mouse", true);
+  config.input_capabilities_.keyboard_enabled =
+      blob.value("input_keyboard", true);
+  config.input_capabilities_.raw_mouse = blob.value("input_raw_mouse", false);
+  config.input_capabilities_.system_cursor =
+      blob.value("input_system_cursor", false);
+  config.input_capabilities_.hardware_cursor =
+      blob.value("input_hardware_cursor", false);
+  config.input_capabilities_.controller_deadzone =
+      blob.value("input_deadzone", 5);
+  if (blob.contains("roblox_http_user_agent") &&
+      blob["roblox_http_user_agent"].is_string()) {
     config.roblox_http_user_agent_ =
-        config.device_profile_.roblox_http_user_agent;
+        blob["roblox_http_user_agent"].get<std::string>();
   }
-  config.frame_rate_ = ParseFrameRatePolicy(
-      environment.GetOr("MELON_FRAME_RATE_LIMIT", "-1"));
-  config.vr_frame_rate_ = ParseFrameRatePolicy(
-      environment.GetOr("MELON_VR_FRAME_RATE_LIMIT", "unlimited"));
+  config.frame_rate_ = FrameRateFromJson(blob.value("frame_rate", nlohmann::json::object()));
+  config.vr_frame_rate_ =
+      FrameRateFromJson(blob.value("vr_frame_rate", nlohmann::json::object()));
   config.vr_anti_aliasing_ =
-      environment.GetOr("MELON_VR_ANTI_ALIASING", config.vr_anti_aliasing_);
-  if (const std::optional<bool> spatial_toolbar =
-          InputEnabled(environment, "MELON_VR_SPATIAL_TOOLBAR");
-      spatial_toolbar.has_value()) {
-    config.vr_spatial_toolbar_ = *spatial_toolbar;
-  }
-  for (const std::string_view name : kVrOptionVariables) {
-    if (std::optional<std::string> value = environment.Get(name)) {
-      config.vr_options_.emplace_back(name, std::move(*value));
+      blob.value("vr_anti_aliasing", std::string("fxaa"));
+  config.vr_spatial_toolbar_ = blob.value("vr_spatial_toolbar", true);
+  if (blob.contains("vr_options") && blob["vr_options"].is_array()) {
+    for (const auto& option : blob["vr_options"]) {
+      if (option.is_array() && option.size() == 2 && option[0].is_string() &&
+          option[1].is_string()) {
+        config.vr_options_.emplace_back(option[0].get<std::string>(),
+                                         option[1].get<std::string>());
+      }
     }
   }
-  config.vsync_mode_ = environment.GetOr("MELON_VSYNC", "auto");
-  {
-    const std::string width_text =
-        environment.GetOr("MELON_RENDER_WIDTH", "0");
-    char* width_end = nullptr;
-    const long width = std::strtol(width_text.c_str(), &width_end, 10);
-    if (width_end != width_text.c_str() && width >= 0 && width <= 7680) {
-      config.render_width_ = static_cast<int>(width);
-    }
+  config.vsync_mode_ = blob.value("vsync_mode", std::string("auto"));
+  config.render_width_ = blob.value("render_width", 0);
+  config.render_height_ = blob.value("render_height", 0);
+  config.quality_level_ = blob.value("quality_level", 0);
+  config.texture_compression_ = blob.value("texture_compression", true);
+  config.smooth_texture_loading_ = blob.value("smooth_texture_loading", true);
+  config.asset_overlay_ = blob.value("asset_overlay", true);
+  config.texture_overrides_ = blob.value("texture_overrides", true);
+  if (blob.contains("performance") && blob["performance"].is_object()) {
+    const auto& performance = blob["performance"];
+    config.performance_.multithreaded_rendering =
+        performance.value("multithreaded_rendering", false);
+    config.performance_.physical_core_count =
+        performance.value("physical_core_count", 0);
+    config.performance_.memory_limit_mb =
+        performance.value("memory_limit_mb", std::uint64_t{0});
+    config.performance_.memory_limit_valid =
+        performance.value("memory_limit_valid", true);
+    config.performance_.game_mode = static_cast<GameModePolicy>(
+        performance.value("game_mode", 0));
+    config.performance_.game_mode_valid =
+        performance.value("game_mode_valid", true);
+    config.performance_.physics_worker_mode =
+        static_cast<PhysicsWorkerMode>(performance.value("physics_worker_mode", 0));
+    config.performance_.physics_worker_mode_valid =
+        performance.value("physics_worker_mode_valid", true);
   }
-  {
-    const std::string height_text =
-        environment.GetOr("MELON_RENDER_HEIGHT", "0");
-    char* height_end = nullptr;
-    const long height = std::strtol(height_text.c_str(), &height_end, 10);
-    if (height_end != height_text.c_str() && height >= 0 && height <= 7680) {
-      config.render_height_ = static_cast<int>(height);
-    }
-  }
-  {
-    const std::string quality_text =
-        environment.GetOr("MELON_QUALITY_LEVEL", "0");
-    char* quality_end = nullptr;
-    const long quality = std::strtol(quality_text.c_str(), &quality_end, 10);
-    if (quality_end != quality_text.c_str() && quality_end != nullptr &&
-        *quality_end == '\0' && quality >= 0 && quality <= 21) {
-      config.quality_level_ = static_cast<int>(quality);
-    }
-  }
-  // Built-in optimizations, always on (no toggles).
-  config.texture_compression_ = true;
-  config.smooth_texture_loading_ = true;
-  config.asset_overlay_ =
-      environment.GetOr("MELON_ASSET_OVERLAY", "1") != "0";
-  config.texture_overrides_ =
-      environment.GetOr("MELON_TEXTURE_OVERRIDES", "1") != "0";
-  config.performance_ = ParsePerformancePolicy(
-      environment.GetOr("MELON_MULTITHREADED_RENDERING", "0"),
-      environment.GetOr("MELON_MEMORY_LIMIT_MB", "0"),
-      environment.GetOr("MELON_GAMEMODE", "auto"),
-      environment.GetOr("MELON_PHYSICS_WORKER_MODE", "throughput"));
-  config.audio_output_device_ = environment.GetOr(
-      "MELON_AUDIO_OUTPUT_DEVICE", config.audio_output_device_);
+  config.audio_output_device_ =
+      blob.value("audio_output_device", std::string("default"));
   config.audio_output_device_valid_ =
-      IsValidDeviceProfileValue(config.audio_output_device_, 512);
-  config.audio_input_device_ = environment.GetOr(
-      "MELON_AUDIO_INPUT_DEVICE", config.audio_input_device_);
+      blob.value("audio_output_device_valid", true);
+  config.audio_input_device_ =
+      blob.value("audio_input_device", std::string("default"));
   config.audio_input_device_valid_ =
-      IsValidDeviceProfileValue(config.audio_input_device_, 512);
-  config.use_system_proxy_ =
-      LegacyEnabled(environment, "MELON_USE_SYSTEM_PROXY");
-  config.network_proxy_ = ReadNetworkProxy(environment);
-  if (const std::optional<std::string> ca_bundle =
-          environment.Get("MELON_CA_BUNDLE");
-      ca_bundle.has_value()) {
-    config.ca_bundle_ = *ca_bundle;
-    config.ca_bundle_valid_ = !ca_bundle->empty() &&
-                              config.ca_bundle_->is_absolute();
+      blob.value("audio_input_device_valid", true);
+  config.use_system_proxy_ = blob.value("use_system_proxy", false);
+  if (blob.contains("network_proxy") && blob["network_proxy"].is_object() &&
+      blob["network_proxy"].value("present", false)) {
+    const auto& proxy = blob["network_proxy"];
+    NetworkProxyConfig parsed;
+    parsed.scheme = proxy.value("scheme", std::string("http"));
+    parsed.host = proxy.value("host", std::string());
+    parsed.port = proxy.value("port", 0);
+    parsed.username = proxy.value("username", std::string());
+    parsed.password = proxy.value("password", std::string());
+    config.network_proxy_ = std::move(parsed);
   }
-  bool discord_booleans_valid = true;
-  config.discord_rpc_.enabled = ReadBoolean(
-      environment, "MELON_DISCORD_RPC_ENABLED", true,
-      &discord_booleans_valid);
-  config.discord_rpc_.show_place_name = ReadBoolean(
-      environment, "MELON_DISCORD_RPC_SHOW_PLACE_NAME", true,
-      &discord_booleans_valid);
-  config.discord_rpc_.show_elapsed_time = ReadBoolean(
-      environment, "MELON_DISCORD_RPC_SHOW_ELAPSED_TIME", true,
-      &discord_booleans_valid);
-  config.discord_rpc_.join_enabled = ReadBoolean(
-      environment, "MELON_DISCORD_RPC_JOIN_ENABLED", true,
-      &discord_booleans_valid);
-  config.discord_rpc_.public_servers_only = ReadBoolean(
-      environment, "MELON_DISCORD_RPC_PUBLIC_SERVERS_ONLY", true,
-      &discord_booleans_valid);
-  config.discord_rpc_.join_button_label = environment.GetOr(
-      "MELON_DISCORD_RPC_JOIN_BUTTON_LABEL",
-      config.discord_rpc_.join_button_label);
-  // An ID of your own wins over the app picked; the bundled one saved by hand
-  // does not count as your own.
-  const std::string app = environment.GetOr("MELON_DISCORD_APP", "melon");
-  std::string application_id = environment.GetOr(
-      "MELON_DISCORD_APPLICATION_ID", MELON_DISCORD_APPLICATION_ID);
-  if (app == "roblox" && (application_id.empty() ||
-                          application_id == MELON_DISCORD_APPLICATION_ID)) {
-    application_id = kRobloxDiscordApplicationId;
-  }
-  config.discord_rpc_.application_id = std::move(application_id);
-  config.discord_rpc_.text.browsing = environment.GetOr(
-      "MELON_DISCORD_RPC_TEXT_BROWSING",
-      config.discord_rpc_.text.browsing);
-  config.discord_rpc_.text.joining = environment.GetOr(
-      "MELON_DISCORD_RPC_TEXT_JOINING", config.discord_rpc_.text.joining);
-  config.discord_rpc_.text.playing = environment.GetOr(
-      "MELON_DISCORD_RPC_TEXT_PLAYING", config.discord_rpc_.text.playing);
-  config.discord_rpc_.text.unknown_place = environment.GetOr(
-      "MELON_DISCORD_RPC_TEXT_UNKNOWN_PLACE",
-      config.discord_rpc_.text.unknown_place);
-  // An empty presence field hides it, so only an unset variable keeps the
-  // default.
-  bool discord_presence_valid = true;
-  for (const auto& [variable, field, maximum] : {
-           std::tuple<std::string_view, std::string*, std::size_t>(
-               "MELON_DISCORD_RPC_TEXT_TITLE",
-               &config.discord_rpc_.text.title, 128),
-           {"MELON_DISCORD_RPC_TEXT_STATE",
-            &config.discord_rpc_.text.state, 128},
-           {"MELON_DISCORD_RPC_IMAGE_LARGE",
-            &config.discord_rpc_.images.large, 512},
-           {"MELON_DISCORD_RPC_IMAGE_LARGE_TEXT",
-            &config.discord_rpc_.images.large_text, 128},
-           {"MELON_DISCORD_RPC_IMAGE_SMALL",
-            &config.discord_rpc_.images.small, 512},
-           {"MELON_DISCORD_RPC_IMAGE_SMALL_TEXT",
-            &config.discord_rpc_.images.small_text, 128},
-       }) {
-    if (std::optional<std::string> value = environment.Get(variable)) {
-      *field = std::move(*value);
+  if (blob.contains("ca_bundle") && blob["ca_bundle"].is_object()) {
+    const auto& ca = blob["ca_bundle"];
+    if (ca.value("present", false)) {
+      config.ca_bundle_ = ca.value("path", std::string());
     }
-    discord_presence_valid =
-        discord_presence_valid && IsDiscordOptionalText(*field, maximum);
+    config.ca_bundle_valid_ = ca.value("valid", true);
   }
-  config.discord_rpc_valid_ =
-      discord_booleans_valid && discord_presence_valid &&
-      (app == "melon" || app == "roblox") &&
-      IsDiscordApplicationId(config.discord_rpc_.application_id) &&
-      IsDiscordText(config.discord_rpc_.join_button_label, 32) &&
-      IsDiscordText(config.discord_rpc_.text.browsing, 128) &&
-      IsDiscordText(config.discord_rpc_.text.joining, 128) &&
-      IsDiscordText(config.discord_rpc_.text.playing, 128) &&
-      IsDiscordText(config.discord_rpc_.text.unknown_place, 128);
-  for (const std::string_view name : kUnsafeDetachedThreadOverrides) {
-    if (LegacyEnabled(environment, name)) {
-      config.unsafe_detached_thread_overrides_.emplace_back(name);
+  if (blob.contains("discord_rpc") && blob["discord_rpc"].is_object()) {
+    const auto& discord = blob["discord_rpc"];
+    config.discord_rpc_.enabled = discord.value("enabled", true);
+    config.discord_rpc_.show_place_name =
+        discord.value("show_place_name", true);
+    config.discord_rpc_.show_elapsed_time =
+        discord.value("show_elapsed_time", true);
+    config.discord_rpc_.join_enabled = discord.value("join_enabled", true);
+    config.discord_rpc_.public_servers_only =
+        discord.value("public_servers_only", true);
+    config.discord_rpc_.join_button_label =
+        discord.value("join_button_label", std::string("Join Server"));
+    config.discord_rpc_.application_id =
+        discord.value("application_id", std::string());
+    if (discord.contains("text") && discord["text"].is_object()) {
+      const auto& text = discord["text"];
+      config.discord_rpc_.text.title = text.value("title", std::string("Roblox"));
+      config.discord_rpc_.text.browsing =
+          text.value("browsing", std::string("Browsing experiences"));
+      config.discord_rpc_.text.joining =
+          text.value("joining", std::string("Joining an experience"));
+      config.discord_rpc_.text.playing =
+          text.value("playing", std::string("Playing {place_name}"));
+      config.discord_rpc_.text.state =
+          text.value("state", std::string("by {creator_name}"));
+      config.discord_rpc_.text.unknown_place =
+          text.value("unknown_place", std::string("Unknown experience"));
+    }
+    if (discord.contains("images") && discord["images"].is_object()) {
+      const auto& images = discord["images"];
+      config.discord_rpc_.images.large =
+          images.value("large", std::string("{place_icon}"));
+      config.discord_rpc_.images.large_text =
+          images.value("large_text", std::string("{place_name}"));
+      config.discord_rpc_.images.small =
+          images.value("small", std::string("roblox_small"));
+      config.discord_rpc_.images.small_text =
+          images.value("small_text", std::string("Roblox"));
+    }
+  }
+  config.discord_rpc_valid_ = blob.value("discord_rpc_valid", true);
+  if (blob.contains("unsafe_overrides") &&
+      blob["unsafe_overrides"].is_array()) {
+    for (const auto& name : blob["unsafe_overrides"]) {
+      if (name.is_string()) {
+        config.unsafe_detached_thread_overrides_.push_back(
+            name.get<std::string>());
+      }
     }
   }
   return config;
 }
 
 GraphicsBackend RuntimeConfig::ParseGraphicsBackend(std::string_view name) {
-  if (name.empty() || name == "auto") {
-    return GraphicsBackend::kAuto;
-  }
-  if (name == "system" || name == "gles" || name == "opengl") {
-    return GraphicsBackend::kSystem;
-  }
-  if (name == "vulkan" || name == "native-vulkan" || name == "direct-vulkan") {
-    return GraphicsBackend::kVulkan;
-  }
-  if (name == "angle-vulkan") {
-    return GraphicsBackend::kAngleVulkan;
-  }
-  if (name == "angle-swiftshader") {
-    return GraphicsBackend::kAngleSwiftShader;
-  }
-  return GraphicsBackend::kUnknown;
+  const std::string text(name);
+  return static_cast<GraphicsBackend>(melon_rc_graphics_backend(text.c_str()));
 }
 
 }  // namespace runtime

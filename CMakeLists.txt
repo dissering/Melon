@@ -589,6 +589,25 @@ add_custom_command(
 add_custom_target(melon_runtime_config_file_rust DEPENDS "${MELON_RCF_LIB}")
 add_dependencies(melon_runtime melon_runtime_config_file_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_RCF_LIB}")
+set(MELON_RC_LIB
+    "${CMAKE_BINARY_DIR}/runtime-config-rust/libruntime_config.a")
+add_custom_command(
+  OUTPUT "${MELON_RC_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/runtime-config-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/runtime-config/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/runtime-config-rust/target/release/libruntime_config.a"
+          "${MELON_RC_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/runtime-config/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/runtime-config/Cargo.toml"
+          "${CMAKE_SOURCE_DIR}/crates/performance-policy/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/frame-rate-policy/src/lib.rs"
+  VERBATIM)
+add_custom_target(melon_runtime_config_rust DEPENDS "${MELON_RC_LIB}")
+add_dependencies(melon_runtime melon_runtime_config_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_RC_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers

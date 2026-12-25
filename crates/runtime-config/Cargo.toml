@@ -1,0 +1,17 @@
+[package]
+name = "runtime-config"
+version = "0.1.0"
+edition = "2021"
+description = "RuntimeConfig construction from environment (Rust port of src/runtime/runtime_config.cc)"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+serde_json = "1"
+# NOTE: performance-policy/frame-rate-policy are deliberately NOT path
+# dependencies: as staticlib deps their #[no_mangle] FFI symbols would be
+# bundled into this archive and collide with the standalone staticlibs
+# linked into the same binaries. The small parse/detect helpers are
+# replicated locally below instead.
