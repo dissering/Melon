@@ -42,6 +42,13 @@ char* melon_ps_populate(const char* input_json);
 char* melon_ps_persist_sha256(const char* contents, const char* library_sha256);
 int melon_ps_exact_supported(const char* profiles_json, uint64_t version_code,
                              const char* version_name, const char* build_id);
+int melon_ps_write_atomic(const char* root, const char* destination,
+                        const unsigned char* contents, size_t contents_len,
+                        size_t fault_addr, void* fault_ctx, char** err_out);
+int melon_ps_flush_filesystem(int fd);
+int melon_ps_no_pending_recovery(const char* root, char** err_out);
+char* melon_ps_remove_recovery(const char* path, int current_published,
+                               const char* error_in);
 void melon_state_free_string(char* text);
 }
 
@@ -125,80 +132,46 @@ std::string ReadRegular(const std::filesystem::path& path, std::size_t maximum,
   return contents;
 }
 
+extern "C" int PsManifestFaultTrampoline(const char* destination, int phase,
+                                         void* ctx) {
+  const auto& fault = *static_cast<const ManifestWriteFault*>(ctx);
+  if (!fault) return 0;
+  return fault(destination != nullptr ? destination : "",
+               static_cast<ManifestWritePhase>(phase))
+             ? 1
+             : 0;
+}
+
 bool WriteAtomic(const std::filesystem::path& root,
                  const std::filesystem::path& destination,
                  std::string_view contents, std::string* error,
                  const ManifestWriteFault& fault = {}) {
-  static std::uint64_t generation = 0;
-  const std::filesystem::path temporary =
-      root / (".manifest-" + std::to_string(getpid()) + "-" +
-              std::to_string(++generation));
-  const auto fail = [&](ManifestWritePhase phase) {
-    if (!fault || !fault(destination, phase)) return false;
-    errno = EIO;
-    return true;
-  };
-  const int descriptor =
-      fail(ManifestWritePhase::kCreate)
-          ? -1
-          : open(temporary.c_str(),
-                 O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0644);
-  if (descriptor < 0) {
+  size_t fault_address = 0;
+  if (fault) {
+    auto function = &PsManifestFaultTrampoline;
+    std::memcpy(&fault_address, &function, sizeof(fault_address));
+  }
+  char* error_message = nullptr;
+  const int ok = melon_ps_write_atomic(
+      root.c_str(), destination.c_str(),
+      reinterpret_cast<const unsigned char*>(contents.data()), contents.size(),
+      fault_address,
+      fault ? const_cast<ManifestWriteFault*>(&fault) : nullptr,
+      &error_message);
+  if (ok != 0) return true;
+  if (error_message != nullptr) {
+    if (error != nullptr) *error = error_message;
+    melon_state_free_string(error_message);
+  } else if (error != nullptr) {
     *error = "cannot create atomic payload manifest";
-    return false;
   }
-  std::size_t offset = 0;
-  while (offset < contents.size()) {
-    const ssize_t bytes = fail(ManifestWritePhase::kWrite)
-                              ? -1
-                              : write(descriptor, contents.data() + offset,
-                                      contents.size() - offset);
-    if (bytes < 0) {
-      if (errno == EINTR) continue;
-      close(descriptor);
-      std::error_code ignored;
-      std::filesystem::remove(temporary, ignored);
-      *error = "cannot write atomic payload manifest";
-      return false;
-    }
-    offset += static_cast<std::size_t>(bytes);
-  }
-  const bool synced =
-      !fail(ManifestWritePhase::kFileFsync) && fsync(descriptor) == 0;
-  close(descriptor);
-  if (!synced) {
-    std::error_code ignored;
-    std::filesystem::remove(temporary, ignored);
-    *error = "cannot persist atomic payload manifest";
-    return false;
-  }
-  std::error_code filesystem_error;
-  if (fail(ManifestWritePhase::kRename)) {
-    filesystem_error = std::make_error_code(std::errc::io_error);
-  } else {
-    std::filesystem::rename(temporary, destination, filesystem_error);
-  }
-  if (filesystem_error) {
-    std::filesystem::remove(temporary, filesystem_error);
-    *error = "cannot publish atomic payload manifest";
-    return false;
-  }
-  const int root_descriptor =
-      open(root.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-  if (root_descriptor >= 0) {
-    (void)fsync(root_descriptor);
-    close(root_descriptor);
-  }
-  return true;
+  return false;
 }
 
 // One flush covers every file, directory entry and rename of a payload, where
 // an fsync per file would cost a slow disk one wait for each asset.
 bool FlushFilesystem(int descriptor) {
-  if (syncfs(descriptor) == 0) return true;
-  if (errno != ENOSYS) return false;
-  sync();
-  return true;
+  return melon_ps_flush_filesystem(descriptor) != 0;
 }
 
 // CopyTree publishes payloads read-only, so the directories have to be made
@@ -630,35 +603,28 @@ constexpr const char* kAbsentRecovery = ".previous_good-recovery.absent";
 // Inspect the directory entry itself: a dangling symlink is also a pending
 // recovery artifact, and an inspection failure must never authorize deletion.
 bool NoPendingRecovery(const std::filesystem::path& root, std::string* error) {
-  for (const char* name : {kPreviousRecovery, kAbsentRecovery}) {
-    std::error_code filesystem_error;
-    const auto status =
-        std::filesystem::symlink_status(root / name, filesystem_error);
-    if (filesystem_error &&
-        filesystem_error != std::errc::no_such_file_or_directory) {
-      *error = "cannot inspect previous_good recovery: " +
-               filesystem_error.message();
-      return false;
-    }
-    if (status.type() != std::filesystem::file_type::not_found) {
-      *error = "previous_good recovery is pending: " + (root / name).string();
-      return false;
-    }
+  char* error_message = nullptr;
+  if (melon_ps_no_pending_recovery(root.c_str(), &error_message) != 0) {
+    return true;
   }
-  return true;
+  if (error_message != nullptr) {
+    if (error != nullptr) *error = error_message;
+    melon_state_free_string(error_message);
+  } else if (error != nullptr) {
+    *error = "previous_good recovery is pending";
+  }
+  return false;
 }
 
 bool RemoveRecovery(const std::filesystem::path& recovery, std::string* error,
                     bool current_published = false) {
-  std::error_code filesystem_error;
-  std::filesystem::remove(recovery, filesystem_error);
-  if (!filesystem_error) return true;
-  if (!error->empty()) *error += "; ";
-  if (current_published) *error += "current manifest published; ";
-  *error +=
-      "cannot remove previous_good recovery: " + filesystem_error.message() +
-      "; recovery retained at " + recovery.string();
-  return false;
+  const std::string contents = TakePsString(melon_ps_remove_recovery(
+      recovery.c_str(), current_published ? 1 : 0,
+      (error != nullptr ? *error : "").c_str()));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) return false;
+  if (error != nullptr) *error = blob.value("error", std::string());
+  return blob.value("ok", false);
 }
 
 // Finishes a publication that was cut short, once the installed payload proves

@@ -1823,6 +1823,238 @@ pub extern "C" fn melon_ps_persist_sha256(contents: *const c_char, library_sha25
     CString::new(doc.to_string()).unwrap_or_default().into_raw()
 }
 
+
+// ------------------------------------------- atomic manifest writes --
+//
+// Port of WriteAtomic / FlushFilesystem / NoPendingRecovery /
+// RemoveRecovery from payload_store.cc. Fault injection arrives via a
+// callback (phase: 0 create, 1 write, 2 file fsync, 3 rename), exactly
+// like the C++ ManifestWriteFault hook.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+pub type FaultFn = unsafe extern "C" fn(*const c_char, i32, *mut std::ffi::c_void) -> i32;
+
+static MANIFEST_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+fn fault_triggered(fault: Option<FaultFn>, ctx: *mut std::ffi::c_void, destination: &Path, phase: i32) -> bool {
+    let Some(f) = fault else { return false };
+    let dest = CString::new(destination.as_os_str().as_bytes()).unwrap_or_default();
+    let rc = unsafe { f(dest.as_ptr(), phase, ctx) };
+    rc != 0
+}
+
+/// Returns Err(error_message) mirroring the C++ WriteAtomic failures.
+pub fn write_atomic(
+    root: &Path,
+    destination: &Path,
+    contents: &[u8],
+    fault: Option<FaultFn>,
+    fault_ctx: *mut std::ffi::c_void,
+) -> Result<(), String> {
+    use std::io::Write as _;
+    let generation = MANIFEST_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let temporary = root.join(format!(".manifest-{}-{generation}", std::process::id()));
+    let create_err = "cannot create atomic payload manifest".to_string();
+    if fault_triggered(fault, fault_ctx, destination, 0) {
+        return Err(create_err);
+    }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true)
+        .create_new(true)
+        .custom_flags(O_NOFOLLOW | O_CLOEXEC)
+        .mode(0o644);
+    let mut file = match opts.open(&temporary) {
+        Ok(f) => f,
+        Err(_) => return Err(create_err),
+    };
+    let mut offset = 0;
+    while offset < contents.len() {
+        if fault_triggered(fault, fault_ctx, destination, 1) {
+            let _ = std::fs::remove_file(&temporary);
+            return Err("cannot write atomic payload manifest".to_string());
+        }
+        match file.write(&contents[offset..]) {
+            Ok(0) => {
+                let _ = std::fs::remove_file(&temporary);
+                return Err("cannot write atomic payload manifest".to_string());
+            }
+            Ok(n) => offset += n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => {
+                let _ = std::fs::remove_file(&temporary);
+                return Err("cannot write atomic payload manifest".to_string());
+            }
+        }
+    }
+    let synced = !fault_triggered(fault, fault_ctx, destination, 2) && file.sync_all().is_ok();
+    drop(file);
+    if !synced {
+        let _ = std::fs::remove_file(&temporary);
+        return Err("cannot persist atomic payload manifest".to_string());
+    }
+    let rename_ok = !fault_triggered(fault, fault_ctx, destination, 3)
+        && std::fs::rename(&temporary, destination).is_ok();
+    if !rename_ok {
+        let _ = std::fs::remove_file(&temporary);
+        return Err("cannot publish atomic payload manifest".to_string());
+    }
+    // Best-effort directory fsync, mirroring the C++.
+    let mut dir_opts = std::fs::OpenOptions::new();
+    dir_opts.read(true).custom_flags(O_DIRECTORY | O_CLOEXEC);
+    if let Ok(dir) = dir_opts.open(root) {
+        let _ = dir.sync_all();
+    }
+    Ok(())
+}
+
+extern "C" {
+    fn syncfs(fd: i32) -> i32;
+    fn sync();
+}
+
+pub fn flush_filesystem(fd: i32) -> bool {
+    let rc = unsafe { syncfs(fd) };
+    if rc == 0 {
+        return true;
+    }
+    let err = std::io::Error::last_os_error();
+    if err.raw_os_error() != Some(38) {
+        // ENOSYS
+        return false;
+    }
+    unsafe { sync() };
+    true
+}
+
+pub const PREVIOUS_RECOVERY: &str = ".previous_good-recovery.json";
+pub const ABSENT_RECOVERY: &str = ".previous_good-recovery.absent";
+
+pub fn no_pending_recovery(root: &Path) -> Result<(), String> {
+    for name in [PREVIOUS_RECOVERY, ABSENT_RECOVERY] {
+        match std::fs::symlink_metadata(root.join(name)) {
+            Ok(_) => {
+                return Err(format!(
+                    "previous_good recovery is pending: {}",
+                    root.join(name).display()
+                ))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => {
+                return Err(format!(
+                    "cannot inspect previous_good recovery: {}",
+                    errno_text(&e)
+                ))
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Mirrors RemoveRecovery: appends to `error` on failure.
+pub fn remove_recovery(path: &Path, current_published: bool, error: &str) -> (bool, String) {
+    match std::fs::remove_file(path) {
+        Ok(()) => (true, error.to_string()),
+        Err(e) => {
+            let mut message = error.to_string();
+            if !message.is_empty() {
+                message.push_str("; ");
+            }
+            if current_published {
+                message.push_str("current manifest published; ");
+            }
+            message.push_str(&format!(
+                "cannot remove previous_good recovery: {}; recovery retained at {}",
+                errno_text(&e),
+                path.display()
+            ));
+            (false, message)
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_write_atomic(
+    root: *const c_char,
+    destination: *const c_char,
+    contents: *const u8,
+    contents_len: usize,
+    fault_addr: usize,
+    fault_ctx: *mut std::ffi::c_void,
+    err_out: *mut *mut c_char,
+) -> i32 {
+    if root.is_null() || destination.is_null() {
+        if !err_out.is_null() {
+            if let Ok(cs) = CString::new("cannot create atomic payload manifest") {
+                unsafe { *err_out = cs.into_raw() };
+            }
+        }
+        return 0;
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let dest_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(destination) }.to_bytes()));
+    let data = if contents.is_null() || contents_len == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(contents, contents_len) }
+    };
+    let fault: Option<FaultFn> = if fault_addr == 0 {
+        None
+    } else {
+        Some(unsafe { std::mem::transmute_copy(&fault_addr) })
+    };
+    match write_atomic(root_path, dest_path, data, fault, fault_ctx) {
+        Ok(()) => 1,
+        Err(message) => {
+            if !err_out.is_null() {
+                if let Ok(cs) = CString::new(message) {
+                    unsafe { *err_out = cs.into_raw() };
+                }
+            }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_flush_filesystem(fd: i32) -> i32 {
+    if flush_filesystem(fd) { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_no_pending_recovery(root: *const c_char, err_out: *mut *mut c_char) -> i32 {
+    if root.is_null() {
+        return 0;
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    match no_pending_recovery(root_path) {
+        Ok(()) => 1,
+        Err(message) => {
+            if !err_out.is_null() {
+                if let Ok(cs) = CString::new(message) {
+                    unsafe { *err_out = cs.into_raw() };
+                }
+            }
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_remove_recovery(
+    path: *const c_char,
+    current_published: i32,
+    error_in: *const c_char,
+) -> *mut c_char {
+    if path.is_null() {
+        return CString::new("").unwrap_or_default().into_raw();
+    }
+    let path_ref = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(path) }.to_bytes()));
+    let (ok, message) = remove_recovery(path_ref, current_published != 0, &cstr(error_in));
+    let doc = serde_json::json!({"ok": ok, "error": message});
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2580,5 +2812,94 @@ mod tests {
         assert_eq!(error, "active payload manifest is invalid");
         let (error, _, _) = persist_sha256_decision("not json", "ff00");
         assert_eq!(error, "active payload manifest is invalid");
+    }
+
+    static FAULT_PHASE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(-1);
+    unsafe extern "C" fn fault_when_phase(_dest: *const c_char, phase: i32, _ctx: *mut std::ffi::c_void) -> i32 {
+        if phase == FAULT_PHASE.load(std::sync::atomic::Ordering::SeqCst) { 1 } else { 0 }
+    }
+
+    fn fault_fn() -> Option<FaultFn> { Some(fault_when_phase) }
+
+    #[test]
+    fn write_atomic_roundtrip_and_overwrite() {
+        let dir = temp_dir("atomic");
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("current.json");
+        write_atomic(&dir, &dest, b"hello\n", None, std::ptr::null_mut()).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"hello\n");
+        write_atomic(&dir, &dest, b"second", None, std::ptr::null_mut()).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"second");
+        // No temp residue.
+        let entries: Vec<String> = std::fs::read_dir(&dir).unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        assert_eq!(entries, vec!["current.json".to_string()]);
+        // Empty contents still creates the file.
+        let dest = dir.join("empty.json");
+        write_atomic(&dir, &dest, b"", None, std::ptr::null_mut()).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"");
+    }
+
+    #[test]
+    fn write_atomic_fault_phases() {
+        let dir = temp_dir("atomic-fault");
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("current.json");
+        std::fs::write(&dest, b"old").unwrap();
+        let cases = [
+            (0, "cannot create atomic payload manifest"),
+            (1, "cannot write atomic payload manifest"),
+            (2, "cannot persist atomic payload manifest"),
+            (3, "cannot publish atomic payload manifest"),
+        ];
+        for (phase, message) in cases {
+            FAULT_PHASE.store(phase, std::sync::atomic::Ordering::SeqCst);
+            let err = write_atomic(&dir, &dest, b"new", fault_fn(), std::ptr::null_mut()).unwrap_err();
+            assert_eq!(err, message, "phase {phase}");
+            assert_eq!(std::fs::read(&dest).unwrap(), b"old", "phase {phase} preserved dest");
+        }
+        FAULT_PHASE.store(-1, std::sync::atomic::Ordering::SeqCst);
+        // Missing root: create fails.
+        let err = write_atomic(&dir.join("nope"), &dest, b"x", None, std::ptr::null_mut()).unwrap_err();
+        assert_eq!(err, "cannot create atomic payload manifest");
+    }
+
+    #[test]
+    fn recovery_presence_and_removal() {
+        let dir = temp_dir("recovery");
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(no_pending_recovery(&dir).is_ok());
+        // Dangling symlink counts as pending.
+        std::os::unix::fs::symlink("/nonexistent-target-xyz", dir.join(PREVIOUS_RECOVERY)).unwrap();
+        assert_eq!(
+            no_pending_recovery(&dir).unwrap_err(),
+            format!("previous_good recovery is pending: {}", dir.join(PREVIOUS_RECOVERY).display())
+        );
+        let (ok, _) = remove_recovery(&dir.join(PREVIOUS_RECOVERY), false, "");
+        assert!(ok);
+        assert!(no_pending_recovery(&dir).is_ok());
+        // Absent marker also pending.
+        std::fs::write(dir.join(ABSENT_RECOVERY), b"absent\n").unwrap();
+        assert!(no_pending_recovery(&dir).is_err());
+        // Removal failure appends with the published prefix when asked.
+        let missing = dir.join("nope.json");
+        let (ok, message) = remove_recovery(&missing, true, "prior");
+        assert!(!ok);
+        assert_eq!(
+            message,
+            format!("prior; current manifest published; cannot remove previous_good recovery: No such file or directory; recovery retained at {}", missing.display())
+        );
+        let (ok, message) = remove_recovery(&missing, false, "");
+        assert!(!ok);
+        assert!(message.starts_with("cannot remove previous_good recovery: "), "{message}");
+    }
+
+    #[test]
+    fn flush_filesystem_on_real_fd() {
+        let dir = temp_dir("flush");
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = std::fs::File::create(dir.join("x")).unwrap();
+        use std::os::unix::io::AsRawFd;
+        assert!(flush_filesystem(f.as_raw_fd()));
     }
 }
