@@ -2719,6 +2719,466 @@ pub extern "C" fn melon_ps_publish_activation(
     if ok { 1 } else { 0 }
 }
 
+
+// ------------------------------------------- store stage/promote flow --
+//
+// Port of PayloadStore::Stage / Promote / InspectCurrent / Rollback
+// orchestration from payload_store.cc. Inspection, verification, and
+// candidate-approval validation arrive via callbacks (their C++
+// implementations are already Rust-backed or approval-specific).
+
+pub type InspectFn = unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
+pub type ValidateApprovalFn =
+    unsafe extern "C" fn(*const c_char, *const c_char, *const c_char, *mut std::ffi::c_void) -> *mut c_char;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StoreResult {
+    pub payload_id: String,
+    pub payload_directory: String,
+    pub host_abi_profile: String,
+    pub compatibility_manifest: String,
+    pub approval_receipt: String,
+    pub version_name: String,
+    pub version_code: u64,
+    pub build_id: String,
+    pub error: String,
+}
+
+fn inspect_json(
+    f: Option<InspectFn>,
+    ctx: *mut std::ffi::c_void,
+    dir: &Path,
+) -> serde_json::Value {
+    let Some(f) = f else {
+        return serde_json::json!({"error": "payload root is not a real directory"});
+    };
+    let cs = CString::new(dir.as_os_str().as_bytes()).unwrap_or_default();
+    let raw = unsafe { f(cs.as_ptr(), ctx) };
+    if raw.is_null() {
+        return serde_json::json!({"error": "payload root is not a real directory"});
+    }
+    let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().to_string();
+    unsafe {
+        let _ = CString::from_raw(raw);
+    }
+    serde_json::from_str(&text).unwrap_or(serde_json::Value::Null)
+}
+
+fn meta_str(inspect: &serde_json::Value, key: &str) -> String {
+    inspect.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string()
+}
+fn meta_code(inspect: &serde_json::Value) -> u64 {
+    inspect.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0)
+}
+
+fn result_json(r: &StoreResult) -> serde_json::Value {
+    serde_json::json!({
+        "payload_id": r.payload_id,
+        "payload_directory": r.payload_directory,
+        "host_abi_profile": r.host_abi_profile,
+        "compatibility_manifest": r.compatibility_manifest,
+        "approval_receipt": r.approval_receipt,
+        "version_name": r.version_name,
+        "version_code": r.version_code,
+        "build_id": r.build_id,
+        "error": r.error,
+    })
+}
+
+pub fn stage_payload(
+    root: &Path,
+    prepared: &Path,
+    inspect: Option<InspectFn>,
+    inspect_ctx: *mut std::ffi::c_void,
+    verify: Option<InspectFn>,
+    verify_ctx: *mut std::ffi::c_void,
+) -> StoreResult {
+    let mut result = StoreResult::default();
+    let verified = inspect_json(inspect, inspect_ctx, prepared);
+    if !meta_str(&verified, "error").is_empty() {
+        result.error = meta_str(&verified, "error");
+        return result;
+    }
+    result.payload_id = meta_str(&verified, "payload_id");
+    result.payload_directory = root
+        .join("payloads")
+        .join(&result.payload_id)
+        .display()
+        .to_string();
+    result.version_name = meta_str(&verified, "version_name");
+    result.version_code = meta_code(&verified);
+    result.build_id = meta_str(&verified, "build_id");
+    let destination = PathBuf::from(&result.payload_directory);
+    if destination.exists() {
+        let existing = inspect_json(verify, verify_ctx, &destination);
+        if meta_str(&existing, "error").is_empty()
+            && meta_str(&existing, "payload_id") == result.payload_id
+            && same_payload_content(&existing, &verified)
+        {
+            return result;
+        }
+        if let Err(e) = quarantine_collision(root, &destination, &result.payload_id) {
+            result.error = e;
+            return result;
+        }
+    }
+    let staging = root
+        .join("payloads")
+        .join(format!(".stage-{}-{}", result.payload_id, std::process::id()));
+    let _ = remove_payload_tree(&staging);
+    // Open the payloads directory before copying so flush reports errors.
+    let payloads_dir = root.join("payloads");
+    let mut dir_opts = std::fs::OpenOptions::new();
+    dir_opts.read(true).custom_flags(O_DIRECTORY_ | O_CLOEXEC_);
+    let payloads_file = match dir_opts.open(&payloads_dir) {
+        Ok(f) => f,
+        Err(_) => {
+            result.error = "cannot open payload store".to_string();
+            return result;
+        }
+    };
+    if let Err(e) = copy_tree(prepared, &staging) {
+        let _ = remove_payload_tree(&staging);
+        result.error = e;
+        return result;
+    }
+    let staged = inspect_json(verify, verify_ctx, &staging);
+    if !meta_str(&staged, "error").is_empty() || meta_str(&staged, "payload_id") != result.payload_id {
+        let _ = remove_payload_tree(&staging);
+        result.error = if meta_str(&staged, "error").is_empty() {
+            "staged payload identity changed".to_string()
+        } else {
+            meta_str(&staged, "error")
+        };
+        return result;
+    }
+    if std::fs::rename(&staging, &destination).is_err() {
+        result.error = "cannot publish immutable payload".to_string();
+        return result;
+    }
+    if !flush_filesystem(payloads_file.as_raw_fd()) {
+        let _ = remove_payload_tree(&destination);
+        result.error = "cannot persist immutable payload".to_string();
+    }
+    result
+}
+
+fn exact_supported_rust(
+    compatibility: &Path,
+    inspect: &serde_json::Value,
+    guest_abi: &str,
+) -> Result<bool, String> {
+    let (profiles, error) = load_compatibility_catalog(compatibility, guest_abi);
+    if !error.is_empty() {
+        return Err(error);
+    }
+    let list: Vec<serde_json::Value> = profiles
+        .iter()
+        .map(|p| {
+            serde_json::json!({
+                "version_name": p.version_name,
+                "version_code": p.version_code,
+                "elf_build_id": p.elf_build_id,
+            })
+        })
+        .collect();
+    Ok(exact_supported_find(
+        &list,
+        meta_code(inspect),
+        &meta_str(inspect, "version_name"),
+        &meta_str(inspect, "build_id"),
+    ))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn promote_payload(
+    root: &Path,
+    compatibility_manifest: &Path,
+    payload_id: &str,
+    guest_abi: &str,
+    verify: Option<InspectFn>,
+    verify_ctx: *mut std::ffi::c_void,
+    fault: Option<FaultFn>,
+    fault_ctx: *mut std::ffi::c_void,
+) -> StoreResult {
+    let mut result = StoreResult::default();
+    if !valid_payload_id(payload_id.as_bytes()) {
+        result.error = "invalid payload ID".to_string();
+        return result;
+    }
+    result.payload_id = payload_id.to_string();
+    result.payload_directory = root
+        .join("payloads")
+        .join(payload_id)
+        .display()
+        .to_string();
+    let payload = inspect_json(verify, verify_ctx, Path::new(&result.payload_directory));
+    if !meta_str(&payload, "error").is_empty() || meta_str(&payload, "payload_id") != payload_id {
+        result.error = if meta_str(&payload, "error").is_empty() {
+            "payload directory identity mismatch".to_string()
+        } else {
+            meta_str(&payload, "error")
+        };
+        return result;
+    }
+    match exact_supported_rust(compatibility_manifest, &payload, guest_abi) {
+        Err(e) => {
+            result.error = e;
+            return result;
+        }
+        Ok(false) => {
+            result.error = "payload is not an exact default-supported profile".to_string();
+            return result;
+        }
+        Ok(true) => {}
+    }
+    result.version_name = meta_str(&payload, "version_name");
+    result.version_code = meta_code(&payload);
+    result.build_id = meta_str(&payload, "build_id");
+    let manifest = activation_manifest(
+        payload_id,
+        &result.version_name,
+        result.version_code,
+        &result.build_id,
+        &meta_str(&payload, "library_sha256"),
+        now_epoch_secs(),
+        None,
+    );
+    let mut contents = serde_json::to_string_pretty(&manifest).unwrap_or_default();
+    contents.push('\n');
+    let (ok, error) = publish_activation(
+        root,
+        payload_id,
+        contents.as_bytes(),
+        fault,
+        fault_ctx,
+        None,
+        std::ptr::null_mut(),
+    );
+    if !ok {
+        result.error = error;
+    }
+    result
+}
+
+fn now_epoch_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+pub fn inspect_current(
+    root: &Path,
+    inspect: Option<InspectFn>,
+    inspect_ctx: *mut std::ffi::c_void,
+) -> StoreResult {
+    let mut result = StoreResult::default();
+    let manifest = read_payload_manifest(&root.join("current.json"), false);
+    if !manifest.error.is_empty() {
+        result.error = manifest.error;
+        return result;
+    }
+    let dir = root.join("payloads").join(&manifest.payload_id);
+    let inspected = inspect_json(inspect, inspect_ctx, &dir);
+    let populated = populate_inspected(root, &manifest.payload_id, &manifest.contents, &inspected);
+    result.payload_id = populated.payload_id;
+    result.payload_directory = populated.payload_directory;
+    result.version_name = populated.version_name;
+    result.version_code = populated.version_code;
+    result.build_id = populated.build_id;
+    result.host_abi_profile = populated.host_abi_profile;
+    result.compatibility_manifest = populated.compatibility_manifest;
+    result.approval_receipt = populated.approval_receipt;
+    result.error = populated.error;
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn rollback_payload(
+    root: &Path,
+    compatibility_manifest: &Path,
+    guest_abi: &str,
+    verify: Option<InspectFn>,
+    verify_ctx: *mut std::ffi::c_void,
+    validate: Option<ValidateApprovalFn>,
+    validate_ctx: *mut std::ffi::c_void,
+) -> StoreResult {
+    let mut result = StoreResult::default();
+    let previous = read_payload_manifest(&root.join("previous_good.json"), false);
+    if !previous.error.is_empty() {
+        result.error = previous.error;
+        return result;
+    }
+    result.payload_id = previous.payload_id.clone();
+    result.payload_directory = root
+        .join("payloads")
+        .join(&previous.payload_id)
+        .display()
+        .to_string();
+    let payload = inspect_json(verify, verify_ctx, Path::new(&result.payload_directory));
+    if !meta_str(&payload, "error").is_empty() {
+        result.error = meta_str(&payload, "error");
+        return result;
+    }
+    let exact = exact_supported_rust(compatibility_manifest, &payload, guest_abi)
+        .unwrap_or(false);
+    if !exact {
+        let Some(f) = validate else {
+            result.error = "active payload manifest is invalid".to_string();
+            return result;
+        };
+        let root_cs = CString::new(root.as_os_str().as_bytes()).unwrap_or_default();
+        let contents_cs = CString::new(previous.contents.as_str()).unwrap_or_default();
+        let payload_cs = CString::new(payload.to_string()).unwrap_or_default();
+        let raw = unsafe { f(root_cs.as_ptr(), contents_cs.as_ptr(), payload_cs.as_ptr(), validate_ctx) };
+        if raw.is_null() {
+            result.error = "active payload manifest is invalid".to_string();
+            return result;
+        }
+        let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().to_string();
+        unsafe {
+            let _ = CString::from_raw(raw);
+        }
+        let approval: serde_json::Value =
+            serde_json::from_str(&text).unwrap_or(serde_json::Value::Null);
+        let approval_error = approval.get("error").and_then(|v| v.as_str()).unwrap_or("");
+        if !approval_error.is_empty() {
+            result.error = approval_error.to_string();
+            return result;
+        }
+    }
+    if meta_str(&payload, "payload_id") != result.payload_id {
+        result.error = "previous-good payload identity mismatch".to_string();
+        return result;
+    }
+    result.version_name = meta_str(&payload, "version_name");
+    result.version_code = meta_code(&payload);
+    result.build_id = meta_str(&payload, "build_id");
+    if let Err(e) = write_atomic(
+        root,
+        &root.join("current.json"),
+        previous.contents.as_bytes(),
+        None,
+        std::ptr::null_mut(),
+    ) {
+        result.error = e;
+    }
+    result
+}
+
+fn callback_from(addr: usize) -> Option<InspectFn> {
+    if addr == 0 {
+        None
+    } else {
+        Some(unsafe { std::mem::transmute_copy(&addr) })
+    }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn melon_ps_stage(
+    root: *const c_char,
+    prepared: *const c_char,
+    inspect_addr: usize,
+    inspect_ctx: *mut std::ffi::c_void,
+    verify_addr: usize,
+    verify_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if root.is_null() || prepared.is_null() {
+        return std::ptr::null_mut();
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let prepared_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(prepared) }.to_bytes()));
+    let r = stage_payload(
+        root_path,
+        prepared_path,
+        callback_from(inspect_addr),
+        inspect_ctx,
+        callback_from(verify_addr),
+        verify_ctx,
+    );
+    CString::new(result_json(&r).to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn melon_ps_promote(
+    root: *const c_char,
+    compatibility_manifest: *const c_char,
+    payload_id: *const c_char,
+    guest_abi: *const c_char,
+    verify_addr: usize,
+    verify_ctx: *mut std::ffi::c_void,
+    fault_addr: usize,
+    fault_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if root.is_null() || payload_id.is_null() {
+        return std::ptr::null_mut();
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let compat_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(compatibility_manifest) }.to_bytes()));
+    let fault: Option<FaultFn> = fn_from_addr(fault_addr);
+    let r = promote_payload(
+        root_path,
+        compat_path,
+        &cstr(payload_id),
+        &cstr(guest_abi),
+        callback_from(verify_addr),
+        verify_ctx,
+        fault,
+        fault_ctx,
+    );
+    CString::new(result_json(&r).to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_inspect_current(
+    root: *const c_char,
+    inspect_addr: usize,
+    inspect_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if root.is_null() {
+        return std::ptr::null_mut();
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let r = inspect_current(root_path, callback_from(inspect_addr), inspect_ctx);
+    CString::new(result_json(&r).to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn melon_ps_rollback(
+    root: *const c_char,
+    compatibility_manifest: *const c_char,
+    guest_abi: *const c_char,
+    verify_addr: usize,
+    verify_ctx: *mut std::ffi::c_void,
+    validate_addr: usize,
+    validate_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if root.is_null() {
+        return std::ptr::null_mut();
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let compat_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(compatibility_manifest) }.to_bytes()));
+    let validate: Option<ValidateApprovalFn> = if validate_addr == 0 {
+        None
+    } else {
+        Some(unsafe { std::mem::transmute_copy(&validate_addr) })
+    };
+    let r = rollback_payload(
+        root_path,
+        compat_path,
+        &cstr(guest_abi),
+        callback_from(verify_addr),
+        verify_ctx,
+        validate,
+        validate_ctx,
+    );
+    CString::new(result_json(&r).to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3768,5 +4228,122 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("previous_good.json")).unwrap(), previous);
         assert_eq!(std::fs::read_to_string(dir.join("current.json")).unwrap(), current);
         assert!(!dir.join(PREVIOUS_RECOVERY).exists());
+    }
+
+    use std::collections::BTreeMap as Map;
+
+    struct FakeOps {
+        inspect: Map<String, serde_json::Value>,
+        verify: Map<String, serde_json::Value>,
+        approval_error: String,
+    }
+
+    unsafe extern "C" fn fake_inspect(dir: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &*(ctx as *const FakeOps) };
+        let key = unsafe { CStr::from_ptr(dir) }.to_string_lossy().to_string();
+        let value = ops.inspect.get(&key).cloned()
+            .unwrap_or_else(|| serde_json::json!({"error": "payload root is not a real directory"}));
+        CString::new(value.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_verify(dir: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &*(ctx as *const FakeOps) };
+        let key = unsafe { CStr::from_ptr(dir) }.to_string_lossy().to_string();
+        let value = ops.verify.get(&key).cloned()
+            .unwrap_or_else(|| serde_json::json!({"error": "payload root is not a real directory"}));
+        CString::new(value.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_validate(_root: *const c_char, _c: *const c_char, _p: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &*(ctx as *const FakeOps) };
+        let doc = serde_json::json!({"error": ops.approval_error, "profile": "", "compatibility_manifest": "", "approval_receipt": ""});
+        CString::new(doc.to_string()).unwrap().into_raw()
+    }
+
+    fn inspect_value(id: &str, sha: &str) -> serde_json::Value {
+        serde_json::json!({
+            "error": "", "payload_id": id, "version_name": "2.750.2046",
+            "version_code": 25104, "build_id": "abc", "library_sha256": sha,
+            "base_apk_sha256": "b", "split_apk_sha256": "c",
+            "webrtc_library_sha256": "", "asset_tree_sha256": "d", "asset_file_count": 0
+        })
+    }
+
+    fn make_prepared(dir: &Path) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        std::fs::write(dir.join("libroblox.so"), b"lib").unwrap();
+        dir.to_path_buf()
+    }
+
+    fn catalog_file(dir: &Path, supported: bool) -> PathBuf {
+        let status = if supported { "supported" } else { "beta" };
+        let text = format!(
+            r#"{{"schema_version":1,"profiles":[{{"status":"{status}","default_allowed":true,"allow_legacy_binary_patches":false,"abi":"x86_64","version_name":"2.750.2046","version_code":25104,"elf_build_id":"{}"}}]}}"#,
+            "a".repeat(40)
+        );
+        // build_id in inspect values below uses "abc"; align catalog to it by
+        // using a 40-char id there instead.
+        let path = dir.join("catalog.json");
+        std::fs::write(&path, text.replace("\"abc\"", &format!("\"{}\"", "a".repeat(40)))).ok();
+        path
+    }
+
+    fn inspect40(id: &str, sha: &str) -> serde_json::Value {
+        let mut v = inspect_value(id, sha);
+        v["build_id"] = serde_json::json!("a".repeat(40));
+        v
+    }
+
+    #[test]
+    fn stage_fresh_and_reuse() {
+        let dir = temp_dir("stage");
+        let root = dir.join("store");
+        std::fs::create_dir_all(root.join("payloads")).unwrap();
+        let prepared = make_prepared(&dir.join("prepared"));
+        let id = pid(25104);
+        let mut ops = FakeOps { inspect: Map::new(), verify: Map::new(), approval_error: String::new() };
+        ops.inspect.insert(prepared.display().to_string(), inspect40(&id, "sha1"));
+        let staging = root.join("payloads").join(format!(".stage-{id}-{}", std::process::id()));
+        ops.verify.insert(staging.display().to_string(), inspect40(&id, "sha1"));
+        let ctx = &ops as *const FakeOps as *mut std::ffi::c_void;
+        let r = stage_payload(&root, &prepared, Some(fake_inspect), ctx, Some(fake_verify), ctx);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.payload_id, id);
+        assert!(root.join("payloads").join(&id).join("libroblox.so").exists());
+        // Restage identical: existing verify matches content -> reuse path.
+        ops.verify.insert(root.join("payloads").join(&id).display().to_string(), inspect40(&id, "sha1"));
+        let r = stage_payload(&root, &prepared, Some(fake_inspect), ctx, Some(fake_verify), ctx);
+        assert!(r.error.is_empty(), "{}", r.error);
+    }
+
+    #[test]
+    fn promote_and_rollback_flow() {
+        let dir = temp_dir("promote");
+        let root = dir.join("store");
+        let payloads = root.join("payloads");
+        let id = pid(25104);
+        std::fs::create_dir_all(payloads.join(&id)).unwrap();
+        std::fs::write(payloads.join(&id).join("libroblox.so"), b"lib").unwrap();
+        let catalog = catalog_file(&dir, true);
+        let mut ops = FakeOps { inspect: Map::new(), verify: Map::new(), approval_error: String::new() };
+        ops.verify.insert(payloads.join(&id).display().to_string(), inspect40(&id, "sha1"));
+        let ctx = &ops as *const FakeOps as *mut std::ffi::c_void;
+        // Invalid id.
+        let r = promote_payload(&root, &catalog, "bogus", "x86_64", Some(fake_verify), ctx, None, std::ptr::null_mut());
+        assert_eq!(r.error, "invalid payload ID");
+        // Happy promote writes current.json.
+        let r = promote_payload(&root, &catalog, &id, "x86_64", Some(fake_verify), ctx, None, std::ptr::null_mut());
+        assert!(r.error.is_empty(), "{}", r.error);
+        let current: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root.join("current.json")).unwrap()).unwrap();
+        assert_eq!(current["payload_id"], id);
+        // InspectCurrent reads it back via fake inspect.
+        ops.inspect.insert(payloads.join(&id).display().to_string(), inspect40(&id, "sha1"));
+        let r = inspect_current(&root, Some(fake_inspect), ctx);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.version_code, 25104);
+        // Rollback with previous_good pointing at the same payload.
+        std::fs::copy(root.join("current.json"), root.join("previous_good.json")).unwrap();
+        std::fs::remove_file(root.join("current.json")).unwrap();
+        let r = rollback_payload(&root, &catalog, "x86_64", Some(fake_verify), ctx, Some(fake_validate), ctx);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert!(root.join("current.json").exists());
     }
 }

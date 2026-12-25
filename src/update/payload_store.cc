@@ -26,6 +26,7 @@
 #include <utility>
 
 #include "compat/file_digest_record.h"
+#include "compat/guest_abi.h"
 #include "melon/scoped_file_descriptor.h"
 #include "update/candidate_approval.h"
 #include "update/compatibility_catalog.h"
@@ -54,6 +55,18 @@ int melon_ps_publish_activation(const char* root, const char* payload_id,
                                 size_t contents_len, size_t fault_addr,
                                 void* fault_ctx, size_t verify_addr,
                                 void* verify_ctx, char** err_out);
+char* melon_ps_stage(const char* root, const char* prepared, size_t inspect_addr,
+                      void* inspect_ctx, size_t verify_addr, void* verify_ctx);
+char* melon_ps_promote(const char* root, const char* compatibility_manifest,
+                        const char* payload_id, const char* guest_abi,
+                        size_t verify_addr, void* verify_ctx, size_t fault_addr,
+                        void* fault_ctx);
+char* melon_ps_inspect_current(const char* root, size_t inspect_addr,
+                               void* inspect_ctx);
+char* melon_ps_rollback(const char* root, const char* compatibility_manifest,
+                         const char* guest_abi, size_t verify_addr,
+                         void* verify_ctx, size_t validate_addr,
+                         void* validate_ctx);
 int melon_ps_exact_supported(const char* profiles_json, uint64_t version_code,
                              const char* version_name, const char* build_id);
 int melon_ps_write_atomic(const char* root, const char* destination,
@@ -520,73 +533,141 @@ PayloadStore::PayloadStore(std::filesystem::path root,
       runtime_binary_(std::move(runtime_binary)),
       manifest_write_fault_(std::move(manifest_write_fault)) {}
 
+
+nlohmann::json IntegrityToJson(const PayloadIntegrityResult& payload) {
+  return {{"error", payload.error},
+          {"payload_id", payload.payload_id},
+          {"package_name", payload.metadata.package_name},
+          {"version_name", payload.metadata.version_name},
+          {"version_code", payload.metadata.version_code},
+          {"build_id", payload.metadata.build_id},
+          {"library_sha256", payload.metadata.library_sha256},
+          {"base_apk_sha256", payload.metadata.base_apk_sha256},
+          {"split_apk_sha256", payload.metadata.split_apk_sha256},
+          {"webrtc_library_sha256", payload.metadata.webrtc_library_sha256},
+          {"asset_file_count", payload.metadata.asset_file_count},
+          {"asset_tree_sha256", payload.metadata.asset_tree_sha256}};
+}
+
+PayloadIntegrityResult IntegrityFromJson(const nlohmann::json& json) {
+  PayloadIntegrityResult payload;
+  payload.error = json.value("error", std::string());
+  payload.payload_id = json.value("payload_id", std::string());
+  payload.metadata.package_name = json.value("package_name", std::string());
+  payload.metadata.version_name = json.value("version_name", std::string());
+  payload.metadata.version_code = json.value("version_code", std::uint64_t{0});
+  payload.metadata.build_id = json.value("build_id", std::string());
+  payload.metadata.library_sha256 =
+      json.value("library_sha256", std::string());
+  payload.metadata.base_apk_sha256 =
+      json.value("base_apk_sha256", std::string());
+  payload.metadata.split_apk_sha256 =
+      json.value("split_apk_sha256", std::string());
+  payload.metadata.webrtc_library_sha256 =
+      json.value("webrtc_library_sha256", std::string());
+  payload.metadata.asset_file_count =
+      json.value("asset_file_count", std::uint64_t{0});
+  payload.metadata.asset_tree_sha256 =
+      json.value("asset_tree_sha256", std::string());
+  return payload;
+}
+
+extern "C" char* PsInspectTrampoline(const char* dir, void* /*ctx*/) {
+  const auto payload =
+      InspectPreparedPayload(dir != nullptr ? dir : std::filesystem::path());
+  return strdup(IntegrityToJson(payload).dump().c_str());
+}
+
+extern "C" char* PsVerifyTrampoline(const char* dir, void* /*ctx*/) {
+  const auto payload =
+      VerifyPreparedPayload(dir != nullptr ? dir : std::filesystem::path());
+  return strdup(IntegrityToJson(payload).dump().c_str());
+}
+
+extern "C" char* PsValidateApprovalTrampoline(const char* root,
+                                              const char* contents,
+                                              const char* payload_json,
+                                              void* /*ctx*/) {
+  const auto parsed =
+      nlohmann::json::parse(payload_json != nullptr ? payload_json : "",
+                            nullptr, false);
+  const PayloadIntegrityResult payload =
+      parsed.is_object() ? IntegrityFromJson(parsed)
+                         : PayloadIntegrityResult{};
+  CandidateApprovalResult approval;
+  std::string error;
+  const bool ok = ValidateCandidateApproval(
+      root != nullptr ? root : std::filesystem::path(),
+      contents != nullptr ? contents : "", payload, &approval, &error);
+  const nlohmann::json doc = {{"error", ok ? std::string() : error},
+                              {"profile", approval.profile.string()},
+                              {"compatibility_manifest",
+                               approval.compatibility_manifest.string()},
+                              {"approval_receipt", approval.receipt.string()}};
+  return strdup(doc.dump().c_str());
+}
+
+PayloadStoreResult StoreResultFromJson(const nlohmann::json& blob) {
+  PayloadStoreResult result;
+  result.payload_id = blob.value("payload_id", std::string());
+  result.payload_directory =
+      blob.value("payload_directory", std::string());
+  result.host_abi_profile = blob.value("host_abi_profile", std::string());
+  result.compatibility_manifest =
+      blob.value("compatibility_manifest", std::string());
+  result.approval_receipt = blob.value("approval_receipt", std::string());
+  result.version_name = blob.value("version_name", std::string());
+  result.version_code = blob.value("version_code", std::uint64_t{0});
+  result.build_id = blob.value("build_id", std::string());
+  result.error = blob.value("error", std::string());
+  return result;
+}
+
+size_t InspectAddress() {
+  size_t address = 0;
+  auto function = &PsInspectTrampoline;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
+}
+
+size_t VerifyPayloadAddress() {
+  size_t address = 0;
+  auto function = &PsVerifyTrampoline;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
+}
+
+size_t ValidateApprovalAddress() {
+  size_t address = 0;
+  auto function = &PsValidateApprovalTrampoline;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
+}
+
+PayloadStoreResult StoreResultFromRust(char* raw) {
+  if (raw == nullptr) {
+    PayloadStoreResult result;
+    result.error = "cannot inspect the payload store";
+    return result;
+  }
+  const auto blob =
+      nlohmann::json::parse(TakePsString(raw), nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
+    PayloadStoreResult result;
+    result.error = "cannot inspect the payload store";
+    return result;
+  }
+  return StoreResultFromJson(blob);
+}
+
 PayloadStoreResult PayloadStore::Stage(
     const std::filesystem::path& prepared_payload) {
   PayloadStoreResult result;
   StoreLock lock(root_, &result.error);
   if (!lock) return result;
-  // Preparation produced these bytes and recorded their hashes. Hashing the
-  // workspace again proves nothing that the post-copy verify below does not
-  // prove about the bytes that actually become the immutable store entry.
-  const PayloadIntegrityResult verified =
-      InspectPreparedPayload(prepared_payload);
-  if (!verified) {
-    result.error = verified.error;
-    return result;
-  }
-  result.payload_id = verified.payload_id;
-  result.payload_directory = root_ / "payloads" / result.payload_id;
-  result.version_name = verified.metadata.version_name;
-  result.version_code = verified.metadata.version_code;
-  result.build_id = verified.metadata.build_id;
-  std::error_code filesystem_error;
-  if (std::filesystem::exists(result.payload_directory, filesystem_error)) {
-    const PayloadIntegrityResult existing =
-        VerifyPreparedPayload(result.payload_directory);
-    // What the bytes are, not where they came from. The metadata records the
-    // moment of preparation, so comparing that file made every restage
-    // quarantine the payload the store was running from.
-    if (existing && existing.payload_id == result.payload_id &&
-        SamePayloadContent(existing.metadata, verified.metadata)) {
-      return result;
-    }
-    if (!QuarantinePayloadCollision(root_, result.payload_directory,
-                                    result.payload_id, &result.error))
-      return result;
-  }
-  const std::filesystem::path staging =
-      root_ / "payloads" /
-      (".stage-" + result.payload_id + "-" + std::to_string(getpid()));
-  RemovePayloadTree(staging, nullptr);
-  // Opened before the copy, so the flush reports its write errors too.
-  const ScopedFileDescriptor payloads(
-      open((root_ / "payloads").c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
-  if (payloads.get() < 0) {
-    result.error = "cannot open payload store";
-    return result;
-  }
-  if (!CopyTree(prepared_payload, staging, &result.error)) {
-    RemovePayloadTree(staging, nullptr);
-    return result;
-  }
-  const PayloadIntegrityResult staged = VerifyPreparedPayload(staging);
-  if (!staged || staged.payload_id != result.payload_id) {
-    RemovePayloadTree(staging, nullptr);
-    result.error = staged ? "staged payload identity changed" : staged.error;
-    return result;
-  }
-  std::filesystem::rename(staging, result.payload_directory, filesystem_error);
-  if (filesystem_error) {
-    result.error = "cannot publish immutable payload";
-    return result;
-  }
-  // The activation that follows is durable, so the payload must be too: the
-  // launch check hashes only the libraries and would miss a short asset.
-  if (!FlushFilesystem(payloads.get())) {
-    RemovePayloadTree(result.payload_directory, nullptr);
-    result.error = "cannot persist immutable payload";
-  }
-  return result;
+  return StoreResultFromRust(melon_ps_stage(
+      root_.c_str(), prepared_payload.c_str(), InspectAddress(), nullptr,
+      VerifyPayloadAddress(), nullptr));
 }
 
 PayloadStoreResult PayloadStore::Promote(std::string_view payload_id) {
@@ -597,25 +678,12 @@ PayloadStoreResult PayloadStore::Promote(std::string_view payload_id) {
   }
   StoreLock lock(root_, &result.error);
   if (!lock) return result;
-  result.payload_id = std::string(payload_id);
-  result.payload_directory = root_ / "payloads" / result.payload_id;
-  const PayloadIntegrityResult payload =
-      VerifyPreparedPayload(result.payload_directory);
-  if (!payload || payload.payload_id != result.payload_id) {
-    result.error =
-        payload ? "payload directory identity mismatch" : payload.error;
-    return result;
-  }
-  if (!ExactSupported(compatibility_manifest_, payload.metadata,
-                      &result.error)) {
-    return result;
-  }
-  result.version_name = payload.metadata.version_name;
-  result.version_code = payload.metadata.version_code;
-  result.build_id = payload.metadata.build_id;
-  const std::string contents = ActivationManifest(payload).dump(2) + "\n";
-  PublishActivation(root_, result.payload_id, contents, manifest_write_fault_,
-                    &result.error);
+  const std::string id(payload_id);
+  const std::string abi(compat::kGuestAbi);
+  result = StoreResultFromRust(melon_ps_promote(
+      root_.c_str(), compatibility_manifest_.c_str(), id.c_str(), abi.c_str(),
+      VerifyPayloadAddress(), nullptr, FaultAddress(manifest_write_fault_),
+      FaultContext(manifest_write_fault_)));
   return result;
 }
 
@@ -750,55 +818,18 @@ PayloadStoreResult PayloadStore::InspectCurrent() const {
   PayloadStoreResult result;
   StoreLock lock(root_, &result.error);
   if (!lock) return result;
-  const ManifestIdentity manifest = ReadManifest(root_ / "current.json");
-  if (!manifest) {
-    result.error =
-        manifest.error.empty() ? "no current payload" : manifest.error;
-    return result;
-  }
-  (void)PopulateInspectedResult(root_, manifest, &result);
-  return result;
+  return StoreResultFromRust(
+      melon_ps_inspect_current(root_.c_str(), InspectAddress(), nullptr));
 }
 
 PayloadStoreResult PayloadStore::Rollback() {
   PayloadStoreResult result;
   StoreLock lock(root_, &result.error);
   if (!lock) return result;
-  const ManifestIdentity previous = ReadManifest(root_ / "previous_good.json");
-  if (!previous) {
-    result.error =
-        previous.error.empty() ? "no previous-good payload" : previous.error;
-    return result;
-  }
-  result.payload_id = previous.payload_id;
-  result.payload_directory = root_ / "payloads" / result.payload_id;
-  const PayloadIntegrityResult payload =
-      VerifyPreparedPayload(result.payload_directory);
-  if (!payload) {
-    result.error = payload.error;
-    return result;
-  }
-  std::string support_error;
-  if (!ExactSupported(compatibility_manifest_, payload.metadata,
-                      &support_error)) {
-    CandidateApprovalResult approval;
-    if (!ValidateCandidateApproval(root_, previous.contents, payload,
-                                   &approval, &result.error)) {
-      return result;
-    }
-  }
-  if (payload.payload_id != result.payload_id) {
-    result.error = "previous-good payload identity mismatch";
-    return result;
-  }
-  result.version_name = payload.metadata.version_name;
-  result.version_code = payload.metadata.version_code;
-  result.build_id = payload.metadata.build_id;
-  if (!WriteAtomic(root_, root_ / "current.json", previous.contents,
-                   &result.error)) {
-    return result;
-  }
-  return result;
+  const std::string abi(compat::kGuestAbi);
+  return StoreResultFromRust(melon_ps_rollback(
+      root_.c_str(), compatibility_manifest_.c_str(), abi.c_str(),
+      VerifyPayloadAddress(), nullptr, ValidateApprovalAddress(), nullptr));
 }
 
 PayloadGarbageResult PayloadStore::CollectGarbage(
