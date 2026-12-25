@@ -1523,6 +1523,141 @@ pub extern "C" fn melon_ps_garbage_candidates(root: *const c_char, keep_json: *c
     }
 }
 
+
+// ---------------------------------------------------- payload identity --
+//
+// Port of ActivationManifest / ProbationActivationManifest /
+// SamePayloadContent / TimestampSuffix / the ExactSupported profile
+// search from payload_store.cc. All pure value construction.
+
+pub fn activation_manifest(
+    payload_id: &str,
+    version_name: &str,
+    version_code: u64,
+    build_id: &str,
+    library_sha256: &str,
+    activated_at_epoch: i64,
+    generation: Option<&str>,
+) -> serde_json::Value {
+    let mut manifest = serde_json::json!({
+        "schema_version": 1,
+        "payload_id": payload_id,
+        "payload_path": format!("payloads/{payload_id}"),
+        "version_name": version_name,
+        "version_code": version_code,
+        "elf_build_id": build_id,
+        "payload_sha256": library_sha256,
+        "activated_at_epoch": activated_at_epoch,
+    });
+    if let Some(generation) = generation {
+        let stem = format!("{payload_id}-{generation}");
+        manifest["approval_path"] = serde_json::json!(format!("approvals/{stem}.json"));
+        manifest["host_abi_profile_path"] =
+            serde_json::json!(format!("host_abi_profiles/{stem}.json"));
+        manifest["compatibility_manifest_path"] =
+            serde_json::json!(format!("compatibility_profiles/{stem}.json"));
+    }
+    manifest
+}
+
+fn metadata_field<'a>(value: &'a serde_json::Value, key: &str) -> &'a str {
+    value.get(key).and_then(|v| v.as_str()).unwrap_or("")
+}
+
+pub fn same_payload_content(left: &serde_json::Value, right: &serde_json::Value) -> bool {
+    ["library_sha256", "base_apk_sha256", "split_apk_sha256",
+     "webrtc_library_sha256", "asset_tree_sha256"]
+        .iter()
+        .all(|field| metadata_field(left, field) == metadata_field(right, field))
+        && left.get("asset_file_count").and_then(|v| v.as_u64())
+            == right.get("asset_file_count").and_then(|v| v.as_u64())
+}
+
+pub fn timestamp_suffix_at(epoch_secs: i64, pid: u32) -> String {
+    format!("{epoch_secs}-{pid}")
+}
+
+pub fn timestamp_suffix_now() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    timestamp_suffix_at(secs, std::process::id())
+}
+
+pub fn exact_supported_find(
+    profiles: &[serde_json::Value],
+    version_code: u64,
+    version_name: &str,
+    build_id: &str,
+) -> bool {
+    profiles.iter().any(|profile| {
+        profile.get("version_code").and_then(|v| v.as_u64()) == Some(version_code)
+            && profile.get("version_name").and_then(|v| v.as_str()) == Some(version_name)
+            && profile.get("elf_build_id").and_then(|v| v.as_str()) == Some(build_id)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_activation_manifest(input_json: *const c_char) -> *mut c_char {
+    if input_json.is_null() {
+        return std::ptr::null_mut();
+    }
+    let input: serde_json::Value =
+        serde_json::from_str(&cstr(input_json)).unwrap_or(serde_json::Value::Null);
+    let generation = input
+        .get("generation")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty());
+    let manifest = activation_manifest(
+        input.get("payload_id").and_then(|v| v.as_str()).unwrap_or(""),
+        input.get("version_name").and_then(|v| v.as_str()).unwrap_or(""),
+        input.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
+        input.get("elf_build_id").and_then(|v| v.as_str()).unwrap_or(""),
+        input.get("payload_sha256").and_then(|v| v.as_str()).unwrap_or(""),
+        input.get("activated_at_epoch").and_then(|v| v.as_i64()).unwrap_or(0),
+        generation,
+    );
+    CString::new(manifest.to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_same_content(left_json: *const c_char, right_json: *const c_char) -> i32 {
+    if left_json.is_null() || right_json.is_null() {
+        return 0;
+    }
+    let left: serde_json::Value =
+        serde_json::from_str(&cstr(left_json)).unwrap_or(serde_json::Value::Null);
+    let right: serde_json::Value =
+        serde_json::from_str(&cstr(right_json)).unwrap_or(serde_json::Value::Null);
+    if same_payload_content(&left, &right) { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_timestamp_suffix() -> *mut c_char {
+    CString::new(timestamp_suffix_now()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_exact_supported(
+    profiles_json: *const c_char,
+    version_code: u64,
+    version_name: *const c_char,
+    build_id: *const c_char,
+) -> i32 {
+    if profiles_json.is_null() {
+        return 0;
+    }
+    let parsed: serde_json::Value =
+        serde_json::from_str(&cstr(profiles_json)).unwrap_or(serde_json::Value::Null);
+    let profiles: Vec<serde_json::Value> = parsed.as_array().cloned().unwrap_or_default();
+    if exact_supported_find(&profiles, version_code, &cstr(version_name), &cstr(build_id)) {
+        1
+    } else {
+        0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2138,5 +2273,58 @@ mod tests {
         // Broken manifest aborts with its error.
         std::fs::write(dir.join("current.json"), "not json").unwrap();
         assert_eq!(garbage_candidates(&dir, &[]).unwrap_err(), "active payload manifest is invalid");
+    }
+
+    #[test]
+    fn activation_manifest_fields() {
+        let m = activation_manifest("25104-abc", "2.750.2046", 25104, "abc", "ff00", 1700000000, None);
+        assert_eq!(m["schema_version"], 1);
+        assert_eq!(m["payload_id"], "25104-abc");
+        assert_eq!(m["payload_path"], "payloads/25104-abc");
+        assert_eq!(m["version_code"], 25104);
+        assert_eq!(m["activated_at_epoch"], 1700000000);
+        assert!(m.get("approval_path").is_none());
+        let m = activation_manifest("25104-abc", "2.750.2046", 25104, "abc", "ff00", 1700000000, Some("gen9"));
+        assert_eq!(m["approval_path"], "approvals/25104-abc-gen9.json");
+        assert_eq!(m["host_abi_profile_path"], "host_abi_profiles/25104-abc-gen9.json");
+        assert_eq!(m["compatibility_manifest_path"], "compatibility_profiles/25104-abc-gen9.json");
+    }
+
+    #[test]
+    fn same_content_comparison() {
+        let base = serde_json::json!({
+            "library_sha256": "a", "base_apk_sha256": "b", "split_apk_sha256": "c",
+            "webrtc_library_sha256": "", "asset_tree_sha256": "d", "asset_file_count": 3
+        });
+        assert!(same_payload_content(&base, &base.clone()));
+        for field in ["library_sha256", "base_apk_sha256", "split_apk_sha256",
+                      "webrtc_library_sha256", "asset_tree_sha256"] {
+            let mut other = base.clone();
+            other[field] = serde_json::json!("different");
+            assert!(!same_payload_content(&base, &other), "{field}");
+        }
+        let mut other = base.clone();
+        other["asset_file_count"] = serde_json::json!(4);
+        assert!(!same_payload_content(&base, &other));
+    }
+
+    #[test]
+    fn timestamp_and_exact_find() {
+        assert_eq!(timestamp_suffix_at(1700000000, 4242), "1700000000-4242");
+        let now = timestamp_suffix_now();
+        let mut parts = now.split('-');
+        let epoch: i64 = parts.next().unwrap().parse().unwrap();
+        assert_eq!(parts.next().unwrap().parse::<u32>().unwrap(), std::process::id());
+        let sys_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+        assert!((sys_secs - epoch).abs() <= 2);
+
+        let profiles = vec![serde_json::json!({
+            "version_code": 25104, "version_name": "2.750.2046", "elf_build_id": "abc"
+        })];
+        assert!(exact_supported_find(&profiles, 25104, "2.750.2046", "abc"));
+        assert!(!exact_supported_find(&profiles, 25104, "2.750.2046", "xyz"));
+        assert!(!exact_supported_find(&profiles, 1, "2.750.2046", "abc"));
+        assert!(!exact_supported_find(&profiles, 25104, "other", "abc"));
     }
 }

@@ -35,6 +35,11 @@ extern "C" {
 int melon_ps_valid_payload_id(const char* value);
 char* melon_ps_read_manifest(const char* path, int missing_ok);
 char* melon_ps_garbage_candidates(const char* root, const char* keep_json);
+char* melon_ps_activation_manifest(const char* input_json);
+int melon_ps_same_content(const char* left_json, const char* right_json);
+char* melon_ps_timestamp_suffix();
+int melon_ps_exact_supported(const char* profiles_json, uint64_t version_code,
+                             const char* version_name, const char* build_id);
 void melon_state_free_string(char* text);
 }
 
@@ -227,21 +232,23 @@ bool RemovePayloadTree(const std::filesystem::path& payload,
   return true;
 }
 
+nlohmann::json MetadataContentJson(const PayloadMetadata& metadata) {
+  return {{"library_sha256", metadata.library_sha256},
+          {"base_apk_sha256", metadata.base_apk_sha256},
+          {"split_apk_sha256", metadata.split_apk_sha256},
+          {"webrtc_library_sha256", metadata.webrtc_library_sha256},
+          {"asset_tree_sha256", metadata.asset_tree_sha256},
+          {"asset_file_count", metadata.asset_file_count}};
+}
+
 bool SamePayloadContent(const PayloadMetadata& left,
                         const PayloadMetadata& right) {
-  return left.library_sha256 == right.library_sha256 &&
-         left.base_apk_sha256 == right.base_apk_sha256 &&
-         left.split_apk_sha256 == right.split_apk_sha256 &&
-         left.webrtc_library_sha256 == right.webrtc_library_sha256 &&
-         left.asset_tree_sha256 == right.asset_tree_sha256 &&
-         left.asset_file_count == right.asset_file_count;
+  return melon_ps_same_content(MetadataContentJson(left).dump().c_str(),
+                               MetadataContentJson(right).dump().c_str()) != 0;
 }
 
 std::string TimestampSuffix() {
-  const auto now = std::chrono::system_clock::now().time_since_epoch();
-  return std::to_string(
-             std::chrono::duration_cast<std::chrono::seconds>(now).count()) +
-         "-" + std::to_string(getpid());
+  return TakePsString(melon_ps_timestamp_suffix());
 }
 
 bool QuarantinePayloadCollision(const std::filesystem::path& root,
@@ -506,25 +513,28 @@ bool ExactSupported(const std::filesystem::path& compatibility,
     *error = catalog.error;
     return false;
   }
-  const auto found =
-      std::find_if(catalog.profiles.begin(), catalog.profiles.end(),
-                   [&](const auto& profile) {
-                     return profile.version_code == metadata.version_code &&
-                            profile.version_name == metadata.version_name &&
-                            profile.elf_build_id == metadata.build_id;
-                   });
-  if (found == catalog.profiles.end()) {
+  nlohmann::json profiles_json = nlohmann::json::array();
+  for (const auto& profile : catalog.profiles) {
+    profiles_json.push_back({{"version_name", profile.version_name},
+                             {"version_code", profile.version_code},
+                             {"elf_build_id", profile.elf_build_id}});
+  }
+  const bool found =
+      melon_ps_exact_supported(profiles_json.dump().c_str(),
+                               metadata.version_code,
+                               metadata.version_name.c_str(),
+                               metadata.build_id.c_str()) != 0;
+  if (!found) {
     *error = "payload is not an exact default-supported profile";
     return false;
   }
   return true;
 }
 
-nlohmann::json ActivationManifest(const PayloadIntegrityResult& payload) {
-  return {
-      {"schema_version", 1},
+nlohmann::json ActivationManifestJson(
+    const PayloadIntegrityResult& payload, const std::string& generation) {
+  const std::string input = nlohmann::json{
       {"payload_id", payload.payload_id},
-      {"payload_path", "payloads/" + payload.payload_id},
       {"version_name", payload.metadata.version_name},
       {"version_code", payload.metadata.version_code},
       {"elf_build_id", payload.metadata.build_id},
@@ -533,19 +543,22 @@ nlohmann::json ActivationManifest(const PayloadIntegrityResult& payload) {
        std::chrono::duration_cast<std::chrono::seconds>(
            std::chrono::system_clock::now().time_since_epoch())
            .count()},
-  };
+      {"generation", generation},
+  }.dump();
+  const auto manifest = nlohmann::json::parse(
+      TakePsString(melon_ps_activation_manifest(input.c_str())), nullptr,
+      false);
+  return manifest.is_object() ? manifest : nlohmann::json::object();
+}
+
+nlohmann::json ActivationManifest(const PayloadIntegrityResult& payload) {
+  return ActivationManifestJson(payload, "");
 }
 
 nlohmann::json ProbationActivationManifest(
     const PayloadIntegrityResult& payload,
     const CandidateApprovalResult& approval) {
-  nlohmann::json manifest = ActivationManifest(payload);
-  const std::string stem = payload.payload_id + "-" + approval.generation;
-  manifest["approval_path"] = "approvals/" + stem + ".json";
-  manifest["host_abi_profile_path"] = "host_abi_profiles/" + stem + ".json";
-  manifest["compatibility_manifest_path"] =
-      "compatibility_profiles/" + stem + ".json";
-  return manifest;
+  return ActivationManifestJson(payload, approval.generation);
 }
 
 bool PopulateInspectedResult(
