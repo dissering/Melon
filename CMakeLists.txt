@@ -880,6 +880,23 @@ add_custom_command(
 add_custom_target(melon_experience_launch_rust DEPENDS "${MELON_EXP_LIB}")
 add_dependencies(melon_runtime melon_experience_launch_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_EXP_LIB}")
+set(MELON_RCE_LIB
+    "${CMAKE_BINARY_DIR}/runtime-config-editor-rust/libruntime_config_editor.a")
+add_custom_command(
+  OUTPUT "${MELON_RCE_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/runtime-config-editor-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/runtime-config-editor/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/runtime-config-editor-rust/target/release/libruntime_config_editor.a"
+          "${MELON_RCE_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/runtime-config-editor/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/runtime-config-editor/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_runtime_config_editor_rust DEPENDS "${MELON_RCE_LIB}")
+add_dependencies(melon_runtime melon_runtime_config_editor_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_RCE_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers

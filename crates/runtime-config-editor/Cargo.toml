@@ -1,0 +1,17 @@
+[package]
+name = "runtime-config-editor"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Source-preserving YAML config editor (Rust port of src/runtime/runtime_config_editor.cc)"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 2
