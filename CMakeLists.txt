@@ -177,7 +177,6 @@ find_package(CURL REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBYAML REQUIRED IMPORTED_TARGET yaml-0.1)
-pkg_check_modules(MINIZIP REQUIRED IMPORTED_TARGET minizip)
 pkg_check_modules(CAPSTONE REQUIRED IMPORTED_TARGET capstone)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(LIBPNG REQUIRED IMPORTED_TARGET libpng)
@@ -220,7 +219,6 @@ target_link_libraries(melon_update PUBLIC
   CURL::libcurl
   OpenSSL::Crypto
   PkgConfig::LIBYAML
-  PkgConfig::MINIZIP
   PkgConfig::CAPSTONE
   nlohmann_json::nlohmann_json
   Threads::Threads
@@ -555,6 +553,23 @@ add_custom_command(
 add_custom_target(melon_payload_integrity_rust DEPENDS "${MELON_PI_LIB}")
 add_dependencies(melon_update melon_payload_integrity_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_PI_LIB}")
+set(MELON_ZIP_LIB
+    "${CMAKE_BINARY_DIR}/zip-archive-rust/libzip_archive.a")
+add_custom_command(
+  OUTPUT "${MELON_ZIP_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/zip-archive-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/zip-archive/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/zip-archive-rust/target/release/libzip_archive.a"
+          "${MELON_ZIP_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/zip-archive/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/zip-archive/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_zip_archive_rust DEPENDS "${MELON_ZIP_LIB}")
+add_dependencies(melon_update melon_zip_archive_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_ZIP_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(
