@@ -436,6 +436,23 @@ add_custom_command(
 add_custom_target(melon_performance_policy_rust DEPENDS "${MELON_PERF_LIB}")
 add_dependencies(melon_runtime melon_performance_policy_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_PERF_LIB}")
+set(MELON_CS_LIB
+    "${CMAKE_BINARY_DIR}/client-settings-policies-rust/libclient_settings_policies.a")
+add_custom_command(
+  OUTPUT "${MELON_CS_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/client-settings-policies-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/client-settings-policies/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/client-settings-policies-rust/target/release/libclient_settings_policies.a"
+          "${MELON_CS_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/client-settings-policies/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/client-settings-policies/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_client_settings_policies_rust DEPENDS "${MELON_CS_LIB}")
+add_dependencies(melon_runtime melon_client_settings_policies_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_CS_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers

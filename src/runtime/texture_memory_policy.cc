@@ -1,57 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Host-memory detection, texture budget sizing, and the video-memory
+// override merge live in the Rust client-settings-policies crate
+// (crates/client-settings-policies); this file is the thin C++ wrapper
+// behind the unchanged header API.
 #include "runtime/texture_memory_policy.h"
 
-#define JSON_NOEXCEPTION 1
-#include <algorithm>
 #include <cstdint>
-#include <fstream>
-#include <limits>
-#include <nlohmann/json.hpp>
 #include <string>
+
+extern "C" {
+uint64_t melon_cs_detect_host_memory();
+uint64_t melon_cs_texture_budget(uint64_t host_bytes);
+int melon_cs_merge_texture(uint64_t budget_bytes, const char* base_json,
+                           char** out_json, char** err_out);
+void melon_cs_free_string(char* text);
+}
 
 namespace melon {
 namespace runtime {
-namespace {
 
-constexpr std::uint64_t kMebibyte = 1024U * 1024U;
-// Below this the guest default is already a reasonable share of the host.
-constexpr std::uint64_t kMinimumHostMemoryBytes = 2048U * kMebibyte;
-constexpr std::uint64_t kMinimumBudgetBytes = 256U * kMebibyte;
-constexpr std::uint64_t kMaximumBudgetBytes = 1536U * kMebibyte;
-constexpr std::string_view kVideoMemoryOverride =
-    "FIntRenderForceVideoMemorySize";
+uint64_t DetectHostMemoryBytes() { return melon_cs_detect_host_memory(); }
 
-}  // namespace
-
-std::uint64_t DetectHostMemoryBytes() {
-  std::ifstream input("/proc/meminfo");
-  std::string key;
-  while (input >> key) {
-    if (key != "MemTotal:") {
-      input.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-      continue;
-    }
-    std::uint64_t kibibytes = 0;
-    if (!(input >> kibibytes)) {
-      break;
-    }
-    if (kibibytes > std::numeric_limits<std::uint64_t>::max() / 1024U) {
-      break;
-    }
-    return kibibytes * 1024U;
-  }
-  return 0;
+uint64_t CalculateTextureMemoryBudgetBytes(uint64_t host_memory_bytes) {
+  return melon_cs_texture_budget(host_memory_bytes);
 }
 
-std::uint64_t CalculateTextureMemoryBudgetBytes(
-    std::uint64_t host_memory_bytes) {
-  if (host_memory_bytes < kMinimumHostMemoryBytes) {
-    return 0;
-  }
-  return std::clamp(host_memory_bytes / 8U, kMinimumBudgetBytes,
-                    kMaximumBudgetBytes);
-}
-
-bool MergeTextureMemoryClientSettingsOverrides(std::uint64_t budget_bytes,
+bool MergeTextureMemoryClientSettingsOverrides(uint64_t budget_bytes,
                                                std::string_view base_json,
                                                std::string* merged_json,
                                                std::string* error) {
@@ -61,23 +36,20 @@ bool MergeTextureMemoryClientSettingsOverrides(std::uint64_t budget_bytes,
     }
     return false;
   }
-  nlohmann::json overrides = nlohmann::json::parse(
-      base_json.empty() ? "{}" : base_json, nullptr, false, true);
-  if (overrides.is_discarded() || !overrides.is_object()) {
-    if (error != nullptr) {
-      *error = "texture memory client-settings input must be a JSON object";
+  const std::string base(base_json);
+  char* out = nullptr;
+  char* error_message = nullptr;
+  if (melon_cs_merge_texture(budget_bytes, base.c_str(), &out,
+                             &error_message) == 0) {
+    melon_cs_free_string(out);
+    if (error_message != nullptr) {
+      if (error != nullptr) *error = error_message;
+      melon_cs_free_string(error_message);
     }
     return false;
   }
-  const std::string key(kVideoMemoryOverride);
-  if (budget_bytes != 0 && !overrides.contains(key)) {
-    // The override is a Roblox FInt, so it cannot carry more than INT32_MAX.
-    const std::uint64_t clamped = std::min<std::uint64_t>(
-        budget_bytes,
-        static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()));
-    overrides[key] = std::to_string(clamped);
-  }
-  *merged_json = overrides.dump();
+  *merged_json = out != nullptr ? out : "";
+  melon_cs_free_string(out);
   return true;
 }
 

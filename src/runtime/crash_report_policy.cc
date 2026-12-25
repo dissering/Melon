@@ -1,132 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// The fail-closed crash-report settings (client-settings and FastVariable
+// subsets) live in the Rust client-settings-policies crate
+// (crates/client-settings-policies); this file is the thin C++ wrapper
+// behind the unchanged header API.
 #include "runtime/crash_report_policy.h"
 
-#define JSON_NOEXCEPTION 1
-#include <nlohmann/json.hpp>
 #include <string>
-#include <string_view>
+
+extern "C" {
+int melon_cs_merge_crash(const char* base_json, char** out_json,
+                         char** err_out);
+int melon_cs_merge_crash_fast(const char* base_json, char** out_json,
+                              char** err_out);
+void melon_cs_free_string(char* text);
+}
 
 namespace melon {
 namespace runtime {
 namespace {
 
-struct ClientSetting {
-  std::string_view name;
-  std::string_view value;
-};
-
-// The supported Android payloads contain both native FastVariables and
-// Java-side client settings for Backtrace. Keep both families fail-closed:
-// Java bytecode is not normally executed by the pseudo-JVM, but an APK update
-// must not turn that implementation detail into an upload path.
-constexpr ClientSetting kCrashReportSettings[] = {
-    {"DFFlagUseCrashpad", "False"},
-    {"FFlagUseCrashpad", "False"},
-    {"UseCrashpad", "False"},
-    {"UseAppCrashpadReporterAndroid", "False"},
-    {"FFlagUseAppCrashpadReporterForAndroidHangMonitor", "False"},
-    {"FFlagUseCrashpadDirectlyForAndroidHangMonitor", "False"},
-    {"EnableAppHangMonitor", "False"},
-    {"CrashpadUploadToBacktraceUrl", ""},
-    {"CrashpadUploadToBacktraceAndroidPlayerToken", ""},
-    {"CrashpadUploadToBacktraceAndroidPlayerToken_PlaceFilter", ""},
-    {"DFStringCrashpadUploadToBacktraceAndroidPlayerToken", ""},
-    {"DFStringCrashpadUploadToBacktraceAndroidPlayerToken_PlaceFilter", ""},
-    {"CrashpadUploadAttachmentKiloByteLimit", "0"},
-    {"DFIntCrashUploadAttachmentKiloByteLimit", "0"},
-    {"DFIntCrashReportingHundredthsPercentage", "0"},
-    {"CrashUploadToBacktraceBaseUrl", ""},
-    {"DFStringCrashUploadToBacktraceBaseUrl", ""},
-    {"CrashUploadToBacktracePercentage", "0"},
-    {"DFIntCrashUploadToBacktracePercentage", "0"},
-    {"DFIntCrashUploadToBacktracePercentage_DataCenterFilter", ""},
-    {"DFIntCrashUploadToBacktracePercentage_PlaceFilter", ""},
-    {"CrashUploadToBacktraceRolloutMinimumEnabled", "False"},
-    {"DFFlagCrashUploadToBacktraceRolloutMinimumEnabled", "False"},
-    {"CrashUploadToBacktraceRolloutMinimumPercentage", "0"},
-    {"DFIntCrashUploadToBacktraceRolloutMinimumPercentage", "0"},
-    {"ErrorUploadToBacktraceBaseUrl", ""},
-    {"DFStringErrorUploadToBacktraceBaseUrl", ""},
-    {"ErrorUploadToBacktraceLuaAppToken", ""},
-    {"DFStringErrorUploadToBacktraceLuaAppToken", ""},
-    {"JavaCrashUploadToBacktracePercentage", "0"},
-    {"JavaCrashUploadToBacktraceUrl", ""},
-    {"JavaCrashUploadToBacktraceToken", ""},
-    {"JavaANRUploadToBacktracePercentage", "0"},
-    {"DFFlagReportCrashReasonWithTelemetry", "False"},
-    {"DFFlagUseCrashReportLogGroup", "False"},
-    {"DFFlagEnableCrashHandlerSessionDurationAndroid", "False"},
-    {"DFFlagCrashMetricStorageEnableBufferConstantReporting", "False"},
-    {"DFIntCrashMetricStorageHundredthPercentageSent", "0"},
-    {"DFIntSessionReportCrashErrorEventIngestThrottleHundredthsPercent", "0"},
-    {"DFIntSessionReportCrashErrorPointsThrottleHundredthsPercent", "0"},
-    {"FIntCoreScriptBacktraceErrorReportPercentage", "0"},
-    {"FIntLuaAppBacktraceErrorReportPercentage", "0"},
-    {"FStringCoreScriptBacktraceErrorUploadToken", ""},
-    {"FFlagBacktraceReporterSourceCodeFieldAndEndpoint2", "False"},
-    {"FFlagUserAgentInBacktraceReports", "False"},
-    {"FFlagEnableBacktraceRobloxChannel2", "False"},
-    {"FStringBacktraceLogTags", ""},
-    {"BacktraceLogSize", "0"},
-    {"DFIntBacktraceMetricKitUploadHundrethsPercent", "0"},
-    {"FFlagEnableBacktraceMetricKitReporter2", "False"},
-    {"FFlagEnableBacktraceMetricKitReporter3", "False"},
-    {"FFlagenableBacktraceMetricKitReporterMinidump", "False"},
-    {"FFlagEnablePLCrashReporterApi", "False"},
-    {"DFFlagInferredCrashReportToBacktrace", "False"},
-    {"DFFlagInferredCrashReportToBacktrace2", "False"},
-    {"InferredCrashReportToBacktrace", "False"},
-    {"InferredCrashReportToBacktraceRegister", "False"},
-    {"DFFlagInferredCrashReportToBacktraceRegister", "False"},
-    {"InferredCrashReportSynchronous", "False"},
-    {"DFFlagInferredCrashReportSynchronous", "False"},
-    {"FFlagInferredCrashReportSynchronous", "False"},
-    {"InferredCrashReportToBacktraceHundredthPercent", "0"},
-    {"DFIntInferredCrashReportToBacktraceHundredthPercent", "0"},
-    {"InferredCrashReportToBacktraceThrottleHundredthsPercentage", "0"},
-    {"DFIntInferredCrashReportToBacktraceThrottleHundredthsPercentage", "0"},
-    {"InferredCrashReportBacktraceToken", ""},
-    {"DFStringInferredCrashReportBacktraceToken", ""},
-    {"InferredCrashReportBacktraceTokenSync", ""},
-    {"DFStringInferredCrashReportBacktraceTokenSync", ""},
-    {"DFFlagObtainAndroidInferredCrashExitLog", "False"},
-    {"DFFlagStoreUniqueIdInferredCrashSystem", "False"},
-    {"FFlagLuaAppInferredCrashReportOnStateChange", "False"},
-    {"FFlagVideoSessionTrackingOnInferredCrash", "False"},
-    {"SkipReportingIsolatedProcessAsInferredCrash", "True"},
-    {"FFlagEnableIsolatedAdsBacktrace", "False"},
-    {"FFlagEnableIsolatedAdsBacktraceAnrDetection", "False"},
-    {"FIntIsolatedAdsBacktraceCrashUploadPercent", "0"},
-    {"FIntIsolatedAdsBacktraceAnrUploadPercent", "0"},
-};
-
-bool HasPrefix(std::string_view value, std::string_view prefix) {
-  return value.size() >= prefix.size() &&
-         value.substr(0, prefix.size()) == prefix;
-}
-
-bool IsFastVariable(std::string_view name) {
-  constexpr std::string_view kPrefixes[] = {
-      "DFFlag", "DFInt", "DFString", "FFlag", "FInt", "FString",
-  };
-  for (const std::string_view prefix : kPrefixes) {
-    if (HasPrefix(name, prefix)) {
-      return true;
+bool MergeWith(int (*merge)(const char*, char**, char**),
+               std::string_view base_json, std::string* merged_json,
+               std::string* error) {
+  const std::string base(base_json);
+  char* out = nullptr;
+  char* error_message = nullptr;
+  if (merge(base.c_str(), &out, &error_message) == 0) {
+    melon_cs_free_string(out);
+    if (error_message != nullptr) {
+      if (error != nullptr) *error = error_message;
+      melon_cs_free_string(error_message);
     }
+    return false;
   }
-  return false;
-}
-
-bool ParseOverrideObject(std::string_view base_json, std::string_view label,
-                         nlohmann::json* overrides, std::string* error) {
-  *overrides = nlohmann::json::parse(base_json.empty() ? "{}" : base_json,
-                                     nullptr, false, true);
-  if (!overrides->is_discarded() && overrides->is_object()) {
-    return true;
-  }
-  if (error != nullptr) {
-    *error = std::string(label) + " must be a JSON object";
-  }
-  return false;
+  *merged_json = out != nullptr ? out : "";
+  melon_cs_free_string(out);
+  return true;
 }
 
 }  // namespace
@@ -140,18 +50,7 @@ bool MergeCrashReportClientSettingsOverrides(std::string_view base_json,
     }
     return false;
   }
-
-  nlohmann::json overrides;
-  if (!ParseOverrideObject(base_json, "client-settings overrides", &overrides,
-                           error)) {
-    return false;
-  }
-
-  for (const ClientSetting& setting : kCrashReportSettings) {
-    overrides[std::string(setting.name)] = std::string(setting.value);
-  }
-  *merged_json = overrides.dump();
-  return true;
+  return MergeWith(melon_cs_merge_crash, base_json, merged_json, error);
 }
 
 bool MergeCrashReportFastFlagsOverrides(std::string_view base_json,
@@ -163,19 +62,7 @@ bool MergeCrashReportFastFlagsOverrides(std::string_view base_json,
     }
     return false;
   }
-
-  nlohmann::json overrides;
-  if (!ParseOverrideObject(base_json, "fast-flags overrides", &overrides,
-                           error)) {
-    return false;
-  }
-  for (const ClientSetting& setting : kCrashReportSettings) {
-    if (IsFastVariable(setting.name)) {
-      overrides[std::string(setting.name)] = std::string(setting.value);
-    }
-  }
-  *merged_json = overrides.dump();
-  return true;
+  return MergeWith(melon_cs_merge_crash_fast, base_json, merged_json, error);
 }
 
 }  // namespace runtime
