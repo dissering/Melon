@@ -656,6 +656,23 @@ add_custom_command(
 add_custom_target(melon_candidate_approval_rust DEPENDS "${MELON_CA_LIB}")
 add_dependencies(melon_update melon_candidate_approval_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_CA_LIB}")
+set(MELON_RC_LIB2
+    "${CMAKE_BINARY_DIR}/readiness-canary-rust/libreadiness_canary.a")
+add_custom_command(
+  OUTPUT "${MELON_RC_LIB2}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/readiness-canary-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/readiness-canary/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/readiness-canary-rust/target/release/libreadiness_canary.a"
+          "${MELON_RC_LIB2}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/readiness-canary/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/readiness-canary/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_readiness_canary_rust DEPENDS "${MELON_RC_LIB2}")
+add_dependencies(melon_update melon_readiness_canary_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_RC_LIB2}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(

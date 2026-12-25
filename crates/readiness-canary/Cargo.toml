@@ -1,0 +1,12 @@
+[package]
+name = "readiness-canary"
+version = "0.1.0"
+edition = "2021"
+description = "Graphics readiness canary for Melon (Rust port of src/update/readiness_canary.cc)"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+serde_json = "1"
