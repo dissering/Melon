@@ -1,0 +1,17 @@
+[package]
+name = "graphics-policy"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Host Vulkan ICD selection and graphics launch policy (Rust port of src/runtime/graphics_launch_policy.cc)"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 2

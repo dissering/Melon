@@ -845,6 +845,23 @@ add_custom_command(
 add_custom_target(melon_session_log_rust DEPENDS "${MELON_SLOG_LIB}")
 add_dependencies(melon_runtime melon_session_log_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_SLOG_LIB}")
+set(MELON_GLP_LIB
+    "${CMAKE_BINARY_DIR}/graphics-policy-rust/libgraphics_policy.a")
+add_custom_command(
+  OUTPUT "${MELON_GLP_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/graphics-policy-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/graphics-policy/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/graphics-policy-rust/target/release/libgraphics_policy.a"
+          "${MELON_GLP_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/graphics-policy/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/graphics-policy/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_graphics_policy_rust DEPENDS "${MELON_GLP_LIB}")
+add_dependencies(melon_runtime melon_graphics_policy_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_GLP_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers
