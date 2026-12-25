@@ -2445,6 +2445,280 @@ pub extern "C" fn melon_ps_quarantine(
     }
 }
 
+
+// ------------------------------------------- publication / recovery --
+//
+// Port of RecoverPublication + PublishActivation orchestration from
+// payload_store.cc. The installed-payload proof (PopulateInspectedResult
+// + VerifyPreparedPayload) arrives via callback; manifest reads/writes
+// and recovery cleanup are the Rust helpers above.
+
+pub type VerifyInstalledFn =
+    unsafe extern "C" fn(*const c_char, *const c_char, *const c_char, *mut std::ffi::c_void) -> i32;
+
+fn verify_installed(
+    verify: Option<VerifyInstalledFn>,
+    verify_ctx: *mut std::ffi::c_void,
+    root: &Path,
+    manifest: &ManifestIdentity,
+) -> bool {
+    let Some(f) = verify else { return false };
+    let root_cs = CString::new(root.as_os_str().as_bytes()).unwrap_or_default();
+    let id_cs = CString::new(manifest.payload_id.as_str()).unwrap_or_default();
+    let contents_cs = CString::new(manifest.contents.as_str()).unwrap_or_default();
+    let rc = unsafe { f(root_cs.as_ptr(), id_cs.as_ptr(), contents_cs.as_ptr(), verify_ctx) };
+    rc != 0
+}
+
+pub fn recover_publication(
+    root: &Path,
+    fault: Option<FaultFn>,
+    fault_ctx: *mut std::ffi::c_void,
+    verify: Option<VerifyInstalledFn>,
+    verify_ctx: *mut std::ffi::c_void,
+) -> (bool, String) {
+    let mut error = match no_pending_recovery(root) {
+        Ok(()) => return (true, String::new()),
+        Err(message) => message,
+    };
+    let current = read_payload_manifest(&root.join("current.json"), true);
+    if !current.error.is_empty()
+        || current.payload_id.is_empty()
+        || !verify_installed(verify, verify_ctx, root, &current)
+    {
+        return (false, error);
+    }
+    for name in [PREVIOUS_RECOVERY, ABSENT_RECOVERY] {
+        let recovery = root.join(name);
+        match std::fs::symlink_metadata(&recovery) {
+            Ok(meta) => {
+                if !meta.is_file() {
+                    return (false, error);
+                }
+            }
+            Err(_) => continue,
+        }
+        let previous_path = root.join("previous_good.json");
+        let previous = read_payload_manifest(&previous_path, true);
+        if !previous.error.is_empty() && previous.contents.is_empty() {
+            return (false, error);
+        }
+        let names_current = previous.payload_id == current.payload_id;
+        if names_current || !previous.error.is_empty() || previous.payload_id.is_empty() {
+            let snapshot = read_payload_manifest(&recovery, false);
+            if !snapshot.error.is_empty() && snapshot.contents.is_empty() {
+                return (false, error);
+            }
+            let mut restore_error = String::new();
+            if snapshot.error.is_empty() && !snapshot.payload_id.is_empty() {
+                if let Err(message) = write_atomic(
+                    root,
+                    &previous_path,
+                    snapshot.contents.as_bytes(),
+                    fault,
+                    fault_ctx,
+                ) {
+                    restore_error = message;
+                }
+            } else if names_current {
+                if let Err(e) = std::fs::remove_file(&previous_path) {
+                    restore_error = format!(
+                        "cannot restore absence of previous_good: {}",
+                        errno_text(&e)
+                    );
+                }
+            }
+            if !restore_error.is_empty() {
+                error.push_str("; ");
+                error.push_str(&restore_error);
+                return (false, error);
+            }
+        }
+        let (ok, message) = remove_recovery(&recovery, false, &error);
+        error = message;
+        if !ok {
+            return (false, error);
+        }
+    }
+    (true, String::new())
+}
+
+pub fn publish_activation(
+    root: &Path,
+    payload_id: &str,
+    contents: &[u8],
+    fault: Option<FaultFn>,
+    fault_ctx: *mut std::ffi::c_void,
+    verify: Option<VerifyInstalledFn>,
+    verify_ctx: *mut std::ffi::c_void,
+) -> (bool, String) {
+    let (ok, error) = recover_publication(root, fault, fault_ctx, verify, verify_ctx);
+    if !ok {
+        return (false, error);
+    }
+    let current = read_payload_manifest(&root.join("current.json"), true);
+    if !current.error.is_empty() {
+        return (false, current.error);
+    }
+    let current_path = root.join("current.json");
+    if current.contents.is_empty() || current.payload_id == payload_id {
+        return match write_atomic(root, &current_path, contents, fault, fault_ctx) {
+            Ok(()) => (true, String::new()),
+            Err(message) => (false, message),
+        };
+    }
+    let previous_path = root.join("previous_good.json");
+    let previous_present = match std::fs::symlink_metadata(&previous_path) {
+        Ok(_) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => {
+            return (
+                false,
+                format!("cannot inspect previous_good manifest: {}", errno_text(&e)),
+            )
+        }
+    };
+    let previous = if previous_present {
+        match read_regular_bounded(&previous_path, 1024 * 1024, false) {
+            Ok(bytes) => bytes,
+            Err(message) => return (false, message),
+        }
+    } else {
+        String::new()
+    };
+    // read_regular_bounded returns String; previous bytes for the snapshot
+    // must be the raw file contents (valid UTF-8 in practice: manifests).
+    let recovery = root.join(if previous_present {
+        PREVIOUS_RECOVERY
+    } else {
+        ABSENT_RECOVERY
+    });
+    let snapshot: &[u8] = if previous_present {
+        previous.as_bytes()
+    } else {
+        b"absent\n"
+    };
+    if let Err(message) = write_atomic(root, &recovery, snapshot, fault, fault_ctx) {
+        return (false, message);
+    }
+    if let Err(message) = write_atomic(root, &previous_path, current.contents.as_bytes(), fault, fault_ctx) {
+        let mut error = message;
+        let (_, message) = remove_recovery(&recovery, false, &error);
+        error = message;
+        return (false, error);
+    }
+    if let Err(message) = write_atomic(root, &current_path, contents, fault, fault_ctx) {
+        let mut error = message;
+        let mut restore_error = String::new();
+        if previous_present {
+            if let Err(restore) =
+                write_atomic(root, &previous_path, previous.as_bytes(), fault, fault_ctx)
+            {
+                restore_error = restore;
+            }
+        } else if let Err(e) = std::fs::remove_file(&previous_path) {
+            restore_error = format!(
+                "cannot restore absence of previous_good: {}",
+                errno_text(&e)
+            );
+        }
+        if !restore_error.is_empty() {
+            error.push_str(&format!(
+                "; previous_good restoration failed: {restore_error}; recovery retained at {}",
+                recovery.display()
+            ));
+        } else {
+            let (_, message) = remove_recovery(&recovery, false, &error);
+            error = message;
+        }
+        return (false, error);
+    }
+    let (ok, message) = remove_recovery(&recovery, true, "");
+    (ok, message)
+}
+
+fn set_err_string(err_out: *mut *mut c_char, message: &str) {
+    if !err_out.is_null() {
+        if let Ok(cs) = CString::new(message) {
+            unsafe { *err_out = cs.into_raw() };
+        }
+    }
+}
+
+fn fn_from_addr<T>(addr: usize) -> Option<T>
+where
+    T: Copy,
+{
+    if addr == 0 {
+        None
+    } else {
+        Some(unsafe { std::mem::transmute_copy(&addr) })
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_recover_publication(
+    root: *const c_char,
+    fault_addr: usize,
+    fault_ctx: *mut std::ffi::c_void,
+    verify_addr: usize,
+    verify_ctx: *mut std::ffi::c_void,
+    err_out: *mut *mut c_char,
+) -> i32 {
+    if root.is_null() {
+        return 0;
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let (ok, error) = recover_publication(
+        root_path,
+        fn_from_addr(fault_addr),
+        fault_ctx,
+        fn_from_addr(verify_addr),
+        verify_ctx,
+    );
+    if !ok {
+        set_err_string(err_out, &error);
+    }
+    if ok { 1 } else { 0 }
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn melon_ps_publish_activation(
+    root: *const c_char,
+    payload_id: *const c_char,
+    contents: *const u8,
+    contents_len: usize,
+    fault_addr: usize,
+    fault_ctx: *mut std::ffi::c_void,
+    verify_addr: usize,
+    verify_ctx: *mut std::ffi::c_void,
+    err_out: *mut *mut c_char,
+) -> i32 {
+    if root.is_null() || payload_id.is_null() {
+        return 0;
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let data = if contents.is_null() || contents_len == 0 {
+        &[][..]
+    } else {
+        unsafe { std::slice::from_raw_parts(contents, contents_len) }
+    };
+    let (ok, error) = publish_activation(
+        root_path,
+        &cstr(payload_id),
+        data,
+        fn_from_addr(fault_addr),
+        fault_ctx,
+        fn_from_addr(verify_addr),
+        verify_ctx,
+    );
+    if !ok {
+        set_err_string(err_out, &error);
+    }
+    if ok { 1 } else { 0 }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3380,5 +3654,119 @@ mod tests {
         // Missing payload: inspect error.
         let err = quarantine_collision(&dir, &dir.join("nope"), "9-z").unwrap_err();
         assert!(err.starts_with("cannot inspect corrupt payload collision: "), "{err}");
+    }
+
+    unsafe extern "C" fn verify_always_ok(_r: *const c_char, _id: *const c_char, _c: *const c_char, _ctx: *mut std::ffi::c_void) -> i32 { 1 }
+    unsafe extern "C" fn verify_never(_r: *const c_char, _id: *const c_char, _c: *const c_char, _ctx: *mut std::ffi::c_void) -> i32 { 0 }
+
+    struct FaultSpec { dest_contains: &'static str, phase: i32 }
+    unsafe extern "C" fn fault_spec(dest: *const c_char, phase: i32, ctx: *mut std::ffi::c_void) -> i32 {
+        if dest.is_null() || ctx.is_null() {
+            return 0;
+        }
+        let spec = unsafe { &*(ctx as *const FaultSpec) };
+        let text = unsafe { CStr::from_ptr(dest) }.to_string_lossy();
+        if phase == spec.phase && text.contains(spec.dest_contains) { 1 } else { 0 }
+    }
+
+    fn fault_for(spec: &FaultSpec) -> (Option<FaultFn>, *mut std::ffi::c_void) {
+        (Some(fault_spec), spec as *const FaultSpec as *mut std::ffi::c_void)
+    }
+
+    fn write_manifests(dir: &Path, current: Option<&str>, previous: Option<&str>) {
+        if let Some(c) = current {
+            std::fs::write(dir.join("current.json"), c).unwrap();
+        }
+        if let Some(p) = previous {
+            std::fs::write(dir.join("previous_good.json"), p).unwrap();
+        }
+    }
+
+    #[test]
+    fn publish_fresh_and_replace() {
+        let dir = temp_dir("publish");
+        std::fs::create_dir_all(&dir).unwrap();
+        let verify: Option<VerifyInstalledFn> = Some(verify_always_ok);
+        // Fresh store: only current.json written.
+        let (ok, err) = publish_activation(&dir, &pid(1), b"{\"v\":1}\n", None, std::ptr::null_mut(), verify, std::ptr::null_mut());
+        assert!(ok, "{err}");
+        assert_eq!(std::fs::read_to_string(dir.join("current.json")).unwrap(), "{\"v\":1}\n");
+        assert!(!dir.join("previous_good.json").exists());
+        // Replace with a real manifest current: previous_good gets old bytes.
+        let old = manifest_for(&pid(1));
+        std::fs::write(dir.join("current.json"), &old).unwrap();
+        let (ok, err) = publish_activation(&dir, &pid(2), b"{\"v\":2}\n", None, std::ptr::null_mut(), verify, std::ptr::null_mut());
+        assert!(ok, "{err}");
+        assert_eq!(std::fs::read_to_string(dir.join("previous_good.json")).unwrap(), old);
+        assert_eq!(std::fs::read_to_string(dir.join("current.json")).unwrap(), "{\"v\":2}\n");
+        assert!(!dir.join(PREVIOUS_RECOVERY).exists() && !dir.join(ABSENT_RECOVERY).exists());
+        // Same payload id: direct rewrite, previous_good untouched.
+        let prev_before = std::fs::read_to_string(dir.join("previous_good.json")).unwrap();
+        std::fs::write(dir.join("current.json"), manifest_for(&pid(2))).unwrap();
+        let (ok, err) = publish_activation(&dir, &pid(2), b"{\"v\":3}\n", None, std::ptr::null_mut(), verify, std::ptr::null_mut());
+        assert!(ok, "{err}");
+        assert_eq!(std::fs::read_to_string(dir.join("previous_good.json")).unwrap(), prev_before);
+    }
+
+    #[test]
+    fn publish_recovers_pending_absent_marker() {
+        let dir = temp_dir("publish-recover");
+        std::fs::create_dir_all(&dir).unwrap();
+        write_manifests(&dir, Some(&manifest_for(&pid(1))), None);
+        std::fs::write(dir.join(ABSENT_RECOVERY), b"absent\n").unwrap();
+        let verify: Option<VerifyInstalledFn> = Some(verify_always_ok);
+        let (ok, err) = publish_activation(&dir, &pid(2), b"{}\n", None, std::ptr::null_mut(), verify, std::ptr::null_mut());
+        assert!(ok, "{err}");
+        assert!(!dir.join(ABSENT_RECOVERY).exists());
+        assert_eq!(std::fs::read_to_string(dir.join("previous_good.json")).unwrap(), manifest_for(&pid(1)));
+    }
+
+    #[test]
+    fn recover_restores_snapshot_when_names_current() {
+        let dir = temp_dir("recover-snap");
+        std::fs::create_dir_all(&dir).unwrap();
+        // Crash after previous_good was overwritten with current (both name
+        // pid1), snapshot holds the older pid0 manifest.
+        write_manifests(&dir, Some(&manifest_for(&pid(1))), Some(&manifest_for(&pid(1))));
+        std::fs::write(dir.join(PREVIOUS_RECOVERY), manifest_for(&pid(0))).unwrap();
+        let verify: Option<VerifyInstalledFn> = Some(verify_always_ok);
+        let (ok, err) = recover_publication(&dir, None, std::ptr::null_mut(), verify, std::ptr::null_mut());
+        assert!(ok, "{err}");
+        assert_eq!(std::fs::read_to_string(dir.join("previous_good.json")).unwrap(), manifest_for(&pid(0)));
+        assert!(!dir.join(PREVIOUS_RECOVERY).exists());
+    }
+
+    #[test]
+    fn recover_verify_failure_stays_pending() {
+        let dir = temp_dir("recover-fail");
+        std::fs::create_dir_all(&dir).unwrap();
+        write_manifests(&dir, Some(&manifest_for(&pid(1))), None);
+        std::fs::write(dir.join(ABSENT_RECOVERY), b"absent\n").unwrap();
+        let verify: Option<VerifyInstalledFn> = Some(verify_never);
+        let (ok, err) = recover_publication(&dir, None, std::ptr::null_mut(), verify, std::ptr::null_mut());
+        assert!(!ok);
+        assert!(err.contains("previous_good recovery is pending"), "{err}");
+        assert!(dir.join(ABSENT_RECOVERY).exists());
+    }
+
+    #[test]
+    fn publish_current_write_failure_restores_previous() {
+        let dir = temp_dir("publish-fail");
+        std::fs::create_dir_all(&dir).unwrap();
+        let current = manifest_for(&pid(1));
+        let previous = manifest_for(&pid(0));
+        write_manifests(&dir, Some(&current), Some(&previous));
+        // Fail the rename when publishing current.json (phase 3), but let the
+        // restore write to previous_good.json succeed.
+        let spec = FaultSpec { dest_contains: "current.json", phase: 3 };
+        let (fault, ctx) = fault_for(&spec);
+        let verify: Option<VerifyInstalledFn> = Some(verify_always_ok);
+        let (ok, err) = publish_activation(&dir, &pid(2), b"{\"v\":2}\n", fault, ctx, verify, std::ptr::null_mut());
+        assert!(!ok);
+        assert!(err.contains("cannot publish atomic payload manifest"), "{err}");
+        // previous_good restored to the pre-publish bytes; recovery cleaned.
+        assert_eq!(std::fs::read_to_string(dir.join("previous_good.json")).unwrap(), previous);
+        assert_eq!(std::fs::read_to_string(dir.join("current.json")).unwrap(), current);
+        assert!(!dir.join(PREVIOUS_RECOVERY).exists());
     }
 }

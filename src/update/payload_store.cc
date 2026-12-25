@@ -46,6 +46,14 @@ int melon_ps_copy_tree(const char* source, const char* destination,
 int melon_ps_remove_tree(const char* path, uint64_t* freed_out);
 int melon_ps_quarantine(const char* root, const char* payload,
                         const char* payload_id, char** err_out);
+int melon_ps_recover_publication(const char* root, size_t fault_addr,
+                                  void* fault_ctx, size_t verify_addr,
+                                  void* verify_ctx, char** err_out);
+int melon_ps_publish_activation(const char* root, const char* payload_id,
+                                const unsigned char* contents,
+                                size_t contents_len, size_t fault_addr,
+                                void* fault_ctx, size_t verify_addr,
+                                void* verify_ctx, char** err_out);
 int melon_ps_exact_supported(const char* profiles_json, uint64_t version_code,
                              const char* version_name, const char* build_id);
 int melon_ps_write_atomic(const char* root, const char* destination,
@@ -426,56 +434,58 @@ bool RemoveRecovery(const std::filesystem::path& recovery, std::string* error,
   return blob.value("ok", false);
 }
 
+extern "C" int PsVerifyInstalledTrampoline(const char* root,
+                                           const char* payload_id,
+                                           const char* contents,
+                                           void* /*ctx*/) {
+  ManifestIdentity manifest;
+  manifest.payload_id = payload_id != nullptr ? payload_id : "";
+  manifest.contents = contents != nullptr ? contents : "";
+  PayloadStoreResult installed;
+  const std::filesystem::path root_path =
+      root != nullptr ? root : std::filesystem::path();
+  if (!PopulateInspectedResult(root_path, manifest, &installed)) {
+    return 0;
+  }
+  return VerifyPreparedPayload(installed.payload_directory) ? 1 : 0;
+}
+
+size_t FaultAddress(const ManifestWriteFault& fault) {
+  if (!fault) return 0;
+  size_t address = 0;
+  auto function = &PsManifestFaultTrampoline;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
+}
+
+size_t VerifyAddress() {
+  size_t address = 0;
+  auto function = &PsVerifyInstalledTrampoline;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
+}
+
+void* FaultContext(const ManifestWriteFault& fault) {
+  return fault ? const_cast<ManifestWriteFault*>(&fault) : nullptr;
+}
+
 // Finishes a publication that was cut short, once the installed payload proves
 // intact. Anything else stays pending. Called only while StoreLock is held.
+// The orchestration lives in the Rust update-state crate; Populate/Verify
+// arrive through the PsVerifyInstalledTrampoline callback above.
 bool RecoverPublication(const std::filesystem::path& root,
                         const ManifestWriteFault& fault, std::string* error) {
-  if (NoPendingRecovery(root, error)) return true;
-  const ManifestIdentity current = ReadManifest(root / "current.json", true);
-  PayloadStoreResult installed;
-  if (!current || current.payload_id.empty() ||
-      !PopulateInspectedResult(root, current, &installed) ||
-      !VerifyPreparedPayload(installed.payload_directory)) {
-    return false;
+  char* error_message = nullptr;
+  const bool ok = melon_ps_recover_publication(
+      root.c_str(), FaultAddress(fault), FaultContext(fault), VerifyAddress(),
+      nullptr, &error_message) != 0;
+  if (error_message != nullptr) {
+    if (error != nullptr) *error = error_message;
+    melon_state_free_string(error_message);
+  } else if (!ok && error != nullptr) {
+    *error = "previous_good recovery is pending";
   }
-  for (const char* name : {kPreviousRecovery, kAbsentRecovery}) {
-    const std::filesystem::path recovery = root / name;
-    std::error_code filesystem_error;
-    const auto status =
-        std::filesystem::symlink_status(recovery, filesystem_error);
-    if (status.type() == std::filesystem::file_type::not_found) continue;
-    if (!std::filesystem::is_regular_file(status)) return false;
-    const std::filesystem::path previous_path = root / "previous_good.json";
-    const ManifestIdentity previous = ReadManifest(previous_path, true);
-    // Without contents the read itself failed, which proves nothing.
-    if (!previous && previous.contents.empty()) return false;
-    // Both manifests naming one payload means current.json was never replaced,
-    // so the snapshot still holds the only reference to the older payload.
-    const bool names_current = previous.payload_id == current.payload_id;
-    if (names_current || !previous || previous.payload_id.empty()) {
-      const ManifestIdentity snapshot = ReadManifest(recovery);
-      if (!snapshot && snapshot.contents.empty()) return false;
-      std::string restore_error;
-      if (snapshot && !snapshot.payload_id.empty()) {
-        WriteAtomic(root, previous_path, snapshot.contents, &restore_error,
-                    fault);
-      } else if (names_current) {
-        // There was no older version to go back to.
-        std::filesystem::remove(previous_path, filesystem_error);
-        if (filesystem_error) {
-          restore_error = "cannot restore absence of previous_good: " +
-                          filesystem_error.message();
-        }
-      }
-      if (!restore_error.empty()) {
-        *error += "; " + restore_error;
-        return false;
-      }
-    }
-    if (!RemoveRecovery(recovery, error)) return false;
-  }
-  error->clear();
-  return true;
+  return ok;
 }
 
 // Called only while StoreLock is held. A crash between the two manifest
@@ -483,66 +493,20 @@ bool RecoverPublication(const std::filesystem::path& root,
 bool PublishActivation(const std::filesystem::path& root,
                        std::string_view payload_id, std::string_view contents,
                        const ManifestWriteFault& fault, std::string* error) {
-  if (!RecoverPublication(root, fault, error)) return false;
-  const auto current = ReadManifest(root / "current.json", true);
-  if (!current) {
-    *error = current.error;
-    return false;
+  const std::string id(payload_id);
+  char* error_message = nullptr;
+  const bool ok = melon_ps_publish_activation(
+      root.c_str(), id.c_str(),
+      reinterpret_cast<const unsigned char*>(contents.data()), contents.size(),
+      FaultAddress(fault), FaultContext(fault), VerifyAddress(), nullptr,
+      &error_message) != 0;
+  if (error_message != nullptr) {
+    if (error != nullptr) *error = error_message;
+    melon_state_free_string(error_message);
+  } else if (!ok && error != nullptr) {
+    *error = "cannot publish atomic payload manifest";
   }
-  if (current.contents.empty() || current.payload_id == payload_id) {
-    return WriteAtomic(root, root / "current.json", contents, error, fault);
-  }
-
-  std::error_code filesystem_error;
-  const auto previous_status = std::filesystem::symlink_status(
-      root / "previous_good.json", filesystem_error);
-  if (filesystem_error &&
-      filesystem_error != std::errc::no_such_file_or_directory) {
-    *error =
-        "cannot inspect previous_good manifest: " + filesystem_error.message();
-    return false;
-  }
-  const bool previous_present =
-      previous_status.type() != std::filesystem::file_type::not_found;
-  std::string previous;
-  if (previous_present) {
-    // Keep the original bytes, including an explicitly present empty file.
-    previous = ReadRegular(root / "previous_good.json", 1024U * 1024U, error);
-    if (!error->empty()) return false;
-  }
-  const auto recovery =
-      root / (previous_present ? kPreviousRecovery : kAbsentRecovery);
-  if (!WriteAtomic(root, recovery, previous_present ? previous : "absent\n",
-                   error, fault)) {
-    return false;
-  }
-  if (!WriteAtomic(root, root / "previous_good.json", current.contents, error,
-                   fault)) {
-    RemoveRecovery(recovery, error);
-    return false;
-  }
-  if (!WriteAtomic(root, root / "current.json", contents, error, fault)) {
-    std::string restore_error;
-    if (previous_present) {
-      WriteAtomic(root, root / "previous_good.json", previous, &restore_error,
-                  fault);
-    } else {
-      filesystem_error.clear();
-      std::filesystem::remove(root / "previous_good.json", filesystem_error);
-      if (filesystem_error) {
-        restore_error = "cannot restore absence of previous_good: " +
-                        filesystem_error.message();
-      }
-    }
-    if (!restore_error.empty()) {
-      *error += "; previous_good restoration failed: " + restore_error +
-                "; recovery retained at " + recovery.string();
-    } else {
-      RemoveRecovery(recovery, error);
-    }
-    return false;
-  }
-  return RemoveRecovery(recovery, error, true);
+  return ok;
 }
 
 }  // namespace
