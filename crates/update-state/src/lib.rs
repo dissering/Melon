@@ -3179,6 +3179,403 @@ pub extern "C" fn melon_ps_rollback(
     CString::new(result_json(&r).to_string()).unwrap_or_default().into_raw()
 }
 
+
+// ------------------------------------------- probation / verify flows --
+//
+// Port of PayloadStore::PromoteProbation and VerifyCurrent orchestration
+// from payload_store.cc. Approval creation/validation and the remembered
+// digest cache arrive via callbacks.
+
+pub type CreateApprovalFn = unsafe extern "C" fn(
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *const c_char,
+    *mut std::ffi::c_void,
+) -> *mut c_char;
+pub type RememberedDigestFn =
+    unsafe extern "C" fn(*const c_char, *const c_char, *mut std::ffi::c_void) -> *mut c_char;
+
+fn callback_json<F>(f: Option<F>, call: impl FnOnce(F) -> *mut c_char) -> serde_json::Value
+where
+    F: Copy,
+{
+    let Some(f) = f else {
+        return serde_json::Value::Null;
+    };
+    let raw = call(f);
+    if raw.is_null() {
+        return serde_json::Value::Null;
+    }
+    let text = unsafe { CStr::from_ptr(raw) }.to_string_lossy().to_string();
+    unsafe {
+        let _ = CString::from_raw(raw);
+    }
+    serde_json::from_str(&text).unwrap_or(serde_json::Value::Null)
+}
+
+fn cpath(p: &Path) -> CString {
+    CString::new(p.as_os_str().as_bytes()).unwrap_or_default()
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn promote_probation(
+    root: &Path,
+    compatibility_manifest: &Path,
+    runtime_binary: &str,
+    payload_id: &str,
+    candidate_profile: &str,
+    candidate_compatibility: &str,
+    canary_logs: [&str; 2],
+    guest_abi: &str,
+    verify: Option<InspectFn>,
+    verify_ctx: *mut std::ffi::c_void,
+    create_approval: Option<CreateApprovalFn>,
+    create_ctx: *mut std::ffi::c_void,
+    validate: Option<ValidateApprovalFn>,
+    validate_ctx: *mut std::ffi::c_void,
+    fault: Option<FaultFn>,
+    fault_ctx: *mut std::ffi::c_void,
+) -> StoreResult {
+    let mut result = StoreResult::default();
+    if !valid_payload_id(payload_id.as_bytes()) || runtime_binary.is_empty() {
+        result.error = "probation promotion requires a valid payload and runtime".to_string();
+        return result;
+    }
+    result.payload_id = payload_id.to_string();
+    result.payload_directory = root
+        .join("payloads")
+        .join(payload_id)
+        .display()
+        .to_string();
+    let payload = inspect_json(verify, verify_ctx, Path::new(&result.payload_directory));
+    if !meta_str(&payload, "error").is_empty() || meta_str(&payload, "payload_id") != payload_id {
+        result.error = if meta_str(&payload, "error").is_empty() {
+            "payload directory identity mismatch".to_string()
+        } else {
+            meta_str(&payload, "error")
+        };
+        return result;
+    }
+    // Exact-supported payloads must use regular promotion. A catalog load
+    // failure reads as "not exact" here, matching ExactSupported's bool.
+    let exact = matches!(
+        exact_supported_rust(compatibility_manifest, &payload, guest_abi),
+        Ok(true)
+    );
+    if exact {
+        result.error = "exact-supported payload must use regular promotion".to_string();
+        return result;
+    }
+    let approval = callback_json(create_approval, |f| {
+        let root_cs = cpath(root);
+        let dir_cs = cpath(Path::new(&result.payload_directory));
+        let profile_cs = CString::new(candidate_profile).unwrap_or_default();
+        let compat_cs = CString::new(candidate_compatibility).unwrap_or_default();
+        let runtime_cs = CString::new(runtime_binary).unwrap_or_default();
+        let log1_cs = CString::new(canary_logs[0]).unwrap_or_default();
+        let log2_cs = CString::new(canary_logs[1]).unwrap_or_default();
+        let payload_cs = CString::new(payload.to_string()).unwrap_or_default();
+        unsafe {
+            f(
+                root_cs.as_ptr(),
+                dir_cs.as_ptr(),
+                profile_cs.as_ptr(),
+                compat_cs.as_ptr(),
+                runtime_cs.as_ptr(),
+                log1_cs.as_ptr(),
+                log2_cs.as_ptr(),
+                payload_cs.as_ptr(),
+                create_ctx,
+            )
+        }
+    });
+    let approval_error = approval.get("error").and_then(|v| v.as_str()).unwrap_or("");
+    let generation = approval.get("generation").and_then(|v| v.as_str()).unwrap_or("");
+    if !approval_error.is_empty() || generation.is_empty() {
+        // Mirrors the C++ `if (!approval)` quirk: an empty generation with
+        // no error returns the result untouched (and unpromoted).
+        result.error = approval_error.to_string();
+        return result;
+    }
+    let manifest = activation_manifest(
+        payload_id,
+        &meta_str(&payload, "version_name"),
+        meta_code(&payload),
+        &meta_str(&payload, "build_id"),
+        &meta_str(&payload, "library_sha256"),
+        now_epoch_secs(),
+        Some(generation),
+    );
+    let mut contents = serde_json::to_string_pretty(&manifest).unwrap_or_default();
+    contents.push('\n');
+    let verified = callback_json(validate, |f| {
+        let root_cs = cpath(root);
+        let contents_cs = CString::new(contents.as_str()).unwrap_or_default();
+        let payload_cs = CString::new(payload.to_string()).unwrap_or_default();
+        unsafe { f(root_cs.as_ptr(), contents_cs.as_ptr(), payload_cs.as_ptr(), validate_ctx) }
+    });
+    let verified_error = verified.get("error").and_then(|v| v.as_str()).unwrap_or("");
+    if !verified_error.is_empty() {
+        result.error = verified_error.to_string();
+        return result;
+    }
+    let (ok, error) = publish_activation(
+        root,
+        payload_id,
+        contents.as_bytes(),
+        fault,
+        fault_ctx,
+        None,
+        std::ptr::null_mut(),
+    );
+    if !ok {
+        result.error = error;
+        return result;
+    }
+    result.version_name = meta_str(&payload, "version_name");
+    result.version_code = meta_code(&payload);
+    result.build_id = meta_str(&payload, "build_id");
+    result.host_abi_profile = verified
+        .get("profile")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    result.compatibility_manifest = verified
+        .get("compatibility_manifest")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    result.approval_receipt = verified
+        .get("approval_receipt")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    result
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn verify_current(
+    root: &Path,
+    compatibility_manifest: &Path,
+    digest_record_directory: &str,
+    guest_abi: &str,
+    inspect: Option<InspectFn>,
+    inspect_ctx: *mut std::ffi::c_void,
+    remembered: Option<RememberedDigestFn>,
+    remembered_ctx: *mut std::ffi::c_void,
+    validate: Option<ValidateApprovalFn>,
+    validate_ctx: *mut std::ffi::c_void,
+) -> StoreResult {
+    let mut result = StoreResult::default();
+    let manifest = read_payload_manifest(&root.join("current.json"), false);
+    if !manifest.error.is_empty() {
+        result.error = manifest.error;
+        return result;
+    }
+    let dir = root.join("payloads").join(&manifest.payload_id);
+    let inspected = inspect_json(inspect, inspect_ctx, &dir);
+    let populated = populate_inspected(root, &manifest.payload_id, &manifest.contents, &inspected);
+    result.payload_id = populated.payload_id.clone();
+    result.payload_directory = populated.payload_directory.clone();
+    result.version_name = populated.version_name.clone();
+    result.version_code = populated.version_code;
+    result.build_id = populated.build_id.clone();
+    result.host_abi_profile = populated.host_abi_profile.clone();
+    result.compatibility_manifest = populated.compatibility_manifest.clone();
+    result.approval_receipt = populated.approval_receipt.clone();
+    if !populated.error.is_empty() {
+        result.error = populated.error;
+        return result;
+    }
+    let remembered_digest = |relative: &str| -> (String, String) {
+        let path = format!("{}/{relative}", result.payload_directory);
+        let value = callback_json(remembered, |f| {
+            let record_cs = CString::new(digest_record_directory).unwrap_or_default();
+            let path_cs = CString::new(path.as_str()).unwrap_or_default();
+            unsafe { f(record_cs.as_ptr(), path_cs.as_ptr(), remembered_ctx) }
+        });
+        (
+            value.get("digest").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            value.get("error").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+        )
+    };
+    let library_sha = meta_str(&inspected, "library_sha256");
+    let (digest, digest_error) = remembered_digest("libroblox.so");
+    if !digest_error.is_empty() {
+        result.error = digest_error;
+        return result;
+    }
+    if digest != library_sha {
+        result.error = "current payload library hash mismatch".to_string();
+        return result;
+    }
+    let webrtc_sha = meta_str(&inspected, "webrtc_library_sha256");
+    if !webrtc_sha.is_empty() {
+        let (digest, digest_error) = remembered_digest("librobloxwebrtc.so");
+        if !digest_error.is_empty() {
+            result.error = digest_error;
+            return result;
+        }
+        if digest != webrtc_sha {
+            result.error = "current payload librobloxwebrtc.so hash mismatch".to_string();
+            return result;
+        }
+    }
+    let exact = matches!(
+        exact_supported_rust(compatibility_manifest, &inspected, guest_abi),
+        Ok(true)
+    );
+    let persist = |result: &mut StoreResult| -> bool {
+        let (error, needs_write, new_contents) =
+            persist_sha256_decision(&manifest.contents, &library_sha);
+        if !error.is_empty() {
+            result.error = error;
+            return false;
+        }
+        if needs_write {
+            if let Err(e) = write_atomic(
+                root,
+                &root.join("current.json"),
+                new_contents.as_bytes(),
+                None,
+                std::ptr::null_mut(),
+            ) {
+                // PersistPayloadSha256 writes via WriteAtomic(root, ...) whose
+                // temp lives in root; errors propagate as-is.
+                result.error = e;
+                return false;
+            }
+        }
+        true
+    };
+    if exact {
+        if persist(&mut result) {
+            result.error.clear();
+        }
+        return result;
+    }
+    let approval = callback_json(validate, |f| {
+        let root_cs = cpath(root);
+        let contents_cs = CString::new(manifest.contents.as_str()).unwrap_or_default();
+        let payload_cs = CString::new(inspected.to_string()).unwrap_or_default();
+        unsafe { f(root_cs.as_ptr(), contents_cs.as_ptr(), payload_cs.as_ptr(), validate_ctx) }
+    });
+    let approval_error = approval.get("error").and_then(|v| v.as_str()).unwrap_or("");
+    if !approval_error.is_empty() {
+        result.error = approval_error.to_string();
+        return result;
+    }
+    if !persist(&mut result) {
+        return result;
+    }
+    result.host_abi_profile = approval
+        .get("profile")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    result.compatibility_manifest = approval
+        .get("compatibility_manifest")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    result.approval_receipt = approval
+        .get("approval_receipt")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    result
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn melon_ps_promote_probation(
+    root: *const c_char,
+    compatibility_manifest: *const c_char,
+    runtime_binary: *const c_char,
+    payload_id: *const c_char,
+    candidate_profile: *const c_char,
+    candidate_compatibility: *const c_char,
+    canary_log1: *const c_char,
+    canary_log2: *const c_char,
+    guest_abi: *const c_char,
+    verify_addr: usize,
+    verify_ctx: *mut std::ffi::c_void,
+    create_addr: usize,
+    create_ctx: *mut std::ffi::c_void,
+    validate_addr: usize,
+    validate_ctx: *mut std::ffi::c_void,
+    fault_addr: usize,
+    fault_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if root.is_null() || payload_id.is_null() {
+        return std::ptr::null_mut();
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let compat_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(compatibility_manifest) }.to_bytes()));
+    let create: Option<CreateApprovalFn> = fn_from_addr(create_addr);
+    let validate: Option<ValidateApprovalFn> = fn_from_addr(validate_addr);
+    let r = promote_probation(
+        root_path,
+        compat_path,
+        &cstr(runtime_binary),
+        &cstr(payload_id),
+        &cstr(candidate_profile),
+        &cstr(candidate_compatibility),
+        [&cstr(canary_log1), &cstr(canary_log2)],
+        &cstr(guest_abi),
+        callback_from(verify_addr),
+        verify_ctx,
+        create,
+        create_ctx,
+        validate,
+        validate_ctx,
+        fn_from_addr(fault_addr),
+        fault_ctx,
+    );
+    CString::new(result_json(&r).to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn melon_ps_verify_current(
+    root: *const c_char,
+    compatibility_manifest: *const c_char,
+    digest_record_directory: *const c_char,
+    guest_abi: *const c_char,
+    inspect_addr: usize,
+    inspect_ctx: *mut std::ffi::c_void,
+    remembered_addr: usize,
+    remembered_ctx: *mut std::ffi::c_void,
+    validate_addr: usize,
+    validate_ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    if root.is_null() {
+        return std::ptr::null_mut();
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let compat_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(compatibility_manifest) }.to_bytes()));
+    let remembered: Option<RememberedDigestFn> = fn_from_addr(remembered_addr);
+    let validate: Option<ValidateApprovalFn> = fn_from_addr(validate_addr);
+    let r = verify_current(
+        root_path,
+        compat_path,
+        &cstr(digest_record_directory),
+        &cstr(guest_abi),
+        callback_from(inspect_addr),
+        inspect_ctx,
+        remembered,
+        remembered_ctx,
+        validate,
+        validate_ctx,
+    );
+    CString::new(result_json(&r).to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4254,7 +4651,7 @@ mod tests {
     }
     unsafe extern "C" fn fake_validate(_root: *const c_char, _c: *const c_char, _p: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
         let ops = unsafe { &*(ctx as *const FakeOps) };
-        let doc = serde_json::json!({"error": ops.approval_error, "profile": "", "compatibility_manifest": "", "approval_receipt": ""});
+        let doc = serde_json::json!({"error": ops.approval_error, "profile": "hp", "compatibility_manifest": "cm", "approval_receipt": "ar"});
         CString::new(doc.to_string()).unwrap().into_raw()
     }
 
@@ -4345,5 +4742,149 @@ mod tests {
         let r = rollback_payload(&root, &catalog, "x86_64", Some(fake_verify), ctx, Some(fake_validate), ctx);
         assert!(r.error.is_empty(), "{}", r.error);
         assert!(root.join("current.json").exists());
+    }
+
+    struct FakeApprovalOps {
+        generation: String,
+        create_error: String,
+        validate_error: String,
+        remembered: Map<String, (String, String)>,
+    }
+    unsafe extern "C" fn fake_create(
+        _root: *const c_char, _dir: *const c_char, _profile: *const c_char,
+        _compat: *const c_char, _runtime: *const c_char, _l1: *const c_char,
+        _l2: *const c_char, _payload: *const c_char, ctx: *mut std::ffi::c_void,
+    ) -> *mut c_char {
+        let ops = unsafe { &*(ctx as *const FakeApprovalOps) };
+        let doc = serde_json::json!({
+            "error": ops.create_error, "generation": ops.generation,
+            "profile": "hp", "compatibility_manifest": "cm", "receipt": "ar"
+        });
+        CString::new(doc.to_string()).unwrap().into_raw()
+    }
+    unsafe extern "C" fn fake_remembered(_rec: *const c_char, path: *const c_char, ctx: *mut std::ffi::c_void) -> *mut c_char {
+        let ops = unsafe { &*(ctx as *const FakeApprovalOps) };
+        let key = unsafe { CStr::from_ptr(path) }.to_string_lossy().to_string();
+        let (digest, error) = ops.remembered.get(&key).cloned().unwrap_or_default();
+        let doc = serde_json::json!({"digest": digest, "error": error});
+        CString::new(doc.to_string()).unwrap().into_raw()
+    }
+
+    fn probation_catalog(dir: &Path, supported: bool) -> PathBuf {
+        let status = if supported { "supported" } else { "beta" };
+        let text = format!(
+            r#"{{"schema_version":1,"profiles":[{{"status":"{status}","default_allowed":true,"allow_legacy_binary_patches":false,"abi":"x86_64","version_name":"2.750.2046","version_code":25104,"elf_build_id":"{}"}}]}}"#,
+            "a".repeat(40)
+        );
+        let path = dir.join("catalog.json");
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    #[test]
+    fn probation_happy_and_guards() {
+        let dir = temp_dir("probation");
+        let root = dir.join("store");
+        let id = pid(25104);
+        std::fs::create_dir_all(root.join("payloads").join(&id)).unwrap();
+        let catalog = probation_catalog(&dir, false);
+        let mut ops = FakeOps { inspect: Map::new(), verify: Map::new(), approval_error: String::new() };
+        ops.verify.insert(root.join("payloads").join(&id).display().to_string(), inspect40(&id, "sha1"));
+        let mut aops = FakeApprovalOps {
+            generation: "gen1".into(), create_error: String::new(),
+            validate_error: String::new(), remembered: Map::new(),
+        };
+        let vctx = &ops as *const FakeOps as *mut std::ffi::c_void;
+        let actx = &aops as *const FakeApprovalOps as *mut std::ffi::c_void;
+        let r = promote_probation(
+            &root, &catalog, "/usr/bin/melon", &id, "prof", "compat",
+            ["log1", "log2"], "x86_64", Some(fake_verify), vctx,
+            Some(fake_create), actx, Some(fake_validate), vctx,
+            None, std::ptr::null_mut(),
+        );
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.host_abi_profile, "hp");
+        let current: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root.join("current.json")).unwrap()).unwrap();
+        assert_eq!(current["approval_path"], format!("approvals/{id}-gen1.json"));
+        // Exact-supported payload must refuse probation.
+        let catalog = probation_catalog(&dir, true);
+        let r = promote_probation(
+            &root, &catalog, "/usr/bin/melon", &id, "prof", "compat",
+            ["log1", "log2"], "x86_64", Some(fake_verify), vctx,
+            Some(fake_create), actx, Some(fake_validate), vctx,
+            None, std::ptr::null_mut(),
+        );
+        assert_eq!(r.error, "exact-supported payload must use regular promotion");
+        // Empty generation without error: untouched result, no publish.
+        aops.generation = String::new();
+        let before = std::fs::read_to_string(root.join("current.json")).unwrap();
+        let r = promote_probation(
+            &root, &probation_catalog(&dir, false), "/usr/bin/melon", &id, "prof", "compat",
+            ["log1", "log2"], "x86_64", Some(fake_verify), vctx,
+            Some(fake_create), actx, Some(fake_validate), vctx,
+            None, std::ptr::null_mut(),
+        );
+        assert_eq!(r.error, "");
+        assert_eq!(std::fs::read_to_string(root.join("current.json")).unwrap(), before);
+        // Missing runtime binary.
+        let r = promote_probation(
+            &root, &catalog, "", &id, "prof", "compat", ["l1", "l2"], "x86_64",
+            Some(fake_verify), vctx, Some(fake_create), actx,
+            Some(fake_validate), vctx, None, std::ptr::null_mut(),
+        );
+        assert_eq!(r.error, "probation promotion requires a valid payload and runtime");
+    }
+
+    #[test]
+    fn verify_current_exact_and_probation() {
+        let dir = temp_dir("verify-current");
+        let root = dir.join("store");
+        let id = pid(25104);
+        std::fs::create_dir_all(root.join("payloads").join(&id)).unwrap();
+        let full_manifest = format!(
+            r#"{{"schema_version":1,"payload_id":"{id}","payload_path":"payloads/{id}","version_name":"2.750.2046","version_code":25104,"elf_build_id":"{}"}}"#,
+            "a".repeat(40)
+        );
+        std::fs::write(root.join("current.json"), &full_manifest).unwrap();
+        let catalog = probation_catalog(&dir, true);
+        let mut ops = FakeOps { inspect: Map::new(), verify: Map::new(), approval_error: String::new() };
+        ops.inspect.insert(root.join("payloads").join(&id).display().to_string(), inspect40(&id, "sha1"));
+        let mut aops = FakeApprovalOps {
+            generation: "g".into(), create_error: String::new(),
+            validate_error: String::new(), remembered: Map::new(),
+        };
+        let lib_path = root.join("payloads").join(&id).join("libroblox.so").display().to_string();
+        aops.remembered.insert(lib_path.clone(), ("sha1".into(), String::new()));
+        let ictx = &ops as *const FakeOps as *mut std::ffi::c_void;
+        let actx = &aops as *const FakeApprovalOps as *mut std::ffi::c_void;
+        // Exact-supported: persists sha into current.json, no approval fields.
+        let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
+                               Some(fake_remembered), actx, Some(fake_validate), ictx);
+        assert!(r.error.is_empty(), "{}", r.error);
+        let current = std::fs::read_to_string(root.join("current.json")).unwrap();
+        assert!(current.contains("\"payload_sha256\": \"sha1\""), "{current}");
+        // Library mismatch.
+        aops.remembered.insert(lib_path.clone(), ("other".into(), String::new()));
+        let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
+                               Some(fake_remembered), actx, Some(fake_validate), ictx);
+        assert_eq!(r.error, "current payload library hash mismatch");
+        // Remembered-digest error propagates.
+        aops.remembered.insert(lib_path.clone(), (String::new(), "cannot open regular file for hashing: x".into()));
+        let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
+                               Some(fake_remembered), actx, Some(fake_validate), ictx);
+        assert_eq!(r.error, "cannot open regular file for hashing: x");
+        // Non-exact: approval validation fills the reference fields.
+        aops.remembered.insert(lib_path.clone(), ("sha1".into(), String::new()));
+        let catalog = probation_catalog(&dir, false);
+        let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
+                               Some(fake_remembered), actx, Some(fake_validate), ictx);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.host_abi_profile, "hp");
+        assert_eq!(r.approval_receipt, "ar");
+        // Validation failure propagates.
+        ops.approval_error = "approval revoked".into();
+        let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
+                               Some(fake_remembered), actx, Some(fake_validate), ictx);
+        assert_eq!(r.error, "approval revoked");
     }
 }

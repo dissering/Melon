@@ -67,6 +67,26 @@ char* melon_ps_rollback(const char* root, const char* compatibility_manifest,
                          const char* guest_abi, size_t verify_addr,
                          void* verify_ctx, size_t validate_addr,
                          void* validate_ctx);
+char* melon_ps_promote_probation(const char* root,
+                                  const char* compatibility_manifest,
+                                  const char* runtime_binary,
+                                  const char* payload_id,
+                                  const char* candidate_profile,
+                                  const char* candidate_compatibility,
+                                  const char* canary_log1,
+                                  const char* canary_log2,
+                                  const char* guest_abi, size_t verify_addr,
+                                  void* verify_ctx, size_t create_addr,
+                                  void* create_ctx, size_t validate_addr,
+                                  void* validate_ctx, size_t fault_addr,
+                                  void* fault_ctx);
+char* melon_ps_verify_current(const char* root,
+                               const char* compatibility_manifest,
+                               const char* digest_record_directory,
+                               const char* guest_abi, size_t inspect_addr,
+                               void* inspect_ctx, size_t remembered_addr,
+                               void* remembered_ctx, size_t validate_addr,
+                               void* validate_ctx);
 int melon_ps_exact_supported(const char* profiles_json, uint64_t version_code,
                              const char* version_name, const char* build_id);
 int melon_ps_write_atomic(const char* root, const char* destination,
@@ -687,63 +707,86 @@ PayloadStoreResult PayloadStore::Promote(std::string_view payload_id) {
   return result;
 }
 
+
+extern "C" char* PsCreateApprovalTrampoline(const char* root,
+                                            const char* payload_dir,
+                                            const char* profile,
+                                            const char* compat,
+                                            const char* runtime,
+                                            const char* log1, const char* log2,
+                                            const char* payload_json,
+                                            void* /*ctx*/) {
+  CandidateApprovalOptions options;
+  options.store_root = root != nullptr ? root : std::filesystem::path();
+  options.payload_directory =
+      payload_dir != nullptr ? payload_dir : std::filesystem::path();
+  options.profile = profile != nullptr ? profile : std::filesystem::path();
+  options.compatibility_manifest =
+      compat != nullptr ? compat : std::filesystem::path();
+  options.runtime_binary =
+      runtime != nullptr ? runtime : std::filesystem::path();
+  options.canary_logs = {log1 != nullptr ? log1 : "",
+                         log2 != nullptr ? log2 : ""};
+  const auto parsed =
+      nlohmann::json::parse(payload_json != nullptr ? payload_json : "",
+                            nullptr, false);
+  const PayloadIntegrityResult payload =
+      parsed.is_object() ? IntegrityFromJson(parsed)
+                         : PayloadIntegrityResult{};
+  const CandidateApprovalResult approval =
+      CreateCandidateApproval(options, payload);
+  const nlohmann::json doc = {{"error", approval.error},
+                              {"generation", approval.generation},
+                              {"profile", approval.profile.string()},
+                              {"compatibility_manifest",
+                               approval.compatibility_manifest.string()},
+                              {"receipt", approval.receipt.string()}};
+  return strdup(doc.dump().c_str());
+}
+
+extern "C" char* PsRememberedTrampoline(const char* record_dir,
+                                       const char* path, void* /*ctx*/) {
+  std::string error;
+  const std::filesystem::path file_path =
+      path != nullptr ? path : std::filesystem::path();
+  const std::string digest = compat::RememberedFileDigest(
+      record_dir != nullptr ? record_dir : std::filesystem::path(), file_path,
+      [&] { return HashRegularFile(file_path, &error); });
+  const nlohmann::json doc = {{"digest", digest}, {"error", error}};
+  return strdup(doc.dump().c_str());
+}
+
+size_t CreateApprovalAddress() {
+  size_t address = 0;
+  auto function = &PsCreateApprovalTrampoline;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
+}
+
+size_t RememberedAddress() {
+  size_t address = 0;
+  auto function = &PsRememberedTrampoline;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
+}
+
 PayloadStoreResult PayloadStore::PromoteProbation(
     std::string_view payload_id, const std::filesystem::path& candidate_profile,
     const std::filesystem::path& candidate_compatibility,
     const std::array<std::filesystem::path, 2>& canary_logs) {
   PayloadStoreResult result;
-  if (!ValidPayloadId(payload_id) || runtime_binary_.empty()) {
-    result.error = "probation promotion requires a valid payload and runtime";
-    return result;
-  }
   StoreLock lock(root_, &result.error);
   if (!lock) return result;
-  result.payload_id = std::string(payload_id);
-  result.payload_directory = root_ / "payloads" / result.payload_id;
-  const PayloadIntegrityResult payload =
-      VerifyPreparedPayload(result.payload_directory);
-  if (!payload || payload.payload_id != result.payload_id) {
-    result.error =
-        payload ? "payload directory identity mismatch" : payload.error;
-    return result;
-  }
-  std::string support_error;
-  if (ExactSupported(compatibility_manifest_, payload.metadata,
-                     &support_error)) {
-    result.error = "exact-supported payload must use regular promotion";
-    return result;
-  }
-  CandidateApprovalOptions options;
-  options.store_root = root_;
-  options.payload_directory = result.payload_directory;
-  options.profile = candidate_profile;
-  options.compatibility_manifest = candidate_compatibility;
-  options.runtime_binary = runtime_binary_;
-  options.canary_logs = canary_logs;
-  const CandidateApprovalResult approval =
-      CreateCandidateApproval(options, payload);
-  if (!approval) {
-    result.error = approval.error;
-    return result;
-  }
-  const std::string contents =
-      ProbationActivationManifest(payload, approval).dump(2) + "\n";
-  CandidateApprovalResult verified_approval;
-  if (!ValidateCandidateApproval(root_, contents, payload, &verified_approval,
-                                 &result.error)) {
-    return result;
-  }
-  if (!PublishActivation(root_, result.payload_id, contents,
-                         manifest_write_fault_, &result.error)) {
-    return result;
-  }
-  result.version_name = payload.metadata.version_name;
-  result.version_code = payload.metadata.version_code;
-  result.build_id = payload.metadata.build_id;
-  result.host_abi_profile = verified_approval.profile;
-  result.compatibility_manifest = verified_approval.compatibility_manifest;
-  result.approval_receipt = verified_approval.receipt;
-  return result;
+  const std::string abi(compat::kGuestAbi);
+  const std::string id(payload_id);
+  return StoreResultFromRust(melon_ps_promote_probation(
+      root_.c_str(), compatibility_manifest_.c_str(),
+      runtime_binary_.c_str(), id.c_str(), candidate_profile.c_str(),
+      candidate_compatibility.c_str(), canary_logs[0].c_str(),
+      canary_logs[1].c_str(), abi.c_str(), VerifyPayloadAddress(), nullptr,
+      CreateApprovalAddress(), nullptr, ValidateApprovalAddress(), nullptr,
+      FaultAddress(manifest_write_fault_),
+      FaultContext(manifest_write_fault_)));
 }
 
 PayloadStoreResult PayloadStore::Import(
@@ -758,60 +801,11 @@ PayloadStoreResult PayloadStore::VerifyCurrent(
   PayloadStoreResult result;
   StoreLock lock(root_, &result.error);
   if (!lock) return result;
-  const ManifestIdentity manifest = ReadManifest(root_ / "current.json");
-  if (!manifest) {
-    result.error =
-        manifest.error.empty() ? "no current payload" : manifest.error;
-    return result;
-  }
-  PayloadIntegrityResult payload;
-  if (!PopulateInspectedResult(root_, manifest, &result, &payload)) {
-    return result;
-  }
-  const std::filesystem::path library =
-      result.payload_directory / "libroblox.so";
-  const std::string library_sha256 = compat::RememberedFileDigest(
-      digest_record_directory, library,
-      [&] { return HashRegularFile(library, &result.error); });
-  if (!result.error.empty() ||
-      library_sha256 != payload.metadata.library_sha256) {
-    if (result.error.empty())
-      result.error = "current payload library hash mismatch";
-    return result;
-  }
-  if (!payload.metadata.webrtc_library_sha256.empty()) {
-    const std::filesystem::path webrtc =
-        result.payload_directory / "librobloxwebrtc.so";
-    const std::string webrtc_sha256 = compat::RememberedFileDigest(
-        digest_record_directory, webrtc,
-        [&] { return HashRegularFile(webrtc, &result.error); });
-    if (!result.error.empty() ||
-        webrtc_sha256 != payload.metadata.webrtc_library_sha256) {
-      if (result.error.empty())
-        result.error = "current payload librobloxwebrtc.so hash mismatch";
-      return result;
-    }
-  }
-  std::string support_error;
-  if (ExactSupported(compatibility_manifest_, payload.metadata,
-                     &support_error)) {
-    if (!PersistPayloadSha256(root_, manifest, payload, &result.error)) {
-      return result;
-    }
-    return result;
-  }
-  CandidateApprovalResult approval;
-  if (!ValidateCandidateApproval(root_, manifest.contents, payload, &approval,
-                                 &result.error)) {
-    return result;
-  }
-  if (!PersistPayloadSha256(root_, manifest, payload, &result.error)) {
-    return result;
-  }
-  result.host_abi_profile = approval.profile;
-  result.compatibility_manifest = approval.compatibility_manifest;
-  result.approval_receipt = approval.receipt;
-  return result;
+  const std::string abi(compat::kGuestAbi);
+  return StoreResultFromRust(melon_ps_verify_current(
+      root_.c_str(), compatibility_manifest_.c_str(),
+      digest_record_directory.c_str(), abi.c_str(), InspectAddress(), nullptr,
+      RememberedAddress(), nullptr, ValidateApprovalAddress(), nullptr));
 }
 
 PayloadStoreResult PayloadStore::InspectCurrent() const {
