@@ -1,6 +1,7 @@
 #include "update/http_download.h"
 
 #include <curl/curl.h>
+#include <nlohmann/json.hpp>
 #include <fcntl.h>
 #include <sys/file.h>
 #include <sys/socket.h>
@@ -22,6 +23,28 @@
 #include "update/payload_integrity.h"
 #include "update/state_file.h"
 
+extern "C" {
+char* melon_http_is_trusted(const char* url, const char* hosts_json,
+                            char** err_out);
+char* melon_http_url_host(const char* url);
+char* melon_http_status_failure(const char* action, const char* url,
+                                int64_t status_code);
+int melon_http_retryable_transport(int code);
+int melon_http_retryable_status(int64_t status);
+int melon_http_redirect_status(int64_t status);
+char* melon_http_describe_failure(int code, const char* message);
+char* melon_http_rate(int64_t bytes, int64_t elapsed_ms);
+char* melon_http_progress_message(const char* label, int64_t resumed_bytes,
+                                  int64_t expected, int64_t now,
+                                  int64_t elapsed_ms, int started,
+                                  int64_t reported_bytes);
+char* melon_http_header_line(const char* state_json, const unsigned char* line,
+                             size_t line_len, size_t write_state_addr,
+                             void* write_state_ctx);
+void melon_http_free_string(char* text);
+int melon_http_strong_etag(const char* value);
+}
+
 namespace melon::update {
 namespace {
 
@@ -30,33 +53,11 @@ CURLcode g_curl_status = CURLE_FAILED_INIT;
 
 void InitialiseCurl() { g_curl_status = curl_global_init(CURL_GLOBAL_DEFAULT); }
 
-bool HostMatches(std::string_view host, std::string_view allowed) {
-  if (host == allowed) return true;
-  return host.size() > allowed.size() &&
-         host[host.size() - allowed.size() - 1] == '.' &&
-         host.substr(host.size() - allowed.size()) == allowed;
+std::string TakeHttpString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_http_free_string(text);
+  return result;
 }
-
-std::string Lower(std::string value) {
-  for (char& character : value) {
-    if (character >= 'A' && character <= 'Z') {
-      character = static_cast<char>(character - 'A' + 'a');
-    }
-  }
-  return value;
-}
-
-struct CurlUrlDeleter {
-  void operator()(CURLU* url) const {
-    if (url != nullptr) curl_url_cleanup(url);
-  }
-};
-
-struct CurlStringDeleter {
-  void operator()(char* value) const {
-    if (value != nullptr) curl_free(value);
-  }
-};
 
 struct CurlHandleDeleter {
   void operator()(CURL* handle) const {
@@ -71,29 +72,15 @@ struct CurlHeadersDeleter {
 };
 
 bool RedirectStatus(long status) {
-  return status == 301 || status == 302 || status == 303 || status == 307 ||
-         status == 308;
+  return melon_http_redirect_status(status) != 0;
 }
 
 bool RetryableTransport(CURLcode status) {
-  switch (status) {
-    case CURLE_COULDNT_CONNECT:
-    case CURLE_COULDNT_RESOLVE_HOST:
-    case CURLE_COULDNT_RESOLVE_PROXY:
-    case CURLE_OPERATION_TIMEDOUT:
-    case CURLE_PARTIAL_FILE:
-    case CURLE_RECV_ERROR:
-    case CURLE_SEND_ERROR:
-    case CURLE_GOT_NOTHING:
-    case CURLE_SSL_CONNECT_ERROR:
-      return true;
-    default:
-      return false;
-  }
+  return melon_http_retryable_transport(static_cast<int>(status)) != 0;
 }
 
 bool RetryableStatus(long status) {
-  return status == 408 || status == 425 || status == 429 || status >= 500;
+  return melon_http_retryable_status(status) != 0;
 }
 
 void Sleep(long milliseconds) {
@@ -121,18 +108,6 @@ struct TransferProgress {
   bool started = false;
 };
 
-// One decimal place without dragging in a stream: 1536 KiB/s reads as 1.5.
-std::string Rate(curl_off_t bytes, std::chrono::milliseconds elapsed) {
-  if (elapsed.count() <= 0) return {};
-  const curl_off_t per_second = bytes * 1000 / elapsed.count();
-  if (per_second < kMebibyte) {
-    return " at " + std::to_string(per_second / 1024) + " KiB/s";
-  }
-  const curl_off_t tenths = per_second * 10 / kMebibyte;
-  return " at " + std::to_string(tenths / 10) + "." +
-         std::to_string(tenths % 10) + " MiB/s";
-}
-
 // Refreshed once a second: a dialog that only moves every 64 MiB looks frozen.
 int ReportTransferProgress(void* opaque, curl_off_t expected, curl_off_t now,
                            curl_off_t, curl_off_t) {
@@ -141,24 +116,19 @@ int ReportTransferProgress(void* opaque, curl_off_t expected, curl_off_t now,
   const auto moment = std::chrono::steady_clock::now();
   const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
       moment - progress->reported_at);
-  if (progress->started && elapsed < std::chrono::seconds(1)) return 0;
-  const curl_off_t received = progress->resumed_bytes + now;
-  const curl_off_t total =
-      expected > 0 ? progress->resumed_bytes + expected : 0;
-  std::string message =
-      "Downloading " + progress->label + "... " +
-      std::to_string(received / kMebibyte) + " MiB";
-  if (total > 0) {
-    message += " / " + std::to_string(total / kMebibyte) + " MiB (" +
-               std::to_string(received * 100 / total) + "%)";
-  }
-  if (progress->started && received > progress->reported_bytes) {
-    message += Rate(received - progress->reported_bytes, elapsed);
+  const std::string contents = TakeHttpString(melon_http_progress_message(
+      progress->label.c_str(), progress->resumed_bytes, expected, now,
+      elapsed.count(), progress->started ? 1 : 0, progress->reported_bytes));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object() ||
+      !blob.value("report", false)) {
+    return 0;
   }
   progress->started = true;
   progress->reported_at = moment;
-  progress->reported_bytes = received;
-  PublishMessage(progress->descriptor, message);
+  progress->reported_bytes = blob.value("reported_bytes", int64_t{0});
+  PublishMessage(progress->descriptor,
+                 blob.value("message", std::string()));
   return 0;
 }
 
@@ -201,35 +171,46 @@ struct DownloadHeaders {
   bool complete = false;
 };
 
-bool StrongEtag(std::string_view value) {
-  if (value.size() < 2 || value.front() != '"' || value.back() != '"')
-    return false;
-  for (const unsigned char character : value) {
-    if (character < 0x21 || character == 0x7f) return false;
-  }
-  return true;
+extern "C" int HttpWriteStateTrampoline(const char* path,
+                                        const char* text, void* /*ctx*/) {
+  return WriteStateFile(path != nullptr ? path : std::filesystem::path(),
+                        nlohmann::json::parse(text != nullptr ? text : "",
+                                              nullptr, false))
+             ? 1
+             : 0;
 }
 
-bool ReadRange(DownloadHeaders* headers) {
-  std::string_view range = headers->range;
-  if (range.substr(0, 6) != "bytes ") return false;
-  range.remove_prefix(6);
-  std::size_t values[3] = {};
-  for (int index = 0; index < 3; ++index) {
-    const auto parsed = std::from_chars(
-        range.data(), range.data() + range.size(), values[index]);
-    if (parsed.ec != std::errc()) return false;
-    range.remove_prefix(parsed.ptr - range.data());
-    if (index < 2) {
-      if (range.empty() || range.front() != (index == 0 ? '-' : '/'))
-        return false;
-      range.remove_prefix(1);
-    }
-  }
-  headers->total = values[2];
-  return range.empty() && values[0] == headers->offset &&
-         values[1] >= values[0] && values[1] < values[2] &&
-         values[1] == values[2] - 1 && values[2] <= headers->maximum;
+nlohmann::json DownloadHeadersJson(const DownloadHeaders& headers) {
+  return {{"status", headers.status},
+          {"etag", headers.etag},
+          {"encoding", headers.encoding},
+          {"range", headers.range},
+          {"expected_etag", headers.expected_etag},
+          {"url", headers.url},
+          {"state_path", headers.state_path.string()},
+          {"offset", headers.offset},
+          {"maximum", headers.maximum},
+          {"total", headers.total},
+          {"restart", headers.restart},
+          {"failed", headers.failed},
+          {"complete", headers.complete}};
+}
+
+void DownloadHeadersFromJson(const nlohmann::json& json,
+                             DownloadHeaders* headers) {
+  headers->status = json.value("status", int64_t{0});
+  headers->etag = json.value("etag", std::string());
+  headers->encoding = json.value("encoding", std::string());
+  headers->range = json.value("range", std::string());
+  headers->expected_etag = json.value("expected_etag", std::string());
+  headers->url = json.value("url", std::string());
+  headers->state_path = json.value("state_path", std::string());
+  headers->offset = json.value("offset", std::size_t{0});
+  headers->maximum = json.value("maximum", std::size_t{0});
+  headers->total = json.value("total", std::size_t{0});
+  headers->restart = json.value("restart", false);
+  headers->failed = json.value("failed", false);
+  headers->complete = json.value("complete", false);
 }
 
 std::size_t ReadDownloadHeaders(char* data, std::size_t size, std::size_t count,
@@ -238,55 +219,21 @@ std::size_t ReadDownloadHeaders(char* data, std::size_t size, std::size_t count,
     return 0;
   const std::size_t bytes = size * count;
   auto* headers = static_cast<DownloadHeaders*>(opaque);
-  std::string_view line(data, bytes);
-  if (line.substr(0, 5) == "HTTP/") {
-    headers->complete = false;
-    headers->etag.clear();
-    headers->encoding.clear();
-    headers->range.clear();
-    headers->status = 0;
-    const auto space = line.find(' ');
-    if (space != std::string_view::npos) {
-      std::from_chars(line.data() + space + 1, line.data() + line.size(),
-                      headers->status);
-    }
-  } else if (line == "\r\n" || line == "\n") {
-    headers->complete = true;
-    if (headers->offset > 0 &&
-        (headers->status == 200 || headers->status == 416)) {
-      headers->restart = true;
-      return 0;
-    }
-    if (headers->status != 200 && headers->status != 206) return bytes;
-    if ((!headers->encoding.empty() && headers->encoding != "identity") ||
-        (headers->status == 206 &&
-         (!ReadRange(headers) ||
-          (!headers->expected_etag.empty() && !headers->etag.empty() &&
-           headers->expected_etag != headers->etag)))) {
-      headers->restart = true;
-      return 0;
-    }
-    if (headers->offset == 0 && StrongEtag(headers->etag) &&
-        !WriteStateFile(headers->state_path,
-                        {{"url", headers->url}, {"etag", headers->etag}})) {
-      headers->failed = true;
-      return 0;
-    }
-  } else if (!headers->complete) {
-    const auto colon = line.find(':');
-    if (colon == std::string_view::npos) return bytes;
-    const std::string key = Lower(std::string(line.substr(0, colon)));
-    line.remove_prefix(colon + 1);
-    while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
-      line.remove_prefix(1);
-    while (!line.empty() &&
-           (line.back() == '\r' || line.back() == '\n' || line.back() == ' '))
-      line.remove_suffix(1);
-    if (key == "etag") headers->etag = line;
-    if (key == "content-encoding") headers->encoding = Lower(std::string(line));
-    if (key == "content-range") headers->range = line;
+  size_t write_state_address = 0;
+  {
+    auto function = &HttpWriteStateTrampoline;
+    std::memcpy(&write_state_address, &function, sizeof(write_state_address));
   }
-  return bytes;
+  const std::string contents = TakeHttpString(melon_http_header_line(
+      DownloadHeadersJson(*headers).dump().c_str(),
+      reinterpret_cast<const unsigned char*>(data), bytes, write_state_address,
+      nullptr));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) return 0;
+  if (blob.contains("state") && blob["state"].is_object()) {
+    DownloadHeadersFromJson(blob["state"], headers);
+  }
+  return static_cast<std::size_t>(blob.value("consumed", int64_t{0}));
 }
 
 struct FileWriter {
@@ -407,27 +354,16 @@ std::string CurlFailure(CURLcode status,
 }
 
 std::string UrlHost(std::string_view url) {
-  std::unique_ptr<CURLU, CurlUrlDeleter> parsed(curl_url());
-  char* raw_host = nullptr;
-  if (!parsed ||
-      curl_url_set(parsed.get(), CURLUPART_URL, std::string(url).c_str(), 0) !=
-          CURLUE_OK ||
-      curl_url_get(parsed.get(), CURLUPART_HOST, &raw_host, 0) != CURLUE_OK ||
-      raw_host == nullptr) {
-    return {};
-  }
-  std::unique_ptr<char, CurlStringDeleter> host(raw_host);
-  return Lower(host.get());
+  return TakeHttpString(
+      melon_http_url_host(std::string(url).c_str()));
 }
 
 // Provider outages are the most common first-run failure, so the host that
 // rejected the transfer belongs in the message the user actually reads.
 std::string StatusFailure(std::string_view action, std::string_view url,
                           long status_code) {
-  const std::string host = UrlHost(url);
-  return (host.empty() ? std::string("HTTPS ") + std::string(action)
-                       : host + " " + std::string(action)) +
-         " returned status " + std::to_string(status_code);
+  return TakeHttpString(melon_http_status_failure(
+      std::string(action).c_str(), std::string(url).c_str(), status_code));
 }
 
 HttpBytesResult DownloadBytesAttempt(const HttpTransferRequest& request,
@@ -485,6 +421,10 @@ HttpBytesResult DownloadBytesAttempt(const HttpTransferRequest& request,
 
 // Leaves the transferred bytes in `temporary`: they survive a retryable
 // failure so the next attempt resumes instead of pulling the archive again.
+bool StrongEtag(std::string_view value) {
+  return melon_http_strong_etag(std::string(value).c_str()) != 0;
+}
+
 HttpDownloadResult DownloadFileAttempt(const HttpTransferRequest& request,
                                        const std::filesystem::path& temporary,
                                        int progress_fd, bool* retryable) {
@@ -660,79 +600,28 @@ HttpDownloadResult DownloadFileAttempt(const HttpTransferRequest& request,
 }  // namespace
 
 std::string DescribeCurlFailure(int curl_code, std::string_view message) {
-  std::string failure(message);
-  if (curl_code == CURLE_COULDNT_RESOLVE_HOST) {
-    failure +=
-        "; your DNS could not find this server, see \"The update says it "
-        "could not resolve a host\" in the FAQ";
-  } else if (curl_code == CURLE_SSL_CONNECT_ERROR &&
-             message.find("wrong version number") != std::string_view::npos) {
-    failure +=
-        "; the server that answered is not HTTPS, which usually means your "
-        "DNS sent this host to the wrong server, see \"The update says it "
-        "could not resolve a host\" in the FAQ";
-  } else if (curl_code == CURLE_COULDNT_CONNECT ||
-             // The low-speed limit also times out; slow is not blocked.
-             (curl_code == CURLE_OPERATION_TIMEDOUT &&
-              message.find("too slow") == std::string_view::npos) ||
-             curl_code == CURLE_RECV_ERROR || curl_code == CURLE_GOT_NOTHING ||
-             // Block pages send another host's or a self-signed certificate.
-             (curl_code == CURLE_PEER_FAILED_VERIFICATION &&
-              (message.find("subject name") != std::string_view::npos ||
-               message.find("self") != std::string_view::npos)) ||
-             (curl_code == CURLE_SSL_CONNECT_ERROR &&
-              (message.find("reset") != std::string_view::npos ||
-               message.find("unexpected eof") != std::string_view::npos))) {
-    failure +=
-        "; your internet provider or network may be blocking the Roblox APK "
-        "download, see \"The update cannot reach the download server\" "
-        "in the FAQ";
-  }
-  return failure;
+  return TakeHttpString(melon_http_describe_failure(
+      curl_code, std::string(message).c_str()));
 }
 
 bool IsTrustedHttpsUrl(std::string_view url,
                        const std::vector<std::string>& allowed_hosts,
                        std::string* error) {
-  std::unique_ptr<CURLU, CurlUrlDeleter> parsed(curl_url());
-  if (!parsed || curl_url_set(parsed.get(), CURLUPART_URL,
-                              std::string(url).c_str(), 0) != CURLUE_OK) {
-    if (error != nullptr) *error = "URL is malformed";
-    return false;
+  nlohmann::json hosts = nlohmann::json::array();
+  for (const std::string& host : allowed_hosts) {
+    hosts.push_back(host);
   }
-  char* raw_scheme = nullptr;
-  char* raw_host = nullptr;
-  char* raw_port = nullptr;
-  char* raw_user = nullptr;
-  const CURLUcode scheme_status =
-      curl_url_get(parsed.get(), CURLUPART_SCHEME, &raw_scheme, 0);
-  const CURLUcode host_status =
-      curl_url_get(parsed.get(), CURLUPART_HOST, &raw_host, 0);
-  const CURLUcode port_status =
-      curl_url_get(parsed.get(), CURLUPART_PORT, &raw_port, 0);
-  const CURLUcode user_status =
-      curl_url_get(parsed.get(), CURLUPART_USER, &raw_user, 0);
-  std::unique_ptr<char, CurlStringDeleter> scheme(raw_scheme);
-  std::unique_ptr<char, CurlStringDeleter> host(raw_host);
-  std::unique_ptr<char, CurlStringDeleter> port(raw_port);
-  std::unique_ptr<char, CurlStringDeleter> user(raw_user);
-  if (scheme_status != CURLUE_OK || host_status != CURLUE_OK ||
-      scheme == nullptr || host == nullptr || Lower(scheme.get()) != "https" ||
-      (port_status == CURLUE_OK && port != nullptr &&
-       std::string_view(port.get()) != "443") ||
-      (user_status == CURLUE_OK && user != nullptr && user.get()[0] != '\0')) {
-    if (error != nullptr)
-      *error = "URL must be credential-free HTTPS on port 443";
-    return false;
+  char* error_message = nullptr;
+  if (melon_http_is_trusted(std::string(url).c_str(),
+                            hosts.dump().c_str(), &error_message) != 0) {
+    return true;
   }
-  std::string normalized_host = Lower(host.get());
-  while (!normalized_host.empty() && normalized_host.back() == '.') {
-    normalized_host.pop_back();
+  if (error_message != nullptr) {
+    if (error != nullptr) *error = error_message;
+    melon_http_free_string(error_message);
+  } else if (error != nullptr) {
+    *error = "URL host is not trusted";
   }
-  for (const std::string& allowed : allowed_hosts) {
-    if (HostMatches(normalized_host, Lower(allowed))) return true;
-  }
-  if (error != nullptr) *error = "URL host is not trusted";
   return false;
 }
 

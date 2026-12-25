@@ -570,6 +570,24 @@ add_custom_command(
 add_custom_target(melon_zip_archive_rust DEPENDS "${MELON_ZIP_LIB}")
 add_dependencies(melon_update melon_zip_archive_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_ZIP_LIB}")
+set(MELON_HTTP_LIB
+    "${CMAKE_BINARY_DIR}/http-download-rust/libhttp_download.a")
+add_custom_command(
+  OUTPUT "${MELON_HTTP_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/http-download-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/http-download/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/http-download-rust/target/release/libhttp_download.a"
+          "${MELON_HTTP_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/http-download/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/http-download/Cargo.toml"
+          "${CMAKE_SOURCE_DIR}/crates/http-download/build.rs"
+  VERBATIM)
+add_custom_target(melon_http_download_rust DEPENDS "${MELON_HTTP_LIB}")
+add_dependencies(melon_update melon_http_download_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_HTTP_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(
