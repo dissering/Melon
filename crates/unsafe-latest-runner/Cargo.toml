@@ -1,0 +1,12 @@
+[package]
+name = "unsafe-latest-runner"
+version = "0.1.0"
+edition = "2021"
+description = "One-shot unsafe-latest Roblox launch (Rust port of src/update/unsafe_latest_runner.cc)"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+serde_json = "1"

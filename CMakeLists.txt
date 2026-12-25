@@ -588,6 +588,23 @@ add_custom_command(
 add_custom_target(melon_http_download_rust DEPENDS "${MELON_HTTP_LIB}")
 add_dependencies(melon_update melon_http_download_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_HTTP_LIB}")
+set(MELON_UL_LIB
+    "${CMAKE_BINARY_DIR}/unsafe-latest-runner-rust/libunsafe_latest_runner.a")
+add_custom_command(
+  OUTPUT "${MELON_UL_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/unsafe-latest-runner-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/unsafe-latest-runner/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/unsafe-latest-runner-rust/target/release/libunsafe_latest_runner.a"
+          "${MELON_UL_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/unsafe-latest-runner/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/unsafe-latest-runner/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_unsafe_latest_runner_rust DEPENDS "${MELON_UL_LIB}")
+add_dependencies(melon_update melon_unsafe_latest_runner_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_UL_LIB}")
 set(MELON_GM_LIB
     "${CMAKE_BINARY_DIR}/game-mode-rust/libgame_mode.a")
 add_custom_command(
