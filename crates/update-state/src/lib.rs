@@ -199,6 +199,246 @@ pub extern "C" fn melon_state_free_string(p: *mut c_char) {
 
 fn bool_to_int(b: bool) -> c_int { if b { 1 } else { 0 } }
 
+
+// ------------------------------------------------------- update config --
+//
+// LoadUpdateConfig port: libyaml node scalars become serde_yaml values
+// converted back to scalar text (bool -> "true"/"false", number -> its
+// decimal text, string -> itself, null -> "~", containers -> ""). This
+// matches the C++ validation outcomes for Melon-written configs, which
+// use lowercase booleans; exotic spellings resolved differently by
+// serde_yaml (e.g. `True`) may validate where libyaml's raw scalar text
+// would not. Error strings are identical.
+
+const MAX_UPDATE_CONFIG_BYTES: u64 = 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct UpdateConfig {
+    pub automatic: bool,
+    pub source: String,
+    pub melon: String,
+}
+
+impl Default for UpdateConfig {
+    fn default() -> Self {
+        UpdateConfig {
+            automatic: true,
+            source: "github".to_string(),
+            melon: "auto".to_string(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct UpdateConfigResult {
+    pub config: UpdateConfig,
+    pub file_loaded: bool,
+    pub warnings: Vec<String>,
+    pub error: String,
+}
+
+impl Default for UpdateConfigResult {
+    fn default() -> Self {
+        UpdateConfigResult {
+            config: UpdateConfig::default(),
+            file_loaded: false,
+            warnings: Vec::new(),
+            error: String::new(),
+        }
+    }
+}
+
+fn yaml_scalar_text(value: &serde_yaml::Value) -> String {
+    match value {
+        serde_yaml::Value::Null => "~".to_string(),
+        serde_yaml::Value::Bool(b) => if *b { "true" } else { "false" }.to_string(),
+        serde_yaml::Value::Number(n) => n.to_string(),
+        serde_yaml::Value::String(s) => s.clone(),
+        _ => String::new(),
+    }
+}
+
+fn parse_yaml_bool(value: &serde_yaml::Value) -> Option<bool> {
+    match yaml_scalar_text(value).as_str() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
+}
+
+enum ReadOutcome {
+    Loaded(String),
+    Missing,
+    Failed(String),
+}
+
+fn read_update_config_file(path: &Path) -> ReadOutcome {
+    let mut opts = OpenOptions::new();
+    opts.read(true).custom_flags(O_NOFOLLOW | O_CLOEXEC);
+    let mut file = match opts.open(path) {
+        Ok(f) => f,
+        Err(e) if e.raw_os_error() == Some(2) => return ReadOutcome::Missing,
+        Err(_) => {
+            return ReadOutcome::Failed(format!(
+                "cannot open update configuration: {}",
+                path.display()
+            ))
+        }
+    };
+    let oversize = "update configuration must be a regular file no larger than 1 MiB".to_string();
+    match file.metadata() {
+        Ok(meta) if meta.is_file() && meta.len() <= MAX_UPDATE_CONFIG_BYTES => {}
+        _ => return ReadOutcome::Failed(oversize),
+    }
+    let mut contents = String::new();
+    match file.read_to_string(&mut contents) {
+        Ok(_) => ReadOutcome::Loaded(contents),
+        Err(_) => ReadOutcome::Failed(format!(
+            "cannot read update configuration: {}",
+            path.display()
+        )),
+    }
+}
+
+pub fn load_update_config(path: &Path) -> UpdateConfigResult {
+    let mut result = UpdateConfigResult::default();
+    let contents = match read_update_config_file(path) {
+        ReadOutcome::Loaded(c) => {
+            result.file_loaded = true;
+            c
+        }
+        ReadOutcome::Missing => return result,
+        ReadOutcome::Failed(error) => {
+            result.error = error;
+            return result;
+        }
+    };
+
+    let document: serde_yaml::Value = match serde_yaml::from_str(&contents) {
+        Ok(v) => v,
+        Err(_) => {
+            result.error = "cannot parse update configuration".to_string();
+            return result;
+        }
+    };
+    let root = match &document {
+        serde_yaml::Value::Mapping(map) => map.clone(),
+        _ => {
+            result.error = "configuration root must be a mapping".to_string();
+            return result;
+        }
+    };
+
+    let mut updates: Option<serde_yaml::Value> = None;
+    for (key_node, value_node) in &root {
+        let key = yaml_scalar_text(key_node);
+        if key == "version" {
+            if yaml_scalar_text(value_node) != "1" {
+                result.error = "only configuration version 1 is supported".to_string();
+                break;
+            }
+        } else if key == "updates" {
+            updates = Some(value_node.clone());
+        }
+    }
+    if !result.error.is_empty() || updates.is_none() {
+        return result;
+    }
+    let updates_map = match &updates.unwrap() {
+        serde_yaml::Value::Mapping(map) => map.clone(),
+        _ => {
+            result.error = "updates must be a mapping".to_string();
+            return result;
+        }
+    };
+
+    let mut seen = std::collections::HashSet::new();
+    for (key_node, value_node) in &updates_map {
+        let key = yaml_scalar_text(key_node);
+        if key.is_empty() || !seen.insert(key.clone()) {
+            result.error = "updates contains an empty or duplicate key".to_string();
+            break;
+        }
+        match key.as_str() {
+            "automatic" => match parse_yaml_bool(value_node) {
+                Some(v) => result.config.automatic = v,
+                None => {
+                    result.error = "updates.automatic must be true or false".to_string();
+                    break;
+                }
+            },
+            "testing_latest_only" => {
+                if parse_yaml_bool(value_node).is_none() {
+                    result.error =
+                        "updates.testing_latest_only must be true or false".to_string();
+                    break;
+                }
+                result.warnings.push(
+                    "updates.testing_latest_only is no longer supported and is ignored"
+                        .to_string(),
+                );
+            }
+            "launch_after_update" => {
+                if parse_yaml_bool(value_node).is_none() {
+                    result.error =
+                        "updates.launch_after_update must be true or false".to_string();
+                    break;
+                }
+                result.warnings.push(
+                    "updates.launch_after_update is no longer supported and is ignored"
+                        .to_string(),
+                );
+            }
+            "melon" => {
+                result.config.melon = yaml_scalar_text(value_node);
+                if !matches!(result.config.melon.as_str(), "auto" | "notify" | "off") {
+                    result.error = "updates.melon must be auto, notify or off".to_string();
+                    break;
+                }
+            }
+            "source" => {
+                result.config.source = yaml_scalar_text(value_node);
+                // `apk-pure` predates the fallback chain and still selects
+                // it, so existing configuration files keep working.
+                if !matches!(result.config.source.as_str(), "apk-pure" | "auto" | "github") {
+                    result.error =
+                        "updates.source must be auto, github or apk-pure in the native updater"
+                            .to_string();
+                    break;
+                }
+            }
+            _ => {
+                result.error = format!("unknown updates key: {key}");
+                break;
+            }
+        }
+    }
+    result
+}
+
+#[no_mangle]
+pub extern "C" fn melon_uc_load(path: *const c_char) -> *mut c_char {
+    if path.is_null() {
+        return std::ptr::null_mut();
+    }
+    let p = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(path) }.to_bytes()));
+    let result = load_update_config(p);
+    let warnings: Vec<serde_json::Value> = result
+        .warnings
+        .iter()
+        .map(|w| serde_json::Value::String(w.clone()))
+        .collect();
+    let doc = serde_json::json!({
+        "automatic": result.config.automatic,
+        "source": result.config.source,
+        "melon": result.config.melon,
+        "file_loaded": result.file_loaded,
+        "warnings": warnings,
+        "error": result.error,
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,5 +505,65 @@ mod tests {
         let path = dir.join("state.json");
         assert!(!write_state_file(&path, "{not json"));
         assert!(!path.exists());
+    }
+
+    fn write_config(dir: &Path, name: &str, text: &str) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    }
+
+    #[test]
+    fn update_config_missing_defaults() {
+        let dir = temp_dir("uc-missing");
+        let result = load_update_config(&dir.join("nope.yaml"));
+        assert!(!result.file_loaded);
+        assert!(result.error.is_empty());
+        assert!(result.config.automatic);
+        assert_eq!(result.config.source, "github");
+        assert_eq!(result.config.melon, "auto");
+    }
+
+    #[test]
+    fn update_config_valid_and_warnings() {
+        let dir = temp_dir("uc-valid");
+        let path = write_config(&dir, "config.yaml", "version: 1\nupdates:\n  automatic: false\n  source: apk-pure\n  melon: notify\n  testing_latest_only: true\n");
+        let result = load_update_config(&path);
+        assert!(result.file_loaded);
+        assert!(result.error.is_empty(), "error: {}", result.error);
+        assert!(!result.config.automatic);
+        assert_eq!(result.config.source, "apk-pure");
+        assert_eq!(result.config.melon, "notify");
+        assert_eq!(result.warnings, vec!["updates.testing_latest_only is no longer supported and is ignored"]);
+    }
+
+    #[test]
+    fn update_config_errors() {
+        let dir = temp_dir("uc-errors");
+        let load = |name: &str, text: &str| load_update_config(&write_config(&dir, name, text));
+        assert_eq!(load("v2.yaml", "version: 2\nupdates: {}\n").error, "only configuration version 1 is supported");
+        assert_eq!(load("root.yaml", "- item\n").error, "configuration root must be a mapping");
+        assert_eq!(load("notmap.yaml", "version: 1\nupdates: 5\n").error, "updates must be a mapping");
+        assert_eq!(load("badbool.yaml", "version: 1\nupdates:\n  automatic: yes\n").error, "updates.automatic must be true or false");
+        assert_eq!(load("badmelon.yaml", "version: 1\nupdates:\n  melon: sometimes\n").error, "updates.melon must be auto, notify or off");
+        assert_eq!(load("badsource.yaml", "version: 1\nupdates:\n  source: gitlab\n").error, "updates.source must be auto, github or apk-pure in the native updater");
+        assert_eq!(load("unknown.yaml", "version: 1\nupdates:\n  frobnicate: true\n").error, "unknown updates key: frobnicate");
+        assert_eq!(load("garbage.yaml", "version: [1,\n").error, "cannot parse update configuration");
+        // No updates section: defaults, no error.
+        let r = load("noupdates.yaml", "version: 1\nother: 2\n");
+        assert!(r.error.is_empty() && r.file_loaded && r.config.automatic);
+    }
+
+    #[test]
+    fn update_config_oversize_and_symlink() {
+        let dir = temp_dir("uc-oversize");
+        let big = write_config(&dir, "big.yaml", &"x".repeat(1024 * 1024 + 1));
+        assert_eq!(load_update_config(&big).error, "update configuration must be a regular file no larger than 1 MiB");
+        let target = write_config(&dir, "real.yaml", "version: 1\n");
+        let link = dir.join("link.yaml");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+        let r = load_update_config(&link);
+        assert!(r.error.starts_with("cannot open update configuration: "), "error: {}", r.error);
     }
 }
