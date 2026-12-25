@@ -402,6 +402,23 @@ add_custom_command(
 add_custom_target(melon_single_instance_lock_rust DEPENDS "${MELON_LOCK_LIB}")
 add_dependencies(melon_runtime melon_single_instance_lock_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_LOCK_LIB}")
+set(MELON_FPS_LIB
+    "${CMAKE_BINARY_DIR}/frame-rate-policy-rust/libframe_rate_policy.a")
+add_custom_command(
+  OUTPUT "${MELON_FPS_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/frame-rate-policy-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/frame-rate-policy/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/frame-rate-policy-rust/target/release/libframe_rate_policy.a"
+          "${MELON_FPS_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/frame-rate-policy/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/frame-rate-policy/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_frame_rate_policy_rust DEPENDS "${MELON_FPS_LIB}")
+add_dependencies(melon_runtime melon_frame_rate_policy_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_FPS_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers

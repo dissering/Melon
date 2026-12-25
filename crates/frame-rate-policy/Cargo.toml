@@ -1,0 +1,12 @@
+[package]
+name = "frame-rate-policy"
+version = "0.1.0"
+edition = "2021"
+description = "Frame-rate policy + Roblox settings XML writes for Melon (Rust port of src/runtime/frame_rate_policy.cc)"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+serde_json = "1"

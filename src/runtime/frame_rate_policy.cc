@@ -1,248 +1,132 @@
+// Copyright 2026 dissering
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The frame-rate policy and Roblox settings XML writes live in the Rust
+// frame-rate-policy crate (crates/frame-rate-policy); this file is the
+// thin C++ wrapper behind the unchanged header API.
 #include "runtime/frame_rate_policy.h"
 
-#define JSON_NOEXCEPTION 1
-#include <nlohmann/json.hpp>
-
-#include <charconv>
-#include <fstream>
-#include <initializer_list>
-#include <iterator>
 #include <string>
-#include <system_error>
+
+extern "C" {
+void melon_fps_parse(const char* value, int* out_mode, int* out_fps);
+int melon_fps_cap(int mode, int fps);
+int melon_fps_merge(const char* base_json, int mode, int fps,
+                    char** out_json, char** err_out);
+int melon_fps_write_quality(const char* root, int level, char** err_out);
+int melon_fps_write_cap(const char* root, int fps, char** err_out);
+int melon_fps_write_vr(const char* root, char** err_out);
+char* melon_fps_describe_quality(const char* root);
+void melon_fps_free_string(char* text);
+}
 
 namespace melon {
 namespace runtime {
 namespace {
 
-bool SetCompatibleValue(nlohmann::json *object, const char *key,
-                        const std::string &value, std::string *error) {
-  const auto existing = object->find(key);
-  if (existing != object->end()) {
-    if (!existing->is_string() || existing->get<std::string>() != value) {
-      if (error != nullptr) {
-        *error = std::string("frame-rate policy conflicts with ") + key;
-      }
-      return false;
-    }
-    return true;
+FrameRateLimitMode ModeFromInt(int mode) {
+  switch (mode) {
+    case 1:
+      return FrameRateLimitMode::kDisplay;
+    case 2:
+      return FrameRateLimitMode::kFixed;
+    case 3:
+      return FrameRateLimitMode::kUnlimited;
+    case 4:
+      return FrameRateLimitMode::kInvalid;
+    default:
+      return FrameRateLimitMode::kUnmanaged;
   }
-  (*object)[key] = value;
+}
+
+bool TakeError(char* error_message, std::string* error) {
+  if (error_message == nullptr) return false;
+  if (error != nullptr) *error = error_message;
+  melon_fps_free_string(error_message);
   return true;
 }
 
-} // namespace
-
-FrameRatePolicy ParseFrameRatePolicy(std::string_view value) {
-  if (value.empty() || value == "-1") {
-    return {};
-  }
-  if (value == "display") {
-    return {FrameRateLimitMode::kDisplay, 0};
-  }
-  if (value == "unlimited") {
-    return {FrameRateLimitMode::kUnlimited, 0};
-  }
-  int fps = 0;
-  const auto parsed =
-      std::from_chars(value.data(), value.data() + value.size(), fps);
-  if (parsed.ec == std::errc() &&
-      parsed.ptr == value.data() + value.size() && fps > 0) {
-    return {FrameRateLimitMode::kFixed, fps};
-  }
-  return {FrameRateLimitMode::kInvalid, 0};
+bool WriteWith(const std::filesystem::path& android_data_root,
+               int (*write)(const char*, int, char**), int value,
+               std::string* error) {
+  char* error_message = nullptr;
+  const std::string root = android_data_root.string();
+  const int ok = write(root.c_str(), value, &error_message);
+  if (ok != 0) return true;
+  TakeError(error_message, error);
+  return false;
 }
 
-bool MergeFrameRateClientSettingsOverrides(const FrameRatePolicy &policy,
+std::string TakeString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_fps_free_string(text);
+  return result;
+}
+
+}  // namespace
+
+FrameRatePolicy ParseFrameRatePolicy(std::string_view value) {
+  const std::string text(value);
+  int mode = 0;
+  int fps = 0;
+  melon_fps_parse(text.c_str(), &mode, &fps);
+  return {ModeFromInt(mode), fps};
+}
+
+bool MergeFrameRateClientSettingsOverrides(const FrameRatePolicy& policy,
                                            std::string_view base_json,
-                                           std::string *merged_json,
-                                           std::string *error) {
-  if (merged_json == nullptr || !policy.valid()) {
-    if (error != nullptr) {
+                                           std::string* merged_json,
+                                           std::string* error) {
+  if (merged_json == nullptr) {
+    if (error != nullptr) *error = "invalid frame-rate policy";
+    return false;
+  }
+  const std::string base(base_json);
+  char* out = nullptr;
+  char* error_message = nullptr;
+  const int ok = melon_fps_merge(base.c_str(), static_cast<int>(policy.mode),
+                                 policy.fixed_fps, &out, &error_message);
+  if (ok == 0) {
+    melon_fps_free_string(out);
+    if (!TakeError(error_message, error) && error != nullptr) {
       *error = "invalid frame-rate policy";
     }
     return false;
   }
-  nlohmann::json overrides = nlohmann::json::parse(
-      base_json.empty() ? "{}" : base_json, nullptr, false, true);
-  if (overrides.is_discarded() || !overrides.is_object()) {
-    if (error != nullptr) {
-      *error = "client-settings overrides must be a JSON object";
-    }
-    return false;
-  }
-  if (!SetCompatibleValue(&overrides,
-                          "FFlagGameBasicSettingsFramerateCap5", "True",
-                          error)) {
-    return false;
-  }
-  if (policy.mode == FrameRateLimitMode::kUnmanaged ||
-      policy.mode == FrameRateLimitMode::kDisplay ||
-      RobloxSettingsFramerateCap(policy).has_value()) {
-    *merged_json = overrides.dump();
-    return true;
-  }
-  if (!SetCompatibleValue(&overrides, "DFIntTaskSchedulerTargetFps",
-                          std::to_string(policy.fixed_fps), error)) {
-    return false;
-  }
-  *merged_json = overrides.dump();
+  *merged_json = TakeString(out);
   return true;
 }
 
-std::optional<int> RobloxSettingsFramerateCap(const FrameRatePolicy &policy) {
-  if (policy.mode == FrameRateLimitMode::kUnlimited) {
-    return kUnlimitedRobloxFramerateCap;
-  }
-  if (policy.mode == FrameRateLimitMode::kFixed &&
-      policy.fixed_fps > kMaximumSupportedRobloxSchedulerFps) {
-    return policy.fixed_fps;
-  }
-  return std::nullopt;
+std::optional<int> RobloxSettingsFramerateCap(const FrameRatePolicy& policy) {
+  const int cap = melon_fps_cap(static_cast<int>(policy.mode), policy.fixed_fps);
+  if (cap < 0) return std::nullopt;
+  return cap;
 }
 
-namespace {
-
-std::filesystem::path RobloxSettingsFile(
-    const std::filesystem::path &android_data_root) {
-  return android_data_root / "files/appData/GlobalBasicSettings_13.xml";
+bool WriteRobloxQualityLevel(const std::filesystem::path& android_data_root,
+                             int level, std::string* error) {
+  return WriteWith(android_data_root, melon_fps_write_quality, level, error);
 }
 
-bool ReadRobloxSettings(const std::filesystem::path &file, std::string *text,
-                        std::string *error) {
-  std::ifstream input(file, std::ios::binary);
-  if (!input) {
-    *error = "cannot read " + file.string();
-    return false;
-  }
-  text->assign(std::istreambuf_iterator<char>(input), {});
-  return true;
+bool WriteRobloxFramerateCap(const std::filesystem::path& android_data_root,
+                             int fps, std::string* error) {
+  return WriteWith(android_data_root, melon_fps_write_cap, fps, error);
 }
 
-bool SetRobloxSetting(std::string *text, const std::string &type,
-                      const std::string &name, const std::string &value,
-                      const std::filesystem::path &file, std::string *error) {
-  const std::string open = "<" + type + " name=\"" + name + "\">";
-  const std::string close = "</" + type + ">";
-  const std::size_t found = text->find(open);
-  if (found != std::string::npos) {
-    const std::size_t start = found + open.size();
-    const std::size_t end = text->find(close, start);
-    if (end == std::string::npos) {
-      *error = name + " in " + file.string() + " is not closed";
-      return false;
-    }
-    text->replace(start, end - start, value);
-    return true;
-  }
-  const std::string properties = "<Properties>\n";
-  const std::size_t at = text->find(properties);
-  if (at == std::string::npos) {
-    *error = file.string() + " has no Properties section";
-    return false;
-  }
-  text->insert(at + properties.size(), open + value + close + "\n");
-  return true;
-}
-
-bool ReplaceRobloxSettings(const std::filesystem::path &file,
-                           const std::string &text, std::string *error) {
-  namespace fs = std::filesystem;
-  const fs::path temporary = file.string() + ".melon";
-  {
-    std::ofstream output(temporary, std::ios::binary | std::ios::trunc);
-    output << text;
-    if (!output.flush()) {
-      *error = "cannot write " + temporary.string();
-      return false;
-    }
-  }
-  std::error_code status_error;
-  fs::permissions(temporary, fs::status(file, status_error).permissions(),
-                  status_error);
-  std::error_code rename_error;
-  fs::rename(temporary, file, rename_error);
-  if (rename_error) {
-    fs::remove(temporary, rename_error);
-    *error = "cannot replace " + file.string();
-    return false;
-  }
-  return true;
-}
-
-struct RobloxSetting {
-  std::string type;
-  std::string name;
-  std::string value;
-};
-
-bool UpdateRobloxSettings(const std::filesystem::path &android_data_root,
-                          std::initializer_list<RobloxSetting> settings,
-                          std::string *error) {
-  const std::filesystem::path file = RobloxSettingsFile(android_data_root);
-  std::error_code exists_error;
-  if (!std::filesystem::exists(file, exists_error)) {
-    return true;
-  }
-  std::string text;
-  if (!ReadRobloxSettings(file, &text, error)) {
-    return false;
-  }
-  const std::string original = text;
-  for (const RobloxSetting &setting : settings) {
-    if (!SetRobloxSetting(&text, setting.type, setting.name, setting.value,
-                          file, error)) {
-      return false;
-    }
-  }
-  return text == original || ReplaceRobloxSettings(file, text, error);
-}
-
-}
-
-bool WriteRobloxQualityLevel(const std::filesystem::path &android_data_root,
-                             int level, std::string *error) {
-  return UpdateRobloxSettings(
-      android_data_root,
-      {{"token", "SavedQualityLevel", std::to_string(level)},
-       {"int", "GraphicsQualityLevel", std::to_string(level)}},
-      error);
-}
-
-bool WriteRobloxFramerateCap(const std::filesystem::path &android_data_root,
-                             int fps, std::string *error) {
-  return UpdateRobloxSettings(
-      android_data_root, {{"int", "FramerateCap", std::to_string(fps)}}, error);
-}
-
-bool WriteRobloxVrEnabled(const std::filesystem::path &android_data_root,
-                          std::string *error) {
-  return UpdateRobloxSettings(android_data_root,
-                              {{"bool", "VREnabled", "true"},
-                               {"bool", "HasEverUsedVR", "true"}},
-                              error);
+bool WriteRobloxVrEnabled(const std::filesystem::path& android_data_root,
+                          std::string* error) {
+  char* error_message = nullptr;
+  const std::string root = android_data_root.string();
+  if (melon_fps_write_vr(root.c_str(), &error_message) != 0) return true;
+  TakeError(error_message, error);
+  return false;
 }
 
 std::string DescribeRobloxQualitySettings(
-    const std::filesystem::path &android_data_root) {
-  std::ifstream input(
-      android_data_root / "files/appData/GlobalBasicSettings_13.xml",
-      std::ios::binary);
-  if (!input) return {};
-  const std::string text(std::istreambuf_iterator<char>(input), {});
-  std::string description;
-  for (const char *name : {"SavedQualityLevel", "GraphicsQualityLevel"}) {
-    // The element type differs (token or int), so match on the name only.
-    const std::string open = std::string("name=\"") + name + "\">";
-    const std::size_t found = text.find(open);
-    if (found == std::string::npos) continue;
-    const std::size_t start = found + open.size();
-    const std::size_t end = text.find('<', start);
-    if (end == std::string::npos) continue;
-    if (!description.empty()) description += ' ';
-    description += std::string(name) + "=" + text.substr(start, end - start);
-  }
-  return description;
+    const std::filesystem::path& android_data_root) {
+  const std::string root = android_data_root.string();
+  return TakeString(melon_fps_describe_quality(root.c_str()));
 }
 
-} // namespace runtime
-} // namespace melon
+}  // namespace runtime
+}  // namespace melon
