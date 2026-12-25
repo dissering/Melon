@@ -1,0 +1,17 @@
+[package]
+name = "discord-rpc"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Discord Desktop RPC session: presence activities over the local IPC socket (Rust port of src/runtime/discord_rpc.cc)"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 2

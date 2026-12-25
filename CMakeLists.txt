@@ -811,6 +811,23 @@ add_custom_command(
 add_custom_target(melon_runtime_config_rust DEPENDS "${MELON_RC_LIB}")
 add_dependencies(melon_runtime melon_runtime_config_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_RC_LIB}")
+set(MELON_DRPC_LIB
+    "${CMAKE_BINARY_DIR}/discord-rpc-rust/libdiscord_rpc.a")
+add_custom_command(
+  OUTPUT "${MELON_DRPC_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/discord-rpc-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/discord-rpc/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/discord-rpc-rust/target/release/libdiscord_rpc.a"
+          "${MELON_DRPC_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/discord-rpc/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/discord-rpc/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_discord_rpc_rust DEPENDS "${MELON_DRPC_LIB}")
+add_dependencies(melon_runtime melon_discord_rpc_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_DRPC_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers

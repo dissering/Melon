@@ -1,431 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Discord Desktop RPC (IPC socket framing, handshake, activity
+// publishing with rate limiting, and place-metadata caching) lives in
+// the Rust discord-rpc crate (crates/discord-rpc); this file is the
+// thin C++ wrapper behind the unchanged header API. Place-metadata
+// resolution stays a callback to the HTTPS-backed C++ implementation.
 #include "runtime/discord_rpc.h"
 
-#include <curl/curl.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <sys/un.h>
-#include <unistd.h>
-
-#include <algorithm>
-#include <array>
 #include <atomic>
-#include <cerrno>
-#include <chrono>
-#include <condition_variable>
-#include <cstdio>
-#include <cstdlib>
+#include <cstdint>
 #include <cstring>
-#include <deque>
-#include <limits>
-#include <mutex>
+#include <string>
+
 #include <nlohmann/json.hpp>
-#include <string_view>
-#include <unordered_map>
-#include <unordered_set>
-#include <utility>
-#include <vector>
 
-#include "runtime/https_json.h"
-#include "runtime/owned_pthread.h"
 #include "runtime/place_metadata.h"
-#include "runtime/roblox_universe.h"
 
-namespace melon {
-namespace runtime {
+extern "C" {
+void* melon_drpc_create(const char* config_json, size_t resolve_addr,
+                        void* resolve_ctx);
+char* melon_drpc_start(void* handle);
+void melon_drpc_stop(void* handle);
+void melon_drpc_destroy(void* handle);
+void melon_drpc_reconfigure(void* handle, const char* config_json);
+void melon_drpc_notify(void* handle, int phase, const char* request_json);
+char* melon_drpc_build_activity(const char* input_json);
+int melon_drpc_is_public_join(const char* request_json);
+char* melon_drpc_build_join_url(const char* request_json);
+void melon_drpc_free_string(char* text);
+}
+
+namespace melon::runtime {
 namespace {
 
-using Json = nlohmann::json;
-using melon::places::IsSafeExternalImageUrl;
-using melon::places::PlaceMetadata;
-using melon::places::ResolvePlaceMetadata;
-using melon::places::TruncateUtf8;
-
-constexpr std::size_t kMaximumDiscordFrameBytes = 1024U * 1024U;
-constexpr std::size_t kDiscordWorkerStackBytes = 16U * 1024U * 1024U;
-constexpr std::chrono::milliseconds kReconnectDelay{5000};
-constexpr std::chrono::seconds kDiscordActivityRateWindow{20};
-constexpr std::size_t kDiscordActivityRateLimit = 5;
-constexpr std::chrono::seconds kPlaceMetadataRetryBase{10};
-constexpr std::chrono::seconds kPlaceMetadataRetryMaximum{300};
-
-const char* PresencePhaseName(RobloxExperiencePresencePhase phase) {
-  switch (phase) {
-    case RobloxExperiencePresencePhase::kBrowsing:
-      return "browsing";
-    case RobloxExperiencePresencePhase::kJoining:
-      return "joining";
-    case RobloxExperiencePresencePhase::kPlaying:
-      return "playing";
-  }
-  return "unknown";
-}
-
-enum class DiscordOpcode : uint32_t {
-  kHandshake = 0,
-  kFrame = 1,
-  kClose = 2,
-  kPing = 3,
-  kPong = 4,
-};
-
-struct DiscordFrame {
-  DiscordOpcode opcode = DiscordOpcode::kClose;
-  std::string payload;
-};
-
-std::string DumpJson(const Json& value) {
-  return value.dump(-1, ' ', false, Json::error_handler_t::replace);
-}
-
-// Expands in one pass, so placeholder text inside a place name stays literal.
-// A template that expands an empty placeholder renders empty, so "by
-// {creator_name}" never shows a dangling "by".
-std::string RenderPresenceTemplate(std::string_view text,
-                                   std::string_view place_name,
-                                   std::string_view place_icon,
-                                   std::string_view creator_name) {
-  constexpr std::string_view kPlaceName = "{place_name}";
-  constexpr std::string_view kPlaceIcon = "{place_icon}";
-  constexpr std::string_view kCreatorName = "{creator_name}";
-  std::string rendered;
-  rendered.reserve(text.size());
-  std::size_t offset = 0;
-  const auto expand = [&](std::string_view token, std::string_view value) {
-    if (value.empty()) {
-      return false;
-    }
-    rendered += value;
-    offset += token.size();
-    return true;
-  };
-  while (offset < text.size()) {
-    const std::string_view rest = text.substr(offset);
-    if (rest.substr(0, kPlaceName.size()) == kPlaceName) {
-      if (!expand(kPlaceName, place_name)) return {};
-    } else if (rest.substr(0, kPlaceIcon.size()) == kPlaceIcon) {
-      if (!expand(kPlaceIcon, place_icon)) return {};
-    } else if (rest.substr(0, kCreatorName.size()) == kCreatorName) {
-      if (!expand(kCreatorName, creator_name)) return {};
-    } else {
-      rendered.push_back(text[offset]);
-      ++offset;
-    }
-  }
-  return rendered;
-}
-
-bool IsDiscordAssetKey(std::string_view key) {
-  return !key.empty() && key.size() <= 32 &&
-         std::all_of(key.begin(), key.end(), [](unsigned char byte) {
-           return (byte >= 'a' && byte <= 'z') ||
-                  (byte >= 'A' && byte <= 'Z') ||
-                  (byte >= '0' && byte <= '9') || byte == '_' || byte == '-';
-         });
-}
-
-std::string PercentEncode(std::string_view value) {
-  constexpr char hex[] = "0123456789ABCDEF";
-  std::string encoded;
-  encoded.reserve(value.size() * 3);
-  for (const unsigned char byte : value) {
-    if ((byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
-        (byte >= '0' && byte <= '9') || byte == '-' || byte == '_' ||
-        byte == '.' || byte == '~') {
-      encoded.push_back(static_cast<char>(byte));
-    } else {
-      encoded.push_back('%');
-      encoded.push_back(hex[byte >> 4U]);
-      encoded.push_back(hex[byte & 0x0fU]);
-    }
-  }
-  return encoded;
-}
-
-bool HasDiscordJoinTarget(const RobloxExperienceLaunchRequest& request) {
-  return request.place_id > 0 &&
-         (request.game_instance_id.empty() ||
-          (request.game_instance_id.size() <= 128 &&
-           std::none_of(request.game_instance_id.begin(),
-                        request.game_instance_id.end(),
-                        [](unsigned char byte) {
-                          return byte < 0x20 || byte == 0x7f;
-                        })));
-}
-
-bool WriteAll(int descriptor, const void* bytes, std::size_t size) {
-  const auto* next = static_cast<const unsigned char*>(bytes);
-  while (size != 0) {
-    const ssize_t written =
-        send(descriptor, next, size, MSG_NOSIGNAL | MSG_DONTWAIT);
-    if (written > 0) {
-      next += written;
-      size -= static_cast<std::size_t>(written);
-      continue;
-    }
-    if (written < 0 && errno == EINTR) {
-      continue;
-    }
-    if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-      pollfd event{descriptor, POLLOUT, 0};
-      if (poll(&event, 1, 1500) > 0 && (event.revents & POLLOUT) != 0) {
-        continue;
-      }
-    }
-    return false;
-  }
-  return true;
-}
-
-bool ReadAll(int descriptor, void* bytes, std::size_t size) {
-  auto* next = static_cast<unsigned char*>(bytes);
-  while (size != 0) {
-    const ssize_t received = recv(descriptor, next, size, 0);
-    if (received > 0) {
-      next += received;
-      size -= static_cast<std::size_t>(received);
-      continue;
-    }
-    if (received < 0 && errno == EINTR) {
-      continue;
-    }
-    return false;
-  }
-  return true;
-}
-
-void EncodeLittleEndian(uint32_t value, unsigned char* destination) {
-  destination[0] = static_cast<unsigned char>(value & 0xffU);
-  destination[1] = static_cast<unsigned char>((value >> 8U) & 0xffU);
-  destination[2] = static_cast<unsigned char>((value >> 16U) & 0xffU);
-  destination[3] = static_cast<unsigned char>((value >> 24U) & 0xffU);
-}
-
-uint32_t DecodeLittleEndian(const unsigned char* source) {
-  return static_cast<uint32_t>(source[0]) |
-         (static_cast<uint32_t>(source[1]) << 8U) |
-         (static_cast<uint32_t>(source[2]) << 16U) |
-         (static_cast<uint32_t>(source[3]) << 24U);
-}
-
-bool WriteFrame(int descriptor, DiscordOpcode opcode,
-                std::string_view payload) {
-  if (payload.size() > kMaximumDiscordFrameBytes ||
-      payload.size() > std::numeric_limits<uint32_t>::max()) {
-    return false;
-  }
-  std::array<unsigned char, 8> header{};
-  EncodeLittleEndian(static_cast<uint32_t>(opcode), header.data());
-  EncodeLittleEndian(static_cast<uint32_t>(payload.size()), header.data() + 4);
-  return WriteAll(descriptor, header.data(), header.size()) &&
-         WriteAll(descriptor, payload.data(), payload.size());
-}
-
-bool ReadFrame(int descriptor, DiscordFrame* frame) {
-  std::array<unsigned char, 8> header{};
-  if (frame == nullptr || !ReadAll(descriptor, header.data(), header.size())) {
-    return false;
-  }
-  const uint32_t length = DecodeLittleEndian(header.data() + 4);
-  if (length > kMaximumDiscordFrameBytes) {
-    return false;
-  }
-  frame->opcode = static_cast<DiscordOpcode>(DecodeLittleEndian(header.data()));
-  frame->payload.resize(length);
-  return length == 0 ||
-         ReadAll(descriptor, frame->payload.data(), frame->payload.size());
-}
-
-void LogDiscordRpcError(const DiscordFrame& frame) {
-  if (frame.opcode != DiscordOpcode::kFrame) {
-    return;
-  }
-  const Json response = Json::parse(frame.payload, nullptr, false);
-  if (!response.is_object()) {
-    return;
-  }
-  const auto event = response.find("evt");
-  if (event == response.end() || !event->is_string() ||
-      event->get_ref<const std::string&>() != "ERROR") {
-    return;
-  }
-  int64_t code = 0;
-  std::string message = "Discord rejected an RPC request";
-  const auto data = response.find("data");
-  if (data != response.end() && data->is_object()) {
-    const auto code_value = data->find("code");
-    if (code_value != data->end() && code_value->is_number_integer()) {
-      code = code_value->get<int64_t>();
-    }
-    const auto message_value = data->find("message");
-    if (message_value != data->end() && message_value->is_string()) {
-      message = TruncateUtf8(message_value->get<std::string>(), 256);
-      for (char& byte : message) {
-        if (static_cast<unsigned char>(byte) < 0x20U || byte == 0x7f) {
-          byte = ' ';
-        }
-      }
-    }
-  }
-  std::fprintf(stderr, "  [discord-rpc] request rejected code=%lld: %s\n",
-               static_cast<long long>(code), message.c_str());
-}
-
-std::vector<std::string> DiscordSocketDirectories() {
-  std::vector<std::string> directories;
-  const auto append = [&directories](const char* path) {
-    if (path != nullptr && path[0] != '\0') {
-      directories.emplace_back(path);
-    }
-  };
-  const char* runtime = std::getenv("XDG_RUNTIME_DIR");
-  append(runtime);
-  if (runtime != nullptr && runtime[0] != '\0') {
-    directories.emplace_back(std::string(runtime) +
-                             "/app/com.discordapp.Discord");
-    directories.emplace_back(std::string(runtime) +
-                             "/.flatpak/com.discordapp.Discord/xdg-run");
-    directories.emplace_back(std::string(runtime) + "/snap.discord");
-  }
-  append(std::getenv("TMPDIR"));
-  directories.emplace_back("/tmp");
-  directories.emplace_back("/run/user/" + std::to_string(getuid()));
-  std::unordered_set<std::string> unique;
-  std::vector<std::string> result;
-  for (std::string& directory : directories) {
-    if (unique.insert(directory).second) {
-      result.push_back(std::move(directory));
-    }
-  }
+std::string TakeDrpcString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_drpc_free_string(text);
   return result;
 }
 
-int ConnectDiscord() {
-  for (const std::string& directory : DiscordSocketDirectories()) {
-    for (int index = 0; index < 10; ++index) {
-      const std::string path =
-          directory + "/discord-ipc-" + std::to_string(index);
-      sockaddr_un address{};
-      address.sun_family = AF_UNIX;
-      if (path.size() >= sizeof(address.sun_path)) {
-        continue;
-      }
-      std::memcpy(address.sun_path, path.c_str(), path.size() + 1);
-      const int descriptor = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-      if (descriptor < 0) {
-        continue;
-      }
-      timeval timeout{2, 0};
-      (void)setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout,
-                       sizeof(timeout));
-      (void)setsockopt(descriptor, SOL_SOCKET, SO_SNDTIMEO, &timeout,
-                       sizeof(timeout));
-      if (connect(descriptor, reinterpret_cast<const sockaddr*>(&address),
-                  sizeof(address)) == 0) {
-        return descriptor;
-      }
-      (void)close(descriptor);
-    }
-  }
-  return -1;
+template <typename Function>
+size_t DrpcAddressOf(Function function) {
+  size_t address = 0;
+  std::memcpy(&address, &function, sizeof(address));
+  return address;
 }
 
-bool HandshakeDiscord(int descriptor, std::string_view application_id) {
-  Json handshake = {{"v", 1}, {"client_id", application_id}};
-  if (!WriteFrame(descriptor, DiscordOpcode::kHandshake, DumpJson(handshake))) {
-    return false;
-  }
-  for (int attempt = 0; attempt < 3; ++attempt) {
-    DiscordFrame frame;
-    if (!ReadFrame(descriptor, &frame)) {
-      return false;
-    }
-    if (frame.opcode == DiscordOpcode::kPing) {
-      if (!WriteFrame(descriptor, DiscordOpcode::kPong, frame.payload)) {
-        return false;
-      }
-      continue;
-    }
-    if (frame.opcode != DiscordOpcode::kFrame) {
-      return false;
-    }
-    const Json response = Json::parse(frame.payload, nullptr, false);
-    const auto event =
-        response.is_object() ? response.find("evt") : response.end();
-    return event != response.end() && event->is_string() &&
-           event->get_ref<const std::string&>() == "READY";
-  }
-  return false;
+nlohmann::json DrpcBlob(const std::string& contents) {
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) return nlohmann::json::object();
+  return blob;
 }
 
-Json ActivityJson(const DiscordRpcActivity& activity) {
-  // Discord rejects the whole activity when a text field is an empty string.
-  Json result = {{"type", 0}, {"instance", true}};
-  if (!activity.details.empty()) {
-    result["details"] = activity.details;
-  }
-  if (!activity.name.empty()) {
-    result["name"] = activity.name;
-  }
-  if (!activity.state.empty()) {
-    result["state"] = activity.state;
-  }
-  if (activity.start_timestamp.has_value()) {
-    result["timestamps"] = {{"start", *activity.start_timestamp}};
-  }
-  if (!activity.large_image.empty()) {
-    result["assets"] = {{"large_image", activity.large_image}};
-    if (!activity.large_text.empty()) {
-      result["assets"]["large_text"] = activity.large_text;
-    }
-    if (!activity.small_image.empty()) {
-      result["assets"]["small_image"] = activity.small_image;
-      if (!activity.small_text.empty()) {
-        result["assets"]["small_text"] = activity.small_text;
-      }
-    }
-  }
-  if (!activity.button_label.empty() && !activity.button_url.empty()) {
-    result["buttons"] = Json::array(
-        {{{"label", activity.button_label}, {"url", activity.button_url}}});
-  }
-  return result;
+nlohmann::json ConfigToJson(const DiscordRpcConfig& config) {
+  return {{"enabled", config.enabled},
+          {"show_place_name", config.show_place_name},
+          {"show_elapsed_time", config.show_elapsed_time},
+          {"join_enabled", config.join_enabled},
+          {"public_servers_only", config.public_servers_only},
+          {"join_button_label", config.join_button_label},
+          {"application_id", config.application_id},
+          {"text",
+           {{"title", config.text.title},
+            {"browsing", config.text.browsing},
+            {"joining", config.text.joining},
+            {"playing", config.text.playing},
+            {"state", config.text.state},
+            {"unknown_place", config.text.unknown_place}}},
+          {"images",
+           {{"large", config.images.large},
+            {"large_text", config.images.large_text},
+            {"small", config.images.small},
+            {"small_text", config.images.small_text}}}};
 }
 
-bool SetDiscordActivity(int descriptor, const DiscordRpcActivity* activity,
-                        uint64_t nonce) {
-  Json args = {{"pid", getpid()}};
-  args["activity"] = activity != nullptr ? ActivityJson(*activity) : Json();
-  const Json request = {{"cmd", "SET_ACTIVITY"},
-                        {"args", std::move(args)},
-                        {"nonce", std::to_string(nonce)}};
-  return WriteFrame(descriptor, DiscordOpcode::kFrame, DumpJson(request));
+nlohmann::json RequestToJson(const RobloxExperienceLaunchRequest& request) {
+  return {{"place_id", request.place_id},
+          {"game_instance_id", request.game_instance_id},
+          {"reserved_server_access_code", request.reserved_server_access_code},
+          {"access_code", request.access_code},
+          {"link_code", request.link_code}};
 }
 
-
-std::chrono::seconds PlaceMetadataRetryDelay(unsigned failures) {
-  const unsigned shift = std::min(failures, 5U);
-  return std::min(kPlaceMetadataRetryBase * (1U << shift),
-                  kPlaceMetadataRetryMaximum);
+extern "C" char* DrpcResolveTrampoline(int64_t place_id,
+                                       const std::atomic<bool>* cancel,
+                                       void* /*ctx*/) {
+  const auto metadata = places::ResolvePlaceMetadata(place_id, cancel);
+  const nlohmann::json doc = {{"name", metadata.name},
+                              {"creator_name", metadata.creator_name},
+                              {"icon_url", metadata.icon_url}};
+  return strdup(doc.dump().c_str());
 }
 
 }  // namespace
 
 bool IsPublicDiscordJoin(const RobloxExperienceLaunchRequest& request) {
-  return HasDiscordJoinTarget(request) &&
-         request.reserved_server_access_code.empty() &&
-         request.access_code.empty() && request.link_code.empty();
+  return melon_drpc_is_public_join(
+             RequestToJson(request).dump().c_str()) != 0;
 }
 
 std::string BuildDiscordJoinUrl(const RobloxExperienceLaunchRequest& request) {
-  if (!HasDiscordJoinTarget(request)) {
-    return {};
-  }
-  std::string url =
-      std::string(kDiscordJoinPage) + "#placeId=" + std::to_string(request.place_id);
-  if (!request.game_instance_id.empty()) {
-    url += "&gameInstanceId=" + PercentEncode(request.game_instance_id);
-  }
-  return url.size() <= 512 ? std::move(url) : std::string();
+  return TakeDrpcString(
+      melon_drpc_build_join_url(RequestToJson(request).dump().c_str()));
 }
 
 DiscordRpcActivity BuildDiscordRpcActivity(
@@ -433,429 +109,80 @@ DiscordRpcActivity BuildDiscordRpcActivity(
     const RobloxExperienceLaunchRequest* request, std::string place_name,
     int64_t session_started_at, std::string place_icon_url,
     std::string creator_name) {
-  const bool browsing = phase == RobloxExperiencePresencePhase::kBrowsing;
-  const bool joining_without_place =
-      phase == RobloxExperiencePresencePhase::kJoining && place_name.empty();
-  if (!browsing && place_name.empty()) {
-    place_name = config.text.unknown_place;
-  }
-  // Hidden or absent places expose nothing to any template, icons included.
-  const bool show_place =
-      !browsing && !joining_without_place && config.show_place_name;
-  const std::string_view shown_name =
-      show_place ? std::string_view(place_name) : std::string_view();
-  const std::string_view shown_icon =
-      show_place && IsSafeExternalImageUrl(place_icon_url)
-          ? std::string_view(place_icon_url)
-          : std::string_view();
-  const std::string_view shown_creator =
-      show_place ? std::string_view(creator_name) : std::string_view();
-  const auto render = [&](std::string_view text) {
-    return RenderPresenceTemplate(text, shown_name, shown_icon,
-                                  shown_creator);
-  };
-  const auto render_text = [&](std::string_view text) {
-    return TruncateUtf8(render(text), 128);
-  };
-  // Asset keys belong to the app they were uploaded to.
-  const bool keys = config.application_id != kRobloxDiscordApplicationId;
-  const auto is_image = [keys](std::string_view image) {
-    return IsSafeExternalImageUrl(image) || (keys && IsDiscordAssetKey(image));
-  };
-
+  const nlohmann::json input = {
+      {"config", ConfigToJson(config)},
+      {"phase", static_cast<int>(phase)},
+      {"request", request != nullptr ? RequestToJson(*request)
+                                     : nlohmann::json(nullptr)},
+      {"place_name", place_name},
+      {"session_started_at", session_started_at},
+      {"place_icon_url", place_icon_url},
+      {"creator_name", creator_name}};
+  const auto blob = DrpcBlob(
+      TakeDrpcString(melon_drpc_build_activity(input.dump().c_str())));
   DiscordRpcActivity activity;
-  activity.name = render_text(config.text.title);
-  activity.state = render_text(config.text.state);
-  if (browsing) {
-    activity.details = render_text(config.text.browsing);
-  } else if (joining_without_place) {
-    activity.details = render_text(config.text.joining);
-  } else {
-    if (config.show_place_name) {
-      activity.details = render_text(config.text.playing);
-    } else {
-      activity.details = std::move(activity.state);
-      activity.state.clear();
-    }
-    if (phase == RobloxExperiencePresencePhase::kPlaying &&
-        config.show_elapsed_time && session_started_at > 0) {
-      activity.start_timestamp = session_started_at;
-    }
-    if (phase == RobloxExperiencePresencePhase::kPlaying &&
-        config.join_enabled && request != nullptr &&
-        (!config.public_servers_only || IsPublicDiscordJoin(*request))) {
-      activity.button_url = BuildDiscordJoinUrl(*request);
-      if (!activity.button_url.empty()) {
-        activity.button_label = config.join_button_label;
-      }
-    }
+  activity.name = blob.value("name", std::string());
+  activity.details = blob.value("details", std::string());
+  activity.state = blob.value("state", std::string());
+  if (blob.contains("start_timestamp") &&
+      blob["start_timestamp"].is_number_integer()) {
+    activity.start_timestamp = blob["start_timestamp"].get<int64_t>();
+  } else if (blob.contains("start_timestamp") &&
+             blob["start_timestamp"].is_number_unsigned()) {
+    activity.start_timestamp =
+        static_cast<int64_t>(blob["start_timestamp"].get<uint64_t>());
   }
-  activity.large_image = render(config.images.large);
-  if (!is_image(activity.large_image)) {
-    activity.large_image.clear();
-    return activity;
-  }
-  activity.large_text = render_text(config.images.large_text);
-  activity.small_image = render(config.images.small);
-  if (is_image(activity.small_image)) {
-    activity.small_text = render_text(config.images.small_text);
-  } else {
-    activity.small_image.clear();
-  }
+  activity.large_image = blob.value("large_image", std::string());
+  activity.large_text = blob.value("large_text", std::string());
+  activity.small_image = blob.value("small_image", std::string());
+  activity.small_text = blob.value("small_text", std::string());
+  activity.button_label = blob.value("button_label", std::string());
+  activity.button_url = blob.value("button_url", std::string());
   return activity;
 }
 
 class DiscordRpcSession::Impl final {
  public:
   explicit Impl(DiscordRpcConfig config)
-      : config_(std::move(config)), shown_(config_) {}
+      : handle_(melon_drpc_create(
+            ConfigToJson(config).dump().c_str(),
+            DrpcAddressOf(&DrpcResolveTrampoline), nullptr)) {}
 
-  void Reconfigure(const DiscordRpcConfig& next) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    shown_ = next;
-    shown_.enabled = config_.enabled;
-    if (shown_.application_id.empty()) {
-      shown_.application_id = config_.application_id;
-    }
-    ++revision_;
-    condition_.notify_all();
-  }
-
-  ~Impl() { Stop(); }
+  ~Impl() { melon_drpc_destroy(handle_); }
 
   bool Start(std::string* detail) {
-    if (!config_.enabled) {
-      if (detail != nullptr) {
-        *detail = "disabled by runtime policy";
-      }
-      return true;
-    }
-    if (config_.application_id.empty()) {
-      if (detail != nullptr) {
-        *detail = "no Discord application ID is bundled";
-      }
-      return false;
-    }
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      if (started_) {
-        return true;
-      }
-      phase_ = RobloxExperiencePresencePhase::kBrowsing;
-      request_ = {};
-      revision_ = 1;
-    }
-    return StartWorker(detail);
+    const auto blob =
+        DrpcBlob(TakeDrpcString(melon_drpc_start(handle_)));
+    if (detail != nullptr) *detail = blob.value("detail", std::string());
+    return blob.value("ok", false);
   }
 
+  void Stop() { melon_drpc_stop(handle_); }
 
- private:
-  bool StartWorker(std::string* detail) {
-    EnsureCurlInitialized();
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      if (started_) return true;
-      stopping_ = false;
-      cancel_lookup_.store(false, std::memory_order_relaxed);
-    }
-    const int error =
-        worker_.Start(&Impl::RunWorker, this, kDiscordWorkerStackBytes);
-    if (error != 0) {
-      if (detail != nullptr) {
-        *detail =
-            "could not start Discord RPC worker: " + std::to_string(error);
-      }
-      return false;
-    }
-    std::lock_guard<std::mutex> lock(mutex_);
-    started_ = true;
-    return true;
-  }
-
- public:
-  void Stop() {
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      if (!started_ && !worker_.joinable()) {
-        return;
-      }
-      stopping_ = true;
-      cancel_lookup_.store(true, std::memory_order_relaxed);
-      condition_.notify_all();
-    }
-    if (worker_.joinable()) {
-      (void)worker_.WaitFor(-1, 1);
-    }
-    std::lock_guard<std::mutex> lock(mutex_);
-    started_ = false;
+  void Reconfigure(const DiscordRpcConfig& config) {
+    melon_drpc_reconfigure(handle_, ConfigToJson(config).dump().c_str());
   }
 
   void Update(RobloxExperiencePresencePhase phase,
               const RobloxExperienceLaunchRequest* request) {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (!started_ || stopping_) {
-      return;
-    }
-    phase_ = phase;
-    request_ = {};
+    std::string json;
+    const char* pointer = nullptr;
     if (request != nullptr) {
-      // Never pass access codes or canonical launch JSON to the Discord worker.
-      request_.place_id = request->place_id;
-      request_.game_instance_id = request->game_instance_id;
-      if (!request->reserved_server_access_code.empty()) {
-        request_.reserved_server_access_code = "present";
-      }
-      if (!request->access_code.empty()) {
-        request_.access_code = "present";
-      }
-      if (!request->link_code.empty()) {
-        request_.link_code = "present";
-      }
+      // Never pass access codes or canonical launch JSON to the worker.
+      const nlohmann::json doc = {
+          {"place_id", request->place_id},
+          {"game_instance_id", request->game_instance_id},
+          {"reserved_present", !request->reserved_server_access_code.empty()},
+          {"access_present", !request->access_code.empty()},
+          {"link_present", !request->link_code.empty()}};
+      json = doc.dump();
+      pointer = json.c_str();
     }
-    if (phase == RobloxExperiencePresencePhase::kPlaying) {
-      session_started_at_ =
-          std::chrono::duration_cast<std::chrono::seconds>(
-              std::chrono::system_clock::now().time_since_epoch())
-              .count();
-    } else {
-      session_started_at_ = 0;
-    }
-    ++revision_;
-    std::fprintf(stderr,
-                 "  [discord-rpc] queued phase=%s revision=%llu "
-                 "place_id=%lld\n",
-                 PresencePhaseName(phase_),
-                 static_cast<unsigned long long>(revision_),
-                 static_cast<long long>(request_.place_id));
-    condition_.notify_all();
+    melon_drpc_notify(handle_, static_cast<int>(phase), pointer);
   }
 
  private:
-  struct Desired {
-    RobloxExperiencePresencePhase phase =
-        RobloxExperiencePresencePhase::kBrowsing;
-    RobloxExperienceLaunchRequest request;
-    int64_t started_at = 0;
-    uint64_t revision = 0;
-    DiscordRpcConfig config;
-  };
-
-  struct CachedPlaceMetadata {
-    std::string name;
-    std::string creator_name;
-    std::string icon_url;
-    std::chrono::steady_clock::time_point next_attempt{};
-    unsigned failures = 0;
-  };
-
-  static void* RunWorker(void* context) {
-    static_cast<Impl*>(context)->Run();
-    return nullptr;
-  }
-
-  bool IsStopping() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return stopping_;
-  }
-
-  Desired Snapshot() {
-    std::lock_guard<std::mutex> lock(mutex_);
-    return {phase_,       request_,         session_started_at_, revision_,
-            shown_};
-  }
-
-  bool WaitForChange(uint64_t revision, std::chrono::milliseconds duration) {
-    std::unique_lock<std::mutex> lock(mutex_);
-    condition_.wait_for(lock, duration, [this, revision]() {
-      return stopping_ || revision_ != revision;
-    });
-    return !stopping_;
-  }
-
-  void Run() {
-    int descriptor = -1;
-    std::string connected_application;
-    uint64_t published_revision = 0;
-    uint64_t nonce = 1;
-    std::deque<std::chrono::steady_clock::time_point> activity_updates;
-    while (!IsStopping()) {
-      Desired desired = Snapshot();
-      std::string place_name;
-      std::string place_icon_url;
-      std::string creator_name;
-      bool resolve_metadata_after_publish = false;
-      if ((desired.phase == RobloxExperiencePresencePhase::kJoining ||
-           desired.phase == RobloxExperiencePresencePhase::kPlaying) &&
-          desired.request.place_id > 0) {
-        CachedPlaceMetadata& cached =
-            place_metadata_[desired.request.place_id];
-        place_name = cached.name;
-        place_icon_url = cached.icon_url;
-        creator_name = cached.creator_name;
-        if ((cached.name.empty() || cached.icon_url.empty()) &&
-            std::chrono::steady_clock::now() >= cached.next_attempt) {
-          resolve_metadata_after_publish = true;
-        }
-      }
-      // Discord fixes the application at the handshake.
-      if (descriptor >= 0 &&
-          connected_application != desired.config.application_id) {
-        (void)SetDiscordActivity(descriptor, nullptr, nonce++);
-        (void)close(descriptor);
-        descriptor = -1;
-      }
-      if (descriptor < 0) {
-        descriptor = ConnectDiscord();
-        if (descriptor < 0 ||
-            !HandshakeDiscord(descriptor, desired.config.application_id)) {
-          if (descriptor >= 0) {
-            (void)close(descriptor);
-            descriptor = -1;
-          }
-          if (!WaitForChange(desired.revision, kReconnectDelay)) {
-            break;
-          }
-          continue;
-        }
-        std::fprintf(stderr, "  [discord-rpc] connected to Discord Desktop\n");
-        connected_application = desired.config.application_id;
-        published_revision = 0;
-      }
-      const bool wait_for_place_metadata =
-          (desired.phase == RobloxExperiencePresencePhase::kJoining ||
-           desired.phase == RobloxExperiencePresencePhase::kPlaying) &&
-          desired.request.place_id > 0 && place_name.empty();
-      if (published_revision != desired.revision &&
-          !wait_for_place_metadata) {
-        const auto now = std::chrono::steady_clock::now();
-        while (!activity_updates.empty() &&
-               now - activity_updates.front() >= kDiscordActivityRateWindow) {
-          activity_updates.pop_front();
-        }
-        if (activity_updates.size() >= kDiscordActivityRateLimit) {
-          const auto delay =
-              std::chrono::duration_cast<std::chrono::milliseconds>(
-                  activity_updates.front() + kDiscordActivityRateWindow - now);
-          (void)WaitForChange(desired.revision, delay);
-          continue;
-        }
-        const DiscordRpcActivity activity = BuildDiscordRpcActivity(
-            desired.config, desired.phase,
-            desired.phase == RobloxExperiencePresencePhase::kBrowsing
-                ? nullptr
-                : &desired.request,
-            std::move(place_name), desired.started_at,
-            std::move(place_icon_url), std::move(creator_name));
-        if (!SetDiscordActivity(descriptor, &activity,
-                                nonce++)) {
-          (void)close(descriptor);
-          descriptor = -1;
-          continue;
-        }
-        std::fprintf(stderr,
-                     "  [discord-rpc] sent phase=%s revision=%llu\n",
-                     PresencePhaseName(desired.phase),
-                     static_cast<unsigned long long>(desired.revision));
-        activity_updates.push_back(std::chrono::steady_clock::now());
-        published_revision = desired.revision;
-      }
-
-      if (resolve_metadata_after_publish) {
-        const PlaceMetadata resolved =
-            ResolvePlaceMetadata(desired.request.place_id, &cancel_lookup_);
-        if (cancel_lookup_.load(std::memory_order_relaxed)) {
-          continue;
-        }
-        CachedPlaceMetadata& cached =
-            place_metadata_[desired.request.place_id];
-        bool changed = false;
-        if (!resolved.name.empty() && resolved.name != cached.name) {
-          cached.name = resolved.name;
-          changed = true;
-        }
-        if (!resolved.creator_name.empty() &&
-            resolved.creator_name != cached.creator_name) {
-          cached.creator_name = resolved.creator_name;
-          changed = true;
-        }
-        if (!resolved.icon_url.empty() &&
-            resolved.icon_url != cached.icon_url) {
-          cached.icon_url = resolved.icon_url;
-          changed = true;
-        }
-        if (cached.name.empty() || cached.icon_url.empty()) {
-          const auto delay = PlaceMetadataRetryDelay(cached.failures++);
-          cached.next_attempt = std::chrono::steady_clock::now() + delay;
-          std::fprintf(stderr,
-                       "  [discord-rpc] place metadata incomplete; retry in "
-                       "%llds place_id=%lld\n",
-                       static_cast<long long>(delay.count()),
-                       static_cast<long long>(desired.request.place_id));
-        } else {
-          cached.failures = 0;
-          cached.next_attempt = {};
-        }
-        if (Snapshot().revision != desired.revision) {
-          continue;
-        }
-        if (changed &&
-            (desired.phase == RobloxExperiencePresencePhase::kJoining ||
-             desired.phase == RobloxExperiencePresencePhase::kPlaying)) {
-          // Publish cached metadata through the normal rate limiter.
-          published_revision = 0;
-          continue;
-        }
-      }
-
-      pollfd event{descriptor, POLLIN, 0};
-      const int ready = poll(&event, 1, 500);
-      if (ready < 0 && errno == EINTR) {
-        continue;
-      }
-      if (ready < 0 || (ready > 0 && (event.revents &
-                                      (POLLERR | POLLHUP | POLLNVAL)) != 0)) {
-        (void)close(descriptor);
-        descriptor = -1;
-        continue;
-      }
-      if (ready > 0 && (event.revents & POLLIN) != 0) {
-        DiscordFrame frame;
-        if (!ReadFrame(descriptor, &frame)) {
-          (void)close(descriptor);
-          descriptor = -1;
-        } else if (frame.opcode == DiscordOpcode::kPing) {
-          if (!WriteFrame(descriptor, DiscordOpcode::kPong, frame.payload)) {
-            (void)close(descriptor);
-            descriptor = -1;
-          }
-        } else if (frame.opcode == DiscordOpcode::kClose) {
-          (void)close(descriptor);
-          descriptor = -1;
-        } else {
-          LogDiscordRpcError(frame);
-        }
-      }
-    }
-    if (descriptor >= 0) {
-      (void)SetDiscordActivity(descriptor, nullptr, nonce);
-      (void)close(descriptor);
-    }
-  }
-
-  const DiscordRpcConfig config_;
-  DiscordRpcConfig shown_;
-  std::mutex mutex_;
-  std::condition_variable condition_;
-  OwnedPthread worker_;
-  RobloxExperiencePresencePhase phase_ =
-      RobloxExperiencePresencePhase::kBrowsing;
-  RobloxExperienceLaunchRequest request_;
-  std::unordered_map<int64_t, CachedPlaceMetadata> place_metadata_;
-  int64_t session_started_at_ = 0;
-  uint64_t revision_ = 0;
-  bool started_ = false;
-  bool stopping_ = false;
-  std::atomic<bool> cancel_lookup_{false};
+  void* handle_ = nullptr;
 };
 
 DiscordRpcSession::DiscordRpcSession(DiscordRpcConfig config)
@@ -885,5 +212,4 @@ void DiscordRpcSession::Notify(void* context,
   }
 }
 
-}  // namespace runtime
-}  // namespace melon
+}  // namespace melon::runtime
