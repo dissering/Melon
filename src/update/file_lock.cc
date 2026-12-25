@@ -1,39 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// The timed exclusive lock lives in the Rust update-state crate
+// (crates/update-state); this file is the thin C++ wrapper behind the
+// unchanged header API.
 #include "update/file_lock.h"
 
-#include <sys/file.h>
+#include <string>
 
-#include <cerrno>
-#include <cstdio>
-#include <cstring>
-#include <thread>
+extern "C" {
+int melon_update_lock_within(int descriptor, long long wait_ms,
+                             const char* what, char** err_out);
+void melon_state_free_string(char* text);
+}
 
 namespace melon::update {
 
 bool LockExclusiveWithin(int descriptor, std::chrono::milliseconds wait,
                          std::string_view what, std::string* error) {
-  const auto deadline = std::chrono::steady_clock::now() + wait;
-  bool announced = false;
-  while (flock(descriptor, LOCK_EX | LOCK_NB) != 0) {
-    if (errno == EINTR) continue;
-    if (errno != EWOULDBLOCK) {
-      *error = "cannot lock " + std::string(what) + ": " + std::strerror(errno);
-      return false;
-    }
-    if (std::chrono::steady_clock::now() >= deadline) {
-      *error = "another Melon held the " + std::string(what) + " for " +
-               std::to_string(wait.count() / 1000) + " s";
-      return false;
-    }
-    if (!announced) {
-      announced = true;
-      std::fprintf(stderr,
-                   "  [update] waiting for another Melon to release the "
-                   "%.*s\n",
-                   static_cast<int>(what.size()), what.data());
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(250));
+  const std::string label(what);
+  char* error_message = nullptr;
+  const long long wait_ms = static_cast<long long>(wait.count());
+  if (melon_update_lock_within(descriptor, wait_ms, label.c_str(),
+                               error != nullptr ? &error_message : nullptr) !=
+      0) {
+    return true;
   }
-  return true;
+  if (error_message != nullptr) {
+    if (error != nullptr) *error = error_message;
+    melon_state_free_string(error_message);
+  }
+  return false;
 }
 
-}
+}  // namespace melon::update

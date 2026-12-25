@@ -1,0 +1,12 @@
+[package]
+name = "update-state"
+version = "0.1.0"
+edition = "2021"
+description = "Guarded state-file IO and timed file locking for Melon updates (Rust port of src/update/state_file.cc + file_lock.cc)"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+serde_json = "1"

@@ -453,6 +453,23 @@ add_custom_command(
 add_custom_target(melon_client_settings_policies_rust DEPENDS "${MELON_CS_LIB}")
 add_dependencies(melon_runtime melon_client_settings_policies_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_CS_LIB}")
+set(MELON_STATE_LIB
+    "${CMAKE_BINARY_DIR}/update-state-rust/libupdate_state.a")
+add_custom_command(
+  OUTPUT "${MELON_STATE_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/update-state-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/update-state/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/update-state-rust/target/release/libupdate_state.a"
+          "${MELON_STATE_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/update-state/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/update-state/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_update_state_rust DEPENDS "${MELON_STATE_LIB}")
+add_dependencies(melon_update melon_update_state_rust)
+target_link_libraries(melon_update PRIVATE "${MELON_STATE_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers
