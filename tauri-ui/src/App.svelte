@@ -10,6 +10,7 @@
   type Status = {
     melon_version: string;
     roblox_version: string;
+    roblox_updated_at: number;
     backend: string;
     render_width: string;
     render_height: string;
@@ -34,6 +35,10 @@
   let customValue = $state("");
   let quality = $state(0);
   let error = $state("");
+  let playingCounts = $state<Record<string, number>>({});
+  let joinOpen = $state(false);
+  let joinText = $state("");
+  let profileOpen = $state(false);
 
   const icon = (name: string, size = 20) =>
     `<svg viewBox="0 0 256 256" width="${size}" height="${size}" fill="currentColor" aria-hidden="true"><path d="${ICONS[name] ?? ""}"/></svg>`;
@@ -108,14 +113,17 @@
     refresh();
     loadSettings();
     loadFlags();
+    invoke<Record<string, number>>("get_playing_counts")
+      .then((counts) => (playingCounts = counts))
+      .catch(() => {});
     const t = setInterval(refresh, 5000);
     return () => clearInterval(t);
   });
 
-  async function play(placeId?: number) {
+  async function play(target?: string) {
     error = "";
     try {
-      await invoke("play", { placeId: placeId ? String(placeId) : null });
+      await invoke("play", { placeId: target ? target : null });
       setTimeout(refresh, 1200);
     } catch (e) {
       error = String(e);
@@ -175,80 +183,123 @@
     if (s < 86400) return `${Math.round(s / 3600)} hours ago`;
     return `${Math.round(s / 86400)} days ago`;
   };
+  const fmtDate = (epoch: number) =>
+    epoch > 0
+      ? new Date(epoch * 1000).toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "short",
+          year: "numeric",
+        })
+      : "";
+  const relDay = (ts: number) => {
+    const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const diff = Math.round((startOf(new Date()) - startOf(new Date(ts * 1000))) / 86400000);
+    if (diff <= 0) return "today";
+    if (diff === 1) return "yesterday";
+    return `${diff} days ago`;
+  };
+  const fmtCount = (n: number) => new Intl.NumberFormat("en-US").format(n);
+  const activeInstance = $derived(status?.instances?.[0]?.name ?? "default");
+  async function submitJoin() {
+    const target = joinText.trim();
+    if (!target) return;
+    joinOpen = false;
+    joinText = "";
+    await play(target);
+  }
 </script>
 
 <div class="window">
-  <nav class="rail" data-tauri-drag-region>
-    <img class="rail-logo" src="/melon.svg" alt="Melon" draggable="false" />
-    <button class:active={view === "home"} aria-label="Home" onclick={() => (view = "home")}>
-      {@html icon("house", 20)}
-    </button>
-    <button class:active={view === "stats"} aria-label="Activity" onclick={() => (view = "stats")}>
-      {@html icon("chart", 20)}
-    </button>
-    <button class:active={view === "settings"} aria-label="Settings" onclick={() => (view = "settings")}>
-      {@html icon("gear", 20)}
-    </button>
-    <div class="rail-spacer"></div>
-    <button aria-label="New instance" title="New instance" onclick={newInstance}>
-      {@html icon("plus", 20)}
-    </button>
-  </nav>
+  <header class="topbar" data-tauri-drag-region>
+    <div class="profile">
+      <button class="profile-btn" onclick={() => (profileOpen = !profileOpen)}>
+        <span>{activeInstance}</span>
+        {@html icon("caret", 13)}
+      </button>
+      {#if profileOpen}
+        <button class="dd-backdrop" aria-label="Close menu" onclick={() => (profileOpen = false)}></button>
+        <div class="profile-menu">
+          <div class="profile-menu-label">INSTANCES</div>
+          <button class="dd-item" onclick={() => (profileOpen = false)}>
+            <span>default</span>
+          </button>
+          {#each status?.instances ?? [] as inst}
+            <button class="dd-item" onclick={() => (profileOpen = false)}>
+              <span>{inst.name}</span><span class="muted">running · pid {inst.pid}</span>
+            </button>
+          {/each}
+          <button class="dd-item" onclick={async () => { profileOpen = false; await newInstance(); }}>
+            <span>New instance</span>
+          </button>
+        </div>
+      {/if}
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" class:active={view === "settings"} aria-label="Settings" title="Settings" onclick={() => (view = view === "settings" ? "home" : "settings")}>
+        {@html icon("squares-four", 18)}
+      </button>
+      <button class="icon-btn" class:active={view === "stats"} aria-label="Activity" title="Activity" onclick={() => (view = view === "stats" ? "home" : "stats")}>
+        {@html icon("list", 18)}
+      </button>
+      <button class="icon-btn" aria-label="Close" onclick={() => getCurrentWindow().close()}>
+        {@html icon("x", 17)}
+      </button>
+    </div>
+  </header>
 
   <main>
     {#key view}
     {#if view === "home"}
       <div class="scroll">
-        <section class="hero" data-tauri-drag-region>
-          {#key status?.recent?.[0]?.icon ?? ""}
-            <div
-              class="hero-bg"
-              style={status?.recent?.[0]?.icon
-                ? `background-image: linear-gradient(180deg, rgba(10,10,13,0.12) 30%, rgba(10,10,13,0.88) 82%), url('${status.recent[0].icon}'); background-size: cover; background-position: center;`
-                : undefined}
-            ></div>
-          {/key}
-
-          <div class="eyebrow">MOST PLAYED</div>
-          <h1>{heroName}</h1>
-          <button class="play-btn" onclick={() => play(status?.recent?.[0]?.place_id)}>
-            {@html icon("play", 15)} Play
-          </button>
+        <section class="hero2">
+          <div class="hero-left">
+            <h1 class="wordmark">Melon</h1>
+            <div class="ver-line">Stable {status?.melon_version ?? ""}</div>
+            <div class="roblox-line">
+              Roblox {status?.roblox_version ?? "—"}{#if status?.roblox_updated_at}<span class="dot-sep">·</span>updated {fmtDate(status.roblox_updated_at)}{/if}
+            </div>
+            <div class="hero-btns">
+              <button class="play-pill" onclick={() => play(status?.recent?.[0] ? String(status.recent[0].place_id) : undefined)}>
+                {@html icon("play", 15)} Play
+              </button>
+              <button class="join-pill" onclick={() => (joinOpen = !joinOpen)}>
+                {@html icon("link", 15)} Join
+              </button>
+            </div>
+            {#if joinOpen}
+              <form class="join-box" onsubmit={(e) => { e.preventDefault(); submitJoin(); }}>
+                <input
+                  type="text"
+                  placeholder="Paste a Roblox link or place ID"
+                  bind:value={joinText}
+                  autofocus
+                />
+                <button type="submit" class="join-go">Join</button>
+              </form>
+            {/if}
+          </div>
+          <div class="hero-art" aria-hidden="true">
+            <img src="/melon.svg" alt="" draggable="false" />
+          </div>
         </section>
 
-        <section class="cards">
-          <div class="card">
-            <h3>WEEKLY ACTIVITY</h3>
-            <div class="bars">
-              {#each (status?.weekly_hours ?? [0,0,0,0,0,0,0]) as h, i}
-                <div class="bar" class:dim={h === 0} style="height:{Math.max(6, (h / weekMax) * 100)}%; animation-delay:{i * 45}ms"></div>
-              {/each}
-            </div>
-            <div class="days">{#each days as d}<span>{d}</span>{/each}</div>
-            <div class="foot">HOURS PER DAY</div>
-          </div>
-          <div class="card">
-            <h3>YOUR STATS</h3>
-            <div class="stat-nums">
-              <div><div class="big">{(status?.total_hours ?? 0).toFixed(1)}h</div><div class="label">PLAYED</div></div>
-              <div><div class="big">{status?.sessions ?? 0}</div><div class="label">SESSIONS</div></div>
-            </div>
-            <div class="foot">ALL INSTANCES</div>
-          </div>
-          <div class="card">
-            <h3>RECENTLY PLAYED</h3>
-            <div class="tiles">
-              {#each status?.recent ?? [] as s}
-                <button class="tile" onclick={() => play(s.place_id)} title={s.name}>
-                  <div class="thumb">
-                    {#if s.icon}<img src={s.icon} alt="" loading="lazy" />{:else}{initials(s.name)}{/if}
-                  </div>
-                  <div class="tname">{s.name}</div>
-                </button>
-              {:else}
-                <p style="color:#8e8e97;font-size:12px">Games you join show up here.</p>
-              {/each}
-            </div>
+        <section class="jump">
+          <h2>Jump back in</h2>
+          <div class="jump-row">
+            {#each status?.recent ?? [] as s}
+              <button class="jump-card" onclick={() => play(String(s.place_id))} title={s.name}>
+                <span class="jump-thumb">
+                  {#if s.icon}<img src={s.icon} alt="" loading="lazy" />{:else}<span class="thumb-fallback">{initials(s.name)}</span>{/if}
+                  {#if playingCounts[String(s.place_id)] != null}
+                    <span class="playing-pill">{fmtCount(playingCounts[String(s.place_id)])} playing</span>
+                  {/if}
+                </span>
+                <span class="jump-title">{s.name}</span>
+                <span class="jump-sub">{relDay(s.last_played)}</span>
+              </button>
+            {:else}
+              <p class="jump-empty">Games you join show up here.</p>
+            {/each}
           </div>
         </section>
         {#if error}<p class="err">{error}</p>{/if}
@@ -285,7 +336,7 @@
             <h3>RECENT SERVERS</h3>
             {#each status?.recent ?? [] as s}
               <div class="sess-row">
-                <button class="circle-btn" aria-label="Play" onclick={() => play(s.place_id)}>{@html icon("play", 13)}</button>
+                <button class="circle-btn" aria-label="Play" onclick={() => play(String(s.place_id))}>{@html icon("play", 13)}</button>
                 <span>{s.name}</span><span class="muted">{ago(s.last_played)}</span>
               </div>
             {:else}
@@ -496,12 +547,5 @@
     {/if}
     {/key}
   </main>
-  <div class="window-controls">
-    <button class="circle-btn" aria-label="Minimize" onclick={() => getCurrentWindow().minimize()}>
-      {@html icon("minus", 15)}
-    </button>
-    <button class="circle-btn" aria-label="Close" onclick={() => getCurrentWindow().close()}>
-      {@html icon("x", 15)}
-    </button>
-  </div>
+
 </div>

@@ -161,6 +161,7 @@ pub struct InstanceInfo {
 pub struct Status {
     pub melon_version: String,
     pub roblox_version: String,
+    pub roblox_updated_at: u64,
     pub backend: String,
     pub render_width: String,
     pub render_height: String,
@@ -213,6 +214,7 @@ fn compute_status() -> Status {
     st.melon_version = melon_core_version();
     if let Some(cur) = read_json(&data_home().join("melon/current.json")) {
         st.roblox_version = cur.get("version_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        st.roblox_updated_at = cur.get("activated_at_epoch").and_then(|v| v.as_u64()).unwrap_or(0);
     }
     let yaml = fs::read_to_string(core_config_path()).unwrap_or_default();
     let get = |sec: &str, key: &str| yaml_get(&yaml, sec, key).unwrap_or_default();
@@ -245,7 +247,7 @@ fn compute_status() -> Status {
                 })
                 .collect();
             recent.sort_by_key(|s| std::cmp::Reverse(s.last_played));
-            recent.truncate(3);
+            recent.truncate(8);
             st.recent = recent;
         }
     }
@@ -300,6 +302,58 @@ fn cached_status() -> Status {
     let st = compute_status();
     *guard = Some((Instant::now(), st.clone()));
     st
+}
+
+/// Live player counts for the recent places, from Roblox's public
+/// games API via curl. Best-effort: empty map on any failure.
+#[tauri::command]
+fn get_playing_counts() -> std::collections::BTreeMap<String, u64> {
+    let mut counts = std::collections::BTreeMap::new();
+    let Some(doc) = read_json(&state_home().join("melon/servers.json")) else {
+        return counts;
+    };
+    let Some(servers) = doc.get("servers").and_then(|v| v.as_array()) else {
+        return counts;
+    };
+    let mut ids: Vec<String> = Vec::new();
+    for s in servers {
+        if let Some(id) = s.get("place_id").and_then(|v| v.as_u64()) {
+            if id > 0 && !ids.iter().any(|x| x == &id.to_string()) {
+                ids.push(id.to_string());
+            }
+        }
+    }
+    ids.truncate(16);
+    if ids.is_empty() {
+        return counts;
+    }
+    let url = format!(
+        "https://games.roblox.com/v1/games/multiget-place-details?placeIds={}",
+        ids.join(",")
+    );
+    let Ok(out) = Command::new("curl")
+        .args(["-fsSL", "-m", "6", &url])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return counts;
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let Ok(details) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return counts;
+    };
+    if let Some(items) = details.as_array() {
+        for item in items {
+            if let (Some(id), Some(playing)) = (
+                item.get("placeId").and_then(|v| v.as_u64()),
+                item.get("playing").and_then(|v| v.as_u64()),
+            ) {
+                counts.insert(id.to_string(), playing);
+            }
+        }
+    }
+    counts
 }
 
 #[tauri::command]
@@ -547,7 +601,7 @@ fn open_config_file() -> Result<(), String> {
 
 fn main() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![get_status, ping, play, play_new_instance, get_settings, set_setting, open_config_file, get_fflags, set_fflag, clear_fflags])
+        .invoke_handler(tauri::generate_handler![get_status, get_playing_counts, ping, play, play_new_instance, get_settings, set_setting, open_config_file, get_fflags, set_fflag, clear_fflags])
         .run(tauri::generate_context!())
         .expect("error while running Melon");
 }
