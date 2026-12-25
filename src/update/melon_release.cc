@@ -1,76 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+
+// Release parsing (latest-release document, version comparison, asset
+// naming, SHA256SUMS) and Ed25519 verification live in the Rust
+// melon-release crate (crates/melon-release); this file is the thin C++
+// wrapper behind the unchanged header API. Documents cross the FFI as
+// JSON text; the signature check stays binary-safe.
 #include "update/melon_release.h"
 
-#include <openssl/evp.h>
-#include <openssl/pem.h>
-
-#include <array>
-#include <charconv>
-#include <memory>
 #include <nlohmann/json.hpp>
+#include <string>
+
+extern "C" {
+char* melon_rel_parse_latest(const char* body);
+int melon_rel_compare(const char* a, const char* b, int* out);
+char* melon_rel_asset_name(int kind, const char* distro_version,
+                           const char* version);
+char* melon_rel_parse_sums(const char* text);
+int melon_rel_verify(const unsigned char* message, size_t message_len,
+                     const unsigned char* signature, size_t signature_len,
+                     const char* public_key_pem, char** err_out);
+void melon_rel_free_string(char* text);
+}
 
 namespace melon::update {
 namespace {
 
-constexpr const char* kDownloadPrefix = kReleaseDownloadPrefix;
+std::string TakeString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_rel_free_string(text);
+  return result;
+}
 
-bool Fail(std::string* error, std::string message) {
-  if (error != nullptr) *error = std::move(message);
+bool Fail(std::string* error, const std::string& message) {
+  if (error != nullptr) *error = message;
   return false;
 }
 
-std::optional<std::array<unsigned long, 3>> ParseVersion(std::string_view text) {
-  std::array<unsigned long, 3> parts{};
-  for (std::size_t i = 0; i < parts.size(); ++i) {
-    const char* begin = text.data();
-    const char* end = text.data() + text.size();
-    const auto [next, failure] = std::from_chars(begin, end, parts[i]);
-    if (failure != std::errc() || next == begin || next - begin > 6) {
-      return std::nullopt;
-    }
-    text.remove_prefix(static_cast<std::size_t>(next - begin));
-    if (i + 1 < parts.size()) {
-      if (text.empty() || text.front() != '.') return std::nullopt;
-      text.remove_prefix(1);
-    }
-  }
-  if (!text.empty()) return std::nullopt;
-  return parts;
-}
-
-// nlohmann's value() throws when the key holds another type.
-bool TrueFlag(const nlohmann::json& object, const char* key) {
-  const auto it = object.find(key);
-  return it != object.end() && !it->is_null() &&
-         !(it->is_boolean() && !it->get<bool>());
-}
-
-std::string TextOf(const nlohmann::json& object, const char* key) {
-  const auto it = object.find(key);
-  return it != object.end() && it->is_string() ? it->get<std::string>()
-                                               : std::string();
-}
-
-bool PlainName(std::string_view name) {
-  if (name.empty() || name.size() > 128 || name.front() == '.') return false;
-  for (const char c : name) {
-    const bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
-                    (c >= 'A' && c <= 'Z') || c == '.' || c == '_' ||
-                    c == '-' || c == '+';
-    if (!ok) return false;
-  }
-  return true;
-}
-
-std::optional<std::string> LowerHex64(std::string_view text) {
-  if (text.size() != 64) return std::nullopt;
-  std::string lower(text);
-  for (char& c : lower) {
-    if (c >= 'A' && c <= 'F') c = static_cast<char>(c - 'A' + 'a');
-    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) {
-      return std::nullopt;
-    }
-  }
-  return lower;
+std::string JsonError(const nlohmann::json& json) {
+  return json.is_object() ? json.value("error", std::string()) : std::string();
 }
 
 }  // namespace
@@ -83,103 +50,66 @@ const ReleaseAsset* MelonRelease::Find(std::string_view name) const {
 }
 
 std::optional<MelonRelease> ParseLatestRelease(std::string_view body,
-                                                  std::string* error) {
-  const nlohmann::json json =
-      nlohmann::json::parse(body.begin(), body.end(), nullptr, false);
-  if (!json.is_object()) {
-    Fail(error, "GitHub returned no usable release");
-    return std::nullopt;
-  }
-  if (TrueFlag(json, "draft") || TrueFlag(json, "prerelease")) {
-    Fail(error, "the latest release is not final");
-    return std::nullopt;
-  }
-  const std::string tag = TextOf(json, "tag_name");
-  if (tag.size() < 2 || tag.front() != 'v' ||
-      !ParseVersion(std::string_view(tag).substr(1))) {
-    Fail(error, "the latest release tag " + tag + " is not vX.Y.Z");
+                                               std::string* error) {
+  const std::string text(body);
+  const std::string contents = TakeString(melon_rel_parse_latest(text.c_str()));
+  const auto json = nlohmann::json::parse(contents, nullptr, false);
+  if (json.is_discarded() || !json.is_object() || !json.value("ok", false)) {
+    Fail(error, JsonError(json).empty() ? "GitHub returned no usable release"
+                                        : JsonError(json));
     return std::nullopt;
   }
   MelonRelease release;
-  release.version = tag.substr(1);
-  release.page = TextOf(json, "html_url");
-  const auto assets = json.find("assets");
-  if (assets == json.end() || !assets->is_array()) {
-    Fail(error, "the latest release lists no files");
-    return std::nullopt;
-  }
-  const std::string prefix = std::string(kDownloadPrefix) + tag + "/";
-  for (const nlohmann::json& item : *assets) {
-    if (!item.is_object()) {
-      Fail(error, "the latest release lists a malformed file");
-      return std::nullopt;
+  release.version = json.value("version", std::string());
+  release.page = json.value("page", std::string());
+  if (json.contains("assets") && json["assets"].is_array()) {
+    for (const auto& item : json["assets"]) {
+      ReleaseAsset asset;
+      asset.name = item.value("name", std::string());
+      asset.url = item.value("url", std::string());
+      asset.size = item.value("size", std::uint64_t{0});
+      release.assets.push_back(std::move(asset));
     }
-    ReleaseAsset asset;
-    asset.name = TextOf(item, "name");
-    asset.url = TextOf(item, "browser_download_url");
-    const auto size = item.find("size");
-    if (!PlainName(asset.name) || asset.url != prefix + asset.name ||
-        size == item.end() || !size->is_number_unsigned()) {
-      Fail(error, "the latest release lists an unexpected file " + asset.name);
-      return std::nullopt;
-    }
-    asset.size = size->get<std::uint64_t>();
-    release.assets.push_back(std::move(asset));
   }
   return release;
 }
 
 std::optional<int> CompareVersions(std::string_view a, std::string_view b) {
-  const auto left = ParseVersion(a);
-  const auto right = ParseVersion(b);
-  if (!left || !right) return std::nullopt;
-  return *left < *right ? -1 : (*left > *right ? 1 : 0);
+  const std::string left(a);
+  const std::string right(b);
+  int compared = 0;
+  if (melon_rel_compare(left.c_str(), right.c_str(), &compared) == 0) {
+    return std::nullopt;
+  }
+  return compared;
 }
 
 std::optional<std::string> AssetNameFor(const InstallMethod& method,
                                         std::string_view version) {
-  const std::string v(version);
-  switch (method.kind) {
-    case InstallKind::kAppImage:
-      return "Melon-x86_64.AppImage";
-    case InstallKind::kDeb:
-      return "melon_" + v + "_amd64.deb";
-    case InstallKind::kRpm:
-      if (method.distro_version.empty() || !PlainName(method.distro_version)) {
-        return std::nullopt;
-      }
-      return "melon-" + v + "-1.fc" + method.distro_version + ".x86_64.rpm";
-    case InstallKind::kArch:
-    case InstallKind::kFlatpak:
-    case InstallKind::kNix:
-    case InstallKind::kSource:
-      return std::nullopt;
-  }
-  return std::nullopt;
+  const std::string distro = method.distro_version;
+  const std::string text(version);
+  char* name = melon_rel_asset_name(static_cast<int>(method.kind),
+                                    distro.c_str(), text.c_str());
+  if (name == nullptr) return std::nullopt;
+  return TakeString(name);
 }
 
 std::optional<std::map<std::string, std::string>> ParseSums(
     std::string_view text, std::string* error) {
+  const std::string body(text);
+  const std::string contents = TakeString(melon_rel_parse_sums(body.c_str()));
+  const auto json = nlohmann::json::parse(contents, nullptr, false);
+  if (json.is_discarded() || !json.is_object() || !json.value("ok", false)) {
+    Fail(error, JsonError(json).empty() ? "SHA256SUMS has a malformed line"
+                                        : JsonError(json));
+    return std::nullopt;
+  }
   std::map<std::string, std::string> sums;
-  while (!text.empty()) {
-    const std::size_t end = text.find('\n');
-    const std::string_view line = text.substr(0, end);
-    text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
-    if (line.empty()) continue;
-    const auto hash = line.size() >= 67 ? LowerHex64(line.substr(0, 64))
-                                        : std::nullopt;
-    if (!hash || line[64] != ' ' || (line[65] != ' ' && line[65] != '*')) {
-      Fail(error, "SHA256SUMS has a malformed line");
-      return std::nullopt;
-    }
-    const std::string name(line.substr(66));
-    if (!PlainName(name)) {
-      Fail(error, "SHA256SUMS names an unexpected file " + name);
-      return std::nullopt;
-    }
-    if (!sums.emplace(name, *hash).second) {
-      Fail(error, "SHA256SUMS lists " + name + " twice");
-      return std::nullopt;
+  if (json.contains("sums") && json["sums"].is_object()) {
+    for (const auto& [name, hash] : json["sums"].items()) {
+      if (hash.is_string()) {
+        sums[name] = hash.get<std::string>();
+      }
     }
   }
   return sums;
@@ -187,32 +117,20 @@ std::optional<std::map<std::string, std::string>> ParseSums(
 
 bool VerifyEd25519(std::string_view message, std::string_view signature,
                    std::string_view public_key_pem, std::string* error) {
-  if (signature.size() != 64) {
-    return Fail(error, "the release signature is not 64 bytes");
+  const std::string pem(public_key_pem);
+  char* error_message = nullptr;
+  const int ok = melon_rel_verify(
+      reinterpret_cast<const unsigned char*>(message.data()), message.size(),
+      reinterpret_cast<const unsigned char*>(signature.data()),
+      signature.size(), pem.c_str(), &error_message);
+  if (ok != 0) return true;
+  if (error_message != nullptr) {
+    if (error != nullptr) *error = error_message;
+    melon_rel_free_string(error_message);
+  } else if (error != nullptr) {
+    *error = "the release signature does not match";
   }
-  std::unique_ptr<BIO, decltype(&BIO_free)> bio(
-      BIO_new_mem_buf(public_key_pem.data(),
-                      static_cast<int>(public_key_pem.size())),
-      BIO_free);
-  std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
-      bio ? PEM_read_bio_PUBKEY(bio.get(), nullptr, nullptr, nullptr)
-          : nullptr,
-      EVP_PKEY_free);
-  if (!key || EVP_PKEY_get_id(key.get()) != EVP_PKEY_ED25519) {
-    return Fail(error, "the release key is not an Ed25519 key");
-  }
-  std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> context(
-      EVP_MD_CTX_new(), EVP_MD_CTX_free);
-  if (!context || EVP_DigestVerifyInit(context.get(), nullptr, nullptr,
-                                       nullptr, key.get()) != 1) {
-    return Fail(error, "cannot check the release signature");
-  }
-  const int verified = EVP_DigestVerify(
-      context.get(), reinterpret_cast<const unsigned char*>(signature.data()),
-      signature.size(), reinterpret_cast<const unsigned char*>(message.data()),
-      message.size());
-  if (verified != 1) return Fail(error, "the release signature does not match");
-  return true;
+  return false;
 }
 
 }  // namespace melon::update
