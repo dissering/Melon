@@ -862,6 +862,73 @@ fn reap_logger(child: i32) {
     }
 }
 
+
+#[repr(C)]
+struct AddrinfoHints {
+    ai_flags: i32,
+    ai_family: i32,
+    ai_socktype: i32,
+    ai_protocol: i32,
+    ai_addrlen: u32,
+    ai_addr: *mut std::ffi::c_void,
+    ai_canonname: *mut c_char,
+    ai_next: *mut std::ffi::c_void,
+}
+
+extern "C" {
+    fn getaddrinfo(
+        node: *const c_char,
+        service: *const c_char,
+        hints: *const AddrinfoHints,
+        res: *mut *mut std::ffi::c_void,
+    ) -> i32;
+    fn freeaddrinfo(res: *mut std::ffi::c_void);
+}
+
+/// Loads the NSS modules (files/dns/myhostname) serially on this thread.
+///
+/// libcurl's threaded resolver dlopens NSS modules from its worker
+/// threads during the first DNS lookup; if such a thread is cancelled
+/// by a concurrent curl_multi_cleanup while holding glibc's loader
+/// lock, the lock stays locked by a dead thread and every later
+/// dlopen deadlocks the process at startup. Loading the modules here,
+/// before any resolver threads or forks exist, removes the race.
+extern "C" {
+    fn gethostname(name: *mut c_char, len: usize) -> i32;
+}
+
+fn preload_query(name: &str, hints: &AddrinfoHints) {
+    let Ok(cs) = CString::new(name) else { return };
+    let mut res: *mut std::ffi::c_void = std::ptr::null_mut();
+    let rc = unsafe { getaddrinfo(cs.as_ptr(), std::ptr::null(), hints, &mut res) };
+    if rc == 0 && !res.is_null() {
+        unsafe { freeaddrinfo(res) };
+    }
+}
+
+pub fn preload_nss_modules() {
+    let hints = AddrinfoHints {
+        ai_flags: 0,
+        ai_family: 0,
+        ai_socktype: 0,
+        ai_protocol: 0,
+        ai_addrlen: 0,
+        ai_addr: std::ptr::null_mut(),
+        ai_canonname: std::ptr::null_mut(),
+        ai_next: std::ptr::null_mut(),
+    };
+    // "localhost" resolves from /etc/hosts and never reaches the later
+    // NSS modules; the machine hostname reaches myhostname, and a
+    // guaranteed miss reaches dns.
+    let mut host_buf = [0u8; 256];
+    if unsafe { gethostname(host_buf.as_mut_ptr() as *mut c_char, host_buf.len()) } == 0 {
+        if let Ok(hostname) = std::ffi::CStr::from_bytes_until_nul(&host_buf) {
+            preload_query(&hostname.to_string_lossy(), &hints);
+        }
+    }
+    preload_query("melon-nss-preload.invalid", &hints);
+}
+
 pub fn start_session(
     state: &mut SessionLogState,
     env: &EnvMap,
@@ -875,6 +942,7 @@ pub fn start_session(
         return;
     }
     state.attempted = true;
+    preload_nss_modules();
 
     let sessions = logs_root.join("sessions");
     if let Err(error) = ensure_private_directory(logs_root) {
