@@ -73,14 +73,14 @@ using melon::ui::SettingsPage;
 
 using melon::platform::kApplicationId;
 
-// Night theme: always dark, neutral greys and one muted violet accent. Dialogs
-// read the same variables, so they match.
+// Night theme: always dark, accentless neutral greys (no colour accent).
+// Dialogs read the same variables, so they match.
 constexpr char kWindowStyle[] = R"(
 /* GTK sets symbolic stroke width from this weight, not the SVG; 400 reads
    faint at 16 px next to the labels. */
 image { -gtk-icon-weight: 700; }
 :root {
-  --accent-bg-color: #5b4a9c; --accent-color: #a594e0; --accent-fg-color: #ffffff;
+  --accent-bg-color: #6e6e73; --accent-color: #b8b8bc; --accent-fg-color: #ffffff;
   --window-bg-color: #1f1f23; --window-fg-color: #e6e6ea;
   --view-bg-color: #1f1f23; --view-fg-color: #e6e6ea;
   --headerbar-bg-color: #1f1f23; --headerbar-backdrop-color: #1f1f23;
@@ -155,8 +155,8 @@ headerbar.over-banner { background: none; box-shadow: none; }
 .home-banner { min-height: 292px; }
 .home-banner-fill {
   background-color: #26252c;
-  background-image: linear-gradient(to bottom, alpha(#5b4a9c, 0.1),
-                                    alpha(#5b4a9c, 0) 55%);
+  background-image: linear-gradient(to bottom, alpha(#6e6e73, 0.1),
+                                    alpha(#6e6e73, 0) 55%);
 }
 .home-banner-shade {
   background-image: linear-gradient(to right, alpha(#0e0e12, 0.72),
