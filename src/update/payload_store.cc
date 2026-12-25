@@ -31,8 +31,22 @@
 #include "update/compatibility_catalog.h"
 #include "update/payload_integrity.h"
 
+extern "C" {
+int melon_ps_valid_payload_id(const char* value);
+char* melon_ps_read_manifest(const char* path, int missing_ok);
+char* melon_ps_garbage_candidates(const char* root, const char* keep_json);
+void melon_state_free_string(char* text);
+}
+
 namespace melon::update {
 namespace {
+
+std::string TakePsString(char* text) {
+  std::string result = text != nullptr ? text : "";
+  melon_state_free_string(text);
+  return result;
+}
+
 
 class StoreLock final {
  public:
@@ -66,21 +80,8 @@ class StoreLock final {
 };
 
 bool ValidPayloadId(std::string_view value) {
-  const std::size_t dash = value.find('-');
-  if (dash == std::string_view::npos || dash == 0 ||
-      value.size() - dash - 1 != 40) {
-    return false;
-  }
-  for (std::size_t index = 0; index < value.size(); ++index) {
-    if (index == dash) continue;
-    const unsigned char character = value[index];
-    if ((index < dash && !std::isdigit(character)) ||
-        (index > dash && !std::isdigit(character) &&
-         !(character >= 'a' && character <= 'f'))) {
-      return false;
-    }
-  }
-  return true;
+  const std::string text(value);
+  return melon_ps_valid_payload_id(text.c_str()) != 0;
 }
 
 std::string ReadRegular(const std::filesystem::path& path, std::size_t maximum,
@@ -484,26 +485,16 @@ struct ManifestIdentity {
 ManifestIdentity ReadManifest(const std::filesystem::path& path,
                               bool missing_ok = false) {
   ManifestIdentity result;
-  result.contents = ReadRegular(path, 1024U * 1024U, &result.error, missing_ok);
-  if (!result.error.empty() || result.contents.empty()) return result;
-  const nlohmann::json document =
-      nlohmann::json::parse(result.contents, nullptr, false, true);
-  if (document.is_discarded() || !document.is_object() ||
-      !document.contains("schema_version") ||
-      !document["schema_version"].is_number_integer() ||
-      document["schema_version"] != 1 ||
-      !document.contains("payload_id") || !document["payload_id"].is_string()) {
+  const std::string contents = TakePsString(
+      melon_ps_read_manifest(path.c_str(), missing_ok ? 1 : 0));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
     result.error = "active payload manifest is invalid";
     return result;
   }
-  result.payload_id = document["payload_id"].get<std::string>();
-  if (!ValidPayloadId(result.payload_id) ||
-      !document.contains("payload_path") ||
-      !document["payload_path"].is_string() ||
-      document["payload_path"].get_ref<const std::string&>() !=
-          "payloads/" + result.payload_id) {
-    result.error = "active payload manifest identity is invalid";
-  }
+  result.payload_id = blob.value("payload_id", std::string());
+  result.contents = blob.value("contents", std::string());
+  result.error = blob.value("error", std::string());
   return result;
 }
 
@@ -1102,55 +1093,28 @@ PayloadGarbageResult PayloadStore::CollectGarbage(
   // Every start gets here, and recovery hashes the whole installed payload, so
   // that is left to the next publication.
   if (!NoPendingRecovery(root_, &result.error)) return result;
-  std::set<std::string> retained(keep.begin(), keep.end());
-  for (const char* manifest : {"current.json", "previous_good.json"}) {
-    const ManifestIdentity identity = ReadManifest(root_ / manifest, true);
-    if (!identity.error.empty()) {
-      // Nothing is deleted from a store whose own manifests cannot be read.
-      result.error = identity.error;
-      return result;
-    }
-    if (!identity.payload_id.empty()) retained.insert(identity.payload_id);
+  // Candidate selection lives in the Rust update-state crate; tree
+  // removal below stays here.
+  nlohmann::json keep_json = nlohmann::json::array();
+  for (const std::string& id : keep) {
+    keep_json.push_back(id);
   }
-  std::error_code filesystem_error;
-  std::vector<std::filesystem::path> superseded;
-  std::filesystem::directory_iterator iterator(
-      root_ / "payloads", std::filesystem::directory_options::none,
-      filesystem_error);
-  const std::filesystem::directory_iterator end;
-  while (!filesystem_error && iterator != end) {
-    const std::filesystem::path entry = iterator->path();
-    const std::string name = entry.filename().string();
-    const auto status = iterator->symlink_status(filesystem_error);
-    if (filesystem_error) break;
-    // Also the workspace a killed Stage left behind, just as large.
-    const bool collectable =
-        (ValidPayloadId(name) && retained.find(name) == retained.end()) ||
-        name.rfind(".stage-", 0) == 0;
-    if (std::filesystem::is_directory(status) &&
-        !std::filesystem::is_symlink(status) && collectable) {
-      superseded.push_back(entry);
-    }
-    iterator.increment(filesystem_error);
-  }
-  if (filesystem_error) {
+  const std::string contents = TakePsString(melon_ps_garbage_candidates(
+      root_.c_str(), keep_json.dump().c_str()));
+  const auto blob = nlohmann::json::parse(contents, nullptr, false);
+  if (blob.is_discarded() || !blob.is_object()) {
     result.error = "cannot inspect the payload store";
     return result;
   }
-  // Nothing ever reads a quarantined tree back; it is a copy set aside by a
-  // collision and it is the same 600 MiB as a payload.
-  std::error_code quarantine_error;
-  std::filesystem::directory_iterator quarantine(
-      root_ / "quarantine", std::filesystem::directory_options::none,
-      quarantine_error);
-  while (!quarantine_error && quarantine != end) {
-    const auto status = quarantine->symlink_status(quarantine_error);
-    if (quarantine_error) break;
-    if (std::filesystem::is_directory(status) &&
-        !std::filesystem::is_symlink(status)) {
-      superseded.push_back(quarantine->path());
+  result.error = blob.value("error", std::string());
+  if (!result.error.empty()) return result;
+  std::vector<std::filesystem::path> superseded;
+  if (blob.contains("candidates") && blob["candidates"].is_array()) {
+    for (const auto& candidate : blob["candidates"]) {
+      if (candidate.is_string()) {
+        superseded.emplace_back(candidate.get<std::string>());
+      }
     }
-    quarantine.increment(quarantine_error);
   }
   for (const std::filesystem::path& payload : superseded) {
     if (RemovePayloadTree(payload, &result.freed_bytes)) {

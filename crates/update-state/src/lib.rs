@@ -1322,6 +1322,207 @@ pub extern "C" fn melon_uc_lacks_fmod(text: *const c_char) -> i32 {
     if lacks_fmod_bridge(&cstr(text)) { 1 } else { 0 }
 }
 
+
+// --------------------------------------------------------- payload store --
+//
+// Port of ValidPayloadId / ReadRegular / ReadManifest and the
+// CollectGarbage selection logic from payload_store.cc. Tree removal
+// and publication stay in C++.
+
+pub fn valid_payload_id(value: &[u8]) -> bool {
+    let Some(dash) = value.iter().position(|b| *b == b'-') else {
+        return false;
+    };
+    if dash == 0 || value.len() - dash - 1 != 40 {
+        return false;
+    }
+    value.iter().enumerate().all(|(index, &c)| {
+        index == dash
+            || if index < dash {
+                c.is_ascii_digit()
+            } else {
+                c.is_ascii_digit() || (b'a'..=b'f').contains(&c)
+            }
+    })
+}
+
+fn read_regular_bounded(
+    path: &Path,
+    maximum: u64,
+    missing_ok: bool,
+) -> Result<String, String> {
+    use std::io::Read as _;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true).custom_flags(O_NOFOLLOW | O_CLOEXEC);
+    let mut file = match opts.open(path) {
+        Ok(f) => f,
+        Err(e) if missing_ok && e.raw_os_error() == Some(2) => return Ok(String::new()),
+        Err(_) => {
+            return Err(format!(
+                "cannot open payload-store file: {}",
+                path.display()
+            ))
+        }
+    };
+    match file.metadata() {
+        Ok(meta) if meta.is_file() && meta.len() <= maximum => {}
+        _ => return Err("payload-store file is not a bounded regular file".to_string()),
+    }
+    let mut contents = String::new();
+    match file.read_to_string(&mut contents) {
+        Ok(_) => Ok(contents),
+        Err(_) => Err("cannot read payload-store file".to_string()),
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ManifestIdentity {
+    pub payload_id: String,
+    pub contents: String,
+    pub error: String,
+}
+
+pub fn read_payload_manifest(path: &Path, missing_ok: bool) -> ManifestIdentity {
+    let mut result = ManifestIdentity::default();
+    match read_regular_bounded(path, 1024 * 1024, missing_ok) {
+        Ok(contents) => result.contents = contents,
+        Err(error) => {
+            result.error = error;
+            return result;
+        }
+    }
+    if result.contents.is_empty() {
+        return result;
+    }
+    let document: serde_json::Value =
+        serde_json::from_str(&result.contents).unwrap_or(serde_json::Value::Null);
+    let schema_ok = document.is_object()
+        && document.get("schema_version").and_then(|v| v.as_i64()) == Some(1)
+        && matches!(document.get("payload_id"), Some(serde_json::Value::String(_)));
+    if !schema_ok {
+        result.error = "active payload manifest is invalid".to_string();
+        return result;
+    }
+    result.payload_id = document["payload_id"].as_str().unwrap_or("").to_string();
+    let expected_path = format!("payloads/{}", result.payload_id);
+    if !valid_payload_id(result.payload_id.as_bytes())
+        || document.get("payload_path").and_then(|v| v.as_str()) != Some(expected_path.as_str())
+    {
+        result.error = "active payload manifest identity is invalid".to_string();
+    }
+    result
+}
+
+pub fn garbage_candidates(root: &Path, keep: &[String]) -> Result<Vec<PathBuf>, String> {
+    use std::collections::HashSet;
+    let mut retained: HashSet<String> = keep.iter().cloned().collect();
+    for manifest in ["current.json", "previous_good.json"] {
+        let identity = read_payload_manifest(&root.join(manifest), true);
+        if !identity.error.is_empty() {
+            return Err(identity.error);
+        }
+        if !identity.payload_id.is_empty() {
+            retained.insert(identity.payload_id);
+        }
+    }
+    let mut superseded: Vec<PathBuf> = Vec::new();
+    let mut io_error = false;
+    match std::fs::read_dir(root.join("payloads")) {
+        Ok(entries) => {
+            for entry in entries {
+                let entry = match entry {
+                    Ok(e) => e,
+                    Err(_) => {
+                        io_error = true;
+                        break;
+                    }
+                };
+                let name_bytes = entry.file_name();
+                let name = name_bytes.as_os_str().as_bytes();
+                let meta = match std::fs::symlink_metadata(entry.path()) {
+                    Ok(m) => m,
+                    Err(_) => {
+                        io_error = true;
+                        break;
+                    }
+                };
+                let collectable = (valid_payload_id(name)
+                    && !retained.contains(&entry.file_name().to_string_lossy().to_string()))
+                    || name.starts_with(b".stage-");
+                if meta.is_dir() && !meta.file_type().is_symlink() && collectable {
+                    superseded.push(entry.path());
+                }
+            }
+        }
+        Err(_) => io_error = true,
+    }
+    if io_error {
+        return Err("cannot inspect the payload store".to_string());
+    }
+    // Quarantined trees are never read back; collect them all. Iteration
+    // errors here are silent in the C++ (loop just stops).
+    if let Ok(entries) = std::fs::read_dir(root.join("quarantine")) {
+        for entry in entries.flatten() {
+            if let Ok(meta) = std::fs::symlink_metadata(entry.path()) {
+                if meta.is_dir() && !meta.file_type().is_symlink() {
+                    superseded.push(entry.path());
+                }
+            } else {
+                break;
+            }
+        }
+    }
+    Ok(superseded)
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_valid_payload_id(value: *const c_char) -> i32 {
+    if value.is_null() {
+        return 0;
+    }
+    let bytes = unsafe { CStr::from_ptr(value) }.to_bytes();
+    if valid_payload_id(bytes) { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_read_manifest(path: *const c_char, missing_ok: i32) -> *mut c_char {
+    if path.is_null() {
+        return std::ptr::null_mut();
+    }
+    let p = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(path) }.to_bytes()));
+    let identity = read_payload_manifest(p, missing_ok != 0);
+    let doc = serde_json::json!({
+        "payload_id": identity.payload_id,
+        "contents": identity.contents,
+        "error": identity.error,
+    });
+    CString::new(doc.to_string()).unwrap_or_default().into_raw()
+}
+
+#[no_mangle]
+pub extern "C" fn melon_ps_garbage_candidates(root: *const c_char, keep_json: *const c_char) -> *mut c_char {
+    if root.is_null() {
+        return std::ptr::null_mut();
+    }
+    let root_path = Path::new(std::ffi::OsStr::from_bytes(unsafe { CStr::from_ptr(root) }.to_bytes()));
+    let keep: Vec<String> = serde_json::from_str::<Vec<String>>(&cstr(keep_json))
+        .unwrap_or_default();
+    match garbage_candidates(root_path, &keep) {
+        Ok(candidates) => {
+            let items: Vec<String> = candidates
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect();
+            let doc = serde_json::json!({"error": "", "candidates": items});
+            CString::new(doc.to_string()).unwrap_or_default().into_raw()
+        }
+        Err(error) => {
+            let doc = serde_json::json!({"error": error, "candidates": []});
+            CString::new(doc.to_string()).unwrap_or_default().into_raw()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1854,5 +2055,88 @@ mod tests {
         assert!(!lacks_fmod_bridge(r#"{"profiles":[5]}"#));
         assert!(!lacks_fmod_bridge(r#"{"other":1}"#));
         assert!(!lacks_fmod_bridge("not json"));
+    }
+
+    fn pid(code: u64) -> String { format!("{code}-{}", "a".repeat(40)) }
+
+    fn manifest_for(id: &str) -> String {
+        format!(r#"{{"schema_version":1,"payload_id":"{id}","payload_path":"payloads/{id}"}}"#)
+    }
+
+    #[test]
+    fn payload_id_validation() {
+        assert!(valid_payload_id(pid(25104).as_bytes()));
+        assert!(valid_payload_id(format!("1-{}", "0".repeat(40)).as_bytes()));
+        assert!(!valid_payload_id(b"nodash"));
+        assert!(!valid_payload_id(format!("-{}", "a".repeat(40)).as_bytes()));
+        assert!(!valid_payload_id(format!("1-{}", "a".repeat(39)).as_bytes()));
+        assert!(!valid_payload_id(format!("1-{}", "a".repeat(41)).as_bytes()));
+        assert!(!valid_payload_id(format!("1-{}", "A".repeat(40)).as_bytes()));
+        assert!(!valid_payload_id(format!("x1-{}", "a".repeat(40)).as_bytes()));
+        // Second dash lands in the suffix and fails the hex check.
+        assert!(!valid_payload_id(format!("1-2-{}", "a".repeat(38)).as_bytes()));
+    }
+
+    #[test]
+    fn manifest_reading_cases() {
+        let dir = temp_dir("manifest");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("current.json");
+        // Missing + missing_ok.
+        let m = read_payload_manifest(&path, true);
+        assert!(m.error.is_empty() && m.payload_id.is_empty() && m.contents.is_empty());
+        // Missing without ok.
+        let m = read_payload_manifest(&path, false);
+        assert_eq!(m.error, format!("cannot open payload-store file: {}", path.display()));
+        // Valid.
+        let id = pid(25104);
+        std::fs::write(&path, manifest_for(&id)).unwrap();
+        let m = read_payload_manifest(&path, true);
+        assert!(m.error.is_empty(), "{}", m.error);
+        assert_eq!(m.payload_id, id);
+        // Schema violations.
+        std::fs::write(&path, manifest_for(&id).replace("\"schema_version\":1", "\"schema_version\":2")).unwrap();
+        assert_eq!(read_payload_manifest(&path, true).error, "active payload manifest is invalid");
+        // payload_path mismatch keeps payload_id but errors identity.
+        std::fs::write(&path, manifest_for(&id).replace(&format!("payloads/{id}"), "payloads/other")).unwrap();
+        let m = read_payload_manifest(&path, true);
+        assert_eq!(m.error, "active payload manifest identity is invalid");
+        assert_eq!(m.payload_id, id);
+        // Directory is not a bounded regular file.
+        assert_eq!(read_payload_manifest(&dir, true).error, "payload-store file is not a bounded regular file");
+    }
+
+    #[test]
+    fn garbage_selection() {
+        let dir = temp_dir("garbage");
+        let payloads = dir.join("payloads");
+        let (a, b, c, d) = (pid(1), pid(2), pid(3), pid(4));
+        for id in [&a, &b, &c, &d] {
+            std::fs::create_dir_all(payloads.join(id)).unwrap();
+        }
+        std::fs::create_dir_all(payloads.join(".stage-xyz")).unwrap();
+        std::fs::create_dir_all(payloads.join("random-name")).unwrap();
+        std::fs::write(payloads.join(pid(5)), b"file not dir").unwrap();
+        // Symlink with a valid-id name pointing at a real dir: not collected.
+        std::os::unix::fs::symlink(payloads.join(&a), payloads.join(pid(6))).unwrap();
+        let quarantine = dir.join("quarantine");
+        std::fs::create_dir_all(quarantine.join("q1")).unwrap();
+        std::fs::write(quarantine.join("q2"), b"x").unwrap();
+        std::fs::write(dir.join("current.json"), manifest_for(&a)).unwrap();
+        std::fs::write(dir.join("previous_good.json"), manifest_for(&b)).unwrap();
+
+        let got = garbage_candidates(&dir, &[c.clone()]).unwrap();
+        let names: std::collections::HashSet<String> = got
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().to_string())
+            .collect();
+        assert_eq!(names.len(), 3);
+        assert!(names.contains(&d));
+        assert!(names.contains(".stage-xyz"));
+        assert!(names.contains("q1"));
+        assert!(!names.contains(&a) && !names.contains(&b) && !names.contains(&c));
+        // Broken manifest aborts with its error.
+        std::fs::write(dir.join("current.json"), "not json").unwrap();
+        assert_eq!(garbage_candidates(&dir, &[]).unwrap_err(), "active payload manifest is invalid");
     }
 }
