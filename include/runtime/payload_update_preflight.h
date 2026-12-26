@@ -41,8 +41,10 @@ bool RobloxUpdateChecksOff(const Environment& environment);
 LatestRoblox CheckLatestRoblox(const Environment& environment,
                                const RuntimePaths& paths);
 
-PayloadUpdatePreflightResult RunRobloxUpdate(const Environment& environment,
-                                             const RuntimePaths& paths);
+PayloadUpdatePreflightResult RunRobloxUpdate(
+    const Environment& environment, const RuntimePaths& paths,
+    const std::string& target_version_name = {},
+    std::uint64_t target_version_code = 0);
 
 std::string DescribeUpdateFailure(std::string_view details);
 

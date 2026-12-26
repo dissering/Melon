@@ -32,6 +32,8 @@ struct UpdateRequest {
   bool run_canary = true;
   bool download_only = false;
   bool force_run_latest = false;
+  std::string target_version_name;
+  std::uint64_t target_version_code = 0;
   CanaryGraphicsBackend canary_graphics_backend =
       CanaryGraphicsBackend::kDirectVulkan;
   int progress_fd = -1;

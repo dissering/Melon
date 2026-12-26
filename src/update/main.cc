@@ -247,6 +247,10 @@ extern "C" char* CliOpTrampoline(const char* op, const char* input_json,
     request.download_only = request_json.value("download_only", false);
     request.force_run_latest =
         request_json.value("force_run_latest", false);
+    request.target_version_name =
+        request_json.value("target_version_name", std::string());
+    request.target_version_code =
+        request_json.value("target_version_code", std::uint64_t{0});
     request.canary_graphics_backend =
         static_cast<melon::update::CanaryGraphicsBackend>(
             request_json.value("canary_graphics_backend", 0));

@@ -1100,10 +1100,11 @@ pub fn plan_update_candidates(input: &serde_json::Value) -> Vec<serde_json::Valu
     let latest_valid = latest.get("valid").and_then(|v| v.as_bool()).unwrap_or(false);
     let latest_code = latest.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0);
     let latest_name = latest.get("version_name").and_then(|v| v.as_str()).unwrap_or("");
-    let latest_known = latest_present && latest_valid && latest_code >= preferred.version_code;
+    let targeted = input.get("targeted").and_then(|v| v.as_bool()).unwrap_or(false);
+    let latest_known = latest_present && latest_valid && (targeted || latest_code >= preferred.version_code);
 
     let mut plans = Vec::new();
-    if latest_known && (!runnable || latest_code > runnable_code) {
+    if latest_known && (targeted || !runnable || latest_code > runnable_code) {
         let exact = profiles
             .iter()
             .find(|p| p.version_name == latest_name && p.version_code == latest_code);
@@ -1173,7 +1174,7 @@ pub fn resolve_reference_index(
 
 pub fn locate_runtime(updater: &Path) -> (PathBuf, PathBuf) {
     let directory = updater.parent().unwrap_or(Path::new(""));
-    let mut launcher = directory.join("melon");
+    let mut launcher = directory.join("melon-core");
     let file_name = |p: &Path| {
         p.file_name()
             .map(|f| f.to_string_lossy().to_string())
@@ -1182,12 +1183,12 @@ pub fn locate_runtime(updater: &Path) -> (PathBuf, PathBuf) {
     let parent = directory.parent().unwrap_or(Path::new(""));
     let library = file_name(parent);
     if file_name(directory) == "melon" && matches!(library.as_str(), "lib" | "lib64" | "libexec") {
-        let public_runtime = parent.parent().unwrap_or(Path::new("")).join("bin/melon");
+        let public_runtime = parent.parent().unwrap_or(Path::new("")).join("bin/melon-core");
         if public_runtime.is_file() {
             launcher = public_runtime;
         }
     }
-    let beside = directory.join("melon");
+    let beside = directory.join("melon-core");
     let binary = if beside.is_file() { beside } else { launcher.clone() };
     (launcher, binary)
 }
@@ -3828,7 +3829,7 @@ pub fn promote_candidate(
                 &if exact_supported {
                     "Testing Roblox...".to_string()
                 } else {
-                    format!("Testing latest Roblox ({}/2)...", index + 1)
+                    format!("Testing Roblox ({}/2)...", index + 1)
                 },
             );
             let mut options = input.get("canary_options").cloned().unwrap_or(serde_json::json!({}));
@@ -4788,12 +4789,29 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
     }
 
     let mut latest_version: Option<StoredVersion> = None;
+    let target_version: Option<StoredVersion> = input.get("target_version").and_then(|value| {
+        let name = value.get("version_name").and_then(|v| v.as_str()).unwrap_or("");
+        let code = value.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0);
+        if name.is_empty() || code == 0 {
+            None
+        } else {
+            Some(StoredVersion {
+                name: name.to_string(),
+                code,
+            })
+        }
+    });
+    let target_requested = target_version.is_some();
     let check_latest = input.get("check_latest").and_then(|v| v.as_bool()).unwrap_or(false)
         && (!startup_preflight || install_waiting);
     if startup_preflight && !check_latest {
         state["metadata_status"] = serde_json::json!("deferred");
     }
-    if check_latest {
+    if let Some(target) = &target_version {
+        state["metadata_status"] = serde_json::json!("targeted");
+        latest_version = Some(target.clone());
+    }
+    if !target_requested && check_latest {
         flow.progress("Checking Roblox...");
         let latest = flow.call_json(ops_fn::<CheckLatestCb>(ops.check_latest), ops.check_ctx, |f| {
             unsafe { f(ops.check_ctx) }
@@ -4828,7 +4846,8 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
         state.get("latest_downloaded").unwrap_or(&serde_json::Value::Null),
     );
     let downloaded_valid = !downloaded.name.is_empty() && downloaded.code > 0;
-    if downloaded_valid
+    if !target_requested
+        && downloaded_valid
         && (latest_version.is_none()
             || downloaded.code > latest_version.as_ref().map(|l| l.code).unwrap_or(0))
         && (!startup_preflight
@@ -4857,12 +4876,19 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
         result.message = "cannot discover a newer Roblox release".to_string();
         return flow.finish(&mut state, &mut result, supported_version_code);
     }
+    if let Some(target) = &target_version {
+        if current_valid && current.version_code == target.code {
+            result.payload_id = current.payload_id.clone();
+            result.message = format!("Roblox {} is installed", current.version_name);
+            return flow.finish(&mut state, &mut result, supported_version_code);
+        }
+    }
 
     let nothing_newer = match &latest_version {
         Some(latest) => current.version_code >= latest.code,
         None => startup_preflight,
     };
-    let up_to_date = current_valid && nothing_newer && current.version_code >= preferred.version_code;
+    let up_to_date = !target_requested && current_valid && nothing_newer && current.version_code >= preferred.version_code;
     let (runtime_ok, runtime_build_id) = flow.runtime_build_id(&runtime_binary);
     let repair_marker = serde_json::json!({
         "payload_id": current.payload_id,
@@ -4902,7 +4928,7 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
         }
         return flow.finish(&mut state, &mut result, supported_version_code);
     }
-    if startup_preflight && !install_waiting && current_valid && !repair {
+    if !target_requested && startup_preflight && !install_waiting && current_valid && !repair {
         result.payload_id = current.payload_id.clone();
         result.message = format!(
             "Roblox {} is installed; a newer Roblox waits for Update",
@@ -4940,6 +4966,7 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
                 }),
                 None => serde_json::json!({}),
             },
+            "targeted": target_requested,
             "current": {"valid": current_valid, "version_code": current.version_code},
             "installed": {
                 "valid": installed_valid,
@@ -6968,21 +6995,21 @@ mod tests {
     fn locate_runtime_layouts() {
         let dir = temp_dir("locate");
         let (launcher, binary) = locate_runtime(&dir.join("bin/melon_updater"));
-        assert_eq!(launcher, dir.join("bin/melon"));
+        assert_eq!(launcher, dir.join("bin/melon-core"));
         assert_eq!(binary, launcher);
         std::fs::create_dir_all(dir.join("bin")).unwrap();
-        std::fs::write(dir.join("bin/melon"), b"x").unwrap();
+        std::fs::write(dir.join("bin/melon-core"), b"x").unwrap();
         let (_, binary) = locate_runtime(&dir.join("bin/melon_updater"));
-        assert_eq!(binary, dir.join("bin/melon"));
+        assert_eq!(binary, dir.join("bin/melon-core"));
         let priv_dir = dir.join("lib64/melon");
         std::fs::create_dir_all(&priv_dir).unwrap();
         let (launcher, binary) = locate_runtime(&priv_dir.join("melon_updater"));
-        assert_eq!(launcher, dir.join("bin/melon"));
+        assert_eq!(launcher, dir.join("bin/melon-core"));
         assert_eq!(binary, launcher);
-        std::fs::write(priv_dir.join("melon"), b"x").unwrap();
+        std::fs::write(priv_dir.join("melon-core"), b"x").unwrap();
         let (launcher, binary) = locate_runtime(&priv_dir.join("melon_updater"));
-        assert_eq!(binary, priv_dir.join("melon"));
-        assert_eq!(launcher, dir.join("bin/melon"));
+        assert_eq!(binary, priv_dir.join("melon-core"));
+        assert_eq!(launcher, dir.join("bin/melon-core"));
     }
 
     #[test]
@@ -8414,6 +8441,52 @@ mod tests {
         assert!(fake.saved.iter().any(|s| s["phase"] == "downloading"));
         assert!(fake.saved.iter().any(|s| s["latest_downloaded"]["payload_id"] == pid(8)));
         assert!(fake.calls.iter().any(|c| c.starts_with("promote:")));
+    }
+
+    #[test]
+    fn run_update_targeted_downgrade() {
+        let dir = temp_dir("run-downgrade");
+        let (config, catalog) = run_setup(&dir, true);
+        let mut fake = base_run_fake();
+        fake.latest = serde_json::json!({"valid": true, "error": "", "version_name": "2.7", "version_code": 7});
+        fake.verify = store_json(&pid(7), "2.7", 7, &"a".repeat(40));
+        fake.find = serde_json::json!({"error": "", "staged": {"payload_id": "", "error": ""}});
+        fake.download = serde_json::json!({
+            "error": "", "exact_supported": false, "profile": "", "compatibility": "",
+            "identity": {"version_name": "2.6", "version_code": 6, "exact_build_id": null},
+            "staged": store_json(&pid(6), "2.6", 6, "b")
+        });
+        fake.promote = serde_json::json!({
+            "error": "", "test_failed": false, "test_problem": "",
+            "promoted": store_json(&pid(6), "2.6", 6, "b")
+        });
+        let ops = run_ops_for(&mut fake);
+        let input = run_input(&dir, &config, &catalog, serde_json::json!({
+            "target_version": {"version_name": "2.6", "version_code": 6}
+        }));
+        let r = run_update_flow(&input, &ops);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert!(r.changed);
+        assert_eq!(r.payload_id, pid(6));
+        assert!(r.message.contains("Roblox 2.6 (6) passed two direct-vulkan graphics canaries"), "{}", r.message);
+        assert!(!fake.calls.iter().any(|c| c == "check"), "{:?}", fake.calls);
+        assert!(fake.calls.iter().any(|c| c.starts_with("download:") && c.contains("2.6")), "{:?}", fake.calls);
+    }
+
+    #[test]
+    fn run_update_target_already_installed() {
+        let dir = temp_dir("run-target-current");
+        let (config, catalog) = run_setup(&dir, true);
+        let mut fake = base_run_fake();
+        let ops = run_ops_for(&mut fake);
+        let input = run_input(&dir, &config, &catalog, serde_json::json!({
+            "target_version": {"version_name": "2.7", "version_code": 7}
+        }));
+        let r = run_update_flow(&input, &ops);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(r.message, "Roblox 2.7 is installed");
+        assert!(!fake.calls.iter().any(|c| c.starts_with("download:")));
+        assert!(!fake.calls.iter().any(|c| c == "check"));
     }
 
     #[test]

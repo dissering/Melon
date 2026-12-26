@@ -116,6 +116,11 @@ list.boxed-list, .card, .shelf-empty {
   padding: 1px 10px; font-size: 1em;
   background-color: var(--accent-bg-color); color: var(--window-fg-color);
 }
+.version-state {
+  padding: 2px 10px; min-height: 0;
+  font-size: 1em; font-weight: 600;
+  color: alpha(@window_fg_color, 0.9);
+}
 .about-name { font-size: 2em; font-weight: 700; }
 .about-version { color: rgba(230, 230, 234, 0.6); }
 .about-roblox {
@@ -375,6 +380,8 @@ struct SettingsWindow {
   GtkWidget* account_list = nullptr;
   AdwPreferencesGroup* roblox_versions_group = nullptr;
   AdwPreferencesGroup* melon_versions_group = nullptr;
+  GtkWidget* roblox_installed_row = nullptr;
+  std::uint64_t latest_roblox_version_code = 0;
   std::vector<GtkWidget*> roblox_version_rows;
   std::vector<GtkWidget*> melon_version_rows;
   bool versions_requested = false;
@@ -1976,6 +1983,8 @@ struct RobloxJob {
   bool automatic = false;
   melon::runtime::LatestRoblox latest;
   bool refused = false;
+  std::string target_version_name;
+  std::uint64_t target_version_code = 0;
   std::string error;
 };
 
@@ -1984,7 +1993,8 @@ void RunRobloxJob(GTask* task, gpointer, gpointer task_data, GCancellable*) {
   const melon::runtime::ProcessEnvironment environment;
   const auto paths = melon::runtime::RuntimePaths::FromEnvironment(environment);
   if (job->install) {
-    const auto updated = melon::runtime::RunRobloxUpdate(environment, paths);
+    const auto updated = melon::runtime::RunRobloxUpdate(
+        environment, paths, job->target_version_name, job->target_version_code);
     if (!updated) {
       job->error = updated.details.empty() ? updated.error : updated.details;
     }
@@ -2006,7 +2016,10 @@ void RunRobloxJob(GTask* task, gpointer, gpointer task_data, GCancellable*) {
 }
 
 void StartRobloxJob(SettingsWindow* window, bool install,
-                    bool ask_mirror = false);
+                    bool ask_mirror = false,
+                    const std::string& target_version_name = {},
+                    std::uint64_t target_version_code = 0);
+void StartVersionsJob(SettingsWindow* window);
 
 void InstallRobloxIfAutomatic(SettingsWindow* window) {
   if (!window->document.IsActive("updates.automatic") ||
@@ -2049,6 +2062,7 @@ void OnRobloxJobDone(GObject*, GAsyncResult* result, gpointer user_data) {
     Toast(window, job->offer.installed_name != job->previous_name
                       ? "Roblox " + job->offer.installed_name + " is installed."
                       : "Roblox stayed on " + job->offer.installed_name + ".");
+    StartVersionsJob(window);
   }
   ShowUpdateStrip(window);
   if (!job->install && !job->ask_mirror && job->automatic) {
@@ -2058,7 +2072,9 @@ void OnRobloxJobDone(GObject*, GAsyncResult* result, gpointer user_data) {
   }
 }
 
-void StartRobloxJob(SettingsWindow* window, bool install, bool ask_mirror) {
+void StartRobloxJob(SettingsWindow* window, bool install, bool ask_mirror,
+                      const std::string& target_version_name,
+                      std::uint64_t target_version_code) {
   if (window->strip_facts.roblox_updating) return;
   if (install) {
     g_application_hold(g_application_get_default());
@@ -2069,6 +2085,8 @@ void StartRobloxJob(SettingsWindow* window, bool install, bool ask_mirror) {
   auto* job = new RobloxJob;
   job->install = install;
   job->ask_mirror = ask_mirror;
+  job->target_version_name = target_version_name;
+  job->target_version_code = target_version_code;
   job->previous_name = window->strip_facts.roblox_installed;
   job->catalog = window->catalog;
   job->runtime_build_id = window->runtime_build_id;
@@ -3297,6 +3315,7 @@ struct VersionEntry {
   std::string title;
   std::string subtitle;
   bool preview = false;
+  std::uint64_t version_code = 0;
 };
 
 struct VersionsJob {
@@ -3341,6 +3360,10 @@ void FetchRobloxVersionList(VersionsJob* job) {
     entry.id = name;
     entry.title = name;
     entry.subtitle = tag.empty() ? std::string() : "Build " + tag;
+    if (!tag.empty() &&
+        tag.find_first_not_of("0123456789") == std::string::npos) {
+      entry.version_code = std::strtoull(tag.c_str(), nullptr, 10);
+    }
     const std::string date =
         ReleaseDateText(item.value("published_at", std::string()));
     if (!date.empty()) {
@@ -3392,16 +3415,47 @@ bool IsInstalledVersion(const VersionEntry& entry, const std::string& installed)
   return false;
 }
 
-void FillVersionRows(AdwPreferencesGroup* group, std::vector<GtkWidget*>* rows,
+void OnInstallRobloxVersion(GtkWidget* source, gpointer user_data) {
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  if (window->strip_facts.roblox_updating) {
+    Toast(window, "Roblox is updating. Wait for it to finish.");
+    return;
+  }
+  const char* name = static_cast<const char*>(
+      g_object_get_data(G_OBJECT(source), "version-name"));
+  const char* code_text = static_cast<const char*>(
+      g_object_get_data(G_OBJECT(source), "version-code"));
+  if (name == nullptr || code_text == nullptr) return;
+  const std::uint64_t code = std::strtoull(code_text, nullptr, 10);
+  if (code == 0) return;
+  const bool older =
+      window->latest_roblox_version_code == 0 ||
+      code < window->latest_roblox_version_code;
+  if (older && window->document.IsActive("updates.automatic")) {
+    std::string error;
+    if (window->document.Set("updates.automatic", "false", &error)) {
+      RefreshRows(window);
+    } else {
+      ShowError(window, error);
+    }
+  }
+  Toast(window, std::string("Installing Roblox ") + name + "…");
+  StartRobloxJob(window, true, false, name, code);
+}
+
+void FillVersionRows(SettingsWindow* window, AdwPreferencesGroup* group,
+                       std::vector<GtkWidget*>* rows,
                        const std::vector<VersionEntry>& entries,
-                       const std::string& error, const std::string& installed) {
+                       const std::string& error, const std::string& installed,
+                       bool installable) {
   if (group == nullptr) return;
   for (GtkWidget* row : *rows) {
     adw_preferences_group_remove(group, row);
   }
   rows->clear();
   const auto add_row = [&](const std::string& title,
-                            const std::string& subtitle, const char* chip) {
+                            const std::string& subtitle, const char* chip,
+                            const VersionEntry* entry) {
     GtkWidget* row = adw_action_row_new();
     adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title.c_str());
@@ -3410,18 +3464,40 @@ void FillVersionRows(AdwPreferencesGroup* group, std::vector<GtkWidget*>* rows,
     }
     if (chip != nullptr) {
       GtkWidget* label = gtk_label_new(chip);
-      gtk_widget_add_css_class(label, "version-pill");
+      gtk_widget_add_css_class(label, "version-state");
       adw_action_row_add_suffix(ADW_ACTION_ROW(row), label);
+    }
+    if (installable && entry != nullptr && entry->version_code != 0 &&
+        !IsInstalledVersion(*entry, installed)) {
+      const std::string code_text = std::to_string(entry->version_code);
+      g_object_set_data_full(G_OBJECT(row), "version-name",
+                              g_strdup(entry->title.c_str()), g_free);
+      g_object_set_data_full(G_OBJECT(row), "version-code",
+                              g_strdup(code_text.c_str()), g_free);
+      g_signal_connect(row, "activated", G_CALLBACK(OnInstallRobloxVersion),
+                        window);
+      gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+      GtkWidget* button = gtk_button_new_with_label("Install");
+      gtk_widget_set_valign(button, GTK_ALIGN_CENTER);
+      gtk_widget_add_css_class(button, "flat");
+      gtk_widget_add_css_class(button, "version-install");
+      g_object_set_data_full(G_OBJECT(button), "version-name",
+                              g_strdup(entry->title.c_str()), g_free);
+      g_object_set_data_full(G_OBJECT(button), "version-code",
+                              g_strdup(code_text.c_str()), g_free);
+      g_signal_connect(button, "clicked", G_CALLBACK(OnInstallRobloxVersion),
+                        window);
+      adw_action_row_add_suffix(ADW_ACTION_ROW(row), button);
     }
     adw_preferences_group_add(group, row);
     rows->push_back(row);
   };
   if (!error.empty()) {
-    add_row(error, "", nullptr);
+    add_row(error, "", nullptr, nullptr);
     return;
   }
   if (entries.empty()) {
-    add_row("No versions found", "", nullptr);
+    add_row("No versions found", "", nullptr, nullptr);
     return;
   }
   for (std::size_t index = 0; index < entries.size(); ++index) {
@@ -3429,7 +3505,7 @@ void FillVersionRows(AdwPreferencesGroup* group, std::vector<GtkWidget*>* rows,
     const char* chip = IsInstalledVersion(entry, installed)
                             ? "Installed"
                             : (index == 0 ? "Latest" : nullptr);
-    add_row(entry.title, entry.subtitle, chip);
+    add_row(entry.title, entry.subtitle, chip, &entry);
   }
 }
 
@@ -3439,11 +3515,24 @@ void OnVersionsJobDone(GObject*, GAsyncResult* result, gpointer user_data) {
   const auto* job = static_cast<const VersionsJob*>(g_task_get_task_data(task));
   (void)g_task_propagate_boolean(task, nullptr);
   if (window->closed) return;
-  FillVersionRows(window->roblox_versions_group, &window->roblox_version_rows,
-                   job->roblox, job->roblox_error, window->roblox_version);
-  FillVersionRows(window->melon_versions_group, &window->melon_version_rows,
-                   job->melon, job->melon_error,
-                   melon::runtime::CurrentSessionBuildInformation().version);
+  window->latest_roblox_version_code =
+      job->roblox.empty() ? 0 : job->roblox.front().version_code;
+  if (window->roblox_installed_row != nullptr) {
+    const std::string subtitle =
+        window->roblox_version.empty()
+            ? std::string("Roblox not downloaded")
+            : "Roblox " + window->roblox_version;
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(window->roblox_installed_row),
+                                subtitle.c_str());
+  }
+  FillVersionRows(window, window->roblox_versions_group,
+                   &window->roblox_version_rows, job->roblox,
+                   job->roblox_error, window->roblox_version, true);
+  FillVersionRows(window, window->melon_versions_group,
+                   &window->melon_version_rows, job->melon,
+                   job->melon_error,
+                   melon::runtime::CurrentSessionBuildInformation().version,
+                   false);
 }
 
 void StartVersionsJob(SettingsWindow* window) {
@@ -3471,7 +3560,8 @@ GtkWidget* BuildVersionsPage(SettingsWindow* window) {
   GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 24);
   const auto make_group = [window](const char* title,
                                      const std::string& installed_subtitle,
-                                     AdwPreferencesGroup** group_out) {
+                                     AdwPreferencesGroup** group_out,
+                                     GtkWidget** installed_out) {
     GtkWidget* group = adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group), title);
     GtkWidget* installed = adw_action_row_new();
@@ -3489,6 +3579,7 @@ GtkWidget* BuildVersionsPage(SettingsWindow* window) {
     adw_action_row_add_suffix(ADW_ACTION_ROW(installed), refresh);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), installed);
     *group_out = ADW_PREFERENCES_GROUP(group);
+    if (installed_out != nullptr) *installed_out = installed;
     return group;
   };
   const std::string roblox_subtitle =
@@ -3496,10 +3587,11 @@ GtkWidget* BuildVersionsPage(SettingsWindow* window) {
                                       : "Roblox " + window->roblox_version;
   gtk_box_append(GTK_BOX(box),
                   make_group("Roblox", roblox_subtitle,
-                              &window->roblox_versions_group));
+                              &window->roblox_versions_group,
+                              &window->roblox_installed_row));
   gtk_box_append(GTK_BOX(box),
                   make_group("Melon", "Melon " + BuildVersionText(),
-                              &window->melon_versions_group));
+                              &window->melon_versions_group, nullptr));
   return box;
 }
 

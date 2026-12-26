@@ -485,8 +485,10 @@ LatestRoblox CheckLatestRoblox(const Environment& environment,
   return latest;
 }
 
-PayloadUpdatePreflightResult RunRobloxUpdate(const Environment& environment,
-                                             const RuntimePaths& paths) {
+PayloadUpdatePreflightResult RunRobloxUpdate(
+    const Environment& environment, const RuntimePaths& paths,
+    const std::string& target_version_name,
+    std::uint64_t target_version_code) {
   PayloadUpdatePreflightResult result;
   const std::filesystem::path helper = UpdateHelper(environment);
   if (helper.empty()) {
@@ -503,8 +505,17 @@ PayloadUpdatePreflightResult RunRobloxUpdate(const Environment& environment,
                       config.config.graphics_backend_name());
     }
   }
-  const UpdaterRun run = RunUpdater(environment, paths, helper, {"update"},
-                                    false, "Roblox update", nullptr, extra);
+  std::vector<std::string> command = {"update"};
+  if (!target_version_name.empty() && target_version_code != 0) {
+    command.push_back("--target-version");
+    command.push_back(target_version_name);
+    command.push_back("--target-version-code");
+    command.push_back(std::to_string(target_version_code));
+  }
+  const bool show_progress =
+      !target_version_name.empty() && target_version_code != 0;
+  const UpdaterRun run = RunUpdater(environment, paths, helper, command,
+                                    show_progress, "Roblox update", nullptr, extra);
   result.error = run.error;
   result.details = run.details;
   if (run.failed) result.error = "Roblox update failed";

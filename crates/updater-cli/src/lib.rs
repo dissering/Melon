@@ -43,6 +43,8 @@ pub struct UpdateRequest {
     pub run_canary: bool,
     pub download_only: bool,
     pub force_run_latest: bool,
+    pub target_version_name: String,
+    pub target_version_code: u64,
     pub canary_graphics_backend: i32,
     pub progress_fd: i32,
 }
@@ -182,7 +184,7 @@ fn installed_metadata_entry(name: &str, directory_entry: bool) -> PathBuf {
 
 fn locate_runtime(updater: &Path) -> (PathBuf, PathBuf) {
     let directory = updater.parent().unwrap_or(Path::new(""));
-    let mut launcher = directory.join("melon");
+    let mut launcher = directory.join("melon-core");
     let file_name = |p: &Path| {
         p.file_name()
             .map(|f| f.to_string_lossy().to_string())
@@ -192,12 +194,12 @@ fn locate_runtime(updater: &Path) -> (PathBuf, PathBuf) {
     if file_name(directory) == "melon"
         && matches!(file_name(parent).as_str(), "lib" | "lib64" | "libexec")
     {
-        let public_runtime = parent.parent().unwrap_or(Path::new("")).join("bin/melon");
+        let public_runtime = parent.parent().unwrap_or(Path::new("")).join("bin/melon-core");
         if public_runtime.is_file() {
             launcher = public_runtime;
         }
     }
-    let beside = directory.join("melon");
+    let beside = directory.join("melon-core");
     let binary = if beside.is_file() {
         beside
     } else {
@@ -283,6 +285,7 @@ Usage: melon_updater COMMAND [OPTIONS]
 
 Commands:
   update [--startup-preflight [--install-waiting]] [--no-latest-check] [--skip-canary] [--download-only]
+         [--target-version NAME --target-version-code CODE]
   check-latest
   verify-current
   verify-apk APK
@@ -604,14 +607,38 @@ pub fn run_cli(args: &[String], ops: &dyn Ops) -> (i32, String, String) {
             return (out.code, out.stdout, out.stderr);
         }
     }
-    for option in &args[1..] {
-        match option.as_str() {
+    let mut index = 1;
+    while index < args.len() {
+        match args[index].as_str() {
             "--startup-preflight" => request.startup_preflight = true,
             "--install-waiting" => request.install_waiting = true,
             "--no-latest-check" => request.check_latest = false,
             "--download-only" => request.download_only = true,
             "--skip-canary" => request.run_canary = false,
             "--force-run-latest" => request.force_run_latest = true,
+            "--target-version" => {
+                index += 1;
+                if index >= args.len() {
+                    out.stderr
+                        .push_str("[native-updater] --target-version requires a version name\n");
+                    out.code = 2;
+                    return (out.code, out.stdout, out.stderr);
+                }
+                request.target_version_name = args[index].clone();
+            }
+            "--target-version-code" => {
+                index += 1;
+                match args.get(index).and_then(|v| v.parse::<u64>().ok()) {
+                    Some(code) if code > 0 => request.target_version_code = code,
+                    _ => {
+                        out.stderr.push_str(
+                            "[native-updater] --target-version-code requires a positive version code\n",
+                        );
+                        out.code = 2;
+                        return (out.code, out.stdout, out.stderr);
+                    }
+                }
+            }
             other => {
                 out.stderr
                     .push_str(&format!("[native-updater] unknown option: {other}\n"));
@@ -619,15 +646,24 @@ pub fn run_cli(args: &[String], ops: &dyn Ops) -> (i32, String, String) {
                 return (out.code, out.stdout, out.stderr);
             }
         }
+        index += 1;
+    }
+    if request.target_version_name.is_empty() != (request.target_version_code == 0) {
+        out.stderr.push_str(
+            "[native-updater] --target-version and --target-version-code must be used together\n",
+        );
+        out.code = 2;
+        return (out.code, out.stdout, out.stderr);
     }
     if request.force_run_latest
         && (request.startup_preflight
             || request.download_only
             || !request.check_latest
-            || !request.run_canary)
+            || !request.run_canary
+            || request.target_version_code != 0)
     {
         out.stderr.push_str(
-            "[native-updater] --force-run-latest cannot be combined with --startup-preflight, --download-only, --no-latest-check, or --skip-canary\n",
+            "[native-updater] --force-run-latest cannot be combined with --startup-preflight, --download-only, --no-latest-check, --skip-canary, or --target-version\n",
         );
         out.code = 2;
         return (out.code, out.stdout, out.stderr);
@@ -971,6 +1007,8 @@ impl Ops for CallbackOps {
                     "run_canary": request.run_canary,
                     "download_only": request.download_only,
                     "force_run_latest": request.force_run_latest,
+                    "target_version_name": request.target_version_name,
+                    "target_version_code": request.target_version_code,
                     "canary_graphics_backend": request.canary_graphics_backend,
                     "progress_fd": request.progress_fd,
                 },
@@ -1138,6 +1176,9 @@ pub extern "C" fn melon_cli_free_string(p: *mut c_char) {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+    use std::sync::Mutex;
+
+    static GRAPHICS_ENV_LOCK: Mutex<()> = Mutex::new(());
 
     #[derive(Default)]
     struct FakeOps {
@@ -1303,6 +1344,35 @@ mod tests {
     }
 
     #[test]
+    fn update_target_version_parsing() {
+        let _guard = GRAPHICS_ENV_LOCK.lock().unwrap();
+        let ops = FakeOps::default();
+        let (code, _, stderr) = run(
+            &["update", "--target-version", "2.749.1427", "--target-version-code", "24086"],
+            &ops,
+        );
+        assert_eq!(code, 0, "{stderr}");
+        let last = ops.last_request.borrow().clone().unwrap();
+        assert_eq!(last.target_version_name, "2.749.1427");
+        assert_eq!(last.target_version_code, 24086);
+
+        let (code, _, stderr) = run(&["update", "--target-version", "2.749.1427"], &ops);
+        assert_eq!(code, 2);
+        assert!(stderr.contains("must be used together"), "{stderr}");
+
+        let (code, _, stderr) = run(&["update", "--target-version-code", "abc"], &ops);
+        assert_eq!(code, 2);
+        assert!(stderr.contains("positive version code"), "{stderr}");
+
+        let (code, _, stderr) = run(
+            &["update", "--force-run-latest", "--target-version", "2.749.1427", "--target-version-code", "24086"],
+            &ops,
+        );
+        assert_eq!(code, 2);
+        assert!(stderr.contains("cannot be combined"), "{stderr}");
+    }
+
+    #[test]
     fn verify_apk_ordering() {
         let mut ops = FakeOps::default();
         ops.sig_error = "bad sig".to_string();
@@ -1358,6 +1428,7 @@ mod tests {
 
     #[test]
     fn update_option_parsing() {
+        let _guard = GRAPHICS_ENV_LOCK.lock().unwrap();
         let ops = FakeOps::default();
         let (code, _, stderr) = run(&["update", "--bogus"], &ops);
         assert_eq!(code, 2);

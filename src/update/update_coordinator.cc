@@ -1097,7 +1097,7 @@ RuntimeLocation LocateRuntime(const std::filesystem::path& updater) {
   const auto blob = nlohmann::json::parse(contents, nullptr, false);
   RuntimeLocation location;
   if (blob.is_discarded() || !blob.is_object()) {
-    location.launcher = updater.parent_path() / "melon";
+    location.launcher = updater.parent_path() / "melon-core";
     location.binary = location.launcher;
     return location;
   }
@@ -1453,6 +1453,11 @@ UpdateResult RunUpdate(const UpdatePaths& paths, const UpdateRequest& request,
       {"run_canary", request.run_canary},
       {"download_only", request.download_only},
       {"force_run_latest", request.force_run_latest},
+      {"target_version",
+       !request.target_version_name.empty() && request.target_version_code != 0
+           ? nlohmann::json{{"version_name", request.target_version_name},
+                             {"version_code", request.target_version_code}}
+           : nlohmann::json(nullptr)},
       {"canary_graphics_backend",
        static_cast<int>(request.canary_graphics_backend)},
       {"canary_backend_name",
