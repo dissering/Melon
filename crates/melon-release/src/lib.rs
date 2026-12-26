@@ -123,20 +123,21 @@ pub fn parse_latest_release(body: &str) -> Result<MelonRelease, String> {
         }
     }
     let version = version.unwrap().to_string();
-    // GitHub's browser_download_url percent-encodes the tag (e.g. '+' in
-    // 0.7.3+g1234567 becomes %2B), so accept both spellings.
-    let encoded_tag: String = tag
-        .bytes()
-        .map(|b| {
-            if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'~') {
-                (b as char).to_string()
-            } else {
-                format!("%{:02X}", b)
-            }
-        })
-        .collect();
+    // GitHub's browser_download_url percent-encodes the tag and asset names
+    // (e.g. '+' in 0.7.3+g1234567 becomes %2B), so accept both spellings.
+    let encode = |text: &str| -> String {
+        text.bytes()
+            .map(|b| {
+                if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'~') {
+                    (b as char).to_string()
+                } else {
+                    format!("%{:02X}", b)
+                }
+            })
+            .collect()
+    };
     let prefix = format!("{RELEASE_DOWNLOAD_PREFIX}{tag}/");
-    let encoded_prefix = format!("{RELEASE_DOWNLOAD_PREFIX}{encoded_tag}/");
+    let encoded_prefix = format!("{RELEASE_DOWNLOAD_PREFIX}{}/", encode(&tag));
     let assets = match json.get("assets") {
         Some(serde_json::Value::Array(items)) => items.clone(),
         _ => return Err("the latest release lists no files".to_string()),
@@ -154,7 +155,8 @@ pub fn parse_latest_release(body: &str) -> Result<MelonRelease, String> {
         let url = text_of(item, "browser_download_url");
         let size = item.get("size").and_then(|s| s.as_u64());
         let url_ok = url == format!("{prefix}{name}") ||
-                     url == format!("{encoded_prefix}{name}");
+                     url == format!("{encoded_prefix}{}", encode(&name)) ||
+                     url == format!("{prefix}{}", encode(&name));
         match size {
             Some(size) if plain_name(&name) && url_ok => {
                 release.assets.push(ReleaseAsset { name, url, size });
@@ -435,13 +437,17 @@ mod tests {
              "browser_download_url": "https://github.com/dissering/Melon/releases/download/v0.7.3%2Bg1234567/Melon-x86_64.AppImage",
              "size": 12345},
             {"name": "SHA256SUMS",
-             "browser_download_url": "https://github.com/dissering/Melon/releases/download/v0.7.3+g1234567/SHA256SUMS",
-             "size": 10}
+             "browser_download_url": "https://github.com/dissering/Melon/releases/download/v0.7.3%2Bg1234567/SHA256SUMS",
+             "size": 10},
+            {"name": "melon-0.7.3+g1234567-1.fc45.x86_64.rpm",
+             "browser_download_url": "https://github.com/dissering/Melon/releases/download/v0.7.3%2Bg1234567/melon-0.7.3%2Bg1234567-1.fc45.x86_64.rpm",
+             "size": 20}
           ]
         }"#;
         let release = parse_latest_release(body).unwrap();
         assert_eq!(release.version, "0.7.3+g1234567");
-        assert_eq!(release.assets.len(), 2);
+        assert_eq!(release.assets.len(), 3);
+        assert_eq!(release.assets[2].name, "melon-0.7.3+g1234567-1.fc45.x86_64.rpm");
         assert_eq!(release.assets[0].url,
                    "https://github.com/dissering/Melon/releases/download/v0.7.3%2Bg1234567/Melon-x86_64.AppImage");
     }

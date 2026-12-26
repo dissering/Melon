@@ -6,6 +6,7 @@
 /build-flatpak/
 /flatpak-build/
 /flatpak-repo/
+/release-final/
 /build-vr/
 /build-anylinux*/
 /.flatpak-builder/
