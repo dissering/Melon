@@ -6,7 +6,9 @@
 // After fontconfig.h, which defines its types.
 #include <fontconfig/fcfreetype.h>
 
+#include <algorithm>
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -26,10 +28,13 @@
 #include <utility>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "melon/platform/application_id.h"
 #include "melon/platform/sdl_window_icon_data.h"
 #include "melon/vr/runtime_manifests.h"
 #include "runtime/custom_font.h"
+#include "runtime/https_json.h"
 #include "runtime/launcher.h"
 #include "runtime/place_cache.h"
 #include "runtime/server_history.h"
@@ -40,6 +45,7 @@
 #include "update/update_config.h"
 #include "runtime/session_log.h"
 #include "runtime/roblox_cache.h"
+#include "runtime/instance_profiles.h"
 #include "runtime/running_instance.h"
 #include "runtime/runtime_paths.h"
 #include "runtime/single_instance_lock.h"
@@ -201,6 +207,11 @@ button.join-go {
   border-radius: 12px; padding: 0 18px; font-weight: 600;
 }
 .header-icon-button { min-width: 34px; min-height: 34px; }
+.account-button { padding: 4px 8px; }
+.account-name { font-weight: 600; }
+.account-menu { padding: 6px; min-width: 240px; }
+.account-menu-title { font-size: smaller; font-weight: 700; opacity: 0.6; padding: 4px 8px; }
+.account-row { padding: 6px 8px; border-radius: 10px; }
 .home-status {
   padding: 5px 12px; border-radius: 99px; font-size: smaller; font-weight: 600;
   background-color: alpha(#100f16, 0.55);
@@ -385,6 +396,25 @@ struct SettingsWindow {
   // Page requested with `--page`; "settings" means the first settings page.
   std::string start_page;
   std::filesystem::path data_root;
+  std::filesystem::path config_root;
+  std::filesystem::path state_root;
+  std::filesystem::path cache_root;
+  // Instances as accounts (Elixir-style profiles): one sign-in per instance.
+  std::vector<melon::runtime::InstanceProfile> instances;
+  // Unique accounts: instances signed in to the same account merged.
+  std::vector<melon::runtime::InstanceProfile> accounts;
+  std::string selected_instance = "default";
+  bool payload_share_started = false;
+  std::thread payload_share;
+  GtkWidget* account_button = nullptr;
+  GtkWidget* account_avatar = nullptr;
+  GtkWidget* account_label = nullptr;
+  GtkWidget* account_popover = nullptr;
+  GtkWidget* account_list = nullptr;
+  std::thread avatar_fetcher;
+  std::atomic<bool> avatar_cancel{false};
+  std::atomic<bool> avatar_done{false};
+  guint avatar_timer = 0;
   // The options `melon-core` was started with, passed on to Play and joins.
   std::vector<std::string> game_options;
   std::filesystem::path servers_file;
@@ -3085,7 +3115,121 @@ std::string ActivationToken() {
   return token;
 }
 
-bool StartMelon(SettingsWindow* window, const std::string& link, bool vr) {
+// ------------------------------------------------------- instances/accounts --
+//
+// Melon instances are accounts (Elixir-style Roblox profiles): the default
+// uses the normal XDG roots, named instances live under
+// <state>/melon/instances/<name> with their own config, Roblox data and
+// sign-in, and share the downloaded Roblox payloads.
+
+const melon::runtime::InstanceProfile* FindSelectedInstance(
+    const SettingsWindow* window) {
+  for (const auto& profile : window->instances) {
+    if (profile.name == window->selected_instance) return &profile;
+  }
+  return nullptr;
+}
+
+std::string InstanceAccountName(const melon::runtime::InstanceProfile& profile) {
+  if (profile.signed_in && !profile.username.empty()) return profile.username;
+  if (profile.is_default) return "default";
+  return "Instance " + profile.name;
+}
+
+std::filesystem::path AvatarCacheFile(SettingsWindow* window,
+                                      const std::string& user_id) {
+  return window->cache_root / "account-avatars" / (user_id + ".png");
+}
+
+GdkTexture* LoadAccountAvatar(SettingsWindow* window, const std::string& user_id) {
+  if (user_id.empty() || window->cache_root.empty()) return nullptr;
+  const std::string path = AvatarCacheFile(window, user_id).string();
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(path, error)) return nullptr;
+  return gdk_texture_new_from_filename(path.c_str(), nullptr);
+}
+
+void RefreshInstances(SettingsWindow* window) {
+  const melon::runtime::InstanceList list = melon::runtime::ListMelonInstances(
+      window->state_root.string(), window->data_root.string(),
+      window->config_root.string(), window->instance_lock.string());
+  if (!list) return;
+  window->instances = list.instances;
+  window->accounts = list.accounts;
+  window->selected_instance = list.selected;
+}
+
+void SetLaunchEnvironment(std::vector<std::string>* environment,
+                           const std::string& name, const std::string& value) {
+  const std::string prefix = name + "=";
+  environment->erase(
+      std::remove_if(environment->begin(), environment->end(),
+                      [&prefix](const std::string& entry) {
+                        return entry.rfind(prefix, 0) == 0;
+                      }),
+      environment->end());
+  if (!value.empty()) environment->push_back(prefix + value);
+}
+
+// Isolated instances get their own XDG roots (config, data, state); the
+// default instance clears any inherited overrides so it always uses the
+// normal ones.
+void ApplyInstanceEnvironment(const melon::runtime::InstanceProfile& instance,
+                               std::vector<std::string>* environment) {
+  for (const char* name : {"MELON_MULTI_INSTANCE", "MELON_CONFIG_ROOT",
+                            "MELON_DATA_ROOT", "MELON_STATE_ROOT",
+                            "MELON_CACHE_ROOT", "MELON_AUTH_ROOT",
+                            "XDG_CONFIG_HOME", "XDG_DATA_HOME",
+                            "XDG_STATE_HOME"}) {
+    SetLaunchEnvironment(environment, name, "");
+  }
+  if (instance.is_default || instance.record_dir.empty()) return;
+  const std::filesystem::path record = instance.record_dir;
+  SetLaunchEnvironment(environment, "MELON_MULTI_INSTANCE", "1");
+  SetLaunchEnvironment(environment, "XDG_CONFIG_HOME",
+                        (record / "config").string());
+  SetLaunchEnvironment(environment, "XDG_DATA_HOME", (record / "data").string());
+  SetLaunchEnvironment(environment, "XDG_STATE_HOME", (record / "state").string());
+}
+
+// Picks the instance to start for Play/Join. When the selected account's
+// instance is already running (or a new instance was asked for), the next
+// free instance is prepared from it: shared payloads, same config, and the
+// same saved sign-in, so the account stays there.
+bool ResolveLaunchInstance(SettingsWindow* window, bool request_new_instance,
+                            melon::runtime::InstanceProfile* target,
+                            std::string* error) {
+  RefreshInstances(window);
+  const melon::runtime::InstanceProfile* selected = FindSelectedInstance(window);
+  melon::runtime::InstanceProfile current;
+  if (selected != nullptr) {
+    current = *selected;
+  } else {
+    current.name = "default";
+    current.is_default = true;
+    current.data_root = window->data_root.string();
+    current.config_root = window->config_root.string();
+    current.auth_dir = (window->data_root / "auth").string();
+  }
+  if (!current.running && !request_new_instance) {
+    *target = current;
+    return true;
+  }
+  const melon::runtime::InstanceProfile created =
+      melon::runtime::PrepareMelonInstance(
+          window->state_root.string(), window->data_root.string(), current, "",
+          error);
+  if (created.name.empty()) return false;
+  std::string select_error;
+  (void)melon::runtime::SelectMelonInstance(window->state_root.string(),
+                                              created.name, &select_error);
+  window->selected_instance = created.name;
+  *target = created;
+  return true;
+}
+
+bool StartMelon(SettingsWindow* window, const std::string& link, bool vr,
+                 const melon::runtime::InstanceProfile& instance) {
   if (window->play_program.empty()) {
     ShowError(window, "Start Melon from its menu entry to play.");
     return false;
@@ -3102,6 +3246,7 @@ bool StartMelon(SettingsWindow* window, const std::string& link, bool vr) {
   if (const std::string token = ActivationToken(); !token.empty()) {
     play.environment.push_back("XDG_ACTIVATION_TOKEN=" + token);
   }
+  ApplyInstanceEnvironment(instance, &play.environment);
   std::string error;
   if (!melon::runtime::StartDetached(
           window->play_program, &error,
@@ -3113,7 +3258,8 @@ bool StartMelon(SettingsWindow* window, const std::string& link, bool vr) {
 }
 
 // Whether the game started or needs nothing more. The window may be gone.
-bool TryLaunchGame(SettingsWindow* window, const std::string& link, bool vr) {
+bool TryLaunchGame(SettingsWindow* window, const std::string& link, bool vr,
+                    bool request_new_instance = false) {
   // The game may have opened since the last check.
   FollowGame(window);
   if (window->closed) return true;
@@ -3121,8 +3267,6 @@ bool TryLaunchGame(SettingsWindow* window, const std::string& link, bool vr) {
     if (!link.empty()) Toast(window, "Roblox is starting. Join once it is open.");
     return link.empty();
   }
-  const bool running = window->game.running();
-  if (running && link.empty()) return true;
   if (window->strip_facts.roblox_updating) {
     Toast(window, "Roblox is updating. Play once it is done.");
     return false;
@@ -3137,21 +3281,36 @@ bool TryLaunchGame(SettingsWindow* window, const std::string& link, bool vr) {
   for (Row& row : window->rows) {
     if (TextEdited(row) && !ApplyText(&row)) return false;
   }
-  if (!StartMelon(window, link, vr)) return false;
-  if (window->last_toast != nullptr) adw_toast_dismiss(window->last_toast);
-  if (running) {
-    LeaveToGame(window);
-    return true;
+  melon::runtime::InstanceProfile target;
+  std::string instance_error;
+  if (!ResolveLaunchInstance(window, request_new_instance, &target,
+                              &instance_error)) {
+    ShowError(window,
+               "Melon didn't start: " +
+                   (instance_error.empty() ? "no free instance slot"
+                                            : instance_error));
+    return false;
   }
-  window->launched = true;
-  window->game.Launched(std::chrono::steady_clock::now());
-  FollowGame(window);
+  if (!StartMelon(window, link, vr, target)) return false;
+  if (window->last_toast != nullptr) adw_toast_dismiss(window->last_toast);
+  if (target.is_default) {
+    window->launched = true;
+    window->game.Launched(std::chrono::steady_clock::now());
+    FollowGame(window);
+  } else {
+    // Another instance runs in its own roots; this launcher stays as it is.
+    LeaveToGame(window);
+  }
   return true;
 }
 
-void LaunchGame(SettingsWindow* window, const std::string& link, bool vr = false) {
+void LaunchGame(SettingsWindow* window, const std::string& link, bool vr = false,
+                 bool request_new_instance = false) {
   // From the tray, what went wrong is only in the window.
-  if (!TryLaunchGame(window, link, vr) && window->tray != nullptr) RaiseLauncher(window);
+  if (!TryLaunchGame(window, link, vr, request_new_instance) &&
+      window->tray != nullptr) {
+    RaiseLauncher(window);
+  }
 }
 
 void AddTab(SettingsWindow* window, GtkWidget* child, const char* name,
@@ -3441,6 +3600,259 @@ GtkWidget* BuildSettingsButton(SettingsWindow* window) {
   return button;
 }
 
+// ---------------------------------------------------- account picker (UI) --
+
+void SetAccountAvatar(GtkImage* image, SettingsWindow* window,
+                      const melon::runtime::InstanceProfile* profile,
+                      int size) {
+  if (image == nullptr) return;
+  GdkTexture* texture = nullptr;
+  if (profile != nullptr && profile->signed_in) {
+    texture = LoadAccountAvatar(window, profile->user_id);
+  }
+  if (texture != nullptr) {
+    gtk_image_set_from_paintable(image, GDK_PAINTABLE(texture));
+    g_object_unref(texture);
+  } else {
+    gtk_image_set_from_icon_name(image, "melon-user-symbolic");
+  }
+  gtk_image_set_pixel_size(image, size);
+}
+
+void RefreshAccountButton(SettingsWindow* window) {
+  const melon::runtime::InstanceProfile* selected = FindSelectedInstance(window);
+  const std::string name =
+      selected != nullptr ? InstanceAccountName(*selected) : "default";
+  if (window->account_label != nullptr) {
+    gtk_label_set_text(GTK_LABEL(window->account_label), name.c_str());
+  }
+  if (window->account_avatar != nullptr) {
+    SetAccountAvatar(GTK_IMAGE(window->account_avatar), window, selected, 22);
+  }
+}
+
+void RefreshAccountMenu(SettingsWindow* window);
+void StartAvatarFetch(SettingsWindow* window);
+
+void OnAccountSelected(GtkButton* button, gpointer user_data) {
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  const char* name =
+      static_cast<const char*>(g_object_get_data(G_OBJECT(button), "instance-name"));
+  if (name == nullptr) return;
+  std::string error;
+  if (!melon::runtime::SelectMelonInstance(window->state_root.string(), name,
+                                            &error)) {
+    ShowError(window, error);
+    return;
+  }
+  if (window->account_popover != nullptr) {
+    gtk_popover_popdown(GTK_POPOVER(window->account_popover));
+  }
+  RefreshInstances(window);
+  RefreshAccountButton(window);
+  RefreshAccountMenu(window);
+  StartAvatarFetch(window);
+}
+
+void OnNewInstanceClicked(GtkButton*, gpointer user_data) {
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  if (window->account_popover != nullptr) {
+    gtk_popover_popdown(GTK_POPOVER(window->account_popover));
+  }
+  LaunchGame(window, "", false, true);
+}
+
+void RefreshAccountMenu(SettingsWindow* window) {
+  if (window->account_list == nullptr) return;
+  GtkWidget* list = window->account_list;
+  while (GtkWidget* child = gtk_widget_get_first_child(list)) {
+    gtk_box_remove(GTK_BOX(list), child);
+  }
+  GtkWidget* heading = gtk_label_new("Accounts");
+  gtk_widget_add_css_class(heading, "account-menu-title");
+  gtk_widget_set_halign(heading, GTK_ALIGN_START);
+  gtk_box_append(GTK_BOX(list), heading);
+  const auto& shown = window->accounts;
+  for (const auto& profile : shown) {
+    GtkWidget* row = gtk_button_new();
+    gtk_widget_add_css_class(row, "flat");
+    gtk_widget_add_css_class(row, "account-row");
+    GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    GtkWidget* avatar = gtk_image_new();
+    SetAccountAvatar(GTK_IMAGE(avatar), window, &profile, 30);
+    gtk_box_append(GTK_BOX(box), avatar);
+    GtkWidget* text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    gtk_widget_set_hexpand(text, TRUE);
+    GtkWidget* name = gtk_label_new(InstanceAccountName(profile).c_str());
+    gtk_label_set_xalign(GTK_LABEL(name), 0.0f);
+    gtk_widget_add_css_class(name, "account-name");
+    gtk_box_append(GTK_BOX(text), name);
+    gtk_box_append(GTK_BOX(box), text);
+    if (profile.name == window->selected_instance) {
+      gtk_box_append(GTK_BOX(box),
+                      gtk_image_new_from_icon_name("melon-check-symbolic"));
+    }
+    gtk_button_set_child(GTK_BUTTON(row), box);
+    g_object_set_data_full(G_OBJECT(row), "instance-name",
+                            g_strdup(profile.name.c_str()), g_free);
+    g_signal_connect(row, "clicked", G_CALLBACK(OnAccountSelected), window);
+    gtk_box_append(GTK_BOX(list), row);
+  }
+  gtk_box_append(GTK_BOX(list),
+                  gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+  GtkWidget* add = gtk_button_new();
+  gtk_widget_add_css_class(add, "flat");
+  gtk_widget_add_css_class(add, "account-row");
+  GtkWidget* add_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+  gtk_box_append(GTK_BOX(add_box),
+                  gtk_image_new_from_icon_name("melon-plus-symbolic"));
+  GtkWidget* add_label = gtk_label_new("New instance");
+  gtk_label_set_xalign(GTK_LABEL(add_label), 0.0f);
+  gtk_box_append(GTK_BOX(add_box), add_label);
+  gtk_button_set_child(GTK_BUTTON(add), add_box);
+  g_signal_connect(add, "clicked", G_CALLBACK(OnNewInstanceClicked), window);
+  gtk_box_append(GTK_BOX(list), add);
+}
+
+gboolean OnAvatarTick(gpointer user_data) {
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  if (window->closed) {
+    window->avatar_timer = 0;
+    return G_SOURCE_REMOVE;
+  }
+  if (!window->avatar_done.load()) return G_SOURCE_CONTINUE;
+  window->avatar_timer = 0;
+  RefreshAccountButton(window);
+  RefreshAccountMenu(window);
+  return G_SOURCE_REMOVE;
+}
+
+// Fetches the Roblox headshots of the signed-in accounts in the background;
+// the menu picks them up from the cache on the next rebuild.
+void StartAvatarFetch(SettingsWindow* window) {
+  if (window->avatar_fetcher.joinable() || window->cache_root.empty()) return;
+  std::vector<std::string> wanted;
+  for (const auto& profile : window->instances) {
+    if (!profile.signed_in || profile.user_id.empty()) continue;
+    std::error_code error;
+    if (std::filesystem::is_regular_file(AvatarCacheFile(window, profile.user_id),
+                                          error)) {
+      continue;
+    }
+    if (std::find(wanted.begin(), wanted.end(), profile.user_id) ==
+        wanted.end()) {
+      wanted.push_back(profile.user_id);
+    }
+  }
+  if (wanted.empty()) return;
+  window->avatar_done.store(false);
+  window->avatar_cancel.store(false);
+  const std::filesystem::path directory = window->cache_root / "account-avatars";
+  window->avatar_fetcher = std::thread([window, wanted, directory]() {
+    std::error_code error;
+    std::filesystem::create_directories(directory, error);
+    for (const std::string& user_id : wanted) {
+      if (window->avatar_cancel.load()) break;
+      const std::string url =
+          "https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=" +
+          user_id + "&size=150x150&format=Png&isCircular=true";
+      const auto reply =
+          melon::runtime::GetHttpsJson(url, &window->avatar_cancel);
+      if (!reply.has_value() || !reply->is_object()) continue;
+      std::string image_url;
+      const auto data = reply->find("data");
+      if (data != reply->end() && data->is_array() && !data->empty()) {
+        const auto& first = (*data)[0];
+        if (first.value("state", std::string()) == "Completed") {
+          image_url = first.value("imageUrl", std::string());
+        }
+      }
+      if (image_url.empty()) continue;
+      const auto bytes = melon::runtime::GetHttpsBytes(
+          image_url, 1024 * 1024, &window->avatar_cancel);
+      if (!bytes.has_value() || bytes->empty()) continue;
+      const std::filesystem::path target = directory / (user_id + ".png");
+      const std::filesystem::path temporary = directory / (user_id + ".png.tmp");
+      {
+        std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+        if (!out) continue;
+        out.write(bytes->data(), static_cast<std::streamsize>(bytes->size()));
+        if (!out) continue;
+      }
+      std::filesystem::rename(temporary, target, error);
+    }
+    window->avatar_done.store(true);
+  });
+  window->avatar_timer = g_timeout_add(200, OnAvatarTick, window);
+}
+
+gboolean OnPayloadShared(gpointer user_data) {
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  if (window->closed) return G_SOURCE_REMOVE;
+  RefreshInstances(window);
+  RefreshAccountButton(window);
+  RefreshAccountMenu(window);
+  return G_SOURCE_REMOVE;
+}
+
+// Converts any instance that still holds its own copy of the Roblox payloads
+// into a symlink to the default instance's shared payloads (storage saving).
+void StartPayloadShare(SettingsWindow* window) {
+  if (window->payload_share_started || window->state_root.empty()) return;
+  window->payload_share_started = true;
+  window->payload_share = std::thread([window]() {
+    std::string error;
+    const std::vector<std::string> shared = melon::runtime::ShareMelonPayloads(
+        window->state_root.string(), window->data_root.string(), &error);
+    if (!shared.empty()) g_idle_add(OnPayloadShared, window);
+  });
+}
+
+gboolean OnAccountPopoverShow(GtkWidget*, gpointer user_data) {
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  RefreshInstances(window);
+  RefreshAccountButton(window);
+  RefreshAccountMenu(window);
+  StartAvatarFetch(window);
+  return FALSE;
+}
+
+GtkWidget* BuildAccountButton(SettingsWindow* window) {
+  RefreshInstances(window);
+  GtkWidget* button = gtk_menu_button_new();
+  gtk_widget_add_css_class(button, "flat");
+  gtk_widget_add_css_class(button, "account-button");
+  gtk_widget_set_tooltip_text(button, "Accounts");
+  GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+  GtkWidget* avatar = gtk_image_new();
+  const melon::runtime::InstanceProfile* selected = FindSelectedInstance(window);
+  SetAccountAvatar(GTK_IMAGE(avatar), window, selected, 22);
+  window->account_avatar = avatar;
+  gtk_box_append(GTK_BOX(box), avatar);
+  GtkWidget* label = gtk_label_new(
+      selected != nullptr ? InstanceAccountName(*selected).c_str() : "default");
+  gtk_widget_add_css_class(label, "account-name");
+  window->account_label = label;
+  gtk_box_append(GTK_BOX(box), label);
+  gtk_box_append(GTK_BOX(box),
+                  gtk_image_new_from_icon_name("melon-caret-down-symbolic"));
+  gtk_menu_button_set_child(GTK_MENU_BUTTON(button), box);
+
+  GtkWidget* popover = gtk_popover_new();
+  GtkWidget* list = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+  gtk_widget_add_css_class(list, "account-menu");
+  window->account_list = list;
+  gtk_popover_set_child(GTK_POPOVER(popover), list);
+  gtk_menu_button_set_popover(GTK_MENU_BUTTON(button), popover);
+  window->account_popover = popover;
+  window->account_button = button;
+  g_signal_connect(popover, "show", G_CALLBACK(OnAccountPopoverShow), window);
+  RefreshAccountMenu(window);
+  StartAvatarFetch(window);
+  StartPayloadShare(window);
+  return button;
+}
+
 GtkWidget* BuildTabsView(SettingsWindow* window,
                          AdwApplicationWindow* window_widget) {
   GtkWidget* toasts = adw_toast_overlay_new();
@@ -3462,7 +3874,9 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
     adw_header_bar_set_title_widget(window->content_header,
                                     GTK_WIDGET(window->content_title));
   } else {
-    // Launcher window: only the Settings button on the right.
+    // Launcher window: account picker on the left, Settings on the right.
+    adw_header_bar_pack_start(window->content_header,
+                              BuildAccountButton(window));
     adw_header_bar_pack_end(window->content_header,
                             BuildSettingsButton(window));
   }
@@ -3599,6 +4013,13 @@ void OnWindowDestroy(GtkWidget*, gpointer user_data) {
     window->stepped_timer = 0;
   }
   window->stepped = nullptr;
+  window->avatar_cancel.store(true);
+  if (window->avatar_fetcher.joinable()) window->avatar_fetcher.join();
+  if (window->payload_share.joinable()) window->payload_share.join();
+  if (window->avatar_timer != 0) {
+    g_source_remove(window->avatar_timer);
+    window->avatar_timer = 0;
+  }
 }
 
 // Melon's own icons, the same on every desktop whatever its icon theme.
@@ -3779,6 +4200,9 @@ int main(int argc, char* argv[]) {
   window.instance_lock =
       absolute_path(melon::runtime::kInstanceLockVariable);
   window.data_root = paths.data_root();
+  window.config_root = paths.config_root();
+  window.state_root = paths.state_root();
+  window.cache_root = paths.cache_root();
   window.android_data_root = paths.android_data_root();
   window.asset_overlay_dir = paths.asset_overlay_dir();
   window.textures_dir = paths.texture_override_dir();

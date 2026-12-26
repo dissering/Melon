@@ -349,6 +349,7 @@ add_library(melon_runtime STATIC
   src/runtime/system_proxy.cc
   src/runtime/texture_memory_policy.cc
   src/runtime/device_memory_profile.cc
+  src/runtime/instance_profiles.cc
 )
 add_library(Melon::Runtime ALIAS melon_runtime)
 target_include_directories(melon_runtime PUBLIC include)
@@ -897,6 +898,23 @@ add_custom_command(
 add_custom_target(melon_runtime_config_editor_rust DEPENDS "${MELON_RCE_LIB}")
 add_dependencies(melon_runtime melon_runtime_config_editor_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_RCE_LIB}")
+set(MELON_IP_LIB
+    "${CMAKE_BINARY_DIR}/instance-profiles-rust/libinstance_profiles.a")
+add_custom_command(
+  OUTPUT "${MELON_IP_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/instance-profiles-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/instance-profiles/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/instance-profiles-rust/target/release/libinstance_profiles.a"
+          "${MELON_IP_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/instance-profiles/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/instance-profiles/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_instance_profiles_rust DEPENDS "${MELON_IP_LIB}")
+add_dependencies(melon_runtime melon_instance_profiles_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_IP_LIB}")
 target_link_libraries(melon_runtime PUBLIC Threads::Threads)
 target_link_libraries(melon_runtime PRIVATE
   Vulkan::Headers

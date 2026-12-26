@@ -285,8 +285,8 @@ std::string PlayedTime(std::int64_t played) {
 }
 
 void Launch(Launcher* launcher, const std::string& link) {
-  // A join while the game is open goes to it; only Play has nothing to send.
-  if ((launcher->game_starting || launcher->game_running) && link.empty()) return;
+  // Multi-instance: launching while one is running starts another instance;
+  // the host decides which instance to use.
   launcher->host.launch(link);
 }
 
@@ -1024,10 +1024,10 @@ std::string Env(const char* name) {
 
 
 
-// Why Play is grayed, or null.
+// Why Play is grayed, or null. A running game no longer blocks Play: it
+// starts another instance instead.
 const char* PlayBlocked(const Launcher& launcher) {
   if (launcher.game_starting) return "Roblox is starting";
-  if (launcher.game_running) return "Melon is already running";
   return launcher.updating ? "Roblox is updating" : nullptr;
 }
 
