@@ -2,11 +2,6 @@
 
 Melon lets users visit Roblox experiences on their Linux desktops.
 
-Melon is a runtime for Roblox on Linux: a C++ core (`melon-core`) that runs
-the Android x86_64 Roblox client, driven by a Rust CLI (`melon`). Everything
-is configured from one file, `~/.config/melon/config.json` — no settings
-window needed.
-
 Not affiliated with Roblox.
 
 ## Install

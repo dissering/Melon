@@ -200,10 +200,7 @@ button.join-pill:hover { background-color: #32323a; }
 button.join-go {
   border-radius: 12px; padding: 0 18px; font-weight: 600;
 }
-.profile-button { padding: 4px 8px; }
-.profile-name { font-weight: 600; }
 .header-icon-button { min-width: 34px; min-height: 34px; }
-.profile-menu button { min-height: 34px; }
 .home-status {
   padding: 5px 12px; border-radius: 99px; font-size: smaller; font-weight: 600;
   background-color: alpha(#100f16, 0.55);
@@ -388,7 +385,6 @@ struct SettingsWindow {
   // Page requested with `--page`; "settings" means the first settings page.
   std::string start_page;
   std::filesystem::path data_root;
-  std::filesystem::path config_root;
   // The options `melon-core` was started with, passed on to Play and joins.
   std::vector<std::string> game_options;
   std::filesystem::path servers_file;
@@ -3431,72 +3427,8 @@ void OpenSettingsWindow(SettingsWindow* window, const char* page) {
   }
 }
 
-std::string ActiveProfileName(const SettingsWindow* window) {
-  if (window->config_root.empty()) return "default";
-  std::ifstream input(window->config_root / "config.json");
-  if (!input) return "default";
-  const nlohmann::json doc = nlohmann::json::parse(input, nullptr, false);
-  if (doc.is_discarded() || !doc.is_object()) return "default";
-  const std::string name = doc.value("active_profile", std::string());
-  return name.empty() ? "default" : name;
-}
-
-void OnProfileSettingsClicked(GtkButton* button, gpointer user_data) {
-  auto* window = static_cast<SettingsWindow*>(user_data);
-  GtkWidget* popover =
-      gtk_widget_get_ancestor(GTK_WIDGET(button), GTK_TYPE_POPOVER);
-  if (popover != nullptr) gtk_popover_popdown(GTK_POPOVER(popover));
-  OpenSettingsWindow(window, "settings");
-}
-
-void OnProfileAboutClicked(GtkButton* button, gpointer user_data) {
-  auto* window = static_cast<SettingsWindow*>(user_data);
-  GtkWidget* popover =
-      gtk_widget_get_ancestor(GTK_WIDGET(button), GTK_TYPE_POPOVER);
-  if (popover != nullptr) gtk_popover_popdown(GTK_POPOVER(popover));
-  OpenSettingsWindow(window, "about");
-}
-
 void OnSettingsIconClicked(GtkButton*, gpointer user_data) {
   OpenSettingsWindow(static_cast<SettingsWindow*>(user_data), "settings");
-}
-
-GtkWidget* ProfileMenuItem(const char* label, GCallback callback,
-                           SettingsWindow* window) {
-  GtkWidget* item = gtk_button_new_with_label(label);
-  gtk_widget_add_css_class(item, "flat");
-  g_signal_connect(item, "clicked", callback, window);
-  return item;
-}
-
-GtkWidget* BuildProfileButton(SettingsWindow* window) {
-  GtkWidget* button = gtk_menu_button_new();
-  gtk_widget_add_css_class(button, "flat");
-  gtk_widget_add_css_class(button, "profile-button");
-  gtk_widget_set_tooltip_text(button, "Profile");
-  GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
-  if (GtkWidget* logo = NewLogo(18, "sidebar-logo")) {
-    gtk_box_append(GTK_BOX(box), logo);
-  }
-  GtkWidget* name = gtk_label_new(ActiveProfileName(window).c_str());
-  gtk_widget_add_css_class(name, "profile-name");
-  gtk_box_append(GTK_BOX(box), name);
-  gtk_box_append(GTK_BOX(box),
-                  gtk_image_new_from_icon_name("melon-caret-down-symbolic"));
-  gtk_menu_button_set_child(GTK_MENU_BUTTON(button), box);
-
-  GtkWidget* popover = gtk_popover_new();
-  GtkWidget* list = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
-  gtk_widget_add_css_class(list, "profile-menu");
-  gtk_box_append(GTK_BOX(list), ProfileMenuItem(
-                                     "Settings", G_CALLBACK(OnProfileSettingsClicked),
-                                     window));
-  gtk_box_append(GTK_BOX(list), ProfileMenuItem(
-                                     "About Melon", G_CALLBACK(OnProfileAboutClicked),
-                                     window));
-  gtk_popover_set_child(GTK_POPOVER(popover), list);
-  gtk_menu_button_set_popover(GTK_MENU_BUTTON(button), popover);
-  return button;
 }
 
 GtkWidget* BuildSettingsButton(SettingsWindow* window) {
@@ -3530,9 +3462,7 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
     adw_header_bar_set_title_widget(window->content_header,
                                     GTK_WIDGET(window->content_title));
   } else {
-    // Launcher window: profile menu on the left, Settings on the right.
-    adw_header_bar_pack_start(window->content_header,
-                              BuildProfileButton(window));
+    // Launcher window: only the Settings button on the right.
     adw_header_bar_pack_end(window->content_header,
                             BuildSettingsButton(window));
   }
@@ -3849,7 +3779,6 @@ int main(int argc, char* argv[]) {
   window.instance_lock =
       absolute_path(melon::runtime::kInstanceLockVariable);
   window.data_root = paths.data_root();
-  window.config_root = paths.config_root();
   window.android_data_root = paths.android_data_root();
   window.asset_overlay_dir = paths.asset_overlay_dir();
   window.textures_dir = paths.texture_override_dir();
