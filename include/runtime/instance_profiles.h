@@ -47,9 +47,10 @@ InstanceList ListMelonInstances(const std::string& state_root,
                                   const std::string& config_root,
                                   const std::string& default_lock_file);
 
-// Creates (or reuses, when not running) the next instance, sharing the
-// default instance's Roblox payloads and seeding the config and the saved
-// sign-in from `source`, so the account stays there.
+// Creates (or reuses, when not running) the next instance. It shares the
+// default instance's Roblox payloads (the APK, library and assets) by
+// symlink and copies the Melon config from `source` once; its Roblox data
+// and sign-in are its own, so it can sign in to another account and save it.
 InstanceProfile PrepareMelonInstance(const std::string& state_root,
                                        const std::string& default_data_root,
                                        const InstanceProfile& source,

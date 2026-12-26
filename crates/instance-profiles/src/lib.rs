@@ -624,14 +624,14 @@ fn copy_regular_file(source: &Path, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Creates (or reuses, when not running) the next instance and seeds it from
-/// `source`: the default instance's payloads are shared by symlink, the
-/// config is copied once, and the saved Roblox sign-in is copied when the
-/// instance has none yet, so the account stays signed in.
+/// Creates (or reuses, when not running) the next instance.
+/// The default instance's payloads (the APK, library and assets) are shared
+/// by symlink so instances take almost no extra storage; the instance's own
+/// data directory is separate, so each instance keeps its own Roblox sign-in
+/// and saved data. The Melon config is copied once.
 pub fn prepare_instance(
     state_root: &Path,
     default_data_root: &Path,
-    source_data_root: &Path,
     source_config_root: &Path,
     requested_name: &str,
 ) -> Result<Value, String> {
@@ -707,33 +707,6 @@ pub fn prepare_instance(
         }
     }
 
-    // Copy the saved sign-in when this instance has none yet, so the account
-    // stays there. Once copied, the instance's sign-in is its own.
-    let source_auth = source_data_root.join("auth");
-    let destination_auth = data_root.join("auth");
-    if !destination_auth.join("roblox.cookie").exists() && source_auth.is_dir() {
-        std::fs::create_dir_all(&destination_auth)
-            .map_err(|e| format!("cannot create {}: {e}", destination_auth.display()))?;
-        use std::os::unix::fs::PermissionsExt as _;
-        let _ = std::fs::set_permissions(
-            &destination_auth,
-            std::fs::Permissions::from_mode(0o700),
-        );
-        if let Ok(entries) = std::fs::read_dir(&source_auth) {
-            for entry in entries.flatten() {
-                let file_name = entry.file_name().to_string_lossy().to_string();
-                if file_name.starts_with('.') {
-                    continue;
-                }
-                let path = entry.path();
-                if !path.is_file() {
-                    continue;
-                }
-                let _ = copy_regular_file(&path, &destination_auth.join(&file_name));
-            }
-        }
-    }
-
     let locks = vec![data_root.join("instance.lock")];
     Ok(instance_profile_json(
         &name,
@@ -794,13 +767,11 @@ pub extern "C" fn melon_ip_prepare(input_json: *const c_char) -> *mut c_char {
     let state_root = path_field(&input, "state_root");
     let default_data_root = path_field(&input, "default_data_root");
     let source = input.get("source").cloned().unwrap_or(Value::Null);
-    let source_data_root = path_field(&source, "data_root");
     let source_config_root = path_field(&source, "config_root");
     let requested = input.get("name").and_then(|v| v.as_str()).unwrap_or("");
     let doc = match prepare_instance(
         &state_root,
         &default_data_root,
-        &source_data_root,
         &source_config_root,
         requested,
     ) {
@@ -1030,7 +1001,7 @@ mod tests {
     }
 
     #[test]
-    fn prepare_reuses_payloads_config_and_auth() {
+    fn prepare_shares_payloads_and_keeps_data_separate() {
         let root = temp_root("prepare");
         let config_root = root.join("config/melon");
         let data_root = root.join("data/melon");
@@ -1041,33 +1012,45 @@ mod tests {
         std::fs::write(config_root.join("config.yaml"), "version: 1\n").unwrap();
         std::fs::write(config_root.join("fflags.json"), "{}\n").unwrap();
 
-        let first = prepare_instance(&state_root, &data_root, &data_root, &config_root, "").unwrap();
+        let first = prepare_instance(&state_root, &data_root, &config_root, "").unwrap();
         assert_eq!(first["name"], "2");
         let record = state_root.join("instances/2");
-        assert!(first["signed_in"].as_bool().unwrap());
-        assert_eq!(first["username"], "mainacct");
+        // The APK/payloads are shared, not copied.
         let link = record.join("data/melon/payloads");
         assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         assert_eq!(std::fs::read_link(&link).unwrap(), data_root.join("payloads"));
         assert_eq!(std::fs::read_to_string(record.join("config/melon/config.yaml")).unwrap(), "version: 1\n");
-        assert!(record.join("data/melon/auth/roblox.cookie").is_file());
+        // The sign-in is not copied: the new instance has fresh data and
+        // signs in on its own, saving its account there.
+        assert!(!record.join("data/melon/auth/roblox.cookie").exists());
+        assert_eq!(first["signed_in"], false);
+        assert_eq!(first["username"], "");
+        assert_eq!(first["data_root"], record.join("data/melon").display().to_string());
+        assert_ne!(first["data_root"], data_root.display().to_string());
 
+        // Signing in inside the new instance saves its account there.
+        write_cookie(
+            &record.join("data/melon/auth"),
+            &synthetic_cookie("ownacct", "300"),
+        );
         // Mark instance 2 running: the next preparation takes 3.
         std::fs::write(record.join("pid"), format!("{}\n", std::process::id())).unwrap();
-        let second = prepare_instance(&state_root, &data_root, &data_root, &config_root, "").unwrap();
+        let second = prepare_instance(&state_root, &data_root, &config_root, "").unwrap();
         assert_eq!(second["name"], "3");
-        assert_eq!(second["username"], "mainacct");
-
+        assert_eq!(second["signed_in"], false);
         // Preparing the same non-running instance again keeps its own account.
         write_cookie(
             &record.join("data/melon/auth"),
             &synthetic_cookie("ownacct", "300"),
         );
         std::fs::remove_file(record.join("pid")).unwrap();
-        let again = prepare_instance(&state_root, &data_root, &data_root, &config_root, "").unwrap();
+        let again = prepare_instance(&state_root, &data_root, &config_root, "").unwrap();
         assert_eq!(again["name"], "2");
         assert_eq!(again["username"], "ownacct");
         assert_eq!(again["user_id"], "300");
+        // The default instance's account was never changed.
+        let default_identity = auth_dir_identity(&data_root.join("auth")).unwrap();
+        assert_eq!(default_identity.username, "mainacct");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -1147,7 +1130,7 @@ mod tests {
         let record = state_root.join("instances/alt");
         std::fs::create_dir_all(&record).unwrap();
         std::fs::write(record.join("pid"), format!("{}\n", std::process::id())).unwrap();
-        let error = prepare_instance(&state_root, &root.join("data"), &root.join("data"), &root.join("config"), "alt").unwrap_err();
+        let error = prepare_instance(&state_root, &root.join("data"), &root.join("config"), "alt").unwrap_err();
         assert_eq!(error, "instance \"alt\" is already running");
         let _ = std::fs::remove_dir_all(&root);
     }
