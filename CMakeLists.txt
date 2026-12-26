@@ -65,6 +65,16 @@ if(Git_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
   endif()
 endif()
 
+# Unique build version: the base version plus the git commit hash, e.g.
+# 0.7.3+g5bb3147. Every build gets its own version string, and the base
+# version still parses as X.Y.Z for update comparisons.
+set(MELON_VERSION "${PROJECT_VERSION}")
+if(MELON_BUILD_GIT_COMMIT MATCHES "^[0-9a-f]+$")
+  string(SUBSTRING "${MELON_BUILD_GIT_COMMIT}" 0 7 MELON_BUILD_GIT_SHORT)
+  set(MELON_VERSION "${PROJECT_VERSION}+g${MELON_BUILD_GIT_SHORT}")
+endif()
+message(STATUS "Melon version: ${MELON_VERSION}")
+
 set(MELON_DEFAULT_COMPATIBILITY_MANIFEST
   "${CMAKE_SOURCE_DIR}/config/roblox_compatibility.json"
   CACHE FILEPATH
@@ -245,7 +255,7 @@ target_link_libraries(melon_updater PRIVATE Melon::Update)
 target_include_directories(melon_updater PRIVATE
   "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_definitions(melon_updater PRIVATE
-  "MELON_PROJECT_VERSION=\"${PROJECT_VERSION}\""
+  "MELON_PROJECT_VERSION=\"${MELON_VERSION}\""
   "MELON_DEFAULT_COMPATIBILITY_MANIFEST=\"${MELON_DEFAULT_COMPATIBILITY_MANIFEST}\""
   "MELON_DEFAULT_SIGNING_TRUST_MANIFEST=\"${MELON_DEFAULT_SIGNING_TRUST_MANIFEST}\""
 )
@@ -362,7 +372,7 @@ target_compile_definitions(melon_runtime PRIVATE
 )
 set_property(SOURCE src/runtime/session_log.cc APPEND PROPERTY
   COMPILE_DEFINITIONS
-  "MELON_PROJECT_VERSION=\"${PROJECT_VERSION}\""
+  "MELON_PROJECT_VERSION=\"${MELON_VERSION}\""
   "MELON_BUILD_GIT_COMMIT=\"${MELON_BUILD_GIT_COMMIT}\""
   "MELON_BUILD_REVISION=\"${MELON_BUILD_REVISION}\""
   "MELON_BUILD_GIT_DIRTY=\"${MELON_BUILD_GIT_DIRTY}\""
@@ -1406,7 +1416,13 @@ install(CODE "
   file(INSTALL \"${CMAKE_BINARY_DIR}/io.github.dissering.Melon-game.desktop\"
        DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/applications\")
 ")
-install(FILES packaging/io.github.dissering.Melon.metainfo.xml
+# The AppStream metadata carries the unique build version (MELON_VERSION).
+configure_file(
+  "${CMAKE_SOURCE_DIR}/packaging/io.github.dissering.Melon.metainfo.xml"
+  "${CMAKE_BINARY_DIR}/io.github.dissering.Melon.metainfo.xml"
+  @ONLY
+)
+install(FILES "${CMAKE_BINARY_DIR}/io.github.dissering.Melon.metainfo.xml"
   DESTINATION "${CMAKE_INSTALL_DATADIR}/metainfo"
 )
 install(FILES packaging/io.github.dissering.Melon.svg
@@ -1455,7 +1471,7 @@ set(MELON_PACKAGE_NAMES melon melon-nightly melon melon-nightly)
 set(MELON_PACKAGE_NAME "melon" CACHE STRING
   "Native package name"
 )
-set(MELON_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING
+set(MELON_PACKAGE_VERSION "${MELON_VERSION}" CACHE STRING
   "Native package version"
 )
 set(MELON_PACKAGE_VERSION_SUFFIX "" CACHE STRING

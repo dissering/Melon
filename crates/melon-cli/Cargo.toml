@@ -1,6 +1,6 @@
 [package]
 name = "melon-cli"
-version = "0.1.0"
+version = "0.7.3"
 edition = "2021"
 description = "Melon - simple CLI-only Roblox launcher for Linux (config file only, no UI)"
 license = "Apache-2.0"

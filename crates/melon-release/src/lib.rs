@@ -33,6 +33,9 @@ impl MelonRelease {
 }
 
 pub fn parse_version(text: &str) -> Option<[u64; 3]> {
+    // Build metadata after '+' (the commit hash in 0.7.3+g5bb3147) does not
+    // take part in version comparisons.
+    let text = text.split('+').next().unwrap_or(text);
     let mut parts = [0u64; 3];
     let mut rest = text;
     for (i, part) in parts.iter_mut().enumerate() {
@@ -420,6 +423,12 @@ mod tests {
         assert_eq!(compare_versions("1..3", "1.0.0"), None);
         assert_eq!(compare_versions("v1.2.3", "1.0.0"), None);
         assert_eq!(parse_version("0.0.0"), Some([0, 0, 0]));
+        // Build metadata (the commit hash in the version) is ignored.
+        assert_eq!(parse_version("0.7.3+g5bb3147"), Some([0, 7, 3]));
+        assert_eq!(compare_versions("0.8.0", "0.7.3+g5bb3147"), Some(1));
+        assert_eq!(compare_versions("0.7.3+g5bb3147", "0.7.3"), Some(0));
+        assert_eq!(compare_versions("0.7.3+g5bb3147", "0.7.4+g1111111"), Some(-1));
+        assert_eq!(parse_version("0.7+gabc"), None);
     }
 
     #[test]

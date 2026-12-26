@@ -786,10 +786,18 @@ pub fn format_build_version(build: &BuildInformation) -> String {
         text.push_str(&format!(" r{}", build.revision));
     }
     if build.git_commit != "unknown" {
-        text.push_str(&format!(" ({})", &build.git_commit[..build.git_commit.len().min(7)]));
-        if build.git_dirty == "true" {
-            text.truncate(text.len() - 1);
-            text.push_str(", modified)");
+        let short = &build.git_commit[..build.git_commit.len().min(7)];
+        // The version string already carries the commit (0.7.3+g5bb3147).
+        if text.ends_with(&format!("+g{short}")) {
+            if build.git_dirty == "true" {
+                text.push_str(" (modified)");
+            }
+        } else {
+            text.push_str(&format!(" ({short})"));
+            if build.git_dirty == "true" {
+                text.truncate(text.len() - 1);
+                text.push_str(", modified)");
+            }
         }
     }
     text
@@ -1364,6 +1372,14 @@ mod tests {
         assert_eq!(
             format_build_version(&build("1.0.0", "0", "unknown", "unknown")),
             "1.0.0"
+        );
+        assert_eq!(
+            format_build_version(&build("0.7.3+g5bb3147", "unknown", "5bb31472e1ad", "false")),
+            "0.7.3+g5bb3147"
+        );
+        assert_eq!(
+            format_build_version(&build("0.7.3+g5bb3147", "unknown", "5bb31472e1ad", "true")),
+            "0.7.3+g5bb3147 (modified)"
         );
     }
 

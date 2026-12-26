@@ -84,7 +84,7 @@ target_include_directories(melon_platform_sdl PRIVATE
 target_link_libraries(melon_platform_sdl PUBLIC SDL3::SDL3)
 target_compile_features(melon_platform_sdl PUBLIC cxx_std_17)
 target_compile_definitions(melon_platform_sdl PRIVATE
-  MELON_PROJECT_VERSION="${PROJECT_VERSION}"
+  MELON_PROJECT_VERSION="${MELON_VERSION}"
 )
 add_library(Melon::PlatformSdl ALIAS melon_platform_sdl)
 

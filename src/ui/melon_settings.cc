@@ -198,7 +198,22 @@ button.join-pill:hover { background-color: #32323a; }
 button.join-go {
   border-radius: 12px; padding: 0 18px; font-weight: 600;
 }
-.header-icon-button { min-width: 34px; min-height: 34px; }
+/* The Settings button matches the header bar's window controls: a round
+   filled icon, same size and colors as minimize/maximize/close. */
+button.header-icon-button { min-width: 24px; min-height: 24px; padding: 5px; }
+button.header-icon-button > image {
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+  border-radius: 100%;
+  padding: 4px;
+  transition: background 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
+              box-shadow 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+button.header-icon-button:hover > image {
+  background-color: color-mix(in srgb, currentColor 15%, transparent);
+}
+button.header-icon-button:active > image {
+  background-color: color-mix(in srgb, currentColor 30%, transparent);
+}
 .account-button { padding: 4px 8px; }
 .account-name { font-weight: 600; }
 .account-menu { padding: 6px; min-width: 240px; }

@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const VERSION: &str = "0.1.0";
+const VERSION: &str = env!("MELON_CLI_VERSION");
 
 const USAGE: &str = r#"Melon - simple CLI Roblox launcher (config file only, no UI)
 

@@ -456,7 +456,9 @@ GtkWidget* BuildBanner(Launcher* launcher) {
   gtk_widget_add_css_class(content, "home-content");
   gtk_widget_set_margin_start(content, kPageMargin + 24);
   gtk_widget_set_margin_end(content, kPageMargin + 24);
-  gtk_widget_set_margin_top(content, 18);
+  // Below the header bar (the toolbar view extends content to the top edge), so
+  // the artwork never sits under the settings button.
+  gtk_widget_set_margin_top(content, 54);
   gtk_widget_set_margin_bottom(content, 4);
 
   GtkWidget* hero = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 18);

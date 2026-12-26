@@ -188,3 +188,8 @@ crates/melon-cli/target/
 
 build-local/
 dist-root/
+
+# The vendored melon-cli crates include files named core and core.rs
+!/crates/melon-cli/vendor/**/core/
+!/crates/melon-cli/vendor/**/core
+!/crates/melon-cli/vendor/**/core.*

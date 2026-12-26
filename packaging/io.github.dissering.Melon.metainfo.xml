@@ -53,6 +53,13 @@
     <binary>melon</binary>
   </provides>
   <releases>
+    <release version="@MELON_VERSION@" date="2026-12-25">
+      <description>
+        <ul>
+          <li>First Melon release: Rust CLI, Tauri-style launcher news, multi-instance accounts with a Roblox profile picker, shared APK storage and faster startup.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.7.3" date="2026-12-24">
       <description>
         <ul>
