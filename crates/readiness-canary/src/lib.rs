@@ -35,8 +35,9 @@ pub fn backend_name(backend: i32) -> &'static str {
 
 pub fn parse_backend(name: &str) -> Option<i32> {
     match name {
-        "" | "vulkan" | "native-vulkan" | "direct-vulkan" => Some(BACKEND_DIRECT_VULKAN),
-        "gles" | "opengl" => Some(BACKEND_OPENGL_ES),
+        "" | "vulkan" | "native-vulkan" | "direct-vulkan" | "lavapipe"
+        | "vulkan-lavapipe" | "software-vulkan" => Some(BACKEND_DIRECT_VULKAN),
+        "gles" | "opengl" | "zink" | "opengl-zink" => Some(BACKEND_OPENGL_ES),
         "auto" | "system" => Some(BACKEND_SYSTEM_EGL),
         "angle-vulkan" => Some(BACKEND_ANGLE_VULKAN),
         "angle-swiftshader" => Some(BACKEND_ANGLE_SWIFT_SHADER),
@@ -864,6 +865,11 @@ mod tests {
         assert_eq!(parse_backend("system"), Some(2));
         assert_eq!(parse_backend("angle-vulkan"), Some(3));
         assert_eq!(parse_backend("angle-swiftshader"), Some(4));
+        assert_eq!(parse_backend("zink"), Some(1));
+        assert_eq!(parse_backend("opengl-zink"), Some(1));
+        assert_eq!(parse_backend("lavapipe"), Some(0));
+        assert_eq!(parse_backend("vulkan-lavapipe"), Some(0));
+        assert_eq!(parse_backend("software-vulkan"), Some(0));
         assert_eq!(parse_backend("metal"), None);
         assert_eq!(backend_name(0), "direct-vulkan");
         assert_eq!(backend_name(1), "opengl");

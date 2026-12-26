@@ -348,7 +348,11 @@ bool MelonUsesDirectVulkan() {
     return fn();
   }
   const char* backend = GetEnvNonEmpty("MELON_GRAPHICS_BACKEND");
-  return backend != nullptr && std::strcmp(backend, "direct-vulkan") == 0;
+  return backend != nullptr &&
+         (std::strcmp(backend, "direct-vulkan") == 0 ||
+          std::strcmp(backend, "lavapipe") == 0 ||
+          std::strcmp(backend, "vulkan-lavapipe") == 0 ||
+          std::strcmp(backend, "software-vulkan") == 0);
 }
 
 // The transparent stand-in for a stock cursor texture while the desktop
@@ -391,7 +395,14 @@ AAsset* AAssetManager_open(AAssetManager* mgr, const char* filename,
   }
   auto* asset = new AAsset;
   asset->path = resolved.path;
-  if (!LoadFile(resolved.path, &asset->data)) {
+  const bool uses_direct_vulkan = MelonUsesDirectVulkan();
+  // A BC1 copy kept on disk from an earlier run is read instead of the ETC1
+  // file, so the sky textures are only transcoded once.
+  if (uses_direct_vulkan &&
+      libc_shim::LoadKeptSkyTextureForVulkan(resolved.path.c_str(),
+                                             &asset->data)) {
+    asset->transcoded = true;
+  } else if (!LoadFile(resolved.path, &asset->data)) {
     delete asset;
     return nullptr;
   }
@@ -399,7 +410,7 @@ AAsset* AAssetManager_open(AAssetManager* mgr, const char* filename,
     LogOverlayServed(filename, resolved.path);
   }
   LogSkyOpen(filename, resolved.is_overlay, asset->data);
-  if (MelonUsesDirectVulkan()) {
+  if (uses_direct_vulkan && !asset->transcoded) {
     asset->transcoded =
         libc_shim::TranscodeEtc1SkyTextureForVulkan(resolved.path.c_str(),
                                                     &asset->data);

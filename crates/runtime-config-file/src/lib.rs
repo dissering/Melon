@@ -546,8 +546,13 @@ fn graphics_backend_known(value: &str) -> bool {
             | "vulkan"
             | "native-vulkan"
             | "direct-vulkan"
+            | "lavapipe"
+            | "vulkan-lavapipe"
+            | "software-vulkan"
             | "angle-vulkan"
             | "angle-swiftshader"
+            | "zink"
+            | "opengl-zink"
     )
 }
 
@@ -1456,6 +1461,18 @@ mod tests {
         assert_eq!(env["MELON_ETC2_ENCODE_BUDGET"], "1");
         let (_, err) = validate_and_map(&vm(&[("graphics.backend", "metal")]));
         assert_eq!(err, "graphics.backend is not supported: metal");
+        for name in [
+            "zink",
+            "opengl-zink",
+            "lavapipe",
+            "vulkan-lavapipe",
+            "software-vulkan",
+            "angle-swiftshader",
+        ] {
+            let (env, err) = validate_and_map(&vm(&[("graphics.backend", name)]));
+            assert!(err.is_empty(), "{name}: {err}");
+            assert_eq!(env["MELON_GRAPHICS_BACKEND"], name);
+        }
         let (_, err) = validate_and_map(&vm(&[("graphics.render_width", "7681")]));
         assert_eq!(err, "graphics.render_width must be at most 7680");
         let (_, err) = validate_and_map(&vm(&[("graphics.render_width", "-5")]));

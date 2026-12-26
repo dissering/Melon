@@ -139,8 +139,11 @@ fn parse_server_history_limit(value: &str) -> Option<i32> {
 pub fn graphics_backend_code(value: &str) -> i32 {
     match value {
         "" | "auto" => 0, // kAuto
-        "system" | "gles" | "opengl" => 1, // kSystem
-        "vulkan" | "native-vulkan" | "direct-vulkan" => 2, // kVulkan
+        // System EGL/GLES, including Zink (Mesa OpenGL ES on Vulkan).
+        "system" | "gles" | "opengl" | "zink" | "opengl-zink" => 1, // kSystem
+        // Direct Vulkan, including Lavapipe (Mesa software Vulkan).
+        "vulkan" | "native-vulkan" | "direct-vulkan" | "lavapipe"
+        | "vulkan-lavapipe" | "software-vulkan" => 2, // kVulkan
         "angle-vulkan" => 3,
         "angle-swiftshader" => 4,
         _ => 5, // kUnknown
@@ -1270,6 +1273,28 @@ mod tests {
             _marker: std::marker::PhantomData,
         };
         from_environment(&env, "1549428231927500843")
+    }
+
+    #[test]
+    fn graphics_backend_names_map_to_known_codes() {
+        assert_eq!(graphics_backend_code(""), 0);
+        assert_eq!(graphics_backend_code("auto"), 0);
+        for name in ["system", "gles", "opengl", "zink", "opengl-zink"] {
+            assert_eq!(graphics_backend_code(name), 1, "{name}");
+        }
+        for name in [
+            "vulkan",
+            "native-vulkan",
+            "direct-vulkan",
+            "lavapipe",
+            "vulkan-lavapipe",
+            "software-vulkan",
+        ] {
+            assert_eq!(graphics_backend_code(name), 2, "{name}");
+        }
+        assert_eq!(graphics_backend_code("angle-vulkan"), 3);
+        assert_eq!(graphics_backend_code("angle-swiftshader"), 4);
+        assert_eq!(graphics_backend_code("directx9"), 5);
     }
 
     #[test]

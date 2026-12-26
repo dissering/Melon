@@ -56,6 +56,45 @@ fn foreign_architecture(name: &str) -> bool {
         .any(|architecture| name.contains(architecture))
 }
 
+const BACKEND_ZINK_NAMES: &[&str] = &["zink", "opengl-zink"];
+const BACKEND_LAVAPIPE_NAMES: &[&str] =
+    &["lavapipe", "vulkan-lavapipe", "software-vulkan"];
+
+/// True for the Mesa Zink backend: OpenGL ES running on Vulkan.
+pub fn is_zink_backend(name: &str) -> bool {
+    BACKEND_ZINK_NAMES.contains(&name)
+}
+
+/// True for the Mesa Lavapipe backend: software Vulkan.
+pub fn is_lavapipe_backend(name: &str) -> bool {
+    BACKEND_LAVAPIPE_NAMES.contains(&name)
+}
+
+/// The software Vulkan (Mesa Lavapipe) ICD manifest, searched in the standard
+/// ICD directories.
+/// Empty when not installed.
+pub fn find_lavapipe_icd_manifest(directories: &[PathBuf]) -> String {
+    for directory in directories {
+        let Ok(entries) = std::fs::read_dir(directory) else {
+            continue;
+        };
+        let mut names: Vec<String> = entries
+            .flatten()
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| {
+                name.ends_with(".json")
+                    && (name.starts_with("lvp_icd") || name.starts_with("lavapipe"))
+                    && !foreign_architecture(name)
+            })
+            .collect();
+        names.sort();
+        if let Some(name) = names.into_iter().next() {
+            return directory.join(name).display().to_string();
+        }
+    }
+    String::new()
+}
+
 fn env_set(name: &str) -> bool {
     std::env::var(name).map(|v| !v.is_empty()).unwrap_or(false)
 }
@@ -1166,7 +1205,7 @@ pub struct PolicyOutcome {
 }
 
 fn is_strict_opengl_name(name: &str) -> bool {
-    name == "opengl" || name == "gles"
+    name == "opengl" || name == "gles" || is_zink_backend(name)
 }
 
 fn unthrottled_presentation(config: &PolicyConfig) -> bool {
@@ -1229,6 +1268,15 @@ pub fn apply_policy(config: &PolicyConfig) -> PolicyOutcome {
     if config.backend_unknown {
         return fail("cannot apply an unknown graphics backend".to_string());
     }
+    if is_zink_backend(&config.backend_name) {
+        // Mesa's loader picks Zink (OpenGL ES on Vulkan) instead of the
+        // native Gallium driver.
+        if let Err(error) = set_value("MESA_LOADER_DRIVER_OVERRIDE", "zink")
+            .and_then(|()| set_value("GALLIUM_DRIVER", "zink"))
+        {
+            return fail(error);
+        }
+    }
     let direct_vulkan = config.is_vulkan;
     if let Err(error) = set_value("MELON_GRAPHICS_BACKEND", &config.backend_name)
         .and_then(|()| {
@@ -1253,6 +1301,25 @@ pub fn apply_policy(config: &PolicyConfig) -> PolicyOutcome {
             ok: true,
             ..Default::default()
         };
+    }
+    if is_lavapipe_backend(&config.backend_name) {
+        // Pin the software Vulkan ICD.
+        // VK_DRIVER_FILES also marks the ICD as user-picked, so the
+        // hardware GPU policy below leaves it alone.
+        let directories: Vec<PathBuf> =
+            ICD_DIRECTORIES.iter().map(PathBuf::from).collect();
+        let manifest = find_lavapipe_icd_manifest(&directories);
+        if manifest.is_empty() {
+            return fail(
+                "software Vulkan (Mesa Lavapipe) is not installed".to_string(),
+            );
+        }
+        if let Err(error) = set_value("VK_DRIVER_FILES", &manifest)
+            .and_then(|()| set_value("VK_ICD_FILENAMES", &manifest))
+        {
+            return fail(error);
+        }
+        eprint!("  [runtime] vulkan: software Vulkan (Lavapipe) ICD={manifest}\n");
     }
     let gpus = detect_host_gpus();
     let mut icd = IcdPolicy {
@@ -1716,6 +1783,64 @@ mod tests {
             ""
         );
         assert_eq!(missing_library("other error"), "");
+    }
+
+    #[test]
+    fn lavapipe_manifest_discovery() {
+        let dir = temp_dir("lavapipe");
+        write_manifest(&dir, "lvp_icd.i686.json");
+        write_manifest(&dir, "lvp_icd.x86_64.json");
+        let found = find_lavapipe_icd_manifest(&[dir]);
+        assert!(found.ends_with("lvp_icd.x86_64.json")
+                    || found.ends_with("lvp_icd.i686.json"),
+                "{found}");
+        let empty = temp_dir("lavapipe-empty");
+        assert_eq!(find_lavapipe_icd_manifest(&[empty]), "");
+        assert!(is_zink_backend("zink"));
+        assert!(is_zink_backend("opengl-zink"));
+        assert!(!is_zink_backend("opengl"));
+        assert!(is_lavapipe_backend("lavapipe"));
+        assert!(is_lavapipe_backend("software-vulkan"));
+        assert!(!is_lavapipe_backend("direct-vulkan"));
+    }
+
+    #[test]
+    fn apply_policy_zink_env() {
+        for key in [
+            "MELON_GRAPHICS_BACKEND",
+            "MELON_PRELOAD_VULKAN_SHIM",
+            "MELON_REQUIRE_REAL_GRAPHICS",
+            "MELON_DISABLE_AUTO_ANGLE_FALLBACK",
+            "MELON_SOFTWARE_WINDOW_FALLBACK",
+            "MESA_LOADER_DRIVER_OVERRIDE",
+            "GALLIUM_DRIVER",
+        ] {
+            std::env::remove_var(key);
+        }
+        let config = PolicyConfig {
+            backend_name: "zink".to_string(),
+            backend_unknown: false,
+            is_vulkan: false,
+            vsync_mode: "auto".to_string(),
+            frame_rate_unlimited: false,
+            probe_enabled: true,
+        };
+        let outcome = apply_policy(&config);
+        assert!(outcome.ok, "{}", outcome.error);
+        assert!(!outcome.switch_to_opengl);
+        assert_eq!(std::env::var("MELON_GRAPHICS_BACKEND").unwrap(), "zink");
+        assert_eq!(std::env::var("MESA_LOADER_DRIVER_OVERRIDE").unwrap(), "zink");
+        assert_eq!(std::env::var("GALLIUM_DRIVER").unwrap(), "zink");
+        assert_eq!(std::env::var("MELON_PRELOAD_VULKAN_SHIM").unwrap(), "0");
+        assert_eq!(std::env::var("MELON_DISABLE_AUTO_ANGLE_FALLBACK").unwrap(), "1");
+        for key in [
+            "MELON_GRAPHICS_BACKEND",
+            "MELON_PRELOAD_VULKAN_SHIM",
+            "MESA_LOADER_DRIVER_OVERRIDE",
+            "GALLIUM_DRIVER",
+        ] {
+            std::env::remove_var(key);
+        }
     }
 
     #[test]

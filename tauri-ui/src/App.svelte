@@ -145,6 +145,9 @@
     { v: "opengl", l: "OpenGL" },
     { v: "system", l: "System (OpenGL)" },
     { v: "angle-vulkan", l: "ANGLE on Vulkan" },
+    { v: "zink", l: "OpenGL on Vulkan (Zink)" },
+    { v: "lavapipe", l: "Vulkan software (Lavapipe)" },
+    { v: "angle-swiftshader", l: "ANGLE SwiftShader (software)" },
   ];
   const sourceOptions = [
     { v: "github", l: "GitHub" },

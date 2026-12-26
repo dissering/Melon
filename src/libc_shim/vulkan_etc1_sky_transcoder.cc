@@ -1,7 +1,13 @@
 #include "libc_shim/vulkan_etc1_sky_transcoder.h"
 
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -283,22 +289,149 @@ void ConvertEtc1RgbBlockToBc1(const uint8_t *etc1, uint8_t *bc1) {
   WriteLe32(bc1 + 4, indices);
 }
 
+namespace {
+
+// The transcoded BC1 copies are kept on disk beside the Vulkan shader cache,
+// so the bundled sky textures are only transcoded once per texture version
+// (adapted from Blox7's vulkan_etc1_sky_transcoder).
+struct KeptTranscodes {
+  std::mutex mutex;
+  std::unordered_map<std::string, std::vector<unsigned char>> files;
+};
+
+KeptTranscodes &Kept() {
+  static KeptTranscodes *const kept = new KeptTranscodes;
+  return *kept;
+}
+
+std::string KeptTranscodePath(const char *path, size_t *size) {
+  const char *shader_cache =
+      std::getenv("MELON_VULKAN_SHADER_CACHE_HOST_PATH");
+  const char *folder_end =
+      shader_cache != nullptr ? std::strrchr(shader_cache, '/') : nullptr;
+  struct stat source {};
+  if (path == nullptr || folder_end == nullptr || stat(path, &source) != 0 ||
+      source.st_size < 64) {
+    return {};
+  }
+  *size = static_cast<size_t>(source.st_size);
+  const std::string key = std::string(path) + '\n' +
+                           std::to_string(source.st_size) + '\n' +
+                           std::to_string(source.st_mtim.tv_sec) + '.' +
+                           std::to_string(source.st_mtim.tv_nsec);
+  const char *slash = std::strrchr(path, '/');
+  std::string texture = slash != nullptr ? slash + 1 : path;
+  if (texture.size() < 4) return {};
+  texture.resize(texture.size() - 4);
+  char hash[24];
+  std::snprintf(hash, sizeof(hash), "-%016zx.ktx",
+                 std::hash<std::string>{}(key));
+  return std::string(shader_cache, folder_end) + "/sky-bc1/" + texture + hash;
+}
+
+bool KeepTranscode(const std::string &path,
+                     const std::vector<unsigned char> &bc1) {
+  static std::mutex keep_mutex;
+  std::lock_guard<std::mutex> lock(keep_mutex);
+  const std::string directory = path.substr(0, path.rfind('/'));
+  const std::string partial = path + ".partial";
+  const std::string name = path.substr(directory.size() + 1);
+  const std::string texture = name.substr(0, name.rfind('-') + 1);
+  mkdir(directory.c_str(), 0755);
+  if (DIR *kept = opendir(directory.c_str())) {
+    while (const dirent *entry = readdir(kept)) {
+      const std::string older = entry->d_name;
+      if (older.size() == name.size() && older != name &&
+          older.compare(0, texture.size(), texture) == 0) {
+        std::remove((directory + '/' + older).c_str());
+      }
+    }
+    closedir(kept);
+  }
+  std::FILE *file = std::fopen(partial.c_str(), "wb");
+  bool kept = file != nullptr &&
+               std::fwrite(bc1.data(), 1, bc1.size(), file) == bc1.size() &&
+               std::fflush(file) == 0 && fsync(fileno(file)) == 0;
+  if (file != nullptr && std::fclose(file) != 0) {
+    kept = false;
+  }
+  if (kept && std::rename(partial.c_str(), path.c_str()) == 0) {
+    return true;
+  }
+  const int error = errno;
+  std::remove(partial.c_str());
+  static std::atomic<bool> logged{false};
+  if (!logged.exchange(true)) {
+    std::fprintf(stderr,
+                 "  [asset] could not keep the BC1 sky textures in %s, they "
+                 "are transcoded again next time: %s\n",
+                 directory.c_str(), std::strerror(error));
+  }
+  return false;
+}
+
+} // namespace
+
+bool LoadKeptSkyTextureForVulkan(const char *path,
+                                  std::vector<unsigned char> *data) {
+  if (!IsBundledSkyTexture(path) || data == nullptr) {
+    return false;
+  }
+  {
+    KeptTranscodes &kept = Kept();
+    std::lock_guard<std::mutex> lock(kept.mutex);
+    const auto found = kept.files.find(path != nullptr ? path : "");
+    if (found != kept.files.end()) {
+      *data = found->second;
+      return true;
+    }
+  }
+  size_t size = 0;
+  const std::string kept_path = KeptTranscodePath(path, &size);
+  std::FILE *file = kept_path.empty() ? nullptr : std::fopen(kept_path.c_str(), "rb");
+  if (file == nullptr) {
+    return false;
+  }
+  std::vector<unsigned char> loaded(size);
+  const bool whole =
+      std::fread(loaded.data(), 1, loaded.size(), file) == loaded.size() &&
+      std::fgetc(file) == EOF;
+  std::fclose(file);
+  if (!whole ||
+      std::memcmp(loaded.data(), kKtx1Identifier.data(),
+                   kKtx1Identifier.size()) != 0 ||
+      ReadLe32(loaded.data() + 28) != kGlCompressedRgbS3tcDxt1) {
+    return false;
+  }
+  static std::atomic<bool> logged{false};
+  if (!logged.exchange(true)) {
+    std::fprintf(stderr,
+                 "  [asset] Bundled sky textures for Vulkan come from the BC1 "
+                 "copies in %s\n",
+                 kept_path.substr(0, kept_path.rfind('/')).c_str());
+  }
+  {
+    KeptTranscodes &kept = Kept();
+    std::lock_guard<std::mutex> lock(kept.mutex);
+    kept.files[path] = loaded;
+  }
+  data->swap(loaded);
+  return true;
+}
+
 bool TranscodeEtc1SkyTextureForVulkan(const char *path,
-                                      std::vector<unsigned char> *data) {
+                                       std::vector<unsigned char> *data) {
   if (!IsBundledSkyTexture(path) || data == nullptr ||
       data->size() > kMaxSkyTextureSize) {
     return false;
   }
 
-  static std::mutex s_cache_mutex;
-  static std::unordered_map<std::string, std::vector<unsigned char>> s_cached_transcodes;
-
-  const std::string path_key = path != nullptr ? path : "";
   {
-    std::lock_guard<std::mutex> lock(s_cache_mutex);
-    auto it = s_cached_transcodes.find(path_key);
-    if (it != s_cached_transcodes.end()) {
-      *data = it->second;
+    KeptTranscodes &kept = Kept();
+    std::lock_guard<std::mutex> lock(kept.mutex);
+    const auto found = kept.files.find(path != nullptr ? path : "");
+    if (found != kept.files.end()) {
+      *data = found->second;
       return true;
     }
   }
@@ -307,9 +440,13 @@ bool TranscodeEtc1SkyTextureForVulkan(const char *path,
     return false;
   }
 
-  {
-    std::lock_guard<std::mutex> lock(s_cache_mutex);
-    s_cached_transcodes[path_key] = *data;
+  size_t size = 0;
+  const std::string kept_path = KeptTranscodePath(path, &size);
+  if (kept_path.empty() || size != data->size() ||
+      !KeepTranscode(kept_path, *data)) {
+    KeptTranscodes &kept = Kept();
+    std::lock_guard<std::mutex> lock(kept.mutex);
+    kept.files[path] = *data;
   }
 
   std::fprintf(stderr,

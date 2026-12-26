@@ -492,7 +492,22 @@ fn validate(cfg: &Value) -> Result<(), String> {
     };
     one_of("touch_mode", &["off", "on", "fake-off"])?;
     if !cfg.get("graphics_backend").map(|v| v.is_null()).unwrap_or(true) {
-        one_of("graphics_backend", &["auto", "direct-vulkan", "opengl", "system", "angle-vulkan"])?;
+        one_of(
+            "graphics_backend",
+            &[
+                "auto",
+                "direct-vulkan",
+                "opengl",
+                "system",
+                "angle-vulkan",
+                "angle-swiftshader",
+                "zink",
+                "opengl-zink",
+                "lavapipe",
+                "vulkan-lavapipe",
+                "software-vulkan",
+            ],
+        )?;
     }
     for key in ["render_width", "render_height"] {
         match cfg.get(key) {

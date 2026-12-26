@@ -490,7 +490,10 @@ bool ShouldUseNativeVulkanBackend() {
   const char* backend = GetEnvNonEmpty("MELON_GRAPHICS_BACKEND");
   return StringEquals(backend, "vulkan") ||
          StringEquals(backend, "native-vulkan") ||
-         StringEquals(backend, "direct-vulkan");
+         StringEquals(backend, "direct-vulkan") ||
+         StringEquals(backend, "lavapipe") ||
+         StringEquals(backend, "vulkan-lavapipe") ||
+         StringEquals(backend, "software-vulkan");
 }
 
 bool ShouldUseAngleVulkanBackend() {
