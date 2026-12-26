@@ -2,6 +2,10 @@
 
 Melon lets users visit Roblox experiences on their Linux desktops.
 
+![Melon launcher](assets/screenshots/melon-home.png)
+
+![Melon settings](assets/screenshots/melon-settings.png)
+
 Not affiliated with Roblox.
 
 ## Install
