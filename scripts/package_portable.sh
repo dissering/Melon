@@ -913,6 +913,8 @@ BuildAppImage() {
   local icon_path icon_relative_path
   [[ -n "${APPIMAGE_OUTPUT}" ]] || return 0
   APPDIR="$(mktemp -d "${OUTPUT%/*}/.Melon.AppDir.XXXXXX")"
+  # mktemp creates 0700; appimagetool refuses an AppDir other users cannot read.
+  chmod 0755 -- "${APPDIR}"
   mkdir -p "${APPDIR}/usr/share/melon-bundle" \
     "${APPDIR}/usr/share/applications" \
     "${APPDIR}/usr/share/icons/hicolor/scalable/apps"

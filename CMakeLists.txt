@@ -226,7 +226,6 @@ add_library(Melon::Update ALIAS melon_update)
 target_include_directories(melon_update PUBLIC include)
 target_link_libraries(melon_update PUBLIC
   Melon::Compat
-  CURL::libcurl
   OpenSSL::Crypto
   PkgConfig::LIBYAML
   PkgConfig::CAPSTONE
@@ -752,6 +751,9 @@ add_custom_command(
 add_custom_target(melon_self_update_rust DEPENDS "${MELON_MSU_LIB}")
 add_dependencies(melon_update melon_self_update_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_MSU_LIB}")
+# The Rust http_download archive uses libcurl. Link it after the Rust
+# archives so linkers using --as-needed (the Flatpak SDK) keep it.
+target_link_libraries(melon_update PRIVATE CURL::libcurl)
 set(MELON_CLI_LIB
     "${CMAKE_BINARY_DIR}/updater-cli-rust/libupdater_cli.a")
 add_custom_command(

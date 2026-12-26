@@ -418,6 +418,12 @@ struct SettingsWindow {
   GtkWidget* account_label = nullptr;
   GtkWidget* account_popover = nullptr;
   GtkWidget* account_list = nullptr;
+  // Versions page: Roblox builds and Melon releases, fetched from GitHub.
+  AdwPreferencesGroup* roblox_versions_group = nullptr;
+  AdwPreferencesGroup* melon_versions_group = nullptr;
+  std::vector<GtkWidget*> roblox_version_rows;
+  std::vector<GtkWidget*> melon_version_rows;
+  bool versions_requested = false;
   std::thread avatar_fetcher;
   std::atomic<bool> avatar_cancel{false};
   std::atomic<bool> avatar_done{false};
@@ -2242,23 +2248,29 @@ void OnMelonJobDone(GObject*, GAsyncResult* result, gpointer user_data) {
   window->melon_can_install =
       status.error.empty() && status.newer && status.can_install &&
       status.installed_pending.empty();
-  gtk_button_set_label(GTK_BUTTON(window->melon_button),
-                       window->melon_can_install ? "Update" : "Check");
-  if (window->melon_can_install) {
-    gtk_widget_add_css_class(window->melon_button, "suggested-action");
-  } else {
-    gtk_widget_remove_css_class(window->melon_button, "suggested-action");
+  if (window->melon_button != nullptr) {
+    gtk_button_set_label(GTK_BUTTON(window->melon_button),
+                         window->melon_can_install ? "Update" : "Check");
+    if (window->melon_can_install) {
+      gtk_widget_add_css_class(window->melon_button, "suggested-action");
+    } else {
+      gtk_widget_remove_css_class(window->melon_button, "suggested-action");
+    }
+    gtk_widget_set_sensitive(window->melon_button, TRUE);
   }
-  gtk_widget_set_sensitive(window->melon_button, TRUE);
-  adw_action_row_set_subtitle(ADW_ACTION_ROW(window->melon->widget),
-                              MelonSubtitle(status).c_str());
+  if (window->melon != nullptr) {
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(window->melon->widget),
+                                MelonSubtitle(status).c_str());
+  }
   if (status.error.empty()) window->melon_latest = status.latest;
   ShowVersionPill(window, status);
   const bool show_command = status.error.empty() && status.newer &&
                             !status.can_install && !status.command.empty();
-  adw_action_row_set_subtitle(ADW_ACTION_ROW(window->melon_command),
-                              status.command.c_str());
-  gtk_widget_set_visible(window->melon_command, show_command);
+  if (window->melon_command != nullptr) {
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(window->melon_command),
+                                status.command.c_str());
+    gtk_widget_set_visible(window->melon_command, show_command);
+  }
   if (job->action == MelonJob::kInstall) {
     window->strip_facts.melon_installing = false;
   }
@@ -2278,7 +2290,9 @@ void OnMelonJobDone(GObject*, GAsyncResult* result, gpointer user_data) {
 }
 
 void StartMelonJob(SettingsWindow* window, MelonJob::Action action) {
-  gtk_widget_set_sensitive(window->melon_button, FALSE);
+  if (window->melon_button != nullptr) {
+    gtk_widget_set_sensitive(window->melon_button, FALSE);
+  }
   if (action == MelonJob::kInstall) {
     g_application_hold(g_application_get_default());
     window->strip_facts.melon_installing = true;
@@ -3443,6 +3457,228 @@ void OnTabPageAttached(AdwTabView* /*view*/, AdwTabPage* /*page*/,
   g_idle_add(HideTabCloseButtonsIdle, tab_bar);
 }
 
+// -------------------------------------------------------- versions page --
+//
+// Elixir-style version lists: the Roblox builds published on GitHub and the
+// Melon releases. Fetched in the background the first time the page is shown.
+
+constexpr char kRobloxReleasesUrl[] =
+    "https://api.github.com/repos/Roblox-DeployHistory-Updates/android-runner/"
+    "releases?per_page=10";
+constexpr char kMelonReleasesUrl[] =
+    "https://api.github.com/repos/dissering/Melon/releases?per_page=10";
+
+struct VersionEntry {
+  std::string id;
+  std::string title;
+  std::string subtitle;
+  bool preview = false;
+};
+
+struct VersionsJob {
+  std::vector<VersionEntry> roblox;
+  std::vector<VersionEntry> melon;
+  std::string roblox_error;
+  std::string melon_error;
+};
+
+std::string ReleaseDateText(const std::string& iso) {
+  int year = 0, month = 0, day = 0;
+  if (std::sscanf(iso.c_str(), "%4d-%2d-%2d", &year, &month, &day) != 3)
+    return {};
+  if (month < 1 || month > 12 || day < 1 || day > 31) return {};
+  std::tm tm{};
+  tm.tm_year = year - 1900;
+  tm.tm_mon = month - 1;
+  tm.tm_mday = day;
+  char buffer[32] = {};
+  if (std::strftime(buffer, sizeof(buffer), "%d %b %Y", &tm) == 0) return {};
+  std::string text = buffer;
+  if (text.size() >= 2 && text[0] == '0') text.erase(0, 1);
+  return text;
+}
+
+void FetchRobloxVersionList(VersionsJob* job) {
+  const auto reply = melon::runtime::GetHttpsJson(kRobloxReleasesUrl);
+  if (!reply.has_value() || !reply->is_array()) {
+    job->roblox_error = "Could not check Roblox versions";
+    return;
+  }
+  for (const auto& item : *reply) {
+    if (!item.is_object()) continue;
+    const std::string tag = item.value("tag_name", std::string());
+    std::string name = item.value("name", std::string());
+    if (const auto paren = name.find(" ("); paren != std::string::npos) {
+      name.resize(paren);
+    }
+    if (name.empty()) name = tag;
+    if (name.empty()) continue;
+    VersionEntry entry;
+    entry.id = name;
+    entry.title = name;
+    entry.subtitle = tag.empty() ? std::string() : "Build " + tag;
+    const std::string date =
+        ReleaseDateText(item.value("published_at", std::string()));
+    if (!date.empty()) {
+      entry.subtitle += (entry.subtitle.empty() ? "" : " · ") + date;
+    }
+    job->roblox.push_back(std::move(entry));
+  }
+}
+
+void FetchMelonReleaseList(VersionsJob* job) {
+  const auto reply = melon::runtime::GetHttpsJson(kMelonReleasesUrl);
+  if (!reply.has_value() || !reply->is_array()) {
+    job->melon_error = "Could not check Melon releases";
+    return;
+  }
+  for (const auto& item : *reply) {
+    if (!item.is_object()) continue;
+    const std::string tag = item.value("tag_name", std::string());
+    const std::string name = item.value("name", std::string());
+    VersionEntry entry;
+    entry.id = tag;
+    entry.title = name.empty() ? tag : name;
+    if (entry.title.empty()) continue;
+    entry.subtitle =
+        ReleaseDateText(item.value("published_at", std::string()));
+    entry.preview = item.value("prerelease", false) ||
+                     item.value("draft", false);
+    if (entry.preview) {
+      entry.subtitle += (entry.subtitle.empty() ? "" : " · ") + std::string("Preview");
+    }
+    job->melon.push_back(std::move(entry));
+  }
+}
+
+void RunVersionsJob(GTask* task, gpointer, gpointer task_data, GCancellable*) {
+  auto* job = static_cast<VersionsJob*>(task_data);
+  FetchRobloxVersionList(job);
+  FetchMelonReleaseList(job);
+  g_task_return_boolean(task, TRUE);
+}
+
+bool IsInstalledVersion(const VersionEntry& entry, const std::string& installed) {
+  if (installed.empty()) return false;
+  if (entry.id == installed || entry.title == installed) return true;
+  if (!entry.id.empty() && entry.id.front() == 'v' &&
+      entry.id.substr(1) == installed) {
+    return true;
+  }
+  return false;
+}
+
+void FillVersionRows(AdwPreferencesGroup* group, std::vector<GtkWidget*>* rows,
+                       const std::vector<VersionEntry>& entries,
+                       const std::string& error, const std::string& installed) {
+  if (group == nullptr) return;
+  for (GtkWidget* row : *rows) {
+    adw_preferences_group_remove(group, row);
+  }
+  rows->clear();
+  const auto add_row = [&](const std::string& title,
+                            const std::string& subtitle, const char* chip) {
+    GtkWidget* row = adw_action_row_new();
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title.c_str());
+    if (!subtitle.empty()) {
+      adw_action_row_set_subtitle(ADW_ACTION_ROW(row), subtitle.c_str());
+    }
+    if (chip != nullptr) {
+      GtkWidget* label = gtk_label_new(chip);
+      gtk_widget_add_css_class(label, "version-pill");
+      adw_action_row_add_suffix(ADW_ACTION_ROW(row), label);
+    }
+    adw_preferences_group_add(group, row);
+    rows->push_back(row);
+  };
+  if (!error.empty()) {
+    add_row(error, "", nullptr);
+    return;
+  }
+  if (entries.empty()) {
+    add_row("No versions found", "", nullptr);
+    return;
+  }
+  for (std::size_t index = 0; index < entries.size(); ++index) {
+    const VersionEntry& entry = entries[index];
+    const char* chip = IsInstalledVersion(entry, installed)
+                            ? "Installed"
+                            : (index == 0 ? "Latest" : nullptr);
+    add_row(entry.title, entry.subtitle, chip);
+  }
+}
+
+void OnVersionsJobDone(GObject*, GAsyncResult* result, gpointer user_data) {
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  GTask* task = G_TASK(result);
+  const auto* job = static_cast<const VersionsJob*>(g_task_get_task_data(task));
+  (void)g_task_propagate_boolean(task, nullptr);
+  if (window->closed) return;
+  FillVersionRows(window->roblox_versions_group, &window->roblox_version_rows,
+                   job->roblox, job->roblox_error, window->roblox_version);
+  FillVersionRows(window->melon_versions_group, &window->melon_version_rows,
+                   job->melon, job->melon_error,
+                   melon::runtime::CurrentSessionBuildInformation().version);
+}
+
+void StartVersionsJob(SettingsWindow* window) {
+  auto* job = new VersionsJob;
+  GTask* task = g_task_new(nullptr, nullptr, OnVersionsJobDone, window);
+  g_task_set_task_data(task, job, [](gpointer data) {
+    delete static_cast<VersionsJob*>(data);
+  });
+  g_task_run_in_thread(task, RunVersionsJob);
+  g_object_unref(task);
+}
+
+void OnRefreshVersions(GtkButton*, gpointer user_data) {
+  StartVersionsJob(static_cast<SettingsWindow*>(user_data));
+}
+
+void OnVersionsMapped(GtkWidget*, gpointer user_data) {
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  if (window->versions_requested) return;
+  window->versions_requested = true;
+  StartVersionsJob(window);
+}
+
+GtkWidget* BuildVersionsPage(SettingsWindow* window) {
+  GtkWidget* box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 24);
+  const auto make_group = [window](const char* title,
+                                     const std::string& installed_subtitle,
+                                     AdwPreferencesGroup** group_out) {
+    GtkWidget* group = adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(group), title);
+    GtkWidget* installed = adw_action_row_new();
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(installed), FALSE);
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(installed), "Installed");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(installed),
+                                  installed_subtitle.c_str());
+    GtkWidget* refresh =
+        gtk_button_new_from_icon_name("melon-reset-symbolic");
+    gtk_widget_add_css_class(refresh, "flat");
+    gtk_widget_set_valign(refresh, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(refresh, "Refresh");
+    SetAccessibleLabel(refresh, "Refresh versions");
+    g_signal_connect(refresh, "clicked", G_CALLBACK(OnRefreshVersions), window);
+    adw_action_row_add_suffix(ADW_ACTION_ROW(installed), refresh);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), installed);
+    *group_out = ADW_PREFERENCES_GROUP(group);
+    return group;
+  };
+  const std::string roblox_subtitle =
+      window->roblox_version.empty() ? "Roblox not downloaded"
+                                      : "Roblox " + window->roblox_version;
+  gtk_box_append(GTK_BOX(box),
+                  make_group("Roblox", roblox_subtitle,
+                              &window->roblox_versions_group));
+  gtk_box_append(GTK_BOX(box),
+                  make_group("Melon", "Melon " + BuildVersionText(),
+                              &window->melon_versions_group));
+  return box;
+}
+
 GtkWidget* BuildPages(SettingsWindow* window) {
   GtkWidget* tabs = GTK_WIDGET(adw_tab_view_new());
   window->tabs = ADW_TAB_VIEW(tabs);
@@ -3472,6 +3708,10 @@ GtkWidget* BuildPages(SettingsWindow* window) {
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(page_widget), clamp);
     if (page.name == "about") {
       gtk_box_append(GTK_BOX(groups), BuildAboutHero(*window));
+    }
+    if (page.name == "versions") {
+      gtk_box_append(GTK_BOX(groups), BuildVersionsPage(window));
+      g_signal_connect(groups, "map", G_CALLBACK(OnVersionsMapped), window);
     }
     for (const SettingsGroup& group : page.groups) {
       GtkWidget* group_widget = adw_preferences_group_new();
@@ -3904,6 +4144,10 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
                    G_CALLBACK(OnVisiblePage), window);
   OnVisiblePage(nullptr, nullptr, window);
   StartRobloxJob(window, false);
+  if (!window->start_on_settings) {
+    // The launcher checks for a newer Melon (and Roblox) on every open.
+    StartMelonJob(window, MelonJob::kShow);
+  }
   adw_toolbar_view_add_bottom_bar(ADW_TOOLBAR_VIEW(toolbar),
                                   BuildNotice(window));
   adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(toolbar), toasts);

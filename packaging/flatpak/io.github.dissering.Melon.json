@@ -3,6 +3,9 @@
   "runtime": "org.gnome.Platform",
   "runtime-version": "50",
   "sdk": "org.gnome.Sdk",
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Extension.rust-stable"
+  ],
   "command": "melon",
   "separate-locales": false,
   "finish-args": [
@@ -27,7 +30,11 @@
   ],
   "build-options": {
     "strip": true,
-    "no-debuginfo": true
+    "no-debuginfo": true,
+    "append-path": "/usr/lib/sdk/rust-stable/bin",
+    "build-args": [
+      "--share=network"
+    ]
   },
   "cleanup": [
     "/include",
@@ -195,9 +202,8 @@
       "name": "melon-cli",
       "buildsystem": "simple",
       "build-commands": [
-        "export CARGO_HOME=$PWD/.cargo-home CARGO_TARGET_DIR=$PWD/target-cli",
-        "cd crates/melon-cli && cargo build --release --offline",
-        "install -Dm755 crates/melon-cli/target-cli/release/melon /app/bin/melon"
+        "(cd crates/melon-cli && CARGO_HOME=$PWD/.cargo-home CARGO_TARGET_DIR=$PWD/../../target-cli cargo build --release --offline)",
+        "install -Dm755 target-cli/release/melon /app/bin/melon"
       ],
       "sources": [
         {
