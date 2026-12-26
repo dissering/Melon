@@ -11,7 +11,7 @@
 //! is what releases the pin); `on` keeps the pinned session.
 
 use std::ffi::{CStr, CString};
-use std::os::raw::{c_char, c_int, c_void};
+use std::os::raw::{c_char, c_int, c_long, c_void};
 
 pub const POLICY_AUTO: i32 = 0;
 pub const POLICY_ON: i32 = 1;
@@ -29,11 +29,13 @@ pub const STATE_STOP_FAILED: i32 = 7;
 const CPU_SET_BYTES: usize = 128; // CPU_SETSIZE bits on Linux/glibc
 const RTLD_NOW: i32 = 2;
 const RTLD_LOCAL: i32 = 0;
-const LM_ID_NEWLM: i32 = -1;
+// glibc's Lmid_t is `long int`; passing an i32 -1 would be zero-extended to
+// 0x00000000FFFFFFFF and rejected as an invalid namespace.
+const LM_ID_NEWLM: c_long = -1;
 
 #[cfg(all(unix, target_env = "gnu"))]
 extern "C" {
-    fn dlmopen(nsid: i32, filename: *const c_char, flag: i32) -> *mut c_void;
+    fn dlmopen(nsid: c_long, filename: *const c_char, flag: i32) -> *mut c_void;
 }
 extern "C" {
     fn dlopen(filename: *const c_char, flag: i32) -> *mut c_void;
@@ -671,6 +673,18 @@ mod tests {
         assert_eq!(err, "boom");
         assert_eq!(s.state, STATE_STOP_FAILED);
         assert!(!s.owns_request);
+    }
+
+    #[cfg(all(unix, target_env = "gnu"))]
+    #[test]
+    fn open_client_library_uses_long_lmid() {
+        // glibc's Lmid_t is `long int`; a wrong Lmid_t width made dlmopen
+        // fail with "invalid target namespace in dlmopen()" and leave
+        // glibc's loader lock held, deadlocking every later dlopen and
+        // thread-local initialization. libm.so.6 is always present on glibc.
+        let handle = open_client_library("libm.so.6");
+        assert!(!handle.is_null());
+        unsafe { dlclose(handle) };
     }
 
     #[test]
