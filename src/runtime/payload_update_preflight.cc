@@ -22,6 +22,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -133,14 +134,6 @@ std::filesystem::path ProgressHelper(const Environment& environment) {
   return IsExecutableRegularFile(helper) ? helper : std::filesystem::path{};
 }
 
-void WaitForProcess(pid_t process) {
-  if (process <= 0) {
-    return;
-  }
-  while (waitpid(process, nullptr, 0) < 0 && errno == EINTR) {
-  }
-}
-
 class UpdateProgressMonitor final {
  public:
   UpdateProgressMonitor() = default;
@@ -228,7 +221,17 @@ class UpdateProgressMonitor final {
     (void)shutdown(socket_, SHUT_RDWR);
     close(socket_);
     socket_ = -1;
-    WaitForProcess(process_);
+    // The monitor is a GTK process; waiting for it here would hold the
+    // whole launch for its startup and teardown (~80 ms) even when it never
+    // showed anything. Closing our end and reaping it in the background lets
+    // it exit on its own while the game starts.
+    if (process_ > 0) {
+      const pid_t process = process_;
+      std::thread([process] {
+        while (waitpid(process, nullptr, 0) < 0 && errno == EINTR) {
+        }
+      }).detach();
+    }
     process_ = -1;
   }
 
