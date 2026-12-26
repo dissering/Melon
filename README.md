@@ -37,7 +37,6 @@ melon update                       # update Melon from GitHub releases
 - [FAQ](FAQ.md)
 - [FFlags guide](docs/FFLAGS.md)
 - [Performance](docs/PERFORMANCE.md)
-- [Textures and asset overlays](textures/README.md)
 
 ## License
 
