@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "melon/platform/application_id.h"
+#include "melon/platform/sdl_window_icon_data.h"
 #include "runtime/failure_reason.h"
 #include "runtime/software_rendering.h"
 
@@ -102,7 +103,7 @@ window.dialog-window.alert {
 struct ProgressState {
   GMainLoop* loop = nullptr;
   GtkWindow* window = nullptr;
-  AdwStatusPage* page = nullptr;
+  GtkLabel* title = nullptr;
   guint source_id = 0;
 };
 
@@ -110,6 +111,36 @@ enum class UiStyle {
   kDialog,
   kProgress,
 };
+
+// The built-in Melon artwork, so the progress window shows its icon whatever
+// the desktop icon theme has installed.
+GtkWidget* NewMelonLogo(int size) {
+  GBytes* bytes = g_bytes_new_static(
+      melon::platform::internal::kMelonWindowIconPng,
+      melon::platform::internal::kMelonWindowIconPngSize);
+  GdkTexture* texture = gdk_texture_new_from_bytes(bytes, nullptr);
+  g_bytes_unref(bytes);
+  if (texture == nullptr) return nullptr;
+  GtkWidget* image = gtk_image_new_from_paintable(GDK_PAINTABLE(texture));
+  gtk_image_set_pixel_size(GTK_IMAGE(image), size);
+  g_object_unref(texture);
+  return image;
+}
+
+// KDE's layout adds the window icon to each header bar; the window carries
+// the Melon logo in its content instead. Empty when the layout has no icon.
+std::string DecorationLayoutWithoutIcon() {
+  gchar* layout = nullptr;
+  g_object_get(gtk_settings_get_default(), "gtk-decoration-layout", &layout,
+               nullptr);
+  std::string text = layout != nullptr ? layout : "";
+  g_free(layout);
+  const size_t at = text.find("icon");
+  if (at == std::string::npos) return {};
+  text.erase(at, 4);
+  if (at < text.size() && text[at] == ',') text.erase(at, 1);
+  return text;
+}
 
 std::string ValidMessage(std::string_view message) {
   if (message.empty() ||
@@ -363,23 +394,42 @@ void PresentProgressWindow(ProgressState* state, std::string_view message) {
   GtkWidget* toolbar_widget = adw_toolbar_view_new();
   auto* toolbar = ADW_TOOLBAR_VIEW(toolbar_widget);
   GtkWidget* header_widget = adw_header_bar_new();
+  {
+    const std::string layout = DecorationLayoutWithoutIcon();
+    if (!layout.empty()) {
+      adw_header_bar_set_decoration_layout(ADW_HEADER_BAR(header_widget),
+                                           layout.c_str());
+    }
+  }
   adw_header_bar_set_title_widget(ADW_HEADER_BAR(header_widget),
                                   adw_window_title_new("Melon", ""));
   adw_toolbar_view_add_top_bar(toolbar, header_widget);
 
-  GtkWidget* page_widget = adw_status_page_new();
-  state->page = ADW_STATUS_PAGE(page_widget);
-  gtk_widget_add_css_class(page_widget, "compact");
-  adw_status_page_set_icon_name(state->page,
-                                melon::platform::kApplicationId);
+  GtkWidget* page_widget = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
+  gtk_widget_set_valign(page_widget, GTK_ALIGN_CENTER);
+  gtk_widget_set_halign(page_widget, GTK_ALIGN_CENTER);
+  gtk_widget_set_margin_start(page_widget, 24);
+  gtk_widget_set_margin_end(page_widget, 24);
+  gtk_widget_set_margin_top(page_widget, 24);
+  gtk_widget_set_margin_bottom(page_widget, 24);
+  if (GtkWidget* logo = NewMelonLogo(112)) {
+    gtk_widget_set_halign(logo, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(page_widget), logo);
+  }
   const std::string valid_message = ValidProgressMessage(message);
-  adw_status_page_set_title(state->page, valid_message.c_str());
-  adw_status_page_set_description(state->page,
-                                  "Roblox opens when this finishes.");
+  GtkWidget* title_label = gtk_label_new(valid_message.c_str());
+  gtk_widget_add_css_class(title_label, "title-1");
+  state->title = GTK_LABEL(title_label);
+  gtk_box_append(GTK_BOX(page_widget), title_label);
+  GtkWidget* description =
+      gtk_label_new("Roblox opens when this finishes.");
+  gtk_widget_add_css_class(description, "body");
+  gtk_widget_add_css_class(description, "dim-label");
+  gtk_box_append(GTK_BOX(page_widget), description);
   GtkWidget* spinner = adw_spinner_new();
   gtk_widget_set_halign(spinner, GTK_ALIGN_CENTER);
   gtk_widget_set_size_request(spinner, 32, 32);
-  adw_status_page_set_child(state->page, spinner);
+  gtk_box_append(GTK_BOX(page_widget), spinner);
 
   adw_toolbar_view_set_content(toolbar, page_widget);
   adw_window_set_content(ADW_WINDOW(window_widget), toolbar_widget);
@@ -416,8 +466,8 @@ gboolean OnProgressPacket(gint descriptor, GIOCondition condition,
       std::string_view(packet + 1, static_cast<std::size_t>(received - 1)));
   if (state->window == nullptr) {
     PresentProgressWindow(state, message);
-  } else {
-    adw_status_page_set_title(state->page, message.c_str());
+  } else if (state->title != nullptr) {
+    gtk_label_set_text(state->title, message.c_str());
   }
   return G_SOURCE_CONTINUE;
 }

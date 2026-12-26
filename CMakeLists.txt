@@ -927,7 +927,10 @@ add_executable(melon_failure_dialog
   src/runtime/software_rendering.cc
   src/ui/melon_failure_dialog.cc
 )
-target_include_directories(melon_failure_dialog PRIVATE include)
+target_include_directories(melon_failure_dialog PRIVATE
+  include
+  ${MELON_PLATFORM_GENERATED_INCLUDE_DIR}
+)
 target_link_libraries(melon_failure_dialog PRIVATE
   melon_failure_dialog_runtime
   PkgConfig::LIBADWAITA
