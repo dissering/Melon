@@ -70,6 +70,10 @@ Makefile.cmake
 /appData/
 /cache/
 /assets/
+# README screenshots live in assets/screenshots
+!/assets/
+/assets/*
+!/assets/screenshots/
 /ContentProvider_*/
 /http/
 /sounds/
