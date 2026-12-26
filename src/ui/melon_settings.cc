@@ -164,30 +164,22 @@ banner.update-strip.urgent > revealer > widget {
 /* Launcher: one corner radius, 12px, for every card, tile, picture and
    button; only switches and the round Rejoin buttons differ. */
 headerbar.over-banner { background: none; box-shadow: none; }
-/* Home: hero with the Melon wordmark, Stable line, Play/Join pills and
-   tilted artwork; "Jump back in" shelf below. */
+/* Home: compact hero with the Melon wordmark, Stable line, Play/Join pills
+   and tilted artwork. */
 .home-banner { min-height: 0; }
-.home-content { min-height: 290px; }
-.home-hero { min-height: 270px; }
+.home-content { min-height: 190px; }
+.home-hero { min-height: 180px; }
 .home-wordmark {
-  font-size: 4.4em; font-weight: 800; letter-spacing: -0.035em;
+  font-size: 3.6em; font-weight: 800; letter-spacing: -0.035em;
   text-shadow: 0 1px 2px alpha(black, 0.35);
 }
-.hero-version-row { margin-top: 12px; }
-.hero-stable { font-size: 1.35em; font-weight: 600; }
-.hero-roblox { color: alpha(@window_fg_color, 0.62); margin-top: 4px; }
+.hero-version-row { margin-top: 8px; }
+.hero-stable { font-size: 1.25em; font-weight: 600; }
+.hero-roblox { color: alpha(@window_fg_color, 0.62); margin-top: 2px; }
 .hero-buttons { margin-top: 2px; }
 .hero-join-row { margin-top: 0; }
 .hero-join-row entry {
   border-radius: 12px; background-color: alpha(#000000, 0.28);
-}
-.jump-title { font-size: 1.15em; font-weight: 700; }
-.jump-card { min-width: 0; }
-.jump-card-title { font-weight: 700; font-size: 1.02em; }
-.jump-card-sub { color: alpha(@window_fg_color, 0.55); font-size: smaller; }
-.playing-pill {
-  padding: 2px 9px; border-radius: 99px; font-size: smaller; font-weight: 600;
-  background-color: alpha(#000000, 0.55); color: #ffffff;
 }
 button.play-pill {
   min-height: 46px; padding: 0 32px; border-radius: 99px;
@@ -3192,10 +3184,13 @@ void ApplyInstanceEnvironment(const melon::runtime::InstanceProfile& instance,
   SetLaunchEnvironment(environment, "XDG_STATE_HOME", (record / "state").string());
 }
 
+void RefreshAccountButton(SettingsWindow* window);
+void RefreshAccountMenu(SettingsWindow* window);
+
 // Picks the instance to start for Play/Join. When the selected account's
 // instance is already running (or a new instance was asked for), the next
-// free instance is prepared from it: shared payloads, same config, and the
-// same saved sign-in, so the account stays there.
+// free instance is prepared: shared payloads and the Melon config, with its
+// own data directory, so it can sign in to another account and save it.
 bool ResolveLaunchInstance(SettingsWindow* window, bool request_new_instance,
                             melon::runtime::InstanceProfile* target,
                             std::string* error) {
@@ -3293,6 +3288,10 @@ bool TryLaunchGame(SettingsWindow* window, const std::string& link, bool vr,
   }
   if (!StartMelon(window, link, vr, target)) return false;
   if (window->last_toast != nullptr) adw_toast_dismiss(window->last_toast);
+  // The new instance shows as running in the account menu right away.
+  RefreshInstances(window);
+  RefreshAccountButton(window);
+  RefreshAccountMenu(window);
   if (target.is_default) {
     window->launched = true;
     window->game.Launched(std::chrono::steady_clock::now());
@@ -4067,10 +4066,10 @@ void OnActivate(GtkApplication* application, gpointer user_data) {
     // Settings open in their own compact window.
     gtk_window_set_default_size(GTK_WINDOW(window_widget), 760, 600);
   } else {
-    // Taller than a 1366x768 screen; window managers shrink it to fit there.
-    gtk_window_set_default_size(GTK_WINDOW(window_widget), 1040, 800);
+    // Compact launcher: hero, Play/Join and that is it.
+    gtk_window_set_default_size(GTK_WINDOW(window_widget), 700, 380);
   }
-  gtk_widget_set_size_request(window_widget, 360, 420);
+  gtk_widget_set_size_request(window_widget, 340, 320);
   gtk_window_set_icon_name(GTK_WINDOW(window_widget), kApplicationId);
   g_signal_connect(window_widget, "close-request",
                    G_CALLBACK(OnCloseRequest), window);

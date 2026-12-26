@@ -45,7 +45,6 @@ namespace {
 
 using melon::session::PastServer;
 
-constexpr std::size_t kShelfSize = 3;
 constexpr int kShelfArtHeight = 150;
 // A custom picture is decoded no larger than this, whatever the file's size.
 constexpr int kBannerPictureWidth = 1920;
@@ -62,22 +61,10 @@ struct Launcher {
   GtkWidget* banner = nullptr;
   GtkWidget* picture = nullptr;
   GtkWidget* version_slot = nullptr;
-  GtkWidget* shelf = nullptr;
-  GtkWidget* shelf_empty = nullptr;
   GtkWidget* servers = nullptr;
   GtkWidget* play = nullptr;
   GtkWidget* join_row = nullptr;
   GtkWidget* join_entry = nullptr;
-  // Player counts fetched for the shelf's places, and the thread that does it.
-  // Written on the main thread only; the fetch thread hands results
-  // over through playing_landed.
-  std::map<std::int64_t, std::uint64_t> playing;
-  std::mutex playing_mutex;
-  std::vector<std::pair<std::int64_t, std::uint64_t>> playing_landed;
-  std::atomic<bool> playing_done{false};
-  std::atomic<bool> cancel_playing{false};
-  std::thread playing_fetcher;
-  guint playing_timer = 0;
   bool game_starting = false;
   bool game_running = false;
   bool updating = false;
@@ -112,10 +99,7 @@ struct Launcher {
     bool large = false;
     bool has_icon = false;
     std::string shown_name;
-    // Shelf card's "N playing" pill; null for rows.
-    GtkWidget* badge = nullptr;
   };
-  std::vector<PlaceView> shelf_views;
   std::vector<PlaceView> server_views;
 };
 
@@ -127,25 +111,6 @@ void RemoveChildren(GtkWidget* box) {
   while (GtkWidget* child = gtk_widget_get_first_child(box)) {
     gtk_box_remove(GTK_BOX(box), child);
   }
-}
-
-// Four equal tiles a line; a narrow window's breakpoint makes it two. Their
-// labels ellipsize, so the row never forces the window wider.
-GtkWidget* TileRow(int spacing) {
-  GtkWidget* row = gtk_flow_box_new();
-  gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(row), GTK_SELECTION_NONE);
-  gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(row), TRUE);
-  gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(row), 4);
-  gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(row), 4);
-  gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(row), spacing);
-  gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(row), spacing);
-  gtk_widget_add_css_class(row, "tile-row");
-  return row;
-}
-
-void AddTile(GtkWidget* row, GtkWidget* tile) {
-  gtk_flow_box_append(GTK_FLOW_BOX(row), tile);
-  gtk_widget_set_focusable(gtk_widget_get_parent(tile), FALSE);
 }
 
 // The server with its place's name from the cache when the history has none.
@@ -360,22 +325,6 @@ GtkWidget* CopyLinkButton(Launcher* launcher, const PastServer& server,
   return button;
 }
 
-void OnCardReleased(GtkGestureClick* click, int presses, double x, double y, gpointer rejoin) {
-  // A double click is one join.
-  if (presses > 1) return;
-  GtkWidget* card = gtk_event_controller_get_widget(GTK_EVENT_CONTROLLER(click));
-  if (gtk_widget_contains(card, x, y)) g_signal_emit_by_name(rejoin, "clicked");
-}
-
-// `rejoin` claims a click on itself, so one click never joins twice.
-void ClickCardToRejoin(GtkWidget* card, GtkWidget* rejoin) {
-  GtkGesture* click = gtk_gesture_click_new();
-  gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
-  g_signal_connect(click, "released", G_CALLBACK(OnCardReleased), rejoin);
-  gtk_widget_add_controller(card, GTK_EVENT_CONTROLLER(click));
-  gtk_widget_set_cursor_from_name(card, "pointer");
-}
-
 const Setting* SettingOf(gpointer object) {
   return static_cast<const Setting*>(g_object_get_data(G_OBJECT(object), "setting"));
 }
@@ -420,103 +369,14 @@ void FillStatus(Launcher* launcher) {
   }
 }
 
-GtkWidget* ShelfEmpty() {
-  GtkWidget* empty = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
-  gtk_widget_add_css_class(empty, "shelf-empty");
-  GtkWidget* icon = gtk_image_new_from_icon_name("melon-history-symbolic");
-  gtk_image_set_pixel_size(GTK_IMAGE(icon), 40);
-  gtk_widget_add_css_class(icon, "dim-label");
-  gtk_widget_set_margin_bottom(icon, 6);
-  GtkWidget* title = Label("No servers yet", "heading");
-  GtkWidget* hint = Label("Servers you join show up here, so you can go back to them.");
-  gtk_widget_add_css_class(hint, "dim-label");
-  gtk_label_set_wrap(GTK_LABEL(hint), TRUE);
-  gtk_label_set_justify(GTK_LABEL(hint), GTK_JUSTIFY_CENTER);
-  for (GtkWidget* part : {icon, title, hint}) {
-    gtk_widget_set_halign(part, GTK_ALIGN_CENTER);
-    gtk_box_append(GTK_BOX(empty), part);
-  }
-  return empty;
-}
-
-void FillShelf(Launcher* launcher) {
-  if (launcher->shelf == nullptr) return;
-  RemoveChildren(launcher->shelf);
-  launcher->shelf_views.clear();
-  const std::vector<PastServer> history =
-      melon::session::ReadServerHistory(launcher->host.servers_file);
-  LoadPlaces(launcher, history);
-  const std::vector<PastServer> recent = RecentServers(history, kShelfSize);
-  gtk_widget_set_visible(launcher->shelf_empty, recent.empty());
-  gtk_widget_set_visible(launcher->shelf, !recent.empty());
-  const std::time_t now = std::time(nullptr);
-  for (const PastServer& listed : recent) {
-    const PastServer server = Shown(launcher, listed);
-    GtkWidget* card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
-    gtk_widget_add_css_class(card, "jump-card");
-    AddTile(launcher->shelf, card);
-    GtkWidget* overlay = gtk_overlay_new();
-    GtkWidget* art = ServerArt(launcher, server, true);
-    gtk_overlay_set_child(GTK_OVERLAY(overlay), art);
-    GtkWidget* badge = Label("", "playing-pill");
-    gtk_widget_set_halign(badge, GTK_ALIGN_START);
-    gtk_widget_set_valign(badge, GTK_ALIGN_END);
-    gtk_widget_set_margin_start(badge, 10);
-    gtk_widget_set_margin_bottom(badge, 10);
-    const auto playing = launcher->playing.find(server.place_id);
-    if (playing != launcher->playing.end()) {
-      gtk_label_set_text(GTK_LABEL(badge),
-                          (std::to_string(playing->second) + " playing").c_str());
-      gtk_widget_set_visible(badge, TRUE);
-    } else {
-      gtk_widget_set_visible(badge, FALSE);
-    }
-    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), badge);
-    gtk_box_append(GTK_BOX(card), overlay);
-
-    GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-    GtkWidget* text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
-    gtk_widget_set_hexpand(text, TRUE);
-    GtkWidget* name = Label(ServerName(server), "jump-card-title");
-    gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
-    gtk_widget_set_tooltip_text(name, ServerName(server).c_str());
-    GtkWidget* when = Label(PlayedAgo(server.last_played, now), "jump-card-sub");
-    gtk_label_set_ellipsize(GTK_LABEL(when), PANGO_ELLIPSIZE_END);
-    gtk_box_append(GTK_BOX(text), name);
-    gtk_box_append(GTK_BOX(text), when);
-    gtk_box_append(GTK_BOX(row), text);
-    GtkWidget* rejoin = RejoinButton(launcher, server, true);
-    gtk_box_append(GTK_BOX(row), rejoin);
-    gtk_box_append(GTK_BOX(card), row);
-    ClickCardToRejoin(card, rejoin);
-    Launcher::PlaceView view;
-    view.server = listed;
-    view.art = art;
-    view.holder = overlay;
-    view.name = name;
-    view.large = true;
-    view.has_icon = launcher->icons[server.place_id] != nullptr;
-    view.shown_name = ServerName(server);
-    view.badge = badge;
-    launcher->shelf_views.push_back(std::move(view));
-  }
-}
-
 void FillHome(Launcher* launcher) {
   launcher->filling = true;
   FillStatus(launcher);
-  FillShelf(launcher);
   launcher->filling = false;
 }
 
-void StartPlaceLookups(Launcher* launcher);
-void StartPlayingLookups(Launcher* launcher);
-
 void OnHomeMapped(GtkWidget*, gpointer user_data) {
-  auto* launcher = static_cast<Launcher*>(user_data);
-  FillHome(launcher);
-  StartPlaceLookups(launcher);
-  StartPlayingLookups(launcher);
+  FillHome(static_cast<Launcher*>(user_data));
 }
 
 void OnAllServers(GtkButton*, gpointer user_data) {
@@ -596,8 +456,8 @@ GtkWidget* BuildBanner(Launcher* launcher) {
   gtk_widget_add_css_class(content, "home-content");
   gtk_widget_set_margin_start(content, kPageMargin + 24);
   gtk_widget_set_margin_end(content, kPageMargin + 24);
-  gtk_widget_set_margin_top(content, 28);
-  gtk_widget_set_margin_bottom(content, 10);
+  gtk_widget_set_margin_top(content, 18);
+  gtk_widget_set_margin_bottom(content, 4);
 
   GtkWidget* hero = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 18);
   gtk_widget_add_css_class(hero, "home-hero");
@@ -624,7 +484,7 @@ GtkWidget* BuildBanner(Launcher* launcher) {
 
   gtk_box_append(GTK_BOX(hero), words);
 
-  if (GtkWidget* logo = launcher->host.logo ? launcher->host.logo(260)
+  if (GtkWidget* logo = launcher->host.logo ? launcher->host.logo(190)
                                              : nullptr) {
     gtk_widget_add_css_class(logo, "hero-logo");
     gtk_widget_set_halign(logo, GTK_ALIGN_CENTER);
@@ -642,23 +502,11 @@ GtkWidget* BuildHome(Launcher* launcher) {
   GtkWidget* page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_box_append(GTK_BOX(page), BuildBanner(launcher));
 
-  GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
-  gtk_widget_add_css_class(content, "jump-section");
+  GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 12);
   gtk_widget_set_margin_start(content, kPageMargin + 24);
   gtk_widget_set_margin_end(content, kPageMargin + 24);
   gtk_widget_set_margin_top(content, 10);
-  gtk_widget_set_margin_bottom(content, 20);
-  GtkWidget* heading = Label("Jump back in", "jump-title");
-  gtk_widget_set_halign(heading, GTK_ALIGN_START);
-  gtk_box_append(GTK_BOX(content), heading);
-
-  launcher->shelf = TileRow(16);
-  gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(launcher->shelf), 3);
-  gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(launcher->shelf), 3);
-  gtk_box_append(GTK_BOX(content), launcher->shelf);
-
-  launcher->shelf_empty = ShelfEmpty();
-  gtk_box_append(GTK_BOX(content), launcher->shelf_empty);
+  gtk_widget_set_margin_bottom(content, 22);
 
   GtkWidget* buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
   gtk_widget_add_css_class(buttons, "hero-buttons");
@@ -816,7 +664,6 @@ gboolean OnLookupTick(gpointer user_data) {
   if (!landed.empty()) {
     const std::set<std::int64_t> changed(landed.begin(), landed.end());
     for (const std::int64_t place : changed) ForgetPlace(launcher, place);
-    UpdatePlaceViews(launcher, &launcher->shelf_views, changed);
     UpdatePlaceViews(launcher, &launcher->server_views, changed);
   }
   if (done) {
@@ -883,72 +730,6 @@ void StartPlaceLookups(Launcher* launcher) {
     launcher->fetch_done = true;
   });
   launcher->fetch_timer = g_timeout_add(300, OnLookupTick, launcher);
-}
-
-gboolean OnPlayingTick(gpointer user_data) {
-  auto* launcher = static_cast<Launcher*>(user_data);
-  std::vector<std::pair<std::int64_t, std::uint64_t>> landed;
-  {
-    std::lock_guard<std::mutex> lock(launcher->playing_mutex);
-    landed.swap(launcher->playing_landed);
-  }
-  for (const auto& [place_id, playing] : landed) {
-    launcher->playing[place_id] = playing;
-    for (Launcher::PlaceView& view : launcher->shelf_views) {
-      if (view.server.place_id != place_id || view.badge == nullptr) continue;
-      const std::string text = std::to_string(playing) + " playing";
-      gtk_label_set_text(GTK_LABEL(view.badge), text.c_str());
-      gtk_widget_set_visible(view.badge, TRUE);
-    }
-  }
-  if (launcher->playing_done.load()) {
-    launcher->playing_timer = 0;
-    return G_SOURCE_REMOVE;
-  }
-  return G_SOURCE_CONTINUE;
-}
-
-// Live player counts for the shelf's places, so the cards can show
-// "N playing". Best effort: a failed lookup leaves the pill hidden.
-void StartPlayingLookups(Launcher* launcher) {
-  if (launcher->playing_fetcher.joinable()) return;
-  const std::vector<PastServer> history =
-      melon::session::ReadServerHistory(launcher->host.servers_file);
-  std::vector<std::int64_t> wanted;
-  for (const PastServer& server : RecentServers(history, kShelfSize)) {
-    if (server.place_id > 0 &&
-        std::find(wanted.begin(), wanted.end(), server.place_id) ==
-            wanted.end()) {
-      wanted.push_back(server.place_id);
-    }
-  }
-  if (wanted.empty()) return;
-  launcher->playing_done.store(false);
-  launcher->cancel_playing.store(false);
-  launcher->playing_fetcher = std::thread([launcher, wanted] {
-    for (const std::int64_t place_id : wanted) {
-      if (launcher->cancel_playing.load()) break;
-      const std::optional<std::int64_t> universe =
-          melon::runtime::LookUpUniverseId(place_id, &launcher->cancel_playing);
-      if (!universe.has_value()) continue;
-      const auto game = melon::runtime::GetHttpsJson(
-          "https://games.roblox.com/v1/games?universeIds=" +
-              std::to_string(*universe),
-          &launcher->cancel_playing);
-      if (!game.has_value() || !game->is_object()) continue;
-      const auto data = game->find("data");
-      if (data == game->end() || !data->is_array() || data->empty()) continue;
-      const auto playing = (*data)[0].find("playing");
-      if (playing == (*data)[0].end() || !playing->is_number_unsigned()) {
-        continue;
-      }
-      std::lock_guard<std::mutex> lock(launcher->playing_mutex);
-      launcher->playing_landed.emplace_back(place_id,
-                                            playing->get<std::uint64_t>());
-    }
-    launcher->playing_done.store(true);
-  });
-  launcher->playing_timer = g_timeout_add(200, OnPlayingTick, launcher);
 }
 
 void OnServersMapped(GtkWidget*, gpointer user_data) {
@@ -1051,8 +832,6 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
   LauncherPages pages;
   pages.home = BuildHome(launcher);
   pages.version_slot = launcher->version_slot;
-  // The shelf keeps its three a line: two would leave one card alone.
-  pages.tile_rows = {launcher->shelf};
   launcher->filling = true;
   launcher->filling = false;
   // The home page lives as long as the window, so it owns the state.
@@ -1072,13 +851,6 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
                            if (owned->fetcher.joinable()) owned->fetcher.join();
                            if (owned->fetch_timer != 0) {
                              g_source_remove(owned->fetch_timer);
-                           }
-                           owned->cancel_playing = true;
-                           if (owned->playing_fetcher.joinable()) {
-                             owned->playing_fetcher.join();
-                           }
-                           if (owned->playing_timer != 0) {
-                             g_source_remove(owned->playing_timer);
                            }
                            ForgetPlaces(owned);
                            delete owned;
