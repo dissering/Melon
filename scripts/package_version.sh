@@ -35,6 +35,8 @@ if [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   else
     printf '%s\n' "${version}"
   fi
+elif [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9A-Za-z.-]+$ ]]; then
+  printf '%s\n' "${version}"
 else
   printf '0.0.0\n'
 fi

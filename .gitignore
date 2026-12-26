@@ -4,6 +4,8 @@
 /build-test/
 /build_*/
 /build-flatpak/
+/flatpak-build/
+/flatpak-repo/
 /build-vr/
 /build-anylinux*/
 /.flatpak-builder/

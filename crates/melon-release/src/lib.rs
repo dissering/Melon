@@ -123,7 +123,20 @@ pub fn parse_latest_release(body: &str) -> Result<MelonRelease, String> {
         }
     }
     let version = version.unwrap().to_string();
+    // GitHub's browser_download_url percent-encodes the tag (e.g. '+' in
+    // 0.7.3+g1234567 becomes %2B), so accept both spellings.
+    let encoded_tag: String = tag
+        .bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_' | b'~') {
+                (b as char).to_string()
+            } else {
+                format!("%{:02X}", b)
+            }
+        })
+        .collect();
     let prefix = format!("{RELEASE_DOWNLOAD_PREFIX}{tag}/");
+    let encoded_prefix = format!("{RELEASE_DOWNLOAD_PREFIX}{encoded_tag}/");
     let assets = match json.get("assets") {
         Some(serde_json::Value::Array(items)) => items.clone(),
         _ => return Err("the latest release lists no files".to_string()),
@@ -140,7 +153,8 @@ pub fn parse_latest_release(body: &str) -> Result<MelonRelease, String> {
         let name = text_of(item, "name");
         let url = text_of(item, "browser_download_url");
         let size = item.get("size").and_then(|s| s.as_u64());
-        let url_ok = url == format!("{prefix}{name}");
+        let url_ok = url == format!("{prefix}{name}") ||
+                     url == format!("{encoded_prefix}{name}");
         match size {
             Some(size) if plain_name(&name) && url_ok => {
                 release.assets.push(ReleaseAsset { name, url, size });
@@ -412,6 +426,27 @@ mod tests {
     }
 
     #[test]
+    fn parse_latest_accepts_hash_tag_and_encoded_url() {
+        let body = r#"{
+          "tag_name": "v0.7.3+g1234567", "html_url": "https://example.test/r",
+          "draft": false, "prerelease": false,
+          "assets": [
+            {"name": "Melon-x86_64.AppImage",
+             "browser_download_url": "https://github.com/dissering/Melon/releases/download/v0.7.3%2Bg1234567/Melon-x86_64.AppImage",
+             "size": 12345},
+            {"name": "SHA256SUMS",
+             "browser_download_url": "https://github.com/dissering/Melon/releases/download/v0.7.3+g1234567/SHA256SUMS",
+             "size": 10}
+          ]
+        }"#;
+        let release = parse_latest_release(body).unwrap();
+        assert_eq!(release.version, "0.7.3+g1234567");
+        assert_eq!(release.assets.len(), 2);
+        assert_eq!(release.assets[0].url,
+                   "https://github.com/dissering/Melon/releases/download/v0.7.3%2Bg1234567/Melon-x86_64.AppImage");
+    }
+
+    #[test]
     fn version_compare_and_parse() {
         assert_eq!(compare_versions("1.2.3", "1.2.10"), Some(-1));
         assert_eq!(compare_versions("1.2.3", "1.2.3"), Some(0));
@@ -490,7 +525,7 @@ mod tests {
         assert_eq!(verify_ed25519(b"", &sig[..63], &pem).unwrap_err(), "the release signature is not 64 bytes");
         assert_eq!(verify_ed25519(b"", &sig, "not a pem").unwrap_err(), "the release key is not an Ed25519 key");
         // The shipped release key parses (from packaging/release/).
-        let shipped = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAI6sZs5m5nWNIcpudvwF+qkfDfByxFgTQA2jhDuvHiz8=\n-----END PUBLIC KEY-----\n";
+        let shipped = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAgTLCAxzYV36bH7svzc0ui2xpHh7f11OiaJfMKlbZkuw=\n-----END PUBLIC KEY-----\n";
         assert!(ed25519_key_from_pem(shipped).is_some());
         assert_eq!(verify_ed25519(b"melon v0.8.0\n", &sig, shipped).unwrap_err(), "the release signature does not match");
     }
