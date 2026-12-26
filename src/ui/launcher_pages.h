@@ -22,6 +22,8 @@ struct LauncherHost {
   std::filesystem::path servers_file;
   // Names and icons fetched for the places in the history.
   std::filesystem::path place_cache;
+  // Where current.json lives (Roblox version and update date).
+  std::filesystem::path data_root;
   std::string roblox_version;
   // What Play downloads while Roblox is missing.
   std::uint64_t roblox_download_bytes = 0;

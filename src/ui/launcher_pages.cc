@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -23,8 +24,11 @@
 #include <utility>
 #include <vector>
 
+#include <nlohmann/json.hpp>
+
 #include "accessible_rows.h"
 #include "runtime/https_json.h"
+#include "runtime/roblox_universe.h"
 #include "runtime/launcher.h"
 #include "runtime/place_cache.h"
 #include "runtime/place_metadata.h"
@@ -42,7 +46,7 @@ namespace {
 using melon::session::PastServer;
 
 constexpr std::size_t kShelfSize = 3;
-constexpr int kShelfArtHeight = 128;
+constexpr int kShelfArtHeight = 150;
 // A custom picture is decoded no larger than this, whatever the file's size.
 constexpr int kBannerPictureWidth = 1920;
 constexpr int kBannerPictureHeight = 1080;
@@ -62,6 +66,18 @@ struct Launcher {
   GtkWidget* shelf_empty = nullptr;
   GtkWidget* servers = nullptr;
   GtkWidget* play = nullptr;
+  GtkWidget* join_row = nullptr;
+  GtkWidget* join_entry = nullptr;
+  // Player counts fetched for the shelf's places, and the thread that does it.
+  // Written on the main thread only; the fetch thread hands results
+  // over through playing_landed.
+  std::map<std::int64_t, std::uint64_t> playing;
+  std::mutex playing_mutex;
+  std::vector<std::pair<std::int64_t, std::uint64_t>> playing_landed;
+  std::atomic<bool> playing_done{false};
+  std::atomic<bool> cancel_playing{false};
+  std::thread playing_fetcher;
+  guint playing_timer = 0;
   bool game_starting = false;
   bool game_running = false;
   bool updating = false;
@@ -96,6 +112,8 @@ struct Launcher {
     bool large = false;
     bool has_icon = false;
     std::string shown_name;
+    // Shelf card's "N playing" pill; null for rows.
+    GtkWidget* badge = nullptr;
   };
   std::vector<PlaceView> shelf_views;
   std::vector<PlaceView> server_views;
@@ -369,11 +387,35 @@ gboolean OnRefreshIdle(gpointer user_data);
 // changed, which needs a new tile.
 ;
 
+std::string UpdatedDateText(const std::filesystem::path& data_root) {
+  if (data_root.empty()) return {};
+  std::ifstream input(data_root / "current.json");
+  if (!input) return {};
+  const nlohmann::json doc = nlohmann::json::parse(input, nullptr, false);
+  if (doc.is_discarded() || !doc.is_object()) return {};
+  const auto found = doc.find("activated_at_epoch");
+  if (found == doc.end() || !found->is_number()) return {};
+  const std::int64_t epoch = found->get<std::int64_t>();
+  if (epoch <= 0) return {};
+  const std::time_t raw = static_cast<std::time_t>(epoch);
+  std::tm local{};
+  if (localtime_r(&raw, &local) == nullptr) return {};
+  char buffer[32] = {};
+  if (std::strftime(buffer, sizeof(buffer), "%d %b %Y", &local) == 0) return {};
+  std::string text = buffer;
+  if (text.size() >= 2 && text[0] == '0') text.erase(0, 1);
+  return text;
+}
+
 void FillStatus(Launcher* launcher) {
   if (launcher->roblox_version_label != nullptr) {
-    const std::string text = launcher->host.roblox_version.empty()
-                                 ? "Roblox not downloaded"
-                                 : "Roblox " + launcher->host.roblox_version;
+    std::string text = launcher->host.roblox_version.empty()
+                            ? "Roblox not downloaded"
+                            : "Roblox " + launcher->host.roblox_version;
+    if (!launcher->host.roblox_version.empty()) {
+      const std::string updated = UpdatedDateText(launcher->host.data_root);
+      if (!updated.empty()) text += "  \u00b7  updated " + updated;
+    }
     gtk_label_set_text(GTK_LABEL(launcher->roblox_version_label), text.c_str());
   }
 }
@@ -398,6 +440,7 @@ GtkWidget* ShelfEmpty() {
 }
 
 void FillShelf(Launcher* launcher) {
+  if (launcher->shelf == nullptr) return;
   RemoveChildren(launcher->shelf);
   launcher->shelf_views.clear();
   const std::vector<PastServer> history =
@@ -410,30 +453,35 @@ void FillShelf(Launcher* launcher) {
   for (const PastServer& listed : recent) {
     const PastServer server = Shown(launcher, listed);
     GtkWidget* card = gtk_box_new(GTK_ORIENTATION_VERTICAL, 8);
+    gtk_widget_add_css_class(card, "jump-card");
     AddTile(launcher->shelf, card);
     GtkWidget* overlay = gtk_overlay_new();
     GtkWidget* art = ServerArt(launcher, server, true);
     gtk_overlay_set_child(GTK_OVERLAY(overlay), art);
-    GtkWidget* badge = Label(ServerKind(server), "server-badge");
+    GtkWidget* badge = Label("", "playing-pill");
     gtk_widget_set_halign(badge, GTK_ALIGN_START);
     gtk_widget_set_valign(badge, GTK_ALIGN_END);
-    gtk_widget_set_margin_start(badge, 8);
-    gtk_widget_set_margin_bottom(badge, 8);
+    gtk_widget_set_margin_start(badge, 10);
+    gtk_widget_set_margin_bottom(badge, 10);
+    const auto playing = launcher->playing.find(server.place_id);
+    if (playing != launcher->playing.end()) {
+      gtk_label_set_text(GTK_LABEL(badge),
+                          (std::to_string(playing->second) + " playing").c_str());
+      gtk_widget_set_visible(badge, TRUE);
+    } else {
+      gtk_widget_set_visible(badge, FALSE);
+    }
     gtk_overlay_add_overlay(GTK_OVERLAY(overlay), badge);
     gtk_box_append(GTK_BOX(card), overlay);
 
     GtkWidget* row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     GtkWidget* text = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
     gtk_widget_set_hexpand(text, TRUE);
-    GtkWidget* name = Label(ServerName(server), "heading");
+    GtkWidget* name = Label(ServerName(server), "jump-card-title");
     gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
-    gtk_label_set_max_width_chars(GTK_LABEL(name), 10);
     gtk_widget_set_tooltip_text(name, ServerName(server).c_str());
-    GtkWidget* when = Label(PlayedAgo(server.last_played, now), "caption");
-    gtk_widget_add_css_class(when, "dim-label");
-    // Three cards a line at any width, so neither label may set the minimum.
+    GtkWidget* when = Label(PlayedAgo(server.last_played, now), "jump-card-sub");
     gtk_label_set_ellipsize(GTK_LABEL(when), PANGO_ELLIPSIZE_END);
-    gtk_label_set_max_width_chars(GTK_LABEL(when), 10);
     gtk_box_append(GTK_BOX(text), name);
     gtk_box_append(GTK_BOX(text), when);
     gtk_box_append(GTK_BOX(row), text);
@@ -441,24 +489,34 @@ void FillShelf(Launcher* launcher) {
     gtk_box_append(GTK_BOX(row), rejoin);
     gtk_box_append(GTK_BOX(card), row);
     ClickCardToRejoin(card, rejoin);
-    launcher->shelf_views.push_back({listed, art, overlay, name, true,
-                                     launcher->icons[server.place_id] != nullptr,
-                                     ServerName(server)});
+    Launcher::PlaceView view;
+    view.server = listed;
+    view.art = art;
+    view.holder = overlay;
+    view.name = name;
+    view.large = true;
+    view.has_icon = launcher->icons[server.place_id] != nullptr;
+    view.shown_name = ServerName(server);
+    view.badge = badge;
+    launcher->shelf_views.push_back(std::move(view));
   }
 }
 
 void FillHome(Launcher* launcher) {
   launcher->filling = true;
   FillStatus(launcher);
+  FillShelf(launcher);
   launcher->filling = false;
 }
 
 void StartPlaceLookups(Launcher* launcher);
+void StartPlayingLookups(Launcher* launcher);
 
 void OnHomeMapped(GtkWidget*, gpointer user_data) {
   auto* launcher = static_cast<Launcher*>(user_data);
   FillHome(launcher);
   StartPlaceLookups(launcher);
+  StartPlayingLookups(launcher);
 }
 
 void OnAllServers(GtkButton*, gpointer user_data) {
@@ -487,76 +545,149 @@ GtkWidget* Scrolled(GtkWidget* child) {
   return scrolled;
 }
 
-// Full width and under the window's header bar, which Home makes clear. Its
-// words line up with the page below it.
+// Full width and under the window's header bar, which Home makes clear.
+void OnPlay(GtkButton*, gpointer user_data);
+void OnJoin(GtkWidget* source, gpointer user_data);
+
+void OnJoinClicked(GtkButton*, gpointer user_data) {
+  auto* launcher = static_cast<Launcher*>(user_data);
+  if (launcher->join_row == nullptr) return;
+  const bool show = !gtk_widget_get_visible(launcher->join_row);
+  gtk_widget_set_visible(launcher->join_row, show);
+  if (show && launcher->join_entry != nullptr) {
+    gtk_widget_grab_focus(launcher->join_entry);
+  }
+}
+
+GtkWidget* BuildPlayButton(Launcher* launcher) {
+  GtkWidget* play = gtk_button_new();
+  GtkWidget* content = adw_button_content_new();
+  adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content),
+                                   "melon-play-symbolic");
+  adw_button_content_set_label(ADW_BUTTON_CONTENT(content), "Play");
+  gtk_button_set_child(GTK_BUTTON(play), content);
+  gtk_widget_add_css_class(play, "play-pill");
+  gtk_widget_set_valign(play, GTK_ALIGN_CENTER);
+  g_signal_connect(play, "clicked", G_CALLBACK(OnPlay), launcher);
+  launcher->play = play;
+  return play;
+}
+
+GtkWidget* BuildJoinButton(Launcher* launcher) {
+  GtkWidget* join = gtk_button_new();
+  GtkWidget* content = adw_button_content_new();
+  adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content),
+                                   "melon-link-symbolic");
+  adw_button_content_set_label(ADW_BUTTON_CONTENT(content), "Join");
+  gtk_button_set_child(GTK_BUTTON(join), content);
+  gtk_widget_add_css_class(join, "join-pill");
+  gtk_widget_set_valign(join, GTK_ALIGN_CENTER);
+  g_signal_connect(join, "clicked", G_CALLBACK(OnJoinClicked), launcher);
+  return join;
+}
+
 GtkWidget* BuildBanner(Launcher* launcher) {
-  // Blox7-style header: a plain box, logo and status words, no scene layers.
   GtkWidget* banner = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   launcher->banner = banner;
   gtk_widget_add_css_class(banner, "home-banner");
   gtk_widget_set_overflow(banner, GTK_OVERFLOW_HIDDEN);
 
   GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_set_margin_start(content, kPageMargin);
-  gtk_widget_set_margin_end(content, kPageMargin);
-  gtk_widget_set_margin_bottom(content, 16);
-  GtkWidget* top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 14);
-  gtk_widget_add_css_class(top, "home-top");
-  // A taller banner opens sky above the words; they stay by the strip.
-  gtk_widget_set_vexpand(top, TRUE);
-  gtk_widget_set_valign(top, GTK_ALIGN_END);
-  if (GtkWidget* logo = launcher->host.logo ? launcher->host.logo(52) : nullptr) {
-    gtk_widget_set_valign(logo, GTK_ALIGN_CENTER);
-    gtk_box_append(GTK_BOX(top), logo);
-  }
-  GtkWidget* words = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+  gtk_widget_add_css_class(content, "home-content");
+  gtk_widget_set_margin_start(content, kPageMargin + 24);
+  gtk_widget_set_margin_end(content, kPageMargin + 24);
+  gtk_widget_set_margin_top(content, 28);
+  gtk_widget_set_margin_bottom(content, 10);
+
+  GtkWidget* hero = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 18);
+  gtk_widget_add_css_class(hero, "home-hero");
+
+  GtkWidget* words = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_widget_set_hexpand(words, TRUE);
   gtk_widget_set_valign(words, GTK_ALIGN_CENTER);
-  GtkWidget* name = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-  gtk_box_append(GTK_BOX(name), Label("Melon", "home-wordmark"));
+  gtk_box_append(GTK_BOX(words), Label("Melon", "home-wordmark"));
+
+  GtkWidget* version_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  gtk_widget_add_css_class(version_row, "hero-version-row");
+  GtkWidget* stable = Label("Stable", "hero-stable");
+  gtk_widget_set_valign(stable, GTK_ALIGN_CENTER);
+  gtk_box_append(GTK_BOX(version_row), stable);
   launcher->version_slot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
   gtk_widget_set_valign(launcher->version_slot, GTK_ALIGN_CENTER);
-  gtk_box_append(GTK_BOX(name), launcher->version_slot);
-  gtk_box_append(GTK_BOX(words), name);
-  GtkWidget* tagline = Label("Roblox, running natively on Linux", "home-tagline");
-  gtk_label_set_ellipsize(GTK_LABEL(tagline), PANGO_ELLIPSIZE_END);
-  gtk_box_append(GTK_BOX(words), tagline);
-  launcher->roblox_version_label = Label("", "caption");
-  gtk_widget_add_css_class(launcher->roblox_version_label, "dim-label");
+  gtk_box_append(GTK_BOX(version_row), launcher->version_slot);
+  gtk_box_append(GTK_BOX(words), version_row);
+
+  launcher->roblox_version_label = Label("Roblox not downloaded", "hero-roblox");
   gtk_label_set_ellipsize(GTK_LABEL(launcher->roblox_version_label),
                           PANGO_ELLIPSIZE_END);
   gtk_box_append(GTK_BOX(words), launcher->roblox_version_label);
-  launcher->melon_version_label =
-      Label("Melon " + melon::runtime::CurrentSessionBuildInformation().version,
-            "caption");
-  gtk_widget_add_css_class(launcher->melon_version_label, "dim-label");
-  gtk_label_set_ellipsize(GTK_LABEL(launcher->melon_version_label),
-                          PANGO_ELLIPSIZE_END);
-  gtk_box_append(GTK_BOX(words), launcher->melon_version_label);
-  gtk_box_append(GTK_BOX(top), words);
-  gtk_box_append(GTK_BOX(content), top);
 
-  GtkWidget* clamp = adw_clamp_new();
-  adw_clamp_set_maximum_size(ADW_CLAMP(clamp), kPageMaxWidth);
-  adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), kPageMaxWidth);
-  adw_clamp_set_child(ADW_CLAMP(clamp), content);
-  gtk_box_append(GTK_BOX(banner), clamp);
+  gtk_box_append(GTK_BOX(hero), words);
+
+  if (GtkWidget* logo = launcher->host.logo ? launcher->host.logo(260)
+                                             : nullptr) {
+    gtk_widget_add_css_class(logo, "hero-logo");
+    gtk_widget_set_halign(logo, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(logo, GTK_ALIGN_CENTER);
+    gtk_widget_set_hexpand(logo, FALSE);
+    gtk_box_append(GTK_BOX(hero), logo);
+  }
+
+  gtk_box_append(GTK_BOX(content), hero);
+  gtk_box_append(GTK_BOX(banner), content);
   return banner;
 }
 
 GtkWidget* BuildHome(Launcher* launcher) {
   GtkWidget* page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-  // In a tall window the banner and the space under the shelf share the
-  // extra height equally.
-  GtkWidget* banner = BuildBanner(launcher);
-  gtk_widget_set_vexpand(banner, TRUE);
-  gtk_box_append(GTK_BOX(page), banner);
-  GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 24);
+  gtk_box_append(GTK_BOX(page), BuildBanner(launcher));
 
-  // The banner already spaces the shelf from what is above it.
-  GtkWidget* clamp = Clamped(content);
-  gtk_widget_set_margin_top(content, 8);
-  gtk_box_append(GTK_BOX(page), clamp);
+  GtkWidget* content = gtk_box_new(GTK_ORIENTATION_VERTICAL, 14);
+  gtk_widget_add_css_class(content, "jump-section");
+  gtk_widget_set_margin_start(content, kPageMargin + 24);
+  gtk_widget_set_margin_end(content, kPageMargin + 24);
+  gtk_widget_set_margin_top(content, 10);
+  gtk_widget_set_margin_bottom(content, 20);
+  GtkWidget* heading = Label("Jump back in", "jump-title");
+  gtk_widget_set_halign(heading, GTK_ALIGN_START);
+  gtk_box_append(GTK_BOX(content), heading);
+
+  launcher->shelf = TileRow(16);
+  gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(launcher->shelf), 3);
+  gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(launcher->shelf), 3);
+  gtk_box_append(GTK_BOX(content), launcher->shelf);
+
+  launcher->shelf_empty = ShelfEmpty();
+  gtk_box_append(GTK_BOX(content), launcher->shelf_empty);
+
+  GtkWidget* buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+  gtk_widget_add_css_class(buttons, "hero-buttons");
+  gtk_box_append(GTK_BOX(buttons), BuildPlayButton(launcher));
+  gtk_box_append(GTK_BOX(buttons), BuildJoinButton(launcher));
+  gtk_box_append(GTK_BOX(content), buttons);
+
+  GtkWidget* join_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
+  gtk_widget_add_css_class(join_row, "hero-join-row");
+  GtkWidget* entry = gtk_entry_new();
+  gtk_entry_set_placeholder_text(GTK_ENTRY(entry),
+                                 "Paste a Roblox link or place ID");
+  gtk_widget_set_hexpand(entry, TRUE);
+  SetAccessibleLabel(entry, "Join a game");
+  GtkWidget* go = gtk_button_new_with_label("Join");
+  gtk_widget_add_css_class(go, "join-pill");
+  g_object_set_data(G_OBJECT(entry), "entry", entry);
+  g_object_set_data(G_OBJECT(go), "entry", entry);
+  g_signal_connect(entry, "activate", G_CALLBACK(OnJoin), launcher);
+  g_signal_connect(go, "clicked", G_CALLBACK(OnJoin), launcher);
+  gtk_box_append(GTK_BOX(join_row), entry);
+  gtk_box_append(GTK_BOX(join_row), go);
+  gtk_widget_set_visible(join_row, FALSE);
+  launcher->join_row = join_row;
+  launcher->join_entry = entry;
+  gtk_box_append(GTK_BOX(content), join_row);
+
+  gtk_box_append(GTK_BOX(page), content);
+
   GtkWidget* below = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   gtk_widget_set_vexpand(below, TRUE);
   gtk_box_append(GTK_BOX(page), below);
@@ -754,6 +885,72 @@ void StartPlaceLookups(Launcher* launcher) {
   launcher->fetch_timer = g_timeout_add(300, OnLookupTick, launcher);
 }
 
+gboolean OnPlayingTick(gpointer user_data) {
+  auto* launcher = static_cast<Launcher*>(user_data);
+  std::vector<std::pair<std::int64_t, std::uint64_t>> landed;
+  {
+    std::lock_guard<std::mutex> lock(launcher->playing_mutex);
+    landed.swap(launcher->playing_landed);
+  }
+  for (const auto& [place_id, playing] : landed) {
+    launcher->playing[place_id] = playing;
+    for (Launcher::PlaceView& view : launcher->shelf_views) {
+      if (view.server.place_id != place_id || view.badge == nullptr) continue;
+      const std::string text = std::to_string(playing) + " playing";
+      gtk_label_set_text(GTK_LABEL(view.badge), text.c_str());
+      gtk_widget_set_visible(view.badge, TRUE);
+    }
+  }
+  if (launcher->playing_done.load()) {
+    launcher->playing_timer = 0;
+    return G_SOURCE_REMOVE;
+  }
+  return G_SOURCE_CONTINUE;
+}
+
+// Live player counts for the shelf's places, so the cards can show
+// "N playing". Best effort: a failed lookup leaves the pill hidden.
+void StartPlayingLookups(Launcher* launcher) {
+  if (launcher->playing_fetcher.joinable()) return;
+  const std::vector<PastServer> history =
+      melon::session::ReadServerHistory(launcher->host.servers_file);
+  std::vector<std::int64_t> wanted;
+  for (const PastServer& server : RecentServers(history, kShelfSize)) {
+    if (server.place_id > 0 &&
+        std::find(wanted.begin(), wanted.end(), server.place_id) ==
+            wanted.end()) {
+      wanted.push_back(server.place_id);
+    }
+  }
+  if (wanted.empty()) return;
+  launcher->playing_done.store(false);
+  launcher->cancel_playing.store(false);
+  launcher->playing_fetcher = std::thread([launcher, wanted] {
+    for (const std::int64_t place_id : wanted) {
+      if (launcher->cancel_playing.load()) break;
+      const std::optional<std::int64_t> universe =
+          melon::runtime::LookUpUniverseId(place_id, &launcher->cancel_playing);
+      if (!universe.has_value()) continue;
+      const auto game = melon::runtime::GetHttpsJson(
+          "https://games.roblox.com/v1/games?universeIds=" +
+              std::to_string(*universe),
+          &launcher->cancel_playing);
+      if (!game.has_value() || !game->is_object()) continue;
+      const auto data = game->find("data");
+      if (data == game->end() || !data->is_array() || data->empty()) continue;
+      const auto playing = (*data)[0].find("playing");
+      if (playing == (*data)[0].end() || !playing->is_number_unsigned()) {
+        continue;
+      }
+      std::lock_guard<std::mutex> lock(launcher->playing_mutex);
+      launcher->playing_landed.emplace_back(place_id,
+                                            playing->get<std::uint64_t>());
+    }
+    launcher->playing_done.store(true);
+  });
+  launcher->playing_timer = g_timeout_add(200, OnPlayingTick, launcher);
+}
+
 void OnServersMapped(GtkWidget*, gpointer user_data) {
   auto* launcher = static_cast<Launcher*>(user_data);
   FillServers(launcher);
@@ -838,30 +1035,6 @@ const char* PlayBlocked(const Launcher& launcher) {
 // on every pointer move; the check scans /proc, so reuse it for a second.
 
 
-GtkWidget* BuildBar(Launcher* launcher) {
-  GtkWidget* bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 14);
-  gtk_widget_add_css_class(bar, "launch-bar");
-  GtkWidget* spacer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-  gtk_widget_set_hexpand(spacer, TRUE);
-  GtkWidget* play = gtk_button_new();
-  GtkWidget* play_content = adw_button_content_new();
-  adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(play_content),
-                                   "melon-play-symbolic");
-  adw_button_content_set_label(ADW_BUTTON_CONTENT(play_content), "Play");
-  gtk_button_set_child(GTK_BUTTON(play), play_content);
-  gtk_widget_add_css_class(play, "suggested-action");
-  gtk_widget_add_css_class(play, "launch-play");
-  gtk_widget_set_valign(play, GTK_ALIGN_CENTER);
-  g_signal_connect(play, "clicked", G_CALLBACK(OnPlay), launcher);
-  launcher->play = play;
-  gtk_box_append(GTK_BOX(bar), spacer);
-  GtkWidget* actions = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-  gtk_widget_set_valign(actions, GTK_ALIGN_CENTER);
-  gtk_box_append(GTK_BOX(actions), play);
-  gtk_box_append(GTK_BOX(bar), actions);
-  return bar;
-}
-
 gboolean OnRefreshIdle(gpointer user_data) {
   auto* launcher = static_cast<Launcher*>(user_data);
   launcher->refresh_source = 0;
@@ -877,14 +1050,13 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
   launcher->host = std::move(host);
   LauncherPages pages;
   pages.home = BuildHome(launcher);
-  pages.bar = BuildBar(launcher);
   pages.version_slot = launcher->version_slot;
   // The shelf keeps its three a line: two would leave one card alone.
   pages.tile_rows = {launcher->shelf};
   launcher->filling = true;
   launcher->filling = false;
-  // The bar lives as long as the window, so it owns the state.
-  g_object_set_data_full(G_OBJECT(pages.bar), "launcher", launcher,
+  // The home page lives as long as the window, so it owns the state.
+  g_object_set_data_full(G_OBJECT(pages.home), "launcher", launcher,
                          [](gpointer data) {
                            auto* owned = static_cast<Launcher*>(data);
                            if (owned->refresh_source != 0) {
@@ -900,6 +1072,13 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
                            if (owned->fetcher.joinable()) owned->fetcher.join();
                            if (owned->fetch_timer != 0) {
                              g_source_remove(owned->fetch_timer);
+                           }
+                           owned->cancel_playing = true;
+                           if (owned->playing_fetcher.joinable()) {
+                             owned->playing_fetcher.join();
+                           }
+                           if (owned->playing_timer != 0) {
+                             g_source_remove(owned->playing_timer);
                            }
                            ForgetPlaces(owned);
                            delete owned;

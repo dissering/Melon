@@ -15,6 +15,7 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -80,10 +81,6 @@ constexpr char kWindowStyle[] = R"(
 /* GTK sets symbolic stroke width from this weight, not the SVG; 400 reads
    faint at 16 px next to the labels. */
 image { -gtk-icon-weight: 700; }
-/* Settings pages are fixed, not documents: no tab close buttons. Recent
-   libadwaita has no property for this (the old show-close-buttons was
-   removed), so hide the internal button and veto close-page below. */
-.tab-close-button { display: none; }
 /* Toggles: filled highlight when on (window foreground fill, dark knob),
    soft translucent track when off. No accent colour involved. */
 switch { background-color: alpha(@window_fg_color, 0.16); }
@@ -114,15 +111,14 @@ list.boxed-list, .card, .shelf-empty {
   border-radius: 12px; background-color: var(--card-bg-color);
 }
 .version-pill {
-  border-radius: 99px; padding: 2px 10px; min-height: 0;
-  background-color: rgba(255, 255, 255, 0.07); font-size: smaller;
+  border-radius: 99px; padding: 0 4px; min-height: 0;
+  background: none; font-size: 1.35em; font-weight: 600;
 }
-.version-pill .dot {
-  min-width: 6px; min-height: 6px; border-radius: 99px;
-  background-color: rgba(230, 230, 234, 0.4);
+.version-pill:hover { background-color: alpha(@window_fg_color, 0.08); }
+.version-pill.update {
+  padding: 1px 10px; font-size: 1em;
+  background-color: var(--accent-bg-color); color: var(--window-fg-color);
 }
-.version-pill.update { background-color: var(--accent-bg-color); color: var(--window-fg-color); }
-.version-pill.update .dot { background-color: var(--window-fg-color); }
 .about-name { font-size: 2em; font-weight: 700; }
 .about-version { color: rgba(230, 230, 234, 0.6); }
 .about-roblox {
@@ -162,24 +158,52 @@ banner.update-strip.urgent > revealer > widget {
 /* Launcher: one corner radius, 12px, for every card, tile, picture and
    button; only switches and the round Rejoin buttons differ. */
 headerbar.over-banner { background: none; box-shadow: none; }
-/* Home's banner. Its backdrop widget fades every background out at the bottom. */
+/* Home: hero with the Melon wordmark, Stable line, Play/Join pills and
+   tilted artwork; "Jump back in" shelf below. */
 .home-banner { min-height: 0; }
-.home-banner-fill {
-  background-color: #26252c;
-  background-image: linear-gradient(to bottom, alpha(#2a2a2e, 0.1),
-                                    alpha(#2a2a2e, 0) 55%);
-}
-.home-banner-shade {
-  background-image: linear-gradient(to right, alpha(#0e0e12, 0.72),
-                                    alpha(#0e0e12, 0.15) 60%);
-}
-.home-top { margin-top: 20px; }
+.home-content { min-height: 290px; }
+.home-hero { min-height: 270px; }
 .home-wordmark {
-  font-size: 2.4em; font-weight: 800; letter-spacing: -0.02em;
+  font-size: 4.4em; font-weight: 800; letter-spacing: -0.035em;
   text-shadow: 0 1px 2px alpha(black, 0.35);
 }
-.home-tagline { color: alpha(@window_fg_color, 0.68); }
-.home-banner .caption-heading { color: alpha(@window_fg_color, 0.55); }
+.hero-version-row { margin-top: 12px; }
+.hero-stable { font-size: 1.35em; font-weight: 600; }
+.hero-roblox { color: alpha(@window_fg_color, 0.62); margin-top: 4px; }
+.hero-buttons { margin-top: 2px; }
+.hero-join-row { margin-top: 0; }
+.hero-join-row entry {
+  border-radius: 12px; background-color: alpha(#000000, 0.28);
+}
+.jump-title { font-size: 1.15em; font-weight: 700; }
+.jump-card { min-width: 0; }
+.jump-card-title { font-weight: 700; font-size: 1.02em; }
+.jump-card-sub { color: alpha(@window_fg_color, 0.55); font-size: smaller; }
+.playing-pill {
+  padding: 2px 9px; border-radius: 99px; font-size: smaller; font-weight: 600;
+  background-color: alpha(#000000, 0.55); color: #ffffff;
+}
+button.play-pill {
+  min-height: 46px; padding: 0 32px; border-radius: 99px;
+  background-color: #2b7fff; color: #ffffff;
+  font-size: 1.1em; font-weight: 700;
+  box-shadow: inset 0 0 0 2px alpha(#ffffff, 0.22);
+}
+button.play-pill:hover { background-color: #4690ff; }
+button.play-pill:disabled { opacity: 0.45; }
+button.join-pill {
+  min-height: 46px; padding: 0 28px; border-radius: 99px;
+  background-color: #26262c; color: #f2f2f4;
+  font-size: 1.1em; font-weight: 600;
+}
+button.join-pill:hover { background-color: #32323a; }
+button.join-go {
+  border-radius: 12px; padding: 0 18px; font-weight: 600;
+}
+.profile-button { padding: 4px 8px; }
+.profile-name { font-weight: 600; }
+.header-icon-button { min-width: 34px; min-height: 34px; }
+.profile-menu button { min-height: 34px; }
 .home-status {
   padding: 5px 12px; border-radius: 99px; font-size: smaller; font-weight: 600;
   background-color: alpha(#100f16, 0.55);
@@ -192,7 +216,9 @@ headerbar.over-banner { background: none; box-shadow: none; }
 .quick-tile {
   padding: 10px 14px; min-height: 44px; background-color: alpha(#18171f, 0.9);
 }
-.quick-tile dropdown > button, .home-banner button, .join-card button,
+.quick-tile dropdown > button,
+.home-banner button:not(.play-pill):not(.join-pill):not(.join-go),
+.join-card button,
 .launcher-page button:not(.circular) { border-radius: 12px; }
 .quick-edit { padding: 2px 10px; min-height: 0; }
 .tile-row > flowboxchild { padding: 0; }
@@ -357,8 +383,12 @@ struct SettingsWindow {
   bool reopened_after_crash = false;
   std::unique_ptr<melon::ui::TrayIcon> tray;
   melon::SoftwareRendering rendering;
-  // Opened by `melon-core --settings`: starts on the first settings page.
+  // Opened by `melon-core --settings`: the settings window, not the launcher.
   bool start_on_settings = false;
+  // Page requested with `--page`; "settings" means the first settings page.
+  std::string start_page;
+  std::filesystem::path data_root;
+  std::filesystem::path config_root;
   // The options `melon-core` was started with, passed on to Play and joins.
   std::vector<std::string> game_options;
   std::filesystem::path servers_file;
@@ -1983,7 +2013,8 @@ std::string MelonSubtitle(const melon::runtime::MelonUpdaterStatus& status) {
 }
 
 void StartMelonJob(SettingsWindow* window, MelonJob::Action action);
-void OpenPage(SettingsWindow* window, std::string_view name);
+bool OpenPage(SettingsWindow* window, std::string_view name);
+void OpenSettingsWindow(SettingsWindow* window, const char* page);
 
 const char* CurrentPageName(const SettingsWindow* window);
 
@@ -2133,7 +2164,7 @@ void OnUpdateStripClicked(AdwBanner*, gpointer user_data) {
       StartMelonJob(window, MelonJob::kInstall);
       break;
     case melon::ui::UpdateStripAction::kMelonHowTo:
-      OpenPage(window, "about");
+      if (!OpenPage(window, "about")) OpenSettingsWindow(window, "about");
       break;
     case melon::ui::UpdateStripAction::kNone:
       break;
@@ -2313,7 +2344,12 @@ void AddRow(SettingsWindow* window, GtkWidget* container,
                        G_CALLBACK(OnSteppedValueChanged), &row);
       break;
     case SettingKind::kSlider: {
+      // The row itself is an action row; the slider sits in its suffix so
+      // the title, subtitle and reset button work like every other row.
+      GtkWidget* row_widget = adw_action_row_new();
       GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+      gtk_widget_set_size_request(box, 260, -1);
+      gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
       GtkWidget* scale = gtk_scale_new_with_range(
           GTK_ORIENTATION_HORIZONTAL, setting.minimum, setting.maximum,
           setting.step);
@@ -2325,7 +2361,8 @@ void AddRow(SettingsWindow* window, GtkWidget* container,
       g_object_set_data(G_OBJECT(scale), "value-label", value_label);
       gtk_box_append(GTK_BOX(box), scale);
       gtk_box_append(GTK_BOX(box), value_label);
-      row.widget = box;
+      adw_action_row_add_suffix(ADW_ACTION_ROW(row_widget), box);
+      row.widget = row_widget;
       row.custom = scale;
       g_signal_connect(scale, "value-changed", G_CALLBACK(OnSliderChanged),
                        &row);
@@ -2560,7 +2597,9 @@ void AddRow(SettingsWindow* window, GtkWidget* container,
     StartMelonJob(window, MelonJob::kShow);
   }
   AddToContainer(container, row.widget);
-  if (row.custom != nullptr) {
+  // The slider's custom widget is the scale inside its row's suffix,
+  // already parented there, so it is not a row of its own.
+  if (row.custom != nullptr && setting.kind != SettingKind::kSlider) {
     AddToContainer(container, row.custom);
   }
 }
@@ -2617,21 +2656,19 @@ GtkWidget* NewLogo(int size, const char* css_class) {
 }
 
 
-void OpenPage(SettingsWindow* window, std::string_view name);
+bool OpenPage(SettingsWindow* window, std::string_view name);
+void OpenSettingsWindow(SettingsWindow* window, const char* page);
 
 void OnVersionPillClicked(GtkButton*, gpointer user_data) {
-  OpenPage(static_cast<SettingsWindow*>(user_data), "about");
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  if (!OpenPage(window, "about")) OpenSettingsWindow(window, "about");
 }
 GtkWidget* BuildVersionPill(SettingsWindow* window) {
-  GtkWidget* dot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-  gtk_widget_add_css_class(dot, "dot");
-  gtk_widget_set_valign(dot, GTK_ALIGN_CENTER);
   GtkWidget* label = gtk_label_new(
       melon::runtime::CurrentSessionBuildInformation().version.c_str());
   gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_END);
   window->version_pill_label = GTK_LABEL(label);
-  GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
-  gtk_box_append(GTK_BOX(box), dot);
+  GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
   gtk_box_append(GTK_BOX(box), label);
   GtkWidget* pill = gtk_button_new();
   gtk_button_set_child(GTK_BUTTON(pill), box);
@@ -2847,8 +2884,8 @@ GtkWidget* BuildAboutGroup(SettingsWindow* window) {
   return group;
 }
 
-void OpenPage(SettingsWindow* window, std::string_view name) {
-  if (window->tabs == nullptr) return;
+bool OpenPage(SettingsWindow* window, std::string_view name) {
+  if (window->tabs == nullptr) return false;
   GtkSelectionModel* pages = adw_tab_view_get_pages(window->tabs);
   const guint count = g_list_model_get_n_items(G_LIST_MODEL(pages));
   for (guint index = 0; index < count; ++index) {
@@ -2858,9 +2895,10 @@ void OpenPage(SettingsWindow* window, std::string_view name) {
         g_object_get_data(G_OBJECT(page), "melon-page-name"));
     if (page_name != nullptr && name == page_name) {
       adw_tab_view_set_selected_page(window->tabs, page);
-      return;
+      return true;
     }
   }
+  return false;
 }
 void RaiseLauncher(SettingsWindow* window, const std::string& activation_token = {}) {
   window->tray.reset();
@@ -2913,11 +2951,18 @@ void HideLauncher(SettingsWindow* window) {
       // While the game runs, the last server is the one it may be in.
       {"Rejoin last server",
        [window] {
-         return !window->game.running() && !window->game.starting() && window->has_last_server();
+         return !window->game.running() && !window->game.starting() &&
+                window->has_last_server && window->has_last_server();
        },
-       [window] { window->rejoin_last_server(); }},
-      {"Copy last server link", [window] { return !window->last_server_link().empty(); },
        [window] {
+         if (window->rejoin_last_server) window->rejoin_last_server();
+       }},
+      {"Copy last server link",
+       [window] {
+         return window->last_server_link && !window->last_server_link().empty();
+       },
+       [window] {
+         if (!window->last_server_link) return;
          gdk_clipboard_set_text(gtk_widget_get_clipboard(window->widget),
                                 window->last_server_link().c_str());
          if (window->tray_copy_timer == 0) {
@@ -3012,7 +3057,7 @@ void FollowGame(SettingsWindow* window) {
       StartMelonJob(window, MelonJob::kShow);
     }
     StartRobloxJob(window, false);
-    window->launcher_history();
+    if (window->launcher_history) window->launcher_history();
     if (event == Event::kCrashed) ShowError(window, kGameCrashedText);
     if (event == Event::kNotStarted) ShowError(window, "Roblox didn't start. About has its log.");
     if (ReopensAfterGame(*window)) RaiseLauncher(window);
@@ -3138,6 +3183,7 @@ void AddLauncherPages(SettingsWindow* window) {
   melon::ui::LauncherHost host;
   host.servers_file = window->servers_file;
   host.place_cache = window->place_cache;
+  host.data_root = window->data_root;
   host.roblox_version = window->roblox_version;
   host.roblox_download_bytes = window->roblox_download_bytes;
   host.value = [window](std::string_view key) {
@@ -3198,12 +3244,46 @@ gboolean VetoTabClose(AdwTabView* /*view*/, AdwTabPage* /*page*/,
   return TRUE;
 }
 
+// Recent libadwaita has no property to hide the tab close button (the old
+// show-close-buttons was removed) and GTK CSS has no display property, so
+// hide the internal button widget itself.
+void HideTabCloseButtons(GtkWidget* widget) {
+  for (GtkWidget* child = gtk_widget_get_first_child(widget);
+       child != nullptr; child = gtk_widget_get_next_sibling(child)) {
+    if (gtk_widget_has_css_class(child, "tab-close-button")) {
+      gtk_widget_set_visible(child, FALSE);
+    }
+    HideTabCloseButtons(child);
+  }
+}
+
+gboolean HideTabCloseButtonsIdle(gpointer data) {
+  GtkWidget* tab_bar = GTK_WIDGET(data);
+  HideTabCloseButtons(tab_bar);
+  return G_SOURCE_REMOVE;
+}
+
+void OnTabBarMap(GtkWidget* tab_bar, gpointer /*user_data*/) {
+  HideTabCloseButtons(tab_bar);
+}
+
+void OnTabPageAttached(AdwTabView* /*view*/, AdwTabPage* /*page*/,
+                       int /*position*/, gpointer tab_bar) {
+  // The tab widget may be created after this signal runs; hide on the
+  // next main-loop turn, and again once it is mapped.
+  g_idle_add(HideTabCloseButtonsIdle, tab_bar);
+}
+
 GtkWidget* BuildPages(SettingsWindow* window) {
   GtkWidget* tabs = GTK_WIDGET(adw_tab_view_new());
   window->tabs = ADW_TAB_VIEW(tabs);
   g_signal_connect(window->tabs, "close-page", G_CALLBACK(VetoTabClose),
                    nullptr);
-  AddLauncherPages(window);
+  if (!window->start_on_settings) {
+    // Launcher window: only Home; settings open in their own window.
+    AddLauncherPages(window);
+    return tabs;
+  }
   for (const SettingsPage& page : melon::ui::SettingsPages()) {
     // A clamp of our own instead of AdwPreferencesPage, whose fixed 600 px
     // clamp leaves wide empty gutters.
@@ -3316,6 +3396,119 @@ std::string DecorationLayoutWithoutIcon() {
   return text;
 }
 
+// The settings window program: the MELON_SETTINGS_HELPER override, or this
+// same executable (the window we are in is melon_settings).
+std::filesystem::path SettingsWindowProgram() {
+  const char* override_path = std::getenv("MELON_SETTINGS_HELPER");
+  if (override_path != nullptr && override_path[0] == '/') {
+    std::error_code error;
+    if (std::filesystem::is_regular_file(override_path, error)) {
+      return override_path;
+    }
+  }
+  std::error_code error;
+  const std::filesystem::path self =
+      std::filesystem::read_symlink("/proc/self/exe", error);
+  if (error || self.empty()) return {};
+  return self;
+}
+
+// Opens the settings window in its own process, so the launcher window
+// stays a simple home screen and the settings keep their own window.
+void OpenSettingsWindow(SettingsWindow* window, const char* page) {
+  const std::filesystem::path helper = SettingsWindowProgram();
+  if (helper.empty()) {
+    ShowError(window,
+               "The settings window program (melon_settings) is not installed.");
+    return;
+  }
+  const std::string requested =
+      page != nullptr && page[0] != '\0' ? page : "settings";
+  std::string error;
+  if (!melon::runtime::StartDetached(
+          helper, &error, {{helper.string(), "--page", requested}, {}, {}})) {
+    ShowError(window, "Cannot open Settings: " + error);
+  }
+}
+
+std::string ActiveProfileName(const SettingsWindow* window) {
+  if (window->config_root.empty()) return "default";
+  std::ifstream input(window->config_root / "config.json");
+  if (!input) return "default";
+  const nlohmann::json doc = nlohmann::json::parse(input, nullptr, false);
+  if (doc.is_discarded() || !doc.is_object()) return "default";
+  const std::string name = doc.value("active_profile", std::string());
+  return name.empty() ? "default" : name;
+}
+
+void OnProfileSettingsClicked(GtkButton* button, gpointer user_data) {
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  GtkWidget* popover =
+      gtk_widget_get_ancestor(GTK_WIDGET(button), GTK_TYPE_POPOVER);
+  if (popover != nullptr) gtk_popover_popdown(GTK_POPOVER(popover));
+  OpenSettingsWindow(window, "settings");
+}
+
+void OnProfileAboutClicked(GtkButton* button, gpointer user_data) {
+  auto* window = static_cast<SettingsWindow*>(user_data);
+  GtkWidget* popover =
+      gtk_widget_get_ancestor(GTK_WIDGET(button), GTK_TYPE_POPOVER);
+  if (popover != nullptr) gtk_popover_popdown(GTK_POPOVER(popover));
+  OpenSettingsWindow(window, "about");
+}
+
+void OnSettingsIconClicked(GtkButton*, gpointer user_data) {
+  OpenSettingsWindow(static_cast<SettingsWindow*>(user_data), "settings");
+}
+
+GtkWidget* ProfileMenuItem(const char* label, GCallback callback,
+                           SettingsWindow* window) {
+  GtkWidget* item = gtk_button_new_with_label(label);
+  gtk_widget_add_css_class(item, "flat");
+  g_signal_connect(item, "clicked", callback, window);
+  return item;
+}
+
+GtkWidget* BuildProfileButton(SettingsWindow* window) {
+  GtkWidget* button = gtk_menu_button_new();
+  gtk_widget_add_css_class(button, "flat");
+  gtk_widget_add_css_class(button, "profile-button");
+  gtk_widget_set_tooltip_text(button, "Profile");
+  GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+  if (GtkWidget* logo = NewLogo(18, "sidebar-logo")) {
+    gtk_box_append(GTK_BOX(box), logo);
+  }
+  GtkWidget* name = gtk_label_new(ActiveProfileName(window).c_str());
+  gtk_widget_add_css_class(name, "profile-name");
+  gtk_box_append(GTK_BOX(box), name);
+  gtk_box_append(GTK_BOX(box),
+                  gtk_image_new_from_icon_name("melon-caret-down-symbolic"));
+  gtk_menu_button_set_child(GTK_MENU_BUTTON(button), box);
+
+  GtkWidget* popover = gtk_popover_new();
+  GtkWidget* list = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+  gtk_widget_add_css_class(list, "profile-menu");
+  gtk_box_append(GTK_BOX(list), ProfileMenuItem(
+                                     "Settings", G_CALLBACK(OnProfileSettingsClicked),
+                                     window));
+  gtk_box_append(GTK_BOX(list), ProfileMenuItem(
+                                     "About Melon", G_CALLBACK(OnProfileAboutClicked),
+                                     window));
+  gtk_popover_set_child(GTK_POPOVER(popover), list);
+  gtk_menu_button_set_popover(GTK_MENU_BUTTON(button), popover);
+  return button;
+}
+
+GtkWidget* BuildSettingsButton(SettingsWindow* window) {
+  GtkWidget* button = gtk_button_new_from_icon_name("melon-system-symbolic");
+  gtk_widget_add_css_class(button, "flat");
+  gtk_widget_add_css_class(button, "header-icon-button");
+  gtk_widget_set_tooltip_text(button, "Settings");
+  SetAccessibleLabel(button, "Settings");
+  g_signal_connect(button, "clicked", G_CALLBACK(OnSettingsIconClicked), window);
+  return button;
+}
+
 GtkWidget* BuildTabsView(SettingsWindow* window,
                          AdwApplicationWindow* window_widget) {
   GtkWidget* toasts = adw_toast_overlay_new();
@@ -3332,9 +3525,17 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
                                            layout.c_str());
     }
   }
-  window->content_title = GTK_LABEL(gtk_label_new("Melon"));
-  adw_header_bar_set_title_widget(window->content_header,
-                                  GTK_WIDGET(window->content_title));
+  if (window->start_on_settings) {
+    window->content_title = GTK_LABEL(gtk_label_new("Melon"));
+    adw_header_bar_set_title_widget(window->content_header,
+                                    GTK_WIDGET(window->content_title));
+  } else {
+    // Launcher window: profile menu on the left, Settings on the right.
+    adw_header_bar_pack_start(window->content_header,
+                              BuildProfileButton(window));
+    adw_header_bar_pack_end(window->content_header,
+                            BuildSettingsButton(window));
+  }
   adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(toolbar), header);
   GtkWidget* strip = adw_banner_new("");
   gtk_widget_add_css_class(strip, "update-strip");
@@ -3347,17 +3548,23 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
   StartRobloxJob(window, false);
   adw_toolbar_view_add_bottom_bar(ADW_TOOLBAR_VIEW(toolbar),
                                   BuildNotice(window));
-  if (window->launch_bar != nullptr) {
-    adw_toolbar_view_add_bottom_bar(ADW_TOOLBAR_VIEW(toolbar),
-                                    window->launch_bar);
-  }
   adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(toolbar), toasts);
 
-  GtkWidget* tab_bar = GTK_WIDGET(adw_tab_bar_new());
-  adw_tab_bar_set_view(ADW_TAB_BAR(tab_bar), window->tabs);
-  g_object_set(tab_bar, "autohide", FALSE, nullptr);
+  // The toolbar view holds the page content; it must take the window's
+  // height or a scrolled settings page collapses to its minimum.
+  gtk_widget_set_vexpand(toolbar, TRUE);
   GtkWidget* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
-  gtk_box_append(GTK_BOX(outer), tab_bar);
+  if (window->start_on_settings) {
+    GtkWidget* tab_bar = GTK_WIDGET(adw_tab_bar_new());
+    adw_tab_bar_set_view(ADW_TAB_BAR(tab_bar), window->tabs);
+    g_object_set(tab_bar, "autohide", FALSE, nullptr);
+    HideTabCloseButtons(tab_bar);
+    g_signal_connect(tab_bar, "map", G_CALLBACK(OnTabBarMap), nullptr);
+    g_signal_connect_object(window->tabs, "page-attached",
+                             G_CALLBACK(OnTabPageAttached), tab_bar,
+                             G_CONNECT_DEFAULT);
+    gtk_box_append(GTK_BOX(outer), tab_bar);
+  }
   gtk_box_append(GTK_BOX(outer), toolbar);
 
   // The launcher's four-tile rows go to two a line before tiles get too
@@ -3383,8 +3590,13 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
   g_value_unset(&two);
   adw_application_window_add_breakpoint(window_widget, narrow);
 
-  // Home and Servers come first; Settings opens on the page after them.
-  OpenPage(window, window->start_on_settings ? SidebarEntries()[2].name : "home");
+  if (window->start_on_settings) {
+    const std::string page = window->start_page.empty() ||
+                                      window->start_page == "settings"
+                                  ? "game"
+                                  : window->start_page;
+    OpenPage(window, page);
+  }
   return outer;
 }
 
@@ -3500,8 +3712,13 @@ void OnActivate(GtkApplication* application, gpointer user_data) {
   GtkWidget* window_widget = adw_application_window_new(application);
   window->widget = window_widget;
   gtk_window_set_title(GTK_WINDOW(window_widget), "Melon");
-  // Taller than a 1366x768 screen; window managers shrink it to fit there.
-  gtk_window_set_default_size(GTK_WINDOW(window_widget), 1040, 800);
+  if (window->start_on_settings) {
+    // Settings open in their own compact window.
+    gtk_window_set_default_size(GTK_WINDOW(window_widget), 760, 600);
+  } else {
+    // Taller than a 1366x768 screen; window managers shrink it to fit there.
+    gtk_window_set_default_size(GTK_WINDOW(window_widget), 1040, 800);
+  }
   gtk_widget_set_size_request(window_widget, 360, 420);
   gtk_window_set_icon_name(GTK_WINDOW(window_widget), kApplicationId);
   g_signal_connect(window_widget, "close-request",
@@ -3631,6 +3848,8 @@ int main(int argc, char* argv[]) {
   };
   window.instance_lock =
       absolute_path(melon::runtime::kInstanceLockVariable);
+  window.data_root = paths.data_root();
+  window.config_root = paths.config_root();
   window.android_data_root = paths.android_data_root();
   window.asset_overlay_dir = paths.asset_overlay_dir();
   window.textures_dir = paths.texture_override_dir();
@@ -3677,9 +3896,9 @@ int main(int argc, char* argv[]) {
     ++options;
   }
   const int launcher_options = options;
-  if (argc >= options + 2 && std::string_view(argv[options]) == "--page" &&
-      std::string_view(argv[options + 1]) == "settings") {
+  if (argc >= options + 2 && std::string_view(argv[options]) == "--page") {
     window.start_on_settings = true;
+    window.start_page = argv[options + 1];
     options += 2;
   }
   if (options < argc && std::string_view(argv[options]) == "--") {
