@@ -176,7 +176,7 @@ Status Snapshot(JNIEnv* env, jobject info,
   return Status::Ok();
 }
 
-}  // namespace
+}
 
 Status QueryRobloxNativeTextBoxInfo(
     JNIEnv* env, jclass native_gl_class,
@@ -221,5 +221,5 @@ Status QueryRobloxNativeTextBoxInfo(
   return Status::Ok();
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

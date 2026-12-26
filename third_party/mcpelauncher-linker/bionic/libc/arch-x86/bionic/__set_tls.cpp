@@ -35,12 +35,10 @@ extern "C" int __set_thread_area(user_desc*);
 
 __LIBC_HIDDEN__ void __init_user_desc(user_desc* result, bool allocate, void* base_addr) {
   if (allocate) {
-    // Let the kernel choose.
     result->entry_number = -1;
   } else {
-    // Get the existing entry number from %gs.
     uint32_t gs;
-    __asm__ __volatile__("movw %%gs, %w0" : "=q"(gs) /*output*/);
+    __asm__ __volatile__("movw %%gs, %w0" : "=q"(gs)  );
     result->entry_number = (gs & 0xffff) >> 3;
   }
 
@@ -62,11 +60,10 @@ extern "C" __LIBC_HIDDEN__ int __set_tls(void* ptr) {
 
   int rc = __set_thread_area(&tls_descriptor);
   if (rc != -1) {
-    // Change %gs to be new GDT entry.
-    uint16_t table_indicator = 0;  // GDT
-    uint16_t rpl = 3;  // Requested privilege level
+    uint16_t table_indicator = 0;
+    uint16_t rpl = 3;
     uint16_t selector = (tls_descriptor.entry_number << 3) | table_indicator | rpl;
-    __asm__ __volatile__("movw %w0, %%gs" : /*output*/ : "q"(selector) /*input*/ : /*clobber*/);
+    __asm__ __volatile__("movw %w0, %%gs" :   : "q"(selector)   :  );
   }
 
   return rc;

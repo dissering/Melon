@@ -29,11 +29,9 @@ static const char* is_ctor_called() __attribute__ ((ifunc("is_ctor_called_ifun")
 
 extern "C" const char* foo() __attribute__ ((ifunc ("foo_ifunc")));
 
-// Static linker creates GLOBAL/IFUNC symbol and JUMP_SLOT relocation type for plt segment
 extern "C" const char* is_ctor_called_jump_slot() __attribute__ ((ifunc("is_ctor_called_ifun")));
 
 extern "C" const char* is_ctor_called_irelative() {
-  // Call internal ifunc-resolved function with IRELATIVE reloc
   return is_ctor_called();
 }
 

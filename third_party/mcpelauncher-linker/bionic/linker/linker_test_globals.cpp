@@ -26,6 +26,5 @@
  * SUCH DAMAGE.
  */
 
-// To enable logging
 int g_ld_debug_verbosity = 0;
 

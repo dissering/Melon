@@ -28,23 +28,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-// DO NOT INCLUDE OTHER LIBBASE HEADERS!
-// This file gets used in libbinder, and libbinder is used everywhere.
-// Including other headers from libbase frequently results in inclusion of
-// android-base/macros.h, which causes macro collisions.
 
-// Container for a file descriptor that automatically closes the descriptor as
-// it goes out of scope.
-//
-//      unique_fd ufd(open("/some/path", "r"));
-//      if (ufd.get() == -1) return error;
-//
-//      // Do something useful, possibly including 'return'.
-//
-//      return 0; // Descriptor is closed for you.
-//
-// unique_fd is also known as ScopedFd/ScopedFD/scoped_fd; mentioned here to help
-// you find this class if you're searching for one of those names.
 
 #if defined(__BIONIC__)
 #include <android/fdsan.h>
@@ -75,10 +59,6 @@ struct DefaultCloser {
   }
 #else
   static void Close(int fd) {
-    // Even if close(2) fails with EINTR, the fd will have been closed.
-    // Using TEMP_FAILURE_RETRY will either lead to EBADF or closing someone
-    // else's fd.
-    // http://lkml.indiana.edu/hypermail/linux/kernel/0509.1/0877.html
     ::close(fd);
   }
 #endif
@@ -107,9 +87,7 @@ class unique_fd_impl final {
   int get() const { return fd_; }
 
 #if !defined(ANDROID_BASE_UNIQUE_FD_DISABLE_IMPLICIT_CONVERSION)
-  // unique_fd's operator int is dangerous, but we have way too much code that
-  // depends on it, so make this opt-in at first.
-  operator int() const { return get(); }  // NOLINT
+  operator int() const { return get(); }
 #endif
 
   bool operator>=(int rhs) const { return get() >= rhs; }
@@ -119,7 +97,6 @@ class unique_fd_impl final {
   bool operator==(const unique_fd_impl& rhs) const { return get() == rhs.get(); }
   bool operator!=(const unique_fd_impl& rhs) const { return get() != rhs.get(); }
 
-  // Catch bogus error checks (i.e.: "!fd" instead of "fd != -1").
   bool operator!() const = delete;
 
   bool ok() const { return get() >= 0; }
@@ -149,9 +126,6 @@ class unique_fd_impl final {
 
   int fd_ = -1;
 
-  // Template magic to use Closer::Tag if available, and do nothing if not.
-  // If Closer::Tag exists, this implementation is preferred, because int is a better match.
-  // If not, this implementation is SFINAEd away, and the no-op below is the only one that exists.
   template <typename T = Closer>
   static auto tag(int fd, void* old_tag, void* new_tag)
       -> decltype(T::Tag(fd, old_tag, new_tag), void()) {
@@ -160,10 +134,8 @@ class unique_fd_impl final {
 
   template <typename T = Closer>
   static void tag(long, void*, void*) {
-    // No-op.
   }
 
-  // Same as above, to select between Closer::Close(int) and Closer::Close(int, void*).
   template <typename T = Closer>
   static auto close(int fd, void* tag_value) -> decltype(T::Close(fd, tag_value), void()) {
     T::Close(fd, tag_value);
@@ -179,7 +151,6 @@ using unique_fd = unique_fd_impl<DefaultCloser>;
 
 #if !defined(_WIN32)
 
-// Inline functions, so that they can be used header-only.
 template <typename Closer>
 inline bool Pipe(unique_fd_impl<Closer>* read, unique_fd_impl<Closer>* write,
                  int flags = O_CLOEXEC) {
@@ -189,7 +160,7 @@ inline bool Pipe(unique_fd_impl<Closer>* read, unique_fd_impl<Closer>* write,
   if (pipe2(pipefd, flags) != 0) {
     return false;
   }
-#else  // defined(__APPLE__)
+#else
   if (flags & ~(O_CLOEXEC | O_NONBLOCK)) {
     return false;
   }
@@ -235,8 +206,6 @@ inline bool Socketpair(int type, unique_fd_impl<Closer>* left, unique_fd_impl<Cl
   return Socketpair(AF_UNIX, type, 0, left, right);
 }
 
-// Using fdopen with unique_fd correctly is more annoying than it should be,
-// because fdopen doesn't close the file descriptor received upon failure.
 inline FILE* Fdopen(unique_fd&& ufd, const char* mode) {
   int fd = ufd.release();
   FILE* file = fdopen(fd, mode);
@@ -246,8 +215,6 @@ inline FILE* Fdopen(unique_fd&& ufd, const char* mode) {
   return file;
 }
 
-// Using fdopendir with unique_fd correctly is more annoying than it should be,
-// because fdopen doesn't close the file descriptor received upon failure.
 inline DIR* Fdopendir(unique_fd&& ufd) {
   int fd = ufd.release();
   DIR* dir = fdopendir(fd);
@@ -257,13 +224,12 @@ inline DIR* Fdopendir(unique_fd&& ufd) {
   return dir;
 }
 
-#endif  // !defined(_WIN32)
+#endif
 
-// A wrapper type that can be implicitly constructed from either int or unique_fd.
 struct borrowed_fd {
-  /* implicit */ borrowed_fd(int fd) : fd_(fd) {}  // NOLINT
+   borrowed_fd(int fd) : fd_(fd) {}
   template <typename T>
-  /* implicit */ borrowed_fd(const unique_fd_impl<T>& ufd) : fd_(ufd.get()) {}  // NOLINT
+   borrowed_fd(const unique_fd_impl<T>& ufd) : fd_(ufd.get()) {}
 
   int get() const { return fd_; }
 
@@ -275,8 +241,8 @@ struct borrowed_fd {
  private:
   int fd_ = -1;
 };
-}  // namespace base
-}  // namespace android
+}
+}
 
 template <typename T>
 int close(const android::base::unique_fd_impl<T>&)

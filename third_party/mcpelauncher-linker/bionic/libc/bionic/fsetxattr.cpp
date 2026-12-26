@@ -44,9 +44,6 @@ int fsetxattr(int fd, const char* name, const void* value, size_t size, int flag
     return result;
   }
 
-  // fd could be an O_PATH file descriptor, and the kernel
-  // may not directly support fsetxattr() on such a file descriptor.
-  // Use /proc/self/fd instead to emulate this support.
   int fd_flag = fcntl(fd, F_GETFL);
   if (fd_flag == -1 || (fd_flag & O_PATH) == 0) {
     errno = EBADF;

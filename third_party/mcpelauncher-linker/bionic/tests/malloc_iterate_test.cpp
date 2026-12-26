@@ -72,7 +72,6 @@ static void SavePointers(uintptr_t base, size_t size, void* data) {
 
   uintptr_t end;
   if (__builtin_add_overflow(base, size, &end)) {
-    // Skip this entry.
     return;
   }
 
@@ -94,7 +93,6 @@ static void SavePointers(uintptr_t base, size_t size, void* data) {
 static void VerifyPtrs(TestDataType* test_data) {
   test_data->total_allocated_bytes = 0;
 
-  // Find all of the maps that are from the native allocator.
   auto callback = [&](uint64_t start, uint64_t end, uint16_t, uint64_t, ino_t, const char* name) {
     if (strcmp(name, "[anon:libc_malloc]") == 0 || strncmp(name, "[anon:scudo:", 12) == 0) {
       malloc_iterate(start, end - start, SavePointers, test_data);
@@ -103,8 +101,6 @@ static void VerifyPtrs(TestDataType* test_data) {
 
   std::vector<char> buffer(64 * 1024);
 
-  // Avoid doing allocations so that the maps don't change while looking
-  // for the pointers.
   malloc_disable();
   bool parsed = android::procinfo::ReadMapFileAsyncSafe("/proc/self/maps", buffer.data(),
                                                         buffer.size(), callback);
@@ -124,9 +120,6 @@ static void AllocateSizes(TestDataType* test_data, const std::vector<size_t>& si
   static constexpr size_t kInitialAllocations = 40;
   static constexpr size_t kNumAllocs = 50;
   for (size_t size : sizes) {
-    // Verify that if the tcache is enabled, that tcache pointers
-    // are found by allocating and freeing 20 pointers (should be larger
-    // than the total number of cache entries).
     for (size_t i = 0; i < kInitialAllocations; i++) {
       void* ptr = malloc(size);
       ASSERT_TRUE(ptr != nullptr);
@@ -140,15 +133,11 @@ static void AllocateSizes(TestDataType* test_data, const std::vector<size_t>& si
 }
 #endif
 
-// Verify that small allocs can be found properly.
 TEST(malloc_iterate, small_allocs) {
 #if defined(__BIONIC__)
   SKIP_WITH_HWASAN;
   TestDataType test_data;
 
-  // Try to cycle through all of the different small bins.
-  // This is specific to the implementation of jemalloc and should be
-  // adjusted if a different native memory allocator is used.
   std::vector<size_t> sizes{8,    16,   32,   48,    64,    80,    96,    112,   128,  160,
                             192,  224,  256,  320,   384,   448,   512,   640,   768,  896,
                             1024, 1280, 1536, 1792,  2048,  2560,  3072,  3584,  4096, 5120,
@@ -164,13 +153,11 @@ TEST(malloc_iterate, small_allocs) {
 #endif
 }
 
-// Verify that large allocs can be found properly.
 TEST(malloc_iterate, large_allocs) {
 #if defined(__BIONIC__)
   SKIP_WITH_HWASAN;
   TestDataType test_data;
 
-  // Try some larger sizes.
   std::vector<size_t> sizes{131072, 262144, 524288, 1048576, 2097152};
   AllocateSizes(&test_data, sizes);
 
@@ -183,14 +170,11 @@ TEST(malloc_iterate, large_allocs) {
 #endif
 }
 
-// Verify that there are no crashes attempting to get pointers from
-// non-allocated pointers.
 TEST(malloc_iterate, invalid_pointers) {
 #if defined(__BIONIC__)
   SKIP_WITH_HWASAN;
   TestDataType test_data = {};
 
-  // Only attempt to get memory data for maps that are not from the native allocator.
   auto callback = [&](uint64_t start, uint64_t end, uint16_t, uint64_t, ino_t, const char* name) {
     if (strcmp(name, "[anon:libc_malloc]") != 0 && strncmp(name, "[anon:scudo:", 12) != 0) {
       size_t total = test_data.total_allocated_bytes;
@@ -216,10 +200,6 @@ TEST(malloc_iterate, invalid_pointers) {
 
   std::vector<char> buffer(64 * 1024);
 
-  // Need to make sure that there are no allocations while reading the
-  // maps. Otherwise, it might create a new map during this check and
-  // incorrectly think a map is empty while it actually includes real
-  // allocations.
   malloc_disable();
   bool parsed = android::procinfo::ReadMapFileAsyncSafe("/proc/self/maps", buffer.data(),
                                                         buffer.size(), callback);
@@ -248,8 +228,6 @@ TEST(malloc_iterate, malloc_disable_prevents_allocs) {
   }
   ASSERT_NE(-1, pid);
 
-  // Expect that the malloc will hang forever, and that if the process
-  // does not return for two seconds, it is hung.
   sleep(2);
   pid_t wait_pid = TEMP_FAILURE_RETRY(waitpid(pid, nullptr, WNOHANG));
   if (wait_pid <= 0) {

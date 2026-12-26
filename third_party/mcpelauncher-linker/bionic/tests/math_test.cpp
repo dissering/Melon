@@ -17,21 +17,6 @@
 #define _GNU_SOURCE 1
 #include <math.h>
 
-// This include (and the associated definition of __test_capture_signbit)
-// must be placed before any files that include <cmath> (gtest.h in this case).
-//
-// <math.h> is required to define generic macros signbit, isfinite and
-// several other such functions.
-//
-// <cmath> is required to undef declarations of these macros in the global
-// namespace and make equivalent functions available in namespace std. Our
-// stlport implementation does this only for signbit, isfinite, isinf and
-// isnan.
-//
-// NOTE: We don't write our test using std::signbit because we want to be
-// sure that we're testing the bionic version of signbit. The C++ libraries
-// are free to reimplement signbit or delegate to compiler builtins if they
-// please.
 
 namespace {
 template<typename T> inline int test_capture_signbit(const T in) {
@@ -89,10 +74,6 @@ static long double ldouble_subnormal() {
     unsigned char c[sizeof(long double)];
   } u;
 
-  // Subnormals must have a zero exponent and non zero significand.
-  // On all supported representation the 17 bit (counting from either sides)
-  // is part of the significand so it should be enough to set that.
-  // It also applies for the case sizeof(double) = sizeof(long double)
   for (unsigned int i = 0; i < sizeof(long double); i++) {
     u.c[i] = 0x00;
   }
@@ -170,7 +151,6 @@ TEST(MATH_TEST, isnormal) {
   ASSERT_FALSE(isnormal(ldouble_subnormal()));
 }
 
-// TODO: isgreater, isgreaterequals, isless, islessequal, islessgreater, isunordered
 TEST(MATH_TEST, signbit) {
   ASSERT_EQ(0, test_capture_signbit(0.0f));
   ASSERT_EQ(0, test_capture_signbit(0.0));
@@ -185,7 +165,6 @@ TEST(MATH_TEST, signbit) {
   ASSERT_NE(0, test_capture_signbit(-1.0L));
 }
 
-// Historical BSD cruft that isn't exposed in <math.h> any more.
 extern "C" int __fpclassify(double);
 extern "C" int __fpclassifyd(double);
 extern "C" int __fpclassifyf(float);
@@ -236,7 +215,6 @@ TEST(MATH_TEST, finitef) {
   ASSERT_FALSE(finitef(-HUGE_VALF));
 }
 
-// Historical BSD cruft that isn't exposed in <math.h> any more.
 extern "C" int __isfinite(double);
 extern "C" int __isfinitef(float);
 extern "C" int isfinitef(float);
@@ -295,13 +273,11 @@ TEST(MATH_TEST, finite) {
 }
 
 TEST(MATH_TEST, isinf_function) {
-  // The isinf macro deals with all three types; the isinf function is for doubles.
   ASSERT_FALSE((isinf)(123.0));
   ASSERT_TRUE((isinf)(HUGE_VAL));
   ASSERT_TRUE((isinf)(-HUGE_VAL));
 }
 
-// Historical BSD cruft that isn't exposed in <math.h> any more.
 extern "C" int __isinf(double);
 extern "C" int __isinff(float);
 extern "C" int isinff(float);
@@ -339,12 +315,10 @@ TEST(MATH_TEST, isinfl) {
 }
 
 TEST(MATH_TEST, isnan_function) {
-  // The isnan macro deals with all three types; the isnan function is for doubles.
   ASSERT_FALSE((isnan)(123.0));
   ASSERT_TRUE((isnan)(nan("")));
 }
 
-// Historical BSD cruft that isn't exposed in <math.h> any more.
 extern "C" int __isnan(double);
 extern "C" int __isnanf(float);
 extern "C" int isnanf(float);
@@ -376,7 +350,6 @@ TEST(MATH_TEST, isnanl) {
   ASSERT_TRUE(isnanl(nanl("")));
 }
 
-// Historical BSD cruft that isn't exposed in <math.h> any more.
 extern "C" int __isnormal(double);
 extern "C" int __isnormalf(float);
 extern "C" int isnormalf(float);
@@ -387,48 +360,47 @@ TEST(MATH_TEST, __isnormal) {
 #if defined(__BIONIC__)
   ASSERT_TRUE(__isnormal(123.0));
   ASSERT_FALSE(__isnormal(double_subnormal()));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc doesn't have __isnormal";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(MATH_TEST, __isnormalf) {
 #if defined(__BIONIC__)
   ASSERT_TRUE(__isnormalf(123.0f));
   ASSERT_FALSE(__isnormalf(float_subnormal()));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc doesn't have __isnormalf";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(MATH_TEST, isnormalf) {
 #if defined(__BIONIC__)
   ASSERT_TRUE(isnormalf(123.0f));
   ASSERT_FALSE(isnormalf(float_subnormal()));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc doesn't have isnormalf";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(MATH_TEST, __isnormall) {
 #if defined(__BIONIC__)
   ASSERT_TRUE(__isnormall(123.0L));
   ASSERT_FALSE(__isnormall(ldouble_subnormal()));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc doesn't have __isnormall";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(MATH_TEST, isnormall) {
 #if defined(__BIONIC__)
   ASSERT_TRUE(isnormall(123.0L));
   ASSERT_FALSE(isnormall(ldouble_subnormal()));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc doesn't have isnormall";
-#endif // __BIONIC__
+#endif
 }
 
-// Historical BSD cruft that isn't exposed in <math.h> any more.
 extern "C" int __signbit(double);
 extern "C" int __signbitf(float);
 extern "C" int __signbitl(long double);
@@ -799,90 +771,72 @@ TEST(MATH_TEST, ldexpl) {
 TEST(MATH_TEST, fmod) {
   ASSERT_DOUBLE_EQ(2.0, fmod(12.0, 10.0));
 
-  // If x is an infinity, NaN is returned.
   ASSERT_TRUE(isnan(fmod(HUGE_VAL, 10.0f)));
   ASSERT_TRUE(isnan(fmod(-HUGE_VAL, 10.0f)));
 
-  // If x or y is a NaN, NaN is returned.
   ASSERT_TRUE(isnan(fmod(nan(""), 10.0)));
   ASSERT_TRUE(isnan(fmod(12.0, nan(""))));
 
-  // If y is 0, NaN is returned.
   ASSERT_TRUE(isnan(fmod(3.0, 0.0)));
 }
 
 TEST(MATH_TEST, fmodf) {
   ASSERT_FLOAT_EQ(2.0f, fmodf(12.0f, 10.0f));
 
-  // If x is an infinity, NaN is returned.
   ASSERT_TRUE(isnanf(fmodf(HUGE_VALF, 10.0f)));
   ASSERT_TRUE(isnanf(fmodf(-HUGE_VALF, 10.0f)));
 
-  // If x or y is a NaN, NaN is returned.
   ASSERT_TRUE(isnanf(fmodf(nanf(""), 10.0f)));
   ASSERT_TRUE(isnanf(fmodf(12.0f, nan(""))));
 
-  // If y is 0, NaN is returned.
   ASSERT_TRUE(isnanf(fmodf(3.0f, 0.0f)));
 }
 
 TEST(MATH_TEST, fmodl) {
   ASSERT_DOUBLE_EQ(2.0L, fmodl(12.0L, 10.0L));
 
-  // If x is an infinity, NaN is returned.
   ASSERT_TRUE(isnanl(fmodl(HUGE_VALL, 10.0L)));
   ASSERT_TRUE(isnanl(fmodl(-HUGE_VALL, 10.0L)));
 
-  // If x or y is a NaN, NaN is returned.
   ASSERT_TRUE(isnanl(fmodl(nanl(""), 10.0L)));
   ASSERT_TRUE(isnanl(fmodl(12.0L, nanl(""))));
 
-  // If y is 0, NaN is returned.
   ASSERT_TRUE(isnanl(fmodl(3.0L, 0.0L)));
 }
 
 TEST(MATH_TEST, remainder) {
   ASSERT_DOUBLE_EQ(2.0, remainder(12.0, 10.0));
 
-  // If x or y is a NaN, NaN is returned.
   ASSERT_TRUE(isnan(remainder(nan(""), 10.0)));
   ASSERT_TRUE(isnan(remainder(12.0, nan(""))));
 
-  // If x is an infinity, NaN is returned.
   ASSERT_TRUE(isnan(remainder(HUGE_VAL, 10.0)));
   ASSERT_TRUE(isnan(remainder(-HUGE_VAL, 10.0)));
 
-  // If y is 0, NaN is returned.
   ASSERT_TRUE(isnan(remainder(12.0, 0.0)));
 }
 
 TEST(MATH_TEST, remainderf) {
   ASSERT_FLOAT_EQ(2.0f, remainderf(12.0f, 10.0f));
 
-  // If x or y is a NaN, NaN is returned.
   ASSERT_TRUE(isnanf(remainderf(nanf(""), 10.0f)));
   ASSERT_TRUE(isnanf(remainderf(12.0f, nanf(""))));
 
-  // If x is an infinity, NaN is returned.
   ASSERT_TRUE(isnanf(remainderf(HUGE_VALF, 10.0f)));
   ASSERT_TRUE(isnanf(remainderf(-HUGE_VALF, 10.0f)));
 
-  // If y is 0, NaN is returned.
   ASSERT_TRUE(isnanf(remainderf(12.0f, 0.0f)));
 }
 
 TEST(MATH_TEST, remainderl) {
   ASSERT_DOUBLE_EQ(2.0L, remainderl(12.0L, 10.0L));
 
-  // If x or y is a NaN, NaN is returned.
   ASSERT_TRUE(isnanl(remainderl(nanl(""), 10.0L)));
   ASSERT_TRUE(isnanl(remainderl(12.0L, nanl(""))));
 
-  // If x is an infinity, NaN is returned.
   ASSERT_TRUE(isnanl(remainderl(HUGE_VALL, 10.0L)));
   ASSERT_TRUE(isnanl(remainderl(-HUGE_VALL, 10.0L)));
 
-  // If y is 0, NaN is returned.
   ASSERT_TRUE(isnanl(remainderl(12.0L, 0.0L)));
 }
 
@@ -945,13 +899,11 @@ TEST(MATH_TEST, fmal) {
 TEST(MATH_TEST, hypot) {
   ASSERT_DOUBLE_EQ(5.0, hypot(3.0, 4.0));
 
-  // If x or y is an infinity, returns positive infinity.
   ASSERT_EQ(HUGE_VAL, hypot(3.0, HUGE_VAL));
   ASSERT_EQ(HUGE_VAL, hypot(3.0, -HUGE_VAL));
   ASSERT_EQ(HUGE_VAL, hypot(HUGE_VAL, 4.0));
   ASSERT_EQ(HUGE_VAL, hypot(-HUGE_VAL, 4.0));
 
-  // If x or y is a NaN, returns NaN.
   ASSERT_TRUE(isnan(hypot(3.0, nan(""))));
   ASSERT_TRUE(isnan(hypot(nan(""), 4.0)));
 }
@@ -959,13 +911,11 @@ TEST(MATH_TEST, hypot) {
 TEST(MATH_TEST, hypotf) {
   ASSERT_FLOAT_EQ(5.0f, hypotf(3.0f, 4.0f));
 
-  // If x or y is an infinity, returns positive infinity.
   ASSERT_EQ(HUGE_VALF, hypotf(3.0f, HUGE_VALF));
   ASSERT_EQ(HUGE_VALF, hypotf(3.0f, -HUGE_VALF));
   ASSERT_EQ(HUGE_VALF, hypotf(HUGE_VALF, 4.0f));
   ASSERT_EQ(HUGE_VALF, hypotf(-HUGE_VALF, 4.0f));
 
-  // If x or y is a NaN, returns NaN.
   ASSERT_TRUE(isnanf(hypotf(3.0f, nanf(""))));
   ASSERT_TRUE(isnanf(hypotf(nanf(""), 4.0f)));
 }
@@ -973,13 +923,11 @@ TEST(MATH_TEST, hypotf) {
 TEST(MATH_TEST, hypotl) {
   ASSERT_DOUBLE_EQ(5.0L, hypotl(3.0L, 4.0L));
 
-  // If x or y is an infinity, returns positive infinity.
   ASSERT_EQ(HUGE_VALL, hypotl(3.0L, HUGE_VALL));
   ASSERT_EQ(HUGE_VALL, hypotl(3.0L, -HUGE_VALL));
   ASSERT_EQ(HUGE_VALL, hypotl(HUGE_VALL, 4.0L));
   ASSERT_EQ(HUGE_VALL, hypotl(-HUGE_VALL, 4.0L));
 
-  // If x or y is a NaN, returns NaN.
   ASSERT_TRUE(isnanl(hypotl(3.0L, nanl(""))));
   ASSERT_TRUE(isnanl(hypotl(nanl(""), 4.0L)));
 }
@@ -1011,20 +959,20 @@ TEST(MATH_TEST, erfcl) {
 TEST(MATH_TEST, lrint) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
 
-  fesetround(FE_UPWARD); // lrint/lrintf/lrintl obey the rounding mode.
+  fesetround(FE_UPWARD);
   ASSERT_EQ(1235, lrint(1234.01));
   ASSERT_EQ(1235, lrintf(1234.01f));
   ASSERT_EQ(1235, lrintl(1234.01L));
-  fesetround(FE_TOWARDZERO); // lrint/lrintf/lrintl obey the rounding mode.
+  fesetround(FE_TOWARDZERO);
   ASSERT_EQ(1234, lrint(1234.01));
   ASSERT_EQ(1234, lrintf(1234.01f));
   ASSERT_EQ(1234, lrintl(1234.01L));
 
-  fesetround(FE_UPWARD); // llrint/llrintf/llrintl obey the rounding mode.
+  fesetround(FE_UPWARD);
   ASSERT_EQ(1235L, llrint(1234.01));
   ASSERT_EQ(1235L, llrintf(1234.01f));
   ASSERT_EQ(1235L, llrintl(1234.01L));
-  fesetround(FE_TOWARDZERO); // llrint/llrintf/llrintl obey the rounding mode.
+  fesetround(FE_TOWARDZERO);
   ASSERT_EQ(1234L, llrint(1234.01));
   ASSERT_EQ(1234L, llrintf(1234.01f));
   ASSERT_EQ(1234L, llrintl(1234.01L));
@@ -1033,26 +981,26 @@ TEST(MATH_TEST, lrint) {
 TEST(MATH_TEST, rint) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
 
-  fesetround(FE_UPWARD); // rint/rintf/rintl obey the rounding mode.
-  feclearexcept(FE_ALL_EXCEPT); // rint/rintf/rintl do set the FE_INEXACT flag.
+  fesetround(FE_UPWARD);
+  feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(1234.0, rint(1234.0));
   ASSERT_TRUE((fetestexcept(FE_ALL_EXCEPT) & FE_INEXACT) == 0);
   ASSERT_EQ(1235.0, rint(1234.01));
   ASSERT_TRUE((fetestexcept(FE_ALL_EXCEPT) & FE_INEXACT) != 0);
 
-  feclearexcept(FE_ALL_EXCEPT); // rint/rintf/rintl do set the FE_INEXACT flag.
+  feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(1234.0f, rintf(1234.0f));
   ASSERT_TRUE((fetestexcept(FE_ALL_EXCEPT) & FE_INEXACT) == 0);
   ASSERT_EQ(1235.0f, rintf(1234.01f));
   ASSERT_TRUE((fetestexcept(FE_ALL_EXCEPT) & FE_INEXACT) != 0);
 
-  feclearexcept(FE_ALL_EXCEPT); // rint/rintf/rintl do set the FE_INEXACT flag.
+  feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(1234.0, rintl(1234.0L));
   ASSERT_TRUE((fetestexcept(FE_ALL_EXCEPT) & FE_INEXACT) == 0);
   ASSERT_EQ(1235.0, rintl(1234.01L));
   ASSERT_TRUE((fetestexcept(FE_ALL_EXCEPT) & FE_INEXACT) != 0);
 
-  fesetround(FE_TOWARDZERO); // rint/rintf obey the rounding mode.
+  fesetround(FE_TOWARDZERO);
   ASSERT_EQ(1234.0, rint(1234.01));
   ASSERT_EQ(1234.0f, rintf(1234.01f));
   ASSERT_EQ(1234.0, rintl(1234.01L));
@@ -1060,8 +1008,8 @@ TEST(MATH_TEST, rint) {
 
 TEST(MATH_TEST, nearbyint) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
-  fesetround(FE_UPWARD); // nearbyint/nearbyintf/nearbyintl obey the rounding mode.
-  feclearexcept(FE_ALL_EXCEPT); // nearbyint/nearbyintf/nearbyintl don't set the FE_INEXACT flag.
+  fesetround(FE_UPWARD);
+  feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(1234.0, nearbyint(1234.0));
   ASSERT_TRUE((fetestexcept(FE_ALL_EXCEPT) & FE_INEXACT) == 0);
   ASSERT_EQ(1235.0, nearbyint(1234.01));
@@ -1073,13 +1021,13 @@ TEST(MATH_TEST, nearbyint) {
   ASSERT_EQ(1235.0f, nearbyintf(1234.01f));
   ASSERT_TRUE((fetestexcept(FE_ALL_EXCEPT) & FE_INEXACT) == 0);
 
-  feclearexcept(FE_ALL_EXCEPT); // nearbyint/nearbyintf/nearbyintl don't set the FE_INEXACT flag.
+  feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(1234.0, nearbyintl(1234.0L));
   ASSERT_TRUE((fetestexcept(FE_ALL_EXCEPT) & FE_INEXACT) == 0);
   ASSERT_EQ(1235.0, nearbyintl(1234.01L));
   ASSERT_TRUE((fetestexcept(FE_ALL_EXCEPT) & FE_INEXACT) == 0);
 
-  fesetround(FE_TOWARDZERO); // nearbyint/nearbyintf/nearbyintl obey the rounding mode.
+  fesetround(FE_TOWARDZERO);
   ASSERT_EQ(1234.0, nearbyint(1234.01));
   ASSERT_EQ(1234.0f, nearbyintf(1234.01f));
   ASSERT_EQ(1234.0, nearbyintl(1234.01L));
@@ -1087,7 +1035,7 @@ TEST(MATH_TEST, nearbyint) {
 
 TEST(MATH_TEST, lround) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
-  fesetround(FE_UPWARD); // lround ignores the rounding mode.
+  fesetround(FE_UPWARD);
   ASSERT_EQ(1234, lround(1234.01));
   ASSERT_EQ(1234, lroundf(1234.01f));
   ASSERT_EQ(1234, lroundl(1234.01L));
@@ -1095,7 +1043,7 @@ TEST(MATH_TEST, lround) {
 
 TEST(MATH_TEST, llround) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
-  fesetround(FE_UPWARD); // llround ignores the rounding mode.
+  fesetround(FE_UPWARD);
   ASSERT_EQ(1234L, llround(1234.01));
   ASSERT_EQ(1234L, llroundf(1234.01f));
   ASSERT_EQ(1234L, llroundl(1234.01L));
@@ -1199,7 +1147,7 @@ TEST(MATH_TEST, fdiml) {
 
 TEST(MATH_TEST, round) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
-  fesetround(FE_TOWARDZERO); // round ignores the rounding mode and always rounds away from zero.
+  fesetround(FE_TOWARDZERO);
   ASSERT_DOUBLE_EQ(1.0, round(0.5));
   ASSERT_DOUBLE_EQ(-1.0, round(-0.5));
   ASSERT_DOUBLE_EQ(0.0, round(0.0));
@@ -1211,7 +1159,7 @@ TEST(MATH_TEST, round) {
 
 TEST(MATH_TEST, roundf) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
-  fesetround(FE_TOWARDZERO); // roundf ignores the rounding mode and always rounds away from zero.
+  fesetround(FE_TOWARDZERO);
   ASSERT_FLOAT_EQ(1.0f, roundf(0.5f));
   ASSERT_FLOAT_EQ(-1.0f, roundf(-0.5f));
   ASSERT_FLOAT_EQ(0.0f, roundf(0.0f));
@@ -1223,7 +1171,7 @@ TEST(MATH_TEST, roundf) {
 
 TEST(MATH_TEST, roundl) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
-  fesetround(FE_TOWARDZERO); // roundl ignores the rounding mode and always rounds away from zero.
+  fesetround(FE_TOWARDZERO);
   ASSERT_DOUBLE_EQ(1.0L, roundl(0.5L));
   ASSERT_DOUBLE_EQ(-1.0L, roundl(-0.5L));
   ASSERT_DOUBLE_EQ(0.0L, roundl(0.0L));
@@ -1235,7 +1183,7 @@ TEST(MATH_TEST, roundl) {
 
 TEST(MATH_TEST, trunc) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
-  fesetround(FE_UPWARD); // trunc ignores the rounding mode and always rounds toward zero.
+  fesetround(FE_UPWARD);
   ASSERT_DOUBLE_EQ(1.0, trunc(1.5));
   ASSERT_DOUBLE_EQ(-1.0, trunc(-1.5));
   ASSERT_DOUBLE_EQ(0.0, trunc(0.0));
@@ -1247,7 +1195,7 @@ TEST(MATH_TEST, trunc) {
 
 TEST(MATH_TEST, truncf) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
-  fesetround(FE_UPWARD); // truncf ignores the rounding mode and always rounds toward zero.
+  fesetround(FE_UPWARD);
   ASSERT_FLOAT_EQ(1.0f, truncf(1.5f));
   ASSERT_FLOAT_EQ(-1.0f, truncf(-1.5f));
   ASSERT_FLOAT_EQ(0.0f, truncf(0.0f));
@@ -1259,7 +1207,7 @@ TEST(MATH_TEST, truncf) {
 
 TEST(MATH_TEST, truncl) {
   auto guard = android::base::make_scope_guard([]() { fesetenv(FE_DFL_ENV); });
-  fesetround(FE_UPWARD); // truncl ignores the rounding mode and always rounds toward zero.
+  fesetround(FE_UPWARD);
   ASSERT_DOUBLE_EQ(1.0L, truncl(1.5L));
   ASSERT_DOUBLE_EQ(-1.0L, truncl(-1.5L));
   ASSERT_DOUBLE_EQ(0.0L, truncl(0.0L));
@@ -1283,8 +1231,6 @@ TEST(MATH_TEST, nextafterf) {
 
 TEST(MATH_TEST, nextafterl) {
   ASSERT_DOUBLE_EQ(0.0L, nextafterl(0.0L, 0.0L));
-  // Use a runtime value to accomodate the case when
-  // sizeof(double) == sizeof(long double)
   long double smallest_positive = ldexpl(1.0L, LDBL_MIN_EXP - LDBL_MANT_DIG);
   ASSERT_DOUBLE_EQ(smallest_positive, nextafterl(0.0L, 1.0L));
   ASSERT_DOUBLE_EQ(-smallest_positive, nextafterl(0.0L, -1.0L));
@@ -1304,8 +1250,6 @@ TEST(MATH_TEST, nexttowardf) {
 
 TEST(MATH_TEST, nexttowardl) {
   ASSERT_DOUBLE_EQ(0.0L, nexttowardl(0.0L, 0.0L));
-  // Use a runtime value to accomodate the case when
-  // sizeof(double) == sizeof(long double)
   long double smallest_positive = ldexpl(1.0L, LDBL_MIN_EXP - LDBL_MANT_DIG);
   ASSERT_DOUBLE_EQ(smallest_positive, nexttowardl(0.0L, 1.0L));
   ASSERT_DOUBLE_EQ(-smallest_positive, nexttowardl(0.0L, -1.0L));
@@ -1395,9 +1339,9 @@ TEST(MATH_TEST, gamma_r) {
   int sign;
   ASSERT_DOUBLE_EQ(log(24.0), gamma_r(5.0, &sign));
   ASSERT_EQ(1, sign);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc doesn't have gamma_r";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(MATH_TEST, gammaf_r) {
@@ -1405,9 +1349,9 @@ TEST(MATH_TEST, gammaf_r) {
   int sign;
   ASSERT_FLOAT_EQ(logf(24.0f), gammaf_r(5.0f, &sign));
   ASSERT_EQ(1, sign);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc doesn't have gammaf_r";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(MATH_TEST, lgamma) {
@@ -1590,15 +1534,12 @@ TEST(MATH_TEST, remquo) {
   ASSERT_EQ(3, q);
   ASSERT_DOUBLE_EQ(1.0, d);
 
-  // If x or y is a NaN, NaN is returned.
   ASSERT_TRUE(isnan(remquo(nan(""), 10.0, &q)));
   ASSERT_TRUE(isnan(remquo(12.0, nan(""), &q)));
 
-  // If x is an infinity, NaN is returned.
   ASSERT_TRUE(isnan(remquo(HUGE_VAL, 10.0, &q)));
   ASSERT_TRUE(isnan(remquo(-HUGE_VAL, 10.0, &q)));
 
-  // If y is 0, NaN is returned.
   ASSERT_TRUE(isnan(remquo(12.0, 0.0, &q)));
 }
 
@@ -1608,15 +1549,12 @@ TEST(MATH_TEST, remquof) {
   ASSERT_EQ(3, q);
   ASSERT_FLOAT_EQ(1.0, f);
 
-  // If x or y is a NaN, NaN is returned.
   ASSERT_TRUE(isnanf(remquof(nanf(""), 10.0f, &q)));
   ASSERT_TRUE(isnanf(remquof(12.0f, nanf(""), &q)));
 
-  // If x is an infinity, NaN is returned.
   ASSERT_TRUE(isnanf(remquof(HUGE_VALF, 10.0f, &q)));
   ASSERT_TRUE(isnanf(remquof(-HUGE_VALF, 10.0f, &q)));
 
-  // If y is 0, NaN is returned.
   ASSERT_TRUE(isnanf(remquof(12.0f, 0.0f, &q)));
 }
 
@@ -1626,19 +1564,15 @@ TEST(MATH_TEST, remquol) {
   ASSERT_DOUBLE_EQ(3L, q);
   ASSERT_DOUBLE_EQ(1.0L, ld);
 
-  // If x or y is a NaN, NaN is returned.
   ASSERT_TRUE(isnanl(remquol(nanl(""), 10.0L, &q)));
   ASSERT_TRUE(isnanl(remquol(12.0L, nanl(""), &q)));
 
-  // If x is an infinity, NaN is returned.
   ASSERT_TRUE(isnanl(remquol(HUGE_VALL, 10.0L, &q)));
   ASSERT_TRUE(isnanl(remquol(-HUGE_VALL, 10.0L, &q)));
 
-  // If y is 0, NaN is returned.
   ASSERT_TRUE(isnanl(remquol(12.0L, 0.0L, &q)));
 }
 
-// https://code.google.com/p/android/issues/detail?id=6697
 TEST(MATH_TEST, frexpf_public_bug_6697) {
   int exp;
   float fr = frexpf(14.1f, &exp);
@@ -1646,15 +1580,12 @@ TEST(MATH_TEST, frexpf_public_bug_6697) {
 }
 
 TEST(MATH_TEST, exp2_STRICT_ALIGN_OpenBSD_bug) {
-  // OpenBSD/x86's libm had a bug here, but it was already fixed in FreeBSD:
-  // http://svnweb.FreeBSD.org/base/head/lib/msun/src/math_private.h?revision=240827&view=markup
   ASSERT_DOUBLE_EQ(5.0, exp2(log2(5)));
   ASSERT_FLOAT_EQ(5.0f, exp2f(log2f(5)));
   ASSERT_DOUBLE_EQ(5.0L, exp2l(log2l(5)));
 }
 
 TEST(MATH_TEST, nextafterl_OpenBSD_bug) {
-  // OpenBSD/x86's libm had a bug here.
   ASSERT_TRUE(nextafter(1.0, 0.0) - 1.0 < 0.0);
   ASSERT_TRUE(nextafterf(1.0f, 0.0f) - 1.0f < 0.0f);
   ASSERT_TRUE(nextafterl(1.0L, 0.0L) - 1.0L < 0.0L);

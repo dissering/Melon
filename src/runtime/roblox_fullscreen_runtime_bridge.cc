@@ -65,7 +65,7 @@ bool IsExecutableImageRange(std::uintptr_t base, std::uintptr_t rva,
   return false;
 }
 
-}  // namespace
+}
 
 namespace internal {
 
@@ -101,7 +101,7 @@ bool HasExpectedFullscreenSetterContract(const std::uint8_t* code,
          (has_legacy_fullscreen_field || has_current_fullscreen_field);
 }
 
-}  // namespace internal
+}
 
 RobloxFullscreenRuntimeBridge::~RobloxFullscreenRuntimeBridge() { Shutdown(); }
 
@@ -191,5 +191,5 @@ bool RobloxFullscreenRuntimeBridge::ApplyState(bool fullscreen) {
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

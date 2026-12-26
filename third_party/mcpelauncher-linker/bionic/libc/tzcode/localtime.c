@@ -1,14 +1,5 @@
-/*
-** This file is in the public domain, so clarified as of
-** 1996-06-05 by Arthur David Olson.
-*/
 
-/*
-** Leap second handling from Bradley White.
-** POSIX-style TZ environment variable handling from Guy Harris.
-*/
 
-/*LINTLIBRARY*/
 
 #define LOCALTIME_IMPLEMENTATION
 #include "private.h"
@@ -26,8 +17,6 @@ static int lock(void) { return 0; }
 static void unlock(void) { }
 #endif
 
-/* NETBSD_INSPIRED_EXTERN functions are exported to callers if
-   NETBSD_INSPIRED is defined, and are private otherwise.  */
 #if NETBSD_INSPIRED
 # define NETBSD_INSPIRED_EXTERN
 #else
@@ -36,77 +25,48 @@ static void unlock(void) { }
 
 #ifndef TZ_ABBR_MAX_LEN
 #define TZ_ABBR_MAX_LEN 16
-#endif /* !defined TZ_ABBR_MAX_LEN */
+#endif
 
 #ifndef TZ_ABBR_CHAR_SET
 #define TZ_ABBR_CHAR_SET \
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 :+-._"
-#endif /* !defined TZ_ABBR_CHAR_SET */
+#endif
 
 #ifndef TZ_ABBR_ERR_CHAR
 #define TZ_ABBR_ERR_CHAR    '_'
-#endif /* !defined TZ_ABBR_ERR_CHAR */
+#endif
 
-/*
-** SunOS 4.1.1 headers lack O_BINARY.
-*/
 
 #ifdef O_BINARY
 #define OPEN_MODE   (O_RDONLY | O_BINARY)
-#endif /* defined O_BINARY */
+#endif
 #ifndef O_BINARY
 #define OPEN_MODE   O_RDONLY
-#endif /* !defined O_BINARY */
+#endif
 
 #ifndef WILDABBR
-/*
-** Someone might make incorrect use of a time zone abbreviation:
-**  1.  They might reference tzname[0] before calling tzset (explicitly
-**      or implicitly).
-**  2.  They might reference tzname[1] before calling tzset (explicitly
-**      or implicitly).
-**  3.  They might reference tzname[1] after setting to a time zone
-**      in which Daylight Saving Time is never observed.
-**  4.  They might reference tzname[0] after setting to a time zone
-**      in which Standard Time is never observed.
-**  5.  They might reference tm.TM_ZONE after calling offtime.
-** What's best to do in the above cases is open to debate;
-** for now, we just set things up so that in any of the five cases
-** WILDABBR is used. Another possibility: initialize tzname[0] to the
-** string "tzname[0] used before set", and similarly for the other cases.
-** And another: initialize tzname[0] to "ERA", with an explanation in the
-** manual page of what this "time zone abbreviation" means (doing this so
-** that tzname[0] has the "normal" length of three characters).
-*/
 #define WILDABBR    "   "
-#endif /* !defined WILDABBR */
+#endif
 
 static const char       wildabbr[] = WILDABBR;
 
 static const char gmt[] = "GMT";
 
-/*
-** The DST rules to use if TZ has no rules and we can't load TZDEFRULES.
-** We default to US rules as of 1999-08-17.
-** POSIX 1003.1 section 8.1.1 says that the default DST rules are
-** implementation dependent; for historical reasons, US rules are a
-** common default.
-*/
 #ifndef TZDEFRULESTRING
 #define TZDEFRULESTRING ",M4.1.0,M10.5.0"
-#endif /* !defined TZDEFDST */
+#endif
 
-struct ttinfo {              /* time type information */
-    int_fast32_t tt_gmtoff;  /* UT offset in seconds */
-    bool         tt_isdst;   /* used to set tm_isdst */
-    int          tt_abbrind; /* abbreviation list index */
-    bool         tt_ttisstd; /* transition is std time */
-    bool         tt_ttisgmt; /* transition is UT */
+struct ttinfo {
+    int_fast32_t tt_gmtoff;
+    bool         tt_isdst;
+    int          tt_abbrind;
+    bool         tt_ttisstd;
+    bool         tt_ttisgmt;
 };
 
-struct lsinfo {              /* leap second information */
-    time_t       ls_trans;   /* transition time */
-    int_fast64_t ls_corr;    /* correction to apply */
+struct lsinfo {
+    time_t       ls_trans;
+    int_fast64_t ls_corr;
 };
 
 #define SMALLEST(a, b)	(((a) < (b)) ? (a) : (b))
@@ -114,10 +74,10 @@ struct lsinfo {              /* leap second information */
 
 #ifdef TZNAME_MAX
 #define MY_TZNAME_MAX   TZNAME_MAX
-#endif /* defined TZNAME_MAX */
+#endif
 #ifndef TZNAME_MAX
 #define MY_TZNAME_MAX   255
-#endif /* !defined TZNAME_MAX */
+#endif
 
 struct state {
     int           leapcnt;
@@ -132,21 +92,21 @@ struct state {
     char          chars[BIGGEST(BIGGEST(TZ_MAX_CHARS + 1, sizeof gmt),
                   (2 * (MY_TZNAME_MAX + 1)))];
     struct lsinfo lsis[TZ_MAX_LEAPS];
-    int           defaulttype; /* for early times or if no transitions */
+    int           defaulttype;
 };
 
 enum r_type {
-  JULIAN_DAY,		/* Jn = Julian day */
-  DAY_OF_YEAR,		/* n = day of year */
-  MONTH_NTH_DAY_OF_WEEK	/* Mm.n.d = month, week, day of week */
+  JULIAN_DAY,
+  DAY_OF_YEAR,
+  MONTH_NTH_DAY_OF_WEEK
 };
 
 struct rule {
-	enum r_type	r_type;		/* type of rule */
-    int          r_day;  /* day number of rule */
-    int          r_week; /* week number of rule */
-    int          r_mon;  /* month number of rule */
-    int_fast32_t r_time; /* transition time of rule */
+	enum r_type	r_type;
+    int          r_day;
+    int          r_week;
+    int          r_mon;
+    int_fast32_t r_time;
 };
 
 static struct tm *gmtsub(struct state const *, time_t const *, int_fast32_t,
@@ -162,29 +122,22 @@ static bool tzparse(char const *, struct state *, bool);
 #ifdef ALL_STATE
 static struct state * lclptr;
 static struct state * gmtptr;
-#endif /* defined ALL_STATE */
+#endif
 
 #ifndef ALL_STATE
 static struct state lclmem;
 static struct state gmtmem;
 #define lclptr      (&lclmem)
 #define gmtptr      (&gmtmem)
-#endif /* State Farm */
+#endif
 
 #ifndef TZ_STRLEN_MAX
 #define TZ_STRLEN_MAX 255
-#endif /* !defined TZ_STRLEN_MAX */
+#endif
 
 static char lcl_TZname[TZ_STRLEN_MAX + 1];
 static int  lcl_is_set;
 
-/*
-** Section 4.12.3 of X3.159-1989 requires that
-**  Except for the strftime function, these functions [asctime,
-**  ctime, gmtime, localtime] return values in one of two static
-**  objects: a broken-down time structure and an array of char.
-** Thanks to Paul Eggert for noting this.
-*/
 
 static struct tm	tm;
 
@@ -201,9 +154,8 @@ int			daylight;
 
 #ifdef ALTZONE
 long			altzone;
-#endif /* defined ALTZONE */
+#endif
 
-/* Initialize *S to a value based on GMTOFF, ISDST, and ABBRIND.  */
 static void
 init_ttinfo(struct ttinfo *s, int_fast32_t gmtoff, bool isdst, int abbrind)
 {
@@ -229,8 +181,6 @@ detzcode(const char *const codep)
 		result = (result << 8) | (codep[i] & 0xff);
 
 	if (codep[0] & 0x80) {
-	  /* Do two's-complement negation even on non-two's-complement machines.
-	     If the result would be minval - 1, return minval.  */
 	  result -= !TWOS_COMPLEMENT(int_fast32_t) && result != 0;
 	  result += minval;
 	}
@@ -252,8 +202,6 @@ detzcode64(const char *const codep)
 		result = (result << 8) | (codep[i] & 0xff);
 
 	if (codep[0] & 0x80) {
-	  /* Do two's-complement negation even on non-two's-complement machines.
-	     If the result would be minval - 1, return minval.  */
 	  result -= !TWOS_COMPLEMENT(int_fast64_t) && result != 0;
 	  result += minval;
 	}
@@ -284,17 +232,14 @@ settzname(void)
 #ifdef USG_COMPAT
 	daylight = 0;
 	timezone = 0;
-#endif /* defined USG_COMPAT */
+#endif
 #ifdef ALTZONE
 	altzone = 0;
-#endif /* defined ALTZONE */
+#endif
 	if (sp == NULL) {
 		tzname[0] = tzname[1] = (char *) gmt;
 		return;
 	}
-	/*
-	** And to get the latest zone names into tzname. . .
-	*/
 	for (i = 0; i < sp->typecnt; ++i) {
 		register const struct ttinfo * const	ttisp = &sp->ttis[i];
 		update_tzname_etc(sp, ttisp);
@@ -307,7 +252,7 @@ settzname(void)
 #ifdef USG_COMPAT
 		if (ttisp->tt_isdst)
 			daylight = 1;
-#endif /* defined USG_COMPAT */
+#endif
 	}
 }
 
@@ -315,15 +260,9 @@ static void
 scrub_abbrs(struct state *sp)
 {
 	int i;
-	/*
-	** First, replace bogus characters.
-	*/
 	for (i = 0; i < sp->charcnt; ++i)
 		if (strchr(TZ_ABBR_CHAR_SET, sp->chars[i]) == NULL)
 			sp->chars[i] = TZ_ABBR_ERR_CHAR;
-	/*
-	** Second, truncate long abbreviations.
-	*/
 	for (i = 0; i < sp->typecnt; ++i) {
 		register const struct ttinfo * const	ttisp = &sp->ttis[i];
 		register char *				cp = &sp->chars[ttisp->tt_abbrind];
@@ -339,39 +278,28 @@ differ_by_repeat(const time_t t1, const time_t t0)
 {
     if (TYPE_BIT(time_t) - TYPE_SIGNED(time_t) < SECSPERREPEAT_BITS)
         return 0;
-#if defined(__LP64__) // 32-bit Android/glibc has a signed 32-bit time_t; 64-bit doesn't.
+#if defined(__LP64__)
     return t1 - t0 == SECSPERREPEAT;
 #endif
 }
 
-/* Input buffer for data read from a compiled tz file.  */
 union input_buffer {
-  /* The first part of the buffer, interpreted as a header.  */
   struct tzhead tzhead;
 
-  /* The entire buffer.  */
   char buf[2 * sizeof(struct tzhead) + 2 * sizeof (struct state)
 	   + 4 * TZ_MAX_TIMES];
 };
 
-/* Local storage needed for 'tzloadbody'.  */
 union local_storage {
-  /* The file name to be opened.  */
   char fullname[FILENAME_MAX + 1];
 
-  /* The results of analyzing the file's contents after it is opened.  */
   struct {
-    /* The input buffer.  */
     union input_buffer u;
 
-    /* A temporary state used for parsing a TZ string in the file.  */
     struct state st;
   } u;
 };
 
-/* Load tz data from the file named NAME into *SP.  Read extended
-   format if DOEXTEND.  Use *LSP for temporary storage.  Return 0 on
-   success, an errno value on failure.  */
 static int
 tzloadbody(char const *name, struct state *sp, bool doextend,
 	   union local_storage *lsp)
@@ -412,7 +340,6 @@ tzloadbody(char const *name, struct state *sp, bool doextend,
 		strcpy(fullname, p);
 		strcat(fullname, "/");
 		strcat(fullname, name);
-		/* Set doaccess if '.' (as in "../") shows up in name.  */
 		if (strchr(name, '.'))
 			doaccess = true;
 		name = fullname;
@@ -452,23 +379,20 @@ tzloadbody(char const *name, struct state *sp, bool doextend,
 		       && (ttisgmtcnt == typecnt || ttisgmtcnt == 0)))
 		  return EINVAL;
 		if (nread
-		    < (tzheadsize		/* struct tzhead */
-		       + timecnt * stored	/* ats */
-		       + timecnt		/* types */
-		       + typecnt * 6		/* ttinfos */
-		       + charcnt		/* chars */
-		       + leapcnt * (stored + 4)	/* lsinfos */
-		       + ttisstdcnt		/* ttisstds */
-		       + ttisgmtcnt))		/* ttisgmts */
+		    < (tzheadsize
+		       + timecnt * stored
+		       + timecnt
+		       + typecnt * 6
+		       + charcnt
+		       + leapcnt * (stored + 4)
+		       + ttisstdcnt
+		       + ttisgmtcnt))
 		  return EINVAL;
 		sp->leapcnt = leapcnt;
 		sp->timecnt = timecnt;
 		sp->typecnt = typecnt;
 		sp->charcnt = charcnt;
 
-		/* Read transitions, discarding those out of time_t range.
-		   But pretend the last transition before time_t_min
-		   occurred at time_t_min.  */
 		timecnt = 0;
 		for (i = 0; i < sp->timecnt; ++i) {
 			int_fast64_t at
@@ -516,9 +440,8 @@ tzloadbody(char const *name, struct state *sp, bool doextend,
 		}
 		for (i = 0; i < sp->charcnt; ++i)
 			sp->chars[i] = *p++;
-		sp->chars[i] = '\0';	/* ensure '\0' at end */
+		sp->chars[i] = '\0';
 
-		/* Read leap seconds, discarding those out of time_t range.  */
 		leapcnt = 0;
 		for (i = 0; i < sp->leapcnt; ++i) {
 		  int_fast64_t tr = stored == 4 ? detzcode(p) : detzcode64(p);
@@ -564,9 +487,6 @@ tzloadbody(char const *name, struct state *sp, bool doextend,
 				ttisp->tt_ttisgmt = *p++;
 			}
 		}
-		/*
-		** If this is an old file, we're done.
-		*/
 		if (up->tzhead.tzh_version[0] == '\0')
 			break;
 		nread -= p - up->buf;
@@ -581,13 +501,6 @@ tzloadbody(char const *name, struct state *sp, bool doextend,
 			if (tzparse(&up->buf[1], ts, false)
 			    && ts->typecnt == 2) {
 
-			  /* Attempt to reuse existing abbreviations.
-			     Without this, America/Anchorage would stop
-			     working after 2037 when TZ_MAX_CHARS is 50, as
-			     sp->charcnt equals 42 (for LMT CAT CAWT CAPT AHST
-			     AHDT YST AKDT AKST) and ts->charcnt equals 10
-			     (for AKST AKDT).  Reusing means sp->charcnt can
-			     stay 42 in this example.  */
 			  int gotabbr = 0;
 			  int charcnt = sp->charcnt;
 			  for (i = 0; i < 2; i++) {
@@ -643,31 +556,16 @@ tzloadbody(char const *name, struct state *sp, bool doextend,
 					break;
 		}
 	}
-	/*
-	** If type 0 is is unused in transitions,
-	** it's the type to use for early times.
-	*/
 	for (i = 0; i < sp->timecnt; ++i)
 		if (sp->types[i] == 0)
 			break;
 	i = i < sp->timecnt ? -1 : 0;
-	/*
-	** Absent the above,
-	** if there are transition times
-	** and the first transition is to a daylight time
-	** find the standard type less than and closest to
-	** the type of the first transition.
-	*/
 	if (i < 0 && sp->timecnt > 0 && sp->ttis[sp->types[0]].tt_isdst) {
 		i = sp->types[0];
 		while (--i >= 0)
 			if (!sp->ttis[i].tt_isdst)
 				break;
 	}
-	/*
-	** If no result yet, find the first standard type.
-	** If there is none, punt to type zero.
-	*/
 	if (i < 0) {
 		i = 0;
 		while (sp->ttis[i].tt_isdst)
@@ -680,8 +578,6 @@ tzloadbody(char const *name, struct state *sp, bool doextend,
 	return 0;
 }
 
-/* Load tz data from the file named NAME into *SP.  Read extended
-   format if DOEXTEND.  Return 0 on success, an errno value on failure.  */
 static int
 tzload(char const *name, struct state *sp, bool doextend)
 {
@@ -731,11 +627,6 @@ static const int	year_lengths[2] = {
 	DAYSPERNYEAR, DAYSPERLYEAR
 };
 
-/*
-** Given a pointer into a time zone string, scan until a character that is not
-** a valid character in a zone name is found. Return a pointer to that
-** character.
-*/
 
 static const char * ATTRIBUTE_PURE
 getzname(register const char *strp)
@@ -748,14 +639,6 @@ getzname(register const char *strp)
 	return strp;
 }
 
-/*
-** Given a pointer into an extended time zone string, scan until the ending
-** delimiter of the zone name is located. Return a pointer to the delimiter.
-**
-** As with getzname above, the legal character set is actually quite
-** restricted, with other characters producing undefined results.
-** We don't do any checking here; checking is done later in common-case code.
-*/
 
 static const char * ATTRIBUTE_PURE
 getqzname(register const char *strp, const int delim)
@@ -767,12 +650,6 @@ getqzname(register const char *strp, const int delim)
 	return strp;
 }
 
-/*
-** Given a pointer into a time zone string, extract a number from that string.
-** Check that the number is within a specified range; if it is not, return
-** NULL.
-** Otherwise, return a pointer to the first character not part of the number.
-*/
 
 static const char *
 getnum(register const char *strp, int *const nump, const int min, const int max)
@@ -786,34 +663,21 @@ getnum(register const char *strp, int *const nump, const int min, const int max)
 	do {
 		num = num * 10 + (c - '0');
 		if (num > max)
-			return NULL;	/* illegal value */
+			return NULL;
 		c = *++strp;
 	} while (is_digit(c));
 	if (num < min)
-		return NULL;		/* illegal value */
+		return NULL;
 	*nump = num;
 	return strp;
 }
 
-/*
-** Given a pointer into a time zone string, extract a number of seconds,
-** in hh[:mm[:ss]] form, from the string.
-** If any error occurs, return NULL.
-** Otherwise, return a pointer to the first character not part of the number
-** of seconds.
-*/
 
 static const char *
 getsecs(register const char *strp, int_fast32_t *const secsp)
 {
 	int	num;
 
-	/*
-	** 'HOURSPERDAY * DAYSPERWEEK - 1' allows quasi-Posix rules like
-	** "M10.4.6/26", which does not conform to Posix,
-	** but which specifies the equivalent of
-	** "02:00 on the first Sunday on or after 23 Oct".
-	*/
 	strp = getnum(strp, &num, 0, HOURSPERDAY * DAYSPERWEEK - 1);
 	if (strp == NULL)
 		return NULL;
@@ -826,7 +690,6 @@ getsecs(register const char *strp, int_fast32_t *const secsp)
 		*secsp += num * SECSPERMIN;
 		if (*strp == ':') {
 			++strp;
-			/* 'SECSPERMIN' allows for leap seconds.  */
 			strp = getnum(strp, &num, 0, SECSPERMIN);
 			if (strp == NULL)
 				return NULL;
@@ -836,12 +699,6 @@ getsecs(register const char *strp, int_fast32_t *const secsp)
 	return strp;
 }
 
-/*
-** Given a pointer into a time zone string, extract an offset, in
-** [+-]hh[:mm[:ss]] form, from the string.
-** If any error occurs, return NULL.
-** Otherwise, return a pointer to the first character not part of the time.
-*/
 
 static const char *
 getoffset(register const char *strp, int_fast32_t *const offsetp)
@@ -855,33 +712,21 @@ getoffset(register const char *strp, int_fast32_t *const offsetp)
 		++strp;
 	strp = getsecs(strp, offsetp);
 	if (strp == NULL)
-		return NULL;		/* illegal time */
+		return NULL;
 	if (neg)
 		*offsetp = -*offsetp;
 	return strp;
 }
 
-/*
-** Given a pointer into a time zone string, extract a rule in the form
-** date[/time]. See POSIX section 8 for the format of "date" and "time".
-** If a valid rule is not found, return NULL.
-** Otherwise, return a pointer to the first character not part of the rule.
-*/
 
 static const char *
 getrule(const char *strp, register struct rule *const rulep)
 {
 	if (*strp == 'J') {
-		/*
-		** Julian day.
-		*/
 		rulep->r_type = JULIAN_DAY;
 		++strp;
 		strp = getnum(strp, &rulep->r_day, 1, DAYSPERNYEAR);
 	} else if (*strp == 'M') {
-		/*
-		** Month, week, day.
-		*/
 		rulep->r_type = MONTH_NTH_DAY_OF_WEEK;
 		++strp;
 		strp = getnum(strp, &rulep->r_mon, 1, MONSPERYEAR);
@@ -896,28 +741,18 @@ getrule(const char *strp, register struct rule *const rulep)
 			return NULL;
 		strp = getnum(strp, &rulep->r_day, 0, DAYSPERWEEK - 1);
 	} else if (is_digit(*strp)) {
-		/*
-		** Day of year.
-		*/
 		rulep->r_type = DAY_OF_YEAR;
 		strp = getnum(strp, &rulep->r_day, 0, DAYSPERLYEAR - 1);
-	} else	return NULL;		/* invalid format */
+	} else	return NULL;
 	if (strp == NULL)
 		return NULL;
 	if (*strp == '/') {
-		/*
-		** Time specified.
-		*/
 		++strp;
 		strp = getoffset(strp, &rulep->r_time);
-	} else	rulep->r_time = 2 * SECSPERHOUR;	/* default = 2:00:00 */
+	} else	rulep->r_time = 2 * SECSPERHOUR;
 	return strp;
 }
 
-/*
-** Given a year, a rule, and the offset from UT at the time that rule takes
-** effect, calculate the year-relative time that rule takes effect.
-*/
 
 static int_fast32_t ATTRIBUTE_PURE
 transtime(const int year, register const struct rule *const rulep,
@@ -933,36 +768,17 @@ transtime(const int year, register const struct rule *const rulep,
     switch (rulep->r_type) {
 
     case JULIAN_DAY:
-        /*
-        ** Jn - Julian day, 1 == January 1, 60 == March 1 even in leap
-        ** years.
-        ** In non-leap years, or if the day number is 59 or less, just
-        ** add SECSPERDAY times the day number-1 to the time of
-        ** January 1, midnight, to get the day.
-        */
         value = (rulep->r_day - 1) * SECSPERDAY;
         if (leapyear && rulep->r_day >= 60)
             value += SECSPERDAY;
         break;
 
     case DAY_OF_YEAR:
-        /*
-        ** n - day of year.
-        ** Just add SECSPERDAY times the day number to the time of
-        ** January 1, midnight, to get the day.
-        */
         value = rulep->r_day * SECSPERDAY;
         break;
 
     case MONTH_NTH_DAY_OF_WEEK:
-        /*
-        ** Mm.n.d - nth "dth day" of month m.
-        */
 
-        /*
-        ** Use Zeller's Congruence to get day-of-week of first day of
-        ** month.
-        */
         m1 = (rulep->r_mon + 9) % 12 + 1;
         yy0 = (rulep->r_mon <= 2) ? (year - 1) : year;
         yy1 = yy0 / 100;
@@ -972,11 +788,6 @@ transtime(const int year, register const struct rule *const rulep,
         if (dow < 0)
             dow += DAYSPERWEEK;
 
-        /*
-        ** "dow" is the day-of-week of the first day of the month. Get
-        ** the day-of-month (zero-origin) of the first "dow" day of the
-        ** month.
-        */
         d = rulep->r_day - dow;
         if (d < 0)
             d += DAYSPERWEEK;
@@ -987,28 +798,15 @@ transtime(const int year, register const struct rule *const rulep,
             d += DAYSPERWEEK;
         }
 
-        /*
-        ** "d" is the day-of-month (zero-origin) of the day we want.
-        */
         value = d * SECSPERDAY;
         for (i = 0; i < rulep->r_mon - 1; ++i)
             value += mon_lengths[leapyear][i] * SECSPERDAY;
         break;
     }
 
-    /*
-    ** "value" is the year-relative time of 00:00:00 UT on the day in
-    ** question. To get the year-relative time of the specified local
-    ** time on that day, add the transition time and the current offset
-    ** from UT.
-    */
     return value + rulep->r_time + offset;
 }
 
-/*
-** Given a POSIX section 8-style TZ string, fill in the rule tables as
-** appropriate.
-*/
 
 static bool
 tzparse(const char *name, struct state *sp, bool lastditch)
@@ -1052,7 +850,7 @@ tzparse(const char *name, struct state *sp, bool lastditch)
 	  return false;
 	load_ok = tzload(TZDEFRULES, sp, false) == 0;
 	if (!load_ok)
-		sp->leapcnt = 0;		/* so, we're off a little */
+		sp->leapcnt = 0;
 	if (*name != '\0') {
 		if (*name == '<') {
 			dstname = ++name;
@@ -1064,7 +862,7 @@ tzparse(const char *name, struct state *sp, bool lastditch)
 		} else {
 			dstname = name;
 			name = getzname(name);
-			dstlen = name - dstname; /* length of DST zone name */
+			dstlen = name - dstname;
 		}
 		if (!dstlen)
 		  return false;
@@ -1095,10 +893,7 @@ tzparse(const char *name, struct state *sp, bool lastditch)
 			  return false;
 			if (*name != '\0')
 			  return false;
-			sp->typecnt = 2;	/* standard time and DST */
-			/*
-			** Two transitions per year, from EPOCH_YEAR forward.
-			*/
+			sp->typecnt = 2;
 			init_ttinfo(&sp->ttis[0], -dstoffset, true, stdlen + 1);
 			init_ttinfo(&sp->ttis[1], -stdoffset, false, 0);
 			sp->defaulttype = 0;
@@ -1142,7 +937,7 @@ tzparse(const char *name, struct state *sp, bool lastditch)
 			}
 			sp->timecnt = timecnt;
 			if (!timecnt)
-				sp->typecnt = 1;	/* Perpetual DST.  */
+				sp->typecnt = 1;
 		} else {
 			register int_fast32_t	theirstdoffset;
 			register int_fast32_t	theirdstoffset;
@@ -1153,9 +948,6 @@ tzparse(const char *name, struct state *sp, bool lastditch)
 
 			if (*name != '\0')
 			  return false;
-			/*
-			** Initial values of theirstdoffset and theirdstoffset.
-			*/
 			theirstdoffset = 0;
 			for (i = 0; i < sp->timecnt; ++i) {
 				j = sp->types[i];
@@ -1174,35 +966,13 @@ tzparse(const char *name, struct state *sp, bool lastditch)
 					break;
 				}
 			}
-			/*
-			** Initially we're assumed to be in standard time.
-			*/
 			isdst = false;
 			theiroffset = theirstdoffset;
-			/*
-			** Now juggle transition times and types
-			** tracking offsets as you do.
-			*/
 			for (i = 0; i < sp->timecnt; ++i) {
 				j = sp->types[i];
 				sp->types[i] = sp->ttis[j].tt_isdst;
 				if (sp->ttis[j].tt_ttisgmt) {
-					/* No adjustment to transition time */
 				} else {
-					/*
-					** If summer time is in effect, and the
-					** transition time was not specified as
-					** standard time, add the summer time
-					** offset to the transition time;
-					** otherwise, add the standard time
-					** offset to the transition time.
-					*/
-					/*
-					** Transitions from DST to DDST
-					** will effectively disappear since
-					** POSIX provides for only one DST
-					** offset.
-					*/
 					if (isdst && !sp->ttis[j].tt_ttisstd) {
 						sp->ats[i] += dstoffset -
 							theirdstoffset;
@@ -1216,9 +986,6 @@ tzparse(const char *name, struct state *sp, bool lastditch)
 					theirdstoffset = theiroffset;
 				else	theirstdoffset = theiroffset;
 			}
-			/*
-			** Finally, fill in ttis.
-			*/
 			init_ttinfo(&sp->ttis[0], -stdoffset, false, 0);
 			init_ttinfo(&sp->ttis[1], -dstoffset, true, stdlen + 1);
 			sp->typecnt = 2;
@@ -1226,7 +993,7 @@ tzparse(const char *name, struct state *sp, bool lastditch)
 		}
 	} else {
 		dstlen = 0;
-		sp->typecnt = 1;		/* only standard time */
+		sp->typecnt = 1;
 		sp->timecnt = 0;
 		init_ttinfo(&sp->ttis[0], -stdoffset, false, 0);
 		sp->defaulttype = 0;
@@ -1250,16 +1017,11 @@ gmtload(struct state *const sp)
 		tzparse(gmt, sp, true);
 }
 
-/* Initialize *SP to a value appropriate for the TZ setting NAME.
-   Return 0 on success, an errno value on failure.  */
 static int
 zoneinit(struct state *sp, char const *name)
 {
   if (name && ! name[0]) {
-    /*
-    ** User wants it fast rather than right.
-    */
-    sp->leapcnt = 0;		/* so, we're off a little */
+    sp->leapcnt = 0;
     sp->timecnt = 0;
     sp->typecnt = 0;
     sp->charcnt = 0;
@@ -1290,7 +1052,7 @@ tzsetlcl(char const *name)
 #ifdef ALL_STATE
   if (! sp)
     lclptr = sp = malloc(sizeof *lclptr);
-#endif /* defined ALL_STATE */
+#endif
   if (sp) {
     if (zoneinit(sp, name) != 0)
       zoneinit(sp, "");
@@ -1371,33 +1133,10 @@ tzfree(timezone_t sp)
   free(sp);
 }
 
-/*
-** NetBSD 6.1.4 has ctime_rz, but omit it because POSIX says ctime and
-** ctime_r are obsolescent and have potential security problems that
-** ctime_rz would share.  Callers can instead use localtime_rz + strftime.
-**
-** NetBSD 6.1.4 has tzgetname, but omit it because it doesn't work
-** in zones with three or more time zone abbreviations.
-** Callers can instead use localtime_rz + strftime.
-*/
 
 #endif
 
-/*
-** The easy way to behave "as if no library function calls" localtime
-** is to not call it, so we drop its guts into "localsub", which can be
-** freely called. (And no, the PANS doesn't require the above behavior,
-** but it *is* desirable.)
-**
-** If successful and SETNAME is nonzero,
-** set the applicable parts of tzname, timezone and altzone;
-** however, it's OK to omit this step if the time zone is POSIX-compatible,
-** since in that case tzset should have already done this step correctly.
-** SETNAME's type is intfast32_t for compatibility with gmtsub,
-** but it is actually a boolean and its value should be 0 or 1.
-*/
 
-/*ARGSUSED*/
 static struct tm *
 localsub(struct state const *sp, time_t const *timep, int_fast32_t setname,
 	 struct tm *const tmp)
@@ -1408,7 +1147,6 @@ localsub(struct state const *sp, time_t const *timep, int_fast32_t setname,
 	const time_t			t = *timep;
 
 	if (sp == NULL) {
-	  /* Don't bother to set tzname etc.; tzset has already done it.  */
 	  return gmtsub(gmtptr, timep, 0, tmp);
 	}
 	if ((sp->goback && t < sp->ats[0]) ||
@@ -1428,7 +1166,7 @@ localsub(struct state const *sp, time_t const *timep, int_fast32_t setname,
 			else	newt -= seconds;
 			if (newt < sp->ats[0] ||
 				newt > sp->ats[sp->timecnt - 1])
-					return NULL;	/* "cannot happen" */
+					return NULL;
 			result = localsub(sp, &newt, setname, tmp);
 			if (result) {
 				register int_fast64_t newy;
@@ -1459,18 +1197,12 @@ localsub(struct state const *sp, time_t const *timep, int_fast32_t setname,
 		i = (int) sp->types[lo - 1];
 	}
 	ttisp = &sp->ttis[i];
-	/*
-	** To get (wrong) behavior that's compatible with System V Release 2.0
-	** you'd replace the statement below with
-	**	t += ttisp->tt_gmtoff;
-	**	timesub(&t, 0L, sp, tmp);
-	*/
 	result = timesub(&t, ttisp->tt_gmtoff, sp, tmp);
 	if (result) {
 	  result->tm_isdst = ttisp->tt_isdst;
 #ifdef TM_ZONE
 	  result->TM_ZONE = (char *) &sp->chars[ttisp->tt_abbrind];
-#endif /* defined TM_ZONE */
+#endif
 	  if (setname)
 	    update_tzname_etc(sp, ttisp);
 	}
@@ -1496,11 +1228,6 @@ localtime_tzset(time_t const *timep, struct tm *tmp)
     return NULL;
   }
 
-  // http://b/31339449: POSIX says localtime(3) acts as if it called tzset(3), but upstream
-  // and glibc both think it's okay for localtime_r(3) to not do so (presumably because of
-  // the "not required to set tzname" clause). It's unclear that POSIX actually intended this,
-  // the BSDs disagree with glibc, and it's confusing to developers to have localtime_r(3)
-  // behave differently than other time zone-sensitive functions in <time.h>.
   tzset_unlocked();
 
   tmp = localsub(lclptr, timep, true, tmp);
@@ -1520,9 +1247,6 @@ localtime_r(const time_t *timep, struct tm *tmp)
   return localtime_tzset(timep, tmp);
 }
 
-/*
-** gmtsub is to gmtime as localsub is to localtime.
-*/
 
 static struct tm *
 gmtsub(struct state const *sp, time_t const *timep, int_fast32_t offset,
@@ -1532,20 +1256,12 @@ gmtsub(struct state const *sp, time_t const *timep, int_fast32_t offset,
 
 	result = timesub(timep, offset, gmtptr, tmp);
 #ifdef TM_ZONE
-	/*
-	** Could get fancy here and deliver something such as
-	** "UT+xxxx" or "UT-xxxx" if offset is non-zero,
-	** but this is no time for a treasure hunt.
-	*/
 	tmp->TM_ZONE = ((char *)
 			(offset ? wildabbr : gmtptr ? gmtptr->chars : gmt));
-#endif /* defined TM_ZONE */
+#endif
 	return result;
 }
 
-/*
-* Re-entrant version of gmtime.
-*/
 
 struct tm *
 gmtime_r(const time_t *timep, struct tm *tmp)
@@ -1569,12 +1285,8 @@ offtime(const time_t *timep, long offset)
   return gmtsub(gmtptr, timep, offset, &tm);
 }
 
-#endif /* defined STD_INSPIRED */
+#endif
 
-/*
-** Return the number of leap years through the end of the given year
-** where, to make the math easy, the answer for year zero is defined as zero.
-*/
 
 static int ATTRIBUTE_PURE
 leaps_thru_end_of(register const int y)
@@ -1589,7 +1301,7 @@ timesub(const time_t *timep, int_fast32_t offset,
 {
 	register const struct lsinfo *	lp;
 	register time_t			tdays;
-	register int			idays;	/* unsigned would be so 2003 */
+	register int			idays;
 	register int_fast64_t		rem;
 	int				y;
 	register const int *		ip;
@@ -1645,9 +1357,6 @@ timesub(const time_t *timep, int_fast32_t offset,
 		tdays -= leapdays;
 		y = newy;
 	}
-	/*
-	** Given the range, we can now fearlessly cast...
-	*/
 	idays = tdays;
 	rem += offset - corr;
 	while (rem < 0) {
@@ -1672,9 +1381,6 @@ timesub(const time_t *timep, int_fast32_t offset,
 	if (increment_overflow(&tmp->tm_year, -TM_YEAR_BASE))
 	  goto out_of_range;
 	tmp->tm_yday = idays;
-	/*
-	** The "extra" mods below avoid overflow problems.
-	*/
 	tmp->tm_wday = EPOCH_WDAY +
 		((y - EPOCH_YEAR) % DAYSPERWEEK) *
 		(DAYSPERNYEAR % DAYSPERWEEK) +
@@ -1687,10 +1393,6 @@ timesub(const time_t *timep, int_fast32_t offset,
 	tmp->tm_hour = (int) (rem / SECSPERHOUR);
 	rem %= SECSPERHOUR;
 	tmp->tm_min = (int) (rem / SECSPERMIN);
-	/*
-	** A positive leap second requires a special
-	** representation. This uses "... ??:59:60" et seq.
-	*/
 	tmp->tm_sec = (int) (rem % SECSPERMIN) + hit;
 	ip = mon_lengths[isleap(y)];
 	for (tmp->tm_mon = 0; idays >= ip[tmp->tm_mon]; ++(tmp->tm_mon))
@@ -1699,7 +1401,7 @@ timesub(const time_t *timep, int_fast32_t offset,
 	tmp->tm_isdst = 0;
 #ifdef TM_GMTOFF
 	tmp->TM_GMTOFF = offset;
-#endif /* defined TM_GMTOFF */
+#endif
 	return tmp;
 
  out_of_range:
@@ -1710,12 +1412,6 @@ timesub(const time_t *timep, int_fast32_t offset,
 char *
 ctime(const time_t *timep)
 {
-/*
-** Section 4.12.3.2 of X3.159-1989 requires that
-**	The ctime function converts the calendar time pointed to by timer
-**	to local time in the form of a string. It is equivalent to
-**		asctime(localtime(timer))
-*/
   struct tm *tmp = localtime(timep);
   return tmp ? asctime(tmp) : NULL;
 }
@@ -1728,34 +1424,17 @@ ctime_r(const time_t *timep, char *buf)
   return tmp ? asctime_r(tmp, buf) : NULL;
 }
 
-/*
-** Adapted from code provided by Robert Elz, who writes:
-**	The "best" way to do mktime I think is based on an idea of Bob
-**	Kridle's (so its said...) from a long time ago.
-**	It does a binary search of the time_t space. Since time_t's are
-**	just 32 bits, its a max of 32 iterations (even at 64 bits it
-**	would still be very reasonable).
-*/
 
 #ifndef WRONG
 #define WRONG	(-1)
-#endif /* !defined WRONG */
+#endif
 
-/*
-** Normalize logic courtesy Paul Eggert.
-*/
 
 static bool
 increment_overflow(int *ip, int j)
 {
 	register int const	i = *ip;
 
-	/*
-	** If i >= 0 there can only be overflow if i + j > INT_MAX
-	** or if j > INT_MAX - i; given i >= 0, INT_MAX - i cannot overflow.
-	** If i < 0 there can only be overflow if i + j < INT_MIN
-	** or if j < INT_MIN - i; given i < 0, INT_MIN - i cannot overflow.
-	*/
 	if ((i >= 0) ? (j > INT_MAX - i) : (j < INT_MIN - i))
 		return true;
 	*ip += j;
@@ -1776,11 +1455,6 @@ increment_overflow32(int_fast32_t *const lp, int const m)
 static bool
 increment_overflow_time(time_t *tp, int_fast32_t j)
 {
-	/*
-	** This is like
-	** 'if (! (time_t_min <= *tp + j && *tp + j <= time_t_max)) ...',
-	** except that it does the right thing even if *tp + j would overflow.
-	*/
 	if (! (j < 0
 	       ? (TYPE_SIGNED(time_t) ? time_t_min - j <= *tp : -1 - j < *tp)
 	       : *tp <= time_t_max - j))
@@ -1863,10 +1537,6 @@ time2sub(struct tm *const tmp,
 	y = yourtm.tm_year;
 	if (normalize_overflow32(&y, &yourtm.tm_mon, MONSPERYEAR))
 		return WRONG;
-	/*
-	** Turn y into an actual year number for now.
-	** It is converted back to an offset from TM_YEAR_BASE later.
-	*/
 	if (increment_overflow32(&y, TM_YEAR_BASE))
 		return WRONG;
 	while (yourtm.tm_mday <= 0) {
@@ -1900,14 +1570,6 @@ time2sub(struct tm *const tmp,
 	if (yourtm.tm_sec >= 0 && yourtm.tm_sec < SECSPERMIN)
 		saved_seconds = 0;
 	else if (y + TM_YEAR_BASE < EPOCH_YEAR) {
-		/*
-		** We can't set tm_sec to 0, because that might push the
-		** time below the minimum representable time.
-		** Set tm_sec to 59 instead.
-		** This assumes that the minimum representable time is
-		** not in the same minute that a leap second was deleted from,
-		** which is a safer assumption than using 58 would be.
-		*/
 		if (increment_overflow(&yourtm.tm_sec, 1 - SECSPERMIN))
 			return WRONG;
 		saved_seconds = yourtm.tm_sec;
@@ -1916,9 +1578,6 @@ time2sub(struct tm *const tmp,
 		saved_seconds = yourtm.tm_sec;
 		yourtm.tm_sec = 0;
 	}
-	/*
-	** Do a binary search (this works whatever time_t's type is).
-	*/
 	lo = time_t_min;
 	hi = time_t_max;
 	for ( ; ; ) {
@@ -1928,11 +1587,6 @@ time2sub(struct tm *const tmp,
 		else if (t > hi)
 			t = hi;
 		if (! funcp(sp, &t, offset, &mytm)) {
-			/*
-			** Assume that t is too extreme to be represented in
-			** a struct tm; arrange things so that it is less
-			** extreme on the next pass.
-			*/
 			dir = (t > 0) ? 1 : -1;
 		} else	dir = tmcomp(&mytm, &yourtm);
 		if (dir != 0) {
@@ -1965,10 +1619,6 @@ time2sub(struct tm *const tmp,
 			   && ((BIGGEST (INT_FAST32_MIN, LONG_MIN)
 				+ yourtm.TM_GMTOFF)
 			       <= mytm.TM_GMTOFF)))) {
-		  /* MYTM matches YOURTM except with the wrong UTC offset.
-		     YOURTM.TM_GMTOFF is plausible, so try it instead.
-		     It's OK if YOURTM.TM_GMTOFF contains uninitialized data,
-		     since the guess gets checked.  */
 		  time_t altt = t;
 		  int_fast32_t diff = mytm.TM_GMTOFF - yourtm.TM_GMTOFF;
 		  if (!increment_overflow_time(&altt, diff)) {
@@ -1985,12 +1635,6 @@ time2sub(struct tm *const tmp,
 #endif
 		if (yourtm.tm_isdst < 0 || mytm.tm_isdst == yourtm.tm_isdst)
 			break;
-		/*
-		** Right time, wrong type.
-		** Hunt for right time, right type.
-		** It's okay to guess wrong since the guess
-		** gets checked.
-		*/
 		if (sp == NULL)
 			return WRONG;
 		for (i = sp->typecnt - 1; i >= 0; --i) {
@@ -2007,9 +1651,6 @@ time2sub(struct tm *const tmp,
 					continue;
 				if (mytm.tm_isdst != yourtm.tm_isdst)
 					continue;
-				/*
-				** We have a match.
-				*/
 				t = newt;
 				goto label;
 			}
@@ -2036,11 +1677,6 @@ time2(struct tm * const	tmp,
 {
 	time_t	t;
 
-	/*
-	** First try without normalization of seconds
-	** (in case tm_sec contains a value associated with a leap second).
-	** If that fails, try with normalization of seconds.
-	*/
 	t = time2sub(tmp, funcp, sp, offset, okayp, false);
 	return *okayp ? t : time2sub(tmp, funcp, sp, offset, okayp, true);
 }
@@ -2072,19 +1708,10 @@ time1(struct tm *const tmp,
 		return t;
 	if (tmp->tm_isdst < 0)
 #ifdef PCTS
-		/*
-		** POSIX Conformance Test Suite code courtesy Grant Sullivan.
-		*/
-		tmp->tm_isdst = 0;	/* reset to std and try again */
+		tmp->tm_isdst = 0;
 #else
 		return t;
-#endif /* !defined PCTS */
-	/*
-	** We're supposed to assume that somebody took a time of one type
-	** and did some math on it that yielded a "struct tm" that's bad.
-	** We try to divine the type they started from and adjust to the
-	** type they need.
-	*/
+#endif
 	if (sp == NULL)
 		return WRONG;
 	for (i = 0; i < sp->typecnt; ++i)
@@ -2167,7 +1794,7 @@ time_t
 timelocal(struct tm *tmp)
 {
 	if (tmp != NULL)
-		tmp->tm_isdst = -1;	/* in case it wasn't initialized */
+		tmp->tm_isdst = -1;
 	return mktime(tmp);
 }
 
@@ -2186,21 +1813,11 @@ timeoff(struct tm *tmp, long offset)
   return time1(tmp, gmtsub, gmtptr, offset);
 }
 
-#endif /* defined STD_INSPIRED */
+#endif
 
-/*
-** XXX--is the below the right way to conditionalize??
-*/
 
 #ifdef STD_INSPIRED
 
-/*
-** IEEE Std 1003.1-1988 (POSIX) legislates that 536457599
-** shall correspond to "Wed Dec 31 23:59:59 UTC 1986", which
-** is not the case if we are accounting for leap seconds.
-** So, we provide the following conversion routines for use
-** when exchanging timestamps with POSIX conforming systems.
-*/
 
 static int_fast64_t
 leapcorr(struct state const *sp, time_t t)
@@ -2244,12 +1861,6 @@ posix2time_z(struct state *sp, time_t t)
 {
 	time_t	x;
 	time_t	y;
-	/*
-	** For a positive leap second hit, the result
-	** is not unique. For a negative leap second
-	** hit, the corresponding time doesn't exist,
-	** so we return an adjacent second.
-	*/
 	x = t + leapcorr(sp, t);
 	y = x - leapcorr(sp, x);
 	if (y < t) {
@@ -2284,12 +1895,10 @@ posix2time(time_t t)
   return t;
 }
 
-#endif /* defined STD_INSPIRED */
+#endif
 
 #ifdef time_tz
 
-/* Convert from the underlying system's time_t to the ersatz time_tz,
-   which is called 'time_t' in this file.  */
 
 time_t
 time(time_t *p)

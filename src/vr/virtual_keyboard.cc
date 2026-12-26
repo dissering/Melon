@@ -21,39 +21,28 @@ using pose::QuatMultiply;
 using pose::QuatRotate;
 using pose::Vec3;
 
-// SDL scancodes, kept numeric so this pure module needs no SDL headers.
-constexpr std::uint32_t kScancodeA = 4;           // SDL_SCANCODE_A
-constexpr std::uint32_t kScancodeV = 25;          // SDL_SCANCODE_V
-constexpr std::uint32_t kScancodeReturn = 40;     // SDL_SCANCODE_RETURN
-constexpr std::uint32_t kScancodeEscape = 41;     // SDL_SCANCODE_ESCAPE
-constexpr std::uint32_t kScancodeBackspace = 42;  // SDL_SCANCODE_BACKSPACE
-constexpr std::uint32_t kScancodeTab = 43;        // SDL_SCANCODE_TAB
-constexpr std::uint32_t kScancodeRight = 79;      // SDL_SCANCODE_RIGHT
-constexpr std::uint32_t kScancodeLeft = 80;       // SDL_SCANCODE_LEFT
+constexpr std::uint32_t kScancodeA = 4;
+constexpr std::uint32_t kScancodeV = 25;
+constexpr std::uint32_t kScancodeReturn = 40;
+constexpr std::uint32_t kScancodeEscape = 41;
+constexpr std::uint32_t kScancodeBackspace = 42;
+constexpr std::uint32_t kScancodeTab = 43;
+constexpr std::uint32_t kScancodeRight = 79;
+constexpr std::uint32_t kScancodeLeft = 80;
 
-// Matches ControllerStateBuilder's analog click hysteresis.
 constexpr float kTriggerPress = 0.75f;
 constexpr float kTriggerRelease = 0.6f;
 constexpr std::uint64_t kRepeatDelayNs = 450'000'000ULL;
 constexpr std::uint64_t kRepeatIntervalNs = 60'000'000ULL;
-// Holding a key this long opens its accents.
 constexpr std::uint64_t kLongPressNs = 450'000'000ULL;
-// Thumbstick caret movement: a push past kStickPress moves once, holding it
-// repeats; it re-arms below kStickRelease.
 constexpr float kStickPress = 0.6f;
 constexpr float kStickRelease = 0.3f;
 constexpr std::uint64_t kStickRepeatDelayNs = 400'000'000ULL;
 constexpr std::uint64_t kStickRepeatIntervalNs = 80'000'000ULL;
-// The emoji grid scrolls a row per push, repeating a little slower.
 constexpr std::uint64_t kScrollRepeatIntervalNs = 150'000'000ULL;
-// Dragging the grid this far (in rows) turns a press into a scroll.
 constexpr float kScrollStartRows = 0.4f;
-// A remembered spot farther than this from the head is ignored.
 constexpr float kMaxPlacementMetres = 3.f;
-// Cursor moves smaller than this (in UV) do not force a redraw.
 constexpr float kCursorRedrawStep = 0.004f;
-// A moving cursor redraws the panel at most this often; each redraw is a
-// full texture upload on the frame thread.
 constexpr std::uint64_t kCursorRedrawIntervalNs = 33'000'000ULL;
 
 constexpr float kPanelDistanceMetres = 0.45f;
@@ -89,10 +78,6 @@ KeySpec Special(const char* label, VirtualKeyAction action, float width) {
   return {label, "", "", action, width};
 }
 
-// US QWERTY without the function row or Ctrl/Alt/Menu, in normal-key units.
-// Widths follow the desktop shell OSK (Tab 1.6, Shift 2.5, wide keys fill).
-// The bottom row adds caret editing and the emoji key around a shorter
-// Space.
 std::vector<std::vector<KeySpec>> Rows(bool with_emoji) {
   std::vector<KeySpec> bottom = {
       Special("Select all", A::kSelectAll, 2.f), Special("Left", A::kLeft, 1.f),
@@ -121,7 +106,6 @@ std::vector<std::vector<KeySpec>> Rows(bool with_emoji) {
   };
 }
 
-// Long-press alternates, lower and upper case in the same order.
 struct AccentSpec {
   const char* key;
   std::vector<const char*> lower;
@@ -179,10 +163,6 @@ bool IsLetter(const std::string& text) {
          std::isalpha(static_cast<unsigned char>(text[0])) != 0;
 }
 
-// Long-press alternates for a key that types `output` now. Letters keep
-// their key's accents in both cases; other keys follow what they type, so
-// Shift+4 offers the currency signs.
-// The key's own alternates (emoji skin tones) come first.
 std::vector<std::string> AccentsFor(const VirtualKey& key,
                                     const std::string& output, bool upper) {
   if (key.action != A::kText) return {};
@@ -221,7 +201,7 @@ Vec3 Sub(const Vec3& a, const Vec3& b) {
   return {a.x - b.x, a.y - b.y, a.z - b.z};
 }
 
-}  // namespace
+}
 
 void SetVirtualKeyboardStateFile(const std::filesystem::path& file) {
   std::lock_guard<std::mutex> lock(g_state_file_mutex);
@@ -279,8 +259,6 @@ bool SaveVirtualKeyboardPlacement(const std::filesystem::path& file,
   };
   std::error_code error;
   std::filesystem::create_directories(file.parent_path(), error);
-  // Written beside the file and renamed over it, so a crash never leaves a
-  // half-written spot behind.
   std::filesystem::path temporary = file;
   temporary += ".tmp";
   {
@@ -336,7 +314,6 @@ bool IntersectVirtualKeyboardPanel(const Pose& quad, float width, float height,
   const Vec3 normal = QuatRotate(quad.orientation, Vec3{0.f, 0.f, 1.f});
   const Vec3 direction = QuatRotate(aim.orientation, Vec3{0.f, 0.f, -1.f});
   const float denominator = Dot(direction, normal);
-  // Only the front face takes input; a ray from behind passes through.
   if (denominator > -1e-4f) return false;
   const float t = Dot(Sub(quad.position, aim.position), normal) / denominator;
   if (!(t > 0.f)) return false;
@@ -367,8 +344,6 @@ void VirtualKeyboard::RebuildLayout() {
     key->v1 = kFieldFraction + row_height * static_cast<float>(row + 1);
   };
   if (emoji_mode_ && !emoji_.empty()) {
-    // The group's emoji fill the top rows, scrolled; the bottom row has the
-    // way back, a tab per group, Space and Backspace.
     emoji_group_ = std::clamp(emoji_group_, 0,
                               static_cast<int>(emoji_.groups.size()) - 1);
     emoji_scroll_ = std::clamp(emoji_scroll_, 0,
@@ -439,8 +414,6 @@ void VirtualKeyboard::RebuildLayout() {
 }
 
 std::string VirtualKeyboard::Output(const VirtualKey& key) const {
-  // Caps Lock only affects letters; Shift inverts it for letters and selects
-  // the upper symbol on every other key.
   if (IsLetter(key.text)) {
     return (shift_ != caps_lock_) ? key.shift_text : key.text;
   }
@@ -462,7 +435,6 @@ void VirtualKeyboard::Show(const Pose& head) {
   const float yaw = std::atan2(-forward.x, -forward.z);
   const Quat facing = QuatFromAxisAngle(Vec3{0.f, 1.f, 0.f}, yaw);
   if (placement_valid_) {
-    // The spot it was last dragged to, turned with the head.
     const Vec3 offset = QuatRotate(facing, placement_.position);
     panel_.position = Vec3{head.position.x + offset.x,
                            head.position.y + offset.y,
@@ -539,11 +511,10 @@ void VirtualKeyboard::SetText(const VirtualKeyboardText& text) {
 
 void VirtualKeyboard::Hide() {
   ScrubText(&text_.utf8);
-  text_.revision = UINT64_MAX;  // the next SetText always reloads
+  text_.revision = UINT64_MAX;
   if (!visible_) return;
   visible_ = false;
   for (int index = 0; index < 2; ++index) {
-    // Keeps a press already pending from an earlier hide of this same press.
     release_pending_[index] =
         release_pending_[index] ||
         (hands_[index].trigger_down && hands_[index].captured);
@@ -597,7 +568,7 @@ void VirtualKeyboard::Commit(const std::string& text,
                              VirtualKeyboardOutput* output) {
   output->text.push_back(text);
   if (shift_) {
-    shift_ = false;  // one-shot, like a phone keyboard
+    shift_ = false;
     RebuildLayout();
   }
 }
@@ -666,8 +637,6 @@ void VirtualKeyboard::OpenAccents(int hand, int key) {
   const bool upper = IsLetter(held.text) ? shift_ != caps_lock_ : shift_;
   const std::vector<std::string> texts = AccentsFor(held, Output(held), upper);
   if (texts.empty()) return;
-  // Up to a full row wide; more choices (two-person skin tones) wrap onto
-  // further rows. Above the key when they fit, else below it.
   const int count = static_cast<int>(texts.size());
   const int columns = std::min(count, kColumns);
   const int rows = (count + columns - 1) / columns;
@@ -707,7 +676,6 @@ void VirtualKeyboard::Drag(Hand* hand, const VirtualKeyboardPointer& pointer) {
                   pointer.aim.position.y + direction.y * hand->drag_distance,
                   pointer.aim.position.z + direction.z * hand->drag_distance};
   if (head_valid_) {
-    // Turn the panel's face (+Z) toward the head, upright.
     const Vec3 offset = QuatRotate(panel_.orientation, hand->drag_offset);
     const Vec3 centre = Sub(grab, offset);
     Vec3 normal = Sub(head_.position, centre);
@@ -730,11 +698,9 @@ VirtualKeyboardOutput VirtualKeyboard::Update(
   bool held_over[2] = {false, false};
   for (int index = 0; index < 2; ++index) {
     if (!release_pending_[index]) continue;
-    // Losing the aim pose is not a release: the trigger is read regardless.
     held_over[index] = pointers[index].trigger > kTriggerRelease;
     release_pending_[index] = held_over[index];
   }
-  // Decided once per frame, or one moving hand starves the other's cursor.
   const bool cursor_redraw_due =
       now_ns - cursor_drawn_ns_ >= kCursorRedrawIntervalNs;
   for (int index = 0; index < 2 && visible_; ++index) {
@@ -744,7 +710,6 @@ VirtualKeyboardOutput VirtualKeyboard::Update(
 
     const bool was_down = hand.trigger_down;
     if (!pointer.valid) {
-      // A drag survives a dropped aim pose; the trigger decides.
       hand.trigger_down =
           hand.dragging && pointer.trigger > kTriggerRelease;
     } else if (was_down) {
@@ -795,7 +760,6 @@ VirtualKeyboardOutput VirtualKeyboard::Update(
         if (u >= key.u0 && u < key.u1 && v >= key.v0 && v < key.v1)
           selected = static_cast<int>(cell);
       }
-      // Still resting on the held key keeps the first accent.
       if (selected < 0 && hovered == accents_.key) selected = 0;
       if (selected != accents_.selected) {
         accents_.selected = selected;
@@ -821,11 +785,7 @@ VirtualKeyboardOutput VirtualKeyboard::Update(
         hand.repeat_at_ns = now_ns + kRepeatDelayNs;
         output.haptic[index] = true;
         Touch();
-        // Text keys type on release, so a long press can pick an accent and
-        // sliding off cancels. Activate may rebuild the layout and clear
-        // pressed/hovered.
         const VirtualKey key = keys_[hovered];
-        // A press on the emoji grid may turn into dragging it.
         hand.scroll_anchor_v = v;
         hand.scroll_anchor = emoji_scroll_;
         if (key.action != A::kText) Activate(key, &output);
@@ -836,11 +796,9 @@ VirtualKeyboardOutput VirtualKeyboard::Update(
                               keys_[hand.pressed].emoji &&
                               keys_[hand.pressed].action == A::kText;
       if (accents_.hand == index) {
-        // The accent row owns this press until it is released.
       } else if (hit && (hand.scrolling ||
                          (grid_press && std::abs(v - hand.scroll_anchor_v) >
                                             kScrollStartRows * row_height))) {
-        // Dragging the grid scrolls it, like a phone; nothing is typed.
         if (!hand.scrolling) {
           hand.scrolling = true;
           hand.pressed = -1;
@@ -884,8 +842,7 @@ VirtualKeyboardOutput VirtualKeyboard::Update(
       }
     }
 
-    // The thumbstick moves the caret while this hand points at the panel.
-    if (!visible_) break;  // Close hid the panel above
+    if (!visible_) break;
     int direction = 0;
     if (hand.over_panel && !hand.dragging) {
       const float x = pointer.thumbstick_x;
@@ -905,7 +862,6 @@ VirtualKeyboardOutput VirtualKeyboard::Update(
     }
     hand.stick_direction = direction;
 
-    // Up and down on the stick scroll the emoji grid a row at a time.
     int scroll = 0;
     if (emoji_mode_ && hand.over_panel && !hand.dragging) {
       const float y = pointer.thumbstick_y;
@@ -926,4 +882,4 @@ VirtualKeyboardOutput VirtualKeyboard::Update(
   return output;
 }
 
-}  // namespace melon::vr
+}

@@ -1,6 +1,3 @@
-/* s_logbf.c -- float version of s_logb.c.
- * Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
- */
 
 /*
  * ====================================================
@@ -20,18 +17,18 @@ __FBSDID("$FreeBSD$");
 #include "math_private.h"
 
 static const float
-two25 = 3.355443200e+07;		/* 0x4c000000 */
+two25 = 3.355443200e+07;
 
 float
 logbf(float x)
 {
 	int32_t ix;
 	GET_FLOAT_WORD(ix,x);
-	ix &= 0x7fffffff;			/* high |x| */
+	ix &= 0x7fffffff;
 	if(ix==0) return (float)-1.0/fabsf(x);
 	if(ix>=0x7f800000) return x*x;
 	if(ix<0x00800000) {
-		x *= two25;		 /* convert subnormal x to normal */
+		x *= two25;
 		GET_FLOAT_WORD(ix,x);
 		ix &= 0x7fffffff;
 		return (float) ((ix>>23)-127-25);

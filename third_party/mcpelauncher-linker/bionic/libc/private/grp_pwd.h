@@ -37,7 +37,6 @@ struct group_state_t {
   group group_;
   char* group_members_[2];
   char group_name_buffer_[kGrpPwdBufferSize];
-  // Must be last so init_group_state can run a simple memset for the above
   ssize_t getgrent_idx;
 };
 

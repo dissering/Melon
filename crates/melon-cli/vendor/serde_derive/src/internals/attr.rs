@@ -11,13 +11,6 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{token, Ident, Lifetime, Token};
 
-// This module handles parsing of `#[serde(...)]` attributes. The entrypoints
-// are `attr::Container::from_ast`, `attr::Variant::from_ast`, and
-// `attr::Field::from_ast`. Each returns an instance of the corresponding
-// struct. Note that none of them return a Result. Unrecognized, malformed, or
-// duplicated attributes result in a span_err but otherwise are ignored. The
-// user will see errors simultaneously for all bad attributes in the crate
-// rather than just the first.
 
 pub use crate::internals::case::RenameRule;
 
@@ -141,8 +134,6 @@ pub struct RenameAllRules {
 }
 
 impl RenameAllRules {
-    /// Returns a new `RenameAllRules` with the individual rules of `self` and
-    /// `other_rules` joined by `RenameRules::or`.
     pub fn or(self, other_rules: Self) -> Self {
         Self {
             serialize: self.serialize.or(other_rules.serialize),
@@ -151,7 +142,6 @@ impl RenameAllRules {
     }
 }
 
-/// Represents struct or enum attribute information.
 pub struct Container {
     name: MultiName,
     transparent: bool,
@@ -169,56 +159,26 @@ pub struct Container {
     identifier: Identifier,
     serde_path: Option<syn::Path>,
     is_packed: bool,
-    /// Error message generated when type can't be deserialized
     expecting: Option<String>,
     non_exhaustive: bool,
 }
 
-/// Styles of representing an enum.
 pub enum TagType {
-    /// The default.
-    ///
-    /// ```json
-    /// {"variant1": {"key1": "value1", "key2": "value2"}}
-    /// ```
     External,
 
-    /// `#[serde(tag = "type")]`
-    ///
-    /// ```json
-    /// {"type": "variant1", "key1": "value1", "key2": "value2"}
-    /// ```
     Internal { tag: String },
 
-    /// `#[serde(tag = "t", content = "c")]`
-    ///
-    /// ```json
-    /// {"t": "variant1", "c": {"key1": "value1", "key2": "value2"}}
-    /// ```
     Adjacent { tag: String, content: String },
 
-    /// `#[serde(untagged)]`
-    ///
-    /// ```json
-    /// {"key1": "value1", "key2": "value2"}
-    /// ```
     None,
 }
 
-/// Whether this enum represents the fields of a struct or the variants of an
-/// enum.
 #[derive(Copy, Clone)]
 pub enum Identifier {
-    /// It does not.
     No,
 
-    /// This enum represents the fields of a struct. All of the variants must be
-    /// unit variants, except possibly one which is annotated with
-    /// `#[serde(other)]` and is a newtype variant.
     Field,
 
-    /// This enum represents the variants of an enum. All of the variants must
-    /// be unit variants.
     Variant,
 }
 
@@ -233,7 +193,6 @@ impl Identifier {
 }
 
 impl Container {
-    /// Extract out the `#[serde(...)]` attributes from an item.
     pub fn from_ast(cx: &Ctxt, item: &syn::DeriveInput) -> Self {
         let mut ser_name = Attr::none(cx, RENAME);
         let mut de_name = Attr::none(cx, RENAME);
@@ -274,14 +233,10 @@ impl Container {
 
             if let Err(err) = attr.parse_nested_meta(|meta| {
                 if meta.path == RENAME {
-                    // #[serde(rename = "foo")]
-                    // #[serde(rename(serialize = "foo", deserialize = "bar"))]
                     let (ser, de) = get_renames(cx, RENAME, &meta)?;
                     ser_name.set_opt(&meta.path, ser.as_ref().map(Name::from));
                     de_name.set_opt(&meta.path, de.as_ref().map(Name::from));
                 } else if meta.path == RENAME_ALL {
-                    // #[serde(rename_all = "foo")]
-                    // #[serde(rename_all(serialize = "foo", deserialize = "bar"))]
                     let one_name = meta.input.peek(Token![=]);
                     let (ser, de) = get_renames(cx, RENAME_ALL, &meta)?;
                     if let Some(ser) = ser {
@@ -301,8 +256,6 @@ impl Container {
                         }
                     }
                 } else if meta.path == RENAME_ALL_FIELDS {
-                    // #[serde(rename_all_fields = "foo")]
-                    // #[serde(rename_all_fields(serialize = "foo", deserialize = "bar"))]
                     let one_name = meta.input.peek(Token![=]);
                     let (ser, de) = get_renames(cx, RENAME_ALL_FIELDS, &meta)?;
 
@@ -339,14 +292,11 @@ impl Container {
                         }
                     }
                 } else if meta.path == TRANSPARENT {
-                    // #[serde(transparent)]
                     transparent.set_true(meta.path);
                 } else if meta.path == DENY_UNKNOWN_FIELDS {
-                    // #[serde(deny_unknown_fields)]
                     deny_unknown_fields.set_true(meta.path);
                 } else if meta.path == DEFAULT {
                     if meta.input.peek(Token![=]) {
-                        // #[serde(default = "...")]
                         if let Some(path) = parse_lit_into_expr_path(cx, DEFAULT, &meta)? {
                             match &item.data {
                                 syn::Data::Struct(syn::DataStruct { fields, .. }) => match fields {
@@ -369,7 +319,6 @@ impl Container {
                             }
                         }
                     } else {
-                        // #[serde(default)]
                         match &item.data {
                             syn::Data::Struct(syn::DataStruct { fields, .. }) => match fields {
                                 syn::Fields::Named(_) | syn::Fields::Unnamed(_) => {
@@ -391,13 +340,10 @@ impl Container {
                         }
                     }
                 } else if meta.path == BOUND {
-                    // #[serde(bound = "T: SomeBound")]
-                    // #[serde(bound(serialize = "...", deserialize = "..."))]
                     let (ser, de) = get_where_predicates(cx, &meta)?;
                     ser_bound.set_opt(&meta.path, ser);
                     de_bound.set_opt(&meta.path, de);
                 } else if meta.path == UNTAGGED {
-                    // #[serde(untagged)]
                     match item.data {
                         syn::Data::Enum(_) => {
                             untagged.set_true(&meta.path);
@@ -412,7 +358,6 @@ impl Container {
                         }
                     }
                 } else if meta.path == TAG {
-                    // #[serde(tag = "type")]
                     if let Some(s) = get_lit_str(cx, TAG, &meta)? {
                         match &item.data {
                             syn::Data::Enum(_) => {
@@ -434,7 +379,6 @@ impl Container {
                         }
                     }
                 } else if meta.path == CONTENT {
-                    // #[serde(content = "c")]
                     if let Some(s) = get_lit_str(cx, CONTENT, &meta)? {
                         match &item.data {
                             syn::Data::Enum(_) => {
@@ -451,22 +395,18 @@ impl Container {
                         }
                     }
                 } else if meta.path == FROM {
-                    // #[serde(from = "Type")]
                     if let Some(from_ty) = parse_lit_into_ty(cx, FROM, &meta)? {
                         type_from.set_opt(&meta.path, Some(from_ty));
                     }
                 } else if meta.path == TRY_FROM {
-                    // #[serde(try_from = "Type")]
                     if let Some(try_from_ty) = parse_lit_into_ty(cx, TRY_FROM, &meta)? {
                         type_try_from.set_opt(&meta.path, Some(try_from_ty));
                     }
                 } else if meta.path == INTO {
-                    // #[serde(into = "Type")]
                     if let Some(into_ty) = parse_lit_into_ty(cx, INTO, &meta)? {
                         type_into.set_opt(&meta.path, Some(into_ty));
                     }
                 } else if meta.path == REMOTE {
-                    // #[serde(remote = "...")]
                     if let Some(path) = parse_lit_into_path(cx, REMOTE, &meta)? {
                         if is_primitive_path(&path, "Self") {
                             remote.set(&meta.path, item.ident.clone().into());
@@ -475,18 +415,14 @@ impl Container {
                         }
                     }
                 } else if meta.path == FIELD_IDENTIFIER {
-                    // #[serde(field_identifier)]
                     field_identifier.set_true(&meta.path);
                 } else if meta.path == VARIANT_IDENTIFIER {
-                    // #[serde(variant_identifier)]
                     variant_identifier.set_true(&meta.path);
                 } else if meta.path == CRATE {
-                    // #[serde(crate = "foo")]
                     if let Some(path) = parse_lit_into_path(cx, CRATE, &meta)? {
                         serde_path.set(&meta.path, path);
                     }
                 } else if meta.path == EXPECTING {
-                    // #[serde(expecting = "a message")]
                     if let Some(s) = get_lit_str(cx, EXPECTING, &meta)? {
                         expecting.set(&meta.path, s.value());
                     }
@@ -608,8 +544,6 @@ impl Container {
         self.serde_path.as_ref()
     }
 
-    /// Error message generated when type can't be deserialized.
-    /// If `None`, default message will be used
     pub fn expecting(&self) -> Option<&str> {
         self.expecting.as_ref().map(String::as_ref)
     }
@@ -634,7 +568,6 @@ fn decide_tag(
         (None, None, None) => TagType::External,
         (Some(_), None, None) => TagType::None,
         (None, Some((_, tag)), None) => {
-            // Check that there are no tuple variants.
             if let syn::Data::Enum(data) = &item.data {
                 for variant in &data.variants {
                     match &variant.fields {
@@ -656,7 +589,7 @@ fn decide_tag(
             let msg = "enum cannot be both untagged and internally tagged";
             cx.error_spanned_by(untagged_tokens, msg);
             cx.error_spanned_by(tag_tokens, msg);
-            TagType::External // doesn't matter, will error
+            TagType::External
         }
         (None, None, Some((content_tokens, _))) => {
             let msg = "#[serde(tag = \"...\", content = \"...\")] must be used together";
@@ -724,7 +657,6 @@ fn decide_identifier(
     }
 }
 
-/// Represents variant attribute information
 pub struct Variant {
     name: MultiName,
     rename_all_rules: RenameAllRules,
@@ -774,8 +706,6 @@ impl Variant {
 
             if let Err(err) = attr.parse_nested_meta(|meta| {
                 if meta.path == RENAME {
-                    // #[serde(rename = "foo")]
-                    // #[serde(rename(serialize = "foo", deserialize = "bar"))]
                     let (ser, de) = get_multiple_renames(cx, &meta)?;
                     ser_name.set_opt(&meta.path, ser.as_ref().map(Name::from));
                     for de_value in de {
@@ -783,13 +713,10 @@ impl Variant {
                         de_aliases.insert(&meta.path, Name::from(&de_value));
                     }
                 } else if meta.path == ALIAS {
-                    // #[serde(alias = "foo")]
                     if let Some(s) = get_lit_str(cx, ALIAS, &meta)? {
                         de_aliases.insert(&meta.path, Name::from(&s));
                     }
                 } else if meta.path == RENAME_ALL {
-                    // #[serde(rename_all = "foo")]
-                    // #[serde(rename_all(serialize = "foo", deserialize = "bar"))]
                     let one_name = meta.input.peek(Token![=]);
                     let (ser, de) = get_renames(cx, RENAME_ALL, &meta)?;
                     if let Some(ser) = ser {
@@ -809,26 +736,19 @@ impl Variant {
                         }
                     }
                 } else if meta.path == SKIP {
-                    // #[serde(skip)]
                     skip_serializing.set_true(&meta.path);
                     skip_deserializing.set_true(&meta.path);
                 } else if meta.path == SKIP_DESERIALIZING {
-                    // #[serde(skip_deserializing)]
                     skip_deserializing.set_true(&meta.path);
                 } else if meta.path == SKIP_SERIALIZING {
-                    // #[serde(skip_serializing)]
                     skip_serializing.set_true(&meta.path);
                 } else if meta.path == OTHER {
-                    // #[serde(other)]
                     other.set_true(&meta.path);
                 } else if meta.path == BOUND {
-                    // #[serde(bound = "T: SomeBound")]
-                    // #[serde(bound(serialize = "...", deserialize = "..."))]
                     let (ser, de) = get_where_predicates(cx, &meta)?;
                     ser_bound.set_opt(&meta.path, ser);
                     de_bound.set_opt(&meta.path, de);
                 } else if meta.path == WITH {
-                    // #[serde(with = "...")]
                     if let Some(path) = parse_lit_into_expr_path(cx, WITH, &meta)? {
                         let mut ser_path = path.clone();
                         ser_path
@@ -844,25 +764,21 @@ impl Variant {
                         deserialize_with.set(&meta.path, de_path);
                     }
                 } else if meta.path == SERIALIZE_WITH {
-                    // #[serde(serialize_with = "...")]
                     if let Some(path) = parse_lit_into_expr_path(cx, SERIALIZE_WITH, &meta)? {
                         serialize_with.set(&meta.path, path);
                     }
                 } else if meta.path == DESERIALIZE_WITH {
-                    // #[serde(deserialize_with = "...")]
                     if let Some(path) = parse_lit_into_expr_path(cx, DESERIALIZE_WITH, &meta)? {
                         deserialize_with.set(&meta.path, path);
                     }
                 } else if meta.path == BORROW {
                     let borrow_attribute = if meta.input.peek(Token![=]) {
-                        // #[serde(borrow = "'a + 'b")]
                         let lifetimes = parse_lit_into_lifetimes(cx, &meta)?;
                         BorrowAttribute {
                             path: meta.path.clone(),
                             lifetimes: Some(lifetimes),
                         }
                     } else {
-                        // #[serde(borrow)]
                         BorrowAttribute {
                             path: meta.path.clone(),
                             lifetimes: None,
@@ -974,7 +890,6 @@ impl Variant {
     }
 }
 
-/// Represents field attribute information
 pub struct Field {
     name: MultiName,
     skip_serializing: bool,
@@ -991,13 +906,9 @@ pub struct Field {
     transparent: bool,
 }
 
-/// Represents the default to use for a field when deserializing.
 pub enum Default {
-    /// Field must always be specified because it does not have a default.
     None,
-    /// The default is given by `std::default::Default::default()`.
     Default,
-    /// The default is given by this function.
     Path(syn::ExprPath),
 }
 
@@ -1011,7 +922,6 @@ impl Default {
 }
 
 impl Field {
-    /// Extract out the `#[serde(...)]` attributes from a struct field.
     pub fn from_ast(
         cx: &Ctxt,
         index: usize,
@@ -1073,8 +983,6 @@ impl Field {
 
             if let Err(err) = attr.parse_nested_meta(|meta| {
                 if meta.path == RENAME {
-                    // #[serde(rename = "foo")]
-                    // #[serde(rename(serialize = "foo", deserialize = "bar"))]
                     let (ser, de) = get_multiple_renames(cx, &meta)?;
                     ser_name.set_opt(&meta.path, ser.as_ref().map(Name::from));
                     for de_value in de {
@@ -1082,47 +990,37 @@ impl Field {
                         de_aliases.insert(&meta.path, Name::from(&de_value));
                     }
                 } else if meta.path == ALIAS {
-                    // #[serde(alias = "foo")]
                     if let Some(s) = get_lit_str(cx, ALIAS, &meta)? {
                         de_aliases.insert(&meta.path, Name::from(&s));
                     }
                 } else if meta.path == DEFAULT {
                     if meta.input.peek(Token![=]) {
-                        // #[serde(default = "...")]
                         if let Some(path) = parse_lit_into_expr_path(cx, DEFAULT, &meta)? {
                             default.set(&meta.path, Default::Path(path));
                         }
                     } else {
-                        // #[serde(default)]
                         default.set(&meta.path, Default::Default);
                     }
                 } else if meta.path == SKIP_SERIALIZING {
-                    // #[serde(skip_serializing)]
                     skip_serializing.set_true(&meta.path);
                 } else if meta.path == SKIP_DESERIALIZING {
-                    // #[serde(skip_deserializing)]
                     skip_deserializing.set_true(&meta.path);
                 } else if meta.path == SKIP {
-                    // #[serde(skip)]
                     skip_serializing.set_true(&meta.path);
                     skip_deserializing.set_true(&meta.path);
                 } else if meta.path == SKIP_SERIALIZING_IF {
-                    // #[serde(skip_serializing_if = "...")]
                     if let Some(path) = parse_lit_into_expr_path(cx, SKIP_SERIALIZING_IF, &meta)? {
                         skip_serializing_if.set(&meta.path, path);
                     }
                 } else if meta.path == SERIALIZE_WITH {
-                    // #[serde(serialize_with = "...")]
                     if let Some(path) = parse_lit_into_expr_path(cx, SERIALIZE_WITH, &meta)? {
                         serialize_with.set(&meta.path, path);
                     }
                 } else if meta.path == DESERIALIZE_WITH {
-                    // #[serde(deserialize_with = "...")]
                     if let Some(path) = parse_lit_into_expr_path(cx, DESERIALIZE_WITH, &meta)? {
                         deserialize_with.set(&meta.path, path);
                     }
                 } else if meta.path == WITH {
-                    // #[serde(with = "...")]
                     if let Some(path) = parse_lit_into_expr_path(cx, WITH, &meta)? {
                         let mut ser_path = path.clone();
                         ser_path
@@ -1138,14 +1036,11 @@ impl Field {
                         deserialize_with.set(&meta.path, de_path);
                     }
                 } else if meta.path == BOUND {
-                    // #[serde(bound = "T: SomeBound")]
-                    // #[serde(bound(serialize = "...", deserialize = "..."))]
                     let (ser, de) = get_where_predicates(cx, &meta)?;
                     ser_bound.set_opt(&meta.path, ser);
                     de_bound.set_opt(&meta.path, de);
                 } else if meta.path == BORROW {
                     if meta.input.peek(Token![=]) {
-                        // #[serde(borrow = "'a + 'b")]
                         let lifetimes = parse_lit_into_lifetimes(cx, &meta)?;
                         if let Ok(borrowable) = borrowable_lifetimes(cx, &ident, field) {
                             for lifetime in &lifetimes {
@@ -1160,18 +1055,15 @@ impl Field {
                             borrowed_lifetimes.set(&meta.path, lifetimes);
                         }
                     } else {
-                        // #[serde(borrow)]
                         if let Ok(borrowable) = borrowable_lifetimes(cx, &ident, field) {
                             borrowed_lifetimes.set(&meta.path, borrowable);
                         }
                     }
                 } else if meta.path == GETTER {
-                    // #[serde(getter = "...")]
                     if let Some(path) = parse_lit_into_expr_path(cx, GETTER, &meta)? {
                         getter.set(&meta.path, path);
                     }
                 } else if meta.path == FLATTEN {
-                    // #[serde(flatten)]
                     flatten.set_true(&meta.path);
                 } else {
                     let path = meta.path.to_token_stream().to_string().replace(' ', "");
@@ -1185,24 +1077,12 @@ impl Field {
             }
         }
 
-        // If skip_deserializing, initialize the field to Default::default() unless a
-        // different default is specified by `#[serde(default = "...")]` on
-        // ourselves or our container (e.g. the struct we are in).
         if container_default.is_none() && skip_deserializing.0.value.is_some() {
             default.set_if_none(Default::Default);
         }
 
         let mut borrowed_lifetimes = borrowed_lifetimes.get().unwrap_or_default();
         if !borrowed_lifetimes.is_empty() {
-            // Cow<str> and Cow<[u8]> never borrow by default:
-            //
-            //     impl<'de, 'a, T: ?Sized> Deserialize<'de> for Cow<'a, T>
-            //
-            // A #[serde(borrow)] attribute enables borrowing that corresponds
-            // roughly to these impls:
-            //
-            //     impl<'de: 'a, 'a> Deserialize<'de> for Cow<'a, str>
-            //     impl<'de: 'a, 'a> Deserialize<'de> for Cow<'a, [u8]>
             if is_cow(&field.ty, is_str) {
                 let mut path = syn::Path {
                     leading_colon: None,
@@ -1239,8 +1119,6 @@ impl Field {
                 deserialize_with.set_if_none(expr);
             }
         } else if is_implicitly_borrowed(&field.ty) {
-            // Types &str and &[u8] are always implicitly borrowed. No need for
-            // a #[serde(borrow)].
             collect_lifetimes(&field.ty, &mut borrowed_lifetimes);
         }
 
@@ -1536,8 +1414,6 @@ fn parse_lit_into_ty(
     })
 }
 
-// Parses a string literal like "'a + 'b + 'c" containing a nonempty list of
-// lifetimes separated by `+`.
 fn parse_lit_into_lifetimes(
     cx: &Ctxt,
     meta: &ParseNestedMeta,
@@ -1584,28 +1460,6 @@ fn is_implicitly_borrowed_reference(ty: &syn::Type) -> bool {
     is_reference(ty, is_str) || is_reference(ty, is_slice_u8)
 }
 
-// Whether the type looks like it might be `std::borrow::Cow<T>` where elem="T".
-// This can have false negatives and false positives.
-//
-// False negative:
-//
-//     use std::borrow::Cow as Pig;
-//
-//     #[derive(Deserialize)]
-//     struct S<'a> {
-//         #[serde(borrow)]
-//         pig: Pig<'a, str>,
-//     }
-//
-// False positive:
-//
-//     type str = [i16];
-//
-//     #[derive(Deserialize)]
-//     struct S<'a> {
-//         #[serde(borrow)]
-//         cow: Cow<'a, str>,
-//     }
 fn is_cow(ty: &syn::Type, elem: fn(&syn::Type) -> bool) -> bool {
     let path = match ungroup(ty) {
         syn::Type::Path(ty) => &ty.path,
@@ -1654,26 +1508,6 @@ fn is_option(ty: &syn::Type, elem: fn(&syn::Type) -> bool) -> bool {
         }
 }
 
-// Whether the type looks like it might be `&T` where elem="T". This can have
-// false negatives and false positives.
-//
-// False negative:
-//
-//     type Yarn = str;
-//
-//     #[derive(Deserialize)]
-//     struct S<'a> {
-//         r: &'a Yarn,
-//     }
-//
-// False positive:
-//
-//     type str = [i16];
-//
-//     #[derive(Deserialize)]
-//     struct S<'a> {
-//         r: &'a str,
-//     }
 fn is_reference(ty: &syn::Type, elem: fn(&syn::Type) -> bool) -> bool {
     match ungroup(ty) {
         syn::Type::Reference(ty) => ty.mutability.is_none() && elem(&ty.elem),
@@ -1706,13 +1540,6 @@ fn is_primitive_path(path: &syn::Path, primitive: &str) -> bool {
         && path.segments[0].arguments.is_empty()
 }
 
-// All lifetimes that this type could borrow from a Deserializer.
-//
-// For example a type `S<'a, 'b>` could borrow `'a` and `'b`. On the other hand
-// a type `for<'a> fn(&'a str)` could not borrow `'a` from the Deserializer.
-//
-// This is used when there is an explicit or implicit `#[serde(borrow)]`
-// attribute on the field so there must be at least one borrowable lifetime.
 fn borrowable_lifetimes(
     cx: &Ctxt,
     name: &Name,

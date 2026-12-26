@@ -31,10 +31,6 @@
 
 static atomic_int pmsg_fd;
 
-// pmsg_fd should only beopened once.  If we see that pmsg_fd is uninitialized, we open "/dev/pmsg0"
-// then attempt to compare/exchange it into pmsg_fd.  If the compare/exchange was successful, then
-// that will be the fd used for the duration of the program, otherwise a different thread has
-// already opened and written the fd to the atomic, so close the new fd and return.
 static void GetPmsgFd() {
   if (pmsg_fd != 0) {
     return;
@@ -89,25 +85,6 @@ int PmsgWrite(log_id_t logId, struct timespec* ts, struct iovec* vec, size_t nr)
     return -EBADF;
   }
 
-  /*
-   *  struct {
-   *      // what we provide to pstore
-   *      android_pmsg_log_header_t pmsgHeader;
-   *      // what we provide to file
-   *      android_log_header_t header;
-   *      // caller provides
-   *      union {
-   *          struct {
-   *              char     prio;
-   *              char     payload[];
-   *          } string;
-   *          struct {
-   *              uint32_t tag
-   *              char     payload[];
-   *          } binary;
-   *      };
-   *  };
-   */
 
   pmsgHeader.magic = LOGGER_MAGIC;
   pmsgHeader.len = sizeof(pmsgHeader) + sizeof(header);
@@ -151,15 +128,6 @@ int PmsgWrite(log_id_t logId, struct timespec* ts, struct iovec* vec, size_t nr)
   return ret;
 }
 
-/*
- * Virtual pmsg filesystem
- *
- * Payload will comprise the string "<basedir>:<basefile>\0<content>" to a
- * maximum of LOGGER_ENTRY_MAX_PAYLOAD, but scaled to the last newline in the
- * file.
- *
- * Will hijack the header.realtime.tv_nsec field for a sequence number in usec.
- */
 
 static inline const char* strnrchr(const char* buf, size_t len, char c) {
   const char* cp = buf + len;
@@ -171,7 +139,6 @@ static inline const char* strnrchr(const char* buf, size_t len, char c) {
   return cp;
 }
 
-/* Write a buffer as filename references (tag = <basedir>:<basename>) */
 ssize_t __android_log_pmsg_file_write(log_id_t logId, char prio, const char* filename,
                                       const char* buf, size_t len) {
   size_t length, packet_len;
@@ -180,11 +147,10 @@ ssize_t __android_log_pmsg_file_write(log_id_t logId, char prio, const char* fil
   struct timespec ts;
   struct iovec vec[3];
 
-  /* Make sure the logId value is not a bad idea */
-  if ((logId == LOG_ID_KERNEL) ||   /* Verbotten */
-      (logId == LOG_ID_EVENTS) ||   /* Do not support binary content */
-      (logId == LOG_ID_SECURITY) || /* Bad idea to allow */
-      ((unsigned)logId >= 32)) {    /* fit within logMask on arch32 */
+  if ((logId == LOG_ID_KERNEL) ||
+      (logId == LOG_ID_EVENTS) ||
+      (logId == LOG_ID_SECURITY) ||
+      ((unsigned)logId >= 32)) {
     return -EINVAL;
   }
 

@@ -1,9 +1,6 @@
 #ifndef MELON_COMPAT_BIONIC_ABI_EXPORTS_H_
 #define MELON_COMPAT_BIONIC_ABI_EXPORTS_H_
 
-// Transitional ABI exports retained for the isolated legacy runtime. New
-// Android libraries must register owned symbols through the per-SONAME linker
-// API instead of adding process-global functions here.
 
 #include <pthread.h>
 #include <sys/types.h>
@@ -16,17 +13,10 @@
 
 #include "compat/bionic_stdio_runtime.h"
 
-// Updated by the legacy loader after libroblox is mapped. The abort bridge
-// uses it only to report a caller-relative diagnostic offset.
 extern volatile uintptr_t g_melon_abort_libroblox_base;
 
-// Bionic x86-64 defines pthread_mutexattr_t as an eight-byte long. Keep that
-// guest layout explicit instead of exposing the incompatible host libc type.
 using MelonBionicMutexAttr = int64_t;
 
-// Bionic LP64 pthread_attr_t: 56 bytes with explicit field offsets. The host
-// glibc layout is opaque and wider on aarch64, so guest buffers must be read
-// and written through this struct only.
 struct MelonBionicPthreadAttr {
   std::uint32_t flags;
   void* stack_base;
@@ -111,6 +101,6 @@ extern void* melon_gameactivity_on_surface_created_native;
 extern void* melon_gameactivity_on_surface_changed_native;
 extern void* melon_gameactivity_on_surface_redraw_needed_native;
 
-}  // extern "C"
+}
 
-#endif  // MELON_COMPAT_BIONIC_ABI_EXPORTS_H_
+#endif

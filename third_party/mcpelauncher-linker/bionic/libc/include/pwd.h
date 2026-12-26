@@ -73,7 +73,6 @@ struct passwd {
 #ifdef __LP64__
   char* pw_gecos;
 #else
-  /* Note: On LP32, we define pw_gecos to pw_passwd since they're both NULL. */
 # define pw_gecos pw_passwd
 #endif
   char* pw_dir;
@@ -83,7 +82,6 @@ struct passwd {
 struct passwd* getpwnam(const char* __name);
 struct passwd* getpwuid(uid_t __uid);
 
-/* Note: Android has thousands and thousands of ids to iterate through */
 struct passwd* getpwent(void) __INTRODUCED_IN(26);
 
 void setpwent(void) __INTRODUCED_IN(26);

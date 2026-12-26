@@ -14,7 +14,7 @@ void Clear(std::string& value) {
   volatile char* bytes = value.empty() ? nullptr : value.data();
   for (size_t i = 0; i < value.size(); ++i) bytes[i] = '\0';
 }
-}  // namespace
+}
 
 int main(int argc, char**) {
   if (argc != 1) return 1;

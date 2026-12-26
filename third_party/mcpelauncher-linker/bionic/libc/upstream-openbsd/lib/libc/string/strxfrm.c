@@ -1,4 +1,3 @@
-/*	$OpenBSD: strxfrm.c,v 1.7 2015/08/31 02:53:57 guenther Exp $ */
 /*-
  * Copyright (c) 1990 The Regents of the University of California.
  * All rights reserved.
@@ -33,18 +32,10 @@
 
 #include <string.h>
 
-/*
- * Transform src, storing the result in dst, such that
- * strcmp() on transformed strings returns what strcoll()
- * on the original untransformed strings would return.
- */
 size_t
 strxfrm(char *dst, const char *src, size_t n)
 {
 
-	/*
-	 * Since locales are unimplemented, this is just a copy.
-	 */
 	if (n == 0)
 		return (strlen(src));
 	return (strlcpy(dst, src, n));

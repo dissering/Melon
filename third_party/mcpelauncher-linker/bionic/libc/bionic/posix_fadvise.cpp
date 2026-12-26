@@ -33,7 +33,6 @@
 extern "C" int __arm_fadvise64_64(int, int, off64_t, off64_t);
 extern "C" int __fadvise64(int, off64_t, off64_t, int);
 
-// No architecture actually has the 32-bit off_t system call.
 int posix_fadvise(int fd, off_t offset, off_t length, int advice) {
   return posix_fadvise64(fd, offset, length, advice);
 }

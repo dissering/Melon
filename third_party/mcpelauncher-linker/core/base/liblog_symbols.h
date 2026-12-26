@@ -40,5 +40,5 @@ struct LibLogFunctions {
 
 const std::optional<LibLogFunctions>& GetLibLogFunctions();
 
-}  // namespace base
-}  // namespace android
+}
+}

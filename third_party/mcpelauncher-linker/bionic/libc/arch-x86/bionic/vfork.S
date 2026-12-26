@@ -29,15 +29,13 @@
 #include <platform/bionic/tls_defines.h>
 #include <private/bionic_asm.h>
 
-// This custom code preserves the return address across the system call.
 
 ENTRY(vfork)
 __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(vfork)
-  popl    %ecx  // Grab the return address.
+  popl    %ecx
   .cfi_adjust_cfa_offset 4
   .cfi_rel_offset ecx, 0
 
-  // __get_tls()[TLS_SLOT_THREAD_ID]->cached_pid_ = 0
   movl    %gs:0, %eax
   movl    (TLS_SLOT_THREAD_ID * 4)(%eax), %eax
   movl    $0, 12(%eax)
@@ -50,5 +48,5 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(vfork)
   pushl   %eax
   call    __set_errno_internal
 1:
-  jmp     *%ecx  // Jump to the stored return address.
+  jmp     *%ecx
 END(vfork)

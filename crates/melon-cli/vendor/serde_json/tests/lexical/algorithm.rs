@@ -1,11 +1,9 @@
-// Adapted from https://github.com/Alexhuszagh/rust-lexical.
 
 use crate::lexical::algorithm::*;
 use crate::lexical::num::Float;
 
 #[test]
 fn float_fast_path_test() {
-    // valid
     let mantissa = (1 << f32::MANTISSA_SIZE) - 1;
     let (min_exp, max_exp) = f32::exponent_limit();
     for exp in min_exp..=max_exp {
@@ -13,19 +11,15 @@ fn float_fast_path_test() {
         assert!(f.is_some(), "should be valid {:?}.", (mantissa, exp));
     }
 
-    // Check slightly above valid exponents
     let f = fast_path::<f32>(123, 15);
     assert_eq!(f, Some(1.23e+17));
 
-    // Exponent is 1 too high, pushes over the mantissa.
     let f = fast_path::<f32>(123, 16);
     assert!(f.is_none());
 
-    // Mantissa is too large, checked_mul should overflow.
     let f = fast_path::<f32>(mantissa, 11);
     assert!(f.is_none());
 
-    // invalid exponents
     let (min_exp, max_exp) = f32::exponent_limit();
     let f = fast_path::<f32>(mantissa, min_exp - 1);
     assert!(f.is_none(), "exponent under min_exp");
@@ -36,7 +30,6 @@ fn float_fast_path_test() {
 
 #[test]
 fn double_fast_path_test() {
-    // valid
     let mantissa = (1 << f64::MANTISSA_SIZE) - 1;
     let (min_exp, max_exp) = f64::exponent_limit();
     for exp in min_exp..=max_exp {
@@ -44,7 +37,6 @@ fn double_fast_path_test() {
         assert!(f.is_some(), "should be valid {:?}.", (mantissa, exp));
     }
 
-    // invalid exponents
     let (min_exp, max_exp) = f64::exponent_limit();
     let f = fast_path::<f64>(mantissa, min_exp - 1);
     assert!(f.is_none(), "exponent under min_exp");

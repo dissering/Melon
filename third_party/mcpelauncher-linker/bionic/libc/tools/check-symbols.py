@@ -20,11 +20,9 @@ def GetSymbols(library, functions_or_variables):
   if library == 'libm' and arch == 'arm':
     api = '3'
 
-  # There were no 64-bit ABIs before API level 21.
   if '64' in arch:
     api = '21'
 
-  # What GCC calls aarch64, Android calls arm64.
   if arch == 'aarch64':
     arch = 'arm64'
 
@@ -32,7 +30,6 @@ def GetSymbols(library, functions_or_variables):
   symbols = set()
   for line in open(path, 'r'):
     symbols.add(line.rstrip())
-  #sys.stdout.write('%d %s in %s for %s\n' % (len(symbols), functions_or_variables, library, arch))
   return symbols
 
 def CheckSymbols(library, functions_or_variables):
@@ -44,11 +41,6 @@ def CheckSymbols(library, functions_or_variables):
 
   so_file = '%s/system/%s/%s.so' % (os.environ['ANDROID_PRODUCT_OUT'], lib_dir, library)
 
-  # Example readelf output:
-  #   264: 0001623c     4 FUNC    GLOBAL DEFAULT    8 cabsf
-  #   266: 00016244     4 FUNC    GLOBAL DEFAULT    8 dremf
-  #   267: 00019018     4 OBJECT  GLOBAL DEFAULT   11 __fe_dfl_env
-  #   268: 00000000     0 FUNC    GLOBAL DEFAULT  UND __aeabi_dcmplt
 
 
   r = re.compile(r' +\d+: [0-9a-f]+ +\d+ (FUNC|OBJECT) +\S+ +\S+ +\d+ (\S+)')
@@ -62,8 +54,6 @@ def CheckSymbols(library, functions_or_variables):
         actual_symbols.add(symbol)
       elif m.group(1) == 'OBJECT' and functions_or_variables == 'variables':
         actual_symbols.add(symbol)
-    #else:
-      #print 'ignoring: ' % line
 
   missing = expected_symbols - actual_symbols
   if len(missing) > 0:

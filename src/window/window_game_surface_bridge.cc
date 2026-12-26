@@ -43,7 +43,7 @@ Status RecordProductionResizeCommit(void*, const WindowSurfaceEvent& event) {
   return RecordResizeReadinessSurfaceCommit(event);
 }
 
-}  // namespace
+}
 
 WindowGameSurfaceConsumer MakeWindowGameSurfaceConsumer(
     runtime::RobloxGameSessionRuntime* runtime) {
@@ -166,5 +166,5 @@ WindowGameSurfaceDrainResult WindowGameSurfaceBridge::Fail(
   return {terminal_status_, drained_events};
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

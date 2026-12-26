@@ -29,7 +29,6 @@
 #include <ctype.h>
 #include <stdlib.h>
 
-// Parse a string like: 0, 2-4, 6.
 static int GetCpuCountFromString(const char* s) {
   int cpu_count = 0;
   int last_cpu = -1;

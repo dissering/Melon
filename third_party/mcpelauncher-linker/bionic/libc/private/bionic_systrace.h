@@ -18,9 +18,6 @@
 
 #include "platform/bionic/macros.h"
 
-// Tracing class for bionic. To begin a trace at a specified point:
-//   ScopedTrace("Trace message");
-// The trace will end when the contructor goes out of scope.
 
 class __LIBC_HIDDEN__ ScopedTrace {
  public:

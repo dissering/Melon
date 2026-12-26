@@ -98,9 +98,6 @@ std::string GetProperty(const std::string& key, const std::string& default_value
   if (it == g_properties.end()) return default_value;
   property_value = it->second;
 #endif
-  // If the property exists but is empty, also return the default value.
-  // Since we can't remove system properties, "empty" is traditionally
-  // the same as "missing" (this was true for cutils' property_get).
   return property_value.empty() ? default_value : property_value;
 }
 
@@ -125,7 +122,6 @@ static void WaitForPropertyCallback(void* data_ptr, const char*, const char* val
   }
 }
 
-// TODO: chrono_utils?
 static void DurationToTimeSpec(timespec& ts, const std::chrono::milliseconds d) {
   auto s = std::chrono::duration_cast<std::chrono::seconds>(d);
   auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(d - s);
@@ -133,7 +129,6 @@ static void DurationToTimeSpec(timespec& ts, const std::chrono::milliseconds d) 
   ts.tv_nsec = ns.count();
 }
 
-// TODO: boot_clock?
 using AbsTime = std::chrono::time_point<std::chrono::steady_clock>;
 
 static void UpdateTimeSpec(timespec& ts, std::chrono::milliseconds relative_timeout,
@@ -148,19 +143,12 @@ static void UpdateTimeSpec(timespec& ts, std::chrono::milliseconds relative_time
   }
 }
 
-// Waits for the system property `key` to be created.
-// Times out after `relative_timeout`.
-// Sets absolute_timeout which represents absolute time for the timeout.
-// Returns nullptr on timeout.
 static const prop_info* WaitForPropertyCreation(const std::string& key,
                                                 const std::chrono::milliseconds& relative_timeout,
                                                 const AbsTime& start_time) {
-  // Find the property's prop_info*.
   const prop_info* pi;
   unsigned global_serial = 0;
   while ((pi = __system_property_find(key.c_str())) == nullptr) {
-    // The property doesn't even exist yet.
-    // Wait for a global change and then look again.
     timespec ts;
     UpdateTimeSpec(ts, relative_timeout, start_time);
     if (!__system_property_wait(nullptr, global_serial, &global_serial, &ts)) return nullptr;
@@ -179,11 +167,9 @@ bool WaitForProperty(const std::string& key, const std::string& expected_value,
   data.done = false;
   while (true) {
     timespec ts;
-    // Check whether the property has the value we're looking for?
     __system_property_read_callback(pi, WaitForPropertyCallback, &data);
     if (data.done) return true;
 
-    // It didn't, so wait for the property to change before checking again.
     UpdateTimeSpec(ts, relative_timeout, start_time);
     uint32_t unused;
     if (!__system_property_wait(pi, data.last_read_serial, &unused, &ts)) return false;
@@ -209,10 +195,7 @@ CachedProperty::CachedProperty(const char* property_name)
 const char* CachedProperty::Get(bool* changed) {
   std::optional<uint32_t> initial_property_serial_ = cached_property_serial_;
 
-  // Do we have a `struct prop_info` yet?
   if (prop_info_ == nullptr) {
-    // `__system_property_find` is expensive, so only retry if a property
-    // has been created since last time we checked.
     uint32_t property_area_serial = __system_property_area_serial();
     if (property_area_serial != cached_area_serial_) {
       prop_info_ = __system_property_find(property_name_.c_str());
@@ -221,7 +204,6 @@ const char* CachedProperty::Get(bool* changed) {
   }
 
   if (prop_info_ != nullptr) {
-    // Only bother re-reading the property if it's actually changed since last time.
     uint32_t property_serial = __system_property_serial(prop_info_);
     if (property_serial != cached_property_serial_) {
       __system_property_read_callback(
@@ -229,8 +211,6 @@ const char* CachedProperty::Get(bool* changed) {
           [](void* data, const char*, const char* value, uint32_t serial) {
             CachedProperty* instance = reinterpret_cast<CachedProperty*>(data);
             instance->cached_property_serial_ = serial;
-            // Read only properties can be larger than PROP_VALUE_MAX, but also never change value
-            // or location, thus we return the pointer from the shared memory directly.
             if (instance->is_read_only_) {
               instance->read_only_property_ = value;
             } else {
@@ -254,5 +234,5 @@ const char* CachedProperty::Get(bool* changed) {
 
 #endif
 
-}  // namespace base
-}  // namespace android
+}
+}

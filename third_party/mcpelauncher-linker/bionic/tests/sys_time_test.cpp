@@ -23,7 +23,6 @@
 
 #include <android-base/file.h>
 
-// http://b/11383777
 TEST(sys_time, utimes_nullptr) {
   TemporaryFile tf;
   ASSERT_EQ(0, utimes(tf.path, nullptr));
@@ -133,13 +132,11 @@ TEST(sys_time, lutimes_EINVAL) {
 }
 
 TEST(sys_time, gettimeofday) {
-  // Try to ensure that our vdso gettimeofday is working.
   timeval tv1;
   ASSERT_EQ(0, gettimeofday(&tv1, nullptr));
   timeval tv2;
   ASSERT_EQ(0, syscall(__NR_gettimeofday, &tv2, nullptr));
 
-  // What's the difference between the two?
   tv2.tv_sec -= tv1.tv_sec;
   tv2.tv_usec -= tv1.tv_usec;
   if (tv2.tv_usec < 0) {
@@ -147,7 +144,6 @@ TEST(sys_time, gettimeofday) {
     tv2.tv_usec += 1000000;
   }
 
-  // To try to avoid flakiness we'll accept answers within 10,000us (0.01s).
   ASSERT_EQ(0, tv2.tv_sec);
   ASSERT_LT(tv2.tv_usec, 10'000);
 }

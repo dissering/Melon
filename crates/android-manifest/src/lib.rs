@@ -1,9 +1,3 @@
-//! Android binary XML (AXML) manifest identity parsing: string-pool
-//! decoding (UTF-8 and UTF-16) and the <manifest> element's
-//! package/versionName/versionCode/split attributes. Rust port of
-//! src/update/android_manifest.cc with identical bounds checks and
-//! error strings. Malformed UTF-8 in pool strings is lossily decoded
-//! (pool entries that matter are ASCII identifiers).
 
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -287,7 +281,6 @@ pub fn parse_android_manifest(binary_xml: &[u8]) -> ManifestIdentity {
     result
 }
 
-// -------------------------------------------------------------- C ABI --
 
 #[no_mangle]
 pub extern "C" fn melon_am_parse(data: *const u8, len: usize) -> *mut c_char {
@@ -338,10 +331,10 @@ mod tests {
         out.extend_from_slice(&28u16.to_le_bytes());
         out.extend_from_slice(&(size as u32).to_le_bytes());
         out.extend_from_slice(&(strings.len() as u32).to_le_bytes());
-        out.extend_from_slice(&0u32.to_le_bytes()); // styles
-        out.extend_from_slice(&0u32.to_le_bytes()); // flags: utf16
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
         out.extend_from_slice(&(strings_start as u32).to_le_bytes());
-        out.extend_from_slice(&0u32.to_le_bytes()); // styles start
+        out.extend_from_slice(&0u32.to_le_bytes());
         for off in &offsets {
             out.extend_from_slice(&off.to_le_bytes());
         }
@@ -379,25 +372,24 @@ mod tests {
     }
 
     fn start_element(tag_index: u32, attrs: &[(u32, u32, u32, u8, u32)]) -> Vec<u8> {
-        // attrs: (name_index, raw_index, typed_placeholder, data_type, typed_data)
         let size = 36 + attrs.len() * 20;
         let mut out = Vec::new();
         out.extend_from_slice(&START_ELEMENT_CHUNK.to_le_bytes());
         out.extend_from_slice(&16u16.to_le_bytes());
         out.extend_from_slice(&(size as u32).to_le_bytes());
-        out.extend_from_slice(&[0u8; 8]); // line/comment
-        out.extend_from_slice(&NO_INDEX.to_le_bytes()); // ns
+        out.extend_from_slice(&[0u8; 8]);
+        out.extend_from_slice(&NO_INDEX.to_le_bytes());
         out.extend_from_slice(&tag_index.to_le_bytes());
-        out.extend_from_slice(&20u16.to_le_bytes()); // attribute_start
-        out.extend_from_slice(&20u16.to_le_bytes()); // attribute_size
+        out.extend_from_slice(&20u16.to_le_bytes());
+        out.extend_from_slice(&20u16.to_le_bytes());
         out.extend_from_slice(&(attrs.len() as u16).to_le_bytes());
-        out.extend_from_slice(&[0u8; 6]); // id/class/style indices
+        out.extend_from_slice(&[0u8; 6]);
         for (name_i, raw_i, _t, data_type, typed) in attrs {
             out.extend_from_slice(&NO_INDEX.to_le_bytes());
             out.extend_from_slice(&name_i.to_le_bytes());
             out.extend_from_slice(&raw_i.to_le_bytes());
-            out.extend_from_slice(&0u16.to_le_bytes()); // typed size
-            out.push(0u8); // res0
+            out.extend_from_slice(&0u16.to_le_bytes());
+            out.push(0u8);
             out.push(*data_type);
             out.extend_from_slice(&typed.to_le_bytes());
         }
@@ -417,8 +409,6 @@ mod tests {
 
     #[test]
     fn parses_utf16_manifest() {
-        // pool: 0=manifest, 1=package, 2=versionName, 3=versionCode, 4=split,
-        //       5=com.roblox.client, 6=2.750.2046, 7=split-name
         let pool = pool_chunk_utf16(&[
             "manifest", "package", "versionName", "versionCode", "split",
             "com.roblox.client", "2.750.2046", "my-split",
@@ -458,10 +448,8 @@ mod tests {
 
     #[test]
     fn typed_string_fallback_for_raw() {
-        // raw_index = NO_INDEX but typed_data points at a string (type 0x03).
         let pool = pool_chunk_utf16(&["manifest", "package", "com.x"]);
         let element = start_element(0, &[(1, NO_INDEX, 0, 0x03, 2)]);
-        // versionCode intentionally absent -> identity error, package filled.
         let xml = manifest_xml(pool, element);
         let r = parse_android_manifest(&xml);
         assert_eq!(r.package_name, "com.x");
@@ -470,18 +458,14 @@ mod tests {
 
     #[test]
     fn malformed_cases() {
-        // Bad chunk type.
         assert_eq!(parse_android_manifest(b"junk").error, "AndroidManifest.xml is not valid binary XML");
         assert_eq!(parse_android_manifest(&[]).error, "AndroidManifest.xml is not valid binary XML");
-        // Valid pool but no manifest element.
         let xml = manifest_xml(pool_chunk_utf16(&["other"]), start_element(0, &[]));
         assert_eq!(parse_android_manifest(&xml).error, "Android manifest element is missing");
-        // Truncated chunk inside valid header.
         let mut xml = manifest_xml(pool_chunk_utf16(&["manifest"]), vec![]);
-        xml[12] = 0xff; // corrupt pool chunk size low byte -> oversized chunk
+        xml[12] = 0xff;
         let r = parse_android_manifest(&xml);
         assert!(r.error.starts_with("Android string pool") || r.error.starts_with("AndroidManifest.xml contains"), "{}", r.error);
-        // Duplicate pools.
         let pool = pool_chunk_utf16(&["manifest"]);
         let mut xml = Vec::new();
         let total = 8 + pool.len() * 2;
@@ -495,7 +479,6 @@ mod tests {
 
     #[test]
     fn surrogate_rejected() {
-        // Hand-build a pool whose single string holds a lone surrogate.
         let mut body: Vec<u8> = Vec::new();
         body.extend_from_slice(&1u16.to_le_bytes());
         body.extend_from_slice(&0xd800u16.to_le_bytes());

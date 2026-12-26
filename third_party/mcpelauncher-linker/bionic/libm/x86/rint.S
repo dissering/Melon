@@ -40,5 +40,4 @@ ENTRY(rint)
   ret
 END(rint)
 
-// LP32 sizeof(long double) == sizeof(double).
 ALIAS_SYMBOL(rintl, rint);

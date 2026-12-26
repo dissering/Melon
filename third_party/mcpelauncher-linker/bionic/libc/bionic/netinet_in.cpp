@@ -52,7 +52,6 @@ int bindresvport(int sd, struct sockaddr_in* sin) {
     return -1;
   }
 
-  // TODO: thread safety!
   static short port;
   if (port == 0) {
     port = START_PORT + (getpid() % NUM_PORTS);

@@ -46,11 +46,11 @@ class SdlTextClipboard final : public TextClipboard {
   }
 };
 
-}  // namespace
+}
 
 std::unique_ptr<TextClipboard> CreateSdlTextClipboard() {
   return std::make_unique<SdlTextClipboard>();
 }
 
-}  // namespace platform
-}  // namespace melon
+}
+}

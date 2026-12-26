@@ -2,11 +2,9 @@ use serde_json::{from_str, Map, Value};
 
 #[test]
 fn test_preserve_order() {
-    // Sorted order
     #[cfg(not(feature = "preserve_order"))]
     const EXPECTED: &[&str] = &["a", "b", "c"];
 
-    // Insertion order
     #[cfg(feature = "preserve_order")]
     const EXPECTED: &[&str] = &["b", "a", "c"];
 
@@ -28,11 +26,9 @@ fn test_shift_insert() {
 
 #[test]
 fn test_append() {
-    // Sorted order
     #[cfg(not(feature = "preserve_order"))]
     const EXPECTED: &[&str] = &["a", "b", "c"];
 
-    // Insertion order
     #[cfg(feature = "preserve_order")]
     const EXPECTED: &[&str] = &["b", "a", "c"];
 

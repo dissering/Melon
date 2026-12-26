@@ -88,7 +88,7 @@ name:		\
 #define PUSH(REG)	pushl REG; CFI_PUSH (REG)
 #define POP(REG)	popl REG; CFI_POP (REG)
 
-#define PARMS		8		/* Preserve EBX.  */
+#define PARMS		8
 #define ENTRANCE	PUSH (%ebx);
 #define RETURN_END	POP (%ebx); ret
 #define RETURN		RETURN_END; CFI_PUSH (%ebx)
@@ -100,20 +100,16 @@ ENTRY (MEMMOVE)
 	movl	SRC(%esp), %eax
 	movl	DEST(%esp), %edx
 
-/* Check whether we should copy backward or forward.  */
 	cmp	%eax, %edx
 	je	L(mm_return)
 	jg	L(mm_len_0_or_more_backward)
 
-/* Now do checks for lengths. We do [0..16], [0..32], [0..64], [0..128]
-	separately.  */
 	cmp	$16, %ecx
 	jbe	L(mm_len_0_16_bytes_forward)
 
 	cmpl	$32, %ecx
 	ja	L(mm_len_32_or_more_forward)
 
-/* Copy [0..32] and return.  */
 	movdqu	(%eax), %xmm0
 	movdqu	-16(%eax, %ecx), %xmm1
 	movdqu	%xmm0, (%edx)
@@ -124,7 +120,6 @@ L(mm_len_32_or_more_forward):
 	cmpl	$64, %ecx
 	ja	L(mm_len_64_or_more_forward)
 
-/* Copy [0..64] and return.  */
 	movdqu	(%eax), %xmm0
 	movdqu	16(%eax), %xmm1
 	movdqu	-16(%eax, %ecx), %xmm2
@@ -139,7 +134,6 @@ L(mm_len_64_or_more_forward):
 	cmpl	$128, %ecx
 	ja	L(mm_len_128_or_more_forward)
 
-/* Copy [0..128] and return.  */
 	movdqu	(%eax), %xmm0
 	movdqu	16(%eax), %xmm1
 	movdqu	32(%eax), %xmm2
@@ -162,7 +156,6 @@ L(mm_len_128_or_more_forward):
 	PUSH (%esi)
 	PUSH (%edi)
 
-/* Aligning the address of destination.  */
 	movdqu	(%eax), %xmm0
 	movdqu	16(%eax), %xmm1
 	movdqu	32(%eax), %xmm2
@@ -215,9 +208,6 @@ L(mm_main_loop_forward):
 L(mm_copy_remaining_forward):
 	addl	%edx, %ecx
 	subl	%edi, %ecx
-/* We copied all up till %edi position in the dst.
-	In %ecx now is how many bytes are left to copy.
-	Now we need to advance %esi. */
 	leal	(%edi, %eax), %esi
 
 L(mm_remaining_0_64_bytes_forward):
@@ -325,22 +315,16 @@ L(mm_len_9_16_bytes_forward):
 	CFI_POP (%esi)
 
 L(mm_recalc_len):
-/* Compute in %ecx how many bytes are left to copy after
-	the main loop stops.  */
 	movl	%ebx, %ecx
 	subl	%edx, %ecx
-/* The code for copying backwards.  */
 L(mm_len_0_or_more_backward):
 
-/* Now do checks for lengths. We do [0..16], [16..32], [32..64], [64..128]
-	separately.  */
 	cmp	$16, %ecx
 	jbe	L(mm_len_0_16_bytes_backward)
 
 	cmpl	$32, %ecx
 	jg	L(mm_len_32_or_more_backward)
 
-/* Copy [0..32] and return.  */
 	movdqu	(%eax), %xmm0
 	movdqu	-16(%eax, %ecx), %xmm1
 	movdqu	%xmm0, (%edx)
@@ -351,7 +335,6 @@ L(mm_len_32_or_more_backward):
 	cmpl	$64, %ecx
 	jg	L(mm_len_64_or_more_backward)
 
-/* Copy [0..64] and return.  */
 	movdqu	(%eax), %xmm0
 	movdqu	16(%eax), %xmm1
 	movdqu	-16(%eax, %ecx), %xmm2
@@ -366,7 +349,6 @@ L(mm_len_64_or_more_backward):
 	cmpl	$128, %ecx
 	jg	L(mm_len_128_or_more_backward)
 
-/* Copy [0..128] and return.  */
 	movdqu	(%eax), %xmm0
 	movdqu	16(%eax), %xmm1
 	movdqu	32(%eax), %xmm2
@@ -389,8 +371,6 @@ L(mm_len_128_or_more_backward):
 	PUSH (%esi)
 	PUSH (%edi)
 
-/* Aligning the address of destination. We need to save
-	16 bits from the source in order not to overwrite them.  */
 	movdqu	-16(%eax, %ecx), %xmm0
 	movdqu	-32(%eax, %ecx), %xmm1
 	movdqu	-48(%eax, %ecx), %xmm2
@@ -447,7 +427,6 @@ L(mm_main_loop_backward_end):
 	POP (%esi)
 	jmp	L(mm_recalc_len)
 
-/* Copy [0..16] and return.  */
 L(mm_len_0_16_bytes_backward):
 	testb	$24, %cl
 	jnz	L(mm_len_9_16_bytes_backward)
@@ -499,7 +478,6 @@ L(mm_return_pop_all):
 	POP (%esi)
 	RETURN
 
-/* Big length copy forward part.  */
 
 	.p2align 4
 L(mm_large_page_loop_forward):
@@ -517,7 +495,6 @@ L(mm_large_page_loop_forward):
 	sfence
 	jmp	L(mm_copy_remaining_forward)
 
-/* Big length copy backward part.  */
 	.p2align 4
 L(mm_large_page_loop_backward):
 	movdqu	-64(%edi, %esi), %xmm0

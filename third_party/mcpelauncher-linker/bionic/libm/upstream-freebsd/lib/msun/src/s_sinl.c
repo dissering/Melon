@@ -56,17 +56,14 @@ sinl(long double x)
 	s = z.bits.sign;
 	z.bits.sign = 0;
 
-	/* If x = +-0 or x is a subnormal number, then sin(x) = x */
 	if (z.bits.exp == 0)
 		return (x);
 
-	/* If x = NaN or Inf, then sin(x) = NaN. */
 	if (z.bits.exp == 32767)
 		return ((x - x) / (x - x));
 
 	ENTERI();
 
-	/* Optimize the case where x is already within range. */
 	if (z.e < M_PI_4) {
 		hi = __kernel_sinl(z.e, 0, 0);
 		RETURNI(s ? -hi : hi);

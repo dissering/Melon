@@ -115,7 +115,6 @@ struct cmsghdr {
 #if __ANDROID_API__ >= 21
 struct cmsghdr* __cmsg_nxthdr(struct msghdr* __msg, struct cmsghdr* __cmsg) __INTRODUCED_IN(21);
 #else
-/* TODO(danalbert): Move this into libandroid_support. */
 static inline struct cmsghdr* __cmsg_nxthdr(struct msghdr* msg, struct cmsghdr* cmsg) {
   struct cmsghdr* ptr =
       __BIONIC_CAST(reinterpret_cast, struct cmsghdr*,

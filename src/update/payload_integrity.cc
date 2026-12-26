@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// SHA-256 hashing (text/file/asset-tree) and prepared-payload
-// inspection live in the Rust payload-integrity crate
-// (crates/payload-integrity); this file is the thin C++ wrapper behind
-// the unchanged header API. The opaque Rust digest rides in context_;
-// VerifyPreparedPayload's digest-record orchestration stays here.
 #include "update/payload_integrity.h"
 
 #include <nlohmann/json.hpp>
@@ -47,7 +42,7 @@ bool TakeError(char* error_message, std::string* error) {
   return true;
 }
 
-}  // namespace
+}
 
 FileDigest::FileDigest()
     : context_(reinterpret_cast<evp_md_ctx_st*>(melon_pi_digest_new())) {}
@@ -183,4 +178,4 @@ PayloadIntegrityResult VerifyPreparedPayload(
   return result;
 }
 
-}  // namespace melon::update
+}

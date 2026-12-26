@@ -34,8 +34,6 @@ struct PayloadGarbageResult {
   explicit operator bool() const { return error.empty(); }
 };
 
-// Optional per-store fault hook for atomic manifest writes. Returning true
-// makes the selected operation fail through its normal cleanup path.
 enum class ManifestWritePhase { kCreate, kWrite, kFileFsync, kRename };
 using ManifestWriteFault =
     std::function<bool(const std::filesystem::path&, ManifestWritePhase)>;
@@ -59,9 +57,6 @@ class PayloadStore final {
   PayloadStoreResult VerifyCurrent(
       const std::filesystem::path& digest_record_directory = {});
   PayloadStoreResult Rollback();
-  // Deletes payload trees nothing points at any more. The active payload, the
-  // rollback target, and every ID in `keep` survive; a payload tree is around
-  // 600 MiB, so without this the store grows by one release forever.
   PayloadGarbageResult CollectGarbage(const std::vector<std::string>& keep);
   std::string StatusJson(std::string* error = nullptr) const;
 
@@ -72,6 +67,6 @@ class PayloadStore final {
   ManifestWriteFault manifest_write_fault_;
 };
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_PAYLOAD_STORE_H_
+#endif

@@ -44,7 +44,7 @@ std::vector<std::filesystem::path> SortedFiles(
   return files;
 }
 
-}  // namespace
+}
 
 std::filesystem::path InstalledCustomFont(const std::filesystem::path& dir) {
   for (const std::filesystem::path& file : SortedFiles(dir)) {
@@ -69,7 +69,6 @@ bool InstallCustomFont(const std::filesystem::path& font,
     return false;
   }
   std::filesystem::create_directories(dir, fs_error);
-  // Copied beside the old pick first, so a failed copy keeps it.
   const std::filesystem::path staged = dir / ".incoming";
   std::filesystem::copy_file(font, staged,
                              std::filesystem::copy_options::overwrite_existing,
@@ -130,7 +129,6 @@ bool BuildCustomFontOverlay(const std::filesystem::path& font,
   }
   const std::string own_name = std::string(kCustomFontAssetStem) +
                                Lower(font.extension().string());
-  // A copy, so a new pick in Settings leaves a running session's fonts whole.
   std::filesystem::copy_file(font, fonts / own_name, fs_error);
   if (fs_error) {
     *error = "cannot copy " + font.string() + ": " + fs_error.message();
@@ -185,5 +183,5 @@ bool BuildCustomFontOverlay(const std::filesystem::path& font,
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

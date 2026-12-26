@@ -1,6 +1,3 @@
-/* s_rintf.c -- float version of s_rint.c.
- * Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
- */
 
 /*
  * ====================================================
@@ -24,8 +21,8 @@ __FBSDID("$FreeBSD$");
 
 static const float
 TWO23[2]={
-  8.3886080000e+06, /* 0x4b000000 */
- -8.3886080000e+06, /* 0xcb000000 */
+  8.3886080000e+06,
+ -8.3886080000e+06,
 };
 
 float
@@ -48,6 +45,6 @@ rintf(float x)
 	    STRICT_ASSIGN(float,w,TWO23[sx]+x);
 	    return w-TWO23[sx];
 	}
-	if(j0==0x80) return x+x;	/* inf or NaN */
-	else return x;			/* x is integral */
+	if(j0==0x80) return x+x;
+	else return x;
 }

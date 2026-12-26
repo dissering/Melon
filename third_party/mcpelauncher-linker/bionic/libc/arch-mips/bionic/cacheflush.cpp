@@ -31,23 +31,13 @@
 
 #include <async_safe/log.h>
 
-// Linux historically defines a cacheflush(3) routine for MIPS
-// with this signature:
 
-//   int cacheflush(char *addr, int nbytes, int cache);
 
-// Android defines an alternate cacheflush routine which exposes the
-// ARM system call interface:
 
-//   int cacheflush (long start, long end, long flags)
 
-// This is an attempt to maintain compatibility between the historical MIPS
-// usage for software previously ported to MIPS and Android specific
-// uses of cacheflush().
 
-int cacheflush(long start, long end, long /*flags*/) {
+int cacheflush(long start, long end, long  ) {
   if (end < start) {
-    // It looks like this is really a MIPS-style cacheflush call.
     static bool warned = false;
     if (!warned) {
       async_safe_format_log(ANDROID_LOG_WARN, "libc",
@@ -57,8 +47,6 @@ int cacheflush(long start, long end, long /*flags*/) {
     end += start;
   }
 
-  // Use the GCC builtin. This will generate inline synci instructions if available,
-  // or call _flush_cache(start, len, BCACHE) directly.
   __builtin___clear_cache(reinterpret_cast<char*>(start), reinterpret_cast<char*>(end));
   return 0;
 }

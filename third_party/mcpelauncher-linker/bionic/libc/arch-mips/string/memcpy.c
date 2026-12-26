@@ -33,7 +33,6 @@
 #include <string.h>
 
 #if !defined(UNALIGNED_INSTR_SUPPORT)
-/* does target have unaligned lw/ld/ualw/uald instructions? */
 #define UNALIGNED_INSTR_SUPPORT 0
 #if __mips_isa_rev < 6 && !__mips1
 #undef UNALIGNED_INSTR_SUPPORT
@@ -42,7 +41,6 @@
 #endif
 
 #if !defined(HW_UNALIGNED_SUPPORT)
-/* Does target have hardware support for unaligned accesses?  */
 #define HW_UNALIGNED_SUPPORT 0
 #if __mips_isa_rev >= 6
 #undef HW_UNALIGNED_SUPPORT
@@ -83,9 +81,6 @@ typedef union
   len--;                \
   if(!len) return ret;  \
 
-/* This code is called when aligning a pointer, there are remaining bytes
-   after doing word compares, or architecture does not have some form
-   of unaligned support.  */
 static inline void * __attribute__ ((always_inline))
 do_bytes (void *a, const void *b, unsigned long len, void *ret)
 {
@@ -93,8 +88,6 @@ do_bytes (void *a, const void *b, unsigned long len, void *ret)
   unsigned char *y = (unsigned char *) b;
   unsigned long i;
 
-  /* 'len' might be zero here, so preloading the first two values
-     before the loop may access unallocated memory.  */
   for (i = 0; i < len; i++) {
     *x = *y;
     x++;
@@ -103,7 +96,6 @@ do_bytes (void *a, const void *b, unsigned long len, void *ret)
   return ret;
 }
 
-/* This code is called to copy only remaining bytes within word or doubleword */
 static inline void * __attribute__ ((always_inline))
 do_bytes_remaining (void *a, const void *b, unsigned long len, void *ret)
 {
@@ -135,14 +127,11 @@ do_bytes_remaining (void *a, const void *b, unsigned long len, void *ret)
 
 #if !HW_UNALIGNED_SUPPORT
 #if UNALIGNED_INSTR_SUPPORT
-/* for MIPS GCC, there are no unaligned builtins - so this struct forces
-   the compiler to treat the pointer access as unaligned.  */
 struct ulw
 {
   reg_t uli;
 } __attribute__ ((packed));
 
-/* first pointer is not aligned while second pointer is.  */
 static void *
 unaligned_words (struct ulw *a, const reg_t * b,
                  unsigned long words, unsigned long bytes, void *ret)
@@ -184,18 +173,15 @@ unaligned_words (struct ulw *a, const reg_t * b,
   }
 #endif
 
-  /* do remaining words.  */
   for (i = 0; i < words_by_1; i++) {
     a->uli = *b;
     a += 1;
     b += 1;
   }
 
-  /* mop up any remaining bytes.  */
   return do_bytes_remaining (a, b, bytes, ret);
 }
 #else
-/* no HW support or unaligned lw/ld/ualw/uald instructions.  */
 static void *
 unaligned_words (reg_t * a, const reg_t * b,
                  unsigned long words, unsigned long bytes, void *ret)
@@ -226,13 +212,11 @@ unaligned_words (reg_t * a, const reg_t * b,
     b += 1;
   }
 
-  /* mop up any remaining bytes */
   return do_bytes_remaining (a, b, bytes, ret);
 }
-#endif /* UNALIGNED_INSTR_SUPPORT */
-#endif /* HW_UNALIGNED_SUPPORT */
+#endif
+#endif
 
-/* both pointers are aligned, or first isn't and HW support for unaligned.  */
 static void *
 aligned_words (reg_t * a, const reg_t * b,
                unsigned long words, unsigned long bytes, void *ret)
@@ -274,14 +258,12 @@ aligned_words (reg_t * a, const reg_t * b,
   }
 #endif
 
-  /* do remaining words.  */
   for (i = 0; i < words_by_1; i++) {
     *a = *b;
     a += 1;
     b += 1;
   }
 
-  /* mop up any remaining bytes.  */
   return do_bytes_remaining (a, b, bytes, ret);
 }
 
@@ -291,14 +273,10 @@ memcpy (void *a, const void *b, size_t len)
   unsigned long bytes, words;
   void *ret = a;
 
-  /* shouldn't hit that often.  */
   if (len < sizeof (reg_t) * 4) {
     return do_bytes (a, b, len, a);
   }
 
-  /* Align the second pointer to word/dword alignment.
-     Note that the pointer is only 32-bits for o32/n32 ABIs. For
-     n32, loads are done as 64-bit while address remains 32-bit.   */
   bytes = ((unsigned long) b) % sizeof (reg_t);
   if (bytes) {
     bytes = sizeof (reg_t) - bytes;
@@ -312,17 +290,14 @@ memcpy (void *a, const void *b, size_t len)
     b = (const void *) (((unsigned char *) b) + bytes);
   }
 
-  /* Second pointer now aligned.  */
   words = len / sizeof (reg_t);
   bytes = len % sizeof (reg_t);
 #if HW_UNALIGNED_SUPPORT
-  /* treat possible unaligned first pointer as aligned.  */
   return aligned_words (a, b, words, bytes, ret);
 #else
   if (((unsigned long) a) % sizeof (reg_t) == 0) {
     return aligned_words (a, b, words, bytes, ret);
   }
-  /* need to use unaligned instructions on first pointer.  */
   return unaligned_words (a, b, words, bytes, ret);
 #endif
 }

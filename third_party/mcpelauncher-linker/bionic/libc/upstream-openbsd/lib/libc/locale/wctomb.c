@@ -1,4 +1,3 @@
-/*	$OpenBSD: wctomb.c,v 1.2 2012/12/05 23:20:00 deraadt Exp $ */
 
 /*-
  * Copyright (c) 2002-2004 Tim J. Robbins.
@@ -37,7 +36,6 @@ wctomb(char *s, wchar_t wchar)
 	size_t rval;
 
 	if (s == NULL) {
-		/* No support for state dependent encodings. */
 		memset(&mbs, 0, sizeof(mbs));
 		return (0);
 	}

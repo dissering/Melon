@@ -28,7 +28,7 @@ inline FILE* RequireHostStream(FILE* stream) {
   return nullptr;
 }
 
-}  // namespace
+}
 
 namespace melon::compat {
 
@@ -40,7 +40,7 @@ void* BionicStdoutSymbolAddress() noexcept { return &g_bionic_stdout; }
 
 void* BionicStderrSymbolAddress() noexcept { return &g_bionic_stderr; }
 
-}  // namespace melon::compat
+}
 
 extern "C" {
 
@@ -62,10 +62,6 @@ size_t melon_fread(void* buffer, size_t size, size_t count, FILE* stream) {
 }
 
 int melon_fflush(FILE* stream) {
-  // Bionic's fflush(nullptr) walks its own FILE registry. The guest and host
-  // registries are intentionally distinct, so asking glibc to traverse every
-  // stream can include payload-owned entries with a different layout. Explicit
-  // host FILE streams remain fully flushable.
   if (stream == nullptr) {
     return 0;
   }
@@ -221,4 +217,4 @@ size_t melon___fwrite_chk(const void* buffer, size_t buffer_size,
   return melon_fwrite(buffer, size, count, stream);
 }
 
-}  // extern "C"
+}

@@ -59,7 +59,6 @@ TEST(pty, forkpty) {
   ASSERT_NE(-1, pid);
 
   if (pid == 0) {
-    // We're the child.
     ASSERT_NE(sid, getsid(0));
     _exit(0);
   }
@@ -88,7 +87,7 @@ static void PtyReader_28979140(PtyReader_28979140_Arg* arg) {
 
   uint32_t counter = 0;
   while (counter <= arg->data_count) {
-    char buf[4096];  // Use big buffer to read to hit the bug more easily.
+    char buf[4096];
     size_t to_read = std::min(sizeof(buf), (arg->data_count + 1 - counter) * sizeof(uint32_t));
     ASSERT_TRUE(android::base::ReadFully(arg->slave_fd, buf, to_read));
     size_t num_of_value = to_read / sizeof(uint32_t);
@@ -104,8 +103,6 @@ static void PtyReader_28979140(PtyReader_28979140_Arg* arg) {
 }
 
 TEST(pty, bug_28979140) {
-  // This test is to test a kernel bug, which uses a lock free ring-buffer to
-  // pass data through a raw pty, but missing necessary memory barriers.
   cpu_set_t cpus;
   ASSERT_EQ(0, sched_getaffinity(0, sizeof(cpu_set_t), &cpus));
   if (CPU_COUNT(&cpus) < 2) {
@@ -113,7 +110,6 @@ TEST(pty, bug_28979140) {
   }
   constexpr uint32_t TEST_DATA_COUNT = 2000000;
 
-  // 1. Open raw pty.
   int master;
   int slave;
   ASSERT_EQ(0, openpty(&master, &slave, nullptr, nullptr, nullptr));
@@ -122,8 +118,6 @@ TEST(pty, bug_28979140) {
   cfmakeraw(&tattr);
   ASSERT_EQ(0, tcsetattr(slave, TCSADRAIN, &tattr));
 
-  // 2. Make master thread and slave thread running on different cpus:
-  // master thread uses first available cpu, and slave thread uses other cpus.
   PtyReader_28979140_Arg arg;
   arg.main_cpu_id = -1;
   for (int i = 0; i < CPU_SETSIZE; i++) {
@@ -134,7 +128,6 @@ TEST(pty, bug_28979140) {
   }
   ASSERT_GE(arg.main_cpu_id, 0);
 
-  // 3. Create thread for slave reader.
   pthread_t thread;
   arg.slave_fd = slave;
   arg.data_count = TEST_DATA_COUNT;
@@ -147,9 +140,6 @@ TEST(pty, bug_28979140) {
   CPU_SET(arg.main_cpu_id, &cpus);
   ASSERT_EQ(0, sched_setaffinity(0, sizeof(cpu_set_t), &cpus));
 
-  // 4. Send data to slave.
-  // Send a bunch of data at a time, so it is easier to catch the bug that some data isn't seen
-  // by the reader thread on another cpu.
   uint32_t counter_buf[100];
   uint32_t counter = 0;
   while (counter <= TEST_DATA_COUNT) {

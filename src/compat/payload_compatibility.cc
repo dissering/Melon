@@ -70,5 +70,5 @@ PayloadCompatibilityResult CheckPayloadCompatibility(
   return result;
 }
 
-}  // namespace compat
-}  // namespace melon
+}
+}

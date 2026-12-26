@@ -50,7 +50,7 @@ __BEGIN_DECLS
 #if defined(__LP64__)
 #define __DIRENT64_INO_T ino_t
 #else
-#define __DIRENT64_INO_T uint64_t /* Historical accident. */
+#define __DIRENT64_INO_T uint64_t
 #endif
 
 #define __DIRENT64_BODY \
@@ -66,8 +66,7 @@ struct dirent64 { __DIRENT64_BODY };
 #undef __DIRENT64_BODY
 #undef __DIRENT64_INO_T
 
-/* glibc compatibility. */
-#undef _DIRENT_HAVE_D_NAMLEN /* Linux doesn't have a d_namlen field. */
+#undef _DIRENT_HAVE_D_NAMLEN
 #define _DIRENT_HAVE_D_RECLEN
 #define _DIRENT_HAVE_D_OFF
 #define _DIRENT_HAVE_D_TYPE

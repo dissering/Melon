@@ -53,7 +53,7 @@ std::string ReadSmallFile(const std::filesystem::path& path) {
   return contents.str();
 }
 
-}  // namespace
+}
 
 LinuxulatorAlsaPlan PlanLinuxulatorAlsa(const LinuxulatorAlsaHost& host) {
   if (!IsFreeBsdKernelVersion(host.proc_version) || host.alsa_config_path_set ||
@@ -122,4 +122,4 @@ std::optional<std::filesystem::path> WriteLinuxulatorOssAlsaConfig(
   return path;
 }
 
-}  // namespace melon::runtime
+}

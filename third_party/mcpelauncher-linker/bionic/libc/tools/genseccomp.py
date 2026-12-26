@@ -46,12 +46,6 @@ def merge_names(base_names, whitelist_names, blacklist_names):
 
 
 def parse_syscall_NRs(names_path):
-  # The input is now the preprocessed source file. This will contain a lot
-  # of junk from the preprocessor, but our lines will be in the format:
-  #
-  #    #define __(ARM_)?NR_${NAME} ${VALUE}
-  #
-  # Where ${VALUE} is a preprocessor expression.
 
   constant_re = re.compile(
       r'^\s*#define\s+([A-Za-z_][A-Za-z0-9_]+)\s+(.+)\s*$')
@@ -64,7 +58,6 @@ def parse_syscall_NRs(names_path):
         continue
       try:
         name = m.group(1)
-        # eval() takes care of any arithmetic that may be done
         value = eval(token_re.sub(lambda x: str(constants[x.group(0)]),
                                   m.group(2)))
 
@@ -78,7 +71,6 @@ def parse_syscall_NRs(names_path):
     if not name.startswith("__NR_") and not name.startswith("__ARM_NR"):
       continue
     if name.startswith("__NR_"):
-      # Remote the __NR_ prefix
       name = name[len("__NR_"):]
     syscalls[name] = value
 
@@ -86,10 +78,8 @@ def parse_syscall_NRs(names_path):
 
 
 def convert_NRs_to_ranges(syscalls):
-  # Sort the values so we convert to ranges and binary chop
   syscalls = sorted(syscalls, lambda x, y: cmp(x[1], y[1]))
 
-  # Turn into a list of ranges. Keep the names for the comments
   ranges = []
   for name, value in syscalls:
     if not ranges:
@@ -104,15 +94,8 @@ def convert_NRs_to_ranges(syscalls):
   return ranges
 
 
-# Converts the sorted ranges of allowed syscalls to a binary tree bpf
-# For a single range, output a simple jump to {fail} or {allow}. We can't set
-# the jump ranges yet, since we don't know the size of the filter, so use a
-# placeholder
-# For multiple ranges, split into two, convert the two halves and output a jump
-# to the correct half
 def convert_to_intermediate_bpf(ranges):
   if len(ranges) == 1:
-    # We will replace {fail} and {allow} with appropriate range jumps later
     return [BPF_JGE.format(ranges[0].end, "{fail}", "{allow}") +
             ", //" + "|".join(ranges[0].names)]
   else:
@@ -126,25 +109,13 @@ def convert_to_intermediate_bpf(ranges):
 def convert_ranges_to_bpf(ranges):
   bpf = convert_to_intermediate_bpf(ranges)
 
-  # Now we know the size of the tree, we can substitute the {fail} and {allow}
-  # placeholders
   for i, statement in enumerate(bpf):
-    # Replace placeholder with
-    # "distance to jump to fail, distance to jump to allow"
-    # We will add a kill statement and an allow statement after the tree
-    # With bpfs jmp 0 means the next statement, so the distance to the end is
-    # len(bpf) - i - 1, which is where we will put the kill statement, and
-    # then the statement after that is the allow statement
     if "{fail}" in statement and "{allow}" in statement:
       bpf[i] = statement.format(fail=str(len(bpf) - i),
                                 allow=str(len(bpf) - i - 1))
 
-  # Add the allow calls at the end. If the syscall is not matched, we will
-  # continue. This allows the user to choose to match further syscalls, and
-  # also to choose the action when we want to block
   bpf.append(BPF_ALLOW + ",")
 
-  # Add check that we aren't off the bottom of the syscalls
   bpf.insert(0, BPF_JGE.format(ranges[0].begin, 0, str(len(bpf))) + ',')
   return bpf
 
@@ -200,7 +171,6 @@ def gen_policy(name_modifier, out_dir, base_syscall_file, syscall_files, syscall
         raise
     output = construct_bpf(allowed_syscalls, arch, name_modifier)
 
-    # And output policy
     existing = ""
     filename_modifier = "_" + name_modifier if name_modifier else ""
     output_path = os.path.join(out_dir,

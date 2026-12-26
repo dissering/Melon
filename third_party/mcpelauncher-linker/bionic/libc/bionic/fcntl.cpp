@@ -39,8 +39,6 @@ int fcntl(int fd, int cmd, ...) {
   va_list args;
   va_start(args, cmd);
 
-  // This is a bit sketchy, especially because arg can be an int, but all of our
-  // supported 64-bit ABIs pass arg in a register.
   void* arg = va_arg(args, void*);
   va_end(args);
 
@@ -57,7 +55,6 @@ int fcntl(int fd, int cmd, ...) {
 
 extern "C" int __fcntl64(int, int, ...);
 
-// For fcntl we use the fcntl64 system call to signal that we're using struct flock64.
 int fcntl(int fd, int cmd, ...) {
   va_list ap;
 

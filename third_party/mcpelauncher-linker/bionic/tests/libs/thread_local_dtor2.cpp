@@ -38,7 +38,7 @@ class TestClass {
   bool* flag_;
 };
 
-};  // namespace
+};
 
 extern "C" void init_thread_local_variable2(bool* flag) {
   thread_local TestClass test(flag);

@@ -16,13 +16,11 @@
 
 #pragma once
 
-#include <utility>  // for std::move, std::forward
+#include <utility>
 
 namespace android {
 namespace base {
 
-// ScopeGuard ensures that the specified functor is executed no matter how the
-// current scope exits.
 template <typename F>
 class ScopeGuard {
  public:
@@ -63,5 +61,5 @@ ScopeGuard<F> make_scope_guard(F&& f) {
   return ScopeGuard<F>(std::forward<F>(f));
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

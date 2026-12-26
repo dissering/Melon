@@ -63,4 +63,4 @@ typedef long long jlong;
 
 typedef signed char jbyte;
 
-#endif /* !_JAVASOFT_JNI_MD_H_ */
+#endif

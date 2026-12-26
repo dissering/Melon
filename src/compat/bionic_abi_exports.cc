@@ -78,10 +78,8 @@ ssize_t CallHostSendto(int socket_fd, const void* buf, size_t len, int flags,
   return host_sendto(socket_fd, buf, len, flags, dest, dest_len);
 }
 
-}  // namespace
+}
 
-// EGL handle exports — resolved by libegl_stub via dlsym(RTLD_DEFAULT, sym).
-// These bridge the window.cc real EGL context into the stub library.
 extern "C" {
 void* melon_egl_display() { return melon::window::GetEGLDisplay(); }
 void* melon_egl_surface() { return melon::window::GetEGLSurface(); }
@@ -205,10 +203,10 @@ void* __memset_chk(void* dst, int value, size_t count, size_t dst_len) {
   }
   return std::memset(dst, value, count);
 }
-size_t __strlen_chk(const char* value, size_t /*value_len*/) {
+size_t __strlen_chk(const char* value, size_t  ) {
   return std::strlen(value);
 }
-char* __strchr_chk(const char* value, int ch, size_t /*value_len*/) {
+char* __strchr_chk(const char* value, int ch, size_t  ) {
   return const_cast<char*>(std::strchr(value, ch));
 }
 char* __strcpy_chk(char* dst, const char* src, size_t dst_len) {
@@ -253,11 +251,11 @@ char* __strcat_chk(char* dst, const char* src, size_t dst_len) {
   std::strncat(dst, src, remaining);
   return dst;
 }
-int __vsprintf_chk(char* dst, int /*flags*/, size_t dst_len, const char* format,
+int __vsprintf_chk(char* dst, int  , size_t dst_len, const char* format,
                    va_list args) {
   return CallHostVsnprintf(dst, dst_len, format, args);
 }
-int __vsnprintf_chk(char* dst, size_t count, int /*flags*/, size_t dst_len,
+int __vsnprintf_chk(char* dst, size_t count, int  , size_t dst_len,
                     const char* format, va_list args) {
   size_t bounded_count = std::min(count, dst_len);
   return CallHostVsnprintf(dst, bounded_count, format, args);
@@ -288,10 +286,6 @@ bool melon_is_low_bionic_pointer(const void* ptr) {
   return reinterpret_cast<uintptr_t>(ptr) < 4096;
 }
 
-// Android x86-64 pthread_mutex_t is a 40-byte Bionic object: uint16_t state
-// at offset 0 (type in bits 15:14, shared in 13, recursive counter in 12:2,
-// lock state in 1:0), owner tid at offset 4. libroblox inlines that futex
-// path, so lock/unlock must use the guest word — not a host pthread_mutex_t.
 constexpr size_t kBionicMutexSize = 40;
 constexpr uint16_t kBionicMutexDestroyedState = 0xffff;
 constexpr uint16_t kBionicMutexTypeShift = 14;
@@ -385,8 +379,6 @@ int melon_bionic_normal_mutex_lock(pthread_mutex_t* mutex, uint16_t shared) {
   if (melon_bionic_normal_mutex_trylock(state, shared) == 0) {
     return 0;
   }
-  // Park on the guest word. Do not CAS-spin: this host has four threads and
-  // a spinning locker steals a worker/render core.
   const uint16_t unlocked = static_cast<uint16_t>(shared | kBionicMutexUnlocked);
   const uint16_t contended =
       static_cast<uint16_t>(shared | kBionicMutexLockedContended);
@@ -531,10 +523,6 @@ int melon_bionic_owned_mutex_unlock(pthread_mutex_t* mutex,
   return 0;
 }
 
-// Bionic condvars are a generation counter + futex on the guest object.
-// libroblox inlines that path (syscall(SYS_futex) on the cond word) while
-// also importing pthread_cond_*. A separate host pthread_cond_t cannot
-// wake the inlined waiters, so wait/signal must use the guest word.
 constexpr uint32_t kBionicCondSharedMask = 0x1;
 constexpr uint32_t kBionicCondClockMask = 0x2;
 constexpr uint32_t kBionicCondCounterStep = 0x4;
@@ -1127,4 +1115,4 @@ extern void* melon_gameactivity_on_surface_created_native;
 extern void* melon_gameactivity_on_surface_changed_native;
 extern void* melon_gameactivity_on_surface_redraw_needed_native;
 extern void* melon_gameactivity_on_trim_memory_native;
-}  // extern "C"
+}

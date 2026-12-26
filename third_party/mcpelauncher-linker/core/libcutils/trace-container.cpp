@@ -22,18 +22,10 @@
 #include <sys/stat.h>
 #include <time.h>
 
-/**
- * For tracing in container, tags are written into a socket
- * instead of ftrace. Additional data is appended so we need extra space.
- */
 #define CONTAINER_ATRACE_MESSAGE_LENGTH (ATRACE_MESSAGE_LENGTH + 512)
 
 static pthread_once_t atrace_once_control = PTHREAD_ONCE_INIT;
 
-// Variables used for tracing in container with socket.
-// Note that we need to manually close and reopen socket when Zygote is forking. This requires
-// writing and closing sockets on multiple threads. A rwlock is used for avoiding concurrent
-// operation on the file descriptor.
 static bool             atrace_use_container_sock    = false;
 static int              atrace_container_sock_fd     = -1;
 static pthread_mutex_t  atrace_enabling_mutex        = PTHREAD_MUTEX_INITIALIZER;
@@ -64,19 +56,14 @@ static void atrace_close_container_sock()
     pthread_rwlock_unlock(&atrace_container_sock_rwlock);
 }
 
-// Set whether tracing is enabled in this process.  This is used to prevent
-// the Zygote process from tracing.  We need to close the socket in the container when tracing is
-// disabled, and reopen it again after Zygote forking.
 void atrace_set_tracing_enabled(bool enabled)
 {
     pthread_mutex_lock(&atrace_enabling_mutex);
     if (atrace_use_container_sock) {
         bool already_enabled = atomic_load_explicit(&atrace_is_enabled, memory_order_acquire);
         if (enabled && !already_enabled) {
-            // Trace was disabled previously. Re-initialize container socket.
             atrace_init_container_sock();
         } else if (!enabled && already_enabled) {
-            // Trace was enabled previously. Close container socket.
             atrace_close_container_sock();
         }
     }
@@ -89,14 +76,9 @@ static void atrace_init_once()
 {
     atrace_marker_fd = open("/sys/kernel/tracing/trace_marker", O_WRONLY | O_CLOEXEC);
     if (atrace_marker_fd < 0) {
-        // try debugfs
         atrace_marker_fd = open("/sys/kernel/debug/tracing/trace_marker", O_WRONLY | O_CLOEXEC);
         if (atrace_marker_fd < 0) {
-            // We're in container, ftrace may be disabled. In such case, we use the
-            // socket to write trace event.
 
-            // Protect the initialization of container socket from
-            // atrace_set_tracing_enabled.
             pthread_mutex_lock(&atrace_enabling_mutex);
             atrace_use_container_sock = true;
             bool success = false;
@@ -129,8 +111,6 @@ static inline uint64_t gettime(clockid_t clk_id)
     return ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
 }
 
-// Write trace events to container trace file. Note that we need to amend tid and time information
-// here comparing to normal ftrace, where those informations are added by kernel.
 #define WRITE_MSG_IN_CONTAINER_LOCKED(ph, sep_before_name, value_format, name, value) { \
     char buf[CONTAINER_ATRACE_MESSAGE_LENGTH]; \
     int pid = getpid(); \
@@ -143,7 +123,7 @@ static inline uint64_t gettime(clockid_t clk_id)
             pid, tid, ts, tts, name, value); \
     if (len >= (int) sizeof(buf)) { \
         int name_len = strlen(name) - (len - sizeof(buf)) - 1; \
-        /* Truncate the name to make the message fit. */ \
+         \
         if (name_len > 0) { \
             ALOGW("Truncated name in %s: %s\n", __FUNCTION__, name); \
             len = snprintf( \
@@ -151,7 +131,7 @@ static inline uint64_t gettime(clockid_t clk_id)
                     ph "|%d|%d|%" PRIu64 "|%" PRIu64 sep_before_name "%.*s" value_format, \
                     pid, tid, ts, tts, name_len, name, value); \
         } else { \
-            /* Data is still too long. Drop it. */ \
+             \
             ALOGW("Data is too long in %s: %s\n", __FUNCTION__, name); \
             len = 0; \
         } \

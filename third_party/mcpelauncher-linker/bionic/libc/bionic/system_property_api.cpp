@@ -38,8 +38,6 @@ static SystemProperties system_properties;
 static_assert(__is_trivially_constructible(SystemProperties),
               "System Properties must be trivially constructable");
 
-// This is public because it was exposed in the NDK. As of 2017-01, ~60 apps reference this symbol.
-// It is set to nullptr and never modified.
 __BIONIC_WEAK_VARIABLE_FOR_NATIVE_BRIDGE
 prop_area* __system_property_area__ = nullptr;
 
@@ -100,12 +98,6 @@ int __system_property_add(const char* name, unsigned int namelen, const char* va
 
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 uint32_t __system_property_serial(const prop_info* pi) {
-  // N.B. a previous version of this function was much heavier-weight
-  // and enforced acquire semantics, so give our load here acquire
-  // semantics just in case somebody depends on
-  // __system_property_serial enforcing memory order, e.g., in case
-  // someone spins on the result of this function changing before
-  // loading some value.
   return atomic_load_explicit(&pi->serial, memory_order_acquire);
 }
 

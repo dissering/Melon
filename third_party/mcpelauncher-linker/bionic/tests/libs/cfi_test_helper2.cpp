@@ -21,7 +21,6 @@
 
 int main(void) {
   void* handle;
-  // libcfi-test.so does some basic testing in a global constructor. Check that it is linked.
   handle = dlopen("libcfi-test.so", RTLD_NOW | RTLD_NOLOAD);
   CHECK(handle != nullptr);
   dlclose(handle);

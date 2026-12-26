@@ -22,7 +22,6 @@
 #include <android-base/stringprintf.h>
 #include <log/log.h>
 
-// Forward declarations.
 class Backtrace;
 struct EventTagMap;
 struct AndroidLogEntry;

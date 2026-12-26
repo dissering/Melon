@@ -8,22 +8,16 @@
 namespace melon {
 namespace runtime {
 
-// Host display or window size in physical pixels, published to the Android
-// guest. Header-only so the JNI VM can use it without link dependencies.
 struct DisplaySize {
   std::int32_t width = 1920;
   std::int32_t height = 1080;
 };
 
-// Environment handoffs written after the host window exists, as
-// "WIDTHxHEIGHT": the window's display mode and the window's initial pixels.
 inline constexpr const char* kDisplaySizeEnvironment =
     "MELON_DISPLAY_SIZE_INTERNAL";
 inline constexpr const char* kWindowSizeEnvironment =
     "MELON_WINDOW_SIZE_INTERNAL";
 
-// Parses "WIDTHxHEIGHT". A null, malformed or non-positive value, or one that
-// does not fit a Java int, yields the 1920x1080 fallback.
 inline DisplaySize ParseDisplaySize(const char* value) {
   const DisplaySize fallback;
   if (value == nullptr) {
@@ -61,9 +55,6 @@ inline DisplaySize ParseDisplaySize(const char* value) {
           static_cast<std::int32_t>(parts[1])};
 }
 
-// Physical length of a pixel span at a desktop monitor's 96 dpi, rounded down
-// to whole millimetres. Games size their UI from this, so it must read as a
-// desktop screen, not a phone.
 inline std::int32_t PixelsToMillimetersAtDesktopDpi(std::int32_t pixels) {
   return static_cast<std::int32_t>(static_cast<std::int64_t>(pixels) * 254 /
                                    960);
@@ -76,7 +67,7 @@ inline DisplaySize HostDisplayMillimeters() {
           PixelsToMillimetersAtDesktopDpi(pixels.height)};
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_DISPLAY_SIZE_H_
+#endif

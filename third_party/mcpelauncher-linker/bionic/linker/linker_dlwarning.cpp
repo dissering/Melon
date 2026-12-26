@@ -46,8 +46,6 @@ void add_dlwarning(const char* sopath, const char* message, const char* value) {
   }
 }
 
-// Resets the current one (like dlerror but instead of
-// being thread-local it is process-local).
 void get_dlwarning(void* obj, void (*f)(void*, const char*)) {
   if (current_msg.empty()) {
     f(obj, nullptr);

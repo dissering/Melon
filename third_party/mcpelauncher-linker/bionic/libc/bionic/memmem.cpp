@@ -37,8 +37,6 @@ void* memmem(const void* void_haystack, size_t n, const void* void_needle, size_
   if (m == 0) return const_cast<void*>(void_haystack);
   if (m == 1) return const_cast<void*>(memchr(haystack, needle[0], n));
 
-  // This uses the "Not So Naive" algorithm, a very simple but usually effective algorithm.
-  // http://www-igm.univ-mlv.fr/~lecroq/string/
   const unsigned char* y = haystack;
   const unsigned char* x = needle;
   size_t j = 0;

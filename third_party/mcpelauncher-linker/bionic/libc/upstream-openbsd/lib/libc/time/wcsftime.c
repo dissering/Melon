@@ -1,4 +1,3 @@
-/*	$OpenBSD: wcsftime.c,v 1.7 2019/05/12 12:49:52 schwarze Exp $ */
 /*
 ** Based on the UCB version with the ID appearing below.
 ** This is ANSIish only when "multibyte character == plain character".
@@ -69,34 +68,16 @@ static const struct lc_time_T	C_time_locale = {
 		L"Thursday", L"Friday", L"Saturday"
 	},
 
-	/* X_fmt */
 	L"%H:%M:%S",
 
-	/*
-	** x_fmt
-	** C99 requires this format.
-	** Using just numbers (as here) makes Quakers happier;
-	** it's also compatible with SVR4.
-	*/
 	L"%m/%d/%y",
 
-	/*
-	** c_fmt
-	** C99 requires this format.
-	** Previously this code used "%D %X", but we now conform to C99.
-	** Note that
-	**	"%a %b %d %H:%M:%S %Y"
-	** is used by Solaris 2.3.
-	*/
 	L"%a %b %e %T %Y",
 
-	/* am */
 	L"AM",
 
-	/* pm */
 	L"PM",
 
-	/* date_fmt */
 	L"%a %b %e %H:%M:%S %Z %Y"
 };
 
@@ -176,13 +157,6 @@ label:
 				pt, ptlim);
 			continue;
 		case 'C':
-			/*
-			** %C used to do a...
-			**	_fmt("%a %b %e %X %Y", t);
-			** ...whereas now POSIX 1003.2 calls for
-			** something completely different.
-			** (ado, 1993-05-24)
-			*/
 			pt = _yconv(t->tm_year, TM_YEAR_BASE, 1, 0,
 				pt, ptlim);
 			continue;
@@ -205,15 +179,6 @@ label:
 			continue;
 		case 'E':
 		case 'O':
-			/*
-			** C99 locale modifiers.
-			** The sequences
-			**	%Ec %EC %Ex %EX %Ey %EY
-			**	%Od %oe %OH %OI %Om %OM
-			**	%OS %Ou %OU %OV %Ow %OW %Oy
-			** are supposed to provide alternate
-			** representations.
-			*/
 			goto label;
 		case 'e':
 			pt = _conv(t->tm_mday, L"%2d", pt, ptlim);
@@ -233,28 +198,9 @@ label:
 			pt = _conv(t->tm_yday + 1, L"%03d", pt, ptlim);
 			continue;
 		case 'k':
-			/*
-			** This used to be...
-			**	_conv(t->tm_hour % 12 ?
-			**		t->tm_hour % 12 : 12, 2, ' ');
-			** ...and has been changed to the below to
-			** match SunOS 4.1.1 and Arnold Robbins'
-			** strftime version 3.0. That is, "%k" and
-			** "%l" have been swapped.
-			** (ado, 1993-05-24)
-			*/
 			pt = _conv(t->tm_hour, L"%2d", pt, ptlim);
 			continue;
 		case 'l':
-			/*
-			** This used to be...
-			**	_conv(t->tm_hour, 2, ' ');
-			** ...and has been changed to the below to
-			** match SunOS 4.1.1 and Arnold Robbin's
-			** strftime version 3.0. That is, "%k" and
-			** "%l" have been swapped.
-			** (ado, 1993-05-24)
-			*/
 			pt = _conv((t->tm_hour % 12) ?
 				(t->tm_hour % 12) : 12,
 				L"%2d", pt, ptlim);
@@ -310,37 +256,13 @@ label:
 				L"%02d", pt, ptlim);
 			continue;
 		case 'u':
-			/*
-			** From Arnold Robbins' strftime version 3.0:
-			** "ISO 8601: Weekday as a decimal number
-			** [1 (Monday) - 7]"
-			** (ado, 1993-05-24)
-			*/
 			pt = _conv((t->tm_wday == 0) ?
 				DAYSPERWEEK : t->tm_wday,
 				L"%d", pt, ptlim);
 			continue;
-		case 'V':	/* ISO 8601 week number */
-		case 'G':	/* ISO 8601 year (four digits) */
-		case 'g':	/* ISO 8601 year (two digits) */
-/*
-** From Arnold Robbins' strftime version 3.0: "the week number of the
-** year (the first Monday as the first day of week 1) as a decimal number
-** (01-53)."
-** (ado, 1993-05-24)
-**
-** From "http://www.ft.uni-erlangen.de/~mskuhn/iso-time.html" by Markus Kuhn:
-** "Week 01 of a year is per definition the first week which has the
-** Thursday in this year, which is equivalent to the week which contains
-** the fourth day of January. In other words, the first week of a new year
-** is the week which has the majority of its days in the new year. Week 01
-** might also contain days from the previous year and the week before week
-** 01 of a year is the last week (52 or 53) of the previous year even if
-** it contains days from the new year. A week starts with Monday (day 1)
-** and ends with Sunday (day 7). For example, the first week of the year
-** 1997 lasts from 1996-12-30 to 1997-01-05..."
-** (ado, 1996-01-02)
-*/
+		case 'V':
+		case 'G':
+		case 'g':
 			{
 			int	year;
 			int	base;
@@ -360,14 +282,7 @@ label:
 				len = isleap_sum(year, base) ?
 					DAYSPERLYEAR :
 					DAYSPERNYEAR;
-				/*
-				** What yday (-3 ... 3) does the ISO year 
-				** begin on?
-				*/
 				bot = ((yday + 11 - wday) % DAYSPERWEEK) - 3;
-				/*
-				** What yday does the NEXT ISO year begin on?
-				*/
 				top = bot - (len % DAYSPERWEEK);
 				if (top < -3)
 					top += DAYSPERWEEK;
@@ -399,11 +314,6 @@ label:
 			}
 			continue;
 		case 'v':
-			/*
-			** From Arnold Robbins' strftime version 3.0:
-			** "date as dd-bbb-YYYY"
-			** (ado, 1993-05-24)
-			*/
 			pt = _fmt(L"%e-%b-%Y", t, pt, ptlim, warnp);
 			continue;
 		case 'W':
@@ -444,11 +354,6 @@ label:
 				if (t->tm_isdst >= 0)
 					pt = _sadd(tzname[t->tm_isdst != 0], 
 					    pt, ptlim);
-			/*
-			** C99 says that %Z must be replaced by the
-			** empty string if the time zone is not
-			** determinable.
-			*/
 			continue;
 		case 'z':
 			{
@@ -474,11 +379,6 @@ label:
 			pt = _fmt(Locale->date_fmt, t, pt, ptlim, warnp);
 			continue;
 		case '%':
-		/*
-		** X311J/88-090 (4.12.3.5): if conversion wchar_t is
-		** undefined, behavior is undefined. Print out the
-		** character itself as printf(3) also does.
-		*/
 		default:
 			if (pt != ptlim)
 				*pt++ = *format;
@@ -512,13 +412,6 @@ _sadd(const char *str, wchar_t *pt, const wchar_t *ptlim)
 		++pt;
 	return pt;
 }
-/*
-** POSIX and the C Standard are unclear or inconsistent about
-** what %C and %y do if the year is negative or exceeds 9999.
-** Use the convention that %C concatenated with %y yields the
-** same output as %Y, and that %Y contains at least 4 bytes,
-** with more only if necessary.
-*/
 
 static wchar_t *
 _yconv(int a, int b, int convert_top, int convert_yy, wchar_t *pt, 

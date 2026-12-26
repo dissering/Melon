@@ -15,7 +15,6 @@ struct VrImageSegment {
   std::uint32_t flags = 0;
 };
 
-// Only bytes inside `loads` are ever read.
 struct VrImageView {
   const std::uint8_t* bytes = nullptr;
   std::uintptr_t pointer_base = 0;
@@ -41,14 +40,10 @@ struct VrAddresses {
   std::uintptr_t haptic_sink_rva = 0;
   std::uintptr_t pointer_hand_selector_offset = 0;
   std::uintptr_t camera_head_scale_offset = 0;
-  // 0 when the build has no unique VRHaptics flag; it is optional.
   std::uintptr_t vr_haptics_flag_rva = 0;
-  // 0xd0 through 2.746, 0xe8 from 2.748.
   std::size_t eye_initializer_vtable_slot = 0xd0;
 };
 
-// A libroblox.so laid out by p_vaddr with its relocations applied, so VR is
-// checked before Roblox loads; the copy is freed on destruction.
 class VrFileImage {
  public:
   VrFileImage() = default;
@@ -74,7 +69,6 @@ class VrFileImage {
 
 std::string MakeLoadedVrImageView(std::uintptr_t image_base, VrImageView* view);
 
-// Returns an empty string, or the step that failed.
 std::string ResolveVrAddresses(const VrImageView& view, VrAddresses* out);
 
 bool IsVrImageRange(const VrImageView& view, std::uintptr_t rva,

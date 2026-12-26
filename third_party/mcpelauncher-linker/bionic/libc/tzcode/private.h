@@ -2,25 +2,10 @@
 
 #define PRIVATE_H
 
-/*
-** This file is in the public domain, so clarified as of
-** 1996-06-05 by Arthur David Olson.
-*/
 
-/*
-** This header is for use ONLY with the time conversion code.
-** There is no guarantee that it will remain unchanged,
-** or that it will remain at all.
-** Do NOT copy it to any system include directory.
-** Thank you!
-*/
 
 #define GRANDPARENTED	"Local time zone must be set--see zic manual page"
 
-/*
-** Defaults for preprocessor symbols.
-** You can override these in your C compiler options, e.g. '-DHAVE_GETTEXT=1'.
-*/
 
 #ifndef HAVE_DECL_ASCTIME_R
 #define HAVE_DECL_ASCTIME_R 1
@@ -28,15 +13,15 @@
 
 #ifndef HAVE_GETTEXT
 #define HAVE_GETTEXT		0
-#endif /* !defined HAVE_GETTEXT */
+#endif
 
 #ifndef HAVE_INCOMPATIBLE_CTIME_R
 #define HAVE_INCOMPATIBLE_CTIME_R	0
-#endif /* !defined INCOMPATIBLE_CTIME_R */
+#endif
 
 #ifndef HAVE_LINK
 #define HAVE_LINK		1
-#endif /* !defined HAVE_LINK */
+#endif
 
 #ifndef HAVE_POSIX_DECLS
 #define HAVE_POSIX_DECLS 1
@@ -48,23 +33,23 @@
 
 #ifndef HAVE_SYMLINK
 #define HAVE_SYMLINK		1
-#endif /* !defined HAVE_SYMLINK */
+#endif
 
 #ifndef HAVE_SYS_STAT_H
 #define HAVE_SYS_STAT_H		1
-#endif /* !defined HAVE_SYS_STAT_H */
+#endif
 
 #ifndef HAVE_SYS_WAIT_H
 #define HAVE_SYS_WAIT_H		1
-#endif /* !defined HAVE_SYS_WAIT_H */
+#endif
 
 #ifndef HAVE_UNISTD_H
 #define HAVE_UNISTD_H		1
-#endif /* !defined HAVE_UNISTD_H */
+#endif
 
 #ifndef HAVE_UTMPX_H
 #define HAVE_UTMPX_H		1
-#endif /* !defined HAVE_UTMPX_H */
+#endif
 
 #ifndef NETBSD_INSPIRED
 # define NETBSD_INSPIRED 1
@@ -73,20 +58,13 @@
 #if HAVE_INCOMPATIBLE_CTIME_R
 #define asctime_r _incompatible_asctime_r
 #define ctime_r _incompatible_ctime_r
-#endif /* HAVE_INCOMPATIBLE_CTIME_R */
+#endif
 
-/* Enable tm_gmtoff and tm_zone on GNUish systems.  */
 #define _GNU_SOURCE 1
-/* Fix asctime_r on Solaris 10.  */
 #define _POSIX_PTHREAD_SEMANTICS 1
-/* Enable strtoimax on Solaris 10.  */
 #define __EXTENSIONS__ 1
 
-/*
-** Nested includes
-*/
 
-/* Avoid clashes with NetBSD by renaming NetBSD's declarations.  */
 #define localtime_rz sys_localtime_rz
 #define mktime_z sys_mktime_z
 #define posix2time_z sys_posix2time_z
@@ -103,10 +81,10 @@
 #undef tzalloc
 #undef tzfree
 
-#include "sys/types.h"	/* for time_t */
+#include "sys/types.h"
 #include "stdio.h"
 #include "string.h"
-#include "limits.h"	/* for CHAR_BIT et al. */
+#include "limits.h"
 #include "stdlib.h"
 
 #include "errno.h"
@@ -123,22 +101,22 @@
 
 #if HAVE_GETTEXT
 #include "libintl.h"
-#endif /* HAVE_GETTEXT */
+#endif
 
 #if HAVE_SYS_WAIT_H
-#include <sys/wait.h>	/* for WIFEXITED and WEXITSTATUS */
-#endif /* HAVE_SYS_WAIT_H */
+#include <sys/wait.h>
+#endif
 
 #ifndef WIFEXITED
 #define WIFEXITED(status)	(((status) & 0xff) == 0)
-#endif /* !defined WIFEXITED */
+#endif
 #ifndef WEXITSTATUS
 #define WEXITSTATUS(status)	(((status) >> 8) & 0xff)
-#endif /* !defined WEXITSTATUS */
+#endif
 
 #if HAVE_UNISTD_H
-#include "unistd.h"	/* for F_OK, R_OK, and other POSIX goodness */
-#endif /* HAVE_UNISTD_H */
+#include "unistd.h"
+#endif
 
 #ifndef HAVE_STRFTIME_L
 # if _POSIX_VERSION < 200809
@@ -150,30 +128,23 @@
 
 #ifndef F_OK
 #define F_OK	0
-#endif /* !defined F_OK */
+#endif
 #ifndef R_OK
 #define R_OK	4
-#endif /* !defined R_OK */
+#endif
 
-/* Unlike <ctype.h>'s isdigit, this also works if c < 0 | c > UCHAR_MAX. */
 #define is_digit(c) ((unsigned)(c) - '0' <= 9)
 
-/*
-** Define HAVE_STDINT_H's default value here, rather than at the
-** start, since __GLIBC__'s value depends on previously-included
-** files.
-** (glibc 2.1 and later have stdint.h, even with pre-C99 compilers.)
-*/
 #ifndef HAVE_STDINT_H
 #define HAVE_STDINT_H \
    (199901 <= __STDC_VERSION__ \
     || 2 < __GLIBC__ + (1 <= __GLIBC_MINOR__)	\
     || __CYGWIN__)
-#endif /* !defined HAVE_STDINT_H */
+#endif
 
 #if HAVE_STDINT_H
 #include "stdint.h"
-#endif /* !HAVE_STDINT_H */
+#endif
 
 #ifndef HAVE_INTTYPES_H
 # define HAVE_INTTYPES_H HAVE_STDINT_H
@@ -182,7 +153,6 @@
 # include <inttypes.h>
 #endif
 
-/* Pre-C99 GCC compilers define __LONG_LONG_MAX__ instead of LLONG_MAX.  */
 #ifdef __LONG_LONG_MAX__
 # ifndef LLONG_MAX
 #  define LLONG_MAX __LONG_LONG_MAX__
@@ -280,10 +250,10 @@ typedef unsigned long uintmax_t;
 
 #ifndef INT32_MAX
 #define INT32_MAX 0x7fffffff
-#endif /* !defined INT32_MAX */
+#endif
 #ifndef INT32_MIN
 #define INT32_MIN (-1 - INT32_MAX)
-#endif /* !defined INT32_MIN */
+#endif
 
 #ifndef SIZE_MAX
 #define SIZE_MAX ((size_t) -1)
@@ -294,9 +264,9 @@ typedef unsigned long uintmax_t;
 # define ATTRIBUTE_PURE __attribute__ ((__pure__))
 # define ATTRIBUTE_FORMAT(spec) __attribute__ ((__format__ spec))
 #else
-# define ATTRIBUTE_CONST /* empty */
-# define ATTRIBUTE_PURE /* empty */
-# define ATTRIBUTE_FORMAT(spec) /* empty */
+# define ATTRIBUTE_CONST
+# define ATTRIBUTE_PURE
+# define ATTRIBUTE_FORMAT(spec)
 #endif
 
 #if !defined _Noreturn && __STDC_VERSION__ < 201112
@@ -308,20 +278,10 @@ typedef unsigned long uintmax_t;
 #endif
 
 #if __STDC_VERSION__ < 199901 && !defined restrict
-# define restrict /* empty */
+# define restrict
 #endif
 
-/*
-** Workarounds for compilers/systems.
-*/
 
-/*
-** Compile with -Dtime_tz=T to build the tz package with a private
-** time_t type equivalent to T rather than the system-supplied time_t.
-** This debugging feature can test unusual design decisions
-** (e.g., time_t wider than 'long', or unsigned time_t) even on
-** typical platforms.
-*/
 #ifdef time_tz
 # ifdef LOCALTIME_IMPLEMENTATION
 static time_t sys_time(time_t *x) { return time(x); }
@@ -409,10 +369,6 @@ extern int daylight;
 extern long altzone;
 #endif
 
-/*
-** The STD_INSPIRED functions are similar, but most also need
-** declarations if time_tz is defined.
-*/
 
 #ifdef STD_INSPIRED
 # if !defined tzsetwall || defined time_tz
@@ -438,8 +394,6 @@ time_t posix2time(time_t);
 # endif
 #endif
 
-/* Infer TM_ZONE on systems where this information is known, but suppress
-   guessing if NO_TM_ZONE is defined.  Similarly for TM_GMTOFF.  */
 #if (defined __GLIBC__ \
      || defined __FreeBSD__ || defined __NetBSD__ || defined __OpenBSD__ \
      || (defined __APPLE__ && defined __MACH__))
@@ -451,14 +405,6 @@ time_t posix2time(time_t);
 # endif
 #endif
 
-/*
-** Define functions that are ABI compatible with NetBSD but have
-** better prototypes.  NetBSD 6.1.4 defines a pointer type timezone_t
-** and labors under the misconception that 'const timezone_t' is a
-** pointer to a constant.  This use of 'const' is ineffective, so it
-** is not done here.  What we call 'struct state' NetBSD calls
-** 'struct __state', but this is a private name so it doesn't matter.
-*/
 #if NETBSD_INSPIRED
 typedef struct state *timezone_t;
 struct tm *localtime_rz(timezone_t restrict, time_t const *restrict,
@@ -476,9 +422,6 @@ time_t time2posix_z(timezone_t, time_t) ATTRIBUTE_PURE;
 # endif
 #endif
 
-/*
-** Finally, some convenience items.
-*/
 
 #if __STDC_VERSION__ < 199901
 # define true 1
@@ -490,42 +433,29 @@ time_t time2posix_z(timezone_t, time_t) ATTRIBUTE_PURE;
 
 #ifndef TYPE_BIT
 #define TYPE_BIT(type)	(sizeof (type) * CHAR_BIT)
-#endif /* !defined TYPE_BIT */
+#endif
 
 #ifndef TYPE_SIGNED
 #define TYPE_SIGNED(type) (((type) -1) < 0)
-#endif /* !defined TYPE_SIGNED */
+#endif
 
 #define TWOS_COMPLEMENT(t) ((t) ~ (t) 0 < 0)
 
-/* Max and min values of the integer type T, of which only the bottom
-   B bits are used, and where the highest-order used bit is considered
-   to be a sign bit if T is signed.  */
 #define MAXVAL(t, b)						\
   ((t) (((t) 1 << ((b) - 1 - TYPE_SIGNED(t)))			\
 	- 1 + ((t) 1 << ((b) - 1 - TYPE_SIGNED(t)))))
 #define MINVAL(t, b)						\
   ((t) (TYPE_SIGNED(t) ? - TWOS_COMPLEMENT(t) - MAXVAL(t, b) : 0))
 
-/* The minimum and maximum finite time values.  This assumes no padding.  */
 static time_t const time_t_min = MINVAL(time_t, TYPE_BIT(time_t));
 static time_t const time_t_max = MAXVAL(time_t, TYPE_BIT(time_t));
 
 #ifndef INT_STRLEN_MAXIMUM
-/*
-** 302 / 1000 is log10(2.0) rounded up.
-** Subtract one for the sign bit if the type is signed;
-** add one for integer division truncation;
-** add one more for a minus sign if the type is signed.
-*/
 #define INT_STRLEN_MAXIMUM(type) \
 	((TYPE_BIT(type) - TYPE_SIGNED(type)) * 302 / 1000 + \
 	1 + TYPE_SIGNED(type))
-#endif /* !defined INT_STRLEN_MAXIMUM */
+#endif
 
-/*
-** INITIALIZE(x)
-*/
 
 #ifdef lint
 # define INITIALIZE(x)	((x) = 0)
@@ -537,19 +467,14 @@ static time_t const time_t_max = MAXVAL(time_t, TYPE_BIT(time_t));
 # define UNINIT_TRAP 0
 #endif
 
-/*
-** For the benefit of GNU folk...
-** '_(MSGID)' uses the current locale's message library string for MSGID.
-** The default is to use gettext if available, and use MSGID otherwise.
-*/
 
 #ifndef _
 #if HAVE_GETTEXT
 #define _(msgid) gettext(msgid)
-#else /* !HAVE_GETTEXT */
+#else
 #define _(msgid) msgid
-#endif /* !HAVE_GETTEXT */
-#endif /* !defined _ */
+#endif
+#endif
 
 #if !defined TZ_DOMAIN && defined HAVE_GETTEXT
 # define TZ_DOMAIN "tz"
@@ -560,26 +485,23 @@ static time_t const time_t_max = MAXVAL(time_t, TYPE_BIT(time_t));
 #undef ctime_r
 char *asctime_r(struct tm const *, char *);
 char *ctime_r(time_t const *, char *);
-#endif /* HAVE_INCOMPATIBLE_CTIME_R */
+#endif
 
 #ifndef YEARSPERREPEAT
-#define YEARSPERREPEAT		400	/* years before a Gregorian repeat */
-#endif /* !defined YEARSPERREPEAT */
+#define YEARSPERREPEAT		400
+#endif
 
-/*
-** The Gregorian year averages 365.2425 days, which is 31556952 seconds.
-*/
 
 #ifndef AVGSECSPERYEAR
 #define AVGSECSPERYEAR		31556952L
-#endif /* !defined AVGSECSPERYEAR */
+#endif
 
 #ifndef SECSPERREPEAT
 #define SECSPERREPEAT		((int_fast64_t) YEARSPERREPEAT * (int_fast64_t) AVGSECSPERYEAR)
-#endif /* !defined SECSPERREPEAT */
+#endif
 
 #ifndef SECSPERREPEAT_BITS
-#define SECSPERREPEAT_BITS	34	/* ceil(log2(SECSPERREPEAT)) */
-#endif /* !defined SECSPERREPEAT_BITS */
+#define SECSPERREPEAT_BITS	34
+#endif
 
-#endif /* !defined PRIVATE_H */
+#endif

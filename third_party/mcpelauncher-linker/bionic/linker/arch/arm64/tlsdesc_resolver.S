@@ -31,8 +31,6 @@
 
 .globl __tls_get_addr
 
-// These resolver functions must preserve every register except x0. They set x0
-// to the offset of the TLS symbol relative to the thread pointer.
 
 ENTRY_PRIVATE(tlsdesc_resolver_static)
   ldr x0, [x0, #8]
@@ -48,19 +46,19 @@ ENTRY_PRIVATE(tlsdesc_resolver_dynamic)
   .cfi_rel_offset x21, 16
   .cfi_rel_offset x22, 24
 
-  mrs x19, tpidr_el0            // __get_tls()
+  mrs x19, tpidr_el0
   ldr x20, [x19, #(TLS_SLOT_DTV * 8)]
-  ldr x21, [x20]                // TlsDtv::generation
+  ldr x21, [x20]
 
-  ldr x0, [x0, #8]              // TlsDynamicResolverArg*
-  ldr x22, [x0]                 // TlsDynamicResolverArg::generation
+  ldr x0, [x0, #8]
+  ldr x22, [x0]
 
   cmp x21, x22
   b.lo .fallback
 
-  ldr x21, [x0, #8]             // TlsIndex::module
-  ldr x22, [x0, #16]            // TlsIndex::offset
-  ldr x21, [x20, x21, lsl #3]   // TlsDtv::modules[module]
+  ldr x21, [x0, #8]
+  ldr x22, [x0, #16]
+  ldr x21, [x20, x21, lsl #3]
   cbz x21, .fallback
   add x0, x21, x22
   sub x0, x0, x19
@@ -110,17 +108,12 @@ END(tlsdesc_resolver_dynamic)
     .cfi_restore x;                       \
     .cfi_restore y;                       \
 
-// On entry, x0 is the address of a TlsDynamicResolverArg object rather than
-// the TlsDescriptor address passed to the original resolver function.
 ENTRY_PRIVATE(tlsdesc_resolver_dynamic_slow_path)
   sub sp, sp, #(8 * 84)
   .cfi_def_cfa_offset (8 * 84)
   SAVE_GPR_PAIR(x29, x30, 0)
   mov x29, sp
 
-  // Avoid leaking the contents of the shadow call stack register (x18) into
-  // memory. x19 through x29 are callee-save registers, so we do not need to
-  // save them.
   SAVE_GPR_PAIR(x1,  x2,  2)
   SAVE_GPR_PAIR(x3,  x4,  4)
   SAVE_GPR_PAIR(x5,  x6,  6)
@@ -150,7 +143,7 @@ ENTRY_PRIVATE(tlsdesc_resolver_dynamic_slow_path)
 
   add x0, x0, #8
   bl __tls_get_addr
-  mrs x1, tpidr_el0 // __get_tls()
+  mrs x1, tpidr_el0
   sub x0, x0, x1
 
   RESTORE_REG_PAIR(q30, q31, 80)
@@ -186,15 +179,12 @@ ENTRY_PRIVATE(tlsdesc_resolver_dynamic_slow_path)
   ret
 END(tlsdesc_resolver_dynamic_slow_path)
 
-// The address of an unresolved weak TLS symbol evaluates to NULL with TLSDESC.
-// The value returned by this function is added to the thread pointer, so return
-// a negated thread pointer to cancel it out.
 ENTRY_PRIVATE(tlsdesc_resolver_unresolved_weak)
   str x19, [sp, #-16]!
   .cfi_def_cfa_offset 16
   .cfi_rel_offset x19, 0
   ldr x19, [x0, #8]
-  mrs x0, tpidr_el0             // __get_tls()
+  mrs x0, tpidr_el0
   sub x0, x19, x0
   ldr x19, [sp], #16
   .cfi_def_cfa_offset 0

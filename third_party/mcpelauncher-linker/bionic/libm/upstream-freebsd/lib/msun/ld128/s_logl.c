@@ -29,52 +29,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/ld128/s_logl.c 326219 2017-11-26 02:00:33Z pfg $");
 
-/**
- * Implementation of the natural logarithm of x for 128-bit format.
- *
- * First decompose x into its base 2 representation:
- *
- *    log(x) = log(X * 2**k), where X is in [1, 2)
- *           = log(X) + k * log(2).
- *
- * Let X = X_i + e, where X_i is the center of one of the intervals
- * [-1.0/256, 1.0/256), [1.0/256, 3.0/256), .... [2.0-1.0/256, 2.0+1.0/256)
- * and X is in this interval.  Then
- *
- *    log(X) = log(X_i + e)
- *           = log(X_i * (1 + e / X_i))
- *           = log(X_i) + log(1 + e / X_i).
- *
- * The values log(X_i) are tabulated below.  Let d = e / X_i and use
- *
- *    log(1 + d) = p(d)
- *
- * where p(d) = d - 0.5*d*d + ... is a special minimax polynomial of
- * suitably high degree.
- *
- * To get sufficiently small roundoff errors, k * log(2), log(X_i), and
- * sometimes (if |k| is not large) the first term in p(d) must be evaluated
- * and added up in extra precision.  Extra precision is not needed for the
- * rest of p(d).  In the worst case when k = 0 and log(X_i) is 0, the final
- * error is controlled mainly by the error in the second term in p(d).  The
- * error in this term itself is at most 0.5 ulps from the d*d operation in
- * it.  The error in this term relative to the first term is thus at most
- * 0.5 * |-0.5| * |d| < 1.0/1024 ulps.  We aim for an accumulated error of
- * at most twice this at the point of the final rounding step.  Thus the
- * final error should be at most 0.5 + 1.0/512 = 0.5020 ulps.  Exhaustive
- * testing of a float variant of this function showed a maximum final error
- * of 0.5008 ulps.  Non-exhaustive testing of a double variant of this
- * function showed a maximum final error of 0.5078 ulps (near 1+1.0/256).
- *
- * We made the maximum of |d| (and thus the total relative error and the
- * degree of p(d)) small by using a large number of intervals.  Using
- * centers of intervals instead of endpoints reduces this maximum by a
- * factor of 2 for a given number of intervals.  p(d) is special only
- * in beginning with the Taylor coefficients 0 + 1*d, which tends to happen
- * naturally.  The most accurate minimax polynomial of a given degree might
- * be different, but then we wouldn't want it since we would have to do
- * extra work to avoid roundoff error (especially for P0*d instead of d).
- */
 
 #ifdef DEBUG
 #include <assert.h>
@@ -92,26 +46,21 @@ __FBSDID("$FreeBSD: head/lib/msun/ld128/s_logl.c 326219 2017-11-26 02:00:33Z pfg
 #define	USE_UTAB
 #endif
 
-/*
- * Domain [-0.005280, 0.004838], range ~[-1.1577e-37, 1.1582e-37]:
- * |log(1 + d)/d - p(d)| < 2**-122.7
- */
 static const long double
 P2 = -0.5L,
-P3 =  3.33333333333333333333333333333233795e-1L,	/*  0x15555555555555555555555554d42.0p-114L */
-P4 = -2.49999999999999999999999999941139296e-1L,	/* -0x1ffffffffffffffffffffffdab14e.0p-115L */
-P5 =  2.00000000000000000000000085468039943e-1L,	/*  0x19999999999999999999a6d3567f4.0p-115L */
-P6 = -1.66666666666666666666696142372698408e-1L,	/* -0x15555555555555555567267a58e13.0p-115L */
-P7 =  1.42857142857142857119522943477166120e-1L,	/*  0x1249249249249248ed79a0ae434de.0p-115L */
-P8 = -1.24999999999999994863289015033581301e-1L;	/* -0x1fffffffffffffa13e91765e46140.0p-116L */
-/* Double precision gives ~ 53 + log2(P9 * max(|d|)**8) ~= 120 bits. */
+P3 =  3.33333333333333333333333333333233795e-1L,
+P4 = -2.49999999999999999999999999941139296e-1L,
+P5 =  2.00000000000000000000000085468039943e-1L,
+P6 = -1.66666666666666666666696142372698408e-1L,
+P7 =  1.42857142857142857119522943477166120e-1L,
+P8 = -1.24999999999999994863289015033581301e-1L;
 static const double
-P9 =  1.1111111111111401e-1,		/*  0x1c71c71c71c7ed.0p-56 */
-P10 = -1.0000000000040135e-1,		/* -0x199999999a0a92.0p-56 */
-P11 =  9.0909090728136258e-2,		/*  0x1745d173962111.0p-56 */
-P12 = -8.3333318851855284e-2,		/* -0x1555551722c7a3.0p-56 */
-P13 =  7.6928634666404178e-2,		/*  0x13b1985204a4ae.0p-56 */
-P14 = -7.1626810078462499e-2;		/* -0x12562276cdc5d0.0p-56 */
+P9 =  1.1111111111111401e-1,
+P10 = -1.0000000000040135e-1,
+P11 =  9.0909090728136258e-2,
+P12 = -8.3333318851855284e-2,
+P13 =  7.6928634666404178e-2,
+P14 = -7.1626810078462499e-2;
 
 static volatile const double zero = 0;
 
@@ -127,33 +76,10 @@ static volatile const double zero = 0;
 #define	H(i)		(U[(i)].H)
 
 static const struct {
-	float	G;			/* 1/(1 + i/128) rounded to 8/9 bits */
-	float	F_hi;			/* log(1 / G_i) rounded (see below) */
-	/* The compiler will insert 8 bytes of padding here. */
-	long double F_lo;		/* next 113 bits for log(1 / G_i) */
+	float	G;
+	float	F_hi;
+	long double F_lo;
 } T[TSIZE] = {
-	/*
-	 * ln2_hi and each F_hi(i) are rounded to a number of bits that
-	 * makes F_hi(i) + dk*ln2_hi exact for all i and all dk.
-	 *
-	 * The last entry (for X just below 2) is used to define ln2_hi
-	 * and ln2_lo, to ensure that F_hi(i) and F_lo(i) cancel exactly
-	 * with dk*ln2_hi and dk*ln2_lo, respectively, when dk = -1.
-	 * This is needed for accuracy when x is just below 1.  (To avoid
-	 * special cases, such x are "reduced" strangely to X just below
-	 * 2 and dk = -1, and then the exact cancellation is needed
-	 * because any the error from any non-exactness would be too
-	 * large).
-	 *
-	 * The relevant range of dk is [-16445, 16383].  The maximum number
-	 * of bits in F_hi(i) that works is very dependent on i but has
-	 * a minimum of 93.  We only need about 12 bits in F_hi(i) for
-	 * it to provide enough extra precision.
-	 *
-	 * We round F_hi(i) to 24 bits so that it can have type float,
-	 * mainly to minimize the size of the table.  Using all 24 bits
-	 * in a float for it automatically satisfies the above constraints.
-	 */
      0x800000.0p-23,  0,               0,
      0xfe0000.0p-24,  0x8080ac.0p-30, -0x14ee431dae6674afa0c4bfe16e8fd.0p-144L,
      0xfc0000.0p-24,  0x8102b3.0p-29, -0x1db29ee2d83717be918e1119642ab.0p-144L,
@@ -287,8 +213,8 @@ static const struct {
 
 #ifdef USE_UTAB
 static const struct {
-	float	H;			/* 1 + i/INTERVALS (exact) */
-	float	E;			/* H(i) * G(i) - 1 (exact) */
+	float	H;
+	float	E;
 } U[TSIZE] = {
 	 0x800000.0p-23,  0,
 	 0x810000.0p-23, -0x800000.0p-37,
@@ -420,7 +346,7 @@ static const struct {
 	 0xff0000.0p-23, -0x800000.0p-39,
 	 0x800000.0p-22,  0,
 };
-#endif /* USE_UTAB */
+#endif
 
 #ifdef STRUCT_RETURN
 #define	RETURN1(rp, v) do {	\
@@ -462,49 +388,31 @@ logl(long double x)
 
 	EXTRACT_LDBL128_WORDS(hx, lx, llx, x);
 	k = -16383;
-#if 0 /* Hard to do efficiently.  Don't do it until we support all modes. */
+#if 0
 	if (x == 1)
-		RETURN1(rp, 0);		/* log(1) = +0 in all rounding modes */
+		RETURN1(rp, 0);
 #endif
-	if (hx == 0 || hx >= 0x8000) {	/* zero, negative or subnormal? */
+	if (hx == 0 || hx >= 0x8000) {
 		if (((hx & 0x7fff) | lx | llx) == 0)
-			RETURN1(rp, -1 / zero);	/* log(+-0) = -Inf */
+			RETURN1(rp, -1 / zero);
 		if (hx != 0)
-			/* log(neg or NaN) = qNaN: */
 			RETURN1(rp, (x - x) / zero);
-		x *= 0x1.0p113;		/* subnormal; scale up x */
+		x *= 0x1.0p113;
 		EXTRACT_LDBL128_WORDS(hx, lx, llx, x);
 		k = -16383 - 113;
 	} else if (hx >= 0x7fff)
-		RETURN1(rp, x + x);	/* log(Inf or NaN) = Inf or qNaN */
+		RETURN1(rp, x + x);
 #ifndef STRUCT_RETURN
 	ENTERI();
 #endif
 	k += hx;
 	dk = k;
 
-	/* Scale x to be in [1, 2). */
 	SET_LDBL_EXPSIGN(x, 0x3fff);
 
-	/* 0 <= i <= INTERVALS: */
 #define	L2I	(49 - LOG2_INTERVALS)
 	i = (lx + (1LL << (L2I - 2))) >> (L2I - 1);
 
-	/*
-	 * -0.005280 < d < 0.004838.  In particular, the infinite-
-	 * precision |d| is <= 2**-7.  Rounding of G(i) to 8 bits
-	 * ensures that d is representable without extra precision for
-	 * this bound on |d| (since when this calculation is expressed
-	 * as x*G(i)-1, the multiplication needs as many extra bits as
-	 * G(i) has and the subtraction cancels 8 bits).  But for
-	 * most i (107 cases out of 129), the infinite-precision |d|
-	 * is <= 2**-8.  G(i) is rounded to 9 bits for such i to give
-	 * better accuracy (this works by improving the bound on |d|,
-	 * which in turn allows rounding to 9 bits in more cases).
-	 * This is only important when the original x is near 1 -- it
-	 * lets us avoid using a special method to give the desired
-	 * accuracy for such x.
-	 */
 	if (0)
 		d = x * G(i) - 1;
 	else {
@@ -514,11 +422,6 @@ logl(long double x)
 		long double x_hi;
 		double x_lo;
 
-		/*
-		 * Split x into x_hi + x_lo to calculate x*G(i)-1 exactly.
-		 * G(i) has at most 9 bits, so the splitting point is not
-		 * critical.
-		 */
 		INSERT_LDBL128_WORDS(x_hi, 0x3fff, lx,
 		    llx & 0xffffffffff000000ULL);
 		x_lo = x - x_hi;
@@ -526,27 +429,6 @@ logl(long double x)
 #endif
 	}
 
-	/*
-	 * Our algorithm depends on exact cancellation of F_lo(i) and
-	 * F_hi(i) with dk*ln_2_lo and dk*ln2_hi when k is -1 and i is
-	 * at the end of the table.  This and other technical complications
-	 * make it difficult to avoid the double scaling in (dk*ln2) *
-	 * log(base) for base != e without losing more accuracy and/or
-	 * efficiency than is gained.
-	 */
-	/*
-	 * Use double precision operations wherever possible, since long
-	 * double operations are emulated and are very slow on the only
-	 * known machines that support ld128 (sparc64).  Also, don't try
-	 * to improve parallelism by increasing the number of operations,
-	 * since any parallelism on such machines is needed for the
-	 * emulation.  Horner's method is good for this, and is also good
-	 * for accuracy.  Horner's method doesn't handle the `lo' term
-	 * well, either for efficiency or accuracy.  However, for accuracy
-	 * we evaluate d * d * P2 separately to take advantage of
-	 * by P2 being exact, and this gives a good place to sum the 'lo'
-	 * term too.
-	 */
 	dd = (double)d;
 	val_lo = d * d * d * (P3 +
 	    d * (P4 + d * (P5 + d * (P6 + d * (P7 + d * (P8 +
@@ -574,28 +456,27 @@ log1pl(long double x)
 
 	DOPRINT_START(&x);
 	EXTRACT_LDBL128_WORDS(hx, lx, llx, x);
-	if (hx < 0x3fff) {		/* x < 1, or x neg NaN */
+	if (hx < 0x3fff) {
 		ax = hx & 0x7fff;
-		if (ax >= 0x3fff) {	/* x <= -1, or x neg NaN */
+		if (ax >= 0x3fff) {
 			if (ax == 0x3fff && (lx | llx) == 0)
-				RETURNP(-1 / zero);	/* log1p(-1) = -Inf */
-			/* log1p(x < 1, or x NaN) = qNaN: */
+				RETURNP(-1 / zero);
 			RETURNP((x - x) / (x - x));
 		}
-		if (ax <= 0x3f8d) {	/* |x| < 2**-113 */
+		if (ax <= 0x3f8d) {
 			if ((int)x == 0)
-				RETURNP(x);	/* x with inexact if x != 0 */
+				RETURNP(x);
 		}
 		f_hi = 1;
 		f_lo = x;
-	} else if (hx >= 0x7fff) {	/* x +Inf or non-neg NaN */
-		RETURNP(x + x);		/* log1p(Inf or NaN) = Inf or qNaN */
-	} else if (hx < 0x40e1) {	/* 1 <= x < 2**226 */
+	} else if (hx >= 0x7fff) {
+		RETURNP(x + x);
+	} else if (hx < 0x40e1) {
 		f_hi = x;
 		f_lo = 1;
-	} else {			/* 2**226 <= x < +Inf */
+	} else {
 		f_hi = x;
-		f_lo = 0;		/* avoid underflow of the P3 term */
+		f_lo = 0;
 	}
 	ENTERI();
 	x = f_hi + f_lo;
@@ -614,14 +495,6 @@ log1pl(long double x)
 
 	i = (lx + (1LL << (L2I - 2))) >> (L2I - 1);
 
-	/*
-	 * x*G(i)-1 (with a reduced x) can be represented exactly, as
-	 * above, but now we need to evaluate the polynomial on d =
-	 * (x+f_lo)*G(i)-1 and extra precision is needed for that.
-	 * Since x+x_lo is a hi+lo decomposition and subtracting 1
-	 * doesn't lose too many bits, an inexact calculation for
-	 * f_lo*G(i) is good enough.
-	 */
 	if (0)
 		d_hi = x * G(i) - 1;
 	else {
@@ -639,19 +512,6 @@ log1pl(long double x)
 	}
 	d_lo = f_lo * G(i);
 
-	/*
-	 * This is _2sumF(d_hi, d_lo) inlined.  The condition
-	 * (d_hi == 0 || |d_hi| >= |d_lo|) for using _2sumF() is not
-	 * always satisifed, so it is not clear that this works, but
-	 * it works in practice.  It works even if it gives a wrong
-	 * normalized d_lo, since |d_lo| > |d_hi| implies that i is
-	 * nonzero and d is tiny, so the F(i) term dominates d_lo.
-	 * In float precision:
-	 * (By exhaustive testing, the worst case is d_hi = 0x1.bp-25.
-	 * And if d is only a little tinier than that, we would have
-	 * another underflow problem for the P3 term; this is also ruled
-	 * out by exhaustive testing.)
-	 */
 	d = d_hi + d_lo;
 	d_lo = d_hi - d + d_lo;
 	d_hi = d;
@@ -684,19 +544,12 @@ logl(long double x)
 	RETURNSPI(&r);
 }
 
-/*
- * 29+113 bit decompositions.  The bits are distributed so that the products
- * of the hi terms are exact in double precision.  The types are chosen so
- * that the products of the hi terms are done in at least double precision,
- * without any explicit conversions.  More natural choices would require a
- * slow long double precision multiplication.
- */
 static const double
-invln10_hi =  4.3429448176175356e-1,		/*  0x1bcb7b15000000.0p-54 */
-invln2_hi =  1.4426950402557850e0;		/*  0x17154765000000.0p-52 */
+invln10_hi =  4.3429448176175356e-1,
+invln2_hi =  1.4426950402557850e0;
 static const long double
-invln10_lo =  1.41498268538580090791605082294397000e-10L,	/*  0x137287195355baaafad33dc323ee3.0p-145L */
-invln2_lo =  6.33178418956604368501892137426645911e-10L;	/*  0x15c17f0bbbe87fed0691d3e88eb57.0p-143L */
+invln10_lo =  1.41498268538580090791605082294397000e-10L,
+invln2_lo =  6.33178418956604368501892137426645911e-10L;
 
 long double
 log10l(long double x)
@@ -736,4 +589,4 @@ log2l(long double x)
 	    (invln2_lo + invln2_hi) * lo + invln2_lo * hi);
 }
 
-#endif /* STRUCT_RETURN */
+#endif

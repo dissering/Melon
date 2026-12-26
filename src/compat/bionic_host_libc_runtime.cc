@@ -29,9 +29,6 @@
 
 namespace {
 
-// This is the public Itanium C++ ABI entrypoint supplied by libstdc++. Unlike
-// glibc's private implementation symbol, it is also available in Void's musl
-// libstdc++ and owns the host-specific per-thread destructor bookkeeping.
 extern "C" int __cxa_thread_atexit(void (*destructor)(void*), void* argument,
                                    void* dso_handle);
 
@@ -135,8 +132,6 @@ Result ParseInHostCLocale(Parser parser) noexcept {
   return parser();
 }
 
-// Highest errno in Bionic's message table (EHWPOISON). Numbers 41 and 58 are
-// unassigned in the generic Linux errno list, so Bionic has no text for them.
 constexpr int kBionicMaxErrno = 133;
 
 constexpr bool HasBionicErrnoMessage(int error_number) noexcept {
@@ -153,7 +148,7 @@ const char* HostStrErrorResult(Result result, char* buffer) noexcept {
   }
 }
 
-}  // namespace
+}
 
 namespace melon::compat {
 
@@ -312,9 +307,6 @@ int BionicStrError(int error_number, char* buffer,
     return -1;
   }
 
-  // Bionic's table ends at EHWPOISON. Unknown numbers get the same text on
-  // every host instead of whatever the host libc prints (musl has no
-  // "Unknown error N" form).
   std::array<char, 256> host_buffer{};
   const char* message = nullptr;
   if (HasBionicErrnoMessage(error_number)) {
@@ -353,7 +345,7 @@ unsigned long long BionicStrToUnsignedLongLongLocale(
       [text, end, base]() { return std::strtoull(text, end, base); });
 }
 
-}  // namespace melon::compat
+}
 
 extern "C" melon::compat::BionicControlMessageHeader*
 melon_bionic_cmsg_nxthdr(
@@ -378,8 +370,6 @@ extern "C" int melon_bionic_atoi(const char* text) {
 }
 
 extern "C" melon::compat::BionicMallinfoSnapshot melon_bionic_mallinfo() {
-  // mallinfo2 locks and walks every arena. The guest polls it for memory
-  // stats, so reuse one snapshot per second instead of stalling allocators.
   static std::mutex mutex;
   static melon::compat::BionicMallinfoSnapshot snapshot{};
   static std::chrono::steady_clock::time_point taken{};
@@ -472,8 +462,6 @@ extern "C" int melon_bionic_snprintf(char* buffer, size_t size,
   return result;
 }
 
-// Bionic's fortified forms: the compiler's buffer size must cover the size
-// passed in, and a vsprintf must fit.
 extern "C" int melon_bionic___vsnprintf_chk(char* buffer, size_t size,
                                                int flags, size_t buffer_size,
                                                const char* format,
@@ -492,7 +480,6 @@ extern "C" int melon_bionic___vsprintf_chk(char* buffer, int flags,
                                               const char* format,
                                               va_list arguments) {
   static_cast<void>(flags);
-  // SIZE_MAX means the compiler doesn't know the size.
   const int result = melon_bionic_vsnprintf(
       buffer, buffer_size == SIZE_MAX ? SSIZE_MAX : buffer_size, format,
       arguments);
@@ -530,8 +517,6 @@ extern "C" size_t melon_bionic_strftime(char* buffer, size_t size,
   return std::strftime(buffer, size, format, time);
 }
 
-// Bionic returns one fixed C lconv. glibc refills a shared struct on every
-// call, so a later host call in another locale would change the guest's.
 extern "C" struct lconv* melon_bionic_localeconv() {
   static struct lconv c_lconv = [] {
     const melon::compat::ScopedBionicCLocale c_locale;
@@ -540,9 +525,6 @@ extern "C" struct lconv* melon_bionic_localeconv() {
   return &c_lconv;
 }
 
-// Bionic accepts only these names and always gives the C locale, UTF-8
-// unless the name is C or POSIX. It ignores `base`, so the guest may still
-// free it.
 extern "C" locale_t melon_bionic_newlocale(int category_mask,
                                               const char* name,
                                               locale_t base) {
@@ -570,7 +552,6 @@ extern "C" locale_t melon_bionic_newlocale(int category_mask,
   return ::newlocale(LC_ALL_MASK, "C", nullptr);
 }
 
-// Bionic ignores the locale argument; glibc would use it.
 extern "C" size_t melon_bionic_strftime_l(char* buffer, size_t size,
                                              const char* format,
                                              const struct tm* time,

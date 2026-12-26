@@ -1,5 +1,3 @@
-// Define the common source files for all the libc instances
-// =========================================================
 libc_common_src_files = [
     "async_safe/async_safe_log.cpp",
     "bionic/ether_aton.c",
@@ -20,8 +18,6 @@ libc_common_src_files = [
     "stdlib/exit.c",
 ]
 
-// off64_t/time64_t support on LP32.
-// ========================================================
 libc_common_src_files_32 = [
     "bionic/legacy_32_bit_support.cpp",
     "bionic/time64.c",
@@ -38,22 +34,16 @@ libc_common_flags = [
     "-Wno-gcc-compat",
     "-Wframe-larger-than=2048",
 
-    // Try to catch typical 32-bit assumptions that break with 64-bit pointers.
     "-Werror=pointer-to-int-cast",
     "-Werror=int-to-pointer-cast",
     "-Werror=type-limits",
     "-Werror",
 
-    // Clang's exit-time destructor registration hides __dso_handle, but
-    // __dso_handle needs to have default visibility on ARM32. See b/73485611.
     "-Wexit-time-destructors",
 
-    // GWP-ASan requires platform TLS.
     "-fno-emulated-tls",
 ]
 
-// Define some common cflags
-// ========================================================
 cc_defaults {
     name: "libc_defaults",
     defaults: ["linux_bionic_supported"],
@@ -72,7 +62,6 @@ cc_defaults {
     sanitize: {
         address: false,
         integer_overflow: false,
-        // TODO(b/132640749): Fix broken fuzzer support.
         fuzzer: false,
     },
     native_coverage: false,
@@ -80,8 +69,6 @@ cc_defaults {
     recovery_available: true,
     native_bridge_supported: true,
 
-    // lld complains about duplicate symbols in libcrt and libgcc. Suppress the
-    // warning since this is intended right now.
     ldflags: ["-Wl,-z,muldefs"],
 
     product_variables: {
@@ -102,13 +89,6 @@ libc_scudo_product_variables = {
     },
 }
 
-// Defaults for native allocator libs/includes to make it
-// easier to change.
-// Enable scudo for non-svelte config by adding the line:
-//     product_variables: libc_scudo_product_variables,
-// to the cc_defaults below. And remove the defaults line
-// in the libc_scudo library.
-// ========================================================
 cc_defaults {
     name: "libc_native_allocator_defaults",
 
@@ -119,27 +99,15 @@ cc_defaults {
     header_libs: ["gwp_asan_headers"],
 }
 
-// Functions not implemented by jemalloc directly, or that need to
-// be modified for Android.
 cc_library_static {
     name: "libc_jemalloc_wrapper",
     defaults: ["libc_defaults"],
     srcs: ["bionic/jemalloc_wrapper.cpp"],
     cflags: ["-fvisibility=hidden"],
 
-    // Used to pull in the jemalloc include directory so that if the
-    // library is removed, the include directory is also removed.
     static_libs: ["libjemalloc5"],
 }
 
-// ========================================================
-// libc_bootstrap.a - -fno-stack-protector and -ffreestanding
-// ========================================================
-//
-// Code that implements the stack protector (or that runs before TLS has been set up) needs to be
-// compiled with -fno-stack-protector, since it accesses the stack canary TLS slot. In the linker,
-// some of this code runs before ifunc resolvers have made string.h functions work, so compile with
-// -ffreestanding.
 
 cc_library_static {
 
@@ -169,9 +137,6 @@ cc_library_static {
     name: "libc_bootstrap",
 }
 
-// libc_init_static.cpp and libc_init_dynamic.cpp need to be built without stack protector.
-// libc_init_static.cpp sets up TLS for static executables, and libc_init_dynamic.cpp initializes
-// the stack protector global variable.
 
 cc_library_static {
     name: "libc_init_static",
@@ -180,8 +145,6 @@ cc_library_static {
     cflags: [
         "-fno-stack-protector",
 
-        // Compile libc_init_static.cpp with -ffreestanding, because some of its code is called
-        // from the linker before ifunc resolvers have made string.h functions available.
         "-ffreestanding",
     ],
 }
@@ -193,9 +156,6 @@ cc_library_static {
     cflags: ["-fno-stack-protector"],
 }
 
-// ========================================================
-// libc_tzcode.a - upstream 'tzcode' code
-// ========================================================
 
 cc_library_static {
 
@@ -203,26 +163,18 @@ cc_library_static {
     srcs: [
         "tzcode/**/*.c",
         "tzcode/bionic.cpp",
-        "upstream-openbsd/lib/libc/time/wcsftime.c", // tzcode doesn't include wcsftime, so we use the OpenBSD one.
+        "upstream-openbsd/lib/libc/time/wcsftime.c",
     ],
 
     cflags: [
         "-Wno-unused-parameter",
-        // Don't use ridiculous amounts of stack.
         "-DALL_STATE",
-        // Include tzsetwall, timelocal, timegm, time2posix, and posix2time.
         "-DSTD_INSPIRED",
-        // Obviously, we want to be thread-safe.
         "-DTHREAD_SAFE",
-        // The name of the tm_gmtoff field in our struct tm.
         "-DTM_GMTOFF=tm_gmtoff",
-        // Where we store our tzdata.
         "-DTZDIR=\"/system/usr/share/zoneinfo\"",
-        // Include `tzname`, `timezone`, and `daylight` globals.
         "-DHAVE_POSIX_DECLS=0",
         "-DUSG_COMPAT=1",
-        // Use the empty string (instead of "   ") as the timezone abbreviation
-        // fallback.
         "-DWILDABBR=\"\"",
         "-DNO_RUN_TIME_WARNINGS_ABOUT_YEAR_2000_PROBLEMS_THANK_YOU",
         "-Dlint",
@@ -232,9 +184,6 @@ cc_library_static {
     name: "libc_tzcode",
 }
 
-// ========================================================
-// libc_dns.a - modified NetBSD DNS code
-// ========================================================
 
 cc_library_static {
 
@@ -264,12 +213,6 @@ cc_library_static {
     name: "libc_dns",
 }
 
-// ========================================================
-// libc_freebsd.a - upstream FreeBSD C library code
-// ========================================================
-//
-// These files are built with the freebsd-compat.h header file
-// automatically included.
 
 cc_library_static {
     defaults: ["libc_defaults"],
@@ -362,12 +305,6 @@ cc_library_static {
     name: "libc_freebsd_large_stack",
 }
 
-// ========================================================
-// libc_netbsd.a - upstream NetBSD C library code
-// ========================================================
-//
-// These files are built with the netbsd-compat.h header file
-// automatically included.
 
 cc_library_static {
 
@@ -399,7 +336,6 @@ cc_library_static {
     ],
     multilib: {
         lib32: {
-            // LP32 cruft
             srcs: ["upstream-netbsd/common/lib/libc/hash/sha1/sha1.c"],
         },
     },
@@ -418,14 +354,6 @@ cc_library_static {
     name: "libc_netbsd",
 }
 
-// ========================================================
-// libc_openbsd_ndk.a - upstream OpenBSD C library code
-// that can be safely included in the libc_ndk.a (doesn't
-// contain any troublesome global data or constructors).
-// ========================================================
-//
-// These files are built with the openbsd-compat.h header file
-// automatically included.
 
 cc_library_static {
     name: "libc_openbsd_ndk",
@@ -570,20 +498,12 @@ cc_library_static {
     ],
 }
 
-// ========================================================
-// libc_openbsd.a - upstream OpenBSD C library code
-// ========================================================
-//
-// These files are built with the openbsd-compat.h header file
-// automatically included.
 cc_library_static {
     defaults: ["libc_defaults"],
     srcs: [
-        // These two depend on getentropy, which isn't in libc_ndk.a.
         "upstream-openbsd/lib/libc/crypt/arc4random.c",
         "upstream-openbsd/lib/libc/crypt/arc4random_uniform.c",
 
-        // May be overriden by per-arch optimized versions
         "upstream-openbsd/lib/libc/string/memchr.c",
         "upstream-openbsd/lib/libc/string/memrchr.c",
         "upstream-openbsd/lib/libc/string/stpcpy.c",
@@ -670,12 +590,6 @@ cc_library_static {
     name: "libc_openbsd",
 }
 
-// ========================================================
-// libc_gdtoa.a - upstream OpenBSD C library gdtoa code
-// ========================================================
-//
-// These files are built with the openbsd-compat.h header file
-// automatically included.
 
 cc_library_static {
     defaults: ["libc_defaults"],
@@ -719,18 +633,12 @@ cc_library_static {
     name: "libc_gdtoa",
 }
 
-// ========================================================
-// libc_fortify.a - container for our FORITFY
-// implementation details
-// ========================================================
 cc_library_static {
     defaults: ["libc_defaults"],
     srcs: ["bionic/fortify.cpp"],
 
     name: "libc_fortify",
 
-    // Disable FORTIFY for the compilation of these, so we don't end up having
-    // FORTIFY silently call itself.
     cflags: [
         "-U_FORTIFY_SOURCE",
         "-D__BIONIC_DECLARE_FORTIFY_HELPERS",
@@ -774,20 +682,14 @@ cc_library_static {
     },
 }
 
-// ========================================================
-// libc_bionic.a - home-grown C library code
-// ========================================================
 
 cc_library_static {
     defaults: ["libc_defaults"],
     srcs: [
-        // These require getauxval, which isn't available on older platforms.
         "bionic/sysconf.cpp",
         "bionic/vdso.cpp",
         "bionic/setjmp_cookie.cpp",
 
-        // The following must not be statically linked into libc_ndk.a, because
-        // debuggerd will look for the abort message in libc.so's copy.
         "bionic/android_set_abort_message.cpp",
 
         "bionic/strchr.cpp",
@@ -980,7 +882,6 @@ cc_library_static {
                 "arch-x86/bionic/syscall.S",
                 "arch-x86/bionic/vfork.S",
 
-                // ssse3 functions
                 "arch-x86/atom/string/ssse3-strcat-atom.S",
                 "arch-x86/atom/string/ssse3-strcmp-atom.S",
                 "arch-x86/atom/string/ssse3-strlcat-atom.S",
@@ -990,11 +891,9 @@ cc_library_static {
                 "arch-x86/atom/string/ssse3-wcscat-atom.S",
                 "arch-x86/atom/string/ssse3-wcscpy-atom.S",
 
-                // sse4 functions
                 "arch-x86/silvermont/string/sse4-memcmp-slm.S",
                 "arch-x86/silvermont/string/sse4-wmemcmp-slm.S",
 
-                // atom functions
                 "arch-x86/atom/string/sse2-memset-atom.S",
                 "arch-x86/atom/string/sse2-strlen-atom.S",
                 "arch-x86/atom/string/ssse3-memcmp-atom.S",
@@ -1003,7 +902,6 @@ cc_library_static {
                 "arch-x86/atom/string/ssse3-strncpy-atom.S",
                 "arch-x86/atom/string/ssse3-wmemcmp-atom.S",
 
-                // avx2 functions
                 "arch-x86/kabylake/string/avx2-wmemset-kbl.S",
             ],
 
@@ -1052,11 +950,6 @@ genrule {
     cmd: "$(location fs_config_generator.py) aidarray $(in) > $(out)",
 }
 
-// ========================================================
-// libc_bionic_ndk.a- The portions of libc_bionic that can
-// be safely used in libc_ndk.a (no troublesome global data
-// or constructors).
-// ========================================================
 cc_library_static {
     defaults: ["libc_defaults"],
     srcs: [
@@ -1229,14 +1122,11 @@ cc_library_static {
         "bionic/wcwidth.cpp",
         "bionic/wmempcpy.cpp",
 
-        // This contains a weak stub implementation of __find_icu_symbol for wctype.cpp,
-        // which will be overridden by the actual one in libc.so.
         "bionic/icu_static.cpp",
     ],
 
     multilib: {
         lib32: {
-            // LP32 cruft
             srcs: ["bionic/mmap.cpp"],
         },
     },
@@ -1253,13 +1143,6 @@ cc_library_static {
     generated_headers: ["generated_android_ids"],
 }
 
-// ========================================================
-// libc_pthread.a - pthreads parts that previously lived in
-// libc_bionic.a. Relocated to their own library because
-// they can't be included in libc_ndk.a (as the layout of
-// pthread_t has changed over the years and has ABI
-// compatibility issues).
-// ========================================================
 
 cc_library_static {
     defaults: ["libc_defaults"],
@@ -1289,8 +1172,6 @@ cc_library_static {
         "bionic/pthread_setschedparam.cpp",
         "bionic/pthread_spinlock.cpp",
 
-        // The following implementations depend on pthread data or implementation,
-        // so we can't include them in libc_ndk.a.
         "bionic/__cxa_thread_atexit_impl.cpp",
         "bionic/android_unsafe_frame_pointer_chase.cpp",
         "stdlib/atexit.c",
@@ -1303,9 +1184,6 @@ cc_library_static {
     name: "libc_pthread",
 }
 
-// ========================================================
-// libc_syscalls.a
-// ========================================================
 
 genrule {
     name: "syscalls-arm.S",
@@ -1359,12 +1237,6 @@ cc_library_static {
     name: "libc_syscalls",
 }
 
-// ========================================================
-// libc_aeabi.a
-// This is an LP32 ARM-only library that needs to be built with -fno-builtin
-// to avoid infinite recursion. For the other architectures we just build an
-// empty library to keep this makefile simple.
-// ========================================================
 
 cc_library_static {
     defaults: ["libc_defaults"],
@@ -1377,17 +1249,6 @@ cc_library_static {
     cflags: ["-fno-builtin"],
 }
 
-// ========================================================
-// libc_ndk.a
-// Compatibility library for the NDK. This library contains
-// all the parts of libc that are safe to statically link.
-// We can't safely statically link things that can only run
-// on a certain version of the OS. Examples include
-// anything that talks to netd (a large portion of the DNS
-// code) and anything that is dependent on the layout of a
-// data structure that has changed across releases (such as
-// pthread_t).
-// ========================================================
 
 cc_library_static {
     name: "libc_ndk",
@@ -1442,9 +1303,6 @@ cc_library_static {
     ],
 }
 
-// ========================================================
-// libc_nopthread.a
-// ========================================================
 cc_library_static {
     defaults: ["libc_defaults"],
     srcs: libc_common_src_files,
@@ -1480,9 +1338,6 @@ cc_library_static {
     },
 }
 
-// ========================================================
-// libc_common.a
-// ========================================================
 
 cc_library_static {
     defaults: ["libc_defaults"],
@@ -1494,9 +1349,6 @@ cc_library_static {
     ],
 }
 
-// ========================================================
-// libc_static_dispatch.a
-// ========================================================
 cc_library_static {
     defaults: ["libc_defaults"],
     name: "libc_static_dispatch",
@@ -1514,9 +1366,6 @@ cc_library_static {
     },
 }
 
-// ========================================================
-// libc_dynamic_dispatch.a
-// ========================================================
 cc_library_static {
     defaults: ["libc_defaults"],
     name: "libc_dynamic_dispatch",
@@ -1539,9 +1388,6 @@ cc_library_static {
     },
 }
 
-// ========================================================
-// libc_common_static.a For static binaries.
-// ========================================================
 cc_library_static {
     defaults: ["libc_defaults"],
     name: "libc_common_static",
@@ -1552,9 +1398,6 @@ cc_library_static {
     ],
 }
 
-// ========================================================
-// libc_common_shared.a For shared libraries.
-// ========================================================
 cc_library_static {
     defaults: ["libc_defaults"],
     name: "libc_common_shared",
@@ -1565,8 +1408,6 @@ cc_library_static {
     ],
 }
 
-// Versions of dl_iterate_phdr and similar APIs used to lookup unwinding information in a static
-// executable.
 cc_library_static {
     name: "libc_unwind_static",
     defaults: ["libc_defaults"],
@@ -1574,20 +1415,12 @@ cc_library_static {
 
     srcs: ["bionic/dl_iterate_phdr_static.cpp"],
     arch: {
-        // arm32-specific dl_unwind_find_exidx and __gnu_Unwind_Find_exidx APIs
         arm: {
             srcs: ["arch-arm/bionic/exidx_static.c"],
         },
     },
 }
 
-// ========================================================
-// libc_nomalloc.a
-// ========================================================
-//
-// This is a version of the static C library used by the dynamic linker that exclude malloc. It also
-// excludes functions selected using ifunc's (e.g. for string.h). Link in either
-// libc_static_dispatch or libc_dynamic_dispatch to provide those functions.
 
 cc_library_static {
     name: "libc_nomalloc",
@@ -1638,9 +1471,6 @@ filegroup {
     ],
 }
 
-// ========================================================
-// libc.a + libc.so
-// ========================================================
 cc_library {
     defaults: [
         "libc_defaults",
@@ -1675,19 +1505,11 @@ cc_library {
 
     required: [
         "tzdata",
-        "tz_version", // Version metadata for tzdata to help debugging.
+        "tz_version",
     ],
 
-    // Do not pack libc.so relocations; see http://b/20645321 for details.
     pack_relocations: false,
 
-    // WARNING: The only libraries libc.so should depend on are libdl.so and ld-android.so!
-    // If you add other libraries, make sure to add -Wl,--exclude-libs=libgcc.a to the
-    // LOCAL_LDFLAGS for those libraries.  This ensures that symbols that are pulled into
-    // those new libraries from libgcc.a are not declared external; if that were the case,
-    // then libc would not pull those symbols from libgcc.a as it should, instead relying
-    // on the external symbols from the dependent libraries.  That would create a "cloaked"
-    // dependency on libgcc.a in libc though the libraries, which is not what you wanted!
 
     shared_libs: [
         "ld-android",
@@ -1701,7 +1523,6 @@ cc_library {
 
     arch: {
         arm: {
-            // TODO: This is to work around b/24465209. Remove after root cause is fixed.
             pack_relocations: false,
             ldflags: ["-Wl,--hash-style=both"],
 
@@ -1709,14 +1530,9 @@ cc_library {
 
             shared: {
                 srcs: [":libc_sources_shared_arm"],
-                // special for arm
                 cflags: ["-DCRT_LEGACY_WORKAROUND"],
             },
 
-            // Arm 32 bit does not produce complete exidx unwind information
-            // so keep the .debug_frame which is relatively small and does
-            // include needed unwind information.
-            // See b/132992102 for details.
             strip: {
                 keep_symbols_and_debug_frame: true,
             },
@@ -1726,8 +1542,6 @@ cc_library {
         arm64: {
             version_script: ":libc.arm64.map",
 
-            // Leave the symbols in the shared library so that stack unwinders can produce
-            // meaningful name resolution.
             strip: {
                 keep_symbols: true,
             },
@@ -1735,14 +1549,11 @@ cc_library {
             whole_static_libs: [ "libgcc_stripped" ],
         },
         x86: {
-            // TODO: This is to work around b/24465209. Remove after root cause is fixed.
             pack_relocations: false,
             ldflags: ["-Wl,--hash-style=both"],
 
             version_script: ":libc.x86.map",
 
-            // Leave the symbols in the shared library so that stack unwinders can produce
-            // meaningful name resolution.
             strip: {
                 keep_symbols: true,
             },
@@ -1752,8 +1563,6 @@ cc_library {
         x86_64: {
             version_script: ":libc.x86_64.map",
 
-            // Leave the symbols in the shared library so that stack unwinders can produce
-            // meaningful name resolution.
             strip: {
                 keep_symbols: true,
             },
@@ -1772,8 +1581,6 @@ cc_library {
         "com.android.runtime",
     ],
 
-    // Sorting bss symbols by size usually results in less dirty pages at run
-    // time, because small symbols are grouped together.
     sort_bss_symbols_by_size: true,
 }
 
@@ -1809,7 +1616,6 @@ genrule {
     cmd: "$(location :bionic-generate-version-script) x86_64 $(in) $(out)",
 }
 
-// Headers that only other parts of the platform can include.
 cc_library_headers {
     name: "bionic_libc_platform_headers",
     visibility: [
@@ -1834,7 +1640,6 @@ cc_library_headers {
     sdk_version: "current",
 }
 
-// libc_headers for libasync_safe and libpropertyinfoparser
 cc_library_headers {
     name: "libc_headers",
 
@@ -1848,12 +1653,6 @@ cc_library_headers {
     stl: "none",
     system_shared_libs: [],
 
-    // The build system generally requires that any dependencies of a target
-    // with an sdk_version must have a lower sdk_version. By setting sdk_version
-    // to 1 we let targets with an sdk_version that need to depend on the libc
-    // headers but cannot depend on libc itself due to circular dependencies
-    // (such as libunwind_llvm) depend on the headers. Setting sdk_version to 1
-    // is correct because the headers can support any sdk_version.
     sdk_version: "1",
 
     export_include_dirs: [
@@ -1886,9 +1685,6 @@ cc_library_headers {
     },
 }
 
-// ========================================================
-// libstdc++.so and libstdc++.a.
-// ========================================================
 
 cc_library {
     defaults: ["libc_defaults"],
@@ -1909,10 +1705,8 @@ cc_library {
         system_shared_libs: ["libc"],
     },
 
-    //TODO (dimitry): This is to work around b/24465209. Remove after root cause is fixed
     arch: {
         arm: {
-            // TODO: This is to work around b/24465209. Remove after root cause is fixed.
             pack_relocations: false,
             ldflags: ["-Wl,--hash-style=both"],
             version_script: ":libstdc++.arm.map",
@@ -1963,9 +1757,6 @@ genrule {
     cmd: "$(location :bionic-generate-version-script) x86_64 $(in) $(out)",
 }
 
-// ========================================================
-// crt object files.
-// ========================================================
 
 cc_defaults {
     name: "crt_defaults",
@@ -2008,7 +1799,6 @@ cc_defaults {
 
 cc_object {
     name: "crtbrand",
-    // crtbrand.c needs <stdint.h> and a #define for the platform SDK version.
     local_include_dirs: ["include"],
     product_variables: {
         platform_sdk_version: {
@@ -2128,8 +1918,6 @@ cc_object {
 }
 
 cc_object {
-    // We rename crtend.o to crtend_android.o to avoid a
-    // name clash between gcc and bionic.
     name: "crtend_android",
     local_include_dirs: ["include"],
     srcs: ["arch-common/bionic/crtend.S"],
@@ -2137,9 +1925,6 @@ cc_object {
     defaults: ["crt_defaults"],
 }
 
-// ========================================================
-// NDK headers.
-// ========================================================
 
 versioned_ndk_headers {
     name: "common_libc",
@@ -2263,7 +2048,6 @@ ndk_library {
     first_version: "9",
 }
 
-// Export these headers for toolbox to process
 filegroup {
     name: "kernel_input_headers",
     srcs: [
@@ -2272,9 +2056,6 @@ filegroup {
     ],
 }
 
-// Generate a syscall name / number mapping. These objects are text files
-// (thanks to the -dD -E flags) and not binary files. They will then be
-// consumed by the genseccomp.py script and converted into C++ code.
 cc_defaults {
     name: "libseccomp_gen_syscall_nrs_defaults",
     recovery_available: true,
@@ -2328,7 +2109,6 @@ cc_object {
     ],
 }
 
-// Generate the C++ policy sources for app and system seccomp-bpf filters.
 python_binary_host {
     name: "genseccomp",
     main: "tools/genseccomp.py",
@@ -2396,7 +2176,6 @@ cc_genrule {
     ],
 }
 
-// SECCOMP_BLACKLIST_APP_ZYGOTE.TXT = SECCOMP_BLACKLIST_APP.txt - setresgid*
 genrule {
     name: "generate_app_zygote_blacklist",
     out: ["SECCOMP_BLACKLIST_APP_ZYGOTE.TXT"],
@@ -2511,8 +2290,6 @@ cc_library {
     },
 }
 
-// This is a temporary library that will use scudo as the native memory
-// allocator. To use it, add it as the first shared library.
 cc_defaults {
     name: "libc_scudo_wrapper_defaults",
     srcs: [
@@ -2527,7 +2304,7 @@ cc_defaults {
     ],
     cflags: [
         "-DUSE_SCUDO",
-        "-fno-emulated-tls", // Required for GWP-ASan.
+        "-fno-emulated-tls",
     ],
     shared_libs: ["libscudo_wrapper"],
 
@@ -2559,8 +2336,6 @@ cc_defaults {
         },
     },
 
-    // Mark this library as global so it overrides all the allocation
-    // definitions properly.
     ldflags: ["-Wl,-z,global"],
 }
 
@@ -2572,7 +2347,6 @@ cc_library_shared {
     system_shared_libs: [],
 
     allow_undefined_symbols: true,
-    // Like libc, disable native coverage for libc_scudo.
     native_coverage: false,
 }
 

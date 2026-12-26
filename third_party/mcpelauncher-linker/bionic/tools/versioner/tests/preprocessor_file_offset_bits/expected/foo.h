@@ -25,7 +25,7 @@ int truncate(const char* __path, off_t __length);
 #if __ANDROID_API__ >= 12
 ssize_t pread(int __fd, void* __buf, size_t __count, off_t __offset) __RENAME(pread64)
     __INTRODUCED_IN(12);
-#endif /* __ANDROID_API__ >= 12 */
+#endif
 
 #else
 ssize_t pread(int __fd, void* __buf, size_t __count, off_t __offset);

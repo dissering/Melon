@@ -87,7 +87,7 @@ static void hierarchical_test_callback(const prop_info *pi, void *cookie) {
     ok[name_i][name_j][name_k] = true;
 }
 
-#endif // __BIONIC__
+#endif
 
 TEST(properties, __system_property_add) {
 #if defined(__BIONIC__)
@@ -98,7 +98,6 @@ TEST(properties, __system_property_add) {
     ASSERT_EQ(0, system_properties.Add("other_property", 14, "value2", 6));
     ASSERT_EQ(0, system_properties.Add("property_other", 14, "value3", 6));
 
-    // check that there is no limit on property name length
     char name[PROP_NAME_MAX + 11];
     name[0] = 'p';
     for (size_t i = 1; i < sizeof(name); i++) {
@@ -120,9 +119,9 @@ TEST(properties, __system_property_add) {
 
     ASSERT_EQ(5, system_properties.Get(name, propvalue));
     ASSERT_STREQ(propvalue, "value");
-#else // __BIONIC__
+#else
     GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(properties, __system_property_update) {
@@ -155,9 +154,9 @@ TEST(properties, __system_property_update) {
 
     ASSERT_EQ(6, system_properties.Get("property_other", propvalue));
     ASSERT_STREQ(propvalue, "value6");
-#else // __BIONIC__
+#else
     GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(properties, fill) {
@@ -186,7 +185,6 @@ TEST(properties, fill) {
         count++;
     }
 
-    // For historical reasons at least 247 properties must be supported
     ASSERT_GE(count, 247);
 
     for (int i = 0; i < count; i++) {
@@ -201,9 +199,9 @@ TEST(properties, fill) {
         ASSERT_EQ(PROP_VALUE_MAX - 1, system_properties.Get(prop_name, prop_value_ret));
         ASSERT_EQ(0, memcmp(prop_value, prop_value_ret, PROP_VALUE_MAX));
     }
-#else // __BIONIC__
+#else
     GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(properties, __system_property_foreach) {
@@ -218,9 +216,9 @@ TEST(properties, __system_property_foreach) {
     size_t count = 0;
     ASSERT_EQ(0, system_properties.Foreach(foreach_test_callback, &count));
     ASSERT_EQ(3U, count);
-#else // __BIONIC__
+#else
     GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(properties, __system_property_find_nth) {
@@ -247,9 +245,9 @@ TEST(properties, __system_property_find_nth) {
     for (unsigned i = 3; i < 1024; ++i) {
       ASSERT_TRUE(system_properties.FindNth(i) == nullptr);
     }
-#else // __BIONIC__
+#else
     GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(properties, fill_hierarchical) {
@@ -306,9 +304,9 @@ TEST(properties, fill_hierarchical) {
             }
         }
     }
-#else // __BIONIC__
+#else
     GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(properties, errors) {
@@ -327,9 +325,9 @@ TEST(properties, errors) {
 
     ASSERT_EQ(-1, system_properties.Add("name", 4, "value", PROP_VALUE_MAX));
     ASSERT_EQ(-1, system_properties.Update(NULL, "value", PROP_VALUE_MAX));
-#else // __BIONIC__
+#else
     GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(properties, __system_property_serial) {
@@ -343,9 +341,9 @@ TEST(properties, __system_property_serial) {
     unsigned serial = __system_property_serial(pi);
     ASSERT_EQ(0, system_properties.Update(const_cast<prop_info*>(pi), "value2", 6));
     ASSERT_NE(serial, __system_property_serial(pi));
-#else // __BIONIC__
+#else
     GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(properties, __system_property_wait_any) {
@@ -374,9 +372,9 @@ TEST(properties, __system_property_wait_any) {
     ASSERT_EQ(flag, 1);
 
     thread.join();
-#else // __BIONIC__
+#else
     GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(properties, __system_property_wait) {
@@ -407,9 +405,9 @@ TEST(properties, __system_property_wait) {
     ASSERT_STREQ("value2", value);
 
     thread.join();
-#else // __BIONIC__
+#else
     GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 class KilledByFault {
@@ -430,14 +428,13 @@ class properties_DeathTest : public BionicDeathTest {};
 TEST_F(properties_DeathTest, read_only) {
 #if defined(__BIONIC__)
 
-  // This test only makes sense if we're talking to the real system property service.
   struct stat sb;
   ASSERT_FALSE(stat(PROP_FILENAME, &sb) == -1 && errno == ENOENT);
 
   ASSERT_EXIT(__system_property_add("property", 8, "value", 5), KilledByFault(), "");
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "bionic-only test";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(properties, __system_property_extra_long_read_only) {
@@ -507,12 +504,11 @@ TEST(properties, __system_property_extra_long_read_only) {
     check_with_read_callback(name, value);
   }
 
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "bionic-only test";
-#endif  // __BIONIC__
+#endif
 }
 
-// pa_size is 128 * 1024 currently, if a property is longer then we expect it to fail gracefully.
 TEST(properties, __system_property_extra_long_read_only_too_long) {
 #if defined(__BIONIC__)
   SystemPropertiesTest system_properties;
@@ -522,7 +518,7 @@ TEST(properties, __system_property_extra_long_read_only_too_long) {
   auto value = std::string(128 * 1024 + 1, 'x');
   ASSERT_NE(0, system_properties.Add(name.c_str(), name.size(), value.c_str(), value.size()));
 
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "bionic-only test";
-#endif  // __BIONIC__
+#endif
 }

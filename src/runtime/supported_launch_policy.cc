@@ -101,7 +101,7 @@ bool ApplyInstalledResourceDefaults(std::string* error) {
   return true;
 }
 
-}  // namespace
+}
 
 bool ApplySupportedLaunchPolicy(bool interactive, std::string* error) {
   std::string mimalloc_error;
@@ -110,9 +110,6 @@ bool ApplySupportedLaunchPolicy(bool interactive, std::string* error) {
     if (error != nullptr) *error = mimalloc_error;
     return false;
   }
-  // A packaging launcher may reload its environment for each native child.
-  // Keep the bundled default separate from the updater's per-candidate
-  // manifest, which must survive both normal launches and isolated canaries.
   const char* packaged_manifest =
       std::getenv("MELON_PACKAGED_COMPATIBILITY_MANIFEST");
   if (packaged_manifest != nullptr && packaged_manifest[0] != '\0' &&
@@ -163,5 +160,5 @@ bool ApplySupportedLaunchPolicy(bool interactive, std::string* error) {
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

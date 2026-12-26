@@ -119,8 +119,6 @@ bool AtomicWriteFile(const std::filesystem::path& path,
   return ok;
 }
 
-// What the server said about the cached flags. Kept beside them, one per line
-// after the file's stamp and URL.
 struct ServerRecord {
   std::string date;
   std::string signature;
@@ -130,7 +128,6 @@ std::filesystem::path RecordPath(const std::filesystem::path& cache_file) {
   return cache_file.string() + ".server";
 }
 
-// Changes when anything else writes the cache file.
 std::string FileStamp(const std::filesystem::path& path) {
   struct stat status {};
   if (stat(path.c_str(), &status) != 0) return {};
@@ -139,7 +136,6 @@ std::string FileStamp(const std::filesystem::path& path) {
          std::to_string(status.st_mtim.tv_nsec);
 }
 
-// Empty unless the cache is still the file downloaded from `url`.
 ServerRecord ReadRecord(const std::filesystem::path& cache_file,
                         const std::string& url) {
   const std::string stamp = FileStamp(cache_file);
@@ -156,10 +152,8 @@ ServerRecord ReadRecord(const std::filesystem::path& cache_file,
   return record;
 }
 
-// `name` includes the colon.
 std::string HeaderValue(const HttpResponse& response, std::string_view name) {
   std::string value;
-  // A redirect's headers come first, so the last one is the flags' own.
   for (const std::string& header : response.headers) {
     if (strncasecmp(header.c_str(), name.data(), name.size()) != 0) continue;
     const std::size_t start = header.find_first_not_of(" \t", name.size());
@@ -171,9 +165,6 @@ std::string HeaderValue(const HttpResponse& response, std::string_view name) {
 constexpr std::string_view kDateHeader = "last-modified:";
 constexpr std::string_view kSignatureHeader = "x-signature-ed25519:";
 
-// A 304 only means "no newer than your date", which is also true of flags
-// rolled back to an older file. CloudFront's names the file by signature,
-// Akamai's by date.
 bool NamesTheSameFile(const HttpResponse& not_modified,
                       const ServerRecord& record) {
   const std::string signature = HeaderValue(not_modified, kSignatureHeader);
@@ -191,7 +182,7 @@ ClientSettingsResult FileResult(const std::filesystem::path& path,
   return result;
 }
 
-}  // namespace
+}
 
 ClientSettingsOptions ClientSettingsOptionsFromEnvironment(
     const runtime::Environment& environment,
@@ -369,7 +360,6 @@ ClientSettingsResult ClientSettingsService::Resolve(
       if (cached == response.body || updated) {
         const std::string date = HeaderValue(response, kDateHeader);
         if (!date.empty()) {
-          // Without the record the next launch downloads everything again.
           AtomicWriteFile(RecordPath(options.cache_file),
                           FileStamp(options.cache_file) + '\n' + request.url +
                               '\n' + date + '\n' +
@@ -438,5 +428,5 @@ bool ClientSettingsService::IsValidJson(const std::string& content) {
   return !value.is_discarded() && value.is_object();
 }
 
-}  // namespace services
-}  // namespace melon
+}
+}

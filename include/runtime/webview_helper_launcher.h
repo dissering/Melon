@@ -24,9 +24,6 @@ inline constexpr std::size_t kMaximumWebViewHybridEventBytes = 64 * 1024;
 inline constexpr std::size_t kMaximumWebViewEventPacketBytes =
     kMaximumWebViewHybridEventBytes + 12;
 
-// The launcher installs one end of a private SOCK_SEQPACKET socket at this
-// descriptor in the helper. It is never exposed through argv or the
-// environment and is closed automatically when either process exits.
 inline constexpr int kWebViewHelperControlDescriptor = 198;
 
 enum class WebViewHelperControlOperation : unsigned char {
@@ -91,9 +88,6 @@ class WebViewHelperProcess final {
   bool EvaluateJavaScript(std::string_view script) const;
   bool SetBackNavigationDisabled(bool disabled) const;
   bool SetShowDomainAsTitle(bool enabled) const;
-  // A non-empty value replaces the WebKit credential for the current runtime.
-  // An empty value leaves WebKit's persistent cookie store authoritative so a
-  // browser login survives a process restart.
   bool SetRobloxCookie(std::string_view value) const;
   bool ClearRobloxCookie() const;
   bool WaitUntilReady(std::chrono::milliseconds timeout) const;
@@ -120,9 +114,6 @@ struct WebViewHelperLaunchResult {
   explicit operator bool() const { return spawned && error.empty(); }
 };
 
-// Child-exit observer owned by the detached reaper. The callback must not call
-// JNI or retain raw process-lifetime pointers; it may only record completion
-// into the shared context for a main-thread drain.
 struct WebViewHelperExitObserver {
   std::shared_ptr<void> context;
   void (*on_exit)(void *context) = nullptr;
@@ -130,17 +121,11 @@ struct WebViewHelperExitObserver {
   bool valid() const { return context != nullptr && on_exit != nullptr; }
 };
 
-// Starts a standalone helper with an empty argument list beyond argv[0]. The
-// bounded request is supplied on stdin so login URLs do not appear in the
-// process command line. Later mutations use a private bounded packet socket.
-// Internal Roblox www: routes are normalized to the fixed Roblox HTTPS origin
-// before the helper receives them. A detached reaper owns the child after a
-// successful return; this call does not wait for the helper window to close.
 WebViewHelperLaunchResult LaunchWebViewHelper(
     const std::filesystem::path& helper, std::string_view url,
     WebViewHelperExitObserver exit_observer = {});
 
-} // namespace runtime
-} // namespace melon
+}
+}
 
-#endif // MELON_RUNTIME_WEBVIEW_HELPER_LAUNCHER_H_
+#endif

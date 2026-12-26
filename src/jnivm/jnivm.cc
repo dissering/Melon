@@ -66,13 +66,7 @@ thread_local JNIEnv g_thread_env_storage = {};
 thread_local VM* g_thread_vm_instance = nullptr;
 thread_local melon::audio::FmodThreadFloatingPointMode g_thread_audio_fp_mode;
 
-// Authentication preflight can briefly own a second VM. Keep every live
-// owner registered so discarding that candidate cannot disable the VM that
-// the runtime retained. Access is serialized by g_jni_state_mutex.
 std::vector<VM*> g_live_vms;
-// Bumped under g_jni_state_mutex whenever g_live_vms changes, so each thread
-// can answer CurrentVM from its cache instead of taking the global JNI lock
-// on every call.
 std::atomic<std::uint64_t> g_live_vms_generation{1};
 
 struct VmLookupCache {
@@ -197,9 +191,6 @@ bool IsGetterName(std::string_view name) {
          (name.size() > 2 && name.compare(0, 2, "is") == 0);
 }
 
-// Prints each receiver class, method and signature that reached no handler
-// once. Getter names are skipped: they read fields, and zero is a valid
-// field value.
 void ReportUnhandledCall(jobject receiver, jmethodID method_id,
                          bool is_static) {
   const char* name = MethodName(method_id);
@@ -214,7 +205,6 @@ void ReportUnhandledCall(jobject receiver, jmethodID method_id,
   } else {
     class_name = ObjectClassName(receiver);
   }
-  // Method ids are unique per name and signature, so the pair is the key.
   const std::size_t key = std::hash<std::string_view>{}(class_name) * 31u ^
                           std::hash<const void*>{}(method_id);
   static std::mutex mutex;
@@ -421,7 +411,6 @@ RobloxAuthIdentity ResearchRobloxIdentityFromEnvironment() {
     return identity;
   }
 
-  // Normal startup injects identity through VM::SetRobloxAuthIdentity.
   identity.user_id = static_cast<int64_t>(parsed);
   const char* username = std::getenv("MELON_ROBLOX_USERNAME");
   if (username && username[0] != '\0') {
@@ -481,7 +470,6 @@ jobject EngineJavaCallbackObject() {
   jobject callback = StaticObjectFieldValue("sImplementation");
   if (callback == nullptr) {
     callback = MakeObjectForClass("com/roblox/engine/jni/EngineJavaCallback2");
-    // VM-owned like a singleton, so detaching the creating thread keeps it.
     MarkSingletonHandle(callback);
     SetStaticObjectFieldRaw("sImplementation", callback);
   }
@@ -590,7 +578,6 @@ void RecordNativeHelperCallback(jobject obj, const char* name) {
   SetBooleanFieldRaw(obj, name, JNI_TRUE);
 }
 
-// Integer method match first; the class-name compare is the expensive step.
 bool IsReceiverMethod(jobject obj, jmethodID method_id, JniMethod method,
                       const char* signature, std::string_view class_name) {
   return obj != nullptr && method_id != nullptr &&
@@ -891,7 +878,6 @@ void HandleRobloxDidSwitchAccount(jobject obj, const char* name) {
 
 void HandleRobloxDidLogOut(jobject obj, const char* name) {
   VM* vm = CurrentVM();
-  // A fresh sign-in has a credential before its identity lookup finishes.
   const bool was_signed_in =
       vm != nullptr && (vm->GetRobloxAuthIdentitySnapshot().user_id > 0 ||
                         vm->HasDispatchedRobloxCredential());
@@ -1090,7 +1076,6 @@ bool LocalStorageDeleteUserValues(jlong user_id) {
   return JNI_TRUE;
 }
 
-// Reads JNI call arguments in order, from a va_list or a jvalue array.
 class VaListArgs {
  public:
   explicit VaListArgs(va_list args) { va_copy(args_, args); }
@@ -1112,7 +1097,6 @@ class VaListArgs {
   va_list args_;
 };
 
-// A null array reads as zeros; handlers check missing() where that differs.
 class JValueArgs {
  public:
   explicit JValueArgs(const jvalue* args) : next_(args) {}
@@ -1841,7 +1825,6 @@ void EnsureAndroidObjectGraph() {
                              : PlatformIdentity{};
   SetIntFieldRaw(configuration, "orientation", 2);
   SetIntFieldRaw(configuration, "densityDpi", 160);
-  // Density is 1.0, so dp equals window pixels.
   SetIntFieldRaw(configuration, "screenWidthDp", host_window.width);
   SetIntFieldRaw(configuration, "screenHeightDp", host_window.height);
   SetIntFieldRaw(configuration, "smallestScreenWidthDp",
@@ -2165,7 +2148,6 @@ jobject ObjectResultForMethodV(jobject obj, jmethodID method_id, va_list args) {
     return receiver_result;
   }
   jobject result = ObjectResultForMethod(method_id);
-  // Static calls probe this with a null receiver before their own fallback.
   if (result == nullptr && obj != nullptr) {
     MarkCallUnhandled();
   }
@@ -2299,7 +2281,6 @@ bool HandleWebRtcAudioManagerBooleanMethod(jobject obj, jmethodID method_id,
   } else if (IsWebRtcAudioManagerMethod(obj, method_id,
                                         JniMethod::kIsDeviceBlacklistedForOpenSLESUsage,
                                         "()Z")) {
-    // Host recording is provided by AudioRecord JNI, not Android OpenSL ES.
     *result = JNI_TRUE;
   } else if (IsWebRtcAudioManagerMethod(obj, method_id,
                                         JniMethod::kIsCommunicationModeEnabled, "()Z")) {
@@ -2385,9 +2366,6 @@ bool IsRobloxTextBoxInfoConstructor(jmethodID method_id) {
   }
   const char* signature = MethodSignature(method_id);
   const std::size_t length = std::strlen(signature);
-  // Matches legacy (FFFFFZIIIIIIZZ)V, editable (FFFFFZIIIIIIZZZ)V,
-  // UIPadding (FFFFFZIIIIIIZZZFFFF)V, and any future overload that only
-  // appends trailing fields after the 14 base arguments.
   return length >= kRobloxTextBoxInfoBasePrefixLength + 2 &&
          std::strncmp(signature, kRobloxTextBoxInfoBasePrefix,
                       kRobloxTextBoxInfoBasePrefixLength) == 0 &&
@@ -2830,8 +2808,6 @@ bool HandleWebRtcAudioRecordBooleanMethod(jobject obj, jmethodID method_id,
              IsWebRtcAudioRecordMethod(obj, method_id, JniMethod::kEnableBuiltInAGC,
                                        "(Z)Z")) {
     (void)args.Int();
-    // WebRTC's software processing remains active; these Android controls are
-    // accepted as compatibility no-ops.
     value = true;
   } else if (IsWebRtcAudioRecordMethod(obj, method_id, JniMethod::kIsAudioConfigVerified,
                                        "()Z") ||
@@ -2873,8 +2849,6 @@ bool HandleWebRtcAudioTrackIntMethod(jobject obj, jmethodID method_id,
                                       "()I") ||
              IsWebRtcAudioTrackMethod(obj, method_id, JniMethod::kGetStreamVolume,
                                       "()I")) {
-    // Host volume remains under SDL/the desktop mixer. Return a stable,
-    // internally consistent Android-style range to WebRTC.
     value = 100;
   } else {
     return false;
@@ -2914,7 +2888,6 @@ bool DispatchFmodAudioDeviceWrite(jobject obj, jbyteArray array,
     return false;
   }
   const std::size_t size = static_cast<std::size_t>(requested_size);
-  // Reused per audio thread; the write callback copies the bytes it keeps.
   thread_local std::vector<std::uint8_t> snapshot;
   {
     std::lock_guard<std::recursive_mutex> lock(g_jni_state_mutex);
@@ -2953,9 +2926,6 @@ bool HandleFmodAudioDeviceVoidMethod(jobject obj, jmethodID method_id,
   return false;
 }
 
-// NativeQuoteInterface.requestResponse([B)[B reply when no Android Keystore
-// exists: status byte 1, attestation-available byte 0, then the error text.
-// A real device with a keystore answers [1, 1, chain] instead.
 jbyteArray MakeQuoteUnavailableResponse() {
   static const char kMessage[] =
       "java.security.KeyStoreException: AndroidKeyStore is not available";
@@ -3602,7 +3572,7 @@ jobject CallStaticObjectMethodImpl(const char* label, jclass clazz,
   return result != nullptr ? result : StaticObjectResultForMethod(methodID);
 }
 
-jobject JNICALL CallStaticObjectMethod(JNIEnv * /*env*/, jclass clazz,
+jobject JNICALL CallStaticObjectMethod(JNIEnv *  , jclass clazz,
                                        jmethodID methodID, ...) {
   va_list args;
   va_start(args, methodID);
@@ -3634,7 +3604,7 @@ jboolean CallStaticBooleanMethodImpl(const char* label, jclass clazz,
   return StaticBooleanResultForMethod(methodID);
 }
 
-jboolean JNICALL CallStaticBooleanMethod(JNIEnv* /*env*/, jclass clazz, jmethodID methodID, ...) {
+jboolean JNICALL CallStaticBooleanMethod(JNIEnv*  , jclass clazz, jmethodID methodID, ...) {
   return CallStaticBooleanMethodImpl("CallStaticBooleanMethod", clazz,
                                      methodID);
 }
@@ -3673,7 +3643,7 @@ jint CallStaticIntMethodImpl(const char* label, jclass clazz,
   return StaticIntResultForMethodV(methodID, args);
 }
 
-jint JNICALL CallStaticIntMethod(JNIEnv * /*env*/, jclass clazz,
+jint JNICALL CallStaticIntMethod(JNIEnv *  , jclass clazz,
                                  jmethodID methodID, ...) {
   va_list args;
   va_start(args, methodID);
@@ -3690,7 +3660,7 @@ jlong CallStaticLongMethodImpl(const char* label, jclass clazz,
   return StaticLongResultForMethod(methodID);
 }
 
-jlong JNICALL CallStaticLongMethod(JNIEnv * /*env*/, jclass clazz,
+jlong JNICALL CallStaticLongMethod(JNIEnv *  , jclass clazz,
                                    jmethodID methodID, ...) {
   return CallStaticLongMethodImpl("CallStaticLongMethod", clazz, methodID);
 }
@@ -3711,7 +3681,7 @@ void CallVoidMethodImpl(const char* label, jobject obj, jmethodID methodID,
   }
 }
 
-void JNICALL CallVoidMethod(JNIEnv * /*env*/, jobject obj, jmethodID methodID,
+void JNICALL CallVoidMethod(JNIEnv *  , jobject obj, jmethodID methodID,
                             ...) {
   va_list args;
   va_start(args, methodID);
@@ -3726,7 +3696,7 @@ jobject CallObjectMethodImpl(const char* label, jobject obj,
   return ObjectResultForMethodV(obj, methodID, args);
 }
 
-jobject JNICALL CallObjectMethod(JNIEnv* /*env*/, jobject obj,
+jobject JNICALL CallObjectMethod(JNIEnv*  , jobject obj,
                                  jmethodID methodID, ...) {
   va_list args;
   va_start(args, methodID);
@@ -3767,7 +3737,7 @@ jboolean CallBooleanMethodImpl(const char* label, jobject obj,
   return BooleanResultForReceiverMethod(obj, methodID);
 }
 
-jboolean JNICALL CallBooleanMethod(JNIEnv* /*env*/, jobject obj,
+jboolean JNICALL CallBooleanMethod(JNIEnv*  , jobject obj,
                                    jmethodID methodID, ...) {
   va_list args;
   va_start(args, methodID);
@@ -3791,7 +3761,7 @@ jint CallIntMethodImpl(const char* label, jobject obj, jmethodID methodID,
   return IntResultForReceiverMethod(obj, methodID);
 }
 
-jint JNICALL CallIntMethod(JNIEnv* /*env*/, jobject obj, jmethodID methodID, ...) {
+jint JNICALL CallIntMethod(JNIEnv*  , jobject obj, jmethodID methodID, ...) {
   va_list args;
   va_start(args, methodID);
   const jint result = CallIntMethodImpl("CallIntMethod", obj, methodID, args);
@@ -3809,7 +3779,7 @@ jlong CallLongMethodImpl(const char* label, jobject obj, jmethodID methodID) {
   return LongResultForReceiverMethod(obj, methodID);
 }
 
-jlong JNICALL CallLongMethod(JNIEnv* /*env*/, jobject obj,
+jlong JNICALL CallLongMethod(JNIEnv*  , jobject obj,
                              jmethodID methodID, ...) {
   return CallLongMethodImpl("CallLongMethod", obj, methodID);
 }
@@ -4005,7 +3975,7 @@ jobject ConstructObjectA(jclass clazz, jmethodID methodID, const jvalue *args) {
   return object;
 }
 
-jobject JNICALL NewObject(JNIEnv * /*env*/, jclass clazz, jmethodID methodID,
+jobject JNICALL NewObject(JNIEnv *  , jclass clazz, jmethodID methodID,
                           ...) {
   if (TraceEnabled()) {
     std::cout << "  [JNI] NewObject: " << MethodName(methodID) << '\n';
@@ -4017,37 +3987,37 @@ jobject JNICALL NewObject(JNIEnv * /*env*/, jclass clazz, jmethodID methodID,
   return object;
 }
 
-jbyte JNICALL CallStaticByteMethod(JNIEnv* /*env*/, jclass clazz,
+jbyte JNICALL CallStaticByteMethod(JNIEnv*  , jclass clazz,
                                    jmethodID methodID, ...) {
   ReportUnhandledCall(clazz, methodID, true);
   return 0;
 }
 
-jchar JNICALL CallStaticCharMethod(JNIEnv* /*env*/, jclass clazz,
+jchar JNICALL CallStaticCharMethod(JNIEnv*  , jclass clazz,
                                    jmethodID methodID, ...) {
   ReportUnhandledCall(clazz, methodID, true);
   return 0;
 }
 
-jshort JNICALL CallStaticShortMethod(JNIEnv* /*env*/, jclass clazz,
+jshort JNICALL CallStaticShortMethod(JNIEnv*  , jclass clazz,
                                      jmethodID methodID, ...) {
   ReportUnhandledCall(clazz, methodID, true);
   return 0;
 }
 
-jfloat JNICALL CallStaticFloatMethod(JNIEnv* /*env*/, jclass clazz,
+jfloat JNICALL CallStaticFloatMethod(JNIEnv*  , jclass clazz,
                                      jmethodID methodID, ...) {
   ReportUnhandledCall(clazz, methodID, true);
   return 0.0f;
 }
 
-jdouble JNICALL CallStaticDoubleMethod(JNIEnv* /*env*/, jclass clazz,
+jdouble JNICALL CallStaticDoubleMethod(JNIEnv*  , jclass clazz,
                                        jmethodID methodID, ...) {
   ReportUnhandledCall(clazz, methodID, true);
   return 0.0;
 }
 
-jbyte JNICALL CallByteMethod(JNIEnv* /*env*/, jobject obj,
+jbyte JNICALL CallByteMethod(JNIEnv*  , jobject obj,
                              jmethodID methodID, ...) {
   if (TraceEnabled()) {
     std::cout << "  [JNI] CallByteMethod: " << MethodName(methodID) << '\n';
@@ -4056,13 +4026,13 @@ jbyte JNICALL CallByteMethod(JNIEnv* /*env*/, jobject obj,
   return 0;
 }
 
-jchar JNICALL CallCharMethod(JNIEnv* /*env*/, jobject obj,
+jchar JNICALL CallCharMethod(JNIEnv*  , jobject obj,
                              jmethodID methodID, ...) {
   ReportUnhandledCall(obj, methodID, false);
   return 0;
 }
 
-jshort JNICALL CallShortMethod(JNIEnv* /*env*/, jobject obj,
+jshort JNICALL CallShortMethod(JNIEnv*  , jobject obj,
                                jmethodID methodID, ...) {
   ReportUnhandledCall(obj, methodID, false);
   return 0;
@@ -4090,17 +4060,17 @@ jfloat CallFloatMethodImpl(const char* label, jobject obj,
   return FloatResultForReceiverMethod(obj, methodID);
 }
 
-jfloat JNICALL CallFloatMethod(JNIEnv* /*env*/, jobject obj,
+jfloat JNICALL CallFloatMethod(JNIEnv*  , jobject obj,
                                jmethodID methodID, ...) {
   return CallFloatMethodImpl("CallFloatMethod", obj, methodID);
 }
 
-jdouble JNICALL CallDoubleMethod(JNIEnv* /*env*/, jobject obj,
+jdouble JNICALL CallDoubleMethod(JNIEnv*  , jobject obj,
                                  jmethodID methodID, ...) {
   ReportUnhandledCall(obj, methodID, false);
   return 0.0;
 }
-}  // namespace
+}
 
 jobject CreateAndroidConfiguration(JNIEnv* env) {
   if (env == nullptr) {
@@ -4131,7 +4101,6 @@ jobject CreateAndroidConfiguration(JNIEnv* env) {
   SetIntFieldRaw(configuration, "navigation", 1);
   SetIntFieldRaw(configuration, "navigationHidden", 1);
   SetIntFieldRaw(configuration, "orientation", 2);
-  // Density is 1.0, so dp equals window pixels.
   const melon::runtime::DisplaySize config_window =
       melon::runtime::ParseDisplaySize(
           std::getenv(melon::runtime::kWindowSizeEnvironment));
@@ -4252,7 +4221,6 @@ bool VM::DispatchRobloxTextInputShow(
     return false;
   }
   std::lock_guard<std::recursive_mutex> lock(binding->callback_mutex);
-  // An identical show may reopen a TextBox closed without a hide callback.
   ClearSensitiveString(&binding->last_request.text);
   binding->last_request = request;
   binding->active = true;
@@ -4837,7 +4805,7 @@ void OnWebRtcAudioRecordData(void *context, const void *identity,
   }
 }
 
-} // namespace
+}
 
 void VM::SetWebRtcAudioManagerCallbacks(
     std::shared_ptr<void> context,
@@ -4920,9 +4888,6 @@ bool VM::DispatchWebRtcAudioManagerConstruct(jobject manager,
   SetBooleanFieldRaw(manager, "proAudio", parameters.pro_audio);
   SetBooleanFieldRaw(manager, "aAudio", parameters.aaudio);
 
-  // Execute the constructor's Java -> native callback before returning the
-  // object. The guest needs these formats even before it calls init(). No VM
-  // locks are held here: the native callback may make nested JNI calls.
   using CacheAudioParameters = void(JNICALL*)(
       JNIEnv*, jobject, jint, jint, jint, jboolean, jboolean, jboolean,
       jboolean, jboolean, jboolean, jboolean, jint, jint, jlong);
@@ -5145,7 +5110,7 @@ void OnWebRtcAudioTrackData(void *context, const void *identity,
   }
 }
 
-} // namespace
+}
 
 void VM::SetWebRtcAudioTrackCallbacks(
     std::shared_ptr<void> context, const WebRtcAudioTrackCallbacks &callbacks) {
@@ -5533,8 +5498,6 @@ JNIEnv* VM::GetJNIEnv() {
   if (!jni_env_) {
     jni_env_ = &jni_env_storage_;
   }
-  // Store only on change: this runs on every thread for every lookup, and an
-  // unconditional write keeps the shared env's cache line bouncing.
   if (jni_env_->functions != &native_interface_) {
     jni_env_->functions = &native_interface_;
   }
@@ -5556,7 +5519,6 @@ JNIEnv* VM::GetJNIEnv() {
 
 void VM::RestoreFunctions() {
   std::lock_guard<std::recursive_mutex> lock(g_jni_state_mutex);
-  // JNI_OnLoad replaces env->functions; restore all known environments.
   if (java_vm_storage_.functions != &invoke_interface_) {
     java_vm_storage_.functions = &invoke_interface_;
   }
@@ -5599,7 +5561,6 @@ namespace {
 
 using AnyFunction = void (*)();
 using ZeroWord = std::uintptr_t;
-// Float and double results come back in a vector register, not rax.
 using ZeroReal = double;
 
 void ReportUnimplementedJniFunction(const char* name,
@@ -5610,9 +5571,6 @@ void ReportUnimplementedJniFunction(const char* name,
   }
 }
 
-// Fills a slot with a function that ignores its arguments and returns zero.
-// The caller owns its argument registers and stack, so ignoring them is safe.
-// A void result ignores the value left in rax.
 #define MELON_JNI_STUB(name, result)                                      \
   table.name = reinterpret_cast<decltype(table.name)>(                       \
       reinterpret_cast<AnyFunction>(+[]() -> result {                        \
@@ -5633,8 +5591,6 @@ void ReportUnimplementedJniFunction(const char* name,
   MELON_JNI_STUB(Get##type##ArrayRegion, ZeroWord);                       \
   MELON_JNI_STUB(Set##type##ArrayRegion, ZeroWord)
 
-// Installed before the real functions, which replace their stubs. A slot left
-// null would send the guest to address 0 when it calls the function.
 void InstallUnimplementedJniFunctions(JNINativeInterface_& table) {
   MELON_JNI_STUB(DefineClass, ZeroWord);
   MELON_JNI_STUB(GetModule, ZeroWord);
@@ -5665,7 +5621,7 @@ void InstallUnimplementedJniFunctions(JNINativeInterface_& table) {
 #undef MELON_JNI_STUB_NONVIRTUAL
 #undef MELON_JNI_STUB
 
-}  // namespace
+}
 
 void VM::InitJNIFunctionTables() {
   InstallUnimplementedJniFunctions(native_interface_);
@@ -5705,7 +5661,6 @@ void VM::InitJNIFunctionTables() {
                      attach_args->name);
       }
     }
-    // Reattaching to the same VM must retain any guest JNI table wrapper.
     *env = g_thread_local_env;
     if (JniVmTraceEnabled()) {
       std::cout << "  [JNI] AttachCurrentThread return env="
@@ -5765,7 +5720,7 @@ void VM::InitJNIFunctionTables() {
     return JNI_OK;
   };
 
-  invoke_interface_.DestroyJavaVM = [](JavaVM* /*vm*/) -> jint {
+  invoke_interface_.DestroyJavaVM = [](JavaVM*  ) -> jint {
     return JNI_OK;
   };
 
@@ -5773,7 +5728,7 @@ void VM::InitJNIFunctionTables() {
   java_vm_ = &java_vm_storage_;
 
   native_interface_.FindClass =
-      [](JNIEnv* /*env*/, const char* name) -> jclass {
+      [](JNIEnv*  , const char* name) -> jclass {
     if (JniVmTraceEnabled()) {
       fprintf(stderr, "  [JNI-VM] FindClass name_ptr=%p name=\"%s\" vm=%p\n",
               static_cast<const void*>(name), name ? name : "",
@@ -5786,22 +5741,22 @@ void VM::InitJNIFunctionTables() {
     return StoreClass(std::move(cls));
   };
 
-  native_interface_.GetVersion = [](JNIEnv* /*env*/) -> jint {
+  native_interface_.GetVersion = [](JNIEnv*  ) -> jint {
     return JNI_VERSION_1_6;
   };
 
   native_interface_.NewStringUTF =
-      [](JNIEnv* /*env*/, const char* utf) -> jstring {
+      [](JNIEnv*  , const char* utf) -> jstring {
     return MakeString(utf);
   };
 
   native_interface_.GetStringUTFLength =
-      [](JNIEnv* /*env*/, jstring str) -> jsize {
+      [](JNIEnv*  , jstring str) -> jsize {
     return StringModifiedUtf8Length(str);
   };
 
   native_interface_.GetStringUTFChars =
-      [](JNIEnv* /*env*/, jstring str, jboolean* isCopy) -> const char* {
+      [](JNIEnv*  , jstring str, jboolean* isCopy) -> const char* {
     if (isCopy) *isCopy = JNI_FALSE;
     const char* result = StringChars(str);
     if (StringTraceEnabled()) {
@@ -5816,55 +5771,55 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.ReleaseStringUTFChars =
-      [](JNIEnv* /*env*/, jstring /*str*/, const char* /*chars*/) {};
+      [](JNIEnv*  , jstring  , const char*  ) {};
 
-  native_interface_.ExceptionOccurred = [](JNIEnv* /*env*/) -> jthrowable {
+  native_interface_.ExceptionOccurred = [](JNIEnv*  ) -> jthrowable {
     return nullptr;
   };
 
-  native_interface_.ExceptionDescribe = [](JNIEnv* /*env*/) {};
+  native_interface_.ExceptionDescribe = [](JNIEnv*  ) {};
 
-  native_interface_.ExceptionClear = [](JNIEnv* /*env*/) {};
+  native_interface_.ExceptionClear = [](JNIEnv*  ) {};
 
-  native_interface_.ExceptionCheck = [](JNIEnv* /*env*/) -> jboolean {
+  native_interface_.ExceptionCheck = [](JNIEnv*  ) -> jboolean {
     return JNI_FALSE;
   };
 
-  native_interface_.Throw = [](JNIEnv* /*env*/, jthrowable /*obj*/) -> jint {
+  native_interface_.Throw = [](JNIEnv*  , jthrowable  ) -> jint {
     return JNI_ERR;
   };
 
   native_interface_.ThrowNew =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, const char* msg) -> jint {
+      [](JNIEnv*  , jclass  , const char* msg) -> jint {
     if (TraceEnabled()) {
       std::cout << "  [JNI] ThrowNew: " << (msg ? msg : "") << '\n';
     }
     return JNI_ERR;
   };
 
-  native_interface_.FatalError = [](JNIEnv* /*env*/, const char* msg) {
+  native_interface_.FatalError = [](JNIEnv*  , const char* msg) {
     std::cerr << "[JNI] FatalError: " << (msg ? msg : "") << '\n';
     std::abort();
   };
 
   native_interface_.PushLocalFrame =
-      [](JNIEnv* /*env*/, jint /*capacity*/) -> jint {
+      [](JNIEnv*  , jint  ) -> jint {
     PushLocalJniFrame();
     return JNI_OK;
   };
 
   native_interface_.PopLocalFrame =
-      [](JNIEnv* /*env*/, jobject result) -> jobject {
+      [](JNIEnv*  , jobject result) -> jobject {
     return PopLocalJniFrame(result);
   };
 
   native_interface_.EnsureLocalCapacity =
-      [](JNIEnv* /*env*/, jint /*capacity*/) -> jint {
+      [](JNIEnv*  , jint  ) -> jint {
     return JNI_OK;
   };
 
 	  native_interface_.RegisterNatives =
-	      [](JNIEnv* /*env*/, jclass clazz, const JNINativeMethod* methods, jint nMethods) -> jint {
+	      [](JNIEnv*  , jclass clazz, const JNINativeMethod* methods, jint nMethods) -> jint {
 	    auto cls = ClassFromJClass(clazz);
 	    if (methods == nullptr || nMethods <= 0) {
 	      return JNI_OK;
@@ -5927,12 +5882,12 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.UnregisterNatives =
-      [](JNIEnv* /*env*/, jclass /*clazz*/) -> jint {
+      [](JNIEnv*  , jclass  ) -> jint {
     return JNI_OK;
   };
 
   native_interface_.GetStaticMethodID =
-      [](JNIEnv* /*env*/, jclass clazz, const char* name, const char* sig) -> jmethodID {
+      [](JNIEnv*  , jclass clazz, const char* name, const char* sig) -> jmethodID {
     if (TraceEnabled()) {
       auto cls = ClassFromJClass(clazz);
       std::cout << "  [JNI] GetStaticMethodID for class "
@@ -5944,7 +5899,7 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.GetMethodID =
-      [](JNIEnv* /*env*/, jclass clazz, const char* name, const char* sig) -> jmethodID {
+      [](JNIEnv*  , jclass clazz, const char* name, const char* sig) -> jmethodID {
     if (TraceEnabled()) {
       auto cls = ClassFromJClass(clazz);
       std::cout << "  [JNI] GetMethodID for class "
@@ -5956,7 +5911,7 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.GetStaticFieldID =
-      [](JNIEnv* /*env*/, jclass clazz, const char* name, const char* sig) -> jfieldID {
+      [](JNIEnv*  , jclass clazz, const char* name, const char* sig) -> jfieldID {
     if (TraceEnabled()) {
       auto cls = ClassFromJClass(clazz);
       std::cout << "  [JNI] GetStaticFieldID for class "
@@ -5968,7 +5923,7 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.GetFieldID =
-      [](JNIEnv* /*env*/, jclass clazz, const char* name, const char* sig) -> jfieldID {
+      [](JNIEnv*  , jclass clazz, const char* name, const char* sig) -> jfieldID {
     if (TraceEnabled()) {
       auto cls = ClassFromJClass(clazz);
       std::cout << "  [JNI] GetFieldID for class "
@@ -5980,14 +5935,14 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.AllocObject =
-      [](JNIEnv* /*env*/, jclass clazz) -> jobject {
+      [](JNIEnv*  , jclass clazz) -> jobject {
     Trace("AllocObject");
     return MakeObject(clazz);
   };
 
   native_interface_.NewObject = NewObject;
 
-  native_interface_.NewObjectV = [](JNIEnv * /*env*/, jclass clazz,
+  native_interface_.NewObjectV = [](JNIEnv *  , jclass clazz,
                                     jmethodID methodID,
                                     va_list args) -> jobject {
     if (TraceEnabled()) {
@@ -6000,7 +5955,7 @@ void VM::InitJNIFunctionTables() {
     return object;
   };
 
-  native_interface_.NewObjectA = [](JNIEnv * /*env*/, jclass clazz,
+  native_interface_.NewObjectA = [](JNIEnv *  , jclass clazz,
                                     jmethodID methodID,
                                     const jvalue *args) -> jobject {
     if (TraceEnabled()) {
@@ -6010,7 +5965,7 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.GetObjectClass =
-      [](JNIEnv* /*env*/, jobject obj) -> jclass {
+      [](JNIEnv*  , jobject obj) -> jclass {
     Trace("GetObjectClass");
     auto* pseudo_object = PseudoObjectFromRef(obj);
     if (pseudo_object) {
@@ -6020,44 +5975,44 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.GetSuperclass =
-      [](JNIEnv* /*env*/, jclass /*sub*/) -> jclass {
+      [](JNIEnv*  , jclass  ) -> jclass {
     return StoreClass(FallbackClassForName("java/lang/Object"));
   };
 
   native_interface_.IsAssignableFrom =
-      [](JNIEnv* /*env*/, jclass /*sub*/, jclass /*sup*/) -> jboolean {
+      [](JNIEnv*  , jclass  , jclass  ) -> jboolean {
     return JNI_TRUE;
   };
 
   native_interface_.IsInstanceOf =
-      [](JNIEnv* /*env*/, jobject obj, jclass /*clazz*/) -> jboolean {
+      [](JNIEnv*  , jobject obj, jclass  ) -> jboolean {
     return obj ? JNI_TRUE : JNI_FALSE;
   };
 
   native_interface_.IsSameObject =
-      [](JNIEnv* /*env*/, jobject obj1, jobject obj2) -> jboolean {
+      [](JNIEnv*  , jobject obj1, jobject obj2) -> jboolean {
     return obj1 == obj2 ? JNI_TRUE : JNI_FALSE;
   };
 
   native_interface_.FromReflectedMethod =
-      [](JNIEnv* /*env*/, jobject method) -> jmethodID {
+      [](JNIEnv*  , jobject method) -> jmethodID {
     return reinterpret_cast<jmethodID>(method);
   };
 
   native_interface_.FromReflectedField =
-      [](JNIEnv* /*env*/, jobject field) -> jfieldID {
+      [](JNIEnv*  , jobject field) -> jfieldID {
     return reinterpret_cast<jfieldID>(field);
   };
 
   native_interface_.ToReflectedMethod =
-      [](JNIEnv* /*env*/, jclass /*cls*/, jmethodID methodID,
-         jboolean /*isStatic*/) -> jobject {
+      [](JNIEnv*  , jclass  , jmethodID methodID,
+         jboolean  ) -> jobject {
     return reinterpret_cast<jobject>(methodID);
   };
 
   native_interface_.ToReflectedField =
-      [](JNIEnv* /*env*/, jclass /*cls*/, jfieldID fieldID,
-         jboolean /*isStatic*/) -> jobject {
+      [](JNIEnv*  , jclass  , jfieldID fieldID,
+         jboolean  ) -> jobject {
     return reinterpret_cast<jobject>(fieldID);
   };
 
@@ -6081,7 +6036,7 @@ void VM::InitJNIFunctionTables() {
 
   native_interface_.CallStaticObjectMethod = CallStaticObjectMethod;
 
-  native_interface_.CallStaticObjectMethodV = [](JNIEnv * /*env*/, jclass clazz,
+  native_interface_.CallStaticObjectMethodV = [](JNIEnv *  , jclass clazz,
                                                  jmethodID methodID,
                                                  va_list args) -> jobject {
     return CallStaticObjectMethodImpl("CallStaticObjectMethodV", clazz,
@@ -6089,7 +6044,7 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.CallStaticObjectMethodA =
-      [](JNIEnv * /*env*/, jclass clazz, jmethodID methodID,
+      [](JNIEnv *  , jclass clazz, jmethodID methodID,
          const jvalue *args) -> jobject {
     if (TraceEnabled()) {
       std::cout << "  [JNI] CallStaticObjectMethodA: " << MethodName(methodID)
@@ -6115,14 +6070,14 @@ void VM::InitJNIFunctionTables() {
   native_interface_.CallStaticBooleanMethod = CallStaticBooleanMethod;
 
   native_interface_.CallStaticBooleanMethodV =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID, va_list /*args*/) -> jboolean {
+      [](JNIEnv*  , jclass clazz, jmethodID methodID, va_list  ) -> jboolean {
     return CallStaticBooleanMethodImpl("CallStaticBooleanMethodV", clazz,
                                        methodID);
   };
 
   native_interface_.CallStaticBooleanMethodA =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID,
-         const jvalue* /*args*/) -> jboolean {
+      [](JNIEnv*  , jclass clazz, jmethodID methodID,
+         const jvalue*  ) -> jboolean {
     if (TraceEnabled()) {
       std::cout << "  [JNI] CallStaticBooleanMethodA: " << MethodName(methodID) << '\n';
     }
@@ -6132,42 +6087,42 @@ void VM::InitJNIFunctionTables() {
 
   native_interface_.CallStaticByteMethod = CallStaticByteMethod;
   native_interface_.CallStaticByteMethodV =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID,
-         va_list /*args*/) -> jbyte {
+      [](JNIEnv*  , jclass clazz, jmethodID methodID,
+         va_list  ) -> jbyte {
     ReportUnhandledCall(clazz, methodID, true);
     return 0;
   };
   native_interface_.CallStaticByteMethodA =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID,
-         const jvalue* /*args*/) -> jbyte {
+      [](JNIEnv*  , jclass clazz, jmethodID methodID,
+         const jvalue*  ) -> jbyte {
     ReportUnhandledCall(clazz, methodID, true);
     return 0;
   };
 
   native_interface_.CallStaticCharMethod = CallStaticCharMethod;
   native_interface_.CallStaticCharMethodV =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID,
-         va_list /*args*/) -> jchar {
+      [](JNIEnv*  , jclass clazz, jmethodID methodID,
+         va_list  ) -> jchar {
     ReportUnhandledCall(clazz, methodID, true);
     return 0;
   };
   native_interface_.CallStaticCharMethodA =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID,
-         const jvalue* /*args*/) -> jchar {
+      [](JNIEnv*  , jclass clazz, jmethodID methodID,
+         const jvalue*  ) -> jchar {
     ReportUnhandledCall(clazz, methodID, true);
     return 0;
   };
 
   native_interface_.CallStaticShortMethod = CallStaticShortMethod;
   native_interface_.CallStaticShortMethodV =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID,
-         va_list /*args*/) -> jshort {
+      [](JNIEnv*  , jclass clazz, jmethodID methodID,
+         va_list  ) -> jshort {
     ReportUnhandledCall(clazz, methodID, true);
     return 0;
   };
   native_interface_.CallStaticShortMethodA =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID,
-         const jvalue* /*args*/) -> jshort {
+      [](JNIEnv*  , jclass clazz, jmethodID methodID,
+         const jvalue*  ) -> jshort {
     ReportUnhandledCall(clazz, methodID, true);
     return 0;
   };
@@ -6175,12 +6130,12 @@ void VM::InitJNIFunctionTables() {
   native_interface_.CallStaticIntMethod = CallStaticIntMethod;
 
   native_interface_.CallStaticIntMethodV =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID, va_list args) -> jint {
+      [](JNIEnv*  , jclass clazz, jmethodID methodID, va_list args) -> jint {
     return CallStaticIntMethodImpl("CallStaticIntMethodV", clazz, methodID, args);
   };
 
   native_interface_.CallStaticIntMethodA =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID,
+      [](JNIEnv*  , jclass clazz, jmethodID methodID,
          const jvalue* args) -> jint {
     if (TraceEnabled()) {
       std::cout << "  [JNI] CallStaticIntMethodA: " << MethodName(methodID) << '\n';
@@ -6192,13 +6147,13 @@ void VM::InitJNIFunctionTables() {
   native_interface_.CallStaticLongMethod = CallStaticLongMethod;
 
   native_interface_.CallStaticLongMethodV =
-      [](JNIEnv* /*env*/, jclass clazz, jmethodID methodID, va_list /*args*/) -> jlong {
+      [](JNIEnv*  , jclass clazz, jmethodID methodID, va_list  ) -> jlong {
     return CallStaticLongMethodImpl("CallStaticLongMethodV", clazz, methodID);
   };
 
   native_interface_.CallStaticLongMethodA =
-      [](JNIEnv * /*env*/, jclass clazz, jmethodID methodID,
-         const jvalue * /*args*/) -> jlong {
+      [](JNIEnv *  , jclass clazz, jmethodID methodID,
+         const jvalue *  ) -> jlong {
     if (TraceEnabled()) {
       std::cout << "  [JNI] CallStaticLongMethodA: " << MethodName(methodID) << '\n';
     }
@@ -6208,40 +6163,40 @@ void VM::InitJNIFunctionTables() {
 
   native_interface_.CallStaticFloatMethod = CallStaticFloatMethod;
   native_interface_.CallStaticFloatMethodV =
-      [](JNIEnv * /*env*/, jclass clazz, jmethodID methodID,
-         va_list /*args*/) -> jfloat {
+      [](JNIEnv *  , jclass clazz, jmethodID methodID,
+         va_list  ) -> jfloat {
     ReportUnhandledCall(clazz, methodID, true);
     return 0.0f;
   };
   native_interface_.CallStaticFloatMethodA =
-      [](JNIEnv * /*env*/, jclass clazz, jmethodID methodID,
-         const jvalue * /*args*/) -> jfloat {
+      [](JNIEnv *  , jclass clazz, jmethodID methodID,
+         const jvalue *  ) -> jfloat {
     ReportUnhandledCall(clazz, methodID, true);
     return 0.0f;
   };
 
   native_interface_.CallStaticDoubleMethod = CallStaticDoubleMethod;
   native_interface_.CallStaticDoubleMethodV =
-      [](JNIEnv * /*env*/, jclass clazz, jmethodID methodID,
-         va_list /*args*/) -> jdouble {
+      [](JNIEnv *  , jclass clazz, jmethodID methodID,
+         va_list  ) -> jdouble {
     ReportUnhandledCall(clazz, methodID, true);
     return 0.0;
   };
   native_interface_.CallStaticDoubleMethodA =
-      [](JNIEnv * /*env*/, jclass clazz, jmethodID methodID,
-         const jvalue * /*args*/) -> jdouble {
+      [](JNIEnv *  , jclass clazz, jmethodID methodID,
+         const jvalue *  ) -> jdouble {
     ReportUnhandledCall(clazz, methodID, true);
     return 0.0;
   };
 
   native_interface_.CallVoidMethod = CallVoidMethod;
 
-  native_interface_.CallVoidMethodV = [](JNIEnv * /*env*/, jobject obj,
+  native_interface_.CallVoidMethodV = [](JNIEnv *  , jobject obj,
                                          jmethodID methodID, va_list args) {
     CallVoidMethodImpl("CallVoidMethodV", obj, methodID, args);
   };
 
-  native_interface_.CallVoidMethodA = [](JNIEnv * /*env*/, jobject obj,
+  native_interface_.CallVoidMethodA = [](JNIEnv *  , jobject obj,
                                          jmethodID methodID,
                                          const jvalue *args) {
     if (TraceEnabled()) {
@@ -6263,13 +6218,13 @@ void VM::InitJNIFunctionTables() {
   native_interface_.CallObjectMethod = CallObjectMethod;
 
   native_interface_.CallObjectMethodV =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
          va_list args) -> jobject {
     return CallObjectMethodImpl("CallObjectMethodV", obj, methodID, args);
   };
 
   native_interface_.CallObjectMethodA =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
          const jvalue* args) -> jobject {
     if (TraceEnabled()) {
       std::cout << "  [JNI] CallObjectMethodA: " << MethodName(methodID) << '\n';
@@ -6324,13 +6279,13 @@ void VM::InitJNIFunctionTables() {
   native_interface_.CallBooleanMethod = CallBooleanMethod;
 
   native_interface_.CallBooleanMethodV =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
          va_list args) -> jboolean {
     return CallBooleanMethodImpl("CallBooleanMethodV", obj, methodID, args);
   };
 
   native_interface_.CallBooleanMethodA =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
          const jvalue* args) -> jboolean {
     if (TraceEnabled()) {
       std::cout << "  [JNI] CallBooleanMethodA: " << MethodName(methodID) << '\n';
@@ -6367,55 +6322,55 @@ void VM::InitJNIFunctionTables() {
 
   native_interface_.CallByteMethod = CallByteMethod;
   native_interface_.CallByteMethodV =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         va_list /*args*/) -> jbyte {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         va_list  ) -> jbyte {
     ReportUnhandledCall(obj, methodID, false);
     return 0;
   };
   native_interface_.CallByteMethodA =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         const jvalue* /*args*/) -> jbyte {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         const jvalue*  ) -> jbyte {
     ReportUnhandledCall(obj, methodID, false);
     return 0;
   };
 
   native_interface_.CallCharMethod = CallCharMethod;
   native_interface_.CallCharMethodV =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         va_list /*args*/) -> jchar {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         va_list  ) -> jchar {
     ReportUnhandledCall(obj, methodID, false);
     return 0;
   };
   native_interface_.CallCharMethodA =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         const jvalue* /*args*/) -> jchar {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         const jvalue*  ) -> jchar {
     ReportUnhandledCall(obj, methodID, false);
     return 0;
   };
 
   native_interface_.CallShortMethod = CallShortMethod;
   native_interface_.CallShortMethodV =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         va_list /*args*/) -> jshort {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         va_list  ) -> jshort {
     ReportUnhandledCall(obj, methodID, false);
     return 0;
   };
   native_interface_.CallShortMethodA =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         const jvalue* /*args*/) -> jshort {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         const jvalue*  ) -> jshort {
     ReportUnhandledCall(obj, methodID, false);
     return 0;
   };
 
   native_interface_.CallIntMethod = CallIntMethod;
 
-  native_interface_.CallIntMethodV = [](JNIEnv * /*env*/, jobject obj,
+  native_interface_.CallIntMethodV = [](JNIEnv *  , jobject obj,
                                         jmethodID methodID,
                                         va_list args) -> jint {
     return CallIntMethodImpl("CallIntMethodV", obj, methodID, args);
   };
 
-  native_interface_.CallIntMethodA = [](JNIEnv * /*env*/, jobject obj,
+  native_interface_.CallIntMethodA = [](JNIEnv *  , jobject obj,
                                         jmethodID methodID,
                                         const jvalue *args) -> jint {
     if (TraceEnabled()) {
@@ -6435,13 +6390,13 @@ void VM::InitJNIFunctionTables() {
   native_interface_.CallLongMethod = CallLongMethod;
 
   native_interface_.CallLongMethodV =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID, va_list /*args*/) -> jlong {
+      [](JNIEnv*  , jobject obj, jmethodID methodID, va_list  ) -> jlong {
     return CallLongMethodImpl("CallLongMethodV", obj, methodID);
   };
 
   native_interface_.CallLongMethodA =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         const jvalue* /*args*/) -> jlong {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         const jvalue*  ) -> jlong {
     if (TraceEnabled()) {
       std::cout << "  [JNI] CallLongMethodA: " << MethodName(methodID) << '\n';
     }
@@ -6455,13 +6410,13 @@ void VM::InitJNIFunctionTables() {
 
   native_interface_.CallFloatMethod = CallFloatMethod;
   native_interface_.CallFloatMethodV =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         va_list /*args*/) -> jfloat {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         va_list  ) -> jfloat {
     return CallFloatMethodImpl("CallFloatMethodV", obj, methodID);
   };
   native_interface_.CallFloatMethodA =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         const jvalue* /*args*/) -> jfloat {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         const jvalue*  ) -> jfloat {
     if (TraceEnabled()) {
       std::cout << "  [JNI] CallFloatMethodA: " << MethodName(methodID)
                 << '\n';
@@ -6472,20 +6427,20 @@ void VM::InitJNIFunctionTables() {
 
   native_interface_.CallDoubleMethod = CallDoubleMethod;
   native_interface_.CallDoubleMethodV =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         va_list /*args*/) -> jdouble {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         va_list  ) -> jdouble {
     ReportUnhandledCall(obj, methodID, false);
     return 0.0;
   };
   native_interface_.CallDoubleMethodA =
-      [](JNIEnv* /*env*/, jobject obj, jmethodID methodID,
-         const jvalue* /*args*/) -> jdouble {
+      [](JNIEnv*  , jobject obj, jmethodID methodID,
+         const jvalue*  ) -> jdouble {
     ReportUnhandledCall(obj, methodID, false);
     return 0.0;
   };
 
   native_interface_.GetStaticObjectField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID fieldID) -> jobject {
+      [](JNIEnv*  , jclass  , jfieldID fieldID) -> jobject {
     if (TraceEnabled()) {
       auto* name = reinterpret_cast<const char*>(fieldID);
       std::cout << "  [JNI] GetStaticObjectField: "
@@ -6505,67 +6460,67 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.GetStaticBooleanField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/) -> jboolean {
+      [](JNIEnv*  , jclass  , jfieldID  ) -> jboolean {
     return JNI_FALSE;
   };
   native_interface_.GetStaticByteField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/) -> jbyte {
+      [](JNIEnv*  , jclass  , jfieldID  ) -> jbyte {
     return 0;
   };
   native_interface_.GetStaticCharField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/) -> jchar {
+      [](JNIEnv*  , jclass  , jfieldID  ) -> jchar {
     return 0;
   };
   native_interface_.GetStaticShortField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/) -> jshort {
+      [](JNIEnv*  , jclass  , jfieldID  ) -> jshort {
     return 0;
   };
   native_interface_.GetStaticIntField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/) -> jint {
+      [](JNIEnv*  , jclass  , jfieldID  ) -> jint {
     return 0;
   };
   native_interface_.GetStaticLongField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/) -> jlong {
+      [](JNIEnv*  , jclass  , jfieldID  ) -> jlong {
     return 0;
   };
   native_interface_.GetStaticFloatField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/) -> jfloat {
+      [](JNIEnv*  , jclass  , jfieldID  ) -> jfloat {
     return 0.0f;
   };
   native_interface_.GetStaticDoubleField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/) -> jdouble {
+      [](JNIEnv*  , jclass  , jfieldID  ) -> jdouble {
     return 0.0;
   };
 
   native_interface_.SetStaticObjectField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID fieldID,
+      [](JNIEnv*  , jclass  , jfieldID fieldID,
          jobject value) {
     SetStaticObjectFieldRaw(reinterpret_cast<const char*>(fieldID), value);
   };
   native_interface_.SetStaticBooleanField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/,
-         jboolean /*value*/) {};
+      [](JNIEnv*  , jclass  , jfieldID  ,
+         jboolean  ) {};
   native_interface_.SetStaticByteField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/,
-         jbyte /*value*/) {};
+      [](JNIEnv*  , jclass  , jfieldID  ,
+         jbyte  ) {};
   native_interface_.SetStaticCharField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/,
-         jchar /*value*/) {};
+      [](JNIEnv*  , jclass  , jfieldID  ,
+         jchar  ) {};
   native_interface_.SetStaticShortField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/,
-         jshort /*value*/) {};
+      [](JNIEnv*  , jclass  , jfieldID  ,
+         jshort  ) {};
   native_interface_.SetStaticIntField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/,
-         jint /*value*/) {};
+      [](JNIEnv*  , jclass  , jfieldID  ,
+         jint  ) {};
   native_interface_.SetStaticLongField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/,
-         jlong /*value*/) {};
+      [](JNIEnv*  , jclass  , jfieldID  ,
+         jlong  ) {};
   native_interface_.SetStaticFloatField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/,
-         jfloat /*value*/) {};
+      [](JNIEnv*  , jclass  , jfieldID  ,
+         jfloat  ) {};
   native_interface_.SetStaticDoubleField =
-      [](JNIEnv* /*env*/, jclass /*clazz*/, jfieldID /*fieldID*/,
-         jdouble /*value*/) {};
+      [](JNIEnv*  , jclass  , jfieldID  ,
+         jdouble  ) {};
 
   native_interface_.GetObjectField =
       [](JNIEnv* env, jobject obj, jfieldID fieldID) -> jobject {
@@ -6578,82 +6533,82 @@ void VM::InitJNIFunctionTables() {
     return value;
   };
   native_interface_.GetBooleanField =
-      [](JNIEnv* /*env*/, jobject obj, jfieldID fieldID) -> jboolean {
+      [](JNIEnv*  , jobject obj, jfieldID fieldID) -> jboolean {
     return BooleanFieldValue(obj, reinterpret_cast<const char*>(fieldID));
   };
   native_interface_.GetByteField =
-      [](JNIEnv* /*env*/, jobject /*obj*/, jfieldID /*fieldID*/) -> jbyte {
+      [](JNIEnv*  , jobject  , jfieldID  ) -> jbyte {
     return 0;
   };
   native_interface_.GetCharField =
-      [](JNIEnv* /*env*/, jobject /*obj*/, jfieldID /*fieldID*/) -> jchar {
+      [](JNIEnv*  , jobject  , jfieldID  ) -> jchar {
     return 0;
   };
   native_interface_.GetShortField =
-      [](JNIEnv* /*env*/, jobject /*obj*/, jfieldID /*fieldID*/) -> jshort {
+      [](JNIEnv*  , jobject  , jfieldID  ) -> jshort {
     return 0;
   };
   native_interface_.GetIntField =
-      [](JNIEnv* /*env*/, jobject obj, jfieldID fieldID) -> jint {
+      [](JNIEnv*  , jobject obj, jfieldID fieldID) -> jint {
     return IntFieldValue(obj, reinterpret_cast<const char*>(fieldID));
   };
   native_interface_.GetLongField =
-      [](JNIEnv* /*env*/, jobject obj, jfieldID fieldID) -> jlong {
+      [](JNIEnv*  , jobject obj, jfieldID fieldID) -> jlong {
     return LongFieldValue(obj, reinterpret_cast<const char*>(fieldID));
   };
   native_interface_.GetFloatField =
-      [](JNIEnv* /*env*/, jobject obj, jfieldID fieldID) -> jfloat {
+      [](JNIEnv*  , jobject obj, jfieldID fieldID) -> jfloat {
     return FloatFieldValue(obj, reinterpret_cast<const char*>(fieldID));
   };
   native_interface_.GetDoubleField =
-      [](JNIEnv* /*env*/, jobject /*obj*/, jfieldID /*fieldID*/) -> jdouble {
+      [](JNIEnv*  , jobject  , jfieldID  ) -> jdouble {
     return 0.0;
   };
 
   native_interface_.SetObjectField =
-      [](JNIEnv* /*env*/, jobject obj, jfieldID fieldID,
+      [](JNIEnv*  , jobject obj, jfieldID fieldID,
          jobject val) {
     SetObjectFieldRaw(obj, reinterpret_cast<const char*>(fieldID), val);
   };
   native_interface_.SetBooleanField =
-      [](JNIEnv* /*env*/, jobject obj, jfieldID fieldID,
+      [](JNIEnv*  , jobject obj, jfieldID fieldID,
          jboolean val) {
     SetBooleanFieldRaw(obj, reinterpret_cast<const char*>(fieldID), val);
   };
   native_interface_.SetByteField =
-      [](JNIEnv* /*env*/, jobject /*obj*/, jfieldID /*fieldID*/, jbyte /*val*/) {};
+      [](JNIEnv*  , jobject  , jfieldID  , jbyte  ) {};
   native_interface_.SetCharField =
-      [](JNIEnv* /*env*/, jobject /*obj*/, jfieldID /*fieldID*/, jchar /*val*/) {};
+      [](JNIEnv*  , jobject  , jfieldID  , jchar  ) {};
   native_interface_.SetShortField =
-      [](JNIEnv* /*env*/, jobject /*obj*/, jfieldID /*fieldID*/, jshort /*val*/) {};
+      [](JNIEnv*  , jobject  , jfieldID  , jshort  ) {};
   native_interface_.SetIntField =
-      [](JNIEnv* /*env*/, jobject obj, jfieldID fieldID, jint val) {
+      [](JNIEnv*  , jobject obj, jfieldID fieldID, jint val) {
     SetIntFieldRaw(obj, reinterpret_cast<const char*>(fieldID), val);
   };
   native_interface_.SetLongField =
-      [](JNIEnv* /*env*/, jobject obj, jfieldID fieldID, jlong val) {
+      [](JNIEnv*  , jobject obj, jfieldID fieldID, jlong val) {
     SetLongFieldRaw(obj, reinterpret_cast<const char*>(fieldID), val);
   };
   native_interface_.SetFloatField =
-      [](JNIEnv* /*env*/, jobject obj, jfieldID fieldID, jfloat val) {
+      [](JNIEnv*  , jobject obj, jfieldID fieldID, jfloat val) {
     SetFloatFieldRaw(obj, reinterpret_cast<const char*>(fieldID), val);
   };
   native_interface_.SetDoubleField =
-      [](JNIEnv* /*env*/, jobject /*obj*/, jfieldID /*fieldID*/, jdouble /*val*/) {};
+      [](JNIEnv*  , jobject  , jfieldID  , jdouble  ) {};
 
   native_interface_.NewGlobalRef =
-      [](JNIEnv* /*env*/, jobject obj) -> jobject {
+      [](JNIEnv*  , jobject obj) -> jobject {
     RetainJniReference(obj);
     return obj;
   };
 
   native_interface_.DeleteGlobalRef =
-      [](JNIEnv* /*env*/, jobject obj) {
+      [](JNIEnv*  , jobject obj) {
     ReleaseJniReference(obj);
   };
 
   native_interface_.NewLocalRef =
-      [](JNIEnv* /*env*/, jobject obj) -> jobject {
+      [](JNIEnv*  , jobject obj) -> jobject {
     if (obj != nullptr) {
       RetainJniReference(obj);
       RegisterLocalRef(obj);
@@ -6662,59 +6617,59 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.DeleteLocalRef =
-      [](JNIEnv* /*env*/, jobject obj) {
+      [](JNIEnv*  , jobject obj) {
     UnregisterLocalRef(obj);
     ReleaseJniReference(obj);
   };
 
   native_interface_.NewWeakGlobalRef =
-      [](JNIEnv* /*env*/, jobject obj) -> jweak {
+      [](JNIEnv*  , jobject obj) -> jweak {
     Trace("NewWeakGlobalRef");
     RetainJniReference(obj);
     return reinterpret_cast<jweak>(obj);
   };
 
   native_interface_.DeleteWeakGlobalRef =
-      [](JNIEnv* /*env*/, jweak ref) {
+      [](JNIEnv*  , jweak ref) {
     ReleaseJniReference(ref);
   };
 
   native_interface_.GetObjectRefType =
-      [](JNIEnv* /*env*/, jobject obj) -> jobjectRefType {
+      [](JNIEnv*  , jobject obj) -> jobjectRefType {
     return obj ? JNILocalRefType : JNIInvalidRefType;
   };
 
   native_interface_.NewString =
-      [](JNIEnv* /*env*/, const jchar* unicode, jsize len) -> jstring {
+      [](JNIEnv*  , const jchar* unicode, jsize len) -> jstring {
     return MakeUtf16String(unicode, len);
   };
 
   native_interface_.GetStringLength =
-      [](JNIEnv* /*env*/, jstring str) -> jsize {
+      [](JNIEnv*  , jstring str) -> jsize {
     return StringUtf16Length(str);
   };
 
   native_interface_.GetStringChars =
-      [](JNIEnv* /*env*/, jstring str, jboolean* isCopy) -> const jchar* {
+      [](JNIEnv*  , jstring str, jboolean* isCopy) -> const jchar* {
     if (isCopy) *isCopy = JNI_FALSE;
     return StringUtf16Chars(str);
   };
 
   native_interface_.ReleaseStringChars =
-      [](JNIEnv* /*env*/, jstring /*str*/, const jchar* /*chars*/) {};
+      [](JNIEnv*  , jstring  , const jchar*  ) {};
 
   native_interface_.GetStringUTFRegion =
-      [](JNIEnv* /*env*/, jstring str, jsize start, jsize len, char* buf) {
+      [](JNIEnv*  , jstring str, jsize start, jsize len, char* buf) {
     CopyStringModifiedUtf8Region(str, start, len, buf);
   };
 
   native_interface_.GetStringRegion =
-      [](JNIEnv* /*env*/, jstring str, jsize start, jsize len, jchar* buf) {
+      [](JNIEnv*  , jstring str, jsize start, jsize len, jchar* buf) {
     CopyStringRegion(str, start, len, buf);
   };
 
   native_interface_.GetArrayLength =
-      [](JNIEnv* /*env*/, jarray array) -> jsize {
+      [](JNIEnv*  , jarray array) -> jsize {
     PseudoArray* pseudo_array = ArrayFromRef(array);
     if (!pseudo_array) {
       return 0;
@@ -6729,7 +6684,7 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.NewObjectArray =
-      [](JNIEnv* /*env*/, jsize len, jclass /*clazz*/,
+      [](JNIEnv*  , jsize len, jclass  ,
          jobject init) -> jobjectArray {
     Trace("NewObjectArray");
     return MakeObjectArray(len, init);
@@ -6764,13 +6719,13 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.NewByteArray =
-      [](JNIEnv* /*env*/, jsize len) -> jbyteArray {
+      [](JNIEnv*  , jsize len) -> jbyteArray {
     Trace("NewByteArray");
     return MakeByteArray(len);
   };
 
   native_interface_.GetByteArrayElements =
-      [](JNIEnv* /*env*/, jbyteArray array, jboolean* isCopy) -> jbyte* {
+      [](JNIEnv*  , jbyteArray array, jboolean* isCopy) -> jbyte* {
     if (isCopy) *isCopy = JNI_FALSE;
     PseudoArray* pseudo_array = ArrayFromRef(array);
     return pseudo_array && !pseudo_array->bytes.empty()
@@ -6779,17 +6734,17 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.ReleaseByteArrayElements =
-      [](JNIEnv* /*env*/, jbyteArray /*array*/, jbyte* /*elems*/,
-         jint /*mode*/) {};
+      [](JNIEnv*  , jbyteArray  , jbyte*  ,
+         jint  ) {};
 
   native_interface_.NewFloatArray =
-      [](JNIEnv* /*env*/, jsize len) -> jfloatArray {
+      [](JNIEnv*  , jsize len) -> jfloatArray {
     Trace("NewFloatArray");
     return MakeFloatArray(len);
   };
 
   native_interface_.GetFloatArrayElements =
-      [](JNIEnv* /*env*/, jfloatArray array, jboolean* isCopy) -> jfloat* {
+      [](JNIEnv*  , jfloatArray array, jboolean* isCopy) -> jfloat* {
     if (isCopy) *isCopy = JNI_FALSE;
     PseudoArray* pseudo_array = ArrayFromRef(array);
     return pseudo_array && !pseudo_array->floats.empty()
@@ -6798,11 +6753,11 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.ReleaseFloatArrayElements =
-      [](JNIEnv* /*env*/, jfloatArray /*array*/, jfloat* /*elems*/,
-         jint /*mode*/) {};
+      [](JNIEnv*  , jfloatArray  , jfloat*  ,
+         jint  ) {};
 
   native_interface_.GetByteArrayRegion =
-      [](JNIEnv* /*env*/, jbyteArray array, jsize start, jsize len, jbyte* buf) {
+      [](JNIEnv*  , jbyteArray array, jsize start, jsize len, jbyte* buf) {
     PseudoArray* pseudo_array = ArrayFromRef(array);
     if (!pseudo_array || !buf || start < 0 || len <= 0) {
       return;
@@ -6818,7 +6773,7 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.SetByteArrayRegion =
-      [](JNIEnv* /*env*/, jbyteArray array, jsize start, jsize len,
+      [](JNIEnv*  , jbyteArray array, jsize start, jsize len,
          const jbyte* buf) {
     PseudoArray* pseudo_array = ArrayFromRef(array);
     if (!pseudo_array || !buf || start < 0 || len <= 0) {
@@ -6835,7 +6790,7 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.SetFloatArrayRegion =
-      [](JNIEnv* /*env*/, jfloatArray array, jsize start, jsize len,
+      [](JNIEnv*  , jfloatArray array, jsize start, jsize len,
          const jfloat* buf) {
     PseudoArray* pseudo_array = ArrayFromRef(array);
     if (!pseudo_array || !buf || start < 0 || len <= 0) {
@@ -6867,9 +6822,9 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.ReleasePrimitiveArrayCritical =
-      [](JNIEnv* /*env*/, jarray /*array*/, void* /*carray*/, jint /*mode*/) {};
+      [](JNIEnv*  , jarray  , void*  , jint  ) {};
 
-  native_interface_.NewDirectByteBuffer = [](JNIEnv * /*env*/, void *address,
+  native_interface_.NewDirectByteBuffer = [](JNIEnv *  , void *address,
                                              jlong capacity) -> jobject {
     if (address == nullptr || capacity < 0) {
       return nullptr;
@@ -6881,11 +6836,11 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.GetDirectBufferAddress =
-      [](JNIEnv* /*env*/, jobject buf) -> void* {
+      [](JNIEnv*  , jobject buf) -> void* {
     return reinterpret_cast<void*>(buf);
   };
 
-  native_interface_.GetDirectBufferCapacity = [](JNIEnv * /*env*/,
+  native_interface_.GetDirectBufferCapacity = [](JNIEnv *  ,
                                                  jobject buf) -> jlong {
     std::lock_guard<std::recursive_mutex> lock(g_jni_state_mutex);
     const auto found = g_direct_buffer_capacities.find(buf);
@@ -6893,12 +6848,12 @@ void VM::InitJNIFunctionTables() {
   };
 
   native_interface_.MonitorEnter =
-      [](JNIEnv* /*env*/, jobject /*obj*/) -> jint {
+      [](JNIEnv*  , jobject  ) -> jint {
     return JNI_OK;
   };
 
   native_interface_.MonitorExit =
-      [](JNIEnv* /*env*/, jobject /*obj*/) -> jint {
+      [](JNIEnv*  , jobject  ) -> jint {
     return JNI_OK;
   };
 
@@ -6920,4 +6875,4 @@ void VM::InitJNIFunctionTables() {
   jni_env_->functions = &native_interface_;
 }
 
-}  // namespace jnivm
+}

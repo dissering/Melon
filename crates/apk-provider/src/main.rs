@@ -6,10 +6,6 @@
 //
 //     http://www.apache.org/licenses/LICENSE-2.0
 
-//! Download an architecture-specific APK from APKPure.
-//!
-//! Rust port of `scripts/apk_providers/direct_apkpure.py`, preserving its
-//! CLI, stdout/stderr messages and exit codes.
 
 use std::collections::HashSet;
 use std::fs::{File, OpenOptions};
@@ -28,10 +24,6 @@ const API_X_GP: &str = "1";
 const USER_AGENT: &str = "Melon-direct-apkpure/1";
 
 const ALLOWED_ARCHITECTURES: [&str; 5] = ["arm64-v8a", "armeabi", "armeabi-v7a", "x86", "x86_64"];
-/// APKPure's architecture-filtered index occasionally omits an older XAPK even
-/// though that archive contains the requested split. Exact-version discovery
-/// may therefore use the broad index; the staging validator still rejects an
-/// archive that does not actually contain x86_64.
 const DISCOVERY_ARCHITECTURES: &str = "arm64-v8a,armeabi-v7a,armeabi,x86,x86_64";
 
 const MAX_METADATA_BYTES: u64 = 4 * 1024 * 1024;
@@ -42,13 +34,8 @@ const MAX_REDIRECTS: usize = 5;
 const MAX_EXACT_VERSION_CANDIDATES: usize = 4;
 const MAX_RETRIES: usize = 2;
 
-/// A provider error, reported as `direct APKPure provider: {message}` with
-/// exit code 1 (mirroring `ProviderError` in the Python original).
 type ProviderResult<T> = Result<T, String>;
 
-// ---------------------------------------------------------------------------
-// Pure helpers: validation patterns (Python `re` fullmatch equivalents)
-// ---------------------------------------------------------------------------
 
 fn is_valid_package(package: &str) -> bool {
     !package.is_empty()
@@ -68,17 +55,14 @@ fn is_allowed_architecture(architecture: &str) -> bool {
     ALLOWED_ARCHITECTURES.contains(&architecture)
 }
 
-/// Bytes in Python's lookbehind class `[0-9A-Za-z.+_-]`.
 fn is_version_character(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'+' | b'_' | b'-')
 }
 
-/// Bytes in a version segment `[0-9A-Za-z+_-]`.
 fn is_version_segment_character(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'_' | b'-')
 }
 
-/// Bytes in the download-URL class `[-A-Za-z0-9@:%._+~#=?&/()]`.
 fn is_download_url_character(byte: u8) -> bool {
     byte.is_ascii_alphanumeric()
         || matches!(
@@ -88,9 +72,6 @@ fn is_download_url_character(byte: u8) -> bool {
         )
 }
 
-// ---------------------------------------------------------------------------
-// Pure helpers: hosts and URLs
-// ---------------------------------------------------------------------------
 
 fn normalize_host(hostname: &str) -> String {
     hostname.trim_end_matches('.').to_ascii_lowercase()
@@ -110,8 +91,6 @@ fn is_allowed_metadata_host(hostname: &str) -> bool {
     normalize_host(hostname) == "api.pureapk.com"
 }
 
-/// Split a URL the way `urllib.parse.urlsplit` does for the fields the
-/// Python provider inspects: (lowercased scheme, lowercased hostname).
 fn url_scheme_and_host(url: &str) -> Option<(String, String)> {
     let (scheme, rest) = url.split_once("://")?;
     let authority_end = rest
@@ -121,8 +100,6 @@ fn url_scheme_and_host(url: &str) -> Option<(String, String)> {
     if authority.is_empty() {
         return None;
     }
-    // Strip any userinfo, then any port (bracketed IPv6 hosts won't be on
-    // the allowlist either way).
     let hostport = authority.rsplit('@').next().unwrap_or(authority);
     let host = if let Some(stripped) = hostport.strip_prefix('[') {
         stripped.split(']').next().unwrap_or(stripped)
@@ -178,8 +155,6 @@ fn parse_content_length_value(value: &str, limit: u64) -> ProviderResult<()> {
             }
         }
         Err(_) => {
-            // Python ints are unbounded: a syntactically valid integer that
-            // overflows i64 is still either negative or above any limit.
             let unsigned = trimmed
                 .strip_prefix('+')
                 .or_else(|| trimmed.strip_prefix('-'))
@@ -225,7 +200,6 @@ fn is_redirect_status(code: u16) -> bool {
 }
 
 fn retry_delay(retry_index: usize) -> Duration {
-    // urllib3 Retry(backoff_factor=0.5): 0.5s, then 1s.
     Duration::from_secs_f64(0.5 * (1u64 << retry_index) as f64)
 }
 
@@ -273,20 +247,14 @@ fn format_latest_json(version_name: &str, version_code: u64) -> String {
     )
 }
 
-// ---------------------------------------------------------------------------
-// Pure helpers: APKPure metadata parsing
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct VersionMarker {
     start: usize,
-    /// Index of the trailing ':'.
     colon: usize,
     version: String,
 }
 
-/// Equivalent to `VERSION_MARKER_PATTERN.finditer`:
-/// `(?<![0-9A-Za-z.+_-])([0-9]+(?:\.[0-9A-Za-z+_-]+)+):`
 fn find_version_markers(metadata: &[u8]) -> Vec<VersionMarker> {
     let mut markers = Vec::new();
     let mut index = 0;
@@ -318,7 +286,6 @@ fn find_version_markers(metadata: &[u8]) -> Vec<VersionMarker> {
             markers.push(VersionMarker {
                 start,
                 colon: end,
-                // Marker bytes are ASCII by construction.
                 version: String::from_utf8_lossy(&metadata[start..end]).into_owned(),
             });
             index = end + 1;
@@ -348,9 +315,6 @@ struct DownloadMatch {
     is_xapk: bool,
 }
 
-/// Equivalent to searching
-/// `DOWNLOAD_PATTERN = rb"(X?APKJ)..(https?://[-A-Za-z0-9@:%._+~#=?&/()]+)"`
-/// within `metadata[range]`. `.` does not match `\n`.
 fn find_download_match(metadata: &[u8], range_start: usize, range_end: usize) -> Option<DownloadMatch> {
     let range_end = range_end.min(metadata.len());
     let mut index = range_start;
@@ -458,10 +422,6 @@ fn find_download(metadata: &[u8]) -> ProviderResult<(String, String)> {
     validated_download(metadata, &found)
 }
 
-/// Equivalent to searching
-/// `rb"\x2a(?P<code_length>[\x01-\x7f])(?P<code>[0-9]+)\x32(?P<name_length>[\x01-\x7f])$"`
-/// in `prefix`, including regex backtracking: the digit run is tried longest
-/// first (note `\x32` is `'2'`, itself a digit).
 fn find_version_code_in_prefix(prefix: &[u8]) -> Option<(u8, std::ops::Range<usize>, u8)> {
     for start in 0..prefix.len() {
         if prefix[start] != 0x2a || start + 1 >= prefix.len() {
@@ -485,7 +445,6 @@ fn find_version_code_in_prefix(prefix: &[u8]) -> Option<(u8, std::ops::Range<usi
                 continue;
             }
             let after = run_end + 2;
-            // `$` matches at the end, or just before a trailing newline.
             if after == prefix.len()
                 || (after + 1 == prefix.len() && prefix[prefix.len() - 1] == b'\n')
             {
@@ -528,9 +487,6 @@ fn latest_version_identity(metadata: &[u8]) -> ProviderResult<(String, u64)> {
     Ok((version_name, version_code))
 }
 
-// ---------------------------------------------------------------------------
-// HTTP plumbing (manual redirects + retries, mirroring the Python session)
-// ---------------------------------------------------------------------------
 
 fn build_client() -> ProviderResult<Client> {
     Client::builder()
@@ -543,9 +499,6 @@ fn build_client() -> ProviderResult<Client> {
 
 fn send_with_retries(client: &Client, url: &Url, headers: &HeaderMap) -> Result<Response, String> {
     for attempt in 0..=MAX_RETRIES {
-        // reqwest's blocking timeout bounds both the wait for response
-        // headers and each individual body read, matching Python's
-        // (connect=10s, read=60s) request timeouts.
         match client
             .get(url.clone())
             .headers(headers.clone())
@@ -714,9 +667,6 @@ fn download_file(client: &Client, download_url: &str, destination: &Path) -> Pro
     }
 }
 
-// ---------------------------------------------------------------------------
-// Provider operations
-// ---------------------------------------------------------------------------
 
 fn validate_package_and_architecture(package: &str, architecture: &str) -> ProviderResult<()> {
     if !is_valid_package(package) {
@@ -753,7 +703,6 @@ fn download(
         return Err(format!("unsupported Android architecture: {architecture}"));
     }
 
-    // `Path("")` is `.` in Python.
     let output_directory: &Path = if output_directory.as_os_str().is_empty() {
         Path::new(".")
     } else {
@@ -806,9 +755,6 @@ fn download(
     Ok(destinations[0].clone())
 }
 
-// ---------------------------------------------------------------------------
-// CLI (argparse-compatible, including long-option abbreviations)
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Args {
@@ -850,9 +796,6 @@ fn cli_error(prog: &str, message: &str) -> CliExit {
     }
 }
 
-/// Long options accepted here. `--source` is not part of the Python CLI: the
-/// shell wrapper consumed it before invoking Python. Accepting (and ignoring)
-/// it lets this binary stand in for the wrapper as a drop-in replacement.
 const LONG_OPTIONS: [&str; 7] = [
     "package", "version", "arch", "output", "check", "source", "help",
 ];
@@ -983,7 +926,6 @@ fn parse_arguments(argv: &[String]) -> Result<Args, CliExit> {
                             arch = Some(value);
                         }
                         "output" => output = Some(PathBuf::from(value)),
-                        // `--source` (see LONG_OPTIONS): accepted and ignored.
                         "source" => {}
                         _ => unreachable!(),
                     }
@@ -991,8 +933,6 @@ fn parse_arguments(argv: &[String]) -> Result<Args, CliExit> {
             }
             continue;
         }
-        // Short options (other than -h), a bare "-", and positionals are all
-        // unrecognized by this parser, as in the Python original.
         unrecognized.push(token.clone());
     }
 
@@ -1073,9 +1013,6 @@ fn main() {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -1087,8 +1024,6 @@ mod tests {
         full
     }
 
-    /// Protobuf-ish prefix ending right before a version marker, as APKPure
-    /// emits it: `* <code-len> <code digits> 2 <name-len> <version>:`
     fn metadata_with_latest() -> Vec<u8> {
         let mut metadata = Vec::new();
         metadata.extend_from_slice(b"\x2a\x05");
@@ -1125,7 +1060,6 @@ mod tests {
     fn trusted_url_validation() {
         let ok = Url::parse("https://api.pureapk.com:443/m/v3/cms/app_version").unwrap();
         assert!(validate_trusted_url(&ok, true).is_ok());
-        // api.pureapk.com is also a *.pureapk.com download host.
         assert!(validate_trusted_url(&ok, false).is_ok());
         let dl = Url::parse("https://dl.pureapk.com/x").unwrap();
         assert!(validate_trusted_url(&dl, true).is_err());
@@ -1198,7 +1132,6 @@ mod tests {
         let metadata = b"xx 2.749.1427: tail 12.3: x9.9: 1.0";
         let markers = find_version_markers(metadata);
         let versions: Vec<&str> = markers.iter().map(|m| m.version.as_str()).collect();
-        // `9.9` is preceded by `x`; `1.0` has no colon.
         assert_eq!(versions, ["2.749.1427", "12.3"]);
         assert!(has_version_record(metadata, "12.3"));
         assert!(!has_version_record(metadata, "2.3"));
@@ -1216,7 +1149,6 @@ mod tests {
             latest_version_identity(b"no marker").unwrap_err(),
             "APKPure metadata contains no version identity"
         );
-        // Marker without the protobuf-style code prefix.
         assert_eq!(
             latest_version_identity(b"2.749.1427:").unwrap_err(),
             "APKPure metadata contains no version code"
@@ -1246,10 +1178,8 @@ mod tests {
                 ".xapk".to_string()
             )
         );
-        // Two separator bytes may not contain a newline (`.` in the regex).
         let newline = b"APKJ\n\nhttps://dl.pureapk.com/x.apk";
         assert!(find_download_match(newline, 0, newline.len()).is_none());
-        // Plain http is matched by the pattern but rejected as untrusted.
         let http = b"APKJabhttp://dl.pureapk.com/x.apk";
         let found = find_download_match(http, 0, http.len()).unwrap();
         assert_eq!(
@@ -1322,7 +1252,6 @@ mod tests {
         assert!(args.check);
         assert_eq!(args.package, "com.roblox.client");
 
-        // The shell wrapper's `--source` is accepted and ignored.
         assert!(parse_arguments(&argv(&[
             "--package",
             "com.roblox.client",
@@ -1335,7 +1264,6 @@ mod tests {
 
     #[test]
     fn argument_parsing_errors() {
-        // Missing required package beats unrecognized arguments (argparse).
         let exit = parse_arguments(&argv(&["--unknown"])).unwrap_err();
         assert_eq!(exit.code, 2);
         assert!(exit.message.contains("the following arguments are required: --package"));

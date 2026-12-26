@@ -41,7 +41,6 @@ _start:
 1:  .cpload    $31
     .set    reorder
 
-    /* Discover the load address */
     la    $t0, 1f
     bal    1f
 1:  subu    $t0, $ra, $t0
@@ -49,7 +48,6 @@ _start:
 #define DT_PLTGOT 3
 #define DT_MIPS_LOCAL_GOTNO 0x7000000a
 
-    /* Search dynamic table for DT_MIPS_LOCAL_GOTNO and DT_PLTGOT values */
     la    $t1, _DYNAMIC
     addu    $t1, $t0
     li    $t3, DT_PLTGOT
@@ -58,12 +56,12 @@ _start:
     lw    $t2, 0($t1)
     beqz    $t2, .Lrelocate_local_got
 
-    bne    $t2, $t3, 1f    /* DT_PLTGOT? */
+    bne    $t2, $t3, 1f
     lw    $s0, 4($t1)
     addu    $s0, $t0
     b    2f
 
-1:  bne    $t2, $t4, 1f    /* DT_MIPS_LOCAL_GOTNO? */
+1:  bne    $t2, $t4, 1f
     lw    $s1, 4($t1)
     b    2f
 
@@ -72,11 +70,6 @@ _start:
     b    0b
 
 .Lrelocate_local_got:
-    /*
-     * Relocate the local GOT entries
-     * got[0] is address of lazy resolver function
-     * got[1] may be used for a GNU extension
-     */
 
     addu    $s0, 4
     subu    $s1, 1
@@ -93,12 +86,11 @@ _start:
 9:  subu    $s1, 1
     bgez    $s1, 1b
 
-    /* call linker_init */
     move    $a0, $sp
-    addiu    $sp, -4*4        /* space for arg saves in linker_init */
+    addiu    $sp, -4*4
     la    $t9, __linker_init
     jalr    $t9
     move    $t9, $v0
-    addu    $sp, 4*4        /* restore sp */
+    addu    $sp, 4*4
     j    $t9
     .end    __start

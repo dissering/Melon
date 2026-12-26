@@ -33,12 +33,8 @@
     .thumb
     .thumb_func
 
-    // To avoid warning about deprecated instructions, add an explicit
-    // arch. The code generated is exactly the same.
     .arch armv7-a
 
-// Get the length of the source string first, then do a memcpy of the data
-// instead of a strcpy.
 ENTRY(__strcpy_chk_a9)
     pld     [r0, #0]
     push    {r0, lr}
@@ -71,7 +67,6 @@ ENTRY(__strcpy_chk_a9)
 
 .L_zero_in_first_register:
     sub     r3, r0, r1
-    // Check for zero in byte 0.
     lsls    r2, ip, #17
     beq     .L_check_byte1_reg1
 
@@ -85,7 +80,6 @@ ENTRY(__strcpy_chk_a9)
     b       .L_check_size
 
 .L_check_byte2_reg1:
-    // Check for zero in byte 2.
     tst     ip, #0x800000
     it      ne
     subne   r3, r3, #6
@@ -95,7 +89,6 @@ ENTRY(__strcpy_chk_a9)
 
 .L_zero_in_second_register:
     sub     r3, r0, r1
-    // Check for zero in byte 0.
     lsls    r2, ip, #17
     beq     .L_check_byte1_reg2
 
@@ -109,7 +102,6 @@ ENTRY(__strcpy_chk_a9)
     b       .L_check_size
 
 .L_check_byte2_reg2:
-    // Check for zero in byte 2.
     tst     ip, #0x800000
     it      ne
     subne   r3, r3, #2
@@ -118,7 +110,6 @@ ENTRY(__strcpy_chk_a9)
     b       .L_check_size
 
 .L_align_src:
-    // Align to a double word (64 bits).
     rsb     r3, r3, #8
     lsls    ip, r3, #31
     beq     .L_align_to_32
@@ -154,7 +145,6 @@ ENTRY(__strcpy_chk_a9)
     pld     [r1, #64]
     ldr     r0, [sp]
 
-    // Add 1 for copy length to get the string terminator.
     add     r2, r3, #1
 
     cmp     r2, lr
@@ -162,7 +152,6 @@ ENTRY(__strcpy_chk_a9)
     movhi   r0, r2
     bhi     __strcpy_chk_fail
 
-    // Fall through into the memcpy_base function.
 END(__strcpy_chk_a9)
 
 #define MEMCPY_BASE         __strcpy_chk_a9_memcpy_base

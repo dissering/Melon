@@ -113,30 +113,18 @@ fn precondition_no_de_lifetime(cx: &Ctxt, cont: &Container) {
 }
 
 struct Parameters {
-    /// Name of the type the `derive` is on.
     local: syn::Ident,
 
-    /// Path to the type the impl is for. Either a single `Ident` for local
-    /// types (does not include generic parameters) or `some::remote::Path` for
-    /// remote types.
     this_type: syn::Path,
 
-    /// Same as `this_type` but using `::<T>` for generic parameters for use in
-    /// expression position.
     this_value: syn::Path,
 
-    /// Generics including any explicit and inferred bounds for the impl.
     generics: syn::Generics,
 
-    /// Lifetimes borrowed from the deserializer. These will become bounds on
-    /// the `'de` lifetime of the deserializer.
     borrowed: BorrowedLifetimes,
 
-    /// At least one field has a serde(getter) attribute, implying that the
-    /// remote type has a private field.
     has_getter: bool,
 
-    /// Type has a repr(packed) attribute.
     is_packed: bool,
 }
 
@@ -161,15 +149,10 @@ impl Parameters {
         }
     }
 
-    /// Type name to use in error messages and `&'static str` arguments to
-    /// various Deserializer methods.
     fn type_name(&self) -> String {
         self.this_type.segments.last().unwrap().ident.to_string()
     }
 
-    /// Split the data structure's generics into the pieces to use for its
-    /// `Deserialize` impl, augmented with an additional `'de` lifetime for use
-    /// as the `Deserialize` trait's lifetime.
     fn generics_with_de_lifetime(
         &self,
     ) -> (
@@ -185,9 +168,6 @@ impl Parameters {
     }
 }
 
-// All the generics in the input, plus a bound `T: Deserialize` for each generic
-// field type that will be deserialized by us, plus a bound `T: Default` for
-// each generic field type that will be set to a default value.
 fn build_generics(cont: &Container, borrowed: &BorrowedLifetimes) -> syn::Generics {
     let generics = bound::without_defaults(cont.generics);
 
@@ -226,12 +206,6 @@ fn build_generics(cont: &Container, borrowed: &BorrowedLifetimes) -> syn::Generi
     }
 }
 
-// Fields with a `skip_deserializing` or `deserialize_with` attribute, or which
-// belong to a variant with a `skip_deserializing` or `deserialize_with`
-// attribute, are not deserialized by us so we do not generate a bound. Fields
-// with a `bound` attribute specify their own bound so we do not generate one.
-// All other fields may need a `T: Deserialize` bound where T is the type of the
-// field.
 fn needs_deserialize_bound(field: &attr::Field, variant: Option<&attr::Variant>) -> bool {
     !field.skip_deserializing()
         && field.deserialize_with().is_none()
@@ -243,8 +217,6 @@ fn needs_deserialize_bound(field: &attr::Field, variant: Option<&attr::Variant>)
         })
 }
 
-// Fields with a `default` attribute (not `default=...`), and fields with a
-// `skip_deserializing` attribute that do not also have `default=...`.
 fn requires_default(field: &attr::Field, _variant: Option<&attr::Variant>) -> bool {
     if let attr::Default::Default = *field.default() {
         true
@@ -279,15 +251,6 @@ impl BorrowedLifetimes {
     }
 }
 
-// The union of lifetimes borrowed by each field of the container.
-//
-// These turn into bounds on the `'de` lifetime of the Deserialize impl. If
-// lifetimes `'a` and `'b` are borrowed but `'c` is not, the impl is:
-//
-//     impl<'de: 'a + 'b, 'a, 'b, 'c> Deserialize<'de> for S<'a, 'b, 'c>
-//
-// If any borrowed lifetime is `'static`, then `'de: 'static` would be redundant
-// and we use plain `'static` instead of `'de`.
 fn borrowed_lifetimes(cont: &Container) -> BorrowedLifetimes {
     let mut lifetimes = BTreeSet::new();
     for field in cont.data.all_fields() {
@@ -330,8 +293,6 @@ fn deserialize_body(cont: &Container, params: &Parameters) -> Fragment {
 
 #[cfg(feature = "deserialize_in_place")]
 fn deserialize_in_place_body(cont: &Container, params: &Parameters) -> Option<Stmts> {
-    // Only remote derives have getters, and we do not generate
-    // deserialize_in_place for remote derives.
     assert!(!params.has_getter);
 
     if cont.attrs.transparent()
@@ -378,7 +339,6 @@ fn deserialize_in_place_body(_cont: &Container, _params: &Parameters) -> Option<
     None
 }
 
-/// Generates `Deserialize::deserialize` body for a type with `#[serde(transparent)]` attribute
 fn deserialize_transparent(cont: &Container, params: &Parameters) -> Fragment {
     let fields = match &cont.data {
         Data::Struct(_, fields) => fields,
@@ -403,10 +363,6 @@ fn deserialize_transparent(cont: &Container, params: &Parameters) -> Fragment {
         } else {
             let value = match field.attrs.default() {
                 attr::Default::Default => quote!(_serde::#private::Default::default()),
-                // If #path returns wrong type, error will be reported here (^^^^^).
-                // We attach span of the path to the function so it will be reported
-                // on the #[serde(default = "...")]
-                //                          ^^^^^
                 attr::Default::Path(path) => quote_spanned!(path.span()=> #path()),
                 attr::Default::None => quote!(_serde::#private::PhantomData),
             };
@@ -421,7 +377,6 @@ fn deserialize_transparent(cont: &Container, params: &Parameters) -> Fragment {
     }
 }
 
-/// Generates `Deserialize::deserialize` body for a type with `#[serde(from)]` attribute
 fn deserialize_from(type_from: &syn::Type) -> Fragment {
     quote_block! {
         _serde::#private::Result::map(
@@ -430,7 +385,6 @@ fn deserialize_from(type_from: &syn::Type) -> Fragment {
     }
 }
 
-/// Generates `Deserialize::deserialize` body for a type with `#[serde(try_from)]` attribute
 fn deserialize_try_from(type_try_from: &syn::Type) -> Fragment {
     quote_block! {
         _serde::#private::Result::and_then(
@@ -441,9 +395,7 @@ fn deserialize_try_from(type_try_from: &syn::Type) -> Fragment {
 
 enum TupleForm<'a> {
     Tuple,
-    /// Contains a variant name
     ExternallyTagged(&'a syn::Ident),
-    /// Contains a variant name
     Untagged(&'a syn::Ident),
 }
 
@@ -529,16 +481,10 @@ fn deserialize_seq(
         attr::Default::Default => Some(quote!(
             let __default: Self::Value = _serde::#private::Default::default();
         )),
-        // If #path returns wrong type, error will be reported here (^^^^^).
-        // We attach span of the path to the function so it will be reported
-        // on the #[serde(default = "...")]
-        //                          ^^^^^
         attr::Default::Path(path) => Some(quote_spanned!(path.span()=>
             let __default: Self::Value = #path();
         )),
         attr::Default::None => {
-            // We don't need the default value, to prevent an unused variable warning
-            // we'll leave the line empty.
             None
         }
     };
@@ -618,16 +564,10 @@ fn deserialize_seq_in_place(
         attr::Default::Default => Some(quote!(
             let __default: #this_type #ty_generics = _serde::#private::Default::default();
         )),
-        // If #path returns wrong type, error will be reported here (^^^^^).
-        // We attach span of the path to the function so it will be reported
-        // on the #[serde(default = "...")]
-        //                          ^^^^^
         attr::Default::Path(path) => Some(quote_spanned!(path.span()=>
             let __default: #this_type #ty_generics = #path();
         )),
         attr::Default::None => {
-            // We don't need the default value, to prevent an unused variable warning
-            // we'll leave the line empty.
             None
         }
     };
@@ -641,11 +581,8 @@ fn deserialize_seq_in_place(
 
 enum StructForm<'a> {
     Struct,
-    /// Contains a variant name
     ExternallyTagged(&'a syn::Ident),
-    /// Contains a variant name
     InternallyTagged(&'a syn::Ident),
-    /// Contains a variant name
     Untagged(&'a syn::Ident),
 }
 
@@ -658,8 +595,6 @@ pub(crate) fn field_i(i: usize) -> Ident {
     Ident::new(&format!("__field{}", i), Span::call_site())
 }
 
-/// This function wraps the expression in `#[serde(deserialize_with = "...")]`
-/// in a trait to prevent it from accessing the internal `Deserialize` state.
 fn wrap_deserialize_with(
     params: &Parameters,
     value_ty: &TokenStream,
@@ -671,10 +606,6 @@ fn wrap_deserialize_with(
     let delife = params.borrowed.de_lifetime();
     let deserializer_var = quote!(__deserializer);
 
-    // If #deserialize_with returns wrong type, error will be reported here (^^^^^).
-    // We attach span of the path to the function so it will be reported
-    // on the #[serde(with = "...")]
-    //                       ^^^^^
     let value = quote_spanned! {deserialize_with.span()=>
         #deserialize_with(#deserializer_var)?
     };
@@ -714,7 +645,6 @@ fn wrap_deserialize_field_with(
     wrap_deserialize_with(params, &quote!(#field_ty), deserialize_with)
 }
 
-// Generates closure that converts single input parameter to the final value.
 fn unwrap_to_variant_closure(
     params: &Parameters,
     variant: &Variant,
@@ -770,13 +700,9 @@ fn expr_is_missing(field: &Field, cattrs: &attr::Container) -> Fragment {
             return quote_expr!(#func());
         }
         attr::Default::Path(path) => {
-            // If #path returns wrong type, error will be reported here (^^^^^).
-            // We attach span of the path to the function so it will be reported
-            // on the #[serde(default = "...")]
-            //                          ^^^^^
             return Fragment::Expr(quote_spanned!(path.span()=> #path()));
         }
-        attr::Default::None => { /* below */ }
+        attr::Default::None => {  }
     }
 
     match *cattrs.default() {
@@ -784,7 +710,7 @@ fn expr_is_missing(field: &Field, cattrs: &attr::Container) -> Fragment {
             let member = &field.member;
             return quote_expr!(__default.#member);
         }
-        attr::Default::None => { /* below */ }
+        attr::Default::None => {  }
     }
 
     let name = field.attrs.name().deserialize_name();
@@ -817,13 +743,9 @@ fn expr_is_missing_seq(
             return quote_spanned!(span=> #assign_to _serde::#private::Default::default());
         }
         attr::Default::Path(path) => {
-            // If #path returns wrong type, error will be reported here (^^^^^).
-            // We attach span of the path to the function so it will be reported
-            // on the #[serde(default = "...")]
-            //                          ^^^^^
             return quote_spanned!(path.span()=> #assign_to #path());
         }
-        attr::Default::None => { /* below */ }
+        attr::Default::None => {  }
     }
 
     match *cattrs.default() {
@@ -844,8 +766,6 @@ fn effective_style(variant: &Variant) -> Style {
     }
 }
 
-/// True if there is any field with a `#[serde(flatten)]` attribute, other than
-/// fields which are skipped.
 fn has_flatten(fields: &[Field]) -> bool {
     fields
         .iter()
@@ -876,7 +796,6 @@ impl<'a> ToTokens for InPlaceImplGenerics<'a> {
         let place_lifetime = place_lifetime();
         let mut generics = self.0.generics.clone();
 
-        // Add lifetime for `&'place mut Self, and `'a: 'place`
         for param in &mut generics.params {
             match param {
                 syn::GenericParam::Lifetime(param) => {
@@ -928,7 +847,6 @@ fn de_type_generics_to_tokens(
             colon_token: None,
             bounds: Punctuated::new(),
         };
-        // Prepend 'de lifetime to list of generics
         generics.params = Some(syn::GenericParam::Lifetime(def))
             .into_iter()
             .chain(generics.params)

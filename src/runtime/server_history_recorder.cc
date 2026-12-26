@@ -13,8 +13,6 @@ using melon::runtime::RobloxExperienceLaunchRequest;
 using melon::runtime::RobloxExperiencePresenceObserver;
 using melon::runtime::RobloxExperiencePresencePhase;
 
-// The log hook takes no context. Removing it doesn't wait for a call already
-// running, so the recorder is reached only under this lock.
 std::mutex g_hook_mutex;
 ServerHistoryRecorder* g_hooked = nullptr;
 
@@ -32,7 +30,7 @@ std::int64_t SecondsNow() {
       .count();
 }
 
-}  // namespace
+}
 
 ServerHistoryRecorder::ServerHistoryRecorder(Options options)
     : options_(std::move(options)) {
@@ -61,7 +59,6 @@ void ServerHistoryRecorder::Start() {
         owner = true;
       }
     }
-    // Only the owner registers, since only the owner removes it in Stop.
     if (owner && !melon_android_log_add_observer(&ObserveLog)) {
       std::cerr << "  [server-history] no log observer slot; joins not saved\n";
     }
@@ -120,7 +117,6 @@ void ServerHistoryRecorder::NoteLog(std::string_view message) {
   server.last_played = options_.now();
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    // The request is used once; a later join without one is a teleport.
     if (request_.has_value() && request_->place_id == server.place_id) {
       if (!request_->link_code.empty()) {
         server.join_type = "private";
@@ -178,4 +174,4 @@ void ServerHistoryRecorder::Run() {
   idle_.notify_all();
 }
 
-}  // namespace melon::session
+}

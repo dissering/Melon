@@ -32,9 +32,6 @@
 
 #include <platform/bionic/macros.h>
 
-// =============================================================================
-// Used to disable the debug allocation calls.
-// =============================================================================
 bool DebugDisableInitialize();
 void DebugDisableFinalize();
 

@@ -47,7 +47,6 @@
 #include <string>
 #include <unordered_map>
 
-// int g_ld_debug_verbosity = 0;
 extern "C" void android_set_abort_message(const char* msg) {
 }
 
@@ -67,14 +66,6 @@ class ConfigParser {
   explicit ConfigParser(std::string&& content)
       : content_(std::move(content)), p_(0), lineno_(0), was_end_of_file_(false) {}
 
-  /*
-   * Possible return values
-   * kPropertyAssign: name is set to property name and value is set to property value
-   * kPropertyAppend: same as kPropertyAssign, but the value should be appended
-   * kSection: name is set to section name.
-   * kEndOfFile: reached end of file.
-   * kError: error_msg is set.
-   */
   int next_token(std::string* name, std::string* value, std::string* error_msg) {
     std::string line;
     while(NextLine(&line)) {
@@ -110,7 +101,6 @@ class ConfigParser {
       return kError;
     }
 
-    // to avoid infinite cycles when programmer makes a mistake
     CHECK(!was_end_of_file_);
     was_end_of_file_ = true;
     return kEndOfFile;
@@ -160,10 +150,6 @@ class PropertyValue {
 
   void append_value(std::string&& value) {
     value_ = value_ + value;
-    // lineno isn't updated as we might have cases like this:
-    // property.x = blah
-    // property.y = blah
-    // property.x += blah
   }
 
   size_t lineno() const {
@@ -229,7 +215,6 @@ static bool parse_config_file(const char* ld_config_file_path,
         continue;
       }
 
-      // remove trailing '/'
       while (!value.empty() && value.back() == '/') {
         value.pop_back();
       }
@@ -241,24 +226,16 @@ static bool parse_config_file(const char* ld_config_file_path,
         continue;
       }
 
-      // If the path can be resolved, resolve it
       char buf[PATH_MAX];
       std::string resolved_path;
       if (access(value.c_str(), R_OK) != 0) {
         if (errno == ENOENT) {
-          // no need to test for non-existing path. skip.
           continue;
         }
-        // If not accessible, don't call realpath as it will just cause
-        // SELinux denial spam. Use the path unresolved.
         resolved_path = value;
       } else if (realpath(value.c_str(), buf)) {
         resolved_path = buf;
       } else {
-        // realpath is expected to fail with EPERM in some situations, so log
-        // the failure with INFO rather than DL_WARN. e.g. A binary in
-        // /data/local/tmp may attempt to stat /postinstall. See
-        // http://b/120996057.
         INFO("%s:%zd: warning: path \"%s\" couldn't be resolved: %s",
              ld_config_file_path,
              cp.lineno(),
@@ -276,7 +253,6 @@ static bool parse_config_file(const char* ld_config_file_path,
 
   INFO("[ Using config section \"%s\" ]", section_name.c_str());
 
-  // skip everything until we meet a correct section
   while (true) {
     std::string name;
     std::string value;
@@ -296,7 +272,6 @@ static bool parse_config_file(const char* ld_config_file_path,
     }
   }
 
-  // found the section - parse it
   while (true) {
     std::string name;
     std::string value;
@@ -367,7 +342,6 @@ class Properties {
   std::vector<std::string> get_strings(const std::string& name, size_t* lineno = nullptr) const {
     auto it = find_property(name, lineno);
     if (it == properties_.end()) {
-      // return empty vector
       return std::vector<std::string>();
     }
 
@@ -423,7 +397,6 @@ class Properties {
         if (path.empty()) {
           continue;
         }
-        // this is single threaded. no need to lock
         auto cached = resolved_paths_.find(path);
         if (cached == resolved_paths_.end()) {
           resolved_paths_[path] = resolve_path(path);
@@ -574,22 +547,12 @@ bool Config::read_binary_config(const char* ld_config_file_path,
       ns_config->set_whitelisted_libs(android::base::Split(whitelisted, ":"));
     }
 
-    // these are affected by is_asan flag
     if (is_asan) {
       property_name_prefix += ".asan";
     }
 
-    // search paths are resolved (canonicalized). This is required mainly for
-    // the case when /vendor is a symlink to /system/vendor, which is true for
-    // non Treble-ized legacy devices.
     ns_config->set_search_paths(properties.get_paths(property_name_prefix + ".search.paths", true));
 
-    // However, for permitted paths, we are not required to resolve the paths
-    // since they are only set for isolated namespaces, which implies the device
-    // is Treble-ized (= /vendor is not a symlink to /system/vendor).
-    // In fact, the resolving is causing an unexpected side effect of selinux
-    // denials on some executables which are not allowed to access some of the
-    // permitted paths.
     ns_config->set_permitted_paths(properties.get_paths(property_name_prefix + ".permitted.paths", false));
   }
 
@@ -601,7 +564,6 @@ bool Config::read_binary_config(const char* ld_config_file_path,
 std::string Config::get_vndk_version_string(const char delimiter) {
   std::string version = android::base::GetProperty("ro.vndk.version", "");
   if (version != "" && version != "current") {
-    //add the delimiter char in front of the string and return it.
     return version.insert(0, 1, delimiter);
   }
   return "";

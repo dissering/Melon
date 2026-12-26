@@ -28,10 +28,10 @@
 
 #pragma once
 
-#include <poll.h> // For struct pollfd.
+#include <poll.h>
 #include <stdarg.h>
 #include <stdlib.h>
-#include <sys/select.h> // For struct fd_set.
+#include <sys/select.h>
 
 #include <async_safe/log.h>
 
@@ -43,9 +43,6 @@ static inline __noreturn void __fortify_fatal(const char* fmt, ...) {
   abort();
 }
 
-//
-// Common helpers.
-//
 
 static inline void __check_fd_set(const char* fn, int fd, size_t set_size) {
   if (__predict_false(fd < 0)) {

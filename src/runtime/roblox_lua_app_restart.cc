@@ -15,7 +15,7 @@ Status CheckJni(JNIEnv* env, const char* operation) {
                        std::string(operation) + " failed");
 }
 
-}  // namespace
+}
 
 Status RestartLuaApp(JNIEnv* env, jclass native_gl_class,
                      const LuaAppRestartSymbols& symbols,
@@ -54,5 +54,5 @@ Status RestartLuaApp(JNIEnv* env, jclass native_gl_class,
   return status;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

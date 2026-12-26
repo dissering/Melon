@@ -16,7 +16,6 @@
 
 #pragma once
 
-// Access to argc/argv/envp
 int GetArgc();
 char** GetArgv();
 char** GetEnvp();

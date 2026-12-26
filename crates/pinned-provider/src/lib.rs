@@ -1,10 +1,3 @@
-//! Pinned APK source loading: find the catalog profile for one exact
-//! Roblox version on one ABI and validate its archive list.
-//! Rust port of LoadPinnedApkSource (src/update/pinned_apk_provider.cc).
-//! The one check deliberately left to the C++ wrapper is the trusted-URL
-//! test (libcurl URL parsing in http_download.cc); every archive-level
-//! failure shares the same error string, so deferring that single check
-//! does not change observable behaviour. Error strings match exactly.
 
 use std::collections::HashSet;
 use std::ffi::{CStr, CString};
@@ -34,7 +27,6 @@ fn hex_digest(value: &str, size: usize) -> bool {
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 
-/// std::filesystem::path::extension() semantics for a plain filename.
 fn extension_of(filename: &str) -> &str {
     if filename == ".." {
         return "";
@@ -141,7 +133,6 @@ pub fn load_pinned_apk_source(
     result
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -223,7 +214,6 @@ mod tests {
 
     #[test]
     fn no_match_and_skips() {
-        // Wrong abi/name/code, missing archives, non-string abi: all skip.
         let p = format!(
             "{},{},{},{}",
             profile("2.750.2046", 25104, &archive("a.apk")).replace("x86_64", "arm64-v8a"),
@@ -244,20 +234,16 @@ mod tests {
 
     #[test]
     fn identity_and_archives_validation() {
-        // Uppercase build id fails HexDigest (no lowercasing here).
         let p = profile("r", 1, &archive("a.apk")).replace(&bid(), &"A".repeat(40));
         assert_eq!(load_pinned_apk_source(&doc(&p), "r", 1, "x86_64").error,
                    "pinned APK source has invalid identity or archives");
-        // Empty archives array.
         let p = profile("r", 1, "");
         assert_eq!(load_pinned_apk_source(&doc(&p), "r", 1, "x86_64").error,
                    "pinned APK source has invalid identity or archives");
-        // More than 4 archives.
         let five = (0..5).map(|i| archive(&format!("a{i}.apk"))).collect::<Vec<_>>().join(",");
         let p = profile("r", 1, &five);
         assert_eq!(load_pinned_apk_source(&doc(&p), "r", 1, "x86_64").error,
                    "pinned APK source has invalid identity or archives");
-        // archives not an array.
         let p = format!(r#"{{"abi":"x86_64","version_name":"r","version_code":1,"elf_build_id":"{}","archives":{{}}}}"#, bid());
         assert_eq!(load_pinned_apk_source(&doc(&p), "r", 1, "x86_64").error,
                    "pinned APK source has invalid identity or archives");
@@ -265,11 +251,9 @@ mod tests {
 
     #[test]
     fn archive_incomplete_and_invalid() {
-        // Missing sha256.
         let p = profile("r", 1, r#"{"filename":"a.apk","url":"https://x/a.apk","size":10}"#);
         assert_eq!(load_pinned_apk_source(&doc(&p), "r", 1, "x86_64").error,
                    "pinned APK archive is incomplete");
-        // Negative size is not number_unsigned.
         let p = profile("r", 1, &format!(r#"{{"filename":"a.apk","url":"https://x/a.apk","sha256":"{}","size":-1}}"#, sha()));
         assert_eq!(load_pinned_apk_source(&doc(&p), "r", 1, "x86_64").error,
                    "pinned APK archive is incomplete");
@@ -287,10 +271,8 @@ mod tests {
             let s = load_pinned_apk_source(&doc(&profile("r", 1, &a)), "r", 1, "x86_64");
             assert_eq!(s.error, invalid, "{label}");
         }
-        // Duplicate filename within one profile.
         let dup = format!("{},{}", archive("a.apk"), archive("a.apk").replace("1234", "55"));
         assert_eq!(load_pinned_apk_source(&doc(&profile("r", 1, &dup)), "r", 1, "x86_64").error, invalid);
-        // Float version_code equal numerically still matches (nlohmann ==).
         let p = profile("r", 1, &archive("a.apk")).replace("\"version_code\":1", "\"version_code\":1.0");
         assert!(load_pinned_apk_source(&doc(&p), "r", 1, "x86_64").error.is_empty());
     }

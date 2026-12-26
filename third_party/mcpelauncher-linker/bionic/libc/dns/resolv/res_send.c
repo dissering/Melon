@@ -1,4 +1,3 @@
-/*	$NetBSD: res_send.c,v 1.9 2006/01/24 17:41:25 christos Exp $	*/
 
 /*
  * Copyright (c) 1985, 1989, 1993
@@ -78,11 +77,8 @@ static const char rcsid[] = "Id: res_send.c,v 1.5.2.2.4.5 2004/08/10 02:19:56 ma
 #else
 __RCSID("$NetBSD: res_send.c,v 1.9 2006/01/24 17:41:25 christos Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
-/*
- * Send query to name server and wait for reply.
- */
 
 #include <sys/types.h>
 #include <sys/param.h>
@@ -123,7 +119,6 @@ __RCSID("$NetBSD: res_send.c,v 1.9 2006/01/24 17:41:25 christos Exp $");
     strchr((const void *)(c), *(const char *)(const void *)(c)) : NULL)
 #endif
 
-/* Options.  Leave them on. */
 #ifndef DEBUG
 #define DEBUG
 #endif
@@ -134,7 +129,6 @@ __RCSID("$NetBSD: res_send.c,v 1.9 2006/01/24 17:41:25 christos Exp $");
 #define EXT(res) ((res)->_u._ext)
 #define DBG 0
 
-/* Forward. */
 
 static int		get_salen __P((const struct sockaddr *));
 static struct sockaddr * get_nsaddr __P((res_state, size_t));
@@ -151,7 +145,6 @@ static int connect_with_timeout(int sock, const struct sockaddr *nsap,
 			socklen_t salen, const struct timespec timeout);
 static int retrying_poll(const int sock, short events, const struct timespec* finish);
 
-/* BIONIC-BEGIN: implement source port randomization */
 typedef union {
     struct sockaddr      sa;
     struct sockaddr_in   sin;
@@ -165,7 +158,6 @@ random_bind( int  s, int  family )
     int              j;
     socklen_t        slen;
 
-    /* clear all, this also sets the IP4/6 address to 'any' */
     memset( &u, 0, sizeof u );
 
     switch (family) {
@@ -182,9 +174,7 @@ random_bind( int  s, int  family )
             return -1;
     }
 
-    /* first try to bind to a random source port a few times */
     for (j = 0; j < 10; j++) {
-        /* find a random port between 1025 .. 65534 */
         int  port = 1025 + (res_randomid() % (65535-1025));
         if (family == AF_INET)
             u.sin.sin_port = htons(port);
@@ -195,8 +185,6 @@ random_bind( int  s, int  family )
             return 0;
     }
 
-    /* nothing after 10 tries, our network table is probably busy */
-    /* let the system decide which port is best */
     if (family == AF_INET)
         u.sin.sin_port = 0;
     else
@@ -204,21 +192,10 @@ random_bind( int  s, int  family )
 
     return bind( s, &u.sa, slen );
 }
-/* BIONIC-END */
 
 static const int niflags = NI_NUMERICHOST | NI_NUMERICSERV;
 
-/* Public. */
 
-/* int
- * res_isourserver(ina)
- *	looks up "ina" in _res.ns_addr_list[]
- * returns:
- *	0  : not found
- *	>0 : found
- * author:
- *	paul vixie, 29may94
- */
 __LIBC_HIDDEN__ int
 res_ourserver_p(const res_state statp, const struct sockaddr *sa) {
 	const struct sockaddr_in *inp, *srv;
@@ -260,18 +237,6 @@ res_ourserver_p(const res_state statp, const struct sockaddr *sa) {
 	return (0);
 }
 
-/* int
- * res_nameinquery(name, type, class, buf, eom)
- *	look for (name,type,class) in the query section of packet (buf,eom)
- * requires:
- *	buf + HFIXEDSZ <= eom
- * returns:
- *	-1 : format error
- *	0  : not found
- *	>0 : found
- * author:
- *	paul vixie, 29may94
- */
 int
 res_nameinquery(const char *name, int type, int class,
 		const u_char *buf, const u_char *eom)
@@ -298,17 +263,6 @@ res_nameinquery(const char *name, int type, int class,
 	return (0);
 }
 
-/* int
- * res_queriesmatch(buf1, eom1, buf2, eom2)
- *	is there a 1:1 mapping of (name,type,class)
- *	in (buf1,eom1) and (buf2,eom2)?
- * returns:
- *	-1 : format error
- *	0  : not a 1:1 mapping
- *	>0 : is a 1:1 mapping
- * author:
- *	paul vixie, 29may94
- */
 int
 res_queriesmatch(const u_char *buf1, const u_char *eom1,
 		 const u_char *buf2, const u_char *eom2)
@@ -319,10 +273,6 @@ res_queriesmatch(const u_char *buf1, const u_char *eom1,
 	if (buf1 + HFIXEDSZ > eom1 || buf2 + HFIXEDSZ > eom2)
 		return (-1);
 
-	/*
-	 * Only header section present in replies to
-	 * dynamic update packets.
-	 */
 	if ((((const HEADER *)(const void *)buf1)->opcode == ns_o_update) &&
 	    (((const HEADER *)(const void *)buf2)->opcode == ns_o_update))
 		return (1);
@@ -373,23 +323,14 @@ res_nsend(res_state statp,
 	if (cache_status == RESOLV_CACHE_FOUND) {
 		return anslen;
 	} else if (cache_status != RESOLV_CACHE_UNSUPPORTED) {
-		// had a cache miss for a known network, so populate the thread private
-		// data so the normal resolve path can do its thing
 		_resolv_populate_res_for_net(statp);
 	}
 	if (statp->nscount == 0) {
-		// We have no nameservers configured, so there's no point trying.
-		// Tell the cache the query failed, or any retries and anyone else asking the same
-		// question will block for PENDING_REQUEST_TIMEOUT seconds instead of failing fast.
 		_resolv_cache_query_failed(statp->netid, buf, buflen);
 		errno = ESRCH;
 		return (-1);
 	}
 
-	/*
-	 * If the ns_addr_list in the resolver context has changed, then
-	 * invalidate our cached copy and the associated timing data.
-	 */
 	if (EXT(statp).nscount != 0) {
 		int needclose = 0;
 		struct sockaddr_storage peer;
@@ -427,9 +368,6 @@ res_nsend(res_state statp,
 		}
 	}
 
-	/*
-	 * Maybe initialize our private copy of the ns_addr_list.
-	 */
 	if (EXT(statp).nscount == 0) {
 		for (ns = 0; ns < statp->nscount; ns++) {
 			EXT(statp).nstimes[ns] = RES_MAXTIME;
@@ -442,10 +380,6 @@ res_nsend(res_state statp,
 		EXT(statp).nscount = statp->nscount;
 	}
 
-	/*
-	 * Some resolvers want to even out the load on their nameservers.
-	 * Note that RES_BLAST overrides RES_ROTATE.
-	 */
 	if ((statp->options & RES_ROTATE) != 0U &&
 	    (statp->options & RES_BLAST) == 0U) {
 		union res_sockaddr_union inu;
@@ -474,9 +408,6 @@ res_nsend(res_state statp,
 		EXT(statp).nstimes[lastns] = nstime;
 	}
 
-	/*
-	 * Send request, RETRY times, or until successful.
-	 */
 	for (try = 0; try < statp->retry; try++) {
 	    struct __res_stats stats[MAXNS];
 	    struct __res_params params;
@@ -520,12 +451,9 @@ res_nsend(res_state statp,
 					}
 					return (resplen);
 				case res_modified:
-					/* give the hook another try */
-					if (++loops < 42) /*doug adams*/
+					if (++loops < 42)
 						break;
-					/*FALLTHROUGH*/
 				case res_error:
-					/*FALLTHROUGH*/
 				default:
 					goto fail;
 				}
@@ -540,17 +468,11 @@ res_nsend(res_state statp,
 
 
 		if (v_circuit) {
-			/* Use VC; at most one attempt per server. */
 			try = statp->retry;
 
 			n = send_vc(statp, &params, buf, buflen, ans, anssiz, &terrno,
 				    ns, &now, &rcode, &delay);
 
-			/*
-			 * Only record stats the first time we try a query. This ensures that
-			 * queries that deterministically fail (e.g., a name that always returns
-			 * SERVFAIL or times out) do not unduly affect the stats.
-			 */
 			if (try == 0) {
 				struct __res_sample sample;
 				_res_stats_set_sample(&sample, now, rcode, delay);
@@ -569,7 +491,6 @@ res_nsend(res_state statp,
 				goto next_ns;
 			resplen = n;
 		} else {
-			/* Use datagrams. */
 			if (DBG) {
 				async_safe_format_log(ANDROID_LOG_DEBUG, "libc", "using send_dg\n");
 			}
@@ -577,7 +498,6 @@ res_nsend(res_state statp,
 			n = send_dg(statp, &params, buf, buflen, ans, anssiz, &terrno,
 				    ns, &v_circuit, &gotsomewhere, &now, &rcode, &delay);
 
-			/* Only record stats the first time we try a query. See above. */
 			if (try == 0) {
 				struct __res_sample sample;
 				_res_stats_set_sample(&sample, now, rcode, delay);
@@ -616,11 +536,6 @@ res_nsend(res_state statp,
 		    _resolv_cache_add(statp->netid, buf, buflen,
 				      ans, resplen);
 		}
-		/*
-		 * If we have temporarily opened a virtual circuit,
-		 * or if we haven't been asked to keep a socket open,
-		 * close the socket.
-		 */
 		if ((v_circuit && (statp->options & RES_USEVC) == 0U) ||
 		    (statp->options & RES_STAYOPEN) == 0U) {
 			res_nclose(statp);
@@ -642,12 +557,9 @@ res_nsend(res_state statp,
 					res_nclose(statp);
 					goto next_ns;
 				case res_modified:
-					/* give the hook another try */
-					if (++loops < 42) /*doug adams*/
+					if (++loops < 42)
 						break;
-					/*FALLTHROUGH*/
 				case res_error:
-					/*FALLTHROUGH*/
 				default:
 					goto fail;
 				}
@@ -656,14 +568,14 @@ res_nsend(res_state statp,
 		}
 		return (resplen);
  next_ns: ;
-	   } /*foreach ns*/
-	} /*foreach retry*/
+	   }
+	}
 	res_nclose(statp);
 	if (!v_circuit) {
 		if (!gotsomewhere)
-			errno = ECONNREFUSED;	/* no nameservers found */
+			errno = ECONNREFUSED;
 		else
-			errno = ETIMEDOUT;	/* no answer obtained */
+			errno = ETIMEDOUT;
 	} else
 		errno = terrno;
 
@@ -677,7 +589,6 @@ res_nsend(res_state statp,
 	return (-1);
 }
 
-/* Private */
 
 static int
 get_salen(sa)
@@ -685,7 +596,6 @@ get_salen(sa)
 {
 
 #ifdef HAVE_SA_LEN
-	/* There are people do not set sa_len.  Be forgiving to them. */
 	if (sa->sa_len)
 		return (sa->sa_len);
 #endif
@@ -695,12 +605,9 @@ get_salen(sa)
 	else if (sa->sa_family == AF_INET6)
 		return (sizeof(struct sockaddr_in6));
 	else
-		return (0);	/* unknown, die on connect */
+		return (0);
 }
 
-/*
- * pick appropriate nsaddr_list for use.  see res_init() for initialization.
- */
 static struct sockaddr *
 get_nsaddr(statp, n)
 	res_state statp;
@@ -708,18 +615,8 @@ get_nsaddr(statp, n)
 {
 
 	if (!statp->nsaddr_list[n].sin_family && EXT(statp).ext) {
-		/*
-		 * - EXT(statp).ext->nsaddrs[n] holds an address that is larger
-		 *   than struct sockaddr, and
-		 * - user code did not update statp->nsaddr_list[n].
-		 */
 		return (struct sockaddr *)(void *)&EXT(statp).ext->nsaddrs[n];
 	} else {
-		/*
-		 * - user code updated statp->nsaddr_list[n], or
-		 * - statp->nsaddr_list[n] has the same content as
-		 *   EXT(statp).ext->nsaddrs[n].
-		 */
 		return (struct sockaddr *)(void *)&statp->nsaddr_list[n];
 	}
 }
@@ -728,18 +625,14 @@ static struct timespec get_timeout(const res_state statp, const struct __res_par
 {
 	int msec;
 	if (params->base_timeout_msec != 0) {
-		// TODO: scale the timeout by retry attempt and maybe number of servers
 		msec = params->base_timeout_msec;
 	} else {
-		// Legacy algorithm which scales the timeout by nameserver number.
-		// For instance, with 4 nameservers: 5s, 2.5s, 5s, 10s
-		// This has no effect with 1 or 2 nameservers
 		msec = (statp->retrans * 1000) << ns;
 		if (ns > 0) {
 			msec /= statp->nscount;
 		}
 		if (msec < 1000) {
-			msec = 1000;  // Use at least 100ms
+			msec = 1000;
 		}
 	}
 	if (DBG) {
@@ -783,7 +676,6 @@ send_vc(res_state statp, struct __res_params* params,
 
 	struct timespec now = evNowTime();
 
-	/* Are we still talking to whom we want to talk to? */
 	if (statp->_vcsock >= 0 && (statp->_flags & RES_F_VC) != 0) {
 		struct sockaddr_storage peer;
 		socklen_t size = sizeof peer;
@@ -842,23 +734,12 @@ send_vc(res_state statp, struct __res_params* params,
 			Aerror(statp, stderr, "connect/vc", errno, nsap,
 			    nsaplen);
 			res_nclose(statp);
-			/*
-			 * The way connect_with_timeout() is implemented prevents us from reliably
-			 * determining whether this was really a timeout or e.g. ECONNREFUSED. Since
-			 * currently both cases are handled in the same way, there is no need to
-			 * change this (yet). If we ever need to reliably distinguish between these
-			 * cases, both connect_with_timeout() and retrying_poll() need to be
-			 * modified, though.
-			 */
 			*rcode = RCODE_TIMEOUT;
 			return (0);
 		}
 		statp->_flags |= RES_F_VC;
 	}
 
-	/*
-	 * Send length & message
-	 */
 	ns_put16((u_short)buflen, (u_char*)(void *)&len);
 	iov[0] = evConsIovec(&len, INT16SZ);
 	DE_CONST(buf, tmp);
@@ -869,9 +750,6 @@ send_vc(res_state statp, struct __res_params* params,
 		res_nclose(statp);
 		return (0);
 	}
-	/*
-	 * Receive length & response
-	 */
  read_len:
 	cp = ans;
 	len = INT16SZ;
@@ -884,15 +762,6 @@ send_vc(res_state statp, struct __res_params* params,
 		*terrno = errno;
 		Perror(statp, stderr, "read failed", errno);
 		res_nclose(statp);
-		/*
-		 * A long running process might get its TCP
-		 * connection reset if the remote server was
-		 * restarted.  Requery the server instead of
-		 * trying a new one.  When there is only one
-		 * server, this means that a query might work
-		 * instead of failing.  We only allow one reset
-		 * per query to prevent looping.
-		 */
 		if (*terrno == ECONNRESET && !connreset) {
 			connreset = 1;
 			res_nclose(statp);
@@ -911,9 +780,6 @@ send_vc(res_state statp, struct __res_params* params,
 	} else
 		len = resplen;
 	if (len < HFIXEDSZ) {
-		/*
-		 * Undersized message.
-		 */
 		Dprint(statp->options & RES_DEBUG,
 		       (stdout, ";; undersized: %d\n", len));
 		*terrno = EMSGSIZE;
@@ -933,9 +799,6 @@ send_vc(res_state statp, struct __res_params* params,
 	}
 
 	if (truncating) {
-		/*
-		 * Flush rest of answer so connection stays in synch.
-		 */
 		anhp->tc = 1;
 		len = resplen - anssiz;
 		while (len != 0) {
@@ -949,13 +812,6 @@ send_vc(res_state statp, struct __res_params* params,
 				break;
 		}
 	}
-	/*
-	 * If the calling applicating has bailed out of
-	 * a previous call and failed to arrange to have
-	 * the circuit closed or the server has got
-	 * itself confused, then drop the packet and
-	 * wait for the correct one.
-	 */
 	if (hp->id != anhp->id) {
 		DprintQ((statp->options & RES_DEBUG) ||
 			(statp->pfcode & RES_PRF_REPLY),
@@ -964,10 +820,6 @@ send_vc(res_state statp, struct __res_params* params,
 		goto read_len;
 	}
 
-	/*
-	 * All is well, or the error is fatal.  Signal that the
-	 * next nameserver ought not be tried.
-	 */
 	if (resplen > 0) {
 	    struct timespec done = evNowTime();
 	    *delay = _res_stats_calculate_rtt(&done, &now);
@@ -976,7 +828,6 @@ send_vc(res_state statp, struct __res_params* params,
 	return (resplen);
 }
 
-/* return -1 on error (errno set), 0 on success */
 static int
 connect_with_timeout(int sock, const struct sockaddr *nsap, socklen_t salen,
 	const struct timespec timeout)
@@ -1027,7 +878,7 @@ retry:
 	else
 		timeout = evConsTime(0L, 0L);
 	struct pollfd fds = { .fd = sock, .events = events };
-	int n = ppoll(&fds, 1, &timeout, /*sigmask=*/NULL);
+	int n = ppoll(&fds, 1, &timeout,  NULL);
 	if (n == 0) {
 		if (DBG) {
 			async_safe_format_log(ANDROID_LOG_DEBUG, "libc",
@@ -1113,17 +964,6 @@ send_dg(res_state statp, struct __res_params* params,
 			}
 		}
 #ifndef CANNOT_CONNECT_DGRAM
-		/*
-		 * On a 4.3BSD+ machine (client and server,
-		 * actually), sending to a nameserver datagram
-		 * port with no nameserver will cause an
-		 * ICMP port unreachable message to be returned.
-		 * If our datagram socket is "connected" to the
-		 * server, we get an ECONNREFUSED error on the next
-		 * socket operation, and select returns if the
-		 * error message is received.  We can thus detect
-		 * the absence of a nameserver without timing out.
-		 */
 		if (random_bind(EXT(statp).nssocks[ns], nsap->sa_family) < 0) {
 			Aerror(statp, stderr, "bind(dg)", errno, nsap,
 			    nsaplen);
@@ -1136,7 +976,7 @@ send_dg(res_state statp, struct __res_params* params,
 			res_nclose(statp);
 			return (0);
 		}
-#endif /* !CANNOT_CONNECT_DGRAM */
+#endif
 		Dprint(statp->options & RES_DEBUG,
 		       (stdout, ";; new DG socket\n"))
 
@@ -1148,18 +988,15 @@ send_dg(res_state statp, struct __res_params* params,
 		res_nclose(statp);
 		return (0);
 	}
-#else /* !CANNOT_CONNECT_DGRAM */
+#else
 	if (sendto(s, (const char*)buf, buflen, 0, nsap, nsaplen) != buflen)
 	{
 		Aerror(statp, stderr, "sendto", errno, nsap, nsaplen);
 		res_nclose(statp);
 		return (0);
 	}
-#endif /* !CANNOT_CONNECT_DGRAM */
+#endif
 
-	/*
-	 * Wait for reply.
-	 */
 	timeout = get_timeout(statp, params, ns);
 	now = evNowTime();
 	finish = evAddTime(now, timeout);
@@ -1188,9 +1025,6 @@ retry:
 	}
 	*gotsomewhere = 1;
 	if (resplen < HFIXEDSZ) {
-		/*
-		 * Undersized message.
-		 */
 		Dprint(statp->options & RES_DEBUG,
 		       (stdout, ";; undersized: %d\n",
 			resplen));
@@ -1199,11 +1033,6 @@ retry:
 		return (0);
 	}
 	if (hp->id != anhp->id) {
-		/*
-		 * response from old query, ignore it.
-		 * XXX - potential security hazard could
-		 *	 be detected here.
-		 */
 		DprintQ((statp->options & RES_DEBUG) ||
 			(statp->pfcode & RES_PRF_REPLY),
 			(stdout, ";; old answer:\n"),
@@ -1212,11 +1041,6 @@ retry:
 	}
 	if (!(statp->options & RES_INSECURE1) &&
 	    !res_ourserver_p(statp, (struct sockaddr *)(void *)&from)) {
-		/*
-		 * response from wrong server? ignore it.
-		 * XXX - potential security hazard could
-		 *	 be detected here.
-		 */
 		DprintQ((statp->options & RES_DEBUG) ||
 			(statp->pfcode & RES_PRF_REPLY),
 			(stdout, ";; not our server:\n"),
@@ -1225,15 +1049,9 @@ retry:
 	}
 #ifdef RES_USE_EDNS0
 	if (anhp->rcode == FORMERR && (statp->options & RES_USE_EDNS0) != 0U) {
-		/*
-		 * Do not retry if the server do not understand EDNS0.
-		 * The case has to be captured here, as FORMERR packet do not
-		 * carry query section, hence res_queriesmatch() returns 0.
-		 */
 		DprintQ(statp->options & RES_DEBUG,
 			(stdout, "server rejected query with EDNS0:\n"),
 			ans, (resplen > anssiz) ? anssiz : resplen);
-		/* record the error */
 		statp->_flags |= RES_F_EDNS0ERR;
 		res_nclose(statp);
 		return (0);
@@ -1242,11 +1060,6 @@ retry:
 	if (!(statp->options & RES_INSECURE2) &&
 	    !res_queriesmatch(buf, buf + buflen,
 			      ans, ans + anssiz)) {
-		/*
-		 * response contains wrong query? ignore it.
-		 * XXX - potential security hazard could
-		 *	 be detected here.
-		 */
 		DprintQ((statp->options & RES_DEBUG) ||
 			(statp->pfcode & RES_PRF_REPLY),
 			(stdout, ";; wrong query name:\n"),
@@ -1262,27 +1075,18 @@ retry:
 			(stdout, "server rejected query:\n"),
 			ans, (resplen > anssiz) ? anssiz : resplen);
 		res_nclose(statp);
-		/* don't retry if called from dig */
 		if (!statp->pfcode) {
 			*rcode = anhp->rcode;
 			return (0);
 		}
 	}
 	if (!(statp->options & RES_IGNTC) && anhp->tc) {
-		/*
-		 * To get the rest of answer,
-		 * use TCP with same server.
-		 */
 		Dprint(statp->options & RES_DEBUG,
 		       (stdout, ";; truncated answer\n"));
 		*v_circuit = 1;
 		res_nclose(statp);
 		return (1);
 	}
-	/*
-	 * All is well, or the error is fatal.  Signal that the
-	 * next nameserver ought not be tried.
-	 */
 	if (resplen > 0) {
 		*rcode = anhp->rcode;
 	}

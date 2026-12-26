@@ -31,17 +31,4 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/*
- * Implement fast stack unwinding for stack frames with frame pointers. Stores at most num_entries
- * return addresses to buffer buf. Returns the number of available return addresses, which may be
- * greater than num_entries.
- *
- * This function makes no guarantees about its behavior on encountering a frame built without frame
- * pointers, except that it should not crash or enter an infinite loop, and that any frames prior to
- * the frame built without frame pointers should be correct.
- *
- * This function is only meant to be used with memory safety tools such as sanitizers which need to
- * take stack traces efficiently. Normal applications should use APIs such as libunwindstack or
- * _Unwind_Backtrace.
- */
 extern "C" size_t android_unsafe_frame_pointer_chase(uintptr_t* buf, size_t num_entries);

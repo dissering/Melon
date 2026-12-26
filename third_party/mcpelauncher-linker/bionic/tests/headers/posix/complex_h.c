@@ -37,7 +37,7 @@
 #error _Complex_I
 #endif
 
-#if 0 // No libc actually implements this.
+#if 0
 #if !defined(imaginary)
 #error imaginary
 #endif

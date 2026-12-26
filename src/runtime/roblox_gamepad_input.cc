@@ -82,7 +82,7 @@ uint8_t SwapNintendoFaceButton(uint8_t button) {
   }
 }
 
-}  // namespace
+}
 
 int32_t MapSdlGamepadButtonToAndroid(uint8_t button,
                                      platform::GamepadFamily family) {
@@ -125,7 +125,6 @@ int32_t MapSdlGamepadButtonToAndroid(uint8_t button,
 }
 
 int32_t RobloxGamepadType(platform::GamepadFamily family) {
-  // NativeInputInterface's Android gamepad types are not SDL_GamepadType.
   switch (family) {
     case platform::GamepadFamily::kPlayStation4:
       return 1;
@@ -218,7 +217,6 @@ Status RobloxInputRouter::ConfigureGamepadLocked(const ActiveGamepad& gamepad,
                        available && Has(gamepad.descriptor.axes, axis), type),
                    &first_error);
   }
-  // SDL has already normalized trigger aliases; D-pad uses key events only.
   for (const int32_t axis : {22, 23, 15, 16}) {
     KeepFirstError(sink.supported_motion(sink.context, gamepad.device_id, axis,
                                          -1, false, type),
@@ -236,7 +234,6 @@ Status RobloxInputRouter::ConnectGamepadLocked(ActiveGamepad& gamepad) {
   if (gamepad.connected) {
     return Status::Ok();
   }
-  // Android announces capabilities, then connection, then the first action.
   Status status = ConfigureGamepadLocked(gamepad, true);
   if (status.ok()) {
     status =
@@ -408,5 +405,5 @@ Status RobloxInputRouter::DisconnectGamepadsLocked() {
   return first_error;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

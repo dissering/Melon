@@ -28,11 +28,6 @@
 
 #include <private/bionic_asm.h>
 
-        /*
-         * Optimized memset() for ARM.
-         *
-         * memset() returns its first argument.
-         */
 
          .syntax unified
 
@@ -44,9 +39,6 @@ ENTRY(__memset_chk_generic)
 END(__memset_chk_generic)
 
 ENTRY(memset_generic)
-        /* compute the offset to align the destination
-         * offset = (4-(src&3))&3 = -src & 3
-         */
         .save       {r0, r4-r7, lr}
         stmfd       sp!, {r0, r4-r7, lr}
         rsb         r3, r0, #0
@@ -54,19 +46,17 @@ ENTRY(memset_generic)
         cmp         r3, r2
         movhi       r3, r2
 
-        /* splat r1 */
         mov         r1, r1, lsl #24
         orr         r1, r1, r1, lsr #8
         orr         r1, r1, r1, lsr #16
 
         movs        r12, r3, lsl #31
-        strbcs      r1, [r0], #1    /* can't use strh (alignment unknown) */
+        strbcs      r1, [r0], #1
         strbcs      r1, [r0], #1
         strbmi      r1, [r0], #1
         subs        r2, r2, r3
-        popls       {r0, r4-r7, pc}    /* return */
+        popls       {r0, r4-r7, pc}
 
-        /* align the destination to a cache-line */
         mov         r12, r1
         mov         lr, r1
         mov         r4, r1
@@ -81,7 +71,6 @@ ENTRY(memset_generic)
         andhi       r3, r2, #0x1C
         sub         r2, r2, r3
 
-        /* conditionally writes 0 to 7 words (length in r3) */
         movs        r3, r3, lsl #28
         stmcs       r0!, {r1, lr}
         stmcs       r0!, {r1, lr}
@@ -98,7 +87,6 @@ ENTRY(memset_generic)
         bhs         1b
 2:      add         r2, r2, #32
 
-        /* conditionally stores 0 to 31 bytes */
         movs        r2, r2, lsl #28
         stmcs       r0!, {r1,r3,r12,lr}
         stmmi       r0!, {r1, lr}

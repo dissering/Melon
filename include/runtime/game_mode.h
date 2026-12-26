@@ -31,8 +31,6 @@ enum class GameModeSessionState {
   kStopFailed,
 };
 
-// libgamemode's public header exposes header-only wrappers. The shared object
-// itself exports the real_* entry points represented by this table.
 struct GameModeClientApi {
   using RequestFn = int (*)();
   using QueryFn = int (*)();
@@ -44,14 +42,8 @@ struct GameModeClientApi {
   ErrorFn error_string = nullptr;
 };
 
-// The CPU affinity calls, injectable so tests exercise the restore without
-// moving the threads they run on.
 struct CpuAffinityApi {
-  // Reads the calling thread's permitted CPUs. GameMode pins every thread
-  // alike, so one thread's mask is enough to detect the pin.
   using GetFn = int (*)(cpu_set_t* mask);
-  // Applies `mask` to every thread of this process, not only the caller.
-  // Returns 0 when each live thread took it.
   using SetFn = int (*)(const cpu_set_t* mask);
 
   GetFn get = nullptr;
@@ -60,21 +52,8 @@ struct CpuAffinityApi {
 
 CpuAffinityApi HostCpuAffinityApi();
 
-// True when `after` permits a strict subset of the CPUs `before` permits.
-// An equal, wider or merely relocated set is not a narrowing.
 bool CpuAffinityNarrowed(const cpu_set_t& before, const cpu_set_t& after);
 
-// Owns at most one ref-counted GameMode request. Missing host support and
-// daemon rejection remain nonfatal because GameMode is an optimization, not a
-// correctness dependency.
-//
-// GameMode pins the calling process to the host's fastest cores when it sees a
-// wide core-speed spread. Roblox spreads its own work over a worker pool, so
-// that pin concentrates the load onto a couple of cores instead of helping,
-// and the daemon re-applies it every few seconds, so correcting the mask in
-// place does not hold. Under `auto`, a request that narrows the affinity is
-// released again: ending the request is what releases the pin. `on` is an
-// explicit choice and keeps the pinned session.
 class GameModeSession final {
  public:
   GameModeSession() = default;
@@ -115,7 +94,7 @@ class GameModeSession final {
   std::string detail_;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_GAME_MODE_H_
+#endif

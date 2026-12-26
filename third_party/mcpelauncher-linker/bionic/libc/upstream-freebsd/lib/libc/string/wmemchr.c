@@ -32,7 +32,7 @@
 #if 0
 #if defined(LIBC_SCCS) && !defined(lint)
 __RCSID("$NetBSD: wmemchr.c,v 1.1 2000/12/23 23:14:37 itojun Exp $");
-#endif /* LIBC_SCCS and not lint */
+#endif
 #endif
 __FBSDID("$FreeBSD: head/lib/libc/string/wmemchr.c 326193 2017-11-25 17:12:48Z pfg $");
 
@@ -45,7 +45,6 @@ wmemchr(const wchar_t *s, wchar_t c, size_t n)
 
 	for (i = 0; i < n; i++) {
 		if (*s == c) {
-			/* LINTED const castaway */
 			return (wchar_t *)s;
 		}
 		s++;

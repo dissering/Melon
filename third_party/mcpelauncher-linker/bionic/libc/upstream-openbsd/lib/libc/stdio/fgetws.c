@@ -1,5 +1,3 @@
-/*	$OpenBSD: fgetws.c,v 1.8 2016/01/04 16:14:19 schwarze Exp $	*/
-/* $NetBSD: fgetws.c,v 1.1 2003/03/07 07:11:37 tshiozak Exp $ */
 
 /*-
  * Copyright (c) 2002 Tim J. Robbins.
@@ -57,7 +55,6 @@ fgetws(wchar_t * __restrict ws, int n, FILE * __restrict fp)
 			goto error;
 		if (wc == WEOF) {
 			if (wsp == ws) {
-				/* EOF/error, no characters read yet. */
 				goto error;
 			}
 			break;

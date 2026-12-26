@@ -55,21 +55,12 @@
 #include "malloc_debug.h"
 #include "UnwindBacktrace.h"
 
-// ------------------------------------------------------------------------
-// Global Data
-// ------------------------------------------------------------------------
 DebugData* g_debug;
 
 bool* g_zygote_child;
 
 const MallocDispatch* g_dispatch;
-// ------------------------------------------------------------------------
 
-// ------------------------------------------------------------------------
-// Use C style prototypes for all exported functions. This makes it easy
-// to do dlsym lookups during libc initialization when malloc debug
-// is enabled.
-// ------------------------------------------------------------------------
 __BEGIN_DECLS
 
 bool debug_initialize(const MallocDispatch* malloc_dispatch, bool* malloc_zygote_child,
@@ -103,7 +94,6 @@ void* debug_valloc(size_t size);
 #endif
 
 __END_DECLS
-// ------------------------------------------------------------------------
 
 class ScopedConcurrentLock {
  public:
@@ -116,8 +106,6 @@ class ScopedConcurrentLock {
 
   static void Init() {
     pthread_rwlockattr_t attr;
-    // Set the attribute so that when a write lock is pending, read locks are no
-    // longer granted.
     pthread_rwlockattr_setkind_np(&attr, PTHREAD_RWLOCK_PREFER_WRITER_NONRECURSIVE_NP);
     pthread_rwlock_init(&lock_, &attr);
   }
@@ -177,8 +165,6 @@ static void LogError(const void* pointer, const char* error_str) {
   error_log(LOG_DIVIDER);
   error_log("+++ ALLOCATION %p %s", pointer, error_str);
 
-  // If we are tracking already freed pointers, check to see if this is
-  // one so we can print extra information.
   if (g_debug->config().options() & FREE_TRACK) {
     PointerData::LogFreeBacktrace(pointer);
   }
@@ -245,8 +231,6 @@ static void* InitHeader(Header* header, void* orig_pointer, size_t size) {
   if (g_debug->config().options() & REAR_GUARD) {
     uint8_t* guard = g_debug->GetRearGuard(header);
     memset(guard, g_debug->config().rear_guard_value(), g_debug->config().rear_guard_bytes());
-    // If the rear guard is enabled, set the usable size to the exact size
-    // of the allocation.
     header->usable_size = header->size;
   }
 
@@ -284,8 +268,6 @@ bool debug_initialize(const MallocDispatch* malloc_dispatch, bool* zygote_child,
   }
   g_debug = debug;
 
-  // Always enable the backtrace code since we will use it in a number
-  // of different error cases.
   backtrace_startup();
 
   if (g_debug->config().options() & VERBOSE) {
@@ -302,11 +284,8 @@ void debug_finalize() {
     return;
   }
 
-  // Make sure that there are no other threads doing debug allocations
-  // before we kill everything.
   ScopedConcurrentLock::BlockAllOperations();
 
-  // Turn off capturing allocations calls.
   DebugDisableSet(true);
 
   if (g_debug->config().options() & FREE_TRACK) {
@@ -337,7 +316,6 @@ void debug_get_malloc_leak_info(uint8_t** info, size_t* overall_size, size_t* in
 
   ScopedDisableDebugCalls disable;
 
-  // Verify the arguments.
   if (info == nullptr || overall_size == nullptr || info_size == nullptr || total_memory == nullptr ||
       backtrace_size == nullptr) {
     error_log("get_malloc_leak_info: At least one invalid parameter.");
@@ -391,7 +369,6 @@ static void* InternalMalloc(size_t size) {
 
   size_t real_size = size + g_debug->extra_bytes();
   if (real_size < size) {
-    // Overflow.
     errno = ENOMEM;
     return nullptr;
   }
@@ -487,11 +464,6 @@ static void InternalFree(void* pointer) {
   }
 
   if (g_debug->config().options() & FREE_TRACK) {
-    // Do not add the allocation until we are done modifying the pointer
-    // itself. This avoids a race if a lot of threads are all doing
-    // frees at the same time and we wind up trying to really free this
-    // pointer from another thread, while still trying to free it in
-    // this function.
     pointer = PointerData::AddFreed(pointer);
     if (pointer != nullptr) {
       if (g_debug->HeaderEnabled()) {
@@ -540,22 +512,15 @@ void* debug_memalign(size_t alignment, size_t bytes) {
 
   void* pointer;
   if (g_debug->HeaderEnabled()) {
-    // Make the alignment a power of two.
     if (!powerof2(alignment)) {
       alignment = BIONIC_ROUND_UP_POWER_OF_2(alignment);
     }
-    // Force the alignment to at least MINIMUM_ALIGNMENT_BYTES to guarantee
-    // that the header is aligned properly.
     if (alignment < MINIMUM_ALIGNMENT_BYTES) {
       alignment = MINIMUM_ALIGNMENT_BYTES;
     }
 
-    // We don't have any idea what the natural alignment of
-    // the underlying native allocator is, so we always need to
-    // over allocate.
     size_t real_size = alignment + bytes + g_debug->extra_bytes();
     if (real_size < bytes) {
-      // Overflow.
       errno = ENOMEM;
       return nullptr;
     }
@@ -566,7 +531,6 @@ void* debug_memalign(size_t alignment, size_t bytes) {
     }
 
     uintptr_t value = reinterpret_cast<uintptr_t>(pointer) + g_debug->pointer_offset();
-    // Now align the pointer.
     value += (-value % alignment);
 
     Header* header = g_debug->GetHeader(reinterpret_cast<void*>(value));
@@ -574,7 +538,6 @@ void* debug_memalign(size_t alignment, size_t bytes) {
   } else {
     size_t real_size = bytes + g_debug->extra_bytes();
     if (real_size < bytes) {
-      // Overflow.
       errno = ENOMEM;
       return nullptr;
     }
@@ -633,7 +596,6 @@ void* debug_realloc(void* pointer, size_t bytes) {
   if (g_debug->config().options() & EXPAND_ALLOC) {
     real_size += g_debug->config().expand_alloc_bytes();
     if (real_size < bytes) {
-      // Overflow.
       errno = ENOMEM;
       return nullptr;
     }
@@ -647,36 +609,29 @@ void* debug_realloc(void* pointer, size_t bytes) {
   void* new_pointer;
   size_t prev_size;
   if (g_debug->HeaderEnabled()) {
-    // Same size, do nothing.
     Header* header = g_debug->GetHeader(pointer);
     if (real_size == header->size) {
       if (g_debug->TrackPointers()) {
-        // Remove and re-add so that the backtrace is updated.
         PointerData::Remove(pointer);
         PointerData::Add(pointer, real_size);
       }
       return pointer;
     }
 
-    // Allocation is shrinking.
     if (real_size < header->usable_size) {
       header->size = real_size;
       if (g_debug->config().options() & REAR_GUARD) {
-        // Don't bother allocating a smaller pointer in this case, simply
-        // change the header usable_size and reset the rear guard.
         header->usable_size = header->size;
         memset(g_debug->GetRearGuard(header), g_debug->config().rear_guard_value(),
                g_debug->config().rear_guard_bytes());
       }
       if (g_debug->TrackPointers()) {
-        // Remove and re-add so that the backtrace is updated.
         PointerData::Remove(pointer);
         PointerData::Add(pointer, real_size);
       }
       return pointer;
     }
 
-    // Allocate the new size.
     new_pointer = InternalMalloc(bytes);
     if (new_pointer == nullptr) {
       errno = ENOMEM;
@@ -729,7 +684,6 @@ void* debug_calloc(size_t nmemb, size_t bytes) {
 
   size_t size;
   if (__builtin_mul_overflow(nmemb, bytes, &size)) {
-    // Overflow
     errno = ENOMEM;
     return nullptr;
   }
@@ -740,7 +694,6 @@ void* debug_calloc(size_t nmemb, size_t bytes) {
 
   size_t real_size;
   if (__builtin_add_overflow(size, g_debug->extra_bytes(), &real_size)) {
-    // Overflow.
     errno = ENOMEM;
     return nullptr;
   }
@@ -752,7 +705,6 @@ void* debug_calloc(size_t nmemb, size_t bytes) {
 
   void* pointer;
   if (g_debug->HeaderEnabled()) {
-    // Need to guarantee the alignment of the header.
     Header* header =
         reinterpret_cast<Header*>(g_dispatch->memalign(MINIMUM_ALIGNMENT_BYTES, real_size));
     if (header == nullptr) {
@@ -787,14 +739,11 @@ int debug_malloc_info(int options, FILE* fp) {
     return g_dispatch->malloc_info(options, fp);
   }
 
-  // Make sure any pending output is written to the file.
   fflush(fp);
 
   ScopedConcurrentLock lock;
   ScopedDisableDebugCalls disable;
 
-  // Avoid any issues where allocations are made that will be freed
-  // in the fclose.
   int fd = fileno(fp);
   MallocXmlElem root(fd, "malloc", "version=\"debug-malloc-1\"");
   std::vector<ListInfoType> list;
@@ -846,15 +795,12 @@ int debug_malloc_iterate(uintptr_t base, size_t size, void (*callback)(uintptr_t
                   void* arg) {
   ScopedConcurrentLock lock;
   if (g_debug->TrackPointers()) {
-    // Since malloc is disabled, don't bother acquiring any locks.
     for (auto it = PointerData::begin(); it != PointerData::end(); ++it) {
       callback(it->first, InternalMallocUsableSize(reinterpret_cast<void*>(it->first)), arg);
     }
     return 0;
   }
 
-  // An option that adds a header will add pointer tracking, so no need to
-  // check if headers are enabled.
   return g_dispatch->malloc_iterate(base, size, callback, arg);
 }
 
@@ -897,7 +843,6 @@ void* debug_pvalloc(size_t bytes) {
   size_t pagesize = getpagesize();
   size_t size = __BIONIC_ALIGN(bytes, pagesize);
   if (size < bytes) {
-    // Overflow
     errno = ENOMEM;
     return nullptr;
   }
@@ -933,7 +878,6 @@ static void write_dump(int fd) {
 }
 
 bool debug_write_malloc_leak_info(FILE* fp) {
-  // Make sure any pending output is written to the file.
   fflush(fp);
 
   ScopedConcurrentLock lock;

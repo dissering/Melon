@@ -160,7 +160,7 @@ std::size_t AddUnrecordedOtaPatchEntries(
   return added;
 }
 
-}  // namespace
+}
 
 DesktopAppPolicyResult ApplyDesktopAppPolicy(
     const std::filesystem::path& app_storage_file,
@@ -316,22 +316,11 @@ bool MergeDesktopAppPolicyClientSettingsOverride(std::string_view policy_json,
     return false;
   }
   overrides[std::string(kDesktopAppPolicyOverride)] = policy_json;
-  // The SDUI Charts page in 2.736/2.738 can pass a table to TextColor3 and
-  // leave the whole LuaApp blank. Default to the working legacy page while
-  // preserving explicit user overrides for testing newer UI patches.
   overrides.emplace("FFlagLuaAppChartsAppPage", "False");
-  // Roblox enrolls desktop clients in the flyout side panel through a
-  // server-side experiment that does not reach this client. Variant 2 is the
-  // desktop side panel; an explicit user override is preserved.
   overrides.emplace(kFlyoutVariantFlag, kDesktopFlyoutVariant);
   overrides.emplace("FFlagDebugDisableDRS", "True");
-  // thumbnails.roblox.com/v1/batch allows 5 requests a second per address. A
-  // 429 fails every queued thumbnail and none are retried, leaving icons blank
-  // after fast navigation. One batch at a time, 4 a second, stays under it.
   overrides.emplace("DFIntBatchThumbnailMaxReqests", "1");
   overrides.emplace("DFIntBatchThumbnailJobRunsPerSecond", "4");
-  // The desktop fullscreen title bar's buttons call GuiService:ToggleFullscreen
-  // and game:Shutdown, which do nothing on Android. Delay it forever.
   overrides.emplace("FIntFullscreenTitleBarTriggerDelayMillis", "2147483647");
   *merged_json = overrides.dump();
   return true;
@@ -372,8 +361,6 @@ bool MergeVrAppPolicyClientSettingsOverrides(
     if (existing == channel->end()) {
       continue;
     }
-    // An empty FString means no app-policy override. The later fast-flags
-    // channel can clear/replace an earlier client-settings override.
     if (existing->is_string() &&
         existing->get_ref<const std::string&>().empty()) {
       policy = nlohmann::json::object();
@@ -385,15 +372,10 @@ bool MergeVrAppPolicyClientSettingsOverrides(
     }
   }
   policy["ThrottleFramerate"] = false;
-  // The desktop side panel cannot be reached with the VR pointer. fflags.json
-  // is the later channel, so a user's own value there still decides.
   const auto flyout = client_settings.find(kFlyoutVariantFlag);
   if (flyout != client_settings.end() && *flyout == kDesktopFlyoutVariant) {
     *flyout = "0";
   }
-  // Roblox turns on the spatial VR toolbar (VrSpatialUi) through the
-  // Experience.Menu.VR IXP layer, which enrolls Quest but not this client.
-  // The CoreScripts are the same; emplace keeps a value from fflags.json.
   if (spatial_toolbar) {
     for (const char* flag : kVrSpatialUiFlags) {
       client_settings.emplace(flag, "True");
@@ -443,5 +425,5 @@ std::size_t CountUnrecordedOtaPatches(
                                       patches);
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

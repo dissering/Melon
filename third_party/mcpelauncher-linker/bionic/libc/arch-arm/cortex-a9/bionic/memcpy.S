@@ -28,11 +28,6 @@
 
 #include <private/bionic_asm.h>
 
-/*
- * This code assumes it is running on a processor that supports all arm v7
- * instructions, that supports neon instructions, and that has a 32 byte
- * cache line.
- */
 
         .syntax unified
         .fpu    neon

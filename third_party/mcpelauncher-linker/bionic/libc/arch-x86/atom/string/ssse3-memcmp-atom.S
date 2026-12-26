@@ -97,10 +97,6 @@ name:                            \
 #define RETURN_END	POP (%edi); POP (%esi); POP (%ebx); ret
 #define RETURN		RETURN_END; cfi_restore_state; cfi_remember_state
 
-/* Warning!
-           wmemcmp has to use SIGNED comparison for elements.
-           memcmp has to use UNSIGNED comparison for elemnts.
-*/
 
 	.text
 ENTRY (MEMCMP)
@@ -1705,7 +1701,6 @@ L(Byte31):
 	RETURN_END
 #elif defined(USE_AS_WMEMCMP)
 
-/* special for wmemcmp */
 	test	%dl, %dl
 	jz	L(next_two_double_words)
 	and	$15, %dl
@@ -1752,7 +1747,6 @@ L(nequal_bigger):
 
 #elif defined(USE_AS_MEMCMP16)
 
-/* special for __memcmp16 */
 	test	%dl, %dl
 	jz	L(next_four_words)
 	test	$15, %dl

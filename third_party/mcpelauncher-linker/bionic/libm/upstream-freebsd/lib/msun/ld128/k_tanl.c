@@ -1,4 +1,3 @@
-/* From: @(#)k_tan.c 1.5 04/04/22 SMI */
 
 /*
  * ====================================================
@@ -14,19 +13,10 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/*
- * ld128 version of k_tan.c.  See ../src/k_tan.c for most comments.
- */
 
 #include "math.h"
 #include "math_private.h"
 
-/*
- * Domain [-0.67434, 0.67434], range ~[-3.37e-36, 1.982e-37]
- * |tan(x)/x - t(x)| < 2**-117.8 (XXX should be ~1e-37)
- *
- * See ../ld80/k_cosl.c for more details about the polynomial.
- */
 static const long double
 T3 = 0x1.5555555555555555555555555553p-2L,
 T5 = 0x1.1111111111111111111111111eb5p-3L,
@@ -50,16 +40,16 @@ pio4 = 0x1.921fb54442d18469898cc51701b8p-1L,
 pio4lo = 0x1.cd129024e088a67cc74020bbea60p-116L;
 
 static const double
-T39 =  0.000000028443389121318352,	/*  0x1e8a7592977938.0p-78 */
-T41 =  0.000000011981013102001973,	/*  0x19baa1b1223219.0p-79 */
-T43 =  0.0000000038303578044958070,	/*  0x107385dfb24529.0p-80 */
-T45 =  0.0000000034664378216909893,	/*  0x1dc6c702a05262.0p-81 */
-T47 = -0.0000000015090641701997785,	/* -0x19ecef3569ebb6.0p-82 */
-T49 =  0.0000000029449552300483952,	/*  0x194c0668da786a.0p-81 */
-T51 = -0.0000000022006995706097711,	/* -0x12e763b8845268.0p-81 */
-T53 =  0.0000000015468200913196612,	/*  0x1a92fc98c29554.0p-82 */
-T55 = -0.00000000061311613386849674,	/* -0x151106cbc779a9.0p-83 */
-T57 =  1.4912469681508012e-10;		/*  0x147edbdba6f43a.0p-85 */
+T39 =  0.000000028443389121318352,
+T41 =  0.000000011981013102001973,
+T43 =  0.0000000038303578044958070,
+T45 =  0.0000000034664378216909893,
+T47 = -0.0000000015090641701997785,
+T49 =  0.0000000029449552300483952,
+T51 = -0.0000000022006995706097711,
+T53 =  0.0000000015468200913196612,
+T55 = -0.00000000061311613386849674,
+T57 =  1.4912469681508012e-10;
 
 long double
 __kernel_tanl(long double x, long double y, int iy) {
@@ -67,8 +57,8 @@ __kernel_tanl(long double x, long double y, int iy) {
 	long double osign;
 	int i;
 
-	iy = (iy == 1 ? -1 : 1);	/* XXX recover original interface */
-	osign = (x >= 0 ? 1.0 : -1.0);	/* XXX slow, probably wrong for -0 */
+	iy = (iy == 1 ? -1 : 1);
+	osign = (x >= 0 ? 1.0 : -1.0);
 	if (fabsl(x) >= 0.67434) {
 		if (x < 0) {
 			x = -x;
@@ -102,16 +92,11 @@ __kernel_tanl(long double x, long double y, int iy) {
 	if (iy == 1)
 		return w;
 	else {
-		/*
-		 * if allow error up to 2 ulp, simply return
-		 * -1.0 / (x+r) here
-		 */
-		/* compute -1.0 / (x+r) accurately */
 		long double a, t;
 		z = w;
 		z = z + 0x1p32 - 0x1p32;
-		v = r - (z - x);	/* z+v = r+x */
-		t = a = -1.0 / w;	/* a = -1.0/w */
+		v = r - (z - x);
+		t = a = -1.0 / w;
 		t = t + 0x1p32 - 0x1p32;
 		s = 1.0 + t * z;
 		return t + a * (s + t * v);

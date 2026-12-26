@@ -1,10 +1,3 @@
-//! Roblox experience launch parsing: the ExperienceProtocol launch
-//! JSON contract, the roblox:// and roblox-player:// URI protocols,
-//! and the WebView launchGame command. Rust port of
-//! src/runtime/roblox_launch_uri.cc and the parsing half of
-//! roblox_experience_launch_bridge.cc. PlaceLauncher URLs are parsed
-//! with libcurl's URL API (FFI) exactly as the C++ does; follow-user
-//! place resolution arrives via callback.
 
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
@@ -182,9 +175,6 @@ pub fn parse_launch_json(text: &str) -> Result<LaunchRequest> {
     for (name, member) in STRING_FIELDS {
         read_optional_string(&document, name, member(&mut parsed))?;
     }
-    // This matches APK ug.l: a launch must identify a place or a user.
-    // Melon currently supports place joins only, so reject follow-user
-    // requests at the boundary rather than silently launching place 0.
     if parsed.place_id <= 0 {
         return Err(ParseError::invalid(
             "experience launch requires a positive placeId",
@@ -212,7 +202,6 @@ pub fn make_game_join_request(request_id: u64, request: &LaunchRequest) -> Value
     })
 }
 
-// ------------------------------------------------------------- URI parsing --
 
 #[derive(Default)]
 struct LaunchFields {
@@ -484,7 +473,6 @@ fn parse_query(
     Ok(())
 }
 
-// ---------------------------------------------------------- libcurl URLs --
 
 extern "C" {
     fn curl_url() -> *mut std::ffi::c_void;
@@ -708,9 +696,6 @@ fn parse_classic(payload: &str, fields: &mut LaunchFields) -> Result<()> {
                 launcher_url_seen = true;
                 launcher_url = percent_decode(encoded_value.as_bytes(), false)?;
             }
-            // gameinfo is an authentication ticket. Unknown outer
-            // metadata, including gameinfo and browsertrackerid, is
-            // never decoded or retained.
         }
         match end {
             None => break,
@@ -790,9 +775,6 @@ fn validate_selector(fields: &LaunchFields) -> Result<()> {
                 ))
             }
         }
-        // RequestFollowUser support: MakeRequest has already resolved
-        // user_id -> place_id and cleared user_id, so check the
-        // resolved place_id here rather than the now-zeroed user_id.
         "requestfollowuser" => {
             if fields.place_id > 0 {
                 Ok(())
@@ -891,9 +873,6 @@ fn make_request(
         if !resolved_instance.is_empty() {
             fields.game_instance_id = resolved_instance;
         }
-        // user_id was only needed to resolve which place to join;
-        // clear it so ValidateSelector does not see two conflicting
-        // selectors.
         fields.user_id = 0;
     }
     validate_selector(&fields)?;
@@ -948,8 +927,6 @@ fn parse_modern(payload: &str, fields: &mut LaunchFields) -> Result<()> {
         } else if payload.len() >= MODERN_DIRECT_PREFIX.len()
             && ascii_lower(&payload[..MODERN_DIRECT_PREFIX.len()]) == MODERN_DIRECT_PREFIX
         {
-            // Roblox's documented direct-app form is
-            // roblox://placeId=<id>&..., without a '?' separator.
             (&payload[2..], false)
         } else {
             return Err(ParseError::invalid("Roblox launch path is unsupported"));
@@ -1029,8 +1006,6 @@ pub fn parse_webview_launch_game(
         ));
     }
     let mut fields = LaunchFields::default();
-    // nlohmann::json object iteration is key-sorted; serde_json's
-    // default map is sorted too, so duplicate-detection order matches.
     for (key, value) in launch.as_object().unwrap() {
         let text = if let Some(s) = value.as_str() {
             s.to_string()
@@ -1055,7 +1030,6 @@ pub fn parse_webview_launch_game(
     make_request(&fields, resolve, resolve_ctx)
 }
 
-// ------------------------------------------------------------------- FFI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() {
@@ -1163,7 +1137,6 @@ mod tests {
     fn modern_placeid_form() {
         let request = parse_uri("roblox://placeId=920587237&launchData=%7B%22a%22%3A1%7D").unwrap();
         assert_eq!(request.place_id, 920587237);
-        // Direct form: launchData is decoded once by ParseQuery (no second pass).
         assert_eq!(request.launch_data, "{\"a\":1}");
         assert!(request.canonical_json.contains("\"placeId\":920587237"));
     }
@@ -1205,8 +1178,6 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(error.message, "Roblox launch URI contains conflicting join selectors");
-        // The query canonical key for the request type is "request";
-        // "requestType" is ignored by AssignField (as in C++).
         let error = parse_uri("roblox://placeId=5&accessCode=x&request=RequestGame").unwrap_err();
         assert_eq!(error.message, "RequestGame contains a non-public join selector");
         let ok = parse_uri("roblox://placeId=5&accessCode=x&request=RequestPrivateGame").unwrap();
@@ -1239,7 +1210,6 @@ mod tests {
         .unwrap();
         assert_eq!(request.place_id, 42);
         assert_eq!(request.user_id, 7);
-        // Canonical JSON keeps unknown fields, sorted by key.
         assert!(request.canonical_json.contains("\"placeId\":42"));
         assert!(request.canonical_json.contains("\"unknownField\""));
         let error = parse_launch_json(r#"{"placeId":0}"#).unwrap_err();

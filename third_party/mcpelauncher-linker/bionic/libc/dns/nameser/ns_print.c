@@ -1,4 +1,3 @@
-/*	$NetBSD: ns_print.c,v 1.11 2012/03/13 21:13:39 christos Exp $	*/
 
 /*
  * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")
@@ -26,7 +25,6 @@ __RCSID("$NetBSD: ns_print.c,v 1.11 2012/03/13 21:13:39 christos Exp $");
 #endif
 #endif
 
-/* Import. */
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -52,7 +50,6 @@ __RCSID("$NetBSD: ns_print.c,v 1.11 2012/03/13 21:13:39 christos Exp $");
 #define	MIN(x,y)	((x)<(y)?(x):(y))
 #endif
 
-/* Forward. */
 
 static size_t	prune_origin(const char *name, const char *origin);
 static int	charstr(const u_char *rdata, const u_char *edata,
@@ -66,24 +63,16 @@ static int	addstr(const char *src, size_t len,
 static int	addtab(size_t len, size_t target, int spaced,
 		       char **buf, size_t *buflen);
 
-/* Macros. */
 
 #define	T(x) \
 	do { \
 		if ((x) < 0) \
 			return (-1); \
-	} while (/*CONSTCOND*/0)
+	} while ( 0)
 
 static const char base32hex[] =
         "0123456789ABCDEFGHIJKLMNOPQRSTUV=0123456789abcdefghijklmnopqrstuv";
-/* Public. */
 
-/*
- *	Convert an RR to presentation format.
- *
- * return:
- *	Number of characters written to buf, or -1 (check errno).
- */
 int
 ns_sprintrr(const ns_msg *handle, const ns_rr *rr,
 	    const char *name_ctx, const char *origin,
@@ -98,12 +87,6 @@ ns_sprintrr(const ns_msg *handle, const ns_rr *rr,
 	return (n);
 }
 
-/*
- *	Convert the fields of an RR into presentation format.
- *
- * return:
- *	Number of characters written to buf, or -1 (check errno).
- */
 int
 ns_sprintrrf(const u_char *msg, size_t msglen,
 	    const char *name, ns_class class, ns_type type,
@@ -119,9 +102,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 	char tmp[100];
 	int len, x;
 
-	/*
-	 * Owner.
-	 */
 	if (name_ctx != NULL && ns_samename(name_ctx, name) == 1) {
 		T(addstr("\t\t\t", (size_t)3, &buf, &buflen));
 	} else {
@@ -132,7 +112,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 			T(addstr("@\t\t\t", (size_t)4, &buf, &buflen));
 		} else {
 			T(addstr(name, (size_t)len, &buf, &buflen));
-			/* Origin not used or not root, and no trailing dot? */
 			if (((origin == NULL || origin[0] == '\0') ||
 			    (origin[0] != '.' && origin[1] != '\0' &&
 			    name[len] == '\0')) && name[len - 1] != '.') {
@@ -144,18 +123,12 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		}
 	}
 
-	/*
-	 * TTL, Class, Type.
-	 */
 	T(x = ns_format_ttl(ttl, buf, buflen));
 	addlen((size_t)x, &buf, &buflen);
 	len = snprintf(tmp, sizeof(tmp), " %s %s", p_class(class), p_type(type));
 	T(addstr(tmp, (size_t)len, &buf, &buflen));
 	T(spaced = addtab((size_t)(x + len), (size_t)16, spaced, &buf, &buflen));
 
-	/*
-	 * RData.
-	 */
 	switch (type) {
 	case ns_t_a:
 		if (rdlen != (size_t)NS_INADDRSZ)
@@ -176,7 +149,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 
 	case ns_t_hinfo:
 	case ns_t_isdn:
-		/* First word. */
 		T(len = charstr(rdata, edata, &buf, &buflen));
 		if (len == 0)
 			goto formerr;
@@ -184,7 +156,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		T(addstr(" ", (size_t)1, &buf, &buflen));
 
 
-		/* Second word, optional in ISDN records. */
 		if (type == ns_t_isdn && rdata == edata)
 			break;
 
@@ -197,11 +168,9 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 	case ns_t_soa: {
 		u_long t;
 
-		/* Server name. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 		T(addstr(" ", (size_t)1, &buf, &buflen));
 
-		/* Administrator name. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 		T(addstr(" (\n", (size_t)3, &buf, &buflen));
 		spaced = 0;
@@ -209,7 +178,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		if ((edata - rdata) != 5*NS_INT32SZ)
 			goto formerr;
 
-		/* Serial number. */
 		t = ns_get32(rdata);  rdata += NS_INT32SZ;
 		T(addstr("\t\t\t\t\t", (size_t)5, &buf, &buflen));
 		len = snprintf(tmp, sizeof(tmp), "%lu", t);
@@ -218,7 +186,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		T(addstr("; serial\n", (size_t)9, &buf, &buflen));
 		spaced = 0;
 
-		/* Refresh interval. */
 		t = ns_get32(rdata);  rdata += NS_INT32SZ;
 		T(addstr("\t\t\t\t\t", (size_t)5, &buf, &buflen));
 		T(len = ns_format_ttl(t, buf, buflen));
@@ -227,7 +194,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		T(addstr("; refresh\n", (size_t)10, &buf, &buflen));
 		spaced = 0;
 
-		/* Retry interval. */
 		t = ns_get32(rdata);  rdata += NS_INT32SZ;
 		T(addstr("\t\t\t\t\t", (size_t)5, &buf, &buflen));
 		T(len = ns_format_ttl(t, buf, buflen));
@@ -236,7 +202,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		T(addstr("; retry\n", (size_t)8, &buf, &buflen));
 		spaced = 0;
 
-		/* Expiry. */
 		t = ns_get32(rdata);  rdata += NS_INT32SZ;
 		T(addstr("\t\t\t\t\t", (size_t)5, &buf, &buflen));
 		T(len = ns_format_ttl(t, buf, buflen));
@@ -245,7 +210,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		T(addstr("; expiry\n", (size_t)9, &buf, &buflen));
 		spaced = 0;
 
-		/* Minimum TTL. */
 		t = ns_get32(rdata);  rdata += NS_INT32SZ;
 		T(addstr("\t\t\t\t\t", (size_t)5, &buf, &buflen));
 		T(len = ns_format_ttl(t, buf, buflen));
@@ -266,13 +230,11 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		if (rdlen < (size_t)NS_INT16SZ)
 			goto formerr;
 
-		/* Priority. */
 		t = ns_get16(rdata);
 		rdata += NS_INT16SZ;
 		len = snprintf(tmp, sizeof(tmp), "%u ", t);
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
 
-		/* Target. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 
 		break;
@@ -284,17 +246,14 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		if (rdlen < (size_t)NS_INT16SZ)
 			goto formerr;
 
-		/* Priority. */
 		t = ns_get16(rdata);
 		rdata += NS_INT16SZ;
 		len = snprintf(tmp, sizeof(tmp), "%u ", t);
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
 
-		/* Name1. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 		T(addstr(" ", (size_t)1, &buf, &buflen));
 
-		/* Name2. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 
 		break;
@@ -337,7 +296,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 	case ns_t_loc: {
 		char t[255];
 
-		/* XXX protocol format checking? */
 		(void) loc_ntoa(rdata, t, sizeof(t));
 		T(addstr(t, strlen(t), &buf, &buflen));
 		break;
@@ -350,27 +308,23 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		if (rdlen < 2U*NS_INT16SZ)
 			goto formerr;
 
-		/* Order, Precedence. */
 		order = ns_get16(rdata);	rdata += NS_INT16SZ;
 		preference = ns_get16(rdata);	rdata += NS_INT16SZ;
 		len = snprintf(t, sizeof(t), "%u %u ", order, preference);
 		T(addstr(t, (size_t)len, &buf, &buflen));
 
-		/* Flags. */
 		T(len = charstr(rdata, edata, &buf, &buflen));
 		if (len == 0)
 			goto formerr;
 		rdata += len;
 		T(addstr(" ", (size_t)1, &buf, &buflen));
 
-		/* Service. */
 		T(len = charstr(rdata, edata, &buf, &buflen));
 		if (len == 0)
 			goto formerr;
 		rdata += len;
 		T(addstr(" ", (size_t)1, &buf, &buflen));
 
-		/* Regexp. */
 		T(len = charstr(rdata, edata, &buf, &buflen));
 		if (len < 0)
 			return (-1);
@@ -379,7 +333,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		rdata += len;
 		T(addstr(" ", (size_t)1, &buf, &buflen));
 
-		/* Server. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 		break;
 	    }
@@ -391,25 +344,21 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		if (rdlen < 3U*NS_INT16SZ)
 			goto formerr;
 
-		/* Priority, Weight, Port. */
 		priority = ns_get16(rdata);  rdata += NS_INT16SZ;
 		weight   = ns_get16(rdata);  rdata += NS_INT16SZ;
 		port     = ns_get16(rdata);  rdata += NS_INT16SZ;
 		len = snprintf(t, sizeof(t), "%u %u %u ", priority, weight, port);
 		T(addstr(t, (size_t)len, &buf, &buflen));
 
-		/* Server. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 		break;
 	    }
 
 	case ns_t_minfo:
 	case ns_t_rp:
-		/* Name1. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 		T(addstr(" ", (size_t)1, &buf, &buflen));
 
-		/* Name2. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 
 		break;
@@ -420,17 +369,14 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		if (rdlen < 1U + NS_INT32SZ)
 			goto formerr;
 
-		/* Address. */
 		(void) inet_ntop(AF_INET, rdata, buf, (socklen_t)buflen);
 		addlen(strlen(buf), &buf, &buflen);
 		rdata += NS_INADDRSZ;
 
-		/* Protocol. */
 		len = snprintf(tmp, sizeof(tmp), " %u ( ", *rdata);
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
 		rdata += NS_INT8SZ;
 
-		/* Bit map. */
 		n = 0;
 		lcnt = 0;
 		while (rdata < edata) {
@@ -465,7 +411,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		if (rdlen < 0U + NS_INT16SZ + NS_INT8SZ + NS_INT8SZ)
 			goto formerr;
 
-		/* Key flags, Protocol, Algorithm. */
 #ifndef _LIBC
 		key_id = dst_s_dns_key_id(rdata, edata-rdata);
 #else
@@ -478,7 +423,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 			       keyflags, protocol, algorithm);
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
 
-		/* Public key data. */
 		len = b64_ntop(rdata, (size_t)(edata - rdata),
 			       base64_key, sizeof base64_key);
 		if (len < 0)
@@ -513,7 +457,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		if (rdlen < 22U)
 			goto formerr;
 
-		/* Type covered, Algorithm, Label count, Original TTL. */
 	        typ = ns_get16(rdata);  rdata += NS_INT16SZ;
 		algorithm = *rdata++;
 		labels = *rdata++;
@@ -524,25 +467,20 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		if (labels > (u_int)dn_count_labels(name))
 			goto formerr;
 
-		/* Signature expiry. */
 		t = ns_get32(rdata);  rdata += NS_INT32SZ;
 		len = snprintf(tmp, sizeof(tmp), "%s ", p_secstodate(t));
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
 
-		/* Time signed. */
 		t = ns_get32(rdata);  rdata += NS_INT32SZ;
 		len = snprintf(tmp, sizeof(tmp), "%s ", p_secstodate(t));
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
 
-		/* Signature Footprint. */
 		footprint = ns_get16(rdata);  rdata += NS_INT16SZ;
 		len = snprintf(tmp, sizeof(tmp), "%u ", footprint);
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
 
-		/* Signer's name. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 
-		/* Signature. */
 		len = b64_ntop(rdata, (size_t)(edata - rdata),
 			       base64_key, sizeof base64_key);
 		if (len > 15) {
@@ -566,10 +504,8 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 	case ns_t_nxt: {
 		ptrdiff_t n, c;
 
-		/* Next domain name. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 
-		/* Type bit map. */
 		n = edata - rdata;
 		for (c = 0; c < n*8; c++)
 			if (NS_NXT_BIT_ISSET(c, rdata)) {
@@ -592,7 +528,7 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 
 		len = snprintf(tmp1, sizeof(tmp1), "%d %d %d ", c_type, key_tag, alg);
 		T(addstr(tmp1, (size_t)len, &buf, &buflen));
-		siz = (edata-rdata)*4/3 + 4; /* "+4" accounts for trailing \0 */
+		siz = (edata-rdata)*4/3 + 4;
 		if (siz > sizeof(base64_cert) * 3/4) {
 			const char *str = "record too long to print";
 			T(addstr(str, strlen(str), &buf, &buflen));
@@ -624,46 +560,38 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 	    }
 
 	case ns_t_tkey: {
-		/* KJD - need to complete this */
 		u_long t;
 		int mode, err, keysize;
 
-		/* Algorithm name. */
 		T(addname(msg, msglen, &rdata, origin, &buf, &buflen));
 		T(addstr(" ", (size_t)1, &buf, &buflen));
 
-		/* Inception. */
 		t = ns_get32(rdata);  rdata += NS_INT32SZ;
 		len = snprintf(tmp, sizeof(tmp), "%s ", p_secstodate(t));
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
 
-		/* Experation. */
 		t = ns_get32(rdata);  rdata += NS_INT32SZ;
 		len = snprintf(tmp, sizeof(tmp), "%s ", p_secstodate(t));
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
 
-		/* Mode , Error, Key Size. */
-		/* Priority, Weight, Port. */
 		mode = ns_get16(rdata);  rdata += NS_INT16SZ;
 		err  = ns_get16(rdata);  rdata += NS_INT16SZ;
 		keysize  = ns_get16(rdata);  rdata += NS_INT16SZ;
 		len = snprintf(tmp, sizeof(tmp), "%u %u %u ", mode, err, keysize);
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
 
-		/* XXX need to dump key, print otherdata length & other data */
 		break;
 	    }
 
 	case ns_t_tsig: {
-		/* BEW - need to complete this */
 		int n;
 
 		T(len = addname(msg, msglen, &rdata, origin, &buf, &buflen));
 		T(addstr(" ", (size_t)1, &buf, &buflen));
-		rdata += 8; /* time */
+		rdata += 8;
 		n = ns_get16(rdata); rdata += INT16SZ;
-		rdata += n; /* sig */
-		n = ns_get16(rdata); rdata += INT16SZ; /* original id */
+		rdata += n;
+		n = ns_get16(rdata); rdata += INT16SZ;
 		snprintf(buf, buflen, "%d", ns_get16(rdata));
 		rdata += INT16SZ;
 		addlen(strlen(buf), &buf, &buflen);
@@ -674,7 +602,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		struct in6_addr a;
 		int pbyte, pbit;
 
-		/* prefix length */
 		if (rdlen == 0U) goto formerr;
 		len = snprintf(tmp, sizeof(tmp), "%d ", *rdata);
 		T(addstr(tmp, (size_t)len, &buf, &buflen));
@@ -683,7 +610,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		pbyte = (pbit & ~7) / 8;
 		rdata++;
 
-		/* address suffix: provided only when prefix len != 128 */
 		if (pbit < 128) {
 			if (rdata + pbyte >= edata) goto formerr;
 			memset(&a, 0, sizeof(a));
@@ -693,7 +619,6 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 			rdata += sizeof(a) - pbyte;
 		}
 
-		/* prefix name: provided only when prefix len > 0 */
 		if (pbit == 0)
 			break;
 		if (rdata >= edata) goto formerr;
@@ -884,7 +809,7 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		char base64_dhcid[8192];
 		const char *leader;
 
-		siz = (int)(edata-rdata)*4/3 + 4; /* "+4" accounts for trailing \0 */
+		siz = (int)(edata-rdata)*4/3 + 4;
 		if (siz > sizeof(base64_dhcid) * 3/4) {
 			const char *str = "record too long to print";
 			T(addstr(str, strlen(str), &buf, &buflen));
@@ -977,7 +902,7 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		if (rdata >= edata)
 			break;
 
-		siz = (int)(edata-rdata)*4/3 + 4; /* "+4" accounts for trailing \0 */
+		siz = (int)(edata-rdata)*4/3 + 4;
 		if (siz > sizeof(base64_key) * 3/4) {
 			const char *str = "record too long to print";
 			T(addstr(str, strlen(str), &buf, &buflen));
@@ -1019,7 +944,7 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
 		key_len = ns_get16(rdata);
 		rdata += NS_INT16SZ;
 
-		siz = key_len*4/3 + 4; /* "+4" accounts for trailing \0 */
+		siz = key_len*4/3 + 4;
 		if (siz > sizeof(base64_key) * 3/4) {
 			const char *str = "record too long to print";
 			T(addstr(str, strlen(str), &buf, &buflen));
@@ -1092,18 +1017,7 @@ ns_sprintrrf(const u_char *msg, size_t msglen,
     }
 }
 
-/* Private. */
 
-/*
- * size_t
- * prune_origin(name, origin)
- *	Find out if the name is at or under the current origin.
- * return:
- *	Number of characters in name before start of origin,
- *	or length of name if origin does not match.
- * notes:
- *	This function should share code with samedomain().
- */
 static size_t
 prune_origin(const char *name, const char *origin) {
 	const char *oname = name;
@@ -1114,7 +1028,6 @@ prune_origin(const char *name, const char *origin) {
 		while (*name != '\0') {
 			if (*name == '\\') {
 				name++;
-				/* XXX need to handle \nnn form. */
 				if (*name == '\0')
 					break;
 			} else if (*name == '.') {
@@ -1127,17 +1040,6 @@ prune_origin(const char *name, const char *origin) {
 	return (name - oname);
 }
 
-/*
- * int
- * charstr(rdata, edata, buf, buflen)
- *	Format a <character-string> into the presentation buffer.
- * return:
- *	Number of rdata octets consumed
- *	0 for protocol format error
- *	-1 for output buffer error
- * side effects:
- *	buffer is advanced on success.
- */
 static int
 charstr(const u_char *rdata, const u_char *edata, char **buf, size_t *buflen) {
 	const u_char *odata = rdata;
@@ -1184,24 +1086,22 @@ addname(const u_char *msg, size_t msglen,
 
 	n = dn_expand(msg, msg + msglen, *pp, *buf, (int)*buflen);
 	if (n < 0)
-		goto enospc;	/* Guess. */
+		goto enospc;
 	newlen = prune_origin(*buf, origin);
 	if (**buf == '\0') {
 		goto root;
 	} else if (newlen == 0U) {
-		/* Use "@" instead of name. */
 		if (newlen + 2 > *buflen)
-			goto enospc;        /* No room for "@\0". */
+			goto enospc;
 		(*buf)[newlen++] = '@';
 		(*buf)[newlen] = '\0';
 	} else {
 		if (((origin == NULL || origin[0] == '\0') ||
 		    (origin[0] != '.' && origin[1] != '\0' &&
 		    (*buf)[newlen] == '\0')) && (*buf)[newlen - 1] != '.') {
-			/* No trailing dot. */
  root:
 			if (newlen + 2 > *buflen)
-				goto enospc;	/* No room for ".\0". */
+				goto enospc;
 			(*buf)[newlen++] = '.';
 			(*buf)[newlen] = '\0';
 		}

@@ -1,5 +1,3 @@
-/*  $OpenBSD: strptime.c,v 1.11 2005/08/08 08:05:38 espie Exp $ */
-/*  $NetBSD: strptime.c,v 1.12 1998/01/20 21:39:40 mycroft Exp $    */
 
 /*-
  * Copyright (c) 1997, 1998 The NetBSD Foundation, Inc.
@@ -36,7 +34,6 @@
  * POSSIBILITY OF SUCH DAMAGE.
  */
 
-//#include <sys/localedef.h>
 #include <ctype.h>
 #include <errno.h>
 #include <locale.h>
@@ -82,10 +79,6 @@ static const struct {
 
 #define _ctloc(x) (_DefaultTimeLocale.x)
 
-/*
- * We do not implement alternate representations. However, we always
- * check whether a given modifier is allowed for a certain conversion.
- */
 #define _ALT_E          0x01
 #define _ALT_O          0x02
 #define _LEGAL_ALT(x)       { if (alt_format & ~(x)) return (0); }
@@ -119,10 +112,8 @@ _strptime(const unsigned char *buf, const char *fmt, struct tm *tm, struct centu
 
     bp = (unsigned char *)buf;
     while ((c = *fmt) != '\0') {
-        /* Clear `alternate' modifier prior to new conversion. */
         alt_format = 0;
 
-        /* Eat up white-space. */
         if (isspace(c)) {
             while (isspace(*bp))
                 bp++;
@@ -136,103 +127,90 @@ _strptime(const unsigned char *buf, const char *fmt, struct tm *tm, struct centu
 
 
 again:      switch (c = *fmt++) {
-        case '%':   /* "%%" is converted to "%". */
+        case '%':
 literal:
         if (c != *bp++)
             return (NULL);
 
         break;
 
-        /*
-         * "Alternative" modifiers. Just set the appropriate flag
-         * and start over again.
-         */
-        case 'E':   /* "%E?" alternative conversion modifier. */
+        case 'E':
             _LEGAL_ALT(0);
             alt_format |= _ALT_E;
             goto again;
 
-        case 'O':   /* "%O?" alternative conversion modifier. */
+        case 'O':
             _LEGAL_ALT(0);
             alt_format |= _ALT_O;
             goto again;
 
-        /*
-         * "Complex" conversion rules, implemented through recursion.
-         */
-        case 'c':   /* Date and time, using the locale's format. */
+        case 'c':
             _LEGAL_ALT(_ALT_E);
             if (!(bp = _strptime(bp, _ctloc(d_t_fmt), tm, cr)))
                 return (NULL);
             break;
 
-        case 'D':   /* The date as "%m/%d/%y". */
+        case 'D':
             _LEGAL_ALT(0);
             if (!(bp = _strptime(bp, "%m/%d/%y", tm, cr)))
                 return (NULL);
             break;
 
-        case 'F':  /* The date as "%Y-%m-%d". */
+        case 'F':
             _LEGAL_ALT(0);
             if (!(bp = _strptime(bp, "%Y-%m-%d", tm, cr)))
                 return (NULL);
             continue;
 
-        case 'R':   /* The time as "%H:%M". */
+        case 'R':
             _LEGAL_ALT(0);
             if (!(bp = _strptime(bp, "%H:%M", tm, cr)))
                 return (NULL);
             break;
 
-        case 'r':   /* The time as "%I:%M:%S %p". */
+        case 'r':
             _LEGAL_ALT(0);
             if (!(bp = _strptime(bp, "%I:%M:%S %p", tm, cr)))
                 return (NULL);
             break;
 
-        case 'T':   /* The time as "%H:%M:%S". */
+        case 'T':
             _LEGAL_ALT(0);
             if (!(bp = _strptime(bp, "%H:%M:%S", tm, cr)))
                 return (NULL);
             break;
 
-        case 'v':  /* The date as "%e-%b-%Y". */
+        case 'v':
             _LEGAL_ALT(0);
             if (!(bp = _strptime(bp, "%e-%b-%Y", tm, cr)))
                 return (NULL);
             break;
 
-        case 'X':   /* The time, using the locale's format. */
+        case 'X':
             _LEGAL_ALT(_ALT_E);
             if (!(bp = _strptime(bp, _ctloc(t_fmt), tm, cr)))
                 return (NULL);
             break;
 
-        case 'x':   /* The date, using the locale's format. */
+        case 'x':
             _LEGAL_ALT(_ALT_E);
             if (!(bp = _strptime(bp, _ctloc(d_fmt), tm, cr)))
                 return (NULL);
             break;
 
-        /*
-         * "Elementary" conversion rules.
-         */
-        case 'A':   /* The day of week, using the locale's form. */
+        case 'A':
         case 'a':
             _LEGAL_ALT(0);
             for (i = 0; i < 7; i++) {
-                /* Full name. */
                 len = strlen(_ctloc(day[i]));
                 if (strncasecmp(_ctloc(day[i]), (const char*)bp, len) == 0)
                     break;
 
-                /* Abbreviated name. */
                 len = strlen(_ctloc(abday[i]));
                 if (strncasecmp(_ctloc(abday[i]), (const char*)bp, len) == 0)
                     break;
             }
 
-            /* Nothing matched. */
             if (i == 7)
                 return (NULL);
 
@@ -240,23 +218,20 @@ literal:
             bp += len;
             break;
 
-        case 'B':   /* The month, using the locale's form. */
+        case 'B':
         case 'b':
         case 'h':
             _LEGAL_ALT(0);
             for (i = 0; i < 12; i++) {
-                /* Full name. */
                 len = strlen(_ctloc(mon[i]));
                 if (strncasecmp(_ctloc(mon[i]), (const char*)bp, len) == 0)
                     break;
 
-                /* Abbreviated name. */
                 len = strlen(_ctloc(abmon[i]));
                 if (strncasecmp(_ctloc(abmon[i]), (const char*)bp, len) == 0)
                     break;
             }
 
-            /* Nothing matched. */
             if (i == 12)
                 return (NULL);
 
@@ -264,7 +239,7 @@ literal:
             bp += len;
             break;
 
-        case 'C':   /* The century number. */
+        case 'C':
             _LEGAL_ALT(_ALT_E);
             if (!(_conv_num(&bp, &i, 0, 99)))
                 return (NULL);
@@ -272,45 +247,43 @@ literal:
             cr->century = i * 100;
             break;
 
-        case 'd':   /* The day of month. */
+        case 'd':
         case 'e':
             _LEGAL_ALT(_ALT_O);
             if (!(_conv_num(&bp, &tm->tm_mday, 1, 31)))
                 return (NULL);
             break;
 
-        case 'k':   /* The hour (24-hour clock representation). */
+        case 'k':
             _LEGAL_ALT(0);
-            /* FALLTHROUGH */
         case 'H':
             _LEGAL_ALT(_ALT_O);
             if (!(_conv_num(&bp, &tm->tm_hour, 0, 23)))
                 return (NULL);
             break;
 
-        case 'l':   /* The hour (12-hour clock representation). */
+        case 'l':
             _LEGAL_ALT(0);
-            /* FALLTHROUGH */
         case 'I':
             _LEGAL_ALT(_ALT_O);
             if (!(_conv_num(&bp, &tm->tm_hour, 1, 12)))
                 return (NULL);
             break;
 
-        case 'j':   /* The day of year. */
+        case 'j':
             _LEGAL_ALT(0);
             if (!(_conv_num(&bp, &tm->tm_yday, 1, 366)))
                 return (NULL);
             tm->tm_yday--;
             break;
 
-        case 'M':   /* The minute. */
+        case 'M':
             _LEGAL_ALT(_ALT_O);
             if (!(_conv_num(&bp, &tm->tm_min, 0, 59)))
                 return (NULL);
             break;
 
-        case 'm':   /* The month. */
+        case 'm':
             _LEGAL_ALT(_ALT_O);
             if (!(_conv_num(&bp, &tm->tm_mon, 1, 12)))
                 return (NULL);
@@ -318,12 +291,11 @@ literal:
             break;
 
         case 'P':
-        case 'p':   /* The locale's equivalent of AM/PM. */
+        case 'p':
             _LEGAL_ALT(0);
-            /* AM? */
             len = strlen(_ctloc(am_pm[0]));
             if (strncasecmp(_ctloc(am_pm[0]), (const char*)bp, len) == 0) {
-                if (tm->tm_hour > 12)   /* i.e., 13:00 AM ?! */
+                if (tm->tm_hour > 12)
                     return (NULL);
                 else if (tm->tm_hour == 12)
                     tm->tm_hour = 0;
@@ -331,10 +303,9 @@ literal:
                 bp += len;
                 break;
             }
-            /* PM? */
             len = strlen(_ctloc(am_pm[1]));
             if (strncasecmp(_ctloc(am_pm[1]), (const char*)bp, len) == 0) {
-                if (tm->tm_hour > 12)   /* i.e., 13:00 PM ?! */
+                if (tm->tm_hour > 12)
                     return (NULL);
                 else if (tm->tm_hour < 12)
                     tm->tm_hour += 12;
@@ -343,10 +314,9 @@ literal:
                 break;
             }
 
-            /* Nothing matched. */
             return (NULL);
 
-        case 'S':   /* The seconds. */
+        case 'S':
             _LEGAL_ALT(_ALT_O);
             if (!(_conv_num(&bp, &tm->tm_sec, 0, 61)))
                 return (NULL);
@@ -354,7 +324,6 @@ literal:
 
         case 's':
             {
-                // Android addition, based on FreeBSD's implementation.
                 int saved_errno = errno;
                 errno = 0;
                 const unsigned char* old_bp = bp;
@@ -371,53 +340,43 @@ literal:
             break;
 
 
-        case 'U':   /* The week of year, beginning on sunday. */
-        case 'W':   /* The week of year, beginning on monday. */
+        case 'U':
+        case 'W':
             _LEGAL_ALT(_ALT_O);
-            /*
-             * XXX This is bogus, as we can not assume any valid
-             * information present in the tm structure at this
-             * point to calculate a real value, so just check the
-             * range for now.
-             */
              if (!(_conv_num(&bp, &i, 0, 53)))
                 return (NULL);
              break;
 
-        case 'w':   /* The day of week, beginning on sunday. */
+        case 'w':
             _LEGAL_ALT(_ALT_O);
             if (!(_conv_num(&bp, &tm->tm_wday, 0, 6)))
                 return (NULL);
             break;
 
-        case 'u':  /* The day of week, monday = 1. */
+        case 'u':
             _LEGAL_ALT(_ALT_O);
             if (!(_conv_num(&bp, &i, 1, 7)))
                 return (NULL);
             tm->tm_wday = i % 7;
             continue;
 
-        case 'g':  /* The year corresponding to the ISO week
-                    * number but without the century.
-                    */
+        case 'g':
             if (!(_conv_num(&bp, &i, 0, 99)))
                 return (NULL);
             continue;
 
-        case 'G':  /* The year corresponding to the ISO week
-                    * number with century.
-                    */
+        case 'G':
             do
                 bp++;
             while (isdigit(*bp));
             continue;
 
-        case 'V':  /* The ISO 8601:1988 week number as decimal */
+        case 'V':
             if (!(_conv_num(&bp, &i, 0, 53)))
                 return (NULL);
             continue;
 
-        case 'Y':   /* The year. */
+        case 'Y':
             _LEGAL_ALT(_ALT_E);
             if (!(_conv_num(&bp, &i, 0, 9999)))
                 return (NULL);
@@ -426,16 +385,13 @@ literal:
             tm->tm_year = i - TM_YEAR_BASE;
             break;
 
-        case 'y':   /* The year within the century (2 digits). */
+        case 'y':
             _LEGAL_ALT(_ALT_E | _ALT_O);
             if (!(_conv_num(&bp, &cr->relyear, 0, 99)))
                 return (NULL);
             break;
 
-        /*
-         * Miscellaneous conversions.
-         */
-        case 'n':   /* Any kind of white-space. */
+        case 'n':
         case 't':
             _LEGAL_ALT(0);
             while (isspace(*bp))
@@ -443,17 +399,13 @@ literal:
             break;
 
 
-        default:    /* Unknown/unsupported conversion. */
+        default:
             return (NULL);
         }
 
 
     }
 
-    /*
-     * We need to evaluate the two digit year spec (%y)
-     * last as we can get a century spec (%C) at any time.
-     */
     if (cr->relyear != -1) {
         if (cr->century == TM_YEAR_BASE) {
             if (cr->relyear <= 68)
@@ -478,7 +430,6 @@ _conv_num(const unsigned char **buf, int *dest, int llim, int ulim)
     if (**buf < '0' || **buf > '9')
         return (0);
 
-    /* we use rulim to break out of the loop when we run out of digits */
     do {
         result *= 10;
         result += *(*buf)++ - '0';

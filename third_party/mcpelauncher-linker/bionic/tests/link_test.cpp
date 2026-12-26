@@ -55,20 +55,16 @@ TEST(link, dl_iterate_phdr) {
 
       ASSERT_TRUE(info->dlpi_name != nullptr);
 
-      // An ELF file must have at least a PT_LOAD program header.
       ASSERT_NE(nullptr, info->dlpi_phdr);
       ASSERT_NE(0, info->dlpi_phnum);
 
-      // Find the first PT_LOAD program header so we can find the ELF header.
       bool found_load = false;
       for (ElfW(Half) i = 0; i < info->dlpi_phnum; ++i) {
         const ElfW(Phdr)* phdr = reinterpret_cast<const ElfW(Phdr)*>(&info->dlpi_phdr[i]);
         if (phdr->p_type == PT_LOAD) {
           const ElfW(Ehdr)* ehdr = reinterpret_cast<const ElfW(Ehdr)*>(info->dlpi_addr +
                                                                        phdr->p_vaddr);
-          // Does it look like an ELF file?
           ASSERT_EQ(0, memcmp(ehdr, ELFMAG, SELFMAG));
-          // Does the e_phnum match what dl_iterate_phdr told us?
           ASSERT_EQ(info->dlpi_phnum, ehdr->e_phnum);
           found_load = true;
           break;
@@ -81,7 +77,6 @@ TEST(link, dl_iterate_phdr) {
   ASSERT_EQ(0, dl_iterate_phdr(Functor::Callback, &f));
 }
 
-// Verify that the module load/unload counters from dl_iterate_phdr are incremented.
 TEST(link, dl_iterate_phdr_counters) {
   struct Counters {
     bool inited = false;
@@ -98,7 +93,6 @@ TEST(link, dl_iterate_phdr_counters) {
         counters.adds = info->dlpi_adds;
         counters.subs = info->dlpi_subs;
       } else {
-        // The counters have the same value for each module.
         EXPECT_EQ(counters.adds, info->dlpi_adds);
         EXPECT_EQ(counters.subs, info->dlpi_subs);
       }
@@ -111,7 +105,6 @@ TEST(link, dl_iterate_phdr_counters) {
     return counters;
   };
 
-  // dlopen increments the 'adds' counter.
   const auto before_dlopen = get_adds_subs();
   void* const handle = dlopen("libtest_empty.so", RTLD_NOW);
   ASSERT_NE(nullptr, handle);
@@ -119,7 +112,6 @@ TEST(link, dl_iterate_phdr_counters) {
   ASSERT_LT(before_dlopen.adds, after_dlopen.adds);
   ASSERT_EQ(before_dlopen.subs, after_dlopen.subs);
 
-  // dlclose increments the 'subs' counter.
   const auto before_dlclose = after_dlopen;
   dlclose(handle);
   const auto after_dlclose = get_adds_subs();
@@ -162,13 +154,8 @@ static r_debug* find_exe_r_debug(ElfW(Dyn)* dynamic) {
   return nullptr;
 }
 
-// Walk the DT_DEBUG/_r_debug global module list and compare it with the same
-// information from dl_iterate_phdr. Verify that the executable appears first
-// in _r_debug.
 TEST(link, r_debug) {
 #if __has_include(<sys/auxv.h>)
-  // Find the executable's PT_DYNAMIC segment and DT_DEBUG value. The linker
-  // will write the address of its _r_debug global into the .dynamic section.
   ProgHdr exe_phdr = {
     .table = reinterpret_cast<ElfW(Phdr)*>(getauxval(AT_PHDR)),
     .size = getauxval(AT_PHNUM)
@@ -181,8 +168,6 @@ TEST(link, r_debug) {
   r_debug* dbg = find_exe_r_debug(exe_dynamic);
   ASSERT_NE(nullptr, dbg);
 
-  // Use dl_iterate_phdr to build a table mapping from load bias values to
-  // solib names and PT_DYNAMIC segments.
   struct DlIterateInfo {
     std::string name;
     ElfW(Dyn)* dynamic;
@@ -221,14 +206,8 @@ TEST(link, r_debug) {
     ++map_size;
   }
 
-  // _r_debug and dl_iterate_phdr should report the same set of modules. We
-  // verified above that every _r_debug module was reported by dl_iterate_phdr,
-  // so checking the sizes verifies the converse.
   ASSERT_EQ(f.dl_iter_mods.size(), map_size);
 
-  // Make sure the first entry is the executable. gdbserver assumes this and
-  // removes the first entry from its list of shared objects that it sends back
-  // to gdb.
   ASSERT_EQ(exe_load_bias, dbg->r_map->l_addr);
   ASSERT_EQ(exe_dynamic, dbg->r_map->l_ld);
 #endif
@@ -237,7 +216,6 @@ TEST(link, r_debug) {
 #if __arm__
 static uintptr_t read_exidx_func(uintptr_t* entry) {
   int32_t offset = *entry;
-  // Sign-extend from int31 to int32.
   if ((offset & 0x40000000) != 0) {
     offset += -0x7fffffff - 1;
   }
@@ -258,20 +236,15 @@ TEST(link, dl_unwind_find_exidx) {
   ASSERT_TRUE(entries != nullptr);
   ASSERT_GT(count, 0);
 
-  // Sanity checks
   uintptr_t func = reinterpret_cast<uintptr_t>(read_exidx_func);
   bool found = false;
   for (int i = 0; i < count; ++i) {
-    // Entries must have bit 31 clear.
     ASSERT_TRUE((entries[i].one & (1<<31)) == 0);
 
     uintptr_t exidx_func = read_exidx_func(&entries[i].one);
 
-    // If our function is compiled for thumb, exception table contains our address - 1.
     if (func == exidx_func || func == exidx_func + 1) found = true;
 
-    // Entries must be sorted. Some addresses may appear twice if function
-    // is compiled for arm.
     if (i > 0) {
       EXPECT_GE(exidx_func, read_exidx_func(&entries[i - 1].one)) << i;
     }

@@ -63,7 +63,6 @@ fn test_expr_parse() {
 
 #[test]
 fn test_await() {
-    // Must not parse as Expr::Field.
     let tokens = quote!(fut.await);
 
     snapshot!(tokens as Expr, @r#"
@@ -130,7 +129,6 @@ fn test_tuple_multi_index() {
 
 #[test]
 fn test_macro_variable_func() {
-    // mimics the token stream corresponding to `$fn()`
     let path = Group::new(Delimiter::None, quote!(f));
     let tokens = quote!(#path());
 
@@ -196,7 +194,6 @@ fn test_macro_variable_func() {
 
 #[test]
 fn test_macro_variable_macro() {
-    // mimics the token stream corresponding to `$macro!()`
     let mac = Group::new(Delimiter::None, quote!(m));
     let tokens = quote!(#mac!());
 
@@ -219,7 +216,6 @@ fn test_macro_variable_macro() {
 
 #[test]
 fn test_macro_variable_struct() {
-    // mimics the token stream corresponding to `$struct {}`
     let s = Group::new(Delimiter::None, quote! { S });
     let tokens = quote!(#s {});
 
@@ -238,7 +234,6 @@ fn test_macro_variable_struct() {
 
 #[test]
 fn test_macro_variable_unary() {
-    // mimics the token stream corresponding to `$expr.method()` where expr is `&self`
     let inner = Group::new(Delimiter::None, quote!(&self));
     let tokens = quote!(#inner.method());
     snapshot!(tokens as Expr, @r#"
@@ -263,7 +258,6 @@ fn test_macro_variable_unary() {
 
 #[test]
 fn test_macro_variable_match_arm() {
-    // mimics the token stream corresponding to `match v { _ => $expr }`
     let expr = Group::new(Delimiter::None, quote! { #[a] () });
     let tokens = quote!(match v { _ => #expr });
     snapshot!(tokens as Expr, @r#"
@@ -336,10 +330,9 @@ fn test_macro_variable_match_arm() {
     "#);
 }
 
-// https://github.com/dtolnay/syn/issues/1019
 #[test]
 fn test_closure_vs_rangefull() {
-    #[rustfmt::skip] // rustfmt bug: https://github.com/rust-lang/rustfmt/issues/4808
+    #[rustfmt::skip]
     let tokens = quote!(|| .. .method());
     snapshot!(tokens as Expr, @r#"
     Expr::MethodCall {
@@ -423,16 +416,12 @@ fn test_range_precedence() {
     }
     ");
 
-    // A range with a lower bound cannot be the upper bound of another range,
-    // and a range with an upper bound cannot be the lower bound of another
-    // range.
     syn::parse_str::<Expr>(".. x ..").unwrap_err();
     syn::parse_str::<Expr>("x .. x ..").unwrap_err();
 }
 
 #[test]
 fn test_range_attrs() {
-    // Attributes are not allowed on range expressions starting with `..`
     syn::parse_str::<Expr>("#[allow()] ..").unwrap_err();
     syn::parse_str::<Expr>("#[allow()] .. hi").unwrap_err();
 
@@ -596,7 +585,6 @@ fn test_ambiguous_label() {
     }
 
     for stmt in [
-        // Parentheses required. See https://github.com/rust-lang/rust/pull/87026.
         quote! {
             break 'label: loop { break 'label 42; };
         },
@@ -723,7 +711,6 @@ fn test_tuple_comma() {
     snapshot!(expr.to_token_stream() as Expr, @"Expr::Tuple");
 
     expr.elems.push_value(parse_quote!(continue));
-    // Must not parse to Expr::Paren
     snapshot!(expr.to_token_stream() as Expr, @r#"
     Expr::Tuple {
         elems: [
@@ -769,7 +756,6 @@ fn test_tuple_comma() {
 
 #[test]
 fn test_binop_associativity() {
-    // Left to right.
     snapshot!("() + () + ()" as Expr, @r#"
     Expr::Binary {
         left: Expr::Binary {
@@ -782,7 +768,6 @@ fn test_binop_associativity() {
     }
     "#);
 
-    // Right to left.
     snapshot!("() += () += ()" as Expr, @r#"
     Expr::Binary {
         left: Expr::Tuple,
@@ -795,14 +780,11 @@ fn test_binop_associativity() {
     }
     "#);
 
-    // Parenthesization is required.
     syn::parse_str::<Expr>("() == () == ()").unwrap_err();
 }
 
 #[test]
 fn test_assign_range_precedence() {
-    // Range has higher precedence as the right-hand of an assignment, but
-    // ambiguous precedence as the left-hand of an assignment.
     snapshot!("() = () .. ()" as Expr, @r#"
     Expr::Assign {
         left: Expr::Tuple,
@@ -832,7 +814,6 @@ fn test_assign_range_precedence() {
 
 #[test]
 fn test_chained_comparison() {
-    // https://github.com/dtolnay/syn/issues/1738
     let _ = syn::parse_str::<Expr>("a = a < a <");
     let _ = syn::parse_str::<Expr>("a = a .. a ..");
     let _ = syn::parse_str::<Expr>("a = a .. a +=");
@@ -925,16 +906,13 @@ fn test_permutations() -> ExitCode {
     fn iter(depth: usize, f: &mut dyn FnMut(Expr)) {
         let span = Span::call_site();
 
-        // Expr::Path
         f(Expr::Path(ExprPath {
-            // `x`
             attrs: Vec::new(),
             qself: None,
             path: Path::from(Ident::new("x", span)),
         }));
         if false {
             f(Expr::Path(ExprPath {
-                // `x::<T>`
                 attrs: Vec::new(),
                 qself: None,
                 path: Path {
@@ -957,7 +935,6 @@ fn test_permutations() -> ExitCode {
                 },
             }));
             f(Expr::Path(ExprPath {
-                // `<T as Trait>::CONST`
                 attrs: Vec::new(),
                 qself: Some(QSelf {
                     lt_token: Token![<](span),
@@ -984,18 +961,15 @@ fn test_permutations() -> ExitCode {
             return;
         };
 
-        // Expr::Assign
         iter(depth, &mut |expr| {
             iter(0, &mut |simple| {
                 f(Expr::Assign(ExprAssign {
-                    // `x = $expr`
                     attrs: Vec::new(),
                     left: Box::new(simple.clone()),
                     eq_token: Token![=](span),
                     right: Box::new(expr.clone()),
                 }));
                 f(Expr::Assign(ExprAssign {
-                    // `$expr = x`
                     attrs: Vec::new(),
                     left: Box::new(expr.clone()),
                     eq_token: Token![=](span),
@@ -1004,39 +978,20 @@ fn test_permutations() -> ExitCode {
             });
         });
 
-        // Expr::Binary
         iter(depth, &mut |expr| {
             iter(0, &mut |simple| {
                 for op in [
                     BinOp::Add(Token![+](span)),
-                    //BinOp::Sub(Token![-](span)),
-                    //BinOp::Mul(Token![*](span)),
-                    //BinOp::Div(Token![/](span)),
-                    //BinOp::Rem(Token![%](span)),
-                    //BinOp::And(Token![&&](span)),
-                    //BinOp::Or(Token![||](span)),
-                    //BinOp::BitXor(Token![^](span)),
-                    //BinOp::BitAnd(Token![&](span)),
-                    //BinOp::BitOr(Token![|](span)),
-                    //BinOp::Shl(Token![<<](span)),
-                    //BinOp::Shr(Token![>>](span)),
-                    //BinOp::Eq(Token![==](span)),
                     BinOp::Lt(Token![<](span)),
-                    //BinOp::Le(Token![<=](span)),
-                    //BinOp::Ne(Token![!=](span)),
-                    //BinOp::Ge(Token![>=](span)),
-                    //BinOp::Gt(Token![>](span)),
                     BinOp::ShlAssign(Token![<<=](span)),
                 ] {
                     f(Expr::Binary(ExprBinary {
-                        // `x + $expr`
                         attrs: Vec::new(),
                         left: Box::new(simple.clone()),
                         op,
                         right: Box::new(expr.clone()),
                     }));
                     f(Expr::Binary(ExprBinary {
-                        // `$expr + x`
                         attrs: Vec::new(),
                         left: Box::new(expr.clone()),
                         op,
@@ -1046,9 +1001,7 @@ fn test_permutations() -> ExitCode {
             });
         });
 
-        // Expr::Block
         f(Expr::Block(ExprBlock {
-            // `{}`
             attrs: Vec::new(),
             label: None,
             block: Block {
@@ -1057,9 +1010,7 @@ fn test_permutations() -> ExitCode {
             },
         }));
 
-        // Expr::Break
         f(Expr::Break(ExprBreak {
-            // `break`
             attrs: Vec::new(),
             break_token: Token![break](span),
             label: None,
@@ -1067,7 +1018,6 @@ fn test_permutations() -> ExitCode {
         }));
         iter(depth, &mut |expr| {
             f(Expr::Break(ExprBreak {
-                // `break $expr`
                 attrs: Vec::new(),
                 break_token: Token![break](span),
                 label: None,
@@ -1075,10 +1025,8 @@ fn test_permutations() -> ExitCode {
             }));
         });
 
-        // Expr::Call
         iter(depth, &mut |expr| {
             f(Expr::Call(ExprCall {
-                // `$expr()`
                 attrs: Vec::new(),
                 func: Box::new(expr),
                 paren_token: token::Paren(span),
@@ -1086,10 +1034,8 @@ fn test_permutations() -> ExitCode {
             }));
         });
 
-        // Expr::Cast
         iter(depth, &mut |expr| {
             f(Expr::Cast(ExprCast {
-                // `$expr as T`
                 attrs: Vec::new(),
                 expr: Box::new(expr),
                 as_token: Token![as](span),
@@ -1101,10 +1047,8 @@ fn test_permutations() -> ExitCode {
             }));
         });
 
-        // Expr::Closure
         iter(depth, &mut |expr| {
             f(Expr::Closure(ExprClosure {
-                // `|| $expr`
                 attrs: Vec::new(),
                 lifetimes: None,
                 modifiers: ClosureModifiers::default(),
@@ -1119,10 +1063,8 @@ fn test_permutations() -> ExitCode {
             }));
         });
 
-        // Expr::Field
         iter(depth, &mut |expr| {
             f(Expr::Field(ExprField {
-                // `$expr.field`
                 attrs: Vec::new(),
                 base: Box::new(expr),
                 dot_token: Token![.](span),
@@ -1130,10 +1072,8 @@ fn test_permutations() -> ExitCode {
             }));
         });
 
-        // Expr::If
         iter(depth, &mut |expr| {
             f(Expr::If(ExprIf {
-                // `if $expr {}`
                 attrs: Vec::new(),
                 if_token: Token![if](span),
                 cond: Box::new(expr),
@@ -1145,7 +1085,6 @@ fn test_permutations() -> ExitCode {
             }));
         });
 
-        // Expr::Let
         iter(depth, &mut |expr| {
             f(Expr::Let(ExprLet {
                 attrs: Vec::new(),
@@ -1159,9 +1098,7 @@ fn test_permutations() -> ExitCode {
             }));
         });
 
-        // Expr::Range
         f(Expr::Range(ExprRange {
-            // `..`
             attrs: Vec::new(),
             start: None,
             limits: RangeLimits::HalfOpen(Token![..](span)),
@@ -1169,14 +1106,12 @@ fn test_permutations() -> ExitCode {
         }));
         iter(depth, &mut |expr| {
             f(Expr::Range(ExprRange {
-                // `..$expr`
                 attrs: Vec::new(),
                 start: None,
                 limits: RangeLimits::HalfOpen(Token![..](span)),
                 end: Some(Box::new(expr.clone())),
             }));
             f(Expr::Range(ExprRange {
-                // `$expr..`
                 attrs: Vec::new(),
                 start: Some(Box::new(expr)),
                 limits: RangeLimits::HalfOpen(Token![..](span)),
@@ -1184,10 +1119,8 @@ fn test_permutations() -> ExitCode {
             }));
         });
 
-        // Expr::Reference
         iter(depth, &mut |expr| {
             f(Expr::Reference(ExprReference {
-                // `&$expr`
                 attrs: Vec::new(),
                 and_token: Token![&](span),
                 mutability: None,
@@ -1195,41 +1128,32 @@ fn test_permutations() -> ExitCode {
             }));
         });
 
-        // Expr::Return
         f(Expr::Return(ExprReturn {
-            // `return`
             attrs: Vec::new(),
             return_token: Token![return](span),
             expr: None,
         }));
         iter(depth, &mut |expr| {
             f(Expr::Return(ExprReturn {
-                // `return $expr`
                 attrs: Vec::new(),
                 return_token: Token![return](span),
                 expr: Some(Box::new(expr)),
             }));
         });
 
-        // Expr::Try
         iter(depth, &mut |expr| {
             f(Expr::Try(ExprTry {
-                // `$expr?`
                 attrs: Vec::new(),
                 expr: Box::new(expr),
                 question_token: Token![?](span),
             }));
         });
 
-        // Expr::Unary
         iter(depth, &mut |expr| {
             for op in [
                 UnOp::Deref(Token![*](span)),
-                //UnOp::Not(Token![!](span)),
-                //UnOp::Neg(Token![-](span)),
             ] {
                 f(Expr::Unary(ExprUnary {
-                    // `*$expr`
                     attrs: Vec::new(),
                     op,
                     expr: Box::new(expr.clone()),
@@ -1238,17 +1162,13 @@ fn test_permutations() -> ExitCode {
         });
 
         if false {
-            // Expr::Array
             f(Expr::Array(ExprArray {
-                // `[]`
                 attrs: Vec::new(),
                 bracket_token: token::Bracket(span),
                 elems: Punctuated::new(),
             }));
 
-            // Expr::Async
             f(Expr::Async(ExprAsync {
-                // `async {}`
                 attrs: Vec::new(),
                 async_token: Token![async](span),
                 capture: None,
@@ -1259,10 +1179,8 @@ fn test_permutations() -> ExitCode {
                 },
             }));
 
-            // Expr::Await
             iter(depth, &mut |expr| {
                 f(Expr::Await(ExprAwait {
-                    // `$expr.await`
                     attrs: Vec::new(),
                     base: Box::new(expr),
                     dot_token: Token![.](span),
@@ -1270,9 +1188,7 @@ fn test_permutations() -> ExitCode {
                 }));
             });
 
-            // Expr::Block
             f(Expr::Block(ExprBlock {
-                // `'a: {}`
                 attrs: Vec::new(),
                 label: Some(Label {
                     name: Lifetime::new("'a", span),
@@ -1285,7 +1201,6 @@ fn test_permutations() -> ExitCode {
             }));
             iter(depth, &mut |expr| {
                 f(Expr::Block(ExprBlock {
-                    // `{ $expr }`
                     attrs: Vec::new(),
                     label: None,
                     block: Block {
@@ -1294,7 +1209,6 @@ fn test_permutations() -> ExitCode {
                     },
                 }));
                 f(Expr::Block(ExprBlock {
-                    // `{ $expr; }`
                     attrs: Vec::new(),
                     label: None,
                     block: Block {
@@ -1304,9 +1218,7 @@ fn test_permutations() -> ExitCode {
                 }));
             });
 
-            // Expr::Break
             f(Expr::Break(ExprBreak {
-                // `break 'a`
                 attrs: Vec::new(),
                 break_token: Token![break](span),
                 label: Some(Lifetime::new("'a", span)),
@@ -1314,7 +1226,6 @@ fn test_permutations() -> ExitCode {
             }));
             iter(depth, &mut |expr| {
                 f(Expr::Break(ExprBreak {
-                    // `break 'a $expr`
                     attrs: Vec::new(),
                     break_token: Token![break](span),
                     label: Some(Lifetime::new("'a", span)),
@@ -1322,9 +1233,7 @@ fn test_permutations() -> ExitCode {
                 }));
             });
 
-            // Expr::Closure
             f(Expr::Closure(ExprClosure {
-                // `|| -> T {}`
                 attrs: Vec::new(),
                 lifetimes: None,
                 modifiers: ClosureModifiers::default(),
@@ -1352,9 +1261,7 @@ fn test_permutations() -> ExitCode {
                 })),
             }));
 
-            // Expr::Const
             f(Expr::Const(ExprConst {
-                // `const {}`
                 attrs: Vec::new(),
                 const_token: Token![const](span),
                 modifiers: BlockModifiers::default(),
@@ -1364,24 +1271,19 @@ fn test_permutations() -> ExitCode {
                 },
             }));
 
-            // Expr::Continue
             f(Expr::Continue(ExprContinue {
-                // `continue`
                 attrs: Vec::new(),
                 continue_token: Token![continue](span),
                 label: None,
             }));
             f(Expr::Continue(ExprContinue {
-                // `continue 'a`
                 attrs: Vec::new(),
                 continue_token: Token![continue](span),
                 label: Some(Lifetime::new("'a", span)),
             }));
 
-            // Expr::ForLoop
             iter(depth, &mut |expr| {
                 f(Expr::ForLoop(ExprForLoop {
-                    // `for _ in $expr {}`
                     attrs: Vec::new(),
                     label: None,
                     for_token: Token![for](span),
@@ -1397,7 +1299,6 @@ fn test_permutations() -> ExitCode {
                     },
                 }));
                 f(Expr::ForLoop(ExprForLoop {
-                    // `'a: for _ in $expr {}`
                     attrs: Vec::new(),
                     label: Some(Label {
                         name: Lifetime::new("'a", span),
@@ -1417,10 +1318,8 @@ fn test_permutations() -> ExitCode {
                 }));
             });
 
-            // Expr::Index
             iter(depth, &mut |expr| {
                 f(Expr::Index(ExprIndex {
-                    // `$expr[0]`
                     attrs: Vec::new(),
                     expr: Box::new(expr),
                     bracket_token: token::Bracket(span),
@@ -1431,9 +1330,7 @@ fn test_permutations() -> ExitCode {
                 }));
             });
 
-            // Expr::Loop
             f(Expr::Loop(ExprLoop {
-                // `loop {}`
                 attrs: Vec::new(),
                 label: None,
                 loop_token: Token![loop](span),
@@ -1443,7 +1340,6 @@ fn test_permutations() -> ExitCode {
                 },
             }));
             f(Expr::Loop(ExprLoop {
-                // `'a: loop {}`
                 attrs: Vec::new(),
                 label: Some(Label {
                     name: Lifetime::new("'a", span),
@@ -1456,9 +1352,7 @@ fn test_permutations() -> ExitCode {
                 },
             }));
 
-            // Expr::Macro
             f(Expr::Macro(ExprMacro {
-                // `m!()`
                 attrs: Vec::new(),
                 mac: Macro {
                     path: Path::from(Ident::new("m", span)),
@@ -1468,7 +1362,6 @@ fn test_permutations() -> ExitCode {
                 },
             }));
             f(Expr::Macro(ExprMacro {
-                // `m! {}`
                 attrs: Vec::new(),
                 mac: Macro {
                     path: Path::from(Ident::new("m", span)),
@@ -1478,10 +1371,8 @@ fn test_permutations() -> ExitCode {
                 },
             }));
 
-            // Expr::Match
             iter(depth, &mut |expr| {
                 f(Expr::Match(ExprMatch {
-                    // `match $expr {}`
                     attrs: Vec::new(),
                     match_token: Token![match](span),
                     expr: Box::new(expr.clone()),
@@ -1489,7 +1380,6 @@ fn test_permutations() -> ExitCode {
                     arms: Vec::new(),
                 }));
                 f(Expr::Match(ExprMatch {
-                    // `match x { _ => $expr }`
                     attrs: Vec::new(),
                     match_token: Token![match](span),
                     expr: Box::new(Expr::Path(ExprPath {
@@ -1510,7 +1400,6 @@ fn test_permutations() -> ExitCode {
                     }]),
                 }));
                 f(Expr::Match(ExprMatch {
-                    // `match x { _ if $expr => {} }`
                     attrs: Vec::new(),
                     match_token: Token![match](span),
                     expr: Box::new(Expr::Path(ExprPath {
@@ -1544,10 +1433,8 @@ fn test_permutations() -> ExitCode {
                 }));
             });
 
-            // Expr::MethodCall
             iter(depth, &mut |expr| {
                 f(Expr::MethodCall(ExprMethodCall {
-                    // `$expr.method()`
                     attrs: Vec::new(),
                     receiver: Box::new(expr.clone()),
                     dot_token: Token![.](span),
@@ -1557,7 +1444,6 @@ fn test_permutations() -> ExitCode {
                     args: Punctuated::new(),
                 }));
                 f(Expr::MethodCall(ExprMethodCall {
-                    // `$expr.method::<T>()`
                     attrs: Vec::new(),
                     receiver: Box::new(expr),
                     dot_token: Token![.](span),
@@ -1579,10 +1465,8 @@ fn test_permutations() -> ExitCode {
                 }));
             });
 
-            // Expr::RawAddr
             iter(depth, &mut |expr| {
                 f(Expr::RawAddr(ExprRawAddr {
-                    // `&raw const $expr`
                     attrs: Vec::new(),
                     and_token: Token![&](span),
                     raw: Token![raw](span),
@@ -1591,9 +1475,7 @@ fn test_permutations() -> ExitCode {
                 }));
             });
 
-            // Expr::Struct
             f(Expr::Struct(ExprStruct {
-                // `Struct {}`
                 attrs: Vec::new(),
                 qself: None,
                 path: Path::from(Ident::new("Struct", span)),
@@ -1603,9 +1485,7 @@ fn test_permutations() -> ExitCode {
                 rest: None,
             }));
 
-            // Expr::TryBlock
             f(Expr::TryBlock(ExprTryBlock {
-                // `try {}`
                 attrs: Vec::new(),
                 try_token: Token![try](span),
                 modifiers: BlockModifiers::default(),
@@ -1615,9 +1495,7 @@ fn test_permutations() -> ExitCode {
                 },
             }));
 
-            // Expr::Unsafe
             f(Expr::Unsafe(ExprUnsafe {
-                // `unsafe {}`
                 attrs: Vec::new(),
                 unsafe_token: Token![unsafe](span),
                 block: Block {
@@ -1626,10 +1504,8 @@ fn test_permutations() -> ExitCode {
                 },
             }));
 
-            // Expr::While
             iter(depth, &mut |expr| {
                 f(Expr::While(ExprWhile {
-                    // `while $expr {}`
                     attrs: Vec::new(),
                     label: None,
                     while_token: Token![while](span),
@@ -1640,7 +1516,6 @@ fn test_permutations() -> ExitCode {
                     },
                 }));
                 f(Expr::While(ExprWhile {
-                    // `'a: while $expr {}`
                     attrs: Vec::new(),
                     label: Some(Label {
                         name: Lifetime::new("'a", span),
@@ -1655,16 +1530,13 @@ fn test_permutations() -> ExitCode {
                 }));
             });
 
-            // Expr::Yield
             f(Expr::Yield(ExprYield {
-                // `yield`
                 attrs: Vec::new(),
                 yield_token: Token![yield](span),
                 expr: None,
             }));
             iter(depth, &mut |expr| {
                 f(Expr::Yield(ExprYield {
-                    // `yield $expr`
                     attrs: Vec::new(),
                     yield_token: Token![yield](span),
                     expr: Some(Box::new(expr)),

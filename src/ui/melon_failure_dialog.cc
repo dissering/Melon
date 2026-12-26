@@ -25,8 +25,6 @@ constexpr char kSessionLogPacket = 'G';
 constexpr std::size_t kMaximumPacketBytes = 4096;
 constexpr std::string_view kDefaultMessage = "Melon closed unexpectedly.";
 constexpr std::string_view kDefaultProgressMessage = "Installing Roblox...";
-// Keep AdwAlertDialog semantics while preventing host GTK themes such as
-// Breeze from replacing the compact dark crash-card appearance.
 constexpr char kDialogStyle[] = R"css(
 dialog.alert,
 window.dialog-window.alert {
@@ -112,8 +110,6 @@ enum class UiStyle {
   kProgress,
 };
 
-// The built-in Melon artwork, so the progress window shows its icon whatever
-// the desktop icon theme has installed.
 GtkWidget* NewMelonLogo(int size) {
   GBytes* bytes = g_bytes_new_static(
       melon::platform::internal::kMelonWindowIconPng,
@@ -127,8 +123,6 @@ GtkWidget* NewMelonLogo(int size) {
   return image;
 }
 
-// KDE's layout adds the window icon to each header bar; the window carries
-// the Melon logo in its content instead. Empty when the layout has no icon.
 std::string DecorationLayoutWithoutIcon() {
   gchar* layout = nullptr;
   g_object_get(gtk_settings_get_default(), "gtk-decoration-layout", &layout,
@@ -162,14 +156,10 @@ void InstallDialogStyle(GdkDisplay* display) {
 bool InitializeUi(UiStyle style) {
   melon::UseSoftwareRendering();
   g_set_application_name("Melon");
-  // GTK names a window's app after the program. Without this, docks cannot
-  // tie the window to Melon's desktop entry and give it an icon of its own.
   g_set_prgname(melon::platform::kApplicationId);
   if (!gtk_init_check()) {
     return false;
   }
-  // Libadwaita owns the color scheme below; clear the unsupported legacy
-  // preference before initialization so KDE settings do not emit a warning.
   GtkSettings* gtk_settings = gtk_settings_get_default();
   if (gtk_settings != nullptr) {
     g_object_set(gtk_settings, "gtk-application-prefer-dark-theme", FALSE,
@@ -185,7 +175,6 @@ bool InitializeUi(UiStyle style) {
                                      ADW_COLOR_SCHEME_FORCE_DARK);
   adw_style_manager_set_color_scheme(adw_style_manager_get_for_display(display),
                                      ADW_COLOR_SCHEME_FORCE_DARK);
-  // The progress window keeps the stock style, as the settings window does.
   if (style == UiStyle::kDialog) InstallDialogStyle(display);
   return true;
 }
@@ -236,13 +225,11 @@ void OnCopyCommand(GtkButton* button, gpointer command) {
   gtk_button_set_label(button, "Copied");
 }
 
-// The command in a monospace box, with a button that copies it.
 GtkWidget* NewCommandBox(const char* command) {
   GtkWidget* label = gtk_label_new(command);
   gtk_label_set_selectable(GTK_LABEL(label), TRUE);
   gtk_label_set_wrap(GTK_LABEL(label), TRUE);
   gtk_label_set_wrap_mode(GTK_LABEL(label), PANGO_WRAP_WORD_CHAR);
-  // A hyphen at a break would read as part of the command.
   PangoAttrList* attributes = pango_attr_list_new();
   pango_attr_list_insert(attributes, pango_attr_insert_hyphens_new(FALSE));
   gtk_label_set_attributes(GTK_LABEL(label), attributes);
@@ -285,7 +272,6 @@ int ShowDialog(std::string_view requested_message,
   g_object_ref_sink(dialog);
   adw_dialog_set_content_width(dialog, 420);
   AdwAlertDialog* alert = ADW_ALERT_DIALOG(dialog);
-  // The narrow layout caps the width near 370 px and ignores the setting.
   adw_alert_dialog_set_prefer_wide_layout(alert, TRUE);
   if (!details.empty()) {
     gchar* details_text = g_utf8_make_valid(
@@ -540,7 +526,7 @@ int MonitorParent() {
   }
 }
 
-}  // namespace
+}
 
 int main(int argc, char* argv[]) {
   if (argc == 2 && std::string_view(argv[1]) == "--monitor") {

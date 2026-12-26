@@ -11,11 +11,6 @@ namespace platform {
 
 struct QuitEvent {};
 
-// Android exposes pointer and TextBox geometry in density-independent surface
-// coordinates. SDL exposes pointer positions in logical window coordinates,
-// while Vulkan presents to the pixel-sized drawable. Keep all three spaces in
-// one value so input, IME placement and same-surface overlays use exact inverse
-// transforms.
 struct SurfaceCoordinateTransform {
   int32_t logical_width = 0;
   int32_t logical_height = 0;
@@ -71,8 +66,6 @@ struct WindowResizedEvent {
   int logical_height = 0;
   int pixel_width = 0;
   int pixel_height = 0;
-  // Android DisplayMetrics.density equivalent. This is independent of the
-  // logical-to-pixel drawable ratio on X11/XWayland.
   float density_scale = 1.0F;
 };
 
@@ -104,12 +97,7 @@ struct MouseMotionEvent {
   float delta_x = 0.0f;
   float delta_y = 0.0f;
   std::uint32_t buttons = 0;
-  // True while the window holds relative mouse mode. The absolute coordinates
-  // are meaningless then: X11 reports zeroes, Wayland reports a position that
-  // accumulates the deltas and can leave the window entirely.
   bool relative = false;
-  // SDL mouse instance. SDL_TOUCH_MOUSEID and SDL_PEN_MOUSEID mark events SDL
-  // synthesized from a touch or a pen.
   std::uint32_t source_id = 0;
 };
 
@@ -119,7 +107,6 @@ struct MouseButtonEvent {
   std::uint8_t clicks = 0;
   float x = 0.0f;
   float y = 0.0f;
-  // See MouseMotionEvent::relative.
   bool relative = false;
   std::uint32_t source_id = 0;
 };
@@ -129,7 +116,6 @@ struct MouseWheelEvent {
   float delta_y = 0.0f;
   float mouse_x = 0.0f;
   float mouse_y = 0.0f;
-  // See MouseMotionEvent::relative.
   bool relative = false;
 };
 
@@ -140,7 +126,6 @@ struct TouchEvent {
     kUp,
     kCancelled,
   };
-  // A touchpad reports indirect touches; a touchscreen reports direct ones.
   enum class DeviceKind {
     kUnknown = 0,
     kDirect,
@@ -170,8 +155,6 @@ enum class GamepadFamily {
 struct GamepadDescriptor {
   GamepadFamily family = GamepadFamily::kUnknown;
   std::string name;
-  // Bit positions are SDL's standardized gamepad buttons and axes, not raw
-  // joystick indices or Android key codes.
   std::uint32_t buttons = 0;
   std::uint32_t axes = 0;
   bool ignores_window_focus = false;
@@ -207,7 +190,7 @@ struct PlatformEvent {
   PlatformEventPayload payload = QuitEvent{};
 };
 
-}  // namespace platform
-}  // namespace melon
+}
+}
 
-#endif  // MELON_PLATFORM_PLATFORM_RUNTIME_H_
+#endif

@@ -12,10 +12,6 @@ enum class PresentModePolicy {
   kUnthrottled,
 };
 
-// Built-in present policy (there is no user override): follow the
-// display refresh rate, unless the frame rate is unlimited, in which
-// case frames present unthrottled (Immediate preferred, then Mailbox
-// by the caller's mode filtering).
 inline PresentModePolicy ResolvePresentModePolicy(
     std::string_view vsync_value, std::string_view frame_rate_value) {
   if (vsync_value == "on" || vsync_value == "1") {

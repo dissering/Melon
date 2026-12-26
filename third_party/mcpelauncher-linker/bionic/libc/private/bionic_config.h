@@ -17,10 +17,8 @@
 #ifndef _BIONIC_CONFIG_H_
 #define _BIONIC_CONFIG_H_
 
-// valloc(3) and pvalloc(3) were removed from POSIX 2004. We do not include them
-// for LP64, but the symbols remain in LP32 for binary compatibility.
 #if !defined(__LP64__)
 #define HAVE_DEPRECATED_MALLOC_FUNCS 1
 #endif
 
-#endif // _BIONIC_CONFIG_H_
+#endif

@@ -9,8 +9,6 @@
 namespace melon {
 namespace platform {
 
-// Main-thread platform boundary for UTF-8 clipboard text. Implementations and
-// consumers must not log clipboard contents.
 class TextClipboard {
  public:
   virtual ~TextClipboard() = default;
@@ -19,10 +17,9 @@ class TextClipboard {
   virtual Status WriteText(const std::string& text) = 0;
 };
 
-// Creates the SDL3 clipboard adapter used by both XWayland and native Wayland.
 std::unique_ptr<TextClipboard> CreateSdlTextClipboard();
 
-}  // namespace platform
-}  // namespace melon
+}
+}
 
-#endif  // MELON_PLATFORM_TEXT_CLIPBOARD_H_
+#endif

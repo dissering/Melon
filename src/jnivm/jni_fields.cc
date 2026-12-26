@@ -6,12 +6,10 @@
 
 namespace jnivm::internal {
 namespace {
-// deque keeps element addresses as it grows, so the views stay valid.
 std::deque<std::string> g_field_name_storage;
 std::unordered_set<std::string_view> g_field_names;
 std::unordered_map<std::string, jobject> g_static_object_fields;
 
-// Looks up by view first, so a known name never allocates.
 std::string_view InternFieldName(std::string_view name) {
   if (const auto found = g_field_names.find(name); found != g_field_names.end()) {
     return *found;
@@ -19,7 +17,6 @@ std::string_view InternFieldName(std::string_view name) {
   return *g_field_names.insert(g_field_name_storage.emplace_back(name)).first;
 }
 
-// Steady-state writes hit an existing key and skip interning.
 template <typename Map>
 typename Map::mapped_type& FieldSlot(Map& fields, const char* name) {
   const std::string_view key(name);
@@ -35,7 +32,7 @@ typename Map::mapped_type FieldValueOr(const Map& fields, const char* name,
   const auto found = fields.find(std::string_view(name));
   return found == fields.end() ? fallback : found->second;
 }
-}  // namespace
+}
 
 jfieldID StoreFieldId(const char* name) {
   if (name == nullptr) return nullptr;
@@ -158,4 +155,4 @@ jfloat FloatFieldValue(jobject obj, const char* field_name) {
   return FieldValueOr(pseudo_object->float_fields, field_name, 0.0f);
 }
 
-}  // namespace jnivm::internal
+}

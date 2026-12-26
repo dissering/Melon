@@ -1,5 +1,3 @@
-// ETC2/EAC block decode shared by the decode and transcode shaders. The
-// including shader declares the `src` buffer and the `job` push constants.
 
 const uint kRgb8 = 0u;
 const uint kRgb8A1 = 1u;
@@ -151,8 +149,6 @@ uint EacValue(uint word, int index, bool is_signed) {
   return uint(value < 0 ? 65536 - expanded : expanded) & 0xFFFFu;
 }
 
-// Texels of an ETC2 colour block in ETC order (t = x * 4 + y), with EAC
-// alpha applied for kRgba8.
 void DecodeColorBlock(uint word, uint format, out uint texels[16]) {
   if (format == kRgba8) {
     DecodeRgb(word + 2u, false, texels);

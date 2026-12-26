@@ -28,7 +28,6 @@
 
 #include <sys/cdefs.h>
 
-/* digittoint is in the FreeBSD C library, but implemented in terms of locale stuff. */
 __LIBC_HIDDEN__ int digittoint(char ch) {
   int d = ch - '0';
   if ((unsigned) d < 10) {

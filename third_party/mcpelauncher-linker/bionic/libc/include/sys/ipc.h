@@ -28,10 +28,6 @@
 
 #pragma once
 
-/**
- * @file sys/ipc.h
- * @brief System V IPC.
- */
 
 #include <sys/cdefs.h>
 #include <sys/types.h>
@@ -46,12 +42,6 @@
 
 __BEGIN_DECLS
 
-/**
- * [ftok(3)](http://man7.org/linux/man-pages/man3/ftok.3.html) converts a path and id to a
- * System V IPC key.
- *
- * Returns a key on success, and returns -1 and sets `errno` on failure.
- */
 key_t ftok(const char* __path, int __id);
 
 __END_DECLS

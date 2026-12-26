@@ -16,7 +16,6 @@
 
 #include <gtest/gtest.h>
 
-// Below are the header files we want to test.
 #include <grp.h>
 #include <pwd.h>
 
@@ -38,7 +37,6 @@
 #include <android-base/properties.h>
 #endif
 
-// Generated android_ids array
 #include "generated_android_ids.h"
 
 using android::base::Join;
@@ -163,22 +161,22 @@ static void expect_no_passwd_name(const char* username) {
   EXPECT_EQ(nullptr, passwd) << "name = '" << passwd->pw_name << "'";
 }
 
-#else // !defined(__BIONIC__)
+#else
 
-static void check_get_passwd(const char* /* username */, uid_t /* uid */, uid_type_t /* uid_type */,
-                             bool /* check_username */) {
+static void check_get_passwd(const char*  , uid_t  , uid_type_t  ,
+                             bool  ) {
   GTEST_SKIP() << "bionic-only test";
 }
 
-static void check_get_passwd(const char* /* username */, uid_t /* uid */, uid_type_t /* uid_type */) {
+static void check_get_passwd(const char*  , uid_t  , uid_type_t  ) {
   GTEST_SKIP() << "bionic-only test";
 }
 
-static void expect_no_passwd_id(uid_t /* uid */) {
+static void expect_no_passwd_id(uid_t  ) {
   GTEST_SKIP() << "bionic-only test";
 }
 
-static void expect_no_passwd_name(const char* /* username */) {
+static void expect_no_passwd_name(const char*  ) {
   GTEST_SKIP() << "bionic-only test";
 }
 
@@ -207,17 +205,15 @@ TEST(pwd, getpwnam_oem_ids) {
 }
 
 TEST(pwd, getpwnam_non_exist) {
-  expect_no_passwd_id(999);   // End of the system reserved range, unallocated.
-  expect_no_passwd_id(1999);  // End of the system reserved range, unallocated.
-  expect_no_passwd_id(2899);  // End of the system reserved range, unallocated.
+  expect_no_passwd_id(999);
+  expect_no_passwd_id(1999);
+  expect_no_passwd_id(2899);
 
-  // These ranges are for GIDs only.
   expect_no_passwd_id(20000);
   expect_no_passwd_id(30000);
   expect_no_passwd_id(40000);
   expect_no_passwd_id(50000);
 
-  // These should not be parsed as users, only as groups.
   expect_no_passwd_name("u0_a9999_cache");
   expect_no_passwd_name("u0_a9999_ext");
   expect_no_passwd_name("u0_a9999_ext_cache");
@@ -269,12 +265,11 @@ TEST(pwd, getpwnam_app_id_not_allowed_platform) {
 }
 
 TEST(pwd, getpwuid_app_id_u1_non_exist) {
-  expect_no_passwd_id(100000);  // There is no 'root' for secondary users.
-  expect_no_passwd_id(101999);  // End of the system reserved range, unallocated.
-  expect_no_passwd_id(102900);  // The OEM ranges were never allocated to secondary users.
-  expect_no_passwd_id(105000);  // The OEM ranges were never allocated to secondary users.
+  expect_no_passwd_id(100000);
+  expect_no_passwd_id(101999);
+  expect_no_passwd_id(102900);
+  expect_no_passwd_id(105000);
 
-  // These ranges are for GIDs only.
   expect_no_passwd_id(120000);
   expect_no_passwd_id(130000);
   expect_no_passwd_id(140000);
@@ -282,12 +277,11 @@ TEST(pwd, getpwuid_app_id_u1_non_exist) {
 }
 
 TEST(pwd, getpwuid_app_id_u31_non_exist) {
-  expect_no_passwd_id(3100000);  // There is no 'root' for secondary users.
-  expect_no_passwd_id(3101999);  // End of the system reserved range, unallocated.
-  expect_no_passwd_id(3102900);  // The OEM ranges were never allocated to secondary users.
-  expect_no_passwd_id(3105000);  // The OEM ranges were never allocated to secondary users.
+  expect_no_passwd_id(3100000);
+  expect_no_passwd_id(3101999);
+  expect_no_passwd_id(3102900);
+  expect_no_passwd_id(3105000);
 
-  // These ranges are for GIDs only.
   expect_no_passwd_id(3120000);
   expect_no_passwd_id(3130000);
   expect_no_passwd_id(3140000);
@@ -380,7 +374,6 @@ TEST(pwd, getpwnam_r_large_enough_suggested_buffer_size) {
 template <typename T>
 static void expect_ids(T ids, bool is_group) {
   std::set<typename T::key_type> expected_ids;
-  // Ensure that all android_ids are iterated through.
   for (size_t n = 0; n < android_id_count; ++n) {
     EXPECT_EQ(1U, ids.count(android_ids[n].aid)) << "android_ids[n].aid: " << android_ids[n].aid;
     expected_ids.emplace(android_ids[n].aid);
@@ -393,7 +386,6 @@ static void expect_ids(T ids, bool is_group) {
     }
   };
 
-  // Ensure that all reserved ranges are iterated through.
   expect_range(AID_OEM_RESERVED_START, AID_OEM_RESERVED_END);
   expect_range(AID_OEM_RESERVED_2_START, AID_OEM_RESERVED_2_END);
   expect_range(AID_APP_START, AID_APP_END);
@@ -405,8 +397,6 @@ static void expect_ids(T ids, bool is_group) {
   }
   expect_range(AID_ISOLATED_START, AID_ISOLATED_END);
 
-  // TODO(73062966): We still don't have a good way to create vendor AIDs in the system or other
-  // non-vendor partitions, therefore we keep this check disabled.
   if (android::base::GetIntProperty("ro.product.first_api_level", 0) <= 29) {
     return;
   }
@@ -419,7 +409,6 @@ static void expect_ids(T ids, bool is_group) {
 
   allow_range(AID_SYSTEM_RESERVED_START, AID_SYSTEM_EXT_RESERVED_END);
 
-  // Ensure that no other ids were returned.
   auto return_differences = [&ids, &expected_ids] {
     std::vector<typename T::key_type> missing_from_ids;
     std::set_difference(expected_ids.begin(), expected_ids.end(), ids.begin(), ids.end(),
@@ -462,10 +451,6 @@ TEST(pwd, getpwent_iterate) {
       EXPECT_STREQ("/data", pwd->pw_dir) << "pwd->pw_uid: " << pwd->pw_uid;
     }
 
-    // TODO(b/27999086): fix this check with the OEM range
-    // If OEMs add their own AIDs to private/android_filesystem_config.h, this check will fail.
-    // Long term we want to create a better solution for OEMs adding AIDs, but we're not there
-    // yet, so therefore we do not check for uid's in the OEM range.
     if (!(pwd->pw_uid >= 2900 && pwd->pw_uid <= 2999) &&
         !(pwd->pw_uid >= 5000 && pwd->pw_uid <= 5999)) {
       EXPECT_EQ(0U, uids.count(pwd->pw_uid)) << "pwd->pw_uid: " << pwd->pw_uid;
@@ -574,7 +559,7 @@ static void expect_no_group_name(const char* groupname) {
   EXPECT_EQ(nullptr, group) << "name = '" << group->gr_name << "'";
 }
 
-#else // !defined(__BIONIC__)
+#else
 
 static void check_get_group(const char*, gid_t, bool) {
   GTEST_SKIP() << "bionic-only test";
@@ -584,11 +569,11 @@ static void check_get_group(const char*, gid_t) {
   GTEST_SKIP() << "bionic-only test";
 }
 
-static void expect_no_group_id(gid_t /* gid */) {
+static void expect_no_group_id(gid_t  ) {
   GTEST_SKIP() << "bionic-only test";
 }
 
-static void expect_no_group_name(const char* /* groupname */) {
+static void expect_no_group_name(const char*  ) {
   GTEST_SKIP() << "bionic-only test";
 }
 
@@ -617,9 +602,9 @@ TEST(grp, getgrnam_oem_ids) {
 }
 
 TEST(grp, getgrnam_non_exist) {
-  expect_no_passwd_id(999);   // End of the system reserved range, unallocated.
-  expect_no_passwd_id(1999);  // End of the system reserved range, unallocated.
-  expect_no_passwd_id(2899);  // End of the system reserved range, unallocated.
+  expect_no_passwd_id(999);
+  expect_no_passwd_id(1999);
+  expect_no_passwd_id(2899);
 }
 
 TEST(grp, getgrnam_u0_app_ids) {
@@ -705,22 +690,20 @@ TEST(grp, getpgram_app_id_not_allowed_platform) {
 }
 
 TEST(grp, getgrgid_app_id_u1_non_exist) {
-  expect_no_group_id(100000);  // There is no 'root' for secondary users.
-  expect_no_group_id(101999);  // End of the system reserved range, unallocated.
-  expect_no_group_id(102900);  // The OEM ranges were never allocated to secondary users.
-  expect_no_group_id(105000);  // The OEM ranges were never allocated to secondary users.
+  expect_no_group_id(100000);
+  expect_no_group_id(101999);
+  expect_no_group_id(102900);
+  expect_no_group_id(105000);
 
-  // The shared range is shared among users, and therefore doesn't exist for secondary users.
   expect_no_group_id(150000);
 }
 
 TEST(grp, getgrgid_app_id_u31_non_exist) {
-  expect_no_group_id(3100000);  // There is no 'root' for secondary users.
-  expect_no_group_id(3101999);  // End of the system reserved range, unallocated.
-  expect_no_group_id(3102900);  // The OEM ranges were never allocated to secondary users.
-  expect_no_group_id(3105000);  // The OEM ranges were never allocated to secondary users.
+  expect_no_group_id(3100000);
+  expect_no_group_id(3101999);
+  expect_no_group_id(3102900);
+  expect_no_group_id(3105000);
 
-  // The shared range is shared among users, and therefore doesn't exist for secondary users.
   expect_no_group_id(3150000);
 }
 
@@ -812,10 +795,6 @@ TEST(grp, getgrent_iterate) {
     EXPECT_STREQ(grp->gr_name, grp->gr_mem[0]) << "grp->gr_gid: " << grp->gr_gid;
     EXPECT_TRUE(grp->gr_mem[1] == nullptr) << "grp->gr_gid: " << grp->gr_gid;
 
-    // TODO(b/27999086): fix this check with the OEM range
-    // If OEMs add their own AIDs to private/android_filesystem_config.h, this check will fail.
-    // Long term we want to create a better solution for OEMs adding AIDs, but we're not there
-    // yet, so therefore we do not check for gid's in the OEM range.
     if (!(grp->gr_gid >= 2900 && grp->gr_gid <= 2999) &&
         !(grp->gr_gid >= 5000 && grp->gr_gid <= 5999)) {
       EXPECT_EQ(0U, gids.count(grp->gr_gid)) << "grp->gr_gid: " << grp->gr_gid;
@@ -834,8 +813,6 @@ TEST(grp, getgrent_iterate) {
 static void TestAidNamePrefix(const std::string& file_path) {
   std::string file_contents;
   if (!ReadFileToString(file_path, &file_contents)) {
-    // If we cannot read this file, then there are no vendor defind AID names, in which case this
-    // test passes by default.
     return;
   }
   auto lines = Split(file_contents, "\n");

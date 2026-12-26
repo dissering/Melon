@@ -40,9 +40,6 @@ ssize_t socket_send_buffers(cutils_socket_t sock,
 
     iovec iovec_buffers[SOCKET_SEND_BUFFERS_MAX_BUFFERS];
     for (size_t i = 0; i < num_buffers; ++i) {
-        // It's safe to cast away const here; iovec declares non-const
-        // void* because it's used for both send and receive, but since
-        // we're only sending, the data won't be modified.
         iovec_buffers[i].iov_base = const_cast<void*>(buffers[i].data);
         iovec_buffers[i].iov_len = buffers[i].length;
     }
@@ -56,7 +53,6 @@ int android_get_control_socket(const char* name) {
 
     if (fd < 0) return fd;
 
-    // Compare to UNIX domain socket name, must match!
     struct sockaddr_un addr;
     socklen_t addrlen = sizeof(addr);
     int ret = getsockname(fd, (struct sockaddr*)&addr, &addrlen);
@@ -66,7 +62,6 @@ int android_get_control_socket(const char* name) {
     constexpr size_t prefix_size = sizeof(prefix) - sizeof('\0');
     if ((strncmp(addr.sun_path, prefix, prefix_size) == 0) &&
         (strcmp(addr.sun_path + prefix_size, name) == 0)) {
-        // It is what we think it is
         return fd;
     }
     return -1;

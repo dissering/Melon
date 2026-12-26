@@ -39,9 +39,6 @@ struct ThreadKeyCleanup {
 class RuntimeState {
  public:
   RuntimeState() {
-    // Bionic reserves two keys for libc and jemalloc before application code
-    // can allocate a key. Keep the externally visible allocation range and
-    // capacity identical without routing those internal slots to the host.
     slots_[0].sequence.store(kSequenceInUseBit, std::memory_order_relaxed);
     slots_[1].sequence.store(kSequenceInUseBit, std::memory_order_relaxed);
   }
@@ -177,18 +174,10 @@ class RuntimeState {
   std::array<KeySlot, kBionicPthreadKeyCount> slots_{};
 };
 
-// The process-global Bionic ABI runtime intentionally outlives TLS destructors
-// so host thread teardown cannot observe a destroyed registry. Eager creation
-// also removes a C++ guard-variable check from every getspecific hot-path call.
 RuntimeState* const g_runtime_state = new RuntimeState();
 
 RuntimeState& State() noexcept { return *g_runtime_state; }
 
-// Keep the read-mostly storage trivially destructible. A non-trivial TLS
-// object makes GCC emit a guard check and a possible __cxa_thread_atexit call
-// in every getspecific invocation, even after the thread has been initialized.
-// Roblox calls getspecific from its scheduler and HttpClient inner loops, so
-// register cleanup only on the first setspecific call instead.
 thread_local ThreadKeyData g_thread_key_data;
 thread_local ThreadKeyCleanup g_thread_key_cleanup;
 
@@ -205,7 +194,7 @@ ThreadKeyCleanup::~ThreadKeyCleanup() {
   State().Clean(&g_thread_key_data);
 }
 
-}  // namespace
+}
 
 BionicPthreadKeyRuntime& BionicPthreadKeyRuntime::Instance() noexcept {
   static BionicPthreadKeyRuntime* const runtime = new BionicPthreadKeyRuntime;
@@ -237,7 +226,7 @@ bool IsBionicPthreadKey(pthread_key_t key) noexcept {
          index < kBionicPthreadKeyCount;
 }
 
-}  // namespace melon::compat
+}
 
 extern "C" int melon_bionic_pthread_key_create(
     pthread_key_t* key, void (*destructor)(void*)) {

@@ -40,7 +40,6 @@ static void MallocFree(benchmark::State& state) {
 
 static void BM_stdlib_malloc_free_default(benchmark::State& state) {
 #if defined(__BIONIC__)
-  // The default is expected to be a zero decay time.
   mallopt(M_DECAY_TIME, 0);
 #endif
 
@@ -75,7 +74,6 @@ static void CallocFree(benchmark::State& state) {
 
 static void BM_stdlib_calloc_free_default(benchmark::State& state) {
 #if defined(__BIONIC__)
-  // The default is expected to be a zero decay time.
   mallopt(M_DECAY_TIME, 0);
 #endif
 
@@ -102,7 +100,7 @@ static void MallocMultiple(benchmark::State& state, size_t nbytes, size_t numAll
       benchmark::DoNotOptimize(ptrs[i] = reinterpret_cast<uint8_t*>(malloc(nbytes)));
       MakeAllocationResident(ptrs[i], nbytes, pagesize);
     }
-    state.PauseTiming(); // Stop timers while freeing pointers.
+    state.PauseTiming();
     for (size_t i = 0; i < numAllocs; i++) {
       free(ptrs[i]);
     }
@@ -115,7 +113,6 @@ static void MallocMultiple(benchmark::State& state, size_t nbytes, size_t numAll
 void BM_stdlib_malloc_forty_default(benchmark::State& state) {
 
 #if defined(__BIONIC__)
-  // The default is expected to be a zero decay time.
   mallopt(M_DECAY_TIME, 0);
 #endif
 
@@ -136,7 +133,6 @@ BIONIC_BENCHMARK_WITH_ARG(BM_stdlib_malloc_forty_decay1, "AT_COMMON_SIZES");
 
 void BM_stdlib_malloc_multiple_8192_allocs_default(benchmark::State& state) {
 #if defined(__BIONIC__)
-  // The default is expected to be a zero decay time.
   mallopt(M_DECAY_TIME, 0);
 #endif
 

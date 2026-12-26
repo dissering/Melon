@@ -1,4 +1,3 @@
-/*	$OpenBSD: strncpy.c,v 1.8 2015/08/31 02:53:57 guenther Exp $	*/
 
 /*-
  * Copyright (c) 1990 The Regents of the University of California.
@@ -34,10 +33,6 @@
 
 #include <string.h>
 
-/*
- * Copy src to dst, truncating or null-padding to always copy n bytes.
- * Return dst.
- */
 char *
 strncpy(char *dst, const char *src, size_t n)
 {
@@ -47,7 +42,6 @@ strncpy(char *dst, const char *src, size_t n)
 
 		do {
 			if ((*d++ = *s++) == 0) {
-				/* NUL pad the remaining n-1 bytes */
 				while (--n != 0)
 					*d++ = 0;
 				break;

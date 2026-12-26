@@ -15,7 +15,6 @@ fn main() {
     }
 
     if rustc < 88 {
-        // https://doc.rust-lang.org/std/hint/fn.select_unpredictable.html
         println!("cargo:rustc-cfg=zmij_no_select_unpredictable");
     }
 

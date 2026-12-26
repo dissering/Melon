@@ -1,9 +1,6 @@
 // Copyright 2026 dissering
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The frame-rate policy and Roblox settings XML writes live in the Rust
-// frame-rate-policy crate (crates/frame-rate-policy); this file is the
-// thin C++ wrapper behind the unchanged header API.
 #include "runtime/frame_rate_policy.h"
 
 #include <string>
@@ -63,7 +60,7 @@ std::string TakeString(char* text) {
   return result;
 }
 
-}  // namespace
+}
 
 FrameRatePolicy ParseFrameRatePolicy(std::string_view value) {
   const std::string text(value);
@@ -128,5 +125,5 @@ std::string DescribeRobloxQualitySettings(
   return TakeString(melon_fps_describe_quality(root.c_str()));
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

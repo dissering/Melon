@@ -47,7 +47,6 @@ void format_string(std::string* str, const std::vector<std::pair<std::string, st
       const std::string& replacement = param.second;
       if (str->substr(pos + 1, token.size()) == token) {
         str->replace(pos, token.size() + 1, replacement);
-        // -1 to compensate for the ++pos below.
         pos += replacement.size() - 1;
         break;
       } else if (str->substr(pos + 1, token.size() + 2) == "{" + token + "}") {
@@ -56,7 +55,6 @@ void format_string(std::string* str, const std::vector<std::pair<std::string, st
         break;
       }
     }
-    // Skip $ in case it did not match any of the known substitutions.
     ++pos;
   }
 }
@@ -74,7 +72,6 @@ std::string dirname(const char* path) {
 }
 
 bool normalize_path(const char* path, std::string* normalized_path) {
-  // Input should be an absolute path
   if (path[0] != '/') {
     PRINT("normalize_path - invalid input: \"%s\", the input path should be absolute", path);
     return false;
@@ -99,7 +96,6 @@ bool normalize_path(const char* path, std::string* normalized_path) {
           while (out_ptr > buf && *--out_ptr != '/') {
           }
           if (in_ptr[0] == 0) {
-            // retain '/' (or write the initial '/' for "/..")
             *out_ptr++ = '/';
           }
           continue;
@@ -147,10 +143,6 @@ bool parse_zip_path(const char* input_path, std::string* zip_path, std::string* 
   const char* const path = normalized_path.c_str();
   TRACE("Trying zip file open from path \"%s\" -> normalized \"%s\"", input_path, path);
 
-  // Treat an '!/' separator inside a path as the separator between the name
-  // of the zip file on disk and the subdirectory to search within it.
-  // For example, if path is "foo.zip!/bar/bas/x.so", then we search for
-  // "bar/bas/x.so" within "foo.zip".
   const char* const separator = strstr(path, kZipFileSeparator);
   if (separator == nullptr) {
     return false;
@@ -201,7 +193,6 @@ void resolve_paths(std::vector<std::string>& paths,
                    std::vector<std::string>* resolved_paths) {
   resolved_paths->clear();
   for (const auto& path : paths) {
-    // skip empty paths
     if (path.empty()) {
       continue;
     }
@@ -246,8 +237,6 @@ std::string resolve_path(const std::string& path) {
     } else {
       struct stat s;
       if (stat(normalized_path.c_str(), &s) == 0 && S_ISDIR(s.st_mode)) {
-        // Path is not a zip path, but an existing directory. Then add it
-        // although we failed to resolve it. b/119656753
         return normalized_path;
       }
     }

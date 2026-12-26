@@ -16,7 +16,6 @@
 
 #include <gtest/gtest.h>
 
-// membarrier(2) is only supported for bionic builds (b/111199492).
 #if defined(__BIONIC__)
 
 #include <linux/membarrier.h>
@@ -85,21 +84,16 @@ static void TestRegisterAndBarrierCommands(int membarrier_cmd_register,
 
   ScopedErrnoCleaner errno_cleaner;
 
-  // Check barrier use without prior registration.
   if (membarrier_cmd_register == MEMBARRIER_CMD_REGISTER_GLOBAL_EXPEDITED) {
-    // Global barrier use is always okay.
     ASSERT_EQ(0, syscall(__NR_membarrier, membarrier_cmd_barrier, 0));
   } else {
-    // Private barrier should fail.
     ASSERT_EQ(-1, syscall(__NR_membarrier, membarrier_cmd_barrier, 0));
     ASSERT_EQ(EPERM, errno);
     errno = 0;
   }
 
-  // Check registration for barrier succeeds.
   ASSERT_EQ(0, syscall(__NR_membarrier, membarrier_cmd_register, 0));
 
-  // Check barrier use after registration succeeds.
   ASSERT_EQ(0, syscall(__NR_membarrier, membarrier_cmd_barrier, 0));
 }
 
@@ -118,4 +112,4 @@ TEST(membarrier, private_expedited_sync_core) {
                                  MEMBARRIER_CMD_PRIVATE_EXPEDITED_SYNC_CORE);
 }
 
-#endif  // __BIONIC__
+#endif

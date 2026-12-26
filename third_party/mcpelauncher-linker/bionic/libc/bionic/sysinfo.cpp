@@ -37,15 +37,12 @@
 #include "private/ScopedReaddir.h"
 
 static bool __matches_cpuN(const char* s) {
-  // The %c trick is to ensure that we have the anchored match "^cpu[0-9]+$".
   unsigned cpu;
   char dummy;
   return (sscanf(s, "cpu%u%c", &cpu, &dummy) == 1);
 }
 
 int get_nprocs_conf() {
-  // On x86 kernels you can use /proc/cpuinfo for this, but on ARM kernels offline CPUs disappear
-  // from there. This method works on both.
   ScopedReaddir reader("/sys/devices/system/cpu");
   if (reader.IsBad()) {
     return 1;

@@ -14,7 +14,6 @@
 namespace melon {
 namespace graphics {
 
-// Environment variable naming the trace file the Vulkan adapter writes.
 inline constexpr char kProfileTraceEnvironment[] = "MELON_PROFILE_TRACE";
 
 struct TraceArg {
@@ -22,27 +21,18 @@ struct TraceArg {
   std::int64_t value;
 };
 
-// CLOCK_MONOTONIC in nanoseconds.
 std::uint64_t TraceClockNanos();
-// CPU time used so far by the calling thread, in nanoseconds.
 std::uint64_t TraceThreadCpuNanos();
-// CPU time used so far by every thread of the process, in nanoseconds.
 std::uint64_t TraceProcessCpuNanos();
 
-// CPU time spent between two successive presents.
 struct FrameCpuSample {
   double process_ms = 0;
-  // Set only when the previous present came from the same thread; thread CPU
-  // clocks of different threads cannot be subtracted.
   bool has_thread = false;
   double thread_ms = 0;
 };
 
-// Turns CPU clocks read at each present into per-frame CPU time.
-// Thread-safe.
 class FrameCpuSampler final {
  public:
-  // Returns false for the first present, which ends no frame.
   bool Sample(std::uint64_t thread_id, std::uint64_t thread_cpu_ns,
               std::uint64_t process_cpu_ns, FrameCpuSample* sample);
 
@@ -54,13 +44,6 @@ class FrameCpuSampler final {
   std::uint64_t previous_process_cpu_ns_ = 0;
 };
 
-// Writes the Trace Event Format JSON array read by chrome://tracing and
-// ui.perfetto.dev. Recording threads only format into a shared buffer; a
-// background thread owns file writes, so disk stalls do not land inside the
-// measured calls. Events are written in arrival order. Each write ends the
-// file with the closing bracket, so a killed session leaves a loadable trace
-// holding everything written before it died.
-// Names, categories, and keys must outlive the call.
 class ChromeTraceWriter final {
  public:
   static std::unique_ptr<ChromeTraceWriter> Open(
@@ -70,19 +53,14 @@ class ChromeTraceWriter final {
   ChromeTraceWriter(const ChromeTraceWriter&) = delete;
   ChromeTraceWriter& operator=(const ChromeTraceWriter&) = delete;
 
-  // A complete ("X") slice on the calling thread. Slices on one thread must
-  // nest, which scoped timing gives.
   void Slice(const char* name, const char* category, std::uint64_t start_ns,
              std::uint64_t end_ns, std::initializer_list<TraceArg> args = {});
   void Slice(const char* name, const char* category, std::uint64_t start_ns,
              std::uint64_t end_ns, const TraceArg* args,
              std::size_t arg_count);
-  // A counter ("C") sample; each name becomes one counter track.
   void Counter(const char* name, std::uint64_t timestamp_ns, double value);
 
-  // Returns once every event recorded before the call is on disk.
   void Flush();
-  // Flushes, closes the file, and drops later events. Idempotent.
   void Close();
 
  private:
@@ -93,7 +71,7 @@ class ChromeTraceWriter final {
 
   std::FILE* file_;
   const int owner_pid_;
-  std::mutex file_mutex_;  // Guards file_ and spare_.
+  std::mutex file_mutex_;
   std::string spare_;
   std::mutex mutex_;
   std::condition_variable wake_;
@@ -104,12 +82,8 @@ class ChromeTraceWriter final {
   std::thread writer_;
 };
 
-// The process trace named by MELON_PROFILE_TRACE, opened on first use.
-// Null when profiling is off or the file could not be opened. The writer is
-// never destroyed; it is closed when the process exits normally.
 ChromeTraceWriter* ActiveProfileTrace();
 
-// Times its own lifetime as one slice. A null writer records nothing.
 class TraceScope final {
  public:
   TraceScope(ChromeTraceWriter* writer, const char* name,
@@ -127,7 +101,6 @@ class TraceScope final {
   TraceScope(const TraceScope&) = delete;
   TraceScope& operator=(const TraceScope&) = delete;
 
-  // Keeps the first kMaxArgs arguments.
   void Arg(const char* key, std::int64_t value) {
     if (writer_ != nullptr && arg_count_ < kMaxArgs) {
       args_[arg_count_++] = {key, value};
@@ -144,7 +117,7 @@ class TraceScope final {
   std::size_t arg_count_ = 0;
 };
 
-}  // namespace graphics
-}  // namespace melon
+}
+}
 
-#endif  // MELON_GRAPHICS_CHROME_TRACE_WRITER_H_
+#endif

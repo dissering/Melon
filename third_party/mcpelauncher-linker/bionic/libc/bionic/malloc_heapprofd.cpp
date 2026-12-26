@@ -50,37 +50,12 @@ static constexpr char kHeapprofdSharedLib[] = "heapprofd_client.so";
 static constexpr char kHeapprofdPrefix[] = "heapprofd";
 static constexpr char kHeapprofdPropertyEnable[] = "heapprofd.enable";
 
-// The logic for triggering heapprofd (at runtime) is as follows:
-// 1. A reserved profiling signal is received by the process, its si_value
-//    discriminating between different handlers. For the case of heapprofd,
-//    HandleHeapprofdSignal is called.
-// 2. If the initialization is not already in flight
-//    (gHeapprofdInitInProgress is false), the malloc hook is set to
-//    point at InitHeapprofdHook, and gHeapprofdInitInProgress is set to
-//    true.
-// 3. The next malloc call enters InitHeapprofdHook, which removes the malloc
-//    hook, and spawns a detached pthread to run the InitHeapprofd task.
-//    (gHeapprofdInitHookInstalled atomic is used to perform this once.)
-// 4. InitHeapprofd, on a dedicated pthread, loads the heapprofd client library,
-//    installs the full set of heapprofd hooks, and invokes the client's
-//    initializer. The dedicated pthread then terminates.
-// 5. gHeapprofdInitInProgress and gHeapprofdInitHookInstalled are
-//    reset to false such that heapprofd can be reinitialized. Reinitialization
-//    means that a new profiling session is started, and any still active is
-//    torn down.
-//
-// The incremental hooking and a dedicated task thread are used since we cannot
-// do heavy work within a signal handler, or when blocking a malloc invocation.
 
-// The handle returned by dlopen when previously loading the heapprofd
-// hooks. nullptr if shared library has not been already been loaded.
 static _Atomic (void*) gHeapprofdHandle = nullptr;
 
 static _Atomic bool gHeapprofdInitInProgress = false;
 static _Atomic bool gHeapprofdInitHookInstalled = false;
 
-// Set to true if the process has enabled malloc_debug or malloc_hooks, which
-// are incompatible (and take precedence over) heapprofd.
 static _Atomic bool gHeapprofdIncompatibleHooks = false;
 
 extern "C" void* MallocInitHeapprofdHook(size_t);
@@ -90,7 +65,7 @@ static constexpr MallocDispatch __heapprofd_init_dispatch
     Malloc(calloc),
     Malloc(free),
     Malloc(mallinfo),
-    MallocInitHeapprofdHook, // malloc replacement
+    MallocInitHeapprofdHook,
     Malloc(malloc_usable_size),
     Malloc(memalign),
     Malloc(posix_memalign),
@@ -138,8 +113,6 @@ static bool GetHeapprofdProgramProperty(char* data, size_t size) {
     error_log("%s: Overflow reading cmdline", getprogname());
     return false;
   }
-  // For consistency with what we do with Java app cmdlines, trim everything
-  // after the @ sign of the first arg.
   char* first_at = static_cast<char*>(memchr(cmdline, '@', rd));
   if (first_at != nullptr && first_at < first_arg) {
     *first_at = '\0';
@@ -148,13 +121,11 @@ static bool GetHeapprofdProgramProperty(char* data, size_t size) {
 
   char* start = static_cast<char*>(memrchr(cmdline, '/', first_arg - cmdline));
   if (start == first_arg) {
-    // The first argument ended in a slash.
     error_log("%s: cmdline ends in /", getprogname());
     return false;
   } else if (start == nullptr) {
     start = cmdline;
   } else {
-    // Skip the /.
     start++;
   }
 
@@ -163,27 +134,16 @@ static bool GetHeapprofdProgramProperty(char* data, size_t size) {
     error_log("%s: overflow constructing heapprofd property.", getprogname());
     return false;
   }
-  // + 1 to also copy the trailing null byte.
   memcpy(data + kHeapprofdProgramPropertyPrefixSize, start, name_size + 1);
   return true;
 }
 
-// Runtime triggering entry-point. Two possible call sites:
-// * when receiving a profiling signal with a si_value indicating heapprofd.
-// * when a Zygote child is marking itself as profileable, and there's a
-//   matching profiling request for this process (in which case heapprofd client
-//   is loaded synchronously).
-// In both cases, the caller is responsible for verifying that the process is
-// considered profileable.
 void HandleHeapprofdSignal() {
   if (atomic_load_explicit(&gHeapprofdIncompatibleHooks, memory_order_acquire)) {
     error_log("%s: not enabling heapprofd, malloc_debug/malloc_hooks are enabled.", getprogname());
     return;
   }
 
-  // Checking this variable is only necessary when this could conflict with
-  // the change to enable the allocation limit. All other places will
-  // not ever have a conflict modifying the globals.
   if (!atomic_exchange(&gGlobalsMutating, true)) {
     if (!atomic_exchange(&gHeapprofdInitInProgress, true)) {
       __libc_globals.mutate([](libc_globals* globals) {
@@ -196,15 +156,9 @@ void HandleHeapprofdSignal() {
     }
     atomic_store(&gGlobalsMutating, false);
   }
-  // Otherwise, we're racing against malloc_limit's enable logic (at most once
-  // per process, and a niche feature). This is highly unlikely, so simply give
-  // up if it does happen.
 }
 
 bool HeapprofdShouldLoad() {
-  // First check for heapprofd.enable. If it is set to "all", enable
-  // heapprofd for all processes. Otherwise, check heapprofd.enable.${prog},
-  // if it is set and not 0, enable heap profiling for this process.
   char property_value[PROP_VALUE_MAX];
   if (__system_property_get(kHeapprofdPropertyEnable, property_value) == 0) {
     return false;
@@ -263,8 +217,6 @@ static void* InitHeapprofd(void*) {
   });
   pthread_mutex_unlock(&gGlobalsMutateLock);
 
-  // Allow to install hook again to re-initialize heap profiling after the
-  // current session finished.
   atomic_store(&gHeapprofdInitHookInstalled, false);
   return nullptr;
 }
@@ -295,10 +247,7 @@ extern "C" void* MallocInitHeapprofdHook(size_t bytes) {
 }
 
 bool HeapprofdInitZygoteChildProfiling() {
-  // Conditionally start "from startup" profiling.
   if (HeapprofdShouldLoad()) {
-    // Directly call the signal handler codepath (properly protects against
-    // concurrent invocations).
     HandleHeapprofdSignal();
   }
   return true;

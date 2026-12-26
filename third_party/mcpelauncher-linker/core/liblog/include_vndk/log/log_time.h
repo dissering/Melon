@@ -19,7 +19,6 @@
 
 #include <stdint.h>
 
-/* struct log_time is a wire-format variant of struct timespec */
 #ifndef NS_PER_SEC
 #define NS_PER_SEC 1000000000ULL
 #endif
@@ -34,7 +33,6 @@
 #define __struct_log_time_defined
 
 #define LOG_TIME_SEC(t) ((t)->tv_sec)
-/* next power of two after NS_PER_SEC */
 #define LOG_TIME_NSEC(t) ((t)->tv_nsec & (UINT32_MAX >> 2))
 
 typedef struct log_time {
@@ -44,4 +42,4 @@ typedef struct log_time {
 
 #endif
 
-#endif /* _LIBS_LOG_LOG_TIME_H */
+#endif

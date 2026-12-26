@@ -39,7 +39,6 @@
 #include <linux/elf.h>
 #include <linux/elf-em.h>
 
-/* http://www.sco.com/developers/gabi/latest/ch4.intro.html */
 typedef __u64 Elf32_Xword;
 typedef __s64 Elf32_Sxword;
 
@@ -57,7 +56,6 @@ typedef struct {
   } a_un;
 } Elf64_auxv_t;
 
-/* http://www.sco.com/developers/gabi/latest/ch4.sheader.html */
 typedef struct {
   Elf32_Word ch_type;
   Elf32_Word ch_size;
@@ -84,7 +82,6 @@ typedef struct {
   Elf64_Word l_version;
   Elf64_Word l_flags;
 } Elf64_Lib;
-/* ElfW(Lib)::l_flags values. */
 #define LL_NONE 0x0
 #define LL_EXACT_MATCH 0x1
 #define LL_IGNORE_INT_VER 0x2
@@ -119,10 +116,8 @@ typedef struct {
   Elf64_Half si_boundto;
   Elf64_Half si_flags;
 } Elf64_Syminfo;
-/* ElfW(Syminfo)::si_boundto values. */
 #define SYMINFO_BT_SELF 0xffff
 #define SYMINFO_BT_PARENT 0xfffe
-/* ElfW(Syminfo)::si_flags values. */
 #define SYMINFO_FLG_DIRECT 0x1
 #define SYMINFO_FLG_PASSTHRU 0x2
 #define SYMINFO_FLG_COPY 0x4
@@ -193,47 +188,44 @@ typedef struct {
   Elf64_Word vna_next;
 } Elf64_Vernaux;
 
-/* Relocation table entry for relative (in section of type SHT_RELR). */
 typedef Elf32_Word Elf32_Relr;
 typedef Elf64_Xword Elf64_Relr;
 
-/* http://www.sco.com/developers/gabi/latest/ch5.dynamic.html */
 #define DF_ORIGIN     0x00000001
 #define DF_SYMBOLIC   0x00000002
 #define DF_TEXTREL    0x00000004
 #define DF_BIND_NOW   0x00000008
 #define DF_STATIC_TLS 0x00000010
 
-#define DF_1_NOW        0x00000001 /* Perform complete relocation processing. */
-#define DF_1_GLOBAL     0x00000002 /* implies RTLD_GLOBAL */
+#define DF_1_NOW        0x00000001
+#define DF_1_GLOBAL     0x00000002
 #define DF_1_GROUP      0x00000004
-#define DF_1_NODELETE   0x00000008 /* implies RTLD_NODELETE */
+#define DF_1_NODELETE   0x00000008
 #define DF_1_LOADFLTR   0x00000010
 #define DF_1_INITFIRST  0x00000020
-#define DF_1_NOOPEN     0x00000040 /* Object can not be used with dlopen(3) */
+#define DF_1_NOOPEN     0x00000040
 #define DF_1_ORIGIN     0x00000080
 #define DF_1_DIRECT     0x00000100
 #define DF_1_TRANS      0x00000200
 #define DF_1_INTERPOSE  0x00000400
 #define DF_1_NODEFLIB   0x00000800
-#define DF_1_NODUMP     0x00001000 /* Object cannot be dumped with dldump(3) */
+#define DF_1_NODUMP     0x00001000
 #define DF_1_CONFALT    0x00002000
 #define DF_1_ENDFILTEE  0x00004000
 #define DF_1_DISPRELDNE 0x00008000
 #define DF_1_DISPRELPND 0x00010000
 #define DF_1_NODIRECT   0x00020000
-#define DF_1_IGNMULDEF  0x00040000 /* Internal use */
-#define DF_1_NOKSYMS    0x00080000 /* Internal use */
-#define DF_1_NOHDR      0x00100000 /* Internal use */
+#define DF_1_IGNMULDEF  0x00040000
+#define DF_1_NOKSYMS    0x00080000
+#define DF_1_NOHDR      0x00100000
 #define DF_1_EDITED     0x00200000
-#define DF_1_NORELOC    0x00400000 /* Internal use */
+#define DF_1_NORELOC    0x00400000
 #define DF_1_SYMINTPOSE 0x00800000
 #define DF_1_GLOBAUDIT  0x01000000
 #define DF_1_SINGLETON  0x02000000
 #define DF_1_STUB       0x04000000
 #define DF_1_PIE        0x08000000
 
-/* http://www.sco.com/developers/gabi/latest/ch5.dynamic.html */
 #define DT_BIND_NOW 24
 #define DT_INIT_ARRAY 25
 #define DT_FINI_ARRAY 26
@@ -241,7 +233,6 @@ typedef Elf64_Xword Elf64_Relr;
 #define DT_FINI_ARRAYSZ 28
 #define DT_RUNPATH 29
 #define DT_FLAGS 30
-/* glibc and BSD disagree for DT_ENCODING; glibc looks wrong. */
 #define DT_PREINIT_ARRAY 32
 #define DT_PREINIT_ARRAYSZ 33
 #define DT_RELRSZ 35
@@ -252,23 +243,20 @@ typedef Elf64_Xword Elf64_Relr;
 #define DT_TLSDESC_PLT 0x6ffffef6
 #define DT_TLSDESC_GOT 0x6ffffef7
 
-/* http://www.sco.com/developers/gabi/latest/ch4.eheader.html */
 #define EI_ABIVERSION 8
 #undef EI_PAD
 #define EI_PAD 9
 
-/* http://www.sco.com/developers/gabi/latest/ch4.sheader.html */
 #define ELFCOMPRESS_ZLIB 1
 #define ELFCOMPRESS_LOOS 0x60000000
 #define ELFCOMPRESS_HIOS 0x6fffffff
 #define ELFCOMPRESS_LOPROC 0x70000000
 #define ELFCOMPRESS_HIPROC 0x7fffffff
 
-/* http://www.sco.com/developers/gabi/latest/ch4.eheader.html */
-#define ELFOSABI_SYSV 0 /* Synonym for ELFOSABI_NONE used by valgrind. */
+#define ELFOSABI_SYSV 0
 #define ELFOSABI_HPUX 1
 #define ELFOSABI_NETBSD 2
-#define ELFOSABI_GNU 3 /* Synonym for ELFOSABI_LINUX. */
+#define ELFOSABI_GNU 3
 #define ELFOSABI_SOLARIS 6
 #define ELFOSABI_AIX 7
 #define ELFOSABI_IRIX 8
@@ -284,18 +272,15 @@ typedef Elf64_Xword Elf64_Relr;
 #define ELFOSABI_OPENVOS 18
 #define ELFOSABI_ARM_AEABI 64
 
-/* http://www.sco.com/developers/gabi/latest/ch4.reloc.html */
 #define ELF32_R_INFO(sym, type) ((((Elf32_Word)sym) << 8) | ((type) & 0xff))
 #define ELF64_R_INFO(sym, type) ((((Elf64_Xword)sym) << 32) | ((type) & 0xffffffff))
 
-/* http://www.sco.com/developers/gabi/latest/ch4.symtab.html */
 #undef ELF_ST_TYPE
 #define ELF_ST_TYPE(x) ((x) & 0xf)
 #define ELF_ST_INFO(b,t) (((b) << 4) + ((t) & 0xf))
 #define ELF32_ST_INFO(b,t) ELF_ST_INFO(b,t)
 #define ELF64_ST_INFO(b,t) ELF_ST_INFO(b,t)
 
-/* http://www.sco.com/developers/gabi/latest/ch4.eheader.html */
 #define EM_S370 9
 #define EM_VPP500 17
 #define EM_960 19
@@ -445,16 +430,13 @@ typedef Elf64_Xword Elf64_Relr;
 #define EM_AMDGPU 224
 #define EM_RISCV 243
 
-/* http://www.sco.com/developers/gabi/latest/ch4.eheader.html */
 #define ET_LOOS 0xfe00
 #define ET_HIOS 0xfeff
 
-/* http://www.sco.com/developers/gabi/latest/ch4.sheader.html */
 #define GRP_COMDAT 0x1
 #define GRP_MASKOS   0x0ff00000
 #define GRP_MASKPROC 0xf0000000
 
-/* http://www.sco.com/developers/gabi/latest/ch5.pheader.html */
 #define PF_X 0x1
 #define PF_W 0x2
 #define PF_R 0x4
@@ -468,7 +450,6 @@ typedef Elf64_Xword Elf64_Relr;
 #define STB_LOPROC 13
 #define STB_HIPROC 15
 
-/* http://www.sco.com/developers/gabi/latest/ch4.sheader.html */
 #define SHF_MERGE 0x10
 #define SHF_STRINGS 0x20
 #define SHF_INFO_LINK 0x40
@@ -480,12 +461,10 @@ typedef Elf64_Xword Elf64_Relr;
 #define SHF_MASKOS 0x0ff00000
 #define SHF_MASKPROC 0xf0000000
 
-/* http://www.sco.com/developers/gabi/latest/ch4.sheader.html */
 #define SHN_LOOS 0xff20
 #define SHN_HIOS 0xff3f
 #define SHN_XINDEX 0xffff
 
-/* http://www.sco.com/developers/gabi/latest/ch4.sheader.html */
 #define SHT_INIT_ARRAY 14
 #define SHT_FINI_ARRAY 15
 #define SHT_PREINIT_ARRAY 16
@@ -497,23 +476,19 @@ typedef Elf64_Xword Elf64_Relr;
 #define SHT_LOOS 0x60000000
 #define SHT_HIOS 0x6fffffff
 
-/* http://www.sco.com/developers/gabi/latest/ch4.symtab.html */
 #define STN_UNDEF 0
 
-/* http://www.sco.com/developers/gabi/latest/ch4.symtab.html */
 #define STT_GNU_IFUNC 10
 #define STT_LOOS 10
 #define STT_HIOS 12
 #define STT_LOPROC 13
 #define STT_HIPROC 15
 
-/* http://www.sco.com/developers/gabi/latest/ch4.symtab.html */
 #define STV_DEFAULT 0
 #define STV_INTERNAL 1
 #define STV_HIDDEN 2
 #define STV_PROTECTED 3
 
-/* The kernel uses NT_PRFPREG but glibc also offers NT_FPREGSET */
 #define NT_FPREGSET NT_PRFPREG
 
 #define ELF_NOTE_GNU "GNU"
@@ -526,31 +501,15 @@ typedef Elf64_Xword Elf64_Relr;
 #define VER_NDX_LOCAL 0
 #define VER_NDX_GLOBAL 1
 
-/*
- * Experimental support for SHT_RELR sections. For details, see proposal
- * at https://groups.google.com/forum/#!topic/generic-abi/bX460iggiKg.
- *
- * This was eventually replaced by SHT_RELR and DT_RELR (which are identical
- * other than their different constants), but those constants are only
- * supported by the OS in API levels >= 30.
- */
 #define SHT_ANDROID_RELR 0x6fffff00
 #define DT_ANDROID_RELR 0x6fffe000
 #define DT_ANDROID_RELRSZ 0x6fffe001
 #define DT_ANDROID_RELRENT 0x6fffe003
 #define DT_ANDROID_RELRCOUNT 0x6fffe005
 
-/*
- * Android compressed REL/RELA sections. These were generated by the relocation
- * packer in old versions of Android, and can be generated directly by lld
- * with https://reviews.llvm.org/D39152.
- *
- * This was replaced by SHT_ANDROID_RELR in API level 28 (but is supported
- * in all API levels >= 23).
- */
 #define SHT_ANDROID_REL 0x60000001
 #define SHT_ANDROID_RELA 0x60000002
-#define DT_ANDROID_REL 0x6000000f // DT_LOOS + 2
-#define DT_ANDROID_RELSZ 0x60000010 // DT_LOOS + 3
-#define DT_ANDROID_RELA 0x60000011 // DT_LOOS + 4
-#define DT_ANDROID_RELASZ 0x60000012 // DT_LOOS + 5
+#define DT_ANDROID_REL 0x6000000f
+#define DT_ANDROID_RELSZ 0x60000010
+#define DT_ANDROID_RELA 0x60000011
+#define DT_ANDROID_RELASZ 0x60000012

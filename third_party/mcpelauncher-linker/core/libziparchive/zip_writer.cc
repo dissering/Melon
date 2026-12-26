@@ -20,7 +20,7 @@
 #include <sys/stat.h>
 #include <zlib.h>
 #include <cstdio>
-#define DEF_MEM_LEVEL 8  // normally in zutil.h?
+#define DEF_MEM_LEVEL 8
 
 #include <memory>
 #include <vector>
@@ -38,34 +38,25 @@
     __builtin_add_overflow(_x, -1, &_x2) ? 1 : ((_x2 & _x) == 0); \
   })
 
-/* Zip compression methods we support */
 enum {
-  kCompressStored = 0,    // no compression
-  kCompressDeflated = 8,  // standard deflate
+  kCompressStored = 0,
+  kCompressDeflated = 8,
 };
 
-// Size of the output buffer used for compression.
 static const size_t kBufSize = 32768u;
 
-// No error, operation completed successfully.
 static const int32_t kNoError = 0;
 
-// The ZipWriter is in a bad state.
 static const int32_t kInvalidState = -1;
 
-// There was an IO error while writing to disk.
 static const int32_t kIoError = -2;
 
-// The zip entry name was invalid.
 static const int32_t kInvalidEntryName = -3;
 
-// An error occurred in zlib.
 static const int32_t kZlibError = -4;
 
-// The start aligned function was called with the aligned flag.
 static const int32_t kInvalidAlign32Flag = -5;
 
-// The alignment parameter is not a power of 2.
 static const int32_t kInvalidAlignment = -6;
 
 static const char* sErrorCodes[] = {
@@ -91,8 +82,6 @@ ZipWriter::ZipWriter(FILE* f)
       state_(State::kWritingZip),
       z_stream_(nullptr, DeleteZStream),
       buffer_(kBufSize) {
-  // Check if the file is seekable (regular file). If fstat fails, that's fine, subsequent calls
-  // will fail as well.
   struct stat file_stats;
   if (fstat(fileno(f), &file_stats) == 0) {
     seekable_ = S_ISREG(file_stats.st_mode);
@@ -153,7 +142,6 @@ int32_t ZipWriter::StartEntryWithTime(std::string_view path, size_t flags, time_
 }
 
 static void ExtractTimeAndDate(time_t when, uint16_t* out_time, uint16_t* out_date) {
-  /* round up to an even number of seconds */
   when = static_cast<time_t>((static_cast<unsigned long>(when) + 1) & (~1));
 
   struct tm* ptm;
@@ -177,11 +165,8 @@ static void CopyFromFileEntry(const ZipWriter::FileEntry& src, bool use_data_des
                               LocalFileHeader* dst) {
   dst->lfh_signature = LocalFileHeader::kSignature;
   if (use_data_descriptor) {
-    // Set this flag to denote that a DataDescriptor struct will appear after the data,
-    // containing the crc and size fields.
     dst->gpb_flags |= kGPBDDFlagMask;
 
-    // The size and crc fields must be 0.
     dst->compressed_size = 0u;
     dst->uncompressed_size = 0u;
     dst->crc32 = 0u;
@@ -204,7 +189,6 @@ int32_t ZipWriter::StartAlignedEntryWithTime(std::string_view path, size_t flags
     return kInvalidState;
   }
 
-  // Can only have 16535 entries because of zip records.
   if (files_.size() == std::numeric_limits<uint16_t>::max()) {
     return HandleError(kIoError);
   }
@@ -223,7 +207,6 @@ int32_t ZipWriter::StartAlignedEntryWithTime(std::string_view path, size_t flags
   FileEntry file_entry = {};
   file_entry.local_file_header_offset = current_offset_;
   file_entry.path = path;
-  // No support for larger than 4GB files.
   if (file_entry.local_file_header_offset > std::numeric_limits<uint32_t>::max()) {
     return HandleError(kIoError);
   }
@@ -247,15 +230,12 @@ int32_t ZipWriter::StartAlignedEntryWithTime(std::string_view path, size_t flags
   ExtractTimeAndDate(time, &file_entry.last_mod_time, &file_entry.last_mod_date);
 
   off_t offset = current_offset_ + sizeof(LocalFileHeader) + file_entry.path.size();
-  // prepare a pre-zeroed memory page in case when we need to pad some aligned data.
   static constexpr auto kPageSize = 4096;
   static constexpr char kSmallZeroPadding[kPageSize] = {};
-  // use this buffer if our preallocated one is too small
   std::vector<char> zero_padding_big;
   const char* zero_padding = nullptr;
 
   if (alignment != 0 && (offset & (alignment - 1))) {
-    // Pad the extra field so the data will be aligned.
     uint16_t padding = static_cast<uint16_t>(alignment - (offset % alignment));
     file_entry.padding_length = padding;
     offset += padding;
@@ -268,9 +248,7 @@ int32_t ZipWriter::StartAlignedEntryWithTime(std::string_view path, size_t flags
   }
 
   LocalFileHeader header = {};
-  // Always start expecting a data descriptor. When the data has finished being written,
-  // if it is possible to seek back, the GPB flag will reset and the sizes written.
-  CopyFromFileEntry(file_entry, true /*use_data_descriptor*/, &header);
+  CopyFromFileEntry(file_entry, true  , &header);
 
   if (fwrite(&header, sizeof(header), 1, file_) != 1) {
     return HandleError(kIoError);
@@ -318,7 +296,6 @@ int32_t ZipWriter::GetLastEntry(FileEntry* out_entry) {
 int32_t ZipWriter::PrepareDeflate() {
   CHECK(state_ == State::kWritingZip);
 
-  // Initialize the z_stream for compression.
   z_stream_ = std::unique_ptr<z_stream, void (*)(z_stream*)>(new z_stream(), DeleteZStream);
 
 #pragma GCC diagnostic push
@@ -347,7 +324,6 @@ int32_t ZipWriter::WriteBytes(const void* data, size_t len) {
   if (state_ != State::kWritingEntry) {
     return HandleError(kInvalidState);
   }
-  // Need to be able to mark down data correctly.
   if (len + static_cast<uint64_t>(current_file_entry_.uncompressed_size) >
       std::numeric_limits<uint32_t>::max()) {
     return HandleError(kIoError);
@@ -388,19 +364,16 @@ int32_t ZipWriter::CompressBytes(FileEntry* file, const void* data, uint32_t len
   CHECK(z_stream_->next_out != nullptr);
   CHECK(z_stream_->avail_out != 0);
 
-  // Prepare the input.
   z_stream_->next_in = reinterpret_cast<const uint8_t*>(data);
   z_stream_->avail_in = len;
 
   while (z_stream_->avail_in > 0) {
-    // We have more data to compress.
     int zerr = deflate(z_stream_.get(), Z_NO_FLUSH);
     if (zerr != Z_OK) {
       return HandleError(kZlibError);
     }
 
     if (z_stream_->avail_out == 0) {
-      // The output is full, let's write it to disk.
       size_t write_bytes = z_stream_->next_out - buffer_.data();
       if (fwrite(buffer_.data(), 1, write_bytes, file_) != write_bytes) {
         return HandleError(kIoError);
@@ -408,7 +381,6 @@ int32_t ZipWriter::CompressBytes(FileEntry* file, const void* data, uint32_t len
       file->compressed_size += write_bytes;
       current_offset_ += write_bytes;
 
-      // Reset the output buffer for the next input.
       z_stream_->next_out = buffer_.data();
       DCHECK_EQ(buffer_.size(), kBufSize);
       z_stream_->avail_out = static_cast<uint32_t>(buffer_.size());
@@ -423,8 +395,6 @@ int32_t ZipWriter::FlushCompressedBytes(FileEntry* file) {
   CHECK(z_stream_->next_out != nullptr);
   CHECK(z_stream_->avail_out != 0);
 
-  // Keep deflating while there isn't enough space in the buffer to
-  // to complete the compress.
   int zerr;
   while ((zerr = deflate(z_stream_.get(), Z_FINISH)) == Z_OK) {
     CHECK(z_stream_->avail_out == 0);
@@ -456,7 +426,6 @@ int32_t ZipWriter::FlushCompressedBytes(FileEntry* file) {
 }
 
 bool ZipWriter::ShouldUseDataDescriptor() const {
-  // Only use a trailing "data descriptor" if the output isn't seekable.
   return !seekable_;
 }
 
@@ -473,8 +442,6 @@ int32_t ZipWriter::FinishEntry() {
   }
 
   if (ShouldUseDataDescriptor()) {
-    // Some versions of ZIP don't allow STORED data to have a trailing DataDescriptor.
-    // If this file is not seekable, or if the data is compressed, write a DataDescriptor.
     const uint32_t sig = DataDescriptor::kOptSignature;
     if (fwrite(&sig, sizeof(sig), 1, file_) != 1) {
       return HandleError(kIoError);
@@ -489,13 +456,12 @@ int32_t ZipWriter::FinishEntry() {
     }
     current_offset_ += sizeof(DataDescriptor::kOptSignature) + sizeof(dd);
   } else {
-    // Seek back to the header and rewrite to include the size.
     if (fseeko(file_, current_file_entry_.local_file_header_offset, SEEK_SET) != 0) {
       return HandleError(kIoError);
     }
 
     LocalFileHeader header = {};
-    CopyFromFileEntry(current_file_entry_, false /*use_data_descriptor*/, &header);
+    CopyFromFileEntry(current_file_entry_, false  , &header);
 
     if (fwrite(&header, sizeof(header), 1, file_) != 1) {
       return HandleError(kIoError);
@@ -529,10 +495,8 @@ int32_t ZipWriter::Finish() {
     cdr.crc32 = file.crc32;
     cdr.compressed_size = file.compressed_size;
     cdr.uncompressed_size = file.uncompressed_size;
-    // Checked in IsValidEntryName.
     DCHECK_LE(file.path.size(), std::numeric_limits<uint16_t>::max());
     cdr.file_name_length = static_cast<uint16_t>(file.path.size());
-    // Checked in StartAlignedEntryWithTime.
     DCHECK_LE(file.local_file_header_offset, std::numeric_limits<uint32_t>::max());
     cdr.local_file_header_offset = static_cast<uint32_t>(file.local_file_header_offset);
     if (fwrite(&cdr, sizeof(cdr), 1, file_) != 1) {
@@ -550,7 +514,6 @@ int32_t ZipWriter::Finish() {
   er.eocd_signature = EocdRecord::kSignature;
   er.disk_num = 0;
   er.cd_start_disk = 0;
-  // Checked when adding entries.
   DCHECK_LE(files_.size(), std::numeric_limits<uint16_t>::max());
   er.num_records_on_disk = static_cast<uint16_t>(files_.size());
   er.num_records = static_cast<uint16_t>(files_.size());
@@ -566,8 +529,6 @@ int32_t ZipWriter::Finish() {
 
   current_offset_ += sizeof(er);
 
-  // Since we can BackUp() and potentially finish writing at an offset less than one we had
-  // already written at, we must truncate the file.
 
   if (ftruncate(fileno(file_), current_offset_) != 0) {
     return HandleError(kIoError);

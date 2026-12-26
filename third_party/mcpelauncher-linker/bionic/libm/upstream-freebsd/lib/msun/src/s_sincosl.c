@@ -59,12 +59,7 @@ sincosl(long double x, long double *sn, long double *cs)
 
 	ENTERV();
 
-	/* Optimize the case where x is already within range. */
 	if (z.e < M_PI_4) {
-		/*
-		 * If x = +-0 or x is a subnormal number, then sin(x) = x and
-		 * cos(x) = 1.
-		 */
 		if (z.bits.exp == 0) {
 			*sn = x;
 			*cs = 1;
@@ -73,14 +68,12 @@ sincosl(long double x, long double *sn, long double *cs)
 		RETURNV();
 	}
 
-	/* If x = NaN or Inf, then sin(x) and cos(x) are NaN. */
 	if (z.bits.exp == 32767) {
 		*sn = x - x;
 		*cs = x - x;
 		RETURNV();
 	}
 
-	/* Range reduction. */
 	e0 = __ieee754_rem_pio2l(x, y);
 
 	switch (e0 & 3) {

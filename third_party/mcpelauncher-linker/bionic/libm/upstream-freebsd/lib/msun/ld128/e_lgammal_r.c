@@ -1,4 +1,3 @@
-/* @(#)e_lgamma_r.c 1.3 95/01/18 */
 /*
  * ====================================================
  * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -13,11 +12,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/*
- * See e_lgamma_r.c for complete comments.
- *
- * Converted to long double by Steven G. Kargl.
- */
 
 #include "fpmath.h"
 #include "math.h"
@@ -32,10 +26,6 @@ one =  1;
 
 static const long double
 pi  =  3.14159265358979323846264338327950288e+00L;
-/*
- * Domain y in [0x1p-119, 0.28], range ~[-1.4065e-36, 1.4065e-36]:
- * |(lgamma(2 - y) + y / 2) / y - a(y)| < 2**-119.1
- */
 static const long double
 a0  =  7.72156649015328606065120900824024296e-02L,
 a1  =  3.22467033424113218236207583323018498e-01L,
@@ -61,10 +51,6 @@ a20 =  6.42739653024130071866684358960960951e-09L,
 a21 =  3.34491062143649291746195612991870119e-08L,
 a22 = -1.57068547394315223934653011440641472e-08L,
 a23 =  1.30812825422415841213733487745200632e-08L;
-/*
- * Domain x in [tc-0.24, tc+0.28], range ~[-6.3201e-37, 6.3201e-37]:
- * |(lgamma(x) - tf) - t(x - tc)| < 2**-120.3.
- */
 static const long double
 tc  =  1.46163214496836234126265954232572133e+00L,
 tf  = -1.21486290535849608095514557177691584e-01L,
@@ -102,10 +88,6 @@ t29 = -5.64535486432397413273248363550536374e-07L,
 t30 =  3.99357783676275660934903139592727737e-07L,
 t31 = -2.95849029193433121795495215869311610e-07L,
 t32 =  1.37790144435073124976696250804940384e-07L;
-/*
- * Domain y in [-0.1, 0.232], range ~[-1.4046e-37, 1.4181e-37]:
- * |(lgamma(1 + y) + 0.5 * y) / y - u(y) / v(y)| < 2**-122.8
- */
 static const long double
 u0  = -7.72156649015328606065120900824024311e-02L,
 u1  =  4.24082772271938167430983113242482656e-01L,
@@ -129,11 +111,6 @@ v8  =  2.86424622754753198010525786005443539e-02L,
 v9  =  1.35364253570403771005922441442688978e-03L,
 v10 =  1.91514173702398375346658943749580666e-05L,
 v11 = -3.25364686890242327944584691466034268e-08L;
-/*
- * Domain x in (2, 3], range ~[-1.3341e-36, 1.3536e-36]:
- * |(lgamma(y+2) - 0.5 * y) / y - s(y)/r(y)| < 2**-120.1
- * with y = x - 2.
- */
 static const long double
 s0  = -7.72156649015328606065120900824024297e-02L,
 s1  =  1.23221687850916448903914170805852253e-01L,
@@ -158,10 +135,6 @@ r8  =  1.52881761239180800640068128681725702e-04L,
 r9  =  4.63264813762296029824851351257638558e-06L,
 r10 =  5.89461519146957343083848967333671142e-08L,
 r11 =  1.79027678176582527798327441636552968e-10L;
-/*
- * Domain z in [8, 0x1p70], range ~[-9.8214e-35, 9.8214e-35]:
- * |lgamma(x) - (x - 0.5) * (log(x) - 1) - w(1/x)| < 2**-113.0
- */
 static const long double
 w0  =  4.18938533204672741780329736405617738e-01L,
 w1  =  8.33333333333333333333333333332852026e-02L,
@@ -231,23 +204,20 @@ lgammal_r(long double x, int *signgamp)
 
 	EXTRACT_LDBL128_WORDS(hx,lx,llx,x);
 
-    /* purge +-Inf and NaNs */
 	*signgamp = 1;
 	ix = hx&0x7fff;
 	if(ix==0x7fff) return x*x;
 
-   /* purge +-0 and tiny arguments */
 	*signgamp = 1-2*(hx>>15);
-	if(ix<0x3fff-116) {		/* |x|<2**-(p+3), return -log(|x|) */
+	if(ix<0x3fff-116) {
 	    if((ix|lx|llx)==0)
 		return one/vzero;
 	    return -logl(fabsl(x));
 	}
 
-    /* purge negative integers and start evaluation for other x < 0 */
 	if(hx&0x8000) {
 	    *signgamp = 1;
-	    if(ix>=0x3fff+112) 		/* |x|>=2**(p-1), must be -integer */
+	    if(ix>=0x3fff+112)
 		return one/vzero;
 	    t = sin_pil(x);
 	    if(t==zero) return one/vzero;
@@ -256,9 +226,7 @@ lgammal_r(long double x, int *signgamp)
 	    x = -x;
 	}
 
-    /* purge 1 and 2 */
 	if((ix==0x3fff || ix==0x4000) && (lx|llx)==0) r = 0;
-    /* for x < 2.0 */
 	else if(ix<0x4000) {
 	    if(x<=8.9999961853027344e-01) {
 		r = -logl(x);
@@ -295,7 +263,6 @@ lgammal_r(long double x, int *signgamp)
 		r += p1/p2-y/2;
 	    }
 	}
-    /* x < 8.0 */
 	else if(ix<0x4002) {
 	    i = x;
 	    y = x-i;
@@ -304,16 +271,15 @@ lgammal_r(long double x, int *signgamp)
 	    q = one+y*(r1+y*(r2+y*(r3+y*(r4+y*(r5+y*(r6+y*(r7+y*(r8+
 		y*(r9+y*(r10+y*r11))))))))));
 	    r = y/2+p/q;
-	    z = 1;	/* lgamma(1+s) = log(s) + lgamma(s) */
+	    z = 1;
 	    switch(i) {
-	    case 7: z *= (y+6);		/* FALLTHRU */
-	    case 6: z *= (y+5);		/* FALLTHRU */
-	    case 5: z *= (y+4);		/* FALLTHRU */
-	    case 4: z *= (y+3);		/* FALLTHRU */
-	    case 3: z *= (y+2);		/* FALLTHRU */
+	    case 7: z *= (y+6);
+	    case 6: z *= (y+5);
+	    case 5: z *= (y+4);
+	    case 4: z *= (y+3);
+	    case 3: z *= (y+2);
 		    r += logl(z); break;
 	    }
-    /* 8.0 <= x < 2**(p+3) */
 	} else if (ix<0x3fff+116) {
 	    t = logl(x);
 	    z = one/x;
@@ -322,7 +288,6 @@ lgammal_r(long double x, int *signgamp)
 		y*(w9+y*(w10+y*(w11+y*(w12+y*(w13+y*(w14+y*(w15+y*(w16+
 		y*(w17+y*w18)))))))))))))))));
 	    r = (x-half)*(t-one)+w;
-    /* 2**(p+3) <= x <= inf */
 	} else 
 	    r =  x*(logl(x)-1);
 	if(hx&0x8000) r = nadj - r;

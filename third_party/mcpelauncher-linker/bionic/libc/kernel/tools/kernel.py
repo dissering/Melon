@@ -1,67 +1,23 @@
-# this file contains definitions related to the Linux kernel itself
-#
 
-# list here the macros that you know are always defined/undefined when including
-# the kernel headers
-#
 import sys, cpp, re, os.path, string, time
 from defaults import *
 
 verboseSearch = 0
 verboseFind   = 0
 
-########################################################################
-########################################################################
-#####                                                              #####
-#####           H E A D E R   S C A N N E R                        #####
-#####                                                              #####
-########################################################################
-########################################################################
 
 
 class HeaderScanner:
     """a class used to non-recursively detect which Linux kernel headers are
        used by a given set of input source files"""
 
-    # to use the HeaderScanner, do the following:
-    #
-    #    scanner = HeaderScanner()
-    #    for path in <your list of files>:
-    #        scanner.parseFile(path)
-    #
-    #    # get the set of Linux headers included by your files
-    #    headers = scanner.getHeaders()
-    #
-    #    # get the set of of input files that do include Linux headers
-    #    files   = scanner.getFiles()
-    #
-    #    note that the result of getHeaders() is a set of strings, each one
-    #    corresponding to a non-bracketed path name, e.g.:
-    #
-    #        set("linux/types","asm/types.h")
-    #
 
-    # the default algorithm is pretty smart and will analyze the input
-    # files with a custom C pre-processor in order to optimize out macros,
-    # get rid of comments, empty lines, etc..
-    #
-    # this avoids many annoying false positives... !!
-    #
 
-    # this regular expression is used to detect include paths that relate to
-    # the kernel, by default, it selects one of:
-    #    <linux/*>
-    #    <asm/*>
-    #    <asm-generic/*>
-    #    <mtd/*>
-    #
     re_combined_str=\
        r"^.*<((%s)/[\d\w_\+\.\-/]*)>.*$" % string.join(kernel_dirs,"|")
 
     re_combined = re.compile(re_combined_str)
 
-    # some kernel files choose to include files with relative paths (x86 32/64
-    # dispatch for instance)
     re_rel_dir = re.compile(r'^.*"([\d\w_\+\.\-/]+)".*$')
 
     def __init__(self,config={}):
@@ -70,8 +26,8 @@ class HeaderScanner:
         self.config = config
 
     def reset(self,config={}):
-        self.files    = set()  # set of files being parsed for headers
-        self.headers  = {}     # maps headers to set of users
+        self.files    = set()
+        self.headers  = {}
         self.config   = config
 
     def checkInclude(self, line, from_file, kernel_root=None):
@@ -108,9 +64,6 @@ class HeaderScanner:
         if not os.path.exists(path):
             return
 
-        # since tokenizing the file is very slow, we first try a quick grep
-        # to see if this returns any meaningful results. only if this is true
-        # do we do the tokenization"""
         try:
             f = open(path, "rt")
         except:
@@ -160,39 +113,12 @@ class HeaderScanner:
         return self.files.copy()
 
 
-##########################################################################
-##########################################################################
-#####                                                                #####
-#####           H E A D E R   F I N D E R                            #####
-#####                                                                #####
-##########################################################################
-##########################################################################
 
 
 class KernelHeaderFinder:
     """a class used to scan the kernel headers themselves."""
 
-    # this is different
-    #  from a HeaderScanner because we need to translate the path returned by
-    #  HeaderScanner.getHeaders() into possibly architecture-specific ones.
-    #
-    # for example, <asm/XXXX.h> needs to be translated in <asm-ARCH/XXXX.h>
-    # where ARCH is appropriately chosen
 
-    # here's how to use this:
-    #
-    #    scanner = HeaderScanner()
-    #    for path in <your list of user sources>:
-    #        scanner.parseFile(path)
-    #
-    #    used_headers = scanner.getHeaders()
-    #    finder       = KernelHeaderFinder(used_headers, [ "arm", "x86" ],
-    #                                      "<kernel_include_path>")
-    #    all_headers  = finder.scanForAllArchs()
-    #
-    #   not that the result of scanForAllArchs() is a list of relative
-    #   header paths that are not bracketed
-    #
 
     def __init__(self,headers,archs,kernel_root,kernel_config):
         """init a KernelHeaderScanner,
@@ -205,7 +131,6 @@ class KernelHeaderFinder:
 
         if len(kernel_root) > 0 and kernel_root[-1] != "/":
             kernel_root += "/"
-        #print "using kernel_root %s" % kernel_root
         self.archs         = archs
         self.searched      = set(headers)
         self.kernel_root   = kernel_root
@@ -259,7 +184,6 @@ class KernelHeaderFinder:
                 for user in fparser.getHeaderUsers(used):
                     needed[path].add(user)
 
-        # now copy the arch-specific headers into the global list
         for header in needed.keys():
             users = needed[header]
             if not header in self.needed:
@@ -282,15 +206,8 @@ class KernelHeaderFinder:
 
     def getArchHeaders(self,arch):
         """return the set of all <asm/...> headers required by a given architecture"""
-        return set()  # XXX: TODO
+        return set()
 
-#####################################################################################
-#####################################################################################
-#####                                                                           #####
-#####           C O N F I G   P A R S E R                                       #####
-#####                                                                           #####
-#####################################################################################
-#####################################################################################
 
 class ConfigParser:
     """a class used to parse the Linux kernel .config file"""
@@ -303,7 +220,6 @@ class ConfigParser:
     def parseLine(self,line):
         line = string.strip(line)
 
-        # skip empty and comment lines
         if len(line) == 0 or line[0] == "#":
             return
 
@@ -313,7 +229,7 @@ class ConfigParser:
         name  = m.group(1)
         value = m.group(2)
 
-        if name in self.items:  # aarg, duplicate value
+        if name in self.items:
             self.duplicates = True
 
         self.items[name] = value

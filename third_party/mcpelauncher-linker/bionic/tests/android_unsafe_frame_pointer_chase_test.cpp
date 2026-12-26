@@ -20,12 +20,10 @@
 
 #include "platform/bionic/android_unsafe_frame_pointer_chase.h"
 
-// Prevent tail calls inside recurse.
 __attribute__((weak, noinline)) size_t nop(size_t val) {
   return val;
 }
 
-// Call android_unsafe_frame_pointer_chase inside count recurse stack frames.
 __attribute__((weak, noinline)) int recurse(int count, uintptr_t* buf, size_t num_entries) {
   if (count != 0) return nop(recurse(count - 1, buf, num_entries));
   return nop(android_unsafe_frame_pointer_chase(buf, num_entries));
@@ -34,9 +32,6 @@ __attribute__((weak, noinline)) int recurse(int count, uintptr_t* buf, size_t nu
 static constexpr size_t kNumFrames = 32;
 
 static bool CheckFrames(uintptr_t* frames, size_t num_frames) {
-  // We expect one recurse frame calling android_unsafe_frame_pointer_chase, followed by kNumFrames identical
-  // recurse frames calling themselves, followed by at least one frame (the first caller of
-  // recurse).
   if (num_frames < kNumFrames + 2) {
     printf("num_frames (0x%zu) < kNumFrames + 2", num_frames);
     return false;
@@ -95,4 +90,4 @@ TEST(android_unsafe_frame_pointer_chase, pthread) {
   EXPECT_EQ(nullptr, reinterpret_cast<char*>(retval));
 }
 
-#endif // __BIONIC__
+#endif

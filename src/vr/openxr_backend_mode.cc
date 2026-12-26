@@ -56,4 +56,4 @@ const char *VrBackendModeName(VrBackendMode mode) {
   return "disabled";
 }
 
-} // namespace melon::vr
+}

@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The GameMode session state machine, client-library loading (dlmopen
-// namespace isolation), and affinity walk/restore live in the Rust
-// game-mode crate (crates/game-mode); this file is the thin C++ wrapper
-// behind the unchanged header API. The opaque Rust session pointer rides
-// in library_handle_; state_/owns_request_/detail_ mirror Rust state.
 #include "runtime/game_mode.h"
 
 #include <cstddef>
@@ -61,7 +56,7 @@ Function FunctionFromAddress(size_t address) {
   return function;
 }
 
-}  // namespace
+}
 
 CpuAffinityApi HostCpuAffinityApi() {
   CpuAffinityApi api;
@@ -170,10 +165,7 @@ Status GameModeSession::Stop() {
 }
 
 void GameModeSession::CloseLibrary() {
-  // Library lifetime is owned by the Rust session (closed by its
-  // stop/drop paths); the C++ handle field holds the session pointer,
-  // which the destructor releases.
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

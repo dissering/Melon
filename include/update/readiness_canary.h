@@ -20,13 +20,9 @@ enum class CanaryGraphicsBackend {
 
 std::string_view CanaryGraphicsBackendName(CanaryGraphicsBackend backend);
 
-// An empty value preserves the production direct-Vulkan default. Every EGL
-// backend is validated through real OpenGL ES swap evidence.
 bool ParseCanaryGraphicsBackend(std::string_view name,
                                 CanaryGraphicsBackend* backend);
 
-// Optional per-request replacement for the POSIX spawn operation.
-// It follows posix_spawn return/ownership semantics; empty uses posix_spawn.
 using CanarySpawn =
     std::function<int(pid_t*, const char*, const posix_spawn_file_actions_t*,
                       const posix_spawnattr_t*, char* const[], char* const[])>;
@@ -48,7 +44,6 @@ struct CanaryOptions {
 struct CanaryResult {
   std::filesystem::path log_path;
   int exit_code = -1;
-  // Direct posix_spawn return code; zero when spawn was not attempted.
   int spawn_error = 0;
   bool teardown_crash = false;
   std::string error;
@@ -67,6 +62,6 @@ bool ValidateReadinessLog(CanaryGraphicsBackend backend, std::string_view log,
 bool ValidateTeardownCrashLog(CanaryGraphicsBackend backend,
                               std::string_view log, std::string* error);
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_READINESS_CANARY_H_
+#endif

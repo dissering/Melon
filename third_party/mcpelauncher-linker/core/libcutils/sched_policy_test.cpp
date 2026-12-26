@@ -68,8 +68,6 @@ static void AssertPolicy(SchedPolicy expected_policy) {
 
 TEST(SchedPolicy, set_sched_policy) {
     if (!schedboost_enabled()) {
-        // schedboost_enabled() (i.e. CONFIG_CGROUP_SCHEDTUNE) is optional;
-        // it's only needed on devices using energy-aware scheduler.
         GTEST_LOG_(INFO) << "skipping test that requires CONFIG_CGROUP_SCHEDTUNE";
         return;
     }
@@ -87,13 +85,6 @@ TEST(SchedPolicy, set_sched_policy_timerslack) {
         return;
     }
 
-    // A measureable effect of scheduling policy is that the kernel has 800x
-    // greater slack time in waking up a sleeping background thread.
-    //
-    // Look for 10x difference in how long FB and BG threads actually sleep
-    // when trying to sleep for 1 ns.  This difference is large enough not
-    // to happen by chance, but small enough (compared to 800x) to keep inherent
-    // fuzziness in scheduler behavior from causing false negatives.
     const unsigned int BG_FG_SLACK_FACTOR = 10;
 
     ASSERT_EQ(0, set_sched_policy(0, SP_BACKGROUND));

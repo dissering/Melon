@@ -1,4 +1,3 @@
-/*	$OpenBSD: fnmatch.c,v 1.19 2015/08/01 18:11:08 millert Exp $	*/
 
 /* Copyright (c) 2011, VMware, Inc.
  * All rights reserved.
@@ -42,48 +41,6 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
-/* Authored by William A. Rowe Jr. <wrowe; apache.org, vmware.com>, April 2011
- *
- * Derived from The Open Group Base Specifications Issue 7, IEEE Std 1003.1-2008
- * as described in;
- *   http://pubs.opengroup.org/onlinepubs/9699919799/functions/fnmatch.html
- *
- * Filename pattern matches defined in section 2.13, "Pattern Matching Notation"
- * from chapter 2. "Shell Command Language"
- *   http://pubs.opengroup.org/onlinepubs/9699919799/utilities/V3_chap02.html#tag_18_13
- * where; 1. A bracket expression starting with an unquoted <circumflex> '^' 
- * character CONTINUES to specify a non-matching list; 2. an explicit <period> '.' 
- * in a bracket expression matching list, e.g. "[.abc]" does NOT match a leading 
- * <period> in a filename; 3. a <left-square-bracket> '[' which does not introduce
- * a valid bracket expression is treated as an ordinary character; 4. a differing
- * number of consecutive slashes within pattern and string will NOT match;
- * 5. a trailing '\' in FNM_ESCAPE mode is treated as an ordinary '\' character.
- *
- * Bracket expansion defined in section 9.3.5, "RE Bracket Expression",
- * from chapter 9, "Regular Expressions"
- *   http://pubs.opengroup.org/onlinepubs/9699919799/basedefs/V1_chap09.html#tag_09_03_05
- * with no support for collating symbols, equivalence class expressions or 
- * character class expressions.  A partial range expression with a leading 
- * hyphen following a valid range expression will match only the ordinary
- * <hyphen> and the ending character (e.g. "[a-m-z]" will match characters 
- * 'a' through 'm', a <hyphen> '-', or a 'z').
- *
- * Supports BSD extensions FNM_LEADING_DIR to match pattern to the end of one
- * path segment of string, and FNM_CASEFOLD to ignore alpha case.
- *
- * NOTE: Only POSIX/C single byte locales are correctly supported at this time.
- * Notably, non-POSIX locales with FNM_CASEFOLD produce undefined results,
- * particularly in ranges of mixed case (e.g. "[A-z]") or spanning alpha and
- * nonalpha characters within a range.
- *
- * XXX comments below indicate porting required for multi-byte character sets
- * and non-POSIX locale collation orders; requires mbr* APIs to track shift
- * state of pattern and string (rewinding pattern and string repeatedly).
- *
- * Certain parts of the code assume 0x00-0x3F are unique with any MBCS (e.g.
- * UTF-8, SHIFT-JIS, etc).  Any implementation allowing '\' as an alternate
- * path delimiter must be aware that 0x5C is NOT unique within SHIFT-JIS.
- */
 
 #include <fnmatch.h>
 #include <string.h>
@@ -128,20 +85,12 @@ classmatch(const char *pattern, char test, int foldcase, const char **ep)
 		}
 	}
 	if (cc->name == NULL) {
-		/* invalid character class, treat as normal text */
 		*ep = mismatch;
 		rval = RANGE_ERROR;
 	}
 	return(rval);
 }
 
-/* Most MBCS/collation/case issues handled here.  Wildcard '*' is not handled.
- * EOS '\0' and the FNM_PATHNAME '/' delimiters are not advanced over, 
- * however the "\/" sequence is advanced to '/'.
- *
- * Both pattern and string are **char to support pointer increment of arbitrary
- * multibyte characters for the given locale, in a later iteration of this code
- */
 static int fnmatch_ch(const char **pattern, const char **string, int flags)
 {
     const char * const mismatch = *pattern;
@@ -156,12 +105,10 @@ static int fnmatch_ch(const char **pattern, const char **string, int flags)
     {
         ++*pattern;
 
-        /* Handle negation, either leading ! or ^ operators (never both) */
         negate = ((**pattern == '!') || (**pattern == '^'));
         if (negate)
             ++*pattern;
 
-        /* ']' is an ordinary character at the start of the range pattern */
         if (**pattern == ']')
             goto leadingclosebrace;
 
@@ -169,7 +116,6 @@ static int fnmatch_ch(const char **pattern, const char **string, int flags)
         {
             if (**pattern == ']') {
                 ++*pattern;
-                /* XXX: Fix for MBCS character width */
                 ++*string;
                 return (result ^ negate);
             }
@@ -177,16 +123,13 @@ static int fnmatch_ch(const char **pattern, const char **string, int flags)
             if (escape && (**pattern == '\\')) {
                 ++*pattern;
 
-                /* Patterns must be terminated with ']', not EOS */
                 if (!**pattern)
                     break;
             }
 
-            /* Patterns must be terminated with ']' not '/' */
             if (slash && (**pattern == '/'))
                 break;
 
-            /* Match character classes. */
             if (classmatch(*pattern, **string, nocase, pattern)
                 == RANGE_MATCH) {
                 result = 0;
@@ -196,23 +139,14 @@ static int fnmatch_ch(const char **pattern, const char **string, int flags)
                 break;
 
 leadingclosebrace:
-            /* Look at only well-formed range patterns; 
-             * "x-]" is not allowed unless escaped ("x-\]")
-             * XXX: Fix for locale/MBCS character width
-             */
             if (((*pattern)[1] == '-') && ((*pattern)[2] != ']'))
             {
                 startch = *pattern;
                 *pattern += (escape && ((*pattern)[2] == '\\')) ? 3 : 2;
 
-                /* NOT a properly balanced [expr] pattern, EOS terminated 
-                 * or ranges containing a slash in FNM_PATHNAME mode pattern
-                 * fall out to to the rewind and test '[' literal code path
-                 */
                 if (!**pattern || (slash && (**pattern == '/')))
                     break;
 
-                /* XXX: handle locale/MBCS comparison, advance by MBCS char width */
                 if ((**string >= *startch) && (**string <= **pattern))
                     result = 0;
                 else if (nocase && (isupper((unsigned char)**string) ||
@@ -228,7 +162,6 @@ leadingclosebrace:
                 continue;
             }
 
-            /* XXX: handle locale/MBCS comparison, advance by MBCS char width */
             if ((**string == **pattern))
                 result = 0;
             else if (nocase && (isupper((unsigned char)**string) ||
@@ -240,14 +173,10 @@ leadingclosebrace:
             ++*pattern;
         }
 
-        /* NOT a properly balanced [expr] pattern; Rewind
-         * and reset result to test '[' literal
-         */
         *pattern = mismatch;
         result = FNM_NOMATCH;
     }
     else if (**pattern == '?') {
-        /* Optimize '?' match before unescaping **pattern */
         if (!**string || (slash && (**string == '/')))
             return FNM_NOMATCH;
         result = 0;
@@ -257,7 +186,6 @@ leadingclosebrace:
         ++*pattern;
     }
 
-    /* XXX: handle locale/MBCS comparison, advance by the MBCS char width */
     if (**string == **pattern)
         result = 0;
     else if (nocase && (isupper((unsigned char)**string) ||
@@ -266,8 +194,6 @@ leadingclosebrace:
 			tolower((unsigned char)**pattern)))
         result = 0;
 
-    /* Refuse to advance over trailing slash or nulls
-     */
     if (!**string || !**pattern || (slash && ((**string == '/') || (**pattern == '/'))))
         return result;
 
@@ -288,9 +214,6 @@ int fnmatch(const char *pattern, const char *string, int flags)
     const char *dummyptr;
     const char *matchptr;
     int wild;
-    /* For '*' wild processing only; surpress 'used before initialization'
-     * warnings with dummy initialization values;
-     */
     const char *strstartseg = NULL;
     const char *mismatch = NULL;
     int matchlen = 0;
@@ -300,9 +223,6 @@ int fnmatch(const char *pattern, const char *string, int flags)
 
     while (*pattern && *string)
     {
-        /* Pre-decode "\/" which has no special significance, and
-         * match balanced slashes, starting a new segment pattern
-         */
         if (slash && escape && (*pattern == '\\') && (pattern[1] == '/'))
             ++pattern;
         if (slash && (*pattern == '/') && (*string == '/')) {
@@ -311,8 +231,6 @@ int fnmatch(const char *pattern, const char *string, int flags)
         }            
 
 firstsegment:
-        /* At the beginning of each segment, validate leading period behavior.
-         */
         if ((flags & FNM_PERIOD) && (*string == '.'))
         {
             if (*pattern == '.')
@@ -324,10 +242,6 @@ firstsegment:
             ++string;
         }
 
-        /* Determine the end of string segment
-         *
-         * Presumes '/' character is unique, not composite in any MBCS encoding
-         */
         if (slash) {
             strendseg = strchr(string, '/');
             if (!strendseg)
@@ -337,8 +251,6 @@ firstsegment:
             strendseg = strchr(string, '\0');
         }
 
-        /* Allow pattern '*' to be consumed even with no remaining string to match
-         */
         while (*pattern)
         {
             if ((string > strendseg)
@@ -350,19 +262,15 @@ firstsegment:
                                       && (pattern[1] == '/'))))
                 break;
 
-            /* Reduce groups of '*' and '?' to n '?' matches
-             * followed by one '*' test for simplicity
-             */
             for (wild = 0; ((*pattern == '*') || (*pattern == '?')); ++pattern)
             {
                 if (*pattern == '*') {
                     wild = 1;
                 }
-                else if (string < strendseg) {  /* && (*pattern == '?') */
-                    /* XXX: Advance 1 char for MBCS locale */
+                else if (string < strendseg) {
                     ++string;
                 }
-                else {  /* (string >= strendseg) && (*pattern == '?') */
+                else {
                     return FNM_NOMATCH;
                 }
             }
@@ -372,9 +280,6 @@ firstsegment:
                 strstartseg = string;
                 mismatch = pattern;
 
-                /* Count fixed (non '*') char matches remaining in pattern
-                 * excluding '/' (or "\/") and '*'
-                 */
                 for (matchptr = pattern, matchlen = 0; 1; ++matchlen)
                 {
                     if ((*matchptr == '\0') 
@@ -382,10 +287,6 @@ firstsegment:
                                       || (escape && (*matchptr == '\\')
                                                  && (matchptr[1] == '/')))))
                     {
-                        /* Compare precisely this many trailing string chars,
-                         * the resulting match needs no wildcard loop
-                         */
-                        /* XXX: Adjust for MBCS */
                         if (string + matchlen > strendseg)
                             return FNM_NOMATCH;
 
@@ -396,21 +297,12 @@ firstsegment:
 
                     if (*matchptr == '*')
                     {
-                        /* Ensure at least this many trailing string chars remain
-                         * for the first comparison
-                         */
-                        /* XXX: Adjust for MBCS */
                         if (string + matchlen > strendseg)
                             return FNM_NOMATCH;
 
-                        /* Begin first wild comparison at the current position */
                         break;
                     }
 
-                    /* Skip forward in pattern by a single character match
-                     * Use a dummy fnmatch_ch() test to count one "[range]" escape
-                     */ 
-                    /* XXX: Adjust for MBCS */
                     if (escape && (*matchptr == '\\') && matchptr[1]) {
                         matchptr += 2;
                     }
@@ -424,12 +316,8 @@ firstsegment:
                 }
             }
 
-            /* Incrementally match string against the pattern
-             */
             while (*pattern && (string < strendseg))
             {
-                /* Success; begin a new wild pattern search
-                 */
                 if (*pattern == '*')
                     break;
 
@@ -439,17 +327,10 @@ firstsegment:
                                          && (pattern[1] == '/'))))
                     break;
 
-                /* Compare ch's (the pattern is advanced over "\/" to the '/',
-                 * but slashes will mismatch, and are not consumed)
-                 */
                 if (!fnmatch_ch(&pattern, &string, flags))
                     continue;
 
-                /* Failed to match, loop against next char offset of string segment 
-                 * until not enough string chars remain to match the fixed pattern
-                 */
                 if (wild) {
-                    /* XXX: Advance 1 char for MBCS locale */
                     string = ++strstartseg;
                     if (string + matchlen > strendseg)
                         return FNM_NOMATCH;
@@ -474,11 +355,8 @@ firstsegment:
             return 0;
     }
 
-    /* Where both pattern and string are at EOS, declare success
-     */
     if (!*string && !*pattern)
         return 0;
 
-    /* pattern didn't match to the end of string */
     return FNM_NOMATCH;
 }

@@ -1,20 +1,3 @@
-//! Melon - a simple CLI-only Roblox launcher for Linux.
-//!
-//! Melon is a small Rust front-end around the Melon C++ core binary
-//! (`melon-core`, the standalone Melon C++ core built from this repository).
-//! There is no settings UI: everything is edited in one JSON file:
-//!
-//!     ${XDG_CONFIG_HOME:-~/.config}/melon/config.json
-//!
-//! Run `melon` to open Roblox. `melon init` creates the config file
-//! with defaults; delete the file and run `melon init` again to reset.
-//! Invalid JSON stops the launch instead of being silently ignored.
-//!
-//! Multi-instance: `melon play --instance alt` (or
-//! `melon instance start alt`) runs a second, fully isolated Roblox
-//! (own config/session/data dirs under
-//! `${XDG_STATE_HOME:-~/.local/state}/melon/instances/<name>/`),
-//! so several instances/accounts can run side by side.
 
 #![recursion_limit = "256"]
 
@@ -79,7 +62,6 @@ instance config on first launch). One running process per instance.
 Flags after `--` are passed through to the backend unchanged.
 "#;
 
-// ---------------------------------------------------------------- defaults
 
 fn defaults() -> Value {
     json!({
@@ -172,7 +154,6 @@ fn defaults() -> Value {
     })
 }
 
-// ------------------------------------------------------------------- paths
 
 fn home_dir() -> PathBuf {
     env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."))
@@ -220,7 +201,6 @@ fn instances_root() -> PathBuf {
     state_home().join("melon/instances")
 }
 
-/// Main (default) instance core config dir: `<config>/melon` unless overridden.
 fn main_backend_dir(cfg: &Value) -> PathBuf {
     let custom = get_str(cfg, "backend_config_dir");
     if !custom.trim().is_empty() {
@@ -237,7 +217,6 @@ fn asset_overlay_dir(cfg: &Value) -> PathBuf {
     data_home().join("melon/asset_overlay")
 }
 
-// -------------------------------------------------------------- instances
 
 #[derive(Clone, Debug)]
 struct Instance {
@@ -296,8 +275,6 @@ fn resolve_instance_homes(
     }
     let record = state_home.join("melon/instances").join(&name);
     let inst_cfg_home = record.join("config");
-    // Isolated backend dir mirrors the main backend dir's folder name
-    // ("melon" for the standalone core; the folder name follows the configured backend directory).
     let backend_folder = main_backend
         .file_name()
         .map(|s| s.to_string_lossy().to_string())
@@ -379,7 +356,6 @@ fn pretty(v: &Value) -> String {
     serde_json::to_string_pretty(v).unwrap_or_else(|_| "{}".to_string())
 }
 
-// ------------------------------------------------------------ config load
 
 fn get_str(cfg: &Value, key: &str) -> String {
     cfg.get(key).and_then(|v| v.as_str()).unwrap_or("").to_string()
@@ -423,8 +399,6 @@ fn read_raw_config() -> Result<Value, String> {
     Ok(value)
 }
 
-/// Keys removed from the schema (optimizations are built in, overlays
-/// were removed). Accepted in old config files without warning, ignored.
 const DEPRECATED_KEYS: &[&str] = &[
     "vsync",
     "enable_gamemode",
@@ -579,14 +553,12 @@ fn resolve_graphics(cfg: &Value) -> Option<String> {
         return Some("opengl".to_string());
     }
     match cfg.get("graphics_backend") {
-        // "auto" = try Vulkan first (the core default), like Elixir's Automatic.
         Some(Value::String(s)) if s == "auto" => Some("direct-vulkan".to_string()),
         Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
         _ => None,
     }
 }
 
-// ------------------------------------------------------- backend yaml sync
 
 fn yaml_scalar(v: &Value) -> String {
     match v {
@@ -690,7 +662,6 @@ fn yaml_set(text: &str, path: &[&str], value: &Value) -> String {
         }
     }
 
-    // Ensure parent sections exist.
     for depth in 1..path.len() {
         let sub = &path[..depth];
         if find_section(&lines, sub).is_none() {
@@ -717,7 +688,6 @@ fn yaml_set(text: &str, path: &[&str], value: &Value) -> String {
 }
 
 fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
-    // The core reads `updates.melon` for its own update checks.
     let mut pairs: Vec<(Vec<&'static str>, Value)> = vec![
         (vec!["device"], json!(resolve_device(cfg))),
         (vec!["auth", "use_libsecret"], json!(get_bool(cfg, "use_libsecret"))),
@@ -766,9 +736,6 @@ fn sync_values(cfg: &Value) -> Vec<(Vec<&'static str>, Value)> {
             pairs.push((vec!["graphics", "frame_rate_limit"], v.clone()));
         }
     }
-    // Built-in optimizations (no toggles): automatic present mode
-    // (follows refresh rate + frame cap), texture compression and
-    // smooth texture loading always on.
     pairs.push((vec!["graphics", "vsync"], json!("auto")));
     pairs.push((vec!["graphics", "texture_compression"], json!(true)));
     pairs.push((vec!["graphics", "smooth_texture_loading"], json!(true)));
@@ -800,7 +767,6 @@ fn normalize_fflag(v: &Value) -> String {
     }
 }
 
-/// Returns (merged flags to write, flag names to remove from backend file).
 fn collect_fflags(cfg: &Value) -> (BTreeMap<String, String>, Vec<String>) {
     let mut out: BTreeMap<String, String> = BTreeMap::new();
     let mut removals: Vec<String> = Vec::new();
@@ -840,7 +806,6 @@ fn sync_backend_config(cfg: &Value, instance: &Instance) -> Result<(PathBuf, Pat
     let mut text = if yaml_path.exists() {
         fs::read_to_string(&yaml_path).map_err(|e| format!("cannot read {}: {e}", yaml_path.display()))?
     } else if instance.isolated && main_dir.join("config.yaml").exists() {
-        // Seed a new instance from the main instance's backend config.
         fs::read_to_string(main_dir.join("config.yaml"))
             .map_err(|e| format!("cannot read {}: {e}", main_dir.join("config.yaml").display()))?
     } else {
@@ -895,7 +860,6 @@ fn sync_backend_config(cfg: &Value, instance: &Instance) -> Result<(PathBuf, Pat
     Ok((yaml_path, fflags_path))
 }
 
-// ----------------------------------------------------------------- history
 
 fn read_history(limit: Option<usize>) -> Vec<Value> {
     let path = history_path();
@@ -915,8 +879,6 @@ fn read_history(limit: Option<usize>) -> Vec<Value> {
 
 fn record_history(cfg: &Value, instance_name: &str, uri: &str, started: i64, duration: f64, exit_code: Option<i32>) {
     if !get_bool(cfg, "history_enabled") && cfg.get("history_enabled").is_some() {
-        // Explicit false (defaults give true for a missing key only via merge,
-        // and load_config always merges defaults, so present+false = off).
         return;
     }
     let path = history_path();
@@ -947,7 +909,6 @@ fn record_history(cfg: &Value, instance_name: &str, uri: &str, started: i64, dur
     }
 }
 
-// ------------------------------------------------------------------ launch
 
 fn is_executable(path: &Path) -> bool {
     fs::metadata(path).map(|m| m.permissions().mode() & 0o111 != 0).unwrap_or(false)
@@ -1039,9 +1000,6 @@ fn build_env(cfg: &Value, instance: &Instance, render_width: Option<&str>, rende
         set("XDG_CONFIG_HOME", instance.cfg_home.to_string_lossy().to_string(), &mut env);
         set("XDG_DATA_HOME", instance.data_home.to_string_lossy().to_string(), &mut env);
         set("XDG_STATE_HOME", instance.state_home.to_string_lossy().to_string(), &mut env);
-        // Distinct roots per instance: the core locks per data root, so
-        // isolated instances run side by side instead of hitting
-        // "An instance of Melon is already running".
         set("MELON_MULTI_INSTANCE", "1".to_string(), &mut env);
     }
     if let Some(obj) = cfg.get("env").and_then(|v| v.as_object()) {
@@ -1157,9 +1115,6 @@ fn parse_play(argv: &[String]) -> Result<ParsedPlay, String> {
     Ok(p)
 }
 
-/// Isolated instances share the default instance's downloaded payloads
-/// (symlink) instead of re-downloading Roblox per instance. An existing
-/// real payloads dir is left untouched.
 fn ensure_shared_payloads(instance: &Instance) {
     if !instance.isolated {
         return;
@@ -1170,8 +1125,6 @@ fn ensure_shared_payloads(instance: &Instance) {
         if meta.file_type().is_symlink() {
             return;
         }
-        // An empty real dir (from an aborted first launch) gives way to the
-        // shared link; a populated one is left untouched.
         let empty = link.is_dir()
             && fs::read_dir(&link).map(|mut d| d.next().is_none()).unwrap_or(false);
         if !empty {
@@ -1198,7 +1151,6 @@ fn play(argv: &[String]) -> i32 {
         }
     };
 
-    // Profile precedence: --profile > instance_profiles[instance] > active_profile.
     let mut cfg = match load_config(parsed.profile.as_deref()) {
         Ok(c) => c,
         Err(e) => {
@@ -1232,9 +1184,6 @@ fn play(argv: &[String]) -> i32 {
             return 1;
         }
     };
-    // Built-in multi-instance: opening `melon` again while the default
-    // instance is running starts the next free instance (2, 3, ...)
-    // instead of colliding with it. Explicit --instance is respected.
     if parsed.instance.is_none() && !instance.isolated && get_bool(&cfg, "multi_instance") {
         if let Some(pid) = running_pid(&instance.record_dir) {
             for n in 2..100 {
@@ -1405,7 +1354,6 @@ fn play(argv: &[String]) -> i32 {
     }
 }
 
-// ------------------------------------------------------------------ updates
 
 fn version_parts(s: &str) -> Vec<u64> {
     s.trim()
@@ -1637,7 +1585,6 @@ fn do_update_check(
     apply: bool,
     verbose: bool,
 ) -> Result<(), String> {
-    // Clear stale interrupted-check temp dirs (older than an hour).
     let tmp_root = state_home().join("melon/update-tmp");
     if let Ok(entries) = fs::read_dir(&tmp_root) {
         for entry in entries.flatten() {
@@ -1745,8 +1692,6 @@ fn maybe_auto_update(cfg: &Value, _instance: &Instance, backend: &str) {
     if interval > 0 && now_secs() - last < interval {
         return;
     }
-    // Run the check on a side thread so a slow network never delays
-    // the game launch; notices print to stderr when it finishes.
     let backend_path = PathBuf::from(backend);
     let cfg_owned = cfg.clone();
     let apply = mode == "auto";
@@ -1890,7 +1835,6 @@ fn cmd_install(argv: &[String]) -> Result<i32, String> {
     }
 }
 
-// ---------------------------------------------------------------- commands
 
 fn cmd_init(argv: &[String]) -> Result<i32, String> {
     let force = argv.iter().any(|a| a == "--force");
@@ -2277,9 +2221,6 @@ fn cmd_history(argv: &[String]) -> Result<i32, String> {
 }
 
 fn cmd_rejoin(argv: &[String]) -> Result<i32, String> {
-    // Optional selector: `melon rejoin [TEXT]` rejoins the most recent
-    // launch whose URI contains TEXT (e.g. a placeId), like Elixir's
-    // per-game Details -> rejoin. Remaining argv are play flags.
     let (selector, rest): (Option<String>, &[String]) = match argv.first() {
         Some(first) if !first.starts_with('-') => (Some(first.clone()), &argv[1..]),
         _ => (None, argv),
@@ -2711,7 +2652,6 @@ fn cmd_uninstall_handler(_argv: &[String]) -> Result<i32, String> {
     Ok(0)
 }
 
-// --------------------------------------------------------------------- main
 
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -2764,7 +2704,6 @@ fn finish(result: Result<i32, String>) -> i32 {
     }
 }
 
-// -------------------------------------------------------------------- tests
 
 #[cfg(test)]
 mod tests {

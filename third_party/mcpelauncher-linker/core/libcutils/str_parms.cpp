@@ -17,7 +17,6 @@
 #include <cutils/str_parms.h>
 
 #define LOG_TAG "str_params"
-//#define LOG_NDEBUG 0
 
 #define _GNU_SOURCE 1
 #include <errno.h>
@@ -30,13 +29,6 @@
 #include <cutils/memory.h>
 #include <log/log.h>
 
-/* When an object is allocated but not freed in a function,
- * because its ownership is released to other object like a hashmap,
- * call RELEASE_OWNERSHIP to tell the clang analyzer and avoid
- * false warnings about potential memory leak.
- * For now, a "temporary" assignment to global variables
- * is enough to confuse the clang static analyzer.
- */
 #ifdef __clang_analyzer__
 static void *released_pointer;
 #define RELEASE_OWNERSHIP(x) { released_pointer = x; released_pointer = 0; }
@@ -54,7 +46,6 @@ static bool str_eq(void *key_a, void *key_b)
     return !strcmp((const char *)key_a, (const char *)key_b);
 }
 
-/* use djb hash unless we find it inadequate */
 #ifdef __clang__
 __attribute__((no_sanitize("integer")))
 #endif
@@ -91,14 +82,6 @@ static bool remove_pair(void *key, void *value, void *context)
     remove_ctxt* ctxt = static_cast<remove_ctxt*>(context);
     bool should_continue;
 
-    /*
-     * - if key is not supplied, then we are removing all entries,
-     *   so remove key and continue (i.e. return true)
-     * - if key is supplied and matches, then remove it and don't
-     *   continue (return false). Otherwise, return true and keep searching
-     *   for key.
-     *
-     */
     if (!ctxt->key) {
         should_continue = true;
         goto do_remove;
@@ -156,7 +139,7 @@ struct str_parms *str_parms_create_str(const char *_string)
 
     kvpair = strtok_r(str, ";", &tmpstr);
     while (kvpair && *kvpair) {
-        char *eq = strchr(kvpair, '='); /* would love strchrnul */
+        char *eq = strchr(kvpair, '=');
         char *value;
         char *key;
         void *old_val;
@@ -175,7 +158,6 @@ struct str_parms *str_parms_create_str(const char *_string)
             value = strdup("");
         }
 
-        /* if we replaced a value, free it */
         old_val = hashmapPut(str_parms->map, key, value);
         RELEASE_OWNERSHIP(value);
         if (old_val) {
@@ -210,8 +192,6 @@ int str_parms_add_str(struct str_parms *str_parms, const char *key,
     void *tmp_val = NULL;
     void *old_val = NULL;
 
-    // strdup and hashmapPut both set errno on failure.
-    // Set errno to 0 so we can recognize whether anything went wrong.
     int saved_errno = errno;
     errno = 0;
 
@@ -227,17 +207,13 @@ int str_parms_add_str(struct str_parms *str_parms, const char *key,
 
     old_val = hashmapPut(str_parms->map, tmp_key, tmp_val);
     if (old_val == NULL) {
-        // Did hashmapPut fail?
         if (errno == ENOMEM) {
             goto clean_up;
         }
-        // For new keys, hashmap takes ownership of tmp_key and tmp_val.
         RELEASE_OWNERSHIP(tmp_key);
         RELEASE_OWNERSHIP(tmp_val);
         tmp_key = tmp_val = NULL;
     } else {
-        // For existing keys, hashmap takes ownership of tmp_val.
-        // (It also gives up ownership of old_val.)
         RELEASE_OWNERSHIP(tmp_val);
         tmp_val = NULL;
     }
@@ -285,7 +261,6 @@ int str_parms_has_key(struct str_parms *str_parms, const char *key) {
 int str_parms_get_str(struct str_parms *str_parms, const char *key, char *val,
                       int len)
 {
-    // TODO: hashmapGet should take a const* key.
     char* value = static_cast<char*>(hashmapGet(str_parms->map, (void*)key));
     if (value)
         return strlcpy(val, value, len);
@@ -297,7 +272,6 @@ int str_parms_get_int(struct str_parms *str_parms, const char *key, int *val)
 {
     char *end;
 
-    // TODO: hashmapGet should take a const* key.
     char* value = static_cast<char*>(hashmapGet(str_parms->map, (void*)key));
     if (!value)
         return -ENOENT;
@@ -315,7 +289,6 @@ int str_parms_get_float(struct str_parms *str_parms, const char *key,
     float out;
     char *end;
 
-    // TODO: hashmapGet should take a const* key.
     char* value = static_cast<char*>(hashmapGet(str_parms->map, (void*)(key)));
     if (!value)
         return -ENOENT;
@@ -358,7 +331,7 @@ char *str_parms_to_str(struct str_parms *str_parms)
     return (str != NULL) ? str : strdup("");
 }
 
-static bool dump_entry(void* key, void* value, void* /*context*/) {
+static bool dump_entry(void* key, void* value, void*  ) {
     ALOGI("key: '%s' value: '%s'\n", (char *)key, (char *)value);
     return true;
 }

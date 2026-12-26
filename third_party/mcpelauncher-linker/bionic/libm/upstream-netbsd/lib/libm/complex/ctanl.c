@@ -1,4 +1,3 @@
-/* $NetBSD: ctanl.c,v 1.1 2014/10/10 00:48:18 christos Exp $ */
 
 /*-
  * Copyright (c) 2007 The NetBSD Foundation, Inc.
@@ -49,7 +48,6 @@ ctanl(long double complex z)
 		d = _ctansl(z);
 
 	if (d == 0.0L) {
-		/* mtherr ("ctan", OVERFLOW); */
 		w = MAXNUM + MAXNUM * I;
 		return w;
 	}

@@ -29,7 +29,7 @@
 #include <ifaddrs.h>
 
 #include <async_safe/log.h>
-#include <cutils/misc.h>           // FIRST_APPLICATION_UID
+#include <cutils/misc.h>
 #include <errno.h>
 #include <linux/if_packet.h>
 #include <net/if.h>
@@ -44,18 +44,11 @@
 
 #include "bionic_netlink.h"
 
-// The public ifaddrs struct is full of pointers. Rather than track several
-// different allocations, we use a maximally-sized structure with the public
-// part at offset 0, and pointers into its hidden tail.
 struct ifaddrs_storage {
-  // Must come first, so that `ifaddrs_storage` is-a `ifaddrs`.
   ifaddrs ifa;
 
-  // The interface index, so we can match RTM_NEWADDR messages with
-  // earlier RTM_NEWLINK messages (to copy the interface flags).
   int interface_index;
 
-  // Storage for the pointers in `ifa`.
   sockaddr_storage addr;
   sockaddr_storage netmask;
   sockaddr_storage ifa_ifu;
@@ -64,51 +57,31 @@ struct ifaddrs_storage {
   explicit ifaddrs_storage(ifaddrs** list) {
     memset(this, 0, sizeof(*this));
 
-    // push_front onto `list`.
     ifa.ifa_next = *list;
     *list = reinterpret_cast<ifaddrs*>(this);
   }
 
   void SetAddress(int family, const void* data, size_t byteCount) {
-    // The kernel currently uses the order IFA_ADDRESS, IFA_LOCAL, IFA_BROADCAST
-    // in inet_fill_ifaddr, but let's not assume that will always be true...
     if (ifa.ifa_addr == nullptr) {
-      // This is an IFA_ADDRESS and haven't seen an IFA_LOCAL yet, so assume this is the
-      // local address. SetLocalAddress will fix things if we later see an IFA_LOCAL.
       ifa.ifa_addr = CopyAddress(family, data, byteCount, &addr);
     } else {
-      // We already saw an IFA_LOCAL, which implies this is a destination address.
       ifa.ifa_dstaddr = CopyAddress(family, data, byteCount, &ifa_ifu);
     }
   }
 
   void SetBroadcastAddress(int family, const void* data, size_t byteCount) {
-    // ifa_broadaddr and ifa_dstaddr overlap in a union. Unfortunately, it's possible
-    // to have an interface with both. Keeping the last thing the kernel gives us seems
-    // to be glibc 2.19's behavior too, so our choice is being source compatible with
-    // badly-written code that assumes ifa_broadaddr and ifa_dstaddr are interchangeable
-    // or supporting interfaces with both addresses configured. My assumption is that
-    // bad code is more common than weird network interfaces...
     ifa.ifa_broadaddr = CopyAddress(family, data, byteCount, &ifa_ifu);
   }
 
   void SetLocalAddress(int family, const void* data, size_t byteCount) {
-    // The kernel source says "for point-to-point IFA_ADDRESS is DESTINATION address,
-    // local address is supplied in IFA_LOCAL attribute".
-    //   -- http://lxr.free-electrons.com/source/include/uapi/linux/if_addr.h#L17
 
-    // So copy any existing IFA_ADDRESS into ifa_dstaddr...
     if (ifa.ifa_addr != nullptr) {
       ifa.ifa_dstaddr = reinterpret_cast<sockaddr*>(memcpy(&ifa_ifu, &addr, sizeof(addr)));
     }
-    // ...and then put this IFA_LOCAL into ifa_addr.
     ifa.ifa_addr = CopyAddress(family, data, byteCount, &addr);
   }
 
-  // Netlink gives us the prefix length as a bit count. We need to turn
-  // that into a BSD-compatible netmask represented by a sockaddr*.
   void SetNetmask(int family, size_t prefix_length) {
-    // ...and work out the netmask from the prefix length.
     netmask.ss_family = family;
     uint8_t* dst = SockaddrBytes(family, &netmask);
     memset(dst, 0xff, prefix_length / 8);
@@ -127,14 +100,9 @@ struct ifaddrs_storage {
 
  private:
   sockaddr* CopyAddress(int family, const void* data, size_t byteCount, sockaddr_storage* ss) {
-    // Netlink gives us the address family in the header, and the
-    // sockaddr_in or sockaddr_in6 bytes as the payload. We need to
-    // stitch the two bits together into the sockaddr that's part of
-    // our portable interface.
     ss->ss_family = family;
     memcpy(SockaddrBytes(family, ss), data, byteCount);
 
-    // For IPv6 we might also have to set the scope id.
     if (family == AF_INET6 && (IN6_IS_ADDR_LINKLOCAL(data) || IN6_IS_ADDR_MC_LINKLOCAL(data))) {
       reinterpret_cast<sockaddr_in6*>(ss)->sin6_scope_id = interface_index;
     }
@@ -142,8 +110,6 @@ struct ifaddrs_storage {
     return reinterpret_cast<sockaddr*>(ss);
   }
 
-  // Returns a pointer to the first byte in the address data (which is
-  // stored in network byte order).
   uint8_t* SockaddrBytes(int family, sockaddr_storage* ss) {
     if (family == AF_INET) {
       sockaddr_in* ss4 = reinterpret_cast<sockaddr_in*>(ss);
@@ -165,12 +131,10 @@ static void __getifaddrs_callback(void* context, nlmsghdr* hdr) {
   if (hdr->nlmsg_type == RTM_NEWLINK) {
     ifinfomsg* ifi = reinterpret_cast<ifinfomsg*>(NLMSG_DATA(hdr));
 
-    // Create a new ifaddr entry, and set the interface index and flags.
     ifaddrs_storage* new_addr = new ifaddrs_storage(out);
     new_addr->interface_index = ifi->ifi_index;
     new_addr->ifa.ifa_flags = ifi->ifi_flags;
 
-    // Go through the various bits of information and find the name.
     rtattr* rta = IFLA_RTA(ifi);
     size_t rta_len = IFLA_PAYLOAD(hdr);
     while (RTA_OK(rta, rta_len)) {
@@ -195,17 +159,14 @@ static void __getifaddrs_callback(void* context, nlmsghdr* hdr) {
   } else if (hdr->nlmsg_type == RTM_NEWADDR) {
     ifaddrmsg* msg = reinterpret_cast<ifaddrmsg*>(NLMSG_DATA(hdr));
 
-    // We might already know about this interface from an RTM_NEWLINK message.
     const ifaddrs_storage* known_addr = reinterpret_cast<const ifaddrs_storage*>(*out);
     while (known_addr != nullptr && known_addr->interface_index != static_cast<int>(msg->ifa_index)) {
       known_addr = reinterpret_cast<const ifaddrs_storage*>(known_addr->ifa.ifa_next);
     }
 
-    // Create a new ifaddr entry, and set the interface index.
     ifaddrs_storage* new_addr = new ifaddrs_storage(out);
     new_addr->interface_index = static_cast<int>(msg->ifa_index);
 
-    // If this is a known interface, copy what we already know.
     if (known_addr != nullptr) {
       strcpy(new_addr->name, known_addr->name);
       new_addr->ifa.ifa_name = new_addr->name;
@@ -214,8 +175,6 @@ static void __getifaddrs_callback(void* context, nlmsghdr* hdr) {
       new_addr->ifa.ifa_flags = msg->ifa_flags;
     }
 
-    // Go through the various bits of information and find the name, address
-    // and any broadcast/destination address.
     rtattr* rta = IFA_RTA(msg);
     size_t rta_len = IFA_PAYLOAD(hdr);
     while (RTA_OK(rta, rta_len)) {
@@ -228,8 +187,6 @@ static void __getifaddrs_callback(void* context, nlmsghdr* hdr) {
         if (msg->ifa_family == AF_INET) {
           new_addr->SetBroadcastAddress(msg->ifa_family, RTA_DATA(rta), RTA_PAYLOAD(rta));
           if (known_addr == nullptr) {
-            // We did not read the broadcast flag from an RTM_NEWLINK message.
-            // Ensure that it is set.
             new_addr->ifa.ifa_flags |= IFF_BROADCAST;
           }
         }
@@ -268,16 +225,9 @@ static void remove_nameless_interfaces(ifaddrs** list) {
 }
 
 int getifaddrs(ifaddrs** out) {
-  // We construct the result directly into `out`, so terminate the list.
   *out = nullptr;
 
-  // Open the netlink socket and ask for all the links and addresses.
   NetlinkConnection nc;
-  // Simulate kernel behavior on R and above: RTM_GETLINK messages can only be
-  // sent by:
-  // - System apps
-  // - Apps with a target SDK version lower than R
-  // TODO(b/141455849): Remove this check when kernel changes are merged.
   bool getlink_success = false;
   if (getuid() < FIRST_APPLICATION_UID ||
       android_get_application_target_sdk_version() < __ANDROID_API_R__) {
@@ -288,15 +238,12 @@ int getifaddrs(ifaddrs** out) {
 
   if (!getaddr_success) {
     freeifaddrs(*out);
-    // Ensure that callers crash if they forget to check for success.
     *out = nullptr;
     return -1;
   }
 
   if (!getlink_success) {
     async_safe_format_log(ANDROID_LOG_INFO, "ifaddrs", "Failed to send RTM_GETLINK request");
-    // If we weren't able to depend on GETLINK messages, it's possible some
-    // interfaces never got their name set. Remove those.
     remove_nameless_interfaces(out);
   }
 

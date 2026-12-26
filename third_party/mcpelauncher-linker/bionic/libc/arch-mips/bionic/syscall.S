@@ -28,10 +28,6 @@
 
 #include <private/bionic_asm.h>
 
-/*
- * The caller is only required to allocate 16 bytes of stack for a0-a3.
- * syscall has up to 6 arguments, so we need space for the extra two arguments.
- */
 #define STACKSIZE 2*4
 
 ENTRY(syscall)

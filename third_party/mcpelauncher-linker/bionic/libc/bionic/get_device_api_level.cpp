@@ -26,5 +26,5 @@
  * SUCH DAMAGE.
  */
 
-#define __BIONIC_GET_DEVICE_API_LEVEL_INLINE /* Out of line. */
+#define __BIONIC_GET_DEVICE_API_LEVEL_INLINE
 #include <bits/get_device_api_level_inlines.h>

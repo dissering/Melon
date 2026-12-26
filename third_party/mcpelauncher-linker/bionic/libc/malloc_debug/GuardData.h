@@ -37,7 +37,6 @@
 
 #include "OptionData.h"
 
-// Forward declarations.
 class DebugData;
 struct Header;
 class Config;

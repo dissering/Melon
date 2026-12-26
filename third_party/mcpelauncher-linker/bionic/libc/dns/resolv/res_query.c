@@ -1,4 +1,3 @@
-/*	$NetBSD: res_query.c,v 1.7 2006/01/24 17:41:25 christos Exp $	*/
 
 /*
  * Copyright (c) 1988, 1993
@@ -78,7 +77,7 @@ static const char rcsid[] = "Id: res_query.c,v 1.2.2.3.4.2 2004/03/16 12:34:19 m
 #else
 __RCSID("$NetBSD: res_query.c,v 1.7 2006/01/24 17:41:25 christos Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 
 
@@ -103,7 +102,6 @@ __RCSID("$NetBSD: res_query.c,v 1.7 2006/01/24 17:41:25 christos Exp $");
 
 #define DISABLE_HOST_ALIAS 1
 
-/* Options.  Leave them on. */
 #ifndef DEBUG
 #define DEBUG
 #endif
@@ -114,22 +112,12 @@ __RCSID("$NetBSD: res_query.c,v 1.7 2006/01/24 17:41:25 christos Exp $");
 #define MAXPACKET	1024
 #endif
 
-/*
- * Formulate a normal query, send, and await answer.
- * Returned answer is placed in supplied buffer "answer".
- * Perform preliminary check of answer, returning success only
- * if no error is indicated and the answer count is nonzero.
- * Return the size of the response on success, -1 on error.
- * Error number is left in H_ERRNO.
- *
- * Caller must parse answer and determine whether it answers the question.
- */
 int
 res_nquery(res_state statp,
-	   const char *name,	/* domain name */
-	   int class, int type,	/* class and type of query */
-	   u_char *answer,	/* buffer to put answer */
-	   int anslen)		/* size of answer buffer */
+	   const char *name,
+	   int class, int type,
+	   u_char *answer,
+	   int anslen)
 {
 	u_char buf[MAXPACKET];
 	HEADER *hp = (HEADER *)(void *)answer;
@@ -139,7 +127,7 @@ res_nquery(res_state statp,
 	oflags = statp->_flags;
 
 again:
-	hp->rcode = NOERROR;	/* default */
+	hp->rcode = NOERROR;
 
 #ifdef DEBUG
 	if (statp->options & RES_DEBUG)
@@ -164,7 +152,6 @@ again:
 	n = res_nsend(statp, buf, n, answer, anslen);
 	if (n < 0) {
 #ifdef RES_USE_EDNS0
-		/* if the query choked with EDNS0, retry without EDNS0 */
 		if ((statp->options & (RES_USE_EDNS0|RES_USE_DNSSEC)) != 0U &&
 		    ((oflags ^ statp->_flags) & RES_F_EDNS0ERR) != 0) {
 			statp->_flags |= RES_F_EDNS0ERR;
@@ -212,18 +199,12 @@ again:
 	return (n);
 }
 
-/*
- * Formulate a normal query, send, and retrieve answer in supplied buffer.
- * Return the size of the response on success, -1 on error.
- * If enabled, implement search rules until answer or unrecoverable failure
- * is detected.  Error code, if any, is left in H_ERRNO.
- */
 int
 res_nsearch(res_state statp,
-	    const char *name,	/* domain name */
-	    int class, int type,	/* class and type of query */
-	    u_char *answer,	/* buffer to put answer */
-	    int anslen)		/* size of answer */
+	    const char *name,
+	    int class, int type,
+	    u_char *answer,
+	    int anslen)
 {
 	const char *cp, * const *domain;
 	HEADER *hp = (HEADER *)(void *)answer;
@@ -235,7 +216,7 @@ res_nsearch(res_state statp,
 	int searched = 0;
 
 	errno = 0;
-	RES_SET_H_ERRNO(statp, HOST_NOT_FOUND);  /* True if we never query. */
+	RES_SET_H_ERRNO(statp, HOST_NOT_FOUND);
 
 	dots = 0;
 	for (cp = name; *cp != '\0'; cp++)
@@ -244,15 +225,9 @@ res_nsearch(res_state statp,
 	if (cp > name && *--cp == '.')
 		trailing_dot++;
 
-	/* If there aren't any dots, it could be a user-level alias. */
 	if (!dots && (cp = res_hostalias(statp, name, tmp, sizeof tmp))!= NULL)
 		return (res_nquery(statp, cp, class, type, answer, anslen));
 
-	/*
-	 * If there are enough dots in the name, let's just give it a
-	 * try 'as is'. The threshold can be set with the "ndots" option.
-	 * Also, query 'as is', if there is a trailing dot in the name.
-	 */
 	saved_herrno = -1;
 	if (dots >= statp->ndots || trailing_dot) {
 		ret = res_nquerydomain(statp, name, NULL, class, type,
@@ -263,23 +238,10 @@ res_nsearch(res_state statp,
 		tried_as_is++;
 	}
 
-	/*
-	 * We do at least one level of search if
-	 *	- there is no dot and RES_DEFNAME is set, or
-	 *	- there is at least one dot, there is no trailing dot,
-	 *	  and RES_DNSRCH is set.
-	 */
 	if ((!dots && (statp->options & RES_DEFNAMES) != 0U) ||
 	    (dots && !trailing_dot && (statp->options & RES_DNSRCH) != 0U)) {
 		int done = 0;
 
-		/* Unfortunately we need to load network-specific info
-		 * (dns servers, search domains) before
-		 * the domain stuff is tried.  Will have a better
-		 * fix after thread pools are used as this will
-		 * be loaded once for the thread instead of each
-		 * time a query is tried.
-		 */
 		_resolv_populate_res_for_net(statp);
 
 		for (domain = (const char * const *)statp->dnsrch;
@@ -297,19 +259,6 @@ res_nsearch(res_state statp,
 			if (ret > 0)
 				return (ret);
 
-			/*
-			 * If no server present, give up.
-			 * If name isn't found in this domain,
-			 * keep trying higher domains in the search list
-			 * (if that's enabled).
-			 * On a NO_DATA error, keep trying, otherwise
-			 * a wildcard entry of another type could keep us
-			 * from finding this entry higher in the domain.
-			 * If we get some other error (negative answer or
-			 * server failure), then stop searching up,
-			 * but try the input name below in case it's
-			 * fully-qualified.
-			 */
 			if (errno == ECONNREFUSED) {
 				RES_SET_H_ERRNO(statp, TRY_AGAIN);
 				return (-1);
@@ -318,34 +267,22 @@ res_nsearch(res_state statp,
 			switch (statp->res_h_errno) {
 			case NO_DATA:
 				got_nodata++;
-				/* FALLTHROUGH */
 			case HOST_NOT_FOUND:
-				/* keep trying */
 				break;
 			case TRY_AGAIN:
 				if (hp->rcode == SERVFAIL) {
-					/* try next search element, if any */
 					got_servfail++;
 					break;
 				}
-				/* FALLTHROUGH */
 			default:
-				/* anything else implies that we're done */
 				done++;
 			}
 
-			/* if we got here for some reason other than DNSRCH,
-			 * we only wanted one iteration of the loop, so stop.
-			 */
 			if ((statp->options & RES_DNSRCH) == 0U)
 				done++;
 		}
 	}
 
-	/*
-	 * If the query has not already been tried as is then try it
-	 * unless RES_NOTLDQUERY is set and there were no dots.
-	 */
 	if ((dots || !searched || (statp->options & RES_NOTLDQUERY) == 0U) &&
 	    !(tried_as_is || root_on_list)) {
 		ret = res_nquerydomain(statp, name, NULL, class, type,
@@ -354,13 +291,6 @@ res_nsearch(res_state statp,
 			return (ret);
 	}
 
-	/* if we got here, we didn't satisfy the search.
-	 * if we did an initial full query, return that query's H_ERRNO
-	 * (note that we wouldn't be here if that query had succeeded).
-	 * else if we ever got a nodata, send that back as the reason.
-	 * else send back meaningless H_ERRNO, that being the one from
-	 * the last DNSRCH we did.
-	 */
 	if (saved_herrno != -1)
 		RES_SET_H_ERRNO(statp, saved_herrno);
 	else if (got_nodata)
@@ -370,17 +300,13 @@ res_nsearch(res_state statp,
 	return (-1);
 }
 
-/*
- * Perform a call on res_query on the concatenation of name and domain,
- * removing a trailing dot from name if domain is NULL.
- */
 int
 res_nquerydomain(res_state statp,
 	    const char *name,
 	    const char *domain,
-	    int class, int type,	/* class and type of query */
-	    u_char *answer,		/* buffer to put answer */
-	    int anslen)		/* size of answer */
+	    int class, int type,
+	    u_char *answer,
+	    int anslen)
 {
 	char nbuf[MAXDNAME];
 	const char *longname = nbuf;
@@ -392,10 +318,6 @@ res_nquerydomain(res_state statp,
 		       name, domain?domain:"<Nil>", class, type);
 #endif
 	if (domain == NULL) {
-		/*
-		 * Check for trailing '.';
-		 * copy without '.' if present.
-		 */
 		n = strlen(name);
 		if (n >= MAXDNAME) {
 			RES_SET_H_ERRNO(statp, NO_RECOVERY);

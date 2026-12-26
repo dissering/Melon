@@ -13,7 +13,6 @@ top = os.getenv('ANDROID_BUILD_TOP')
 if top is None:
     utils.panic('ANDROID_BUILD_TOP not set.\n')
 
-# Set up the env vars for libclang.
 site.addsitedir(os.path.join(top, 'external/clang/bindings/python'))
 
 import clang.cindex
@@ -26,8 +25,6 @@ from clang.cindex import TokenGroup
 from clang.cindex import TokenKind
 from clang.cindex import TranslationUnit
 
-# Set up LD_LIBRARY_PATH to include libclang.so, libLLVM.so, and etc.
-# Note that setting LD_LIBRARY_PATH with os.putenv() sometimes doesn't help.
 clang.cindex.Config.set_library_file(os.path.join(top, 'prebuilts/sdk/tools/linux/lib64/libclang_android.so'))
 
 from defaults import kCppUndefinedMacro
@@ -40,16 +37,7 @@ debugBlockParser = False
 debugCppExpr = False
 debugOptimIf01 = False
 
-###############################################################################
-###############################################################################
-#####                                                                     #####
-#####           C P P   T O K E N S                                       #####
-#####                                                                     #####
-###############################################################################
-###############################################################################
 
-# the list of supported C-preprocessor tokens
-# plus a couple of C tokens as well
 tokEOF = "\0"
 tokLN = "\n"
 tokSTRINGIFY = "#"
@@ -112,8 +100,6 @@ class Token(clang.cindex.Token):
         self._tu = tu
         self._group = group
         self._cursor = cursor
-        # self.int_data and self.ptr_data are from the base class. But
-        # self.int_data doesn't accept a None value.
         if int_data is not None:
             self.int_data = int_data
         self.ptr_data = ptr_data
@@ -158,10 +144,6 @@ class BadExpectedToken(Exception):
     pass
 
 
-# The __contains__ function in libclang SourceRange class contains a bug. It
-# gives wrong result when dealing with single line range.
-# Bug filed with upstream:
-# http://llvm.org/bugs/show_bug.cgi?id=22243, http://reviews.llvm.org/D7277
 def SourceRange__contains__(self, other):
     """Determine if a given location is inside the range."""
     if not isinstance(other, SourceLocation):
@@ -170,21 +152,16 @@ def SourceRange__contains__(self, other):
         pass
     elif (self.start.file.name != other.file.name or
           other.file.name != self.end.file.name):
-        # same file name
         return False
-    # same file, in between lines
     if self.start.line < other.line < self.end.line:
         return True
-    # same file, same line
     elif self.start.line == other.line == self.end.line:
         if self.start.column <= other.column <= self.end.column:
             return True
     elif self.start.line == other.line:
-        # same file first line
         if self.start.column <= other.column:
             return True
     elif other.line == self.end.line:
-        # same file last line
         if other.column <= self.end.column:
             return True
     return False
@@ -193,13 +170,6 @@ def SourceRange__contains__(self, other):
 SourceRange.__contains__ = SourceRange__contains__
 
 
-################################################################################
-################################################################################
-#####                                                                      #####
-#####           C P P   T O K E N I Z E R                                  #####
-#####                                                                      #####
-################################################################################
-################################################################################
 
 
 class CppTokenizer(object):
@@ -240,8 +210,6 @@ class CppTokenizer(object):
 
         count = int(tokens_count.value)
 
-        # If we get no tokens, no memory was allocated. Be sure not to return
-        # anything and potentially call a destructor on nothing.
         if count < 1:
             return
 
@@ -262,7 +230,6 @@ class CppTokenizer(object):
                           int_data=tokens_array[i].int_data,
                           ptr_data=tokens_array[i].ptr_data,
                           cursor=cursors[i])
-            # We only want non-comment tokens.
             if token.kind != TokenKind.COMMENT:
                 tokens.append(token)
 
@@ -308,8 +275,6 @@ class CppFileTokenizer(CppTokenizer):
         self.parseFile(file_)
 
 
-# Unit testing
-#
 class CppTokenizerTests(unittest.TestCase):
     """CppTokenizer tests."""
 
@@ -356,13 +321,6 @@ class CppTokenizerTests(unittest.TestCase):
                          [("an", 1, 1), ("example", 2, 2)])
 
 
-################################################################################
-################################################################################
-#####                                                                      #####
-#####           C P P   E X P R E S S I O N S                              #####
-#####                                                                      #####
-################################################################################
-################################################################################
 
 
 class CppExpr(object):
@@ -498,7 +456,6 @@ class CppExpr(object):
         if t.id != tokDEFINED:
             return None
 
-        # We have the defined keyword, check the rest.
         self._index += 1
         used_parens = False
         if (self._index < self._num_tokens and
@@ -562,11 +519,6 @@ class CppExpr(object):
         self._index += 1
         return ("call", (name, params))
 
-    # Implements the "precedence climbing" algorithm from
-    # http://www.engr.mun.ca/~theo/Misc/exp_parsing.htm.
-    # The "classic" algorithm would be fine if we were using a tool to
-    # generate the parser, but we're not. Dijkstra's "shunting yard"
-    # algorithm hasn't been necessary yet.
 
     def parseExpression(self, minPrecedence):
         if self._index >= self._num_tokens:
@@ -599,8 +551,6 @@ class CppExpr(object):
             self.expectId(":")
         elif op.id == '+' or op.id == '-' or op.kind == TokenKind.LITERAL:
             primary = self.is_number()
-        # Checking for 'defined' needs to come first now because 'defined' is
-        # recognized as IDENTIFIER.
         elif op.id == tokDEFINED:
             primary = self.is_defined()
         elif op.kind == TokenKind.IDENTIFIER:
@@ -676,7 +626,6 @@ class CppExpr(object):
         if op == "oct":
             return "0%o" % e[1]
         if op == "ident":
-            # XXX: should try to expand
             return e[1]
         if op == "defined":
             return "defined(%s)" % e[1]
@@ -938,13 +887,6 @@ class CppExprTest(unittest.TestCase):
         self.assertEqual(self.get_expr_string("A == 1 || defined(B)"), "A == 1 || defined(B)")
 
 
-################################################################################
-################################################################################
-#####                                                                      #####
-#####          C P P   B L O C K                                           #####
-#####                                                                      #####
-################################################################################
-################################################################################
 
 
 class Block(object):
@@ -1037,7 +979,6 @@ class Block(object):
             if t.id == '{':
                 buf += ' {'
                 result.append(strip_space(buf))
-                # Do not indent if this is extern "C" {
                 if i < 2 or tokens[i-2].id != 'extern' or tokens[i-1].id != '"C"':
                     indent += 2
                 buf = ''
@@ -1047,7 +988,6 @@ class Block(object):
                     indent -= 2
                 if not newline:
                     result.append(strip_space(buf))
-                # Look ahead to determine if it's the end of line.
                 if (i + 1 < len(tokens) and
                     (tokens[i+1].id == ';' or
                      tokens[i+1].id in ['else', '__attribute__',
@@ -1063,7 +1003,6 @@ class Block(object):
                 result.append(strip_space(buf) + ';')
                 buf = ''
                 newline = True
-            # We prefer a new line for each constant in enum.
             elif t.id == ',' and t.cursor.kind == CursorKind.ENUM_DECL:
                 result.append(strip_space(buf) + ',')
                 buf = ''
@@ -1083,11 +1022,6 @@ class Block(object):
 
     def write(self, out, indent):
         """Dump the current block."""
-        # removeWhiteSpace() will sometimes creates non-directive blocks
-        # without any tokens. These come from blocks that only contained
-        # empty lines and spaces. They should not be printed in the final
-        # output, and then should not be counted for this operation.
-        #
         if self.directive is None and not self.tokens:
             return indent
 
@@ -1119,9 +1053,7 @@ class Block(object):
     def __str__(self):
         """Generate the string representation of a given block."""
         if self.directive:
-            # "#if"
             if self.directive == "if":
-                # small optimization to re-generate #ifdef and #ifndef
                 e = self.expr.expr
                 op = e[0]
                 if op == "defined":
@@ -1131,18 +1063,13 @@ class Block(object):
                 else:
                     result = "#if " + str(self.expr)
 
-            # "#define"
             elif self.isDefine():
                 result = "#%s %s" % (self.directive, self.define_id)
                 if self.tokens:
                     result += " "
                 expr = strip_space(' '.join([tok.id for tok in self.tokens]))
-                # remove the space between name and '(' in function call
                 result += re.sub(r'(\w+) \(', r'\1(', expr)
 
-            # "#error"
-            # Concatenating tokens with a space separator, because they may
-            # not be quoted and broken into several tokens
             elif self.directive == "error":
                 result = "#error %s" % ' '.join([tok.id for tok in self.tokens])
 
@@ -1233,10 +1160,6 @@ class BlockList(object):
         for optimized byteorder swap functions and stuff like that.
         """
 
-        # state = NORMAL => normal (i.e. LN + spaces)
-        # state = OTHER_DECL => typedef/struct encountered, ends with ";"
-        # state = VAR_DECL => var declaration encountered, ends with ";"
-        # state = FUNC_DECL => func declaration encountered, ends with "}"
         NORMAL = 0
         OTHER_DECL = 1
         VAR_DECL = 2
@@ -1252,7 +1175,6 @@ class BlockList(object):
         macros = set()
         for block in self.blocks:
             if block.isDirective():
-                # Record all macros.
                 if block.directive == 'define':
                     macro_name = block.define_id
                     paren_index = macro_name.find('(')
@@ -1261,8 +1183,6 @@ class BlockList(object):
                     else:
                         macros.add(macro_name[0:paren_index])
                 blocksInProgress.append(block)
-                # If this is in a function/variable declaration, we might need
-                # to emit the directives alone, so save them separately.
                 blocksOfDirectives.append(block)
                 continue
 
@@ -1276,22 +1196,18 @@ class BlockList(object):
                     depth += 1
                     if (i >= 2 and block.tokens[i-2].id == 'extern' and
                         block.tokens[i-1].id == '"C"'):
-                        # For an extern "C" { pretend as though this is depth 0.
                         depth -= 1
                 elif token_id == '}':
                     if depth > 0:
                         depth -= 1
                     if depth == 0:
                         if state == OTHER_DECL:
-                            # Loop through until we hit the ';'
                             i += 1
                             while i < numTokens:
                                 if block.tokens[i].id == ';':
                                     token_id = ';'
                                     break
                                 i += 1
-                            # If we didn't hit the ';', just consider this the
-                            # terminator any way.
                         terminator = True
                 elif depth == 0:
                     if token_id == ';':
@@ -1304,15 +1220,12 @@ class BlockList(object):
                     elif (state == NORMAL and token_id == '(' and i >= 1 and
                           block.tokens[i-1].kind == TokenKind.IDENTIFIER and
                           block.tokens[i-1].id in macros):
-                        # This is a plain macro being expanded in the header
-                        # which needs to be removed.
                         blocksToKeep.extend(blocksInProgress)
                         if lastTerminatorIndex < i - 1:
                             blocksToKeep.append(Block(block.tokens[lastTerminatorIndex:i-1]))
                         blocksInProgress = []
                         blocksOfDirectives = []
 
-                        # Skip until we see the terminating ')'
                         i += 1
                         paren_depth = 1
                         while i < numTokens:
@@ -1344,7 +1257,6 @@ class BlockList(object):
                         blocksInProgress.append(Block(block.tokens[lastTerminatorIndex:i+1]))
                         blocksToKeep.extend(blocksInProgress)
                     else:
-                        # Only keep the directives found.
                         blocksToKeep.extend(blocksOfDirectives)
                     lastTerminatorIndex = i + 1
                     blocksInProgress = []
@@ -1376,14 +1288,12 @@ class BlockList(object):
                             end = i + 2
                             while end < len(b.tokens) and b.tokens[end].id != '}':
                                 end += 1
-                            end += 1 # Swallow '}'
+                            end += 1
                             while end < len(b.tokens) and b.tokens[end].id != ';':
                                 end += 1
-                            end += 1 # Swallow ';'
-                            # Remove these tokens. We'll replace them later with a #include block.
+                            end += 1
                             b.tokens[i:end] = []
                             made_change = True
-                            # We've just modified b.tokens, so revisit the current offset.
                             continue
                     if tok.kind == TokenKind.IDENTIFIER:
                         if tok.id in replacements:
@@ -1396,7 +1306,6 @@ class BlockList(object):
                     made_change = True
 
             if made_change and b.isIf():
-                # Keep 'expr' in sync with 'tokens'.
                 b.expr = CppExpr(b.tokens)
 
         for extra_include in extra_includes:
@@ -1408,7 +1317,6 @@ class BlockList(object):
 def strip_space(s):
     """Strip out redundant space in a given string."""
 
-    # NOTE: It ought to be more clever to not destroy spaces in string tokens.
     replacements = {' . ': '.',
                     ' [': '[',
                     '[ ': '[',
@@ -1424,7 +1332,6 @@ def strip_space(s):
     for r in replacements:
         result = result.replace(r, replacements[r])
 
-    # Remove the space between function name and the parenthesis.
     result = re.sub(r'(\w+) \(', r'\1(', result)
     return result
 
@@ -1519,12 +1426,9 @@ class BlockParser(object):
                         raise BadExpectedToken("### BAD TOKEN at %s" %
                                                (tokens[i].location))
 
-                    # Skip '#' and 'define'.
                     extent = tokens[i].cursor.extent
                     i += 2
                     id = ''
-                    # We need to separate the id from the remaining of
-                    # the line, especially for the function-like macro.
                     if (i + 1 < len(tokens) and tokens[i+1].id == '(' and
                         (tokens[i].location.column + len(tokens[i].spelling) ==
                          tokens[i+1].location.column)):
@@ -1536,7 +1440,6 @@ class BlockParser(object):
                             i += 1
                     else:
                         id += tokens[i].id
-                        # Advance to the next token that follows the macro id
                         i += 1
 
                     (i, ret) = consume_extent(i, tokens, extent=extent)
@@ -1581,8 +1484,6 @@ class BlockParser(object):
         if buf:
             blocks.append(Block(buf))
 
-        # _parsed=True indicates a successful parsing, although may result an
-        # empty BlockList.
         self._parsed = True
 
         return BlockList(blocks)
@@ -1608,9 +1509,6 @@ class BlockParserTests(unittest.TestCase):
         self.assertEqual(self.get_blocks(["foo", "", "bar"]), ["foo bar"])
 
     def test_hash_with_space(self):
-        # We currently cannot handle the following case with libclang properly.
-        # Fortunately it doesn't appear in current headers.
-        #self.assertEqual(self.get_blocks(["foo", "  #  ", "bar"]), ["foo", "bar"])
         pass
 
     def test_with_comment(self):
@@ -1620,13 +1518,6 @@ class BlockParserTests(unittest.TestCase):
                          ["foo", "#ifdef __KERNEL__", "bar", "#endif"])
 
 
-################################################################################
-################################################################################
-#####                                                                      #####
-#####        B L O C K   L I S T   O P T I M I Z A T I O N                 #####
-#####                                                                      #####
-################################################################################
-################################################################################
 
 
 def find_matching_endif(blocks, i):
@@ -1671,22 +1562,18 @@ def optimize_if01(blocks):
             continue
 
         if r == 0:
-            # if 0 => skip everything until the corresponding #endif
             start_dir = blocks[j].directive
             j = find_matching_endif(blocks, j + 1)
             if j >= n:
-                # unterminated #if 0, finish here
                 break
             dir_ = blocks[j].directive
             if dir_ == "endif":
                 logging.debug("remove 'if 0' .. 'endif' (lines %d to %d)",
                               blocks[i].lineno, blocks[j].lineno)
                 if start_dir == "elif":
-                    # Put an endif since we started with an elif.
                     result += blocks[j:j+1]
                 i = j + 1
             elif dir_ == "else":
-                # convert 'else' into 'if 1'
                 logging.debug("convert 'if 0' .. 'else' into 'if 1' (lines %d "
                               "to %d)", blocks[i].lineno, blocks[j-1].lineno)
                 if start_dir == "elif":
@@ -1696,7 +1583,6 @@ def optimize_if01(blocks):
                 blocks[j].expr = CppExpr(CppStringTokenizer("1").tokens)
                 i = j
             elif dir_ == "elif":
-                # convert 'elif' into 'if'
                 logging.debug("convert 'if 0' .. 'elif' into 'if'")
                 if start_dir == "elif":
                     blocks[j].directive = "elif"
@@ -1705,10 +1591,8 @@ def optimize_if01(blocks):
                 i = j
             continue
 
-        # if 1 => find corresponding endif and remove/transform them
         k = find_matching_endif(blocks, j + 1)
         if k >= n:
-            # unterminated #if 1, finish here
             logging.debug("unterminated 'if 1'")
             result += blocks[j+1:k]
             break
@@ -1719,20 +1603,16 @@ def optimize_if01(blocks):
             logging.debug("convert 'if 1' .. 'endif' (lines %d to %d)",
                           blocks[j].lineno, blocks[k].lineno)
             if start_dir == "elif":
-                # Add the elif in to the results and convert it to an elif 1.
                 blocks[j].tokens = CppStringTokenizer("1").tokens
                 result += blocks[j:j+1]
             result += optimize_if01(blocks[j+1:k])
             if start_dir == "elif":
-                # Add the endif in to the results.
                 result += blocks[k:k+1]
             i = k + 1
         elif dir_ == "else":
-            # convert 'else' into 'if 0'
             logging.debug("convert 'if 1' .. 'else' (lines %d to %d)",
                           blocks[j].lineno, blocks[k].lineno)
             if start_dir == "elif":
-                # Add the elif in to the results and convert it to an elif 1.
                 blocks[j].tokens = CppStringTokenizer("1").tokens
                 result += blocks[j:j+1]
             result += optimize_if01(blocks[j+1:k])
@@ -1743,7 +1623,6 @@ def optimize_if01(blocks):
             blocks[k].expr = CppExpr(CppStringTokenizer("0").tokens)
             i = k
         elif dir_ == "elif":
-            # convert 'elif' into 'if 0'
             logging.debug("convert 'if 1' .. 'elif' (lines %d to %d)",
                           blocks[j].lineno, blocks[k].lineno)
             result += optimize_if01(blocks[j+1:k])

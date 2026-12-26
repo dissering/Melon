@@ -17,7 +17,7 @@ Status MetadataError(const char* operation) {
   return Status::Error(StatusCode::kPlatformError, std::move(message));
 }
 
-}  // namespace
+}
 
 Status ConfigureSdlApplicationMetadata() {
   if (!SDL_SetAppMetadata(kMelonApplicationName, MELON_PROJECT_VERSION,
@@ -30,5 +30,5 @@ Status ConfigureSdlApplicationMetadata() {
   return Status::Ok();
 }
 
-}  // namespace platform
-}  // namespace melon
+}
+}

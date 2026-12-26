@@ -20,8 +20,6 @@
 
 static pthread_once_t atrace_once_control = PTHREAD_ONCE_INIT;
 
-// Set whether tracing is enabled in this process.  This is used to prevent
-// the Zygote process from tracing.
 void atrace_set_tracing_enabled(bool enabled)
 {
     atomic_store_explicit(&atrace_is_enabled, enabled, memory_order_release);
@@ -48,7 +46,6 @@ static void atrace_seq_number_changed(uint32_t prev_seq_no, uint32_t seq_no) {
         return;
     }
 
-    // Someone raced us.
     if (!atomic_compare_exchange_strong(&last_sequence_number, &prev_seq_no, seq_no)) {
         return;
     }

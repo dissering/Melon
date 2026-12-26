@@ -22,18 +22,12 @@ struct ProcessMemoryUsage {
   }
 };
 
-// Parses Linux /proc/<pid>/status memory fields. VmRSS is required; VmSwap is
-// optional because some kernels omit it when swap support is disabled.
-// Threads is optional and stays 0 when absent.
 ProcessMemoryUsage ParseProcessStatusMemory(std::string_view status);
 
 ProcessMemoryUsage ReadCurrentProcessMemory();
 
-// Entries in /proc/self/fd, or -1 when it cannot be read.
 int CountOpenFileDescriptors();
 
-// It watches the current process's actual RSS plus swap and exits with
-// status 137 before a runaway guest can keep exhausting host memory.
 class MemoryLimitWatchdog final {
  public:
   MemoryLimitWatchdog() = default;
@@ -57,7 +51,7 @@ class MemoryLimitWatchdog final {
   bool running_ = false;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_MEMORY_LIMIT_H_
+#endif

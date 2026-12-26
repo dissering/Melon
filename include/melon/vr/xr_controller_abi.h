@@ -4,11 +4,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Plain-C mirror of melon::vr::ControllerDelivery for crossing the
- * dlsym module boundary (XR backend -> input runtime) without exporting C++
- * types or requiring the consumer to link OpenXR. Field order and types are
- * the ABI; both sides include this header. Keep it POD: no constructors, no
- * std, fixed arrays only. */
 
 #ifdef __cplusplus
 extern "C" {
@@ -18,7 +13,6 @@ extern "C" {
 #define MELON_VR_CONTROLLER_BUTTON_COUNT 8
 #define MELON_VR_CONTROLLER_AXIS_COUNT 6
 
-/* Button indices: mirror melon::vr::ControllerButton enum order. */
 enum {
   MELON_VR_BUTTON_TRIGGER = 0,
   MELON_VR_BUTTON_SQUEEZE = 1,
@@ -31,9 +25,9 @@ enum {
 };
 
 typedef struct MelonVrControllerEdge {
-  int32_t hand;    /* 0 = left, 1 = right */
-  int32_t button;  /* MELON_VR_BUTTON_* */
-  int32_t pressed; /* 0/1 */
+  int32_t hand;
+  int32_t button;
+  int32_t pressed;
 } MelonVrControllerEdge;
 
 typedef struct MelonVrControllerDelivery {
@@ -41,12 +35,7 @@ typedef struct MelonVrControllerDelivery {
   uint64_t session_generation;
   int32_t connected[2];
   int32_t connection_changed[2];
-  /* Current button levels per hand (MELON_VR_BUTTON_* order). Used for
-   * resync after queue overflow: the consumer re-delivers every level and the
-   * router's deduplication makes it idempotent. */
   int32_t button_levels[2][MELON_VR_CONTROLLER_BUTTON_COUNT];
-  /* Analog levels in SDL gamepad axis order:
-   * 0=LEFTX 1=LEFTY 2=RIGHTX 3=RIGHTY 4=TRIGGERLEFT 5=TRIGGERRIGHT. */
   float axes[MELON_VR_CONTROLLER_AXIS_COUNT];
   int32_t axes_valid[2];
   int32_t resync;
@@ -54,16 +43,8 @@ typedef struct MelonVrControllerDelivery {
   MelonVrControllerEdge edges[MELON_VR_CONTROLLER_MAX_EDGES];
 } MelonVrControllerDelivery;
 
-/* Pops the next delivery batch produced by the XR backend's once-per-frame
- * action sync. Returns 1 and fills *out when a batch was queued, 0 when the
- * queue is empty or no XR controller layer is active. Inert (returns 0) in
- * non-VR builds and while no backend is armed. */
 typedef int32_t (*MelonVrControllerPopFn)(MelonVrControllerDelivery *out);
 
-/* Queues a vibration request for one hand (0=left, 1=right). amplitude is
- * clamped to [0,1]; duration_ns 0 means the runtime default. Safe from any
- * thread; applied on the next XR sync. No-op when no controller layer is
- * active. */
 typedef void (*MelonVrControllerHapticsFn)(int32_t hand, float amplitude,
                                               uint64_t duration_ns,
                                               float frequency_hz);
@@ -73,4 +54,4 @@ typedef void (*MelonVrControllerStopHapticsFn)(int32_t hand);
 }
 #endif
 
-#endif /* MELON_VR_XR_CONTROLLER_ABI_H_ */
+#endif

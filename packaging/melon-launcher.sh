@@ -516,8 +516,6 @@ if [[ "${1:-}" == --check-system ]]; then
 fi
 
 data_root="${MELON_DATA_ROOT:-${XDG_DATA_HOME:-${HOME}/.local/share}/melon}"
-# The host check is for starting the game. Help and the settings window do
-# not start it, and Settings must open on a host that cannot run it yet.
 starts_game=true
 case "${1:-}" in
   --help|-h|--settings|--show-location) starts_game=false ;;
@@ -537,8 +535,6 @@ export MELON_UPDATE_HELPER="${UPDATE_HELPER}"
 export MELON_UPDATE_CANARY_BIN="${MAIN_BINARY}"
 export MELON_BIN="${MAIN_BINARY}"
 export MELON_PORTABLE_MODE="${ABI_MODE}"
-# AnyLinux relocates executables into its own bin directory. The Bionic
-# adapters stay in the original bundle and must be loaded by exact path.
 export MELON_RUNTIME_LIBRARY_DIR="${BUNDLED_BIN_DIR}"
 
 cd -- "${RUNTIME_ROOT}"

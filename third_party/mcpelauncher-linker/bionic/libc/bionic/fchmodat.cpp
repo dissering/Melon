@@ -43,18 +43,10 @@ int fchmodat(int dirfd, const char* pathname, mode_t mode, int flags) {
   }
 
   if (flags & AT_SYMLINK_NOFOLLOW) {
-    // Emulate AT_SYMLINK_NOFOLLOW using the mechanism described
-    // at https://sourceware.org/bugzilla/show_bug.cgi?id=14578
-    // comment #10
 
     ScopedFd fd(openat(dirfd, pathname, O_PATH | O_NOFOLLOW | O_CLOEXEC));
     if (fd.get() == -1) return -1;
 
-    // POSIX requires that ENOTSUP be returned when the system
-    // doesn't support setting the mode of a symbolic link.
-    // This is true for all Linux kernels.
-    // We rely on the O_PATH compatibility layer added in the
-    // fchmod() function to get errno correct.
     return fchmod(fd.get(), mode);
   }
 

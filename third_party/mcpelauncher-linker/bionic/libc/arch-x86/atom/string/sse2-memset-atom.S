@@ -51,7 +51,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define PUSH(REG)	pushl REG; CFI_PUSH(REG)
 #define POP(REG)	popl REG; CFI_POP(REG)
 
-#define PARMS 8  /* Preserve EBX. */
+#define PARMS 8
 #define DST PARMS
 #define CHR (DST+4)
 #define LEN (CHR+4)
@@ -63,18 +63,15 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #define RETURN		RETURN_END; CFI_PUSH(%ebx)
 #define JMPTBL(I, B)	I - B
 
-/* Load an entry in a jump table into EBX and branch to it.  TABLE is a
-   jump table with relative offsets.   */
 # define BRANCH_TO_JMPTBL_ENTRY(TABLE)				\
-    /* We first load PC into EBX.  */				\
+    				\
     call	__x86.get_pc_thunk.bx;				\
-    /* Get the address of the jump table.  */			\
+    			\
     add		$(TABLE - .), %ebx;				\
-    /* Get the entry and convert the relative offset to the	\
-       absolute address.  */					\
+					\
     add		(%ebx,%ecx,4), %ebx;				\
     add		%ecx, %edx;					\
-    /* We loaded the jump table and adjusted EDX. Go.  */	\
+    	\
     jmp		*%ebx
 
 	.section	.gnu.linkonce.t.__x86.get_pc_thunk.bx,"ax",@progbits
@@ -93,7 +90,7 @@ ENTRY(__memset_chk_atom)
   cmpl CHK_DST_LEN(%esp), %ecx
   jna L(memset_length_loaded)
 
-  POP(%ebx) // Undo ENTRANCE without returning.
+  POP(%ebx)
   jmp __memset_chk_fail
 END(__memset_chk_atom)
 
@@ -106,7 +103,6 @@ ENTRY(memset_atom)
 L(memset_length_loaded):
 	movzbl	CHR(%esp), %eax
 	movb	%al, %ah
-	/* Fill the whole EAX with pattern.  */
 	movl	%eax, %edx
 	shl	$16, %eax
 	or	%edx, %eax
@@ -236,14 +232,11 @@ L(write_3bytes):
 	RETURN
 
 	ALIGN(4)
-/* ECX > 32 and EDX is 4 byte aligned.  */
 L(32bytesormore):
-	/* Fill xmm0 with the pattern.  */
 	movd	%eax, %xmm0
 	pshufd	$0, %xmm0, %xmm0
 	testl	$0xf, %edx
 	jz	L(aligned_16)
-/* ECX > 32 and EDX is not 16 byte aligned.  */
 L(not_aligned_16):
 	movdqu	%xmm0, (%edx)
 	movl	%edx, %eax

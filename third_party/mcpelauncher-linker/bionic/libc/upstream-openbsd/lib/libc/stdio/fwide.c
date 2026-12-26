@@ -1,5 +1,3 @@
-/*	$OpenBSD: fwide.c,v 1.5 2015/08/31 02:53:57 guenther Exp $	*/
-/* $NetBSD: fwide.c,v 1.2 2003/01/18 11:29:54 thorpej Exp $ */
 
 /*-
  * Copyright (c)2001 Citrus Project,
@@ -38,12 +36,6 @@ fwide(FILE *fp, int mode)
 {
 	struct wchar_io_data *wcio;
 
-	/*
-	 * this implementation use only -1, 0, 1
-	 * for mode value.
-	 * (we don't need to do this, but
-	 *  this can make things simpler.)
-	 */
 	if (mode > 0)
 		mode = 1;
 	else if (mode < 0)
@@ -52,7 +44,7 @@ fwide(FILE *fp, int mode)
 	FLOCKFILE(fp);
 	wcio = WCIO_GET(fp);
 	if (!wcio)
-		return 0; /* XXX */
+		return 0;
 
 	if (wcio->wcio_mode == 0 && mode != 0)
 		wcio->wcio_mode = mode;

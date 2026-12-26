@@ -20,9 +20,6 @@
 
 #if !defined(__LP64__)
 
-// The BSD "long double" functions are broken when sizeof(long double) == sizeof(double).
-// Android works around those cases by replacing the broken functions with our own trivial stubs
-// that call the regular "double" function.
 
 long double copysignl(long double a1, long double a2) { return copysign(a1, a2); }
 long double fmaxl(long double a1, long double a2) { return fmax(a1, a2); }
@@ -30,7 +27,7 @@ long double fmodl(long double a1, long double a2) { return fmod(a1, a2); }
 long double fminl(long double a1, long double a2) { return fmin(a1, a2); }
 int ilogbl(long double a1) { return ilogb(a1); }
 long long llrintl(long double a1) { return llrint(a1); }
-#if !defined(__i386__) // x86 has an assembler lrint/lrintl.
+#if !defined(__i386__)
 long lrintl(long double a1) { return lrint(a1); }
 #endif
 long long llroundl(long double a1) { return llround(a1); }
@@ -40,7 +37,6 @@ float nexttowardf(float a1, long double a2) { return nextafterf(a1, (float) a2);
 long double roundl(long double a1) { return round(a1); }
 void sincosl(long double x, long double* s, long double* c) { sincos(x, (double*) s, (double*) c); }
 
-#endif // __LP64__
+#endif
 
-// FreeBSD doesn't have an ld128 implementation of tgammal, so both LP32 and LP64 need this.
 long double tgammal(long double x) { return tgamma(x); }

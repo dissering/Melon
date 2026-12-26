@@ -36,19 +36,10 @@ struct AndroidKeyMapping {
   bool valid() const { return scan_code > 0 && key_code > 0; }
 };
 
-// Maps SDL's USB scancode to the Linux evdev scan code and Android KeyEvent
-// keycode observed by the APK. Unmapped keys are rejected rather than passed
-// through with an ABI-incompatible numeric value.
 AndroidKeyMapping MapSdlKeyToAndroid(uint32_t sdl_scancode, uint32_t sdl_key = 0);
 
-// Translates SDL button numbers to the nativePassMouseButton argument.
-// The first three are Roblox's zero-based MouseButton1/2/3 indices, not Android
-// MotionEvent button bits.
 int32_t MapSdlMouseButtonToRoblox(uint8_t sdl_button);
 
-// Translates SDL gamepad buttons to Android keycodes. SDL3 names face buttons
-// by position, which matches an Xbox layout, so Nintendo pads have them
-// swapped to keep each printed label on its matching A/B/X/Y keycode.
 int32_t MapSdlGamepadButtonToAndroid(
     uint8_t sdl_button,
     platform::GamepadFamily family = platform::GamepadFamily::kUnknown);
@@ -136,8 +127,6 @@ struct RobloxInputDispatchResult {
   }
 };
 
-// One line for MELON_INPUT_TRACE: the event's fields and what the router
-// did with it.
 std::string FormatRobloxInputTrace(const platform::PlatformEvent& event,
                                    const RobloxInputDispatchResult& result);
 
@@ -150,7 +139,6 @@ struct RobloxInputSnapshot {
   uint64_t keyboard_events = 0;
   uint64_t ignored_text_events = 0;
   uint64_t text_events = 0;
-  // Zero after the host editor finishes, even if Roblox sends no hide callback.
   uint64_t text_focus_generation = 0;
   uint64_t native_errors = 0;
   uint32_t active_mouse_buttons = 0;
@@ -161,8 +149,6 @@ struct RobloxInputSnapshot {
   uint32_t connected_gamepads = 0;
 };
 
-// Stateful translation boundary from SDL platform events to the exact
-// Android/Roblox native input ABI. It owns no JNI or SDL objects.
 class RobloxInputRouter final {
  public:
   explicit RobloxInputRouter(RobloxInputSink sink,
@@ -183,8 +169,6 @@ class RobloxInputRouter final {
                                    const RobloxTextFocusProperties& properties);
   RobloxInputDispatchResult HandleEvent(const platform::PlatformEvent& event);
   RobloxInputSnapshot Snapshot() const;
-  // Raw mouse sends look deltas in host units instead of guest surface units.
-  // The reported pointer position stays in guest units either way.
   void SetRawMouseEnabled(bool enabled);
   void SetGamepadStickDeadzone(float fraction);
   void SetTraceEnabled(bool enabled);
@@ -241,9 +225,6 @@ class RobloxInputRouter final {
   Status DisconnectGamepadLocked(ActiveGamepad& gamepad);
   Status DisconnectGamepadsLocked();
   Status ReleasePressedInputsLocked(bool keep_focus_independent_pads = false);
-  // Keeps mouse_x_/mouse_y_ where they are for an event that carries no
-  // usable position, clamped to the current viewport. Before any absolute
-  // position has been seen, the held position is the viewport center.
   void HoldPointerLocked(const platform::SurfaceCoordinateTransform& transform);
   int32_t AllocatePointerIdLocked() const;
   std::vector<ActiveTouch>::iterator FindTouchIteratorLocked(int64_t touch_id,
@@ -260,19 +241,15 @@ class RobloxInputRouter final {
   std::vector<ActiveTouch> active_touches_;
   std::vector<ActiveKey> active_keys_;
   std::vector<ActiveGamepad> gamepads_;
-  // Last known pointer position in guest units. Relative-mode motion, and
-  // wheel or button events with zero coordinates, do not move it: the pointer
-  // stays where it was captured while the deltas pass through.
   float mouse_x_ = 0.0f;
   float mouse_y_ = 0.0f;
-  // True once an absolute position has been received since Activate.
   bool pointer_anchored_ = false;
   bool raw_mouse_ = false;
   float stick_deadzone_ = 0.05F;
   bool trace_ = false;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_INPUT_ROUTER_H_
+#endif

@@ -26,24 +26,15 @@ THE SOFTWARE.
 
 */
 
-/* See http://code.google.com/p/y2038 for this code's origin */
 
 #if defined(__LP64__)
 #error This cruft should be LP32 only!
 #endif
 
-/*
 
-Programmers who have available to them 64-bit time values as a 'long
-long' type can use localtime64_r() and gmtime64_r() which correctly
-converts the time even on 32-bit systems. Whether you have 64-bit time
-values will depend on the operating system.
 
-localtime64_r() is a 64-bit equivalent of localtime_r().
 
-gmtime64_r() is a 64-bit equivalent of gmtime_r().
 
-*/
 
 #include <assert.h>
 #include <stdlib.h>
@@ -53,13 +44,8 @@ gmtime64_r() is a 64-bit equivalent of gmtime_r().
 #include <errno.h>
 #include "time64.h"
 
-/* BIONIC_BEGIN */
-/* the following are here to avoid exposing time64_config.h and
- * other types in our public time64.h header
- */
 #include "time64_config.h"
 
-/* Not everyone has gm/localtime_r(), provide a replacement */
 #ifdef HAS_LOCALTIME_R
 # define LOCALTIME_R(clock, result) localtime_r(clock, result)
 #else
@@ -75,10 +61,7 @@ typedef int64_t  Int64;
 typedef time64_t Time64_T;
 typedef int64_t  Year;
 #define  TM      tm
-/* BIONIC_END */
 
-/* Spec says except for stftime() and the _r() functions, these
-   all return static memory.  Stabbings! */
 static struct TM   Static_Return_Date;
 static char        Static_Return_String[35];
 
@@ -103,19 +86,15 @@ static char const mon_name[12][3] = {
 
 static const int length_of_year[2] = { 365, 366 };
 
-/* Some numbers relating to the gregorian cycle */
 static const Year     years_in_gregorian_cycle   = 400;
 #define               days_in_gregorian_cycle      ((365 * 400) + 100 - 4 + 1)
 static const Time64_T seconds_in_gregorian_cycle = days_in_gregorian_cycle * 60LL * 60LL * 24LL;
 
-/* Year range we can trust the time funcitons with */
 #define MAX_SAFE_YEAR 2037
 #define MIN_SAFE_YEAR 1971
 
-/* 28 year Julian calendar cycle */
 #define SOLAR_CYCLE_LENGTH 28
 
-/* Year cycle from MAX_SAFE_YEAR down. */
 static const int safe_years_high[SOLAR_CYCLE_LENGTH] = {
     2016, 2017, 2018, 2019,
     2020, 2021, 2022, 2023,
@@ -126,7 +105,6 @@ static const int safe_years_high[SOLAR_CYCLE_LENGTH] = {
     2012, 2013, 2014, 2015
 };
 
-/* Year cycle from MIN_SAFE_YEAR up */
 static const int safe_years_low[SOLAR_CYCLE_LENGTH] = {
     1996, 1997, 1998, 1971,
     1972, 1973, 1974, 1975,
@@ -137,11 +115,6 @@ static const int safe_years_low[SOLAR_CYCLE_LENGTH] = {
     1992, 1993, 1994, 1995,
 };
 
-/* Let's assume people are going to be looking for dates in the future.
-   Let's provide some cheats so you can skip ahead.
-   This has a 4x speed boost when near 2008.
-*/
-/* Number of days since epoch on Jan 1st, 2008 GMT */
 #define CHEAT_DAYS  (1199145600 / 24 / 60 / 60)
 #define CHEAT_YEARS 108
 
@@ -166,7 +139,6 @@ static const int safe_years_low[SOLAR_CYCLE_LENGTH] = {
 #    define SHOULD_USE_SYSTEM_GMTIME(a)         (0)
 #endif
 
-/* Multi varadic macros are a C99 thing, alas */
 #ifdef TIME_64_DEBUG
 #    define TRACE(format) (fprintf(stderr, format))
 #    define TRACE1(format, var1)    (fprintf(stderr, format, var1))
@@ -189,10 +161,6 @@ static int is_exception_century(Year year)
 }
 
 
-/* timegm() is not in the C or POSIX spec, but it is such a useful
-   extension I would be remiss in leaving it out.  Also I need it
-   for localtime64()
-*/
 Time64_T timegm64(const struct TM *date) {
     Time64_T days    = 0;
     Time64_T seconds = 0;
@@ -244,7 +212,6 @@ Time64_T timegm64(const struct TM *date) {
 #if !defined(NDEBUG)
 static int check_tm(struct TM *tm)
 {
-    /* Don't forget leap seconds */
     assert(tm->tm_sec >= 0);
     assert(tm->tm_sec <= 61);
 
@@ -276,9 +243,6 @@ static int check_tm(struct TM *tm)
 #endif
 
 
-/* The exceptional centuries without leap years cause the cycle to
-   shift by 16
-*/
 static Year cycle_offset(Year year)
 {
     const Year start_year = 2000;
@@ -297,23 +261,10 @@ static Year cycle_offset(Year year)
     return exceptions * 16;
 }
 
-/* For a given year after 2038, pick the latest possible matching
-   year in the 28 year calendar cycle.
 
-   A matching year...
-   1) Starts on the same day of the week.
-   2) Has the same leap year status.
 
-   This is so the calendars match up.
 
-   Also the previous year must match.  When doing Jan 1st you might
-   wind up on Dec 31st the previous year when doing a -UTC time zone.
 
-   Finally, the next year must have the same start day of week.  This
-   is for Dec 31st with a +UTC time zone.
-   It doesn't need the same leap year status since we only care about
-   January 1st.
-*/
 static int safe_year(const Year year)
 {
     int safe_year = 0;
@@ -325,15 +276,12 @@ static int safe_year(const Year year)
 
     year_cycle = year + cycle_offset(year);
 
-    /* safe_years_low is off from safe_years_high by 8 years */
     if( year < MIN_SAFE_YEAR )
         year_cycle -= 8;
 
-    /* Change non-leap xx00 years to an equivalent */
     if( is_exception_century(year) )
         year_cycle += 11;
 
-    /* Also xx01 years, since the previous year will be wrong */
     if( is_exception_century(year - 1) )
         year_cycle += 17;
 
@@ -384,7 +332,6 @@ static void copy_tm_to_TM(const struct tm *src, struct TM *dest) {
 #           endif
 
 #       else
-            /* They're the same type */
             memcpy(dest, src, sizeof(*dest));
 #       endif
     }
@@ -416,14 +363,12 @@ static void copy_TM_to_tm(const struct TM *src, struct tm *dest) {
 #           endif
 
 #       else
-            /* They're the same type */
             memcpy(dest, src, sizeof(*dest));
 #       endif
     }
 }
 
 
-/* Simulate localtime_r() to the best of our ability */
 struct tm * fake_localtime_r(const time_t *clock, struct tm *result) {
     const struct tm *static_result = localtime(clock);
 
@@ -441,7 +386,6 @@ struct tm * fake_localtime_r(const time_t *clock, struct tm *result) {
 
 
 
-/* Simulate gmtime_r() to the best of our ability */
 struct tm * fake_gmtime_r(const time_t *clock, struct tm *result) {
     const struct tm *static_result = gmtime(clock);
 
@@ -494,7 +438,6 @@ Time64_T mktime64(const struct TM *input_date) {
         return (Time64_T)mktime(&safe_date);
     }
 
-    /* Have to make the year safe in date else it won't fit in safe_date */
     date = *input_date;
     date.tm_year = safe_year(year) - 1900;
     copy_TM_to_tm(&date, &safe_date);
@@ -507,7 +450,6 @@ Time64_T mktime64(const struct TM *input_date) {
 }
 
 
-/* Because I think mktime() is a crappy name */
 Time64_T timelocal64(const struct TM *date) {
     return mktime64(date);
 }
@@ -525,7 +467,6 @@ struct TM *gmtime64_r (const Time64_T *in_time, struct TM *p)
 
     assert(p != NULL);
 
-    /* Use the system gmtime() if time_t is small enough */
     if( SHOULD_USE_SYSTEM_GMTIME(*in_time) ) {
         time_t safe_time = *in_time;
         struct tm safe_date;
@@ -569,14 +510,12 @@ struct TM *gmtime64_r (const Time64_T *in_time, struct TM *p)
     }
 
     if (m >= 0) {
-        /* Gregorian cycles, this is huge optimization for distant times */
         cycles = (int)(m / (Time64_T) days_in_gregorian_cycle);
         if( cycles ) {
             m -= (cycles * (Time64_T) days_in_gregorian_cycle);
             year += (cycles * years_in_gregorian_cycle);
         }
 
-        /* Years */
         leap = IS_LEAP (year);
         while (m >= (Time64_T) length_of_year[leap]) {
             m -= (Time64_T) length_of_year[leap];
@@ -584,7 +523,6 @@ struct TM *gmtime64_r (const Time64_T *in_time, struct TM *p)
             leap = IS_LEAP (year);
         }
 
-        /* Months */
         v_tm_mon = 0;
         while (m >= (Time64_T) days_in_month[leap][v_tm_mon]) {
             m -= (Time64_T) days_in_month[leap][v_tm_mon];
@@ -593,14 +531,12 @@ struct TM *gmtime64_r (const Time64_T *in_time, struct TM *p)
     } else {
         year--;
 
-        /* Gregorian cycles */
         cycles = (int)((m / (Time64_T) days_in_gregorian_cycle) + 1);
         if( cycles ) {
             m -= (cycles * (Time64_T) days_in_gregorian_cycle);
             year += (cycles * years_in_gregorian_cycle);
         }
 
-        /* Years */
         leap = IS_LEAP (year);
         while (m < (Time64_T) -length_of_year[leap]) {
             m += (Time64_T) length_of_year[leap];
@@ -608,7 +544,6 @@ struct TM *gmtime64_r (const Time64_T *in_time, struct TM *p)
             leap = IS_LEAP (year);
         }
 
-        /* Months */
         v_tm_mon = 11;
         while (m < (Time64_T) -days_in_month[leap][v_tm_mon]) {
             m += (Time64_T) days_in_month[leap][v_tm_mon];
@@ -625,7 +560,6 @@ struct TM *gmtime64_r (const Time64_T *in_time, struct TM *p)
         return NULL;
     }
 
-    /* At this point m is less than a year so casting to an int is safe */
     p->tm_mday = (int) m + 1;
     p->tm_yday = julian_days_by_month[leap][v_tm_mon] + (int)m;
     p->tm_sec  = v_tm_sec;
@@ -650,7 +584,6 @@ struct TM *localtime64_r (const Time64_T *time, struct TM *local_tm)
 
     assert(local_tm != NULL);
 
-    /* Use the system localtime() if time_t is small enough */
     if( SHOULD_USE_SYSTEM_LOCALTIME(*time) ) {
         safe_time = *time;
 
@@ -701,26 +634,14 @@ struct TM *localtime64_r (const Time64_T *time, struct TM *local_tm)
 
     month_diff = local_tm->tm_mon - gm_tm.tm_mon;
 
-    /*  When localtime is Dec 31st previous year and
-        gmtime is Jan 1st next year.
-    */
     if( month_diff == 11 ) {
         local_tm->tm_year--;
     }
 
-    /*  When localtime is Jan 1st, next year and
-        gmtime is Dec 31st, previous year.
-    */
     if( month_diff == -11 ) {
         local_tm->tm_year++;
     }
 
-    /* GMT is Jan 1st, xx01 year, but localtime is still Dec 31st
-       in a non-leap xx00.  There is one point in the cycle
-       we can't account for which the safe xx00 year is a leap
-       year.  So we need to correct for Dec 31st comming out as
-       the 366th day of the year.
-    */
     if( !IS_LEAP(local_tm->tm_year) && local_tm->tm_yday == 365 )
         local_tm->tm_yday--;
 
@@ -746,25 +667,14 @@ static int valid_tm_mon( const struct TM* date ) {
 
 
 char *asctime64_r( const struct TM* date, char *result ) {
-    /* I figure everything else can be displayed, even hour 25, but if
-       these are out of range we walk off the name arrays */
     if (!valid_tm_wday(date) || !valid_tm_mon(date)) {
         return NULL;
     }
 
-    /* Docs state this function does not support years beyond 9999. */
     if (1900 + date->tm_year > 9999) {
         return NULL;
     }
 
-    /*
-     * The IBM docs for this function state that the result buffer can be
-     * assumed to be at least 26 bytes wide. The docs also state that this is
-     * only valid for years <= 9999, so we know this format string will not
-     * print more than that many characters.
-     *
-     * http://www-01.ibm.com/support/knowledgecenter/SSLTBW_2.1.0/com.ibm.zos.v2r1.bpxbd00/asctimer.htm
-     */
     snprintf(result, 26, "%.3s %.3s%3d %.2d:%.2d:%.2d %d\n",
         wday_name[date->tm_wday],
         mon_name[date->tm_mon],
@@ -784,7 +694,6 @@ char *ctime64_r( const Time64_T* time, char* result ) {
 }
 
 
-/* Non-thread safe versions of the above */
 struct TM *localtime64(const Time64_T *time) {
     return localtime64_r(time, &Static_Return_Date);
 }

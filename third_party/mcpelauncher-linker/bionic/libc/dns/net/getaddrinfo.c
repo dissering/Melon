@@ -1,5 +1,3 @@
-/*	$NetBSD: getaddrinfo.c,v 1.82 2006/03/25 12:09:40 rpaulo Exp $	*/
-/*	$KAME: getaddrinfo.c,v 1.29 2000/08/31 17:26:57 itojun Exp $	*/
 
 /*
  * Copyright (C) 1995, 1996, 1997, and 1998 WIDE Project.
@@ -30,52 +28,6 @@
  * SUCH DAMAGE.
  */
 
-/*
- * Issues to be discussed:
- * - Thread safe-ness must be checked.
- * - Return values.  There are nonstandard return values defined and used
- *   in the source code.  This is because RFC2553 is silent about which error
- *   code must be returned for which situation.
- * - IPv4 classful (shortened) form.  RFC2553 is silent about it.  XNET 5.2
- *   says to use inet_aton() to convert IPv4 numeric to binary (alows
- *   classful form as a result).
- *   current code - disallow classful form for IPv4 (due to use of inet_pton).
- * - freeaddrinfo(NULL).  RFC2553 is silent about it.  XNET 5.2 says it is
- *   invalid.
- *   current code - SEGV on freeaddrinfo(NULL)
- * Note:
- * - We use getipnodebyname() just for thread-safeness.  There's no intent
- *   to let it do PF_UNSPEC (actually we never pass PF_UNSPEC to
- *   getipnodebyname().
- * - The code filters out AFs that are not supported by the kernel,
- *   when globbing NULL hostname (to loopback, or wildcard).  Is it the right
- *   thing to do?  What is the relationship with post-RFC2553 AI_ADDRCONFIG
- *   in ai_flags?
- * - (post-2553) semantics of AI_ADDRCONFIG itself is too vague.
- *   (1) what should we do against numeric hostname (2) what should we do
- *   against NULL hostname (3) what is AI_ADDRCONFIG itself.  AF not ready?
- *   non-loopback address configured?  global address configured?
- * - To avoid search order issue, we have a big amount of code duplicate
- *   from gethnamaddr.c and some other places.  The issues that there's no
- *   lower layer function to lookup "IPv4 or IPv6" record.  Calling
- *   gethostbyname2 from getaddrinfo will end up in wrong search order, as
- *   follows:
- *	- The code makes use of following calls when asked to resolver with
- *	  ai_family  = PF_UNSPEC:
- *		getipnodebyname(host, AF_INET6);
- *		getipnodebyname(host, AF_INET);
- *	  This will result in the following queries if the node is configure to
- *	  prefer /etc/hosts than DNS:
- *		lookup /etc/hosts for IPv6 address
- *		lookup DNS for IPv6 address
- *		lookup /etc/hosts for IPv4 address
- *		lookup DNS for IPv4 address
- *	  which may not meet people's requirement.
- *	  The right thing to happen is to have underlying layer which does
- *	  PF_UNSPEC lookup (lookup both) and return chain of addrinfos.
- *	  This would result in a bit of code duplicate with _dns_ghbyname() and
- *	  friends.
- */
 
 #include <fcntl.h>
 #include <sys/cdefs.h>
@@ -132,7 +84,6 @@ static const char in6_loopback[] = {
 #endif
 
 #if defined(__ANDROID__)
-// This should be synchronized to ResponseCode.h
 static const int DnsProxyQueryResult = 222;
 #endif
 
@@ -208,11 +159,11 @@ typedef union {
 
 struct res_target {
 	struct res_target *next;
-	const char *name;	/* domain name */
-	int qclass, qtype;	/* class and type of query */
-	u_char *answer;		/* buffer to put answer */
-	int anslen;		/* size of answer buffer */
-	int n;			/* result length */
+	const char *name;
+	int qclass, qtype;
+	u_char *answer;
+	int anslen;
+	int n;
 };
 
 static int str2number(const char *);
@@ -252,64 +203,63 @@ static int res_querydomainN(const char *, const char *,
 
 static const char * const ai_errlist[] = {
 	"Success",
-	"Address family for hostname not supported",	/* EAI_ADDRFAMILY */
-	"Temporary failure in name resolution",		/* EAI_AGAIN      */
-	"Invalid value for ai_flags",		       	/* EAI_BADFLAGS   */
-	"Non-recoverable failure in name resolution", 	/* EAI_FAIL       */
-	"ai_family not supported",			/* EAI_FAMILY     */
-	"Memory allocation failure", 			/* EAI_MEMORY     */
-	"No address associated with hostname", 		/* EAI_NODATA     */
-	"hostname nor servname provided, or not known",	/* EAI_NONAME     */
-	"servname not supported for ai_socktype",	/* EAI_SERVICE    */
-	"ai_socktype not supported", 			/* EAI_SOCKTYPE   */
-	"System error returned in errno", 		/* EAI_SYSTEM     */
-	"Invalid value for hints",			/* EAI_BADHINTS	  */
-	"Resolved protocol is unknown",			/* EAI_PROTOCOL   */
-	"Argument buffer overflow",			/* EAI_OVERFLOW   */
-	"Unknown error", 				/* EAI_MAX        */
+	"Address family for hostname not supported",
+	"Temporary failure in name resolution",
+	"Invalid value for ai_flags",
+	"Non-recoverable failure in name resolution",
+	"ai_family not supported",
+	"Memory allocation failure",
+	"No address associated with hostname",
+	"hostname nor servname provided, or not known",
+	"servname not supported for ai_socktype",
+	"ai_socktype not supported",
+	"System error returned in errno",
+	"Invalid value for hints",
+	"Resolved protocol is unknown",
+	"Argument buffer overflow",
+	"Unknown error",
 };
 
-/* XXX macros that make external reference is BAD. */
 
 #define GET_AI(ai, afd, addr) 					\
 do { 								\
-	/* external reference: pai, error, and label free */ 	\
+	 	\
 	(ai) = get_ai(pai, (afd), (addr)); 			\
 	if ((ai) == NULL) { 					\
 		error = EAI_MEMORY; 				\
 		goto free; 					\
 	} 							\
-} while (/*CONSTCOND*/0)
+} while ( 0)
 
 #define GET_PORT(ai, serv) 					\
 do { 								\
-	/* external reference: error and label free */ 		\
+	 		\
 	error = get_port((ai), (serv), 0); 			\
 	if (error != 0) 					\
 		goto free; 					\
-} while (/*CONSTCOND*/0)
+} while ( 0)
 
 #define GET_CANONNAME(ai, str) 					\
 do { 								\
-	/* external reference: pai, error and label free */ 	\
+	 	\
 	error = get_canonname(pai, (ai), (str)); 		\
 	if (error != 0) 					\
 		goto free; 					\
-} while (/*CONSTCOND*/0)
+} while ( 0)
 
 #define ERR(err) 						\
 do { 								\
-	/* external reference: error, and label bad */ 		\
+	 		\
 	error = (err); 						\
 	goto bad; 						\
-	/*NOTREACHED*/ 						\
-} while (/*CONSTCOND*/0)
+	 						\
+} while ( 0)
 
 #define MATCH_FAMILY(x, y, w) 						\
-	((x) == (y) || (/*CONSTCOND*/(w) && ((x) == PF_UNSPEC || 	\
+	((x) == (y) || ( (w) && ((x) == PF_UNSPEC || 	\
 	    (y) == PF_UNSPEC)))
 #define MATCH(x, y, w) 							\
-	((x) == (y) || (/*CONSTCOND*/(w) && ((x) == ANY || (y) == ANY)))
+	((x) == (y) || ( (w) && ((x) == ANY || (y) == ANY)))
 
 __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 const char *
@@ -336,7 +286,6 @@ freeaddrinfo(struct addrinfo *ai)
 		next = ai->ai_next;
 		if (ai->ai_canonname)
 			free(ai->ai_canonname);
-		/* no need to free(ai->ai_addr) */
 		free(ai);
 		ai = next;
 	} while (ai);
@@ -361,20 +310,11 @@ str2number(const char *p)
 		return -1;
 }
 
-/*
- * The following functions determine whether IPv4 or IPv6 connectivity is
- * available in order to implement AI_ADDRCONFIG.
- *
- * Strictly speaking, AI_ADDRCONFIG should not look at whether connectivity is
- * available, but whether addresses of the specified family are "configured
- * on the local system". However, bionic doesn't currently support getifaddrs,
- * so checking for connectivity is the next best thing.
- */
 static int
 _have_ipv6(unsigned mark, uid_t uid) {
 	static const struct sockaddr_in6 sin6_test = {
 		.sin6_family = AF_INET6,
-		.sin6_addr.s6_addr = {  // 2000::
+		.sin6_addr.s6_addr = {
 			0x20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
 		};
 	sockaddr_union addr = { .in6 = sin6_test };
@@ -385,7 +325,7 @@ static int
 _have_ipv4(unsigned mark, uid_t uid) {
 	static const struct sockaddr_in sin_test = {
 		.sin_family = AF_INET,
-		.sin_addr.s_addr = __constant_htonl(0x08080808L)  // 8.8.8.8
+		.sin_addr.s_addr = __constant_htonl(0x08080808L)
 	};
 	sockaddr_union addr = { .in = sin_test };
 	return _find_src_addr(&addr.generic, NULL, mark, uid) == 1;
@@ -401,7 +341,6 @@ bool readBE32(FILE* fp, int32_t* result) {
 }
 
 #if defined(__ANDROID__)
-// Returns 0 on success, else returns on error.
 static int
 android_getaddrinfo_proxy(
     const char *hostname, const char *servname,
@@ -409,12 +348,8 @@ android_getaddrinfo_proxy(
 {
 	int success = 0;
 
-	// Clear this at start, as we use its non-NULLness later (in the
-	// error path) to decide if we have to free up any memory we
-	// allocated in the process (before failing).
 	*res = NULL;
 
-	// Bogus things we can't serialize.  Don't use the proxy.  These will fail - let them.
 	if ((hostname != NULL &&
 	     strcspn(hostname, " \n\r\t^'\"") != strlen(hostname)) ||
 	    (servname != NULL &&
@@ -428,7 +363,6 @@ android_getaddrinfo_proxy(
 	}
 	netid = __netdClientDispatch.netIdForResolv(netid);
 
-	// Send the request.
 	if (fprintf(proxy, "getaddrinfo %s %s %d %d %d %d %u",
 		    hostname == NULL ? "^" : hostname,
 		    servname == NULL ? "^" : servname,
@@ -439,20 +373,17 @@ android_getaddrinfo_proxy(
 		    netid) < 0) {
 		goto exit;
 	}
-	// literal NULL byte at end, required by FrameworkListener
 	if (fputc(0, proxy) == EOF ||
 	    fflush(proxy) != 0) {
 		goto exit;
 	}
 
 	char buf[4];
-	// read result code for gethostbyaddr
 	if (fread(buf, 1, sizeof(buf), proxy) != sizeof(buf)) {
 		goto exit;
 	}
 
 	int result_code = (int)strtol(buf, NULL, 10);
-	// verify the code itself
 	if (result_code != DnsProxyQueryResult) {
 		fread(buf, 1, sizeof(buf), proxy);
 		goto exit;
@@ -476,19 +407,7 @@ android_getaddrinfo_proxy(
 		}
 		ai->ai_addr = (struct sockaddr*)(ai + 1);
 
-		// struct addrinfo {
-		//	int	ai_flags;	/* AI_PASSIVE, AI_CANONNAME, AI_NUMERICHOST */
-		//	int	ai_family;	/* PF_xxx */
-		//	int	ai_socktype;	/* SOCK_xxx */
-		//	int	ai_protocol;	/* 0 or IPPROTO_xxx for IPv4 and IPv6 */
-		//	socklen_t ai_addrlen;	/* length of ai_addr */
-		//	char	*ai_canonname;	/* canonical name for hostname */
-		//	struct	sockaddr *ai_addr;	/* binary address */
-		//	struct	addrinfo *ai_next;	/* next structure in linked list */
-		// };
 
-		// Read the struct piece by piece because we might be a 32-bit process
-		// talking to a 64-bit netd.
 		int32_t addr_len;
 		bool success =
 				readBE32(proxy, &ai->ai_flags) &&
@@ -500,11 +419,9 @@ android_getaddrinfo_proxy(
 			break;
 		}
 
-		// Set ai_addrlen and read the ai_addr data.
 		ai->ai_addrlen = addr_len;
 		if (addr_len != 0) {
 			if ((size_t) addr_len > sizeof(struct sockaddr_storage)) {
-				// Bogus; too big.
 				break;
 			}
 			if (fread(ai->ai_addr, addr_len, 1, proxy) != 1) {
@@ -512,7 +429,6 @@ android_getaddrinfo_proxy(
 			}
 		}
 
-		// The string for ai_cannonname.
 		int32_t name_len;
 		if (!readBE32(proxy, &name_len)) {
 			break;
@@ -523,8 +439,6 @@ android_getaddrinfo_proxy(
 				break;
 			}
 			if (ai->ai_canonname[name_len - 1] != '\0') {
-				// The proxy should be returning this
-				// NULL-terminated.
 				break;
 			}
 		}
@@ -535,8 +449,6 @@ android_getaddrinfo_proxy(
 	}
 
 	if (ai != NULL) {
-		// Clean up partially-built addrinfo that we never ended up
-		// attaching to the response.
 		freeaddrinfo(ai);
 	}
 exit:
@@ -548,8 +460,6 @@ exit:
 		return 0;
 	}
 
-	// Proxy failed;
-	// clean up memory we might've allocated.
 	if (*res) {
 		freeaddrinfo(*res);
 		*res = NULL;
@@ -595,9 +505,6 @@ android_getaddrinfofornetcontext(const char *hostname, const char *servname,
 	struct addrinfo *pai;
 	const struct explore *ex;
 
-	/* hostname is allowed to be NULL */
-	/* servname is allowed to be NULL */
-	/* hints is allowed to be NULL */
 	assert(res != NULL);
 	assert(netcontext != NULL);
 	memset(&sentinel, 0, sizeof(sentinel));
@@ -615,10 +522,9 @@ android_getaddrinfofornetcontext(const char *hostname, const char *servname,
 	if (hostname == NULL && servname == NULL)
 		return EAI_NONAME;
 	if (hints) {
-		/* error check for hints */
 		if (hints->ai_addrlen || hints->ai_canonname ||
 		    hints->ai_addr || hints->ai_next)
-			ERR(EAI_BADHINTS); /* xxx */
+			ERR(EAI_BADHINTS);
 		if (hints->ai_flags & ~AI_MASK)
 			ERR(EAI_BADFLAGS);
 		switch (hints->ai_family) {
@@ -633,10 +539,6 @@ android_getaddrinfofornetcontext(const char *hostname, const char *servname,
 		}
 		memcpy(pai, hints, sizeof(*pai));
 
-		/*
-		 * if both socktype/protocol are specified, check if they
-		 * are meaningful combination.
-		 */
 		if (pai->ai_socktype != ANY && pai->ai_protocol != ANY) {
 			for (ex = explore; ex->e_af >= 0; ex++) {
 				if (pai->ai_family != ex->e_af)
@@ -653,17 +555,12 @@ android_getaddrinfofornetcontext(const char *hostname, const char *servname,
 		}
 	}
 
-	/*
-	 * check for special cases.  (1) numeric servname is disallowed if
-	 * socktype/protocol are left unspecified. (2) servname is disallowed
-	 * for raw and other inet{,6} sockets.
-	 */
 	if (MATCH_FAMILY(pai->ai_family, PF_INET, 1)
 #ifdef PF_INET6
 	 || MATCH_FAMILY(pai->ai_family, PF_INET6, 1)
 #endif
 	    ) {
-		ai0 = *pai;	/* backup *pai */
+		ai0 = *pai;
 
 		if (pai->ai_family == PF_UNSPEC) {
 #ifdef PF_INET6
@@ -681,11 +578,9 @@ android_getaddrinfofornetcontext(const char *hostname, const char *servname,
 
 	ai0 = *pai;
 
-	/* NULL hostname, or numeric hostname */
 	for (ex = explore; ex->e_af >= 0; ex++) {
 		*pai = ai0;
 
-		/* PF_UNSPEC entries are prepared for DNS queries only */
 		if (ex->e_af == PF_UNSPEC)
 			continue;
 
@@ -716,11 +611,6 @@ android_getaddrinfofornetcontext(const char *hostname, const char *servname,
 			cur = cur->ai_next;
 	}
 
-	/*
-	 * XXX
-	 * If numeric representation of AF1 can be interpreted as FQDN
-	 * representation of AF2, we need to think again about the code below.
-	 */
 	if (sentinel.ai_next)
 		goto good;
 
@@ -737,15 +627,9 @@ android_getaddrinfofornetcontext(const char *hostname, const char *servname,
 	}
 #endif
 
-	/*
-	 * hostname as alphabetical name.
-	 * we would like to prefer AF_INET6 than AF_INET, so we'll make a
-	 * outer loop by AFs.
-	 */
 	for (ex = explore; ex->e_af >= 0; ex++) {
 		*pai = ai0;
 
-		/* require exact match for family field */
 		if (pai->ai_family != ex->e_af)
 			continue;
 
@@ -770,7 +654,6 @@ android_getaddrinfofornetcontext(const char *hostname, const char *servname,
 			cur = cur->ai_next;
 	}
 
-	/* XXX */
 	if (sentinel.ai_next)
 		error = 0;
 
@@ -792,9 +675,6 @@ android_getaddrinfofornetcontext(const char *hostname, const char *servname,
 	return error;
 }
 
-/*
- * FQDN hostname, DNS lookup
- */
 static int
 explore_fqdn(const struct addrinfo *pai, const char *hostname,
     const char *servname, struct addrinfo **res,
@@ -805,21 +685,16 @@ explore_fqdn(const struct addrinfo *pai, const char *hostname,
 	int error = 0;
 	static const ns_dtab dtab[] = {
 		NS_FILES_CB(_files_getaddrinfo, NULL)
-		{ NSSRC_DNS, _dns_getaddrinfo, NULL },	/* force -DHESIOD */
+		{ NSSRC_DNS, _dns_getaddrinfo, NULL },
 		NS_NIS_CB(_yp_getaddrinfo, NULL)
 		{ 0, 0, 0 }
 	};
 
 	assert(pai != NULL);
-	/* hostname may be NULL */
-	/* servname may be NULL */
 	assert(res != NULL);
 
 	result = NULL;
 
-	/*
-	 * if the servname does not match socktype/protocol, ignore it.
-	 */
 	if (get_portmatch(pai, servname) != 0)
 		return 0;
 
@@ -838,7 +713,6 @@ explore_fqdn(const struct addrinfo *pai, const char *hostname,
 		error = 0;
 		for (cur = result; cur; cur = cur->ai_next) {
 			GET_PORT(cur, servname);
-			/* canonname should be filled already */
 		}
 		break;
 	}
@@ -853,11 +727,6 @@ free:
 	return error;
 }
 
-/*
- * hostname == NULL.
- * passive socket -> anyaddr (0.0.0.0 or ::)
- * non-passive socket -> localhost (127.0.0.1 or ::1)
- */
 static int
 explore_null(const struct addrinfo *pai, const char *servname,
     struct addrinfo **res)
@@ -869,17 +738,12 @@ explore_null(const struct addrinfo *pai, const char *servname,
 	int error;
 
 	assert(pai != NULL);
-	/* servname may be NULL */
 	assert(res != NULL);
 
 	*res = NULL;
 	sentinel.ai_next = NULL;
 	cur = &sentinel;
 
-	/*
-	 * filter out AFs that are not supported by the kernel
-	 * XXX errno?
-	 */
 	s = socket(pai->ai_family, SOCK_DGRAM | SOCK_CLOEXEC, 0);
 	if (s < 0) {
 		if (errno != EMFILE)
@@ -887,9 +751,6 @@ explore_null(const struct addrinfo *pai, const char *servname,
 	} else
 		close(s);
 
-	/*
-	 * if the servname does not match socktype/protocol, ignore it.
-	 */
 	if (get_portmatch(pai, servname) != 0)
 		return 0;
 
@@ -899,15 +760,9 @@ explore_null(const struct addrinfo *pai, const char *servname,
 
 	if (pai->ai_flags & AI_PASSIVE) {
 		GET_AI(cur->ai_next, afd, afd->a_addrany);
-		/* xxx meaningless?
-		 * GET_CANONNAME(cur->ai_next, "anyaddr");
-		 */
 		GET_PORT(cur->ai_next, servname);
 	} else {
 		GET_AI(cur->ai_next, afd, afd->a_loopback);
-		/* xxx meaningless?
-		 * GET_CANONNAME(cur->ai_next, "localhost");
-		 */
 		GET_PORT(cur->ai_next, servname);
 	}
 	cur = cur->ai_next;
@@ -921,9 +776,6 @@ free:
 	return error;
 }
 
-/*
- * numeric hostname
- */
 static int
 explore_numeric(const struct addrinfo *pai, const char *hostname,
     const char *servname, struct addrinfo **res, const char *canonname)
@@ -935,17 +787,12 @@ explore_numeric(const struct addrinfo *pai, const char *hostname,
 	char pton[PTON_MAX];
 
 	assert(pai != NULL);
-	/* hostname may be NULL */
-	/* servname may be NULL */
 	assert(res != NULL);
 
 	*res = NULL;
 	sentinel.ai_next = NULL;
 	cur = &sentinel;
 
-	/*
-	 * if the servname does not match socktype/protocol, ignore it.
-	 */
 	if (get_portmatch(pai, servname) != 0)
 		return 0;
 
@@ -954,46 +801,36 @@ explore_numeric(const struct addrinfo *pai, const char *hostname,
 		return 0;
 
 	switch (afd->a_af) {
-#if 0 /*X/Open spec*/
+#if 0
 	case AF_INET:
 		if (inet_aton(hostname, (struct in_addr *)pton) == 1) {
 			if (pai->ai_family == afd->a_af ||
-			    pai->ai_family == PF_UNSPEC /*?*/) {
+			    pai->ai_family == PF_UNSPEC  ) {
 				GET_AI(cur->ai_next, afd, pton);
 				GET_PORT(cur->ai_next, servname);
 				if ((pai->ai_flags & AI_CANONNAME)) {
-					/*
-					 * Set the numeric address itself as
-					 * the canonical name, based on a
-					 * clarification in rfc2553bis-03.
-					 */
 					GET_CANONNAME(cur->ai_next, canonname);
 				}
 				while (cur && cur->ai_next)
 					cur = cur->ai_next;
 			} else
-				ERR(EAI_FAMILY);	/*xxx*/
+				ERR(EAI_FAMILY);
 		}
 		break;
 #endif
 	default:
 		if (inet_pton(afd->a_af, hostname, pton) == 1) {
 			if (pai->ai_family == afd->a_af ||
-			    pai->ai_family == PF_UNSPEC /*?*/) {
+			    pai->ai_family == PF_UNSPEC  ) {
 				GET_AI(cur->ai_next, afd, pton);
 				GET_PORT(cur->ai_next, servname);
 				if ((pai->ai_flags & AI_CANONNAME)) {
-					/*
-					 * Set the numeric address itself as
-					 * the canonical name, based on a
-					 * clarification in rfc2553bis-03.
-					 */
 					GET_CANONNAME(cur->ai_next, canonname);
 				}
 				while (cur->ai_next)
 					cur = cur->ai_next;
 			} else
-				ERR(EAI_FAMILY);	/*xxx*/
+				ERR(EAI_FAMILY);
 		}
 		break;
 	}
@@ -1008,9 +845,6 @@ bad:
 	return error;
 }
 
-/*
- * numeric hostname with scope
- */
 static int
 explore_numeric_scope(const struct addrinfo *pai, const char *hostname,
     const char *servname, struct addrinfo **res)
@@ -1025,13 +859,8 @@ explore_numeric_scope(const struct addrinfo *pai, const char *hostname,
 	struct sockaddr_in6 *sin6;
 
 	assert(pai != NULL);
-	/* hostname may be NULL */
-	/* servname may be NULL */
 	assert(res != NULL);
 
-	/*
-	 * if the servname does not match socktype/protocol, ignore it.
-	 */
 	if (get_portmatch(pai, servname) != 0)
 		return 0;
 
@@ -1046,13 +875,9 @@ explore_numeric_scope(const struct addrinfo *pai, const char *hostname,
 	if (cp == NULL)
 		return explore_numeric(pai, hostname, servname, res, hostname);
 
-	/*
-	 * Handle special case of <scoped_address><delimiter><scope id>
-	 */
 	hostname2 = strdup(hostname);
 	if (hostname2 == NULL)
 		return EAI_MEMORY;
-	/* terminate at the delimiter */
 	hostname2[cp - hostname] = '\0';
 	addr = hostname2;
 	scope = cp + 1;
@@ -1067,7 +892,7 @@ explore_numeric_scope(const struct addrinfo *pai, const char *hostname,
 			sin6 = (struct sockaddr_in6 *)(void *)cur->ai_addr;
 			if (ip6_str2scopeid(scope, sin6, &scopeid) == -1) {
 				free(hostname2);
-				return(EAI_NODATA); /* XXX: is return OK? */
+				return(EAI_NODATA);
 			}
 			sin6->sin6_scope_id = scopeid;
 		}
@@ -1133,7 +958,6 @@ get_portmatch(const struct addrinfo *ai, const char *servname)
 {
 
 	assert(ai != NULL);
-	/* servname may be NULL */
 
 	return get_port(ai, servname, 1);
 }
@@ -1147,7 +971,6 @@ get_port(const struct addrinfo *ai, const char *servname, int matchonly)
 	int allownumeric;
 
 	assert(ai != NULL);
-	/* servname may be NULL */
 
 	if (servname == NULL)
 		return 0;
@@ -1169,7 +992,7 @@ get_port(const struct addrinfo *ai, const char *servname, int matchonly)
 		allownumeric = 1;
 		break;
 	case ANY:
-#if 1  /* ANDROID-SPECIFIC CHANGE TO MATCH GLIBC */
+#if 1
 		allownumeric = 1;
 #else
 		allownumeric = 0;
@@ -1240,7 +1063,6 @@ find_afd(int af)
 }
 
 #ifdef INET6
-/* convert a string to a scope identifier. XXX: IPv6 specific */
 static int
 ip6_str2scopeid(char *scope, struct sockaddr_in6 *sin6, u_int32_t *scopeid)
 {
@@ -1254,31 +1076,23 @@ ip6_str2scopeid(char *scope, struct sockaddr_in6 *sin6, u_int32_t *scopeid)
 
 	a6 = &sin6->sin6_addr;
 
-	/* empty scopeid portion is invalid */
 	if (*scope == '\0')
 		return -1;
 
 	if (IN6_IS_ADDR_LINKLOCAL(a6) || IN6_IS_ADDR_MC_LINKLOCAL(a6)) {
-		/*
-		 * We currently assume a one-to-one mapping between links
-		 * and interfaces, so we simply use interface indices for
-		 * like-local scopes.
-		 */
 		*scopeid = if_nametoindex(scope);
 		if (*scopeid == 0)
 			goto trynumeric;
 		return 0;
 	}
 
-	/* still unclear about literal, allow numeric only - placeholder */
 	if (IN6_IS_ADDR_SITELOCAL(a6) || IN6_IS_ADDR_MC_SITELOCAL(a6))
 		goto trynumeric;
 	if (IN6_IS_ADDR_MC_ORGLOCAL(a6))
 		goto trynumeric;
 	else
-		goto trynumeric;	/* global */
+		goto trynumeric;
 
-	/* try to convert to a numeric id as a last resort */
   trynumeric:
 	errno = 0;
 	lscopeid = strtoul(scope, &ep, 10);
@@ -1290,7 +1104,6 @@ ip6_str2scopeid(char *scope, struct sockaddr_in6 *sin6, u_int32_t *scopeid)
 }
 #endif
 
-/* code duplicate with gethnamaddr.c */
 
 static const char AskedForGot[] =
 	"gethostby*.getanswer: asked for \"%s\", got \"%s\"";
@@ -1299,12 +1112,12 @@ static const char AskedForGot[] =
 	do { \
 		BOUNDS_CHECK(cp, x); \
 		cp += (x); \
-	} while (/*CONSTCOND*/0)
+	} while ( 0)
 
 #define BOUNDS_CHECK(ptr, count) \
 	do { \
 		if (eom - (ptr) < (count)) { h_errno = NO_RECOVERY; return NULL; } \
-	} while (/*CONSTCOND*/0)
+	} while ( 0)
 
 static struct addrinfo *
 getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
@@ -1337,15 +1150,12 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 	switch (qtype) {
 	case T_A:
 	case T_AAAA:
-	case T_ANY:	/*use T_ANY only for T_A/T_AAAA lookup*/
+	case T_ANY:
 		name_ok = res_hnok;
 		break;
 	default:
-		return NULL;	/* XXX should be abort(); */
+		return NULL;
 	}
-	/*
-	 * find first satisfactory answer
-	 */
 	hp = &answer->hdr;
 	ancount = ntohs(hp->ancount);
 	qdcount = ntohs(hp->qdcount);
@@ -1364,18 +1174,13 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 	}
 	BOUNDED_INCR(n + QFIXEDSZ);
 	if (qtype == T_A || qtype == T_AAAA || qtype == T_ANY) {
-		/* res_send() has already verified that the query name is the
-		 * same as the one we sent; this just gets the expanded name
-		 * (i.e., with the succeeding search-domain tacked on).
-		 */
-		n = strlen(bp) + 1;		/* for the \0 */
+		n = strlen(bp) + 1;
 		if (n >= MAXHOSTNAMELEN) {
 			h_errno = NO_RECOVERY;
 			return (NULL);
 		}
 		canonname = bp;
 		bp += n;
-		/* The qname can be abbreviated, but h_name is now absolute. */
 		qname = canonname;
 	}
 	haveanswer = 0;
@@ -1386,19 +1191,18 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 			had_error++;
 			continue;
 		}
-		cp += n;			/* name */
+		cp += n;
 		BOUNDS_CHECK(cp, 3 * INT16SZ + INT32SZ);
 		type = _getshort(cp);
- 		cp += INT16SZ;			/* type */
+ 		cp += INT16SZ;
 		class = _getshort(cp);
- 		cp += INT16SZ + INT32SZ;	/* class, TTL */
+ 		cp += INT16SZ + INT32SZ;
 		n = _getshort(cp);
-		cp += INT16SZ;			/* len */
+		cp += INT16SZ;
 		BOUNDS_CHECK(cp, n);
 		if (class != C_IN) {
-			/* XXX - debug? syslog? */
 			cp += n;
-			continue;		/* XXX - had_error++ ? */
+			continue;
 		}
 		if ((qtype == T_A || qtype == T_AAAA || qtype == T_ANY) &&
 		    type == T_CNAME) {
@@ -1408,8 +1212,7 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 				continue;
 			}
 			cp += n;
-			/* Get canonical name. */
-			n = strlen(tbuf) + 1;	/* for the \0 */
+			n = strlen(tbuf) + 1;
 			if (n > ep - bp || n >= MAXHOSTNAMELEN) {
 				had_error++;
 				continue;
@@ -1431,7 +1234,7 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 				       qname, p_class(C_IN), p_type(qtype),
 				       p_type(type));
 			cp += n;
-			continue;		/* XXX - had_error++ ? */
+			continue;
 		}
 		switch (type) {
 		case T_A:
@@ -1440,7 +1243,7 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 				syslog(LOG_NOTICE|LOG_AUTH,
 				       AskedForGot, canonname, bp);
 				cp += n;
-				continue;	/* XXX - had_error++ ? */
+				continue;
 			}
 			if (type == T_A && n != INADDRSZ) {
 				cp += n;
@@ -1462,11 +1265,10 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 				int nn;
 
 				canonname = bp;
-				nn = strlen(bp) + 1;	/* for the \0 */
+				nn = strlen(bp) + 1;
 				bp += nn;
 			}
 
-			/* don't overwrite pai */
 			ai = *pai;
 			ai.ai_family = (type == T_A) ? AF_INET : AF_INET6;
 			afd = find_afd(ai.ai_family);
@@ -1507,7 +1309,6 @@ struct addrinfo_sort_elem {
 	int original_order;
 };
 
-/*ARGSUSED*/
 static int
 _get_scope(const struct sockaddr *addr)
 {
@@ -1517,10 +1318,6 @@ _get_scope(const struct sockaddr *addr)
 			return IPV6_ADDR_MC_SCOPE(&addr6->sin6_addr);
 		} else if (IN6_IS_ADDR_LOOPBACK(&addr6->sin6_addr) ||
 			   IN6_IS_ADDR_LINKLOCAL(&addr6->sin6_addr)) {
-			/*
-			 * RFC 4291 section 2.5.3 says loopback is to be treated as having
-			 * link-local scope.
-			 */
 			return IPV6_ADDR_SCOPE_LINKLOCAL;
 		} else if (IN6_IS_ADDR_SITELOCAL(&addr6->sin6_addr)) {
 			return IPV6_ADDR_SCOPE_SITELOCAL;
@@ -1531,45 +1328,28 @@ _get_scope(const struct sockaddr *addr)
 		const struct sockaddr_in *addr4 = (const struct sockaddr_in *)addr;
 		unsigned long int na = ntohl(addr4->sin_addr.s_addr);
 
-		if (IN_LOOPBACK(na) ||                          /* 127.0.0.0/8 */
-		    (na & 0xffff0000) == 0xa9fe0000) {          /* 169.254.0.0/16 */
+		if (IN_LOOPBACK(na) ||
+		    (na & 0xffff0000) == 0xa9fe0000) {
 			return IPV6_ADDR_SCOPE_LINKLOCAL;
 		} else {
-			/*
-			 * RFC 6724 section 3.2. Other IPv4 addresses, including private addresses
-			 * and shared addresses (100.64.0.0/10), are assigned global scope.
-			 */
 			return IPV6_ADDR_SCOPE_GLOBAL;
 		}
 	} else {
-		/*
-		 * This should never happen.
-		 * Return a scope with low priority as a last resort.
-		 */
 		return IPV6_ADDR_SCOPE_NODELOCAL;
 	}
 }
 
-/* These macros are modelled after the ones in <netinet/in6.h>. */
 
-/* RFC 4380, section 2.6 */
 #define IN6_IS_ADDR_TEREDO(a)	 \
 	((*(const uint32_t *)(const void *)(&(a)->s6_addr[0]) == ntohl(0x20010000)))
 
-/* RFC 3056, section 2. */
 #define IN6_IS_ADDR_6TO4(a)	 \
 	(((a)->s6_addr[0] == 0x20) && ((a)->s6_addr[1] == 0x02))
 
-/* 6bone testing address area (3ffe::/16), deprecated in RFC 3701. */
 #define IN6_IS_ADDR_6BONE(a)      \
 	(((a)->s6_addr[0] == 0x3f) && ((a)->s6_addr[1] == 0xfe))
 
-/*
- * Get the label for a given IPv4/IPv6 address.
- * RFC 6724, section 2.1.
- */
 
-/*ARGSUSED*/
 static int
 _get_label(const struct sockaddr *addr)
 {
@@ -1594,24 +1374,14 @@ _get_label(const struct sockaddr *addr)
 		} else if (IN6_IS_ADDR_6BONE(&addr6->sin6_addr)) {
 			return 12;
 		} else {
-			/* All other IPv6 addresses, including global unicast addresses. */
 			return 1;
 		}
 	} else {
-		/*
-		 * This should never happen.
-		 * Return a semi-random label as a last resort.
-		 */
 		return 1;
 	}
 }
 
-/*
- * Get the precedence for a given IPv4/IPv6 address.
- * RFC 6724, section 2.1.
- */
 
-/*ARGSUSED*/
 static int
 _get_precedence(const struct sockaddr *addr)
 {
@@ -1634,7 +1404,6 @@ _get_precedence(const struct sockaddr *addr)
 		           IN6_IS_ADDR_6BONE(&addr6->sin6_addr)) {
 			return 1;
 		} else {
-			/* All other IPv6 addresses, including global unicast addresses. */
 			return 40;
 		}
 	} else {
@@ -1642,11 +1411,7 @@ _get_precedence(const struct sockaddr *addr)
 	}
 }
 
-/*
- * Find number of matching initial bits between the two addresses a1 and a2.
- */
 
-/*ARGSUSED*/
 static int
 _common_prefix_len(const struct in6_addr *a1, const struct in6_addr *a2)
 {
@@ -1671,12 +1436,7 @@ _common_prefix_len(const struct in6_addr *a1, const struct in6_addr *a2)
 	return sizeof(*a1) * CHAR_BIT;
 }
 
-/*
- * Compare two source/destination address pairs.
- * RFC 6724, section 6.
- */
 
-/*ARGSUSED*/
 static int
 _rfc6724_compare(const void *ptr1, const void* ptr2)
 {
@@ -1689,12 +1449,10 @@ _rfc6724_compare(const void *ptr1, const void* ptr2)
 	int precedence1, precedence2;
 	int prefixlen1, prefixlen2;
 
-	/* Rule 1: Avoid unusable destinations. */
 	if (a1->has_src_addr != a2->has_src_addr) {
 		return a2->has_src_addr - a1->has_src_addr;
 	}
 
-	/* Rule 2: Prefer matching scope. */
 	scope_src1 = _get_scope(&a1->src_addr.generic);
 	scope_dst1 = _get_scope(a1->ai->ai_addr);
 	scope_match1 = (scope_src1 == scope_dst1);
@@ -1707,17 +1465,8 @@ _rfc6724_compare(const void *ptr1, const void* ptr2)
 		return scope_match2 - scope_match1;
 	}
 
-	/*
-	 * Rule 3: Avoid deprecated addresses.
-	 * TODO(sesse): We don't currently have a good way of finding this.
-	 */
 
-	/*
-	 * Rule 4: Prefer home addresses.
-	 * TODO(sesse): We don't currently have a good way of finding this.
-	 */
 
-	/* Rule 5: Prefer matching label. */
 	label_src1 = _get_label(&a1->src_addr.generic);
 	label_dst1 = _get_label(a1->ai->ai_addr);
 	label_match1 = (label_src1 == label_dst1);
@@ -1730,29 +1479,17 @@ _rfc6724_compare(const void *ptr1, const void* ptr2)
 		return label_match2 - label_match1;
 	}
 
-	/* Rule 6: Prefer higher precedence. */
 	precedence1 = _get_precedence(a1->ai->ai_addr);
 	precedence2 = _get_precedence(a2->ai->ai_addr);
 	if (precedence1 != precedence2) {
 		return precedence2 - precedence1;
 	}
 
-	/*
-	 * Rule 7: Prefer native transport.
-	 * TODO(sesse): We don't currently have a good way of finding this.
-	 */
 
-	/* Rule 8: Prefer smaller scope. */
 	if (scope_dst1 != scope_dst2) {
 		return scope_dst1 - scope_dst2;
 	}
 
-	/*
-	 * Rule 9: Use longest matching prefix.
-         * We implement this for IPv6 only, as the rules in RFC 6724 don't seem
-         * to work very well directly applied to IPv4. (glibc uses information from
-         * the routing table for a custom IPv4 implementation here.)
-	 */
 	if (a1->has_src_addr && a1->ai->ai_addr->sa_family == AF_INET6 &&
 	    a2->has_src_addr && a2->ai->ai_addr->sa_family == AF_INET6) {
 		const struct sockaddr_in6 *a1_src = &a1->src_addr.in6;
@@ -1766,23 +1503,10 @@ _rfc6724_compare(const void *ptr1, const void* ptr2)
 		}
 	}
 
-	/*
-	 * Rule 10: Leave the order unchanged.
-	 * We need this since qsort() is not necessarily stable.
-	 */
 	return a1->original_order - a2->original_order;
 }
 
-/*
- * Find the source address that will be used if trying to connect to the given
- * address. src_addr must be large enough to hold a struct sockaddr_in6.
- *
- * Returns 1 if a source address was found, 0 if the address is unreachable,
- * and -1 if a fatal error occurred. If 0 or -1, the contents of src_addr are
- * undefined.
- */
 
-/*ARGSUSED*/
 static int
 _find_src_addr(const struct sockaddr *addr, struct sockaddr *src_addr, unsigned mark, uid_t uid)
 {
@@ -1798,7 +1522,6 @@ _find_src_addr(const struct sockaddr *addr, struct sockaddr *src_addr, unsigned 
 		len = sizeof(struct sockaddr_in6);
 		break;
 	default:
-		/* No known usable source address for non-INET families. */
 		return 0;
 	}
 
@@ -1835,12 +1558,7 @@ _find_src_addr(const struct sockaddr *addr, struct sockaddr *src_addr, unsigned 
 	return 1;
 }
 
-/*
- * Sort the linked list starting at sentinel->ai_next in RFC6724 order.
- * Will leave the list unchanged if an error occurs.
- */
 
-/*ARGSUSED*/
 static void
 _rfc6724_sort(struct addrinfo *list_sentinel, unsigned mark, uid_t uid)
 {
@@ -1859,10 +1577,6 @@ _rfc6724_sort(struct addrinfo *list_sentinel, unsigned mark, uid_t uid)
 		goto error;
 	}
 
-	/*
-	 * Convert the linked list to an array that also contains the candidate
-	 * source address for each destination address.
-	 */
 	for (i = 0, cur = list_sentinel->ai_next; i < nelem; ++i, cur = cur->ai_next) {
 		int has_src_addr;
 		assert(cur != NULL);
@@ -1876,7 +1590,6 @@ _rfc6724_sort(struct addrinfo *list_sentinel, unsigned mark, uid_t uid)
 		elems[i].has_src_addr = has_src_addr;
 	}
 
-	/* Sort the addresses, and rearrange the linked list so it matches the sorted order. */
 	qsort((void *)elems, nelem, sizeof(struct addrinfo_sort_elem), _rfc6724_compare);
 
 	list_sentinel->ai_next = elems[0].ai;
@@ -1889,7 +1602,6 @@ error:
 	free(elems);
 }
 
-/*ARGSUSED*/
 static int
 _dns_getaddrinfo(void *rv, void	*cb_data, va_list ap)
 {
@@ -1905,7 +1617,6 @@ _dns_getaddrinfo(void *rv, void	*cb_data, va_list ap)
 	name = va_arg(ap, char *);
 	pai = va_arg(ap, const struct addrinfo *);
 	netcontext = va_arg(ap, const struct android_net_context *);
-	//fprintf(stderr, "_dns_getaddrinfo() name = '%s'\n", name);
 
 	memset(&q, 0, sizeof(q));
 	memset(&q2, 0, sizeof(q2));
@@ -1926,7 +1637,6 @@ _dns_getaddrinfo(void *rv, void	*cb_data, va_list ap)
 
 	switch (pai->ai_family) {
 	case AF_UNSPEC:
-		/* prefer IPv6 */
 		q.name = name;
 		q.qclass = C_IN;
 		q.answer = buf->buf;
@@ -1981,11 +1691,6 @@ _dns_getaddrinfo(void *rv, void	*cb_data, va_list ap)
 		return NS_NOTFOUND;
 	}
 
-	/* this just sets our netid val in the thread private data so we don't have to
-	 * modify the api's all the way down to res_send.c's res_nsend.  We could
-	 * fully populate the thread private data here, but if we get down there
-	 * and have a cache hit that would be wasted, so we do the rest there on miss
-	 */
 	res_setnetcontext(res, netcontext);
 	if (res_searchN(name, &q, res) < 0) {
 		__res_put_state(res);
@@ -2056,7 +1761,6 @@ _gethtent(FILE **hostf, const char *name, const struct addrinfo *pai)
 	const char *addr;
 	char hostbuf[8*1024];
 
-//	fprintf(stderr, "_gethtent() name = '%s'\n", name);
 	assert(name != NULL);
 	assert(pai != NULL);
 
@@ -2074,7 +1778,6 @@ _gethtent(FILE **hostf, const char *name, const struct addrinfo *pai)
 		goto again;
 	*cp++ = '\0';
 	addr = p;
-	/* if this is not something we're looking for, skip it. */
 	cname = NULL;
 	while (cp && *cp) {
 		if (*cp == ' ' || *cp == '\t') {
@@ -2086,7 +1789,6 @@ _gethtent(FILE **hostf, const char *name, const struct addrinfo *pai)
 		tname = cp;
 		if ((cp = strpbrk(cp, " \t")) != NULL)
 			*cp++ = '\0';
-//		fprintf(stderr, "\ttname = '%s'", tname);
 		if (strcasecmp(name, tname) == 0)
 			goto found;
 	}
@@ -2099,7 +1801,6 @@ found:
 	if (error)
 		goto again;
 	for (res = res0; res; res = res->ai_next) {
-		/* cover it up */
 		res->ai_flags = pai->ai_flags;
 
 		if (pai->ai_flags & AI_CANONNAME) {
@@ -2112,7 +1813,6 @@ found:
 	return res0;
 }
 
-/*ARGSUSED*/
 static int
 _files_getaddrinfo(void *rv, void *cb_data, va_list ap)
 {
@@ -2125,7 +1825,6 @@ _files_getaddrinfo(void *rv, void *cb_data, va_list ap)
 	name = va_arg(ap, char *);
 	pai = va_arg(ap, struct addrinfo *);
 
-//	fprintf(stderr, "_files_getaddrinfo() name = '%s'\n", name);
 	memset(&sentinel, 0, sizeof(sentinel));
 	cur = &sentinel;
 
@@ -2143,20 +1842,9 @@ _files_getaddrinfo(void *rv, void *cb_data, va_list ap)
 	return NS_SUCCESS;
 }
 
-/* resolver logic */
 
-/*
- * Formulate a normal query, send, and await answer.
- * Returned answer is placed in supplied buffer "answer".
- * Perform preliminary check of answer, returning success only
- * if no error is indicated and the answer count is nonzero.
- * Return the size of the response on success, -1 on error.
- * Error number is left in h_errno.
- *
- * Caller must parse answer and determine whether it answers the question.
- */
 static int
-res_queryN(const char *name, /* domain name */ struct res_target *target,
+res_queryN(const char *name,   struct res_target *target,
     res_state res)
 {
 	u_char buf[MAXPACKET];
@@ -2167,7 +1855,6 @@ res_queryN(const char *name, /* domain name */ struct res_target *target,
 	int ancount;
 
 	assert(name != NULL);
-	/* XXX: target may be NULL??? */
 
 	rcode = NOERROR;
 	ancount = 0;
@@ -2182,9 +1869,8 @@ res_queryN(const char *name, /* domain name */ struct res_target *target,
 		oflags = res->_flags;
 
 again:
-		hp->rcode = NOERROR;	/* default */
+		hp->rcode = NOERROR;
 
-		/* make it easier... */
 		class = t->qclass;
 		type = t->qtype;
 		answer = t->answer;
@@ -2222,9 +1908,8 @@ again:
 #endif
 
 		if (n < 0 || hp->rcode != NOERROR || ntohs(hp->ancount) == 0) {
-			rcode = hp->rcode;	/* record most recent error */
+			rcode = hp->rcode;
 #ifdef RES_USE_EDNS0
-			/* if the query choked with EDNS0, retry without EDNS0 */
 			if ((res->options & (RES_USE_EDNS0|RES_USE_DNSSEC)) != 0 &&
 			    ((oflags ^ res->_flags) & RES_F_EDNS0ERR) != 0) {
 				res->_flags |= RES_F_EDNS0ERR;
@@ -2271,12 +1956,6 @@ again:
 	return ancount;
 }
 
-/*
- * Formulate a normal query, send, and retrieve answer in supplied buffer.
- * Return the size of the response on success, -1 on error.
- * If enabled, implement search rules until answer or unrecoverable failure
- * is detected.  Error code, if any, is left in h_errno.
- */
 static int
 res_searchN(const char *name, struct res_target *target, res_state res)
 {
@@ -2289,10 +1968,10 @@ res_searchN(const char *name, struct res_target *target, res_state res)
 	assert(name != NULL);
 	assert(target != NULL);
 
-	hp = (HEADER *)(void *)target->answer;	/*XXX*/
+	hp = (HEADER *)(void *)target->answer;
 
 	errno = 0;
-	h_errno = HOST_NOT_FOUND;	/* default, if we never query */
+	h_errno = HOST_NOT_FOUND;
 	dots = 0;
 	for (cp = name; *cp; cp++)
 		dots += (*cp == '.');
@@ -2301,20 +1980,12 @@ res_searchN(const char *name, struct res_target *target, res_state res)
 		trailing_dot++;
 
 
-        //fprintf(stderr, "res_searchN() name = '%s'\n", name);
 
-	/*
-	 * if there aren't any dots, it could be a user-level alias
-	 */
 	if (!dots && (cp = __hostalias(name)) != NULL) {
 		ret = res_queryN(cp, target, res);
 		return ret;
 	}
 
-	/*
-	 * If there are dots in the name already, let's just give it a try
-	 * 'as is'.  The threshold can be set with the "ndots" option.
-	 */
 	saved_herrno = -1;
 	if (dots >= res->ndots) {
 		ret = res_querydomainN(name, NULL, target, res);
@@ -2324,20 +1995,10 @@ res_searchN(const char *name, struct res_target *target, res_state res)
 		tried_as_is++;
 	}
 
-	/*
-	 * We do at least one level of search if
-	 *	- there is no dot and RES_DEFNAME is set, or
-	 *	- there is at least one dot, there is no trailing dot,
-	 *	  and RES_DNSRCH is set.
-	 */
 	if ((!dots && (res->options & RES_DEFNAMES)) ||
 	    (dots && !trailing_dot && (res->options & RES_DNSRCH))) {
 		int done = 0;
 
-		/* Unfortunately we need to set stuff up before
-		 * the domain stuff is tried.  Will have a better
-		 * fix after thread pools are used.
-		 */
 		_resolv_populate_res_for_net(res);
 
 		for (domain = (const char * const *)res->dnsrch;
@@ -2348,19 +2009,6 @@ res_searchN(const char *name, struct res_target *target, res_state res)
 			if (ret > 0)
 				return ret;
 
-			/*
-			 * If no server present, give up.
-			 * If name isn't found in this domain,
-			 * keep trying higher domains in the search list
-			 * (if that's enabled).
-			 * On a NO_DATA error, keep trying, otherwise
-			 * a wildcard entry of another type could keep us
-			 * from finding this entry higher in the domain.
-			 * If we get some other error (negative answer or
-			 * server failure), then stop searching up,
-			 * but try the input name below in case it's
-			 * fully-qualified.
-			 */
 			if (errno == ECONNREFUSED) {
 				h_errno = TRY_AGAIN;
 				return -1;
@@ -2369,49 +2017,27 @@ res_searchN(const char *name, struct res_target *target, res_state res)
 			switch (h_errno) {
 			case NO_DATA:
 				got_nodata++;
-				/* FALLTHROUGH */
 			case HOST_NOT_FOUND:
-				/* keep trying */
 				break;
 			case TRY_AGAIN:
 				if (hp->rcode == SERVFAIL) {
-					/* try next search element, if any */
 					got_servfail++;
 					break;
 				}
-				/* FALLTHROUGH */
 			default:
-				/* anything else implies that we're done */
 				done++;
 			}
-			/*
-			 * if we got here for some reason other than DNSRCH,
-			 * we only wanted one iteration of the loop, so stop.
-			 */
 			if (!(res->options & RES_DNSRCH))
 			        done++;
 		}
 	}
 
-	/*
-	 * if we have not already tried the name "as is", do that now.
-	 * note that we do this regardless of how many dots were in the
-	 * name or whether it ends with a dot.
-	 */
 	if (!tried_as_is) {
 		ret = res_querydomainN(name, NULL, target, res);
 		if (ret > 0)
 			return ret;
 	}
 
-	/*
-	 * if we got here, we didn't satisfy the search.
-	 * if we did an initial full query, return that query's h_errno
-	 * (note that we wouldn't be here if that query had succeeded).
-	 * else if we ever got a nodata, send that back as the reason.
-	 * else send back meaningless h_errno, that being the one from
-	 * the last DNSRCH we did.
-	 */
 	if (saved_herrno != -1)
 		h_errno = saved_herrno;
 	else if (got_nodata)
@@ -2421,10 +2047,6 @@ res_searchN(const char *name, struct res_target *target, res_state res)
 	return -1;
 }
 
-/*
- * Perform a call on res_query on the concatenation of name and domain,
- * removing a trailing dot from name if domain is NULL.
- */
 static int
 res_querydomainN(const char *name, const char *domain,
     struct res_target *target, res_state res)
@@ -2434,7 +2056,6 @@ res_querydomainN(const char *name, const char *domain,
 	size_t n, d;
 
 	assert(name != NULL);
-	/* XXX: target may be NULL??? */
 
 #ifdef DEBUG
 	if (res->options & RES_DEBUG)
@@ -2442,10 +2063,6 @@ res_querydomainN(const char *name, const char *domain,
 			name, domain?domain:"<Nil>");
 #endif
 	if (domain == NULL) {
-		/*
-		 * Check for trailing '.';
-		 * copy without '.' if present.
-		 */
 		n = strlen(name);
 		if (n + 1 > sizeof(nbuf)) {
 			h_errno = NO_RECOVERY;

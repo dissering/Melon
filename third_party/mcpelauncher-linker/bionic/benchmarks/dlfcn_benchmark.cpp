@@ -30,7 +30,6 @@ int bm_dladdr(F fun) {
     if (res == 0) abort();
     if (info.dli_fname == nullptr) abort();
 
-    // needed for DoNotOptimize
     return res;
 }
 BIONIC_TRIVIAL_BENCHMARK(BM_dladdr_libc_printf, bm_dladdr(printf));

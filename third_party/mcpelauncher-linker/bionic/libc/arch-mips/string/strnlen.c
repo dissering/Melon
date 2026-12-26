@@ -101,9 +101,6 @@ size_t strnlen (const char *str, size_t n) {
 #endif
     mask_128 = mask_1 << 7;
 
-    /*
-     * Check op_size byteswize after initial alignment
-     */
     while (n >= 4 * op_size) {
       const op_t w0 = w[0];
       const op_t w1 = w[1];
@@ -123,9 +120,6 @@ size_t strnlen (const char *str, size_t n) {
       n -= op_size;
     }
 
-    /*
-     * Check bytewize for remaining bytes
-     */
     p = (const char *) w;
     for (; n > 0; --n, ++p) {
       if (!(*p))

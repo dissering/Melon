@@ -26,14 +26,12 @@ THIS SOFTWARE.
 
 ****************************************************************/
 
-/* Please send bug reports to David M. Gay (dmg at acm dot org,
- * with " at " changed at "@" and " dot " changed to ".").	*/
 
 #ifndef GDTOA_H_INCLUDED
 #define GDTOA_H_INCLUDED
 
 #include "arith.h"
-#include <stddef.h> /* for size_t */
+#include <stddef.h>
 
 #ifndef Long
 #define Long int
@@ -48,22 +46,22 @@ typedef unsigned short UShort;
 #ifndef ANSI
 #ifdef KR_headers
 #define ANSI(x) ()
-#define Void /*nothing*/
+#define Void
 #else
 #define ANSI(x) x
 #define Void void
 #endif
-#endif /* ANSI */
+#endif
 
 #ifndef CONST
 #ifdef KR_headers
-#define CONST /* blank */
+#define CONST
 #else
 #define CONST const
 #endif
-#endif /* CONST */
+#endif
 
- enum {	/* return values from strtodg */
+ enum {
 	STRTOG_Zero	= 0x000,
 	STRTOG_Normal	= 0x001,
 	STRTOG_Denormal	= 0x002,
@@ -74,14 +72,13 @@ typedef unsigned short UShort;
 	STRTOG_NoMemory = 0x007,
 	STRTOG_Retmask	= 0x00f,
 
-	/* The following may be or-ed into one of the above values. */
 
-	STRTOG_Inexlo	= 0x010, /* returned result rounded toward zero */
-	STRTOG_Inexhi	= 0x020, /* returned result rounded away from zero */
+	STRTOG_Inexlo	= 0x010,
+	STRTOG_Inexhi	= 0x020,
 	STRTOG_Inexact	= 0x030,
 	STRTOG_Underflow= 0x040,
 	STRTOG_Overflow	= 0x080,
-	STRTOG_Neg	= 0x100 /* does not affect STRTOG_Inexlo or STRTOG_Inexhi */
+	STRTOG_Neg	= 0x100
 	};
 
  typedef struct
@@ -93,7 +90,7 @@ FPI {
 	int sudden_underflow;
 	} FPI;
 
-enum {	/* FPI.rounding values: same as FLT_ROUNDS */
+enum {
 	FPI_Round_zero = 0,
 	FPI_Round_near = 1,
 	FPI_Round_up = 2,
@@ -152,4 +149,4 @@ extern int	__strtopxL ANSI((CONST char*, char**, void*));
 #ifdef __cplusplus
 }
 #endif
-#endif /* GDTOA_H_INCLUDED */
+#endif

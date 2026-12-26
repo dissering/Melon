@@ -1,6 +1,4 @@
-/* from: FreeBSD: head/lib/msun/src/e_atanh.c 176451 2008-02-22 02:30:36Z das */
 
-/* @(#)e_atanh.c 1.3 95/01/18 */
 /*
  * ====================================================
  * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -16,12 +14,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/*
- * See e_atanh.c for complete comments.
- *
- * Converted to long double by David Schultz <das@FreeBSD.ORG> and
- * Bruce D. Evans.
- */
 
 #include <float.h>
 #ifdef __i386__
@@ -32,7 +24,6 @@ __FBSDID("$FreeBSD$");
 #include "math.h"
 #include "math_private.h"
 
-/* EXP_TINY is the threshold below which we use atanh(x) ~= x. */
 #if LDBL_MANT_DIG == 64
 #define	EXP_TINY	-34
 #elif LDBL_MANT_DIG == 113
@@ -42,7 +33,6 @@ __FBSDID("$FreeBSD$");
 #endif
 
 #if LDBL_MAX_EXP != 0x4000
-/* We also require the usual expsign encoding. */
 #error "Unsupported long double format"
 #endif
 
@@ -60,12 +50,12 @@ atanhl(long double x)
 	ENTERI();
 	GET_LDBL_EXPSIGN(hx, x);
 	ix = hx & 0x7fff;
-	if (ix >= 0x3fff)		/* |x| >= 1, or NaN or misnormal */
+	if (ix >= 0x3fff)
 	    RETURNI(fabsl(x) == 1 ? x / zero : (x - x) / (x - x));
 	if (ix < BIAS + EXP_TINY && (huge + x) > zero)
-	    RETURNI(x);			/* x is tiny */
+	    RETURNI(x);
 	SET_LDBL_EXPSIGN(x, ix);
-	if (ix < 0x3ffe) {		/* |x| < 0.5, or misnormal */
+	if (ix < 0x3ffe) {
 	    t = x+x;
 	    t = 0.5*log1pl(t+t*x/(one-x));
 	} else 

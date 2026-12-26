@@ -46,18 +46,7 @@ struct libc_globals {
   long setjmp_cookie;
   uintptr_t heap_pointer_tag;
 
-  // In order to allow a complete switch between dispatch tables without
-  // the need for copying each function by function in the structure,
-  // use a single atomic pointer to switch.
-  // The current_dispatch_table pointer can only ever be set to a complete
-  // table. Any dispatch table that is pointed to by current_dispatch_table
-  // cannot be modified after that. If the pointer changes in the future,
-  // the old pointer must always stay valid.
-  // The malloc_dispatch_table is modified by malloc debug, malloc hooks,
-  // and heaprofd. Only one of these modes can be active at any given time.
   _Atomic(const MallocDispatch*) current_dispatch_table;
-  // This pointer is only used by the allocation limit code when both a
-  // limit is enabled and some other hook is enabled at the same time.
   _Atomic(const MallocDispatch*) default_dispatch_table;
   MallocDispatch malloc_dispatch_table;
 };
@@ -66,18 +55,11 @@ __LIBC_HIDDEN__ extern WriteProtected<libc_globals> __libc_globals;
 
 struct abort_msg_t;
 
-// Globals shared between the dynamic linker and libc.so.
 struct libc_shared_globals {
-  // Construct the shared globals using a constexpr constructor to ensure that
-  // the object doesn't need dynamic initialization. The object is accessed
-  // before the dynamic linker has relocated itself.
   constexpr libc_shared_globals() {}
 
   FdTable fd_table;
 
-  // When the linker is invoked on a binary (e.g. `linker64 /system/bin/date`),
-  // record the number of arguments passed to the linker itself rather than to
-  // the program it's loading. Typically 0, sometimes 1.
   int initial_linker_arg_count = 0;
 
   ElfW(auxv_t)* auxv = nullptr;
@@ -89,11 +71,9 @@ struct libc_shared_globals {
   TlsModules tls_modules;
   BionicAllocator tls_allocator;
 
-  // Values passed from the HWASan runtime (via libc.so) to the loader.
   void (*load_hook)(ElfW(Addr) base, const ElfW(Phdr)* phdr, ElfW(Half) phnum) = nullptr;
   void (*unload_hook)(ElfW(Addr) base, const ElfW(Phdr)* phdr, ElfW(Half) phnum) = nullptr;
 
-  // Values passed from the linker to libc.so.
   const char* init_progname = nullptr;
   char** init_environ = nullptr;
 };

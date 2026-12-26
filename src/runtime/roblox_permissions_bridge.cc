@@ -49,15 +49,11 @@ Response Answer(JNIEnv* env, jstring message, std::size_t method,
         name.find('\0') != std::string::npos) {
       return rejected;
     }
-    // The APK maps LOCAL_NETWORK to no Android runtime permissions. The
-    // existing host network implementation remains subject to OS policy.
     if (name != kLocalNetwork && (name != kMicrophone || !microphone_enabled)) {
       missing.push_back(name);
     }
   }
   if (upsell) {
-    // The host has no Android runtime-permission dialog. Do not invite a UI
-    // request that cannot grant access, especially for camera/contacts.
     return {{{"upsellStatus", "HIDE"}, {"hiddenUpsellPermissions", *features}},
             0,
             "HIDE"};
@@ -68,7 +64,7 @@ Response Answer(JNIEnv* env, jstring message, std::size_t method,
           status};
 }
 
-}  // namespace
+}
 
 std::unique_ptr<RobloxMessageBusRequestBridge> MakeRobloxPermissionsBridge(
     JniEnvironmentProvider environment,
@@ -86,5 +82,5 @@ std::unique_ptr<RobloxMessageBusRequestBridge> MakeRobloxPermissionsBridge(
                                      response.outcome};
       });
 }
-}  // namespace runtime
-}  // namespace melon
+}
+}

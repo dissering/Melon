@@ -51,8 +51,6 @@ static inline int check_timespec(const timespec* ts, bool null_allowed) {
   if (null_allowed && ts == nullptr) {
     return 0;
   }
-  // glibc just segfaults if you pass a null timespec.
-  // That seems a lot more likely to catch bad code than returning EINVAL.
   if (ts->tv_nsec < 0 || ts->tv_nsec >= NS_PER_S) {
     return EINVAL;
   }

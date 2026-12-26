@@ -41,18 +41,7 @@
 #include "private/bionic_time_conversions.h"
 #include "private/bionic_tls.h"
 
-// XXX *technically* there is a race condition that could allow
-// XXX a signal to be missed.  If thread A is preempted in _wait()
-// XXX after unlocking the mutex and before waiting, and if other
-// XXX threads call signal or broadcast UINT_MAX/2 times (exactly),
-// XXX before thread A is scheduled again and calls futex_wait(),
-// XXX then the signal will be lost.
 
-// We use one bit in pthread_condattr_t (long) values as the 'shared' flag
-// and one bit for the clock type (CLOCK_REALTIME is 0 and
-// CLOCK_MONOTONIC is 1). The rest of the bits are a counter.
-//
-// The 'value' field in pthread_cond_t has the same layout.
 
 #define COND_SHARED_MASK 0x0001
 #define COND_CLOCK_MASK 0x0002
@@ -123,8 +112,6 @@ struct pthread_cond_internal_t {
 static_assert(sizeof(pthread_cond_t) == sizeof(pthread_cond_internal_t),
               "pthread_cond_t should actually be pthread_cond_internal_t in implementation.");
 
-// For binary compatibility with old version of pthread_cond_t, we can't use more strict alignment
-// than 4-byte alignment.
 static_assert(alignof(pthread_cond_t) == 4,
               "pthread_cond_t should fulfill the alignment requirement of pthread_cond_internal_t.");
 
@@ -150,20 +137,8 @@ int pthread_cond_destroy(pthread_cond_t* cond_interface) {
   return 0;
 }
 
-// This function is used by pthread_cond_broadcast and
-// pthread_cond_signal to atomically decrement the counter
-// then wake up thread_count threads.
 static int __pthread_cond_pulse(pthread_cond_internal_t* cond, int thread_count) {
-  // We don't use a release/seq_cst fence here. Because pthread_cond_wait/signal can't be
-  // used as a method for memory synchronization by itself. It should always be used with
-  // pthread mutexes. Note that Spurious wakeups from pthread_cond_wait/timedwait may occur,
-  // so when using condition variables there is always a boolean predicate involving shared
-  // variables associated with each condition wait that is true if the thread should proceed.
-  // If the predicate is seen true before a condition wait, pthread_cond_wait/timedwait will
-  // not be called. That's why pthread_wait/signal pair can't be used as a method for memory
-  // synchronization. And it doesn't help even if we use any fence here.
 
-  // The increase of value should leave flags alone, even if the value can overflows.
   atomic_fetch_add_explicit(&cond->state, COND_COUNTER_STEP, memory_order_relaxed);
 
   __futex_wake_ex(&cond->state, cond->process_shared(), thread_count);
@@ -228,15 +203,12 @@ int pthread_cond_clockwait(pthread_cond_t* cond_interface, pthread_mutex_t* mute
 }
 
 #if !defined(__LP64__)
-// TODO: this exists only for backward binary compatibility on 32 bit platforms.
 extern "C" int pthread_cond_timedwait_monotonic(pthread_cond_t* cond_interface,
                                                 pthread_mutex_t* mutex,
                                                 const timespec* abs_timeout) {
   return pthread_cond_timedwait_monotonic_np(cond_interface, mutex, abs_timeout);
 }
 
-// Force this function using CLOCK_MONOTONIC because it was always using
-// CLOCK_MONOTONIC in history.
 extern "C" int pthread_cond_timedwait_relative_np(pthread_cond_t* cond_interface,
                                                   pthread_mutex_t* mutex,
                                                   const timespec* rel_timeout) {
@@ -255,4 +227,4 @@ extern "C" int pthread_cond_timeout_np(pthread_cond_t* cond_interface,
   timespec_from_ms(ts, ms);
   return pthread_cond_timedwait_relative_np(cond_interface, mutex, &ts);
 }
-#endif // !defined(__LP64__)
+#endif

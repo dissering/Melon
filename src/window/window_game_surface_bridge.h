@@ -11,7 +11,7 @@
 namespace melon {
 namespace runtime {
 class RobloxGameSessionRuntime;
-}  // namespace runtime
+}
 
 namespace window {
 
@@ -74,11 +74,6 @@ struct WindowGameSurfaceDrainResult {
   bool ok() const { return status.ok(); }
 };
 
-// Owns the translation between host window events and the Roblox GAME
-// lifecycle. Drain is intentionally synchronous: each polled event is
-// dispatched before the next event can be removed from the source. After any
-// rejection the bridge becomes terminal and never consumes a later event,
-// preserving the first actionable failure.
 class WindowGameSurfaceBridge final {
  public:
   WindowGameSurfaceBridge(WindowGameSurfaceEventSource source,
@@ -105,7 +100,7 @@ class WindowGameSurfaceBridge final {
   Status terminal_status_ = Status::Ok();
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_WINDOW_GAME_SURFACE_BRIDGE_H_
+#endif

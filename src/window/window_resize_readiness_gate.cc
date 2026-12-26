@@ -14,7 +14,7 @@ Status FailedPrecondition(std::string message) {
   return Status::Error(StatusCode::kFailedPrecondition, std::move(message));
 }
 
-}  // namespace
+}
 
 Status WindowResizeReadinessGate::Activate(
     WindowResizeReadinessConfig config,
@@ -123,8 +123,6 @@ Status WindowResizeReadinessGate::RecordCommittedSurfaceEvent(
   }
   if (event.surface.width != snapshot_.target_width ||
       event.surface.height != snapshot_.target_height) {
-    // Window managers may emit intermediate configure events. The exact
-    // compositor-confirmed target remains the only readiness evidence.
     return Status::Ok();
   }
   snapshot_.state = WindowResizeReadinessState::kSurfaceCommitted;
@@ -172,5 +170,5 @@ Status WindowResizeReadinessGate::FailLocked(std::string reason) {
   return FailedPrecondition(snapshot_.failure_reason);
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

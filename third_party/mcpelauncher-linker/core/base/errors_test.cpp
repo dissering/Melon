@@ -21,14 +21,11 @@
 namespace android {
 namespace base {
 
-// Error strings aren't consistent enough across systems to test the output,
-// just make sure we can compile correctly and nothing crashes even if we send
-// it possibly bogus error codes.
 TEST(ErrorsTest, TestSystemErrorString) {
   SystemErrorCodeToString(-1);
   SystemErrorCodeToString(0);
   SystemErrorCodeToString(1);
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

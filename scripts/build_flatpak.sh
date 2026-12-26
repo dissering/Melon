@@ -131,7 +131,6 @@ fi
 
 CleanupStaleBuilderMounts
 
-# Build dependencies are still installed for the user under --no-install.
 install_args=()
 if (( INSTALL )); then
   install_args=(--install)

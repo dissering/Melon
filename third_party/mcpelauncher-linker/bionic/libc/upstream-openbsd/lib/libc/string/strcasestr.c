@@ -1,5 +1,3 @@
-/*	$OpenBSD: strcasestr.c,v 1.4 2015/08/31 02:53:57 guenther Exp $	*/
-/*	$NetBSD: strcasestr.c,v 1.2 2005/02/09 21:35:47 kleink Exp $	*/
 
 /*-
  * Copyright (c) 1990, 1993
@@ -36,9 +34,6 @@
 #include <ctype.h>
 #include <string.h>
 
-/*
- * Find the first occurrence of find in s, ignore case.
- */
 char *
 strcasestr(const char *s, const char *find)
 {

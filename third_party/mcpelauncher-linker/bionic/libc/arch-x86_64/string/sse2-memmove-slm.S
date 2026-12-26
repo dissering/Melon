@@ -99,20 +99,16 @@ ENTRY (MEMMOVE)
 	ENTRANCE
 	mov	%rdi, %rax
 
-/* Check whether we should copy backward or forward.  */
 	cmp	%rsi, %rdi
 	je	L(mm_return)
 	jg	L(mm_len_0_or_more_backward)
 
-/* Now do checks for lengths. We do [0..16], [0..32], [0..64], [0..128]
-	separately.  */
 	cmp	$16, %rdx
 	jbe	L(mm_len_0_16_bytes_forward)
 
 	cmp	$32, %rdx
 	ja	L(mm_len_32_or_more_forward)
 
-/* Copy [0..32] and return.  */
 	movdqu	(%rsi), %xmm0
 	movdqu	-16(%rsi, %rdx), %xmm1
 	movdqu	%xmm0, (%rdi)
@@ -123,7 +119,6 @@ L(mm_len_32_or_more_forward):
 	cmp	$64, %rdx
 	ja	L(mm_len_64_or_more_forward)
 
-/* Copy [0..64] and return.  */
 	movdqu	(%rsi), %xmm0
 	movdqu	16(%rsi), %xmm1
 	movdqu	-16(%rsi, %rdx), %xmm2
@@ -138,7 +133,6 @@ L(mm_len_64_or_more_forward):
 	cmp	$128, %rdx
 	ja	L(mm_len_128_or_more_forward)
 
-/* Copy [0..128] and return.  */
 	movdqu	(%rsi), %xmm0
 	movdqu	16(%rsi), %xmm1
 	movdqu	32(%rsi), %xmm2
@@ -158,16 +152,14 @@ L(mm_len_64_or_more_forward):
 	jmp	L(mm_return)
 
 L(mm_len_128_or_more_forward):
-/* Aligning the address of destination.  */
-/*  save first unaligned 64 bytes */
 	movdqu	(%rsi), %xmm0
 	movdqu	16(%rsi), %xmm1
 	movdqu	32(%rsi), %xmm2
 	movdqu	48(%rsi), %xmm3
 
 	lea	64(%rdi), %r8
-	and	$-64, %r8  /* r8 now aligned to next 64 byte boundary */
-	sub	%rdi, %rsi /* rsi = src - dst = diff */
+	and	$-64, %r8
+	sub	%rdi, %rsi
 
 	movdqu	(%r8, %rsi), %xmm4
 	movdqu	16(%r8, %rsi), %xmm5
@@ -212,9 +204,6 @@ L(mm_main_loop_forward):
 L(mm_copy_remaining_forward):
 	add	%rdi, %rdx
 	sub	%r8, %rdx
-/* We copied all up till %rdi position in the dst.
-	In %rdx now is how many bytes are left to copy.
-	Now we need to advance %r8. */
 	lea	(%r8, %rsi), %r9
 
 L(mm_remaining_0_64_bytes_forward):
@@ -319,22 +308,16 @@ L(mm_len_9_16_bytes_forward):
 	jmp	L(mm_return)
 
 L(mm_recalc_len):
-/* Compute in %rdx how many bytes are left to copy after
-	the main loop stops.  */
 	mov 	%rbx, %rdx
 	sub 	%rdi, %rdx
-/* The code for copying backwards.  */
 L(mm_len_0_or_more_backward):
 
-/* Now do checks for lengths. We do [0..16], [16..32], [32..64], [64..128]
-	separately.  */
 	cmp	$16, %rdx
 	jbe	L(mm_len_0_16_bytes_backward)
 
 	cmp	$32, %rdx
 	ja	L(mm_len_32_or_more_backward)
 
-/* Copy [0..32] and return.  */
 	movdqu	(%rsi), %xmm0
 	movdqu	-16(%rsi, %rdx), %xmm1
 	movdqu	%xmm0, (%rdi)
@@ -345,7 +328,6 @@ L(mm_len_32_or_more_backward):
 	cmp	$64, %rdx
 	ja	L(mm_len_64_or_more_backward)
 
-/* Copy [0..64] and return.  */
 	movdqu	(%rsi), %xmm0
 	movdqu	16(%rsi), %xmm1
 	movdqu	-16(%rsi, %rdx), %xmm2
@@ -360,7 +342,6 @@ L(mm_len_64_or_more_backward):
 	cmp	$128, %rdx
 	ja	L(mm_len_128_or_more_backward)
 
-/* Copy [0..128] and return.  */
 	movdqu	(%rsi), %xmm0
 	movdqu	16(%rsi), %xmm1
 	movdqu	32(%rsi), %xmm2
@@ -380,18 +361,16 @@ L(mm_len_64_or_more_backward):
 	jmp	L(mm_return)
 
 L(mm_len_128_or_more_backward):
-/* Aligning the address of destination. We need to save
-	16 bits from the source in order not to overwrite them.  */
 	movdqu	-16(%rsi, %rdx), %xmm0
 	movdqu	-32(%rsi, %rdx), %xmm1
 	movdqu	-48(%rsi, %rdx), %xmm2
 	movdqu	-64(%rsi, %rdx), %xmm3
 
 	lea	(%rdi, %rdx), %r9
-	and	$-64, %r9 /* r9 = aligned dst */
+	and	$-64, %r9
 
 	mov	%rsi, %r8
-	sub	%rdi, %r8 /* r8 = src - dst, diff */
+	sub	%rdi, %r8
 
 	movdqu	-16(%r9, %r8), %xmm4
 	movdqu	-32(%r9, %r8), %xmm5
@@ -435,7 +414,6 @@ L(mm_main_loop_backward):
 	jb	L(mm_main_loop_backward)
 	jmp	L(mm_recalc_len)
 
-/* Copy [0..16] and return.  */
 L(mm_len_0_16_bytes_backward):
 	testb	$24, %dl
 	jnz	L(mm_len_9_16_bytes_backward)
@@ -478,7 +456,6 @@ L(mm_len_5_8_bytes_backward):
 L(mm_return):
 	RETURN
 
-/* Big length copy forward part.  */
 
 	.p2align 4
 L(mm_large_page_loop_forward):
@@ -496,7 +473,6 @@ L(mm_large_page_loop_forward):
 	sfence
 	jmp	L(mm_copy_remaining_forward)
 
-/* Big length copy backward part.  */
 	.p2align 4
 L(mm_large_page_loop_backward):
 	movdqu	-64(%r9, %r8), %xmm0

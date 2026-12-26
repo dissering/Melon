@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# Run with directory arguments from any directory, with no special setup required.
 
 import ftplib
 import hashlib
@@ -73,20 +72,17 @@ def extract_copyright_at(lines, i):
             break
         if "$FreeBSD$" in lines[i] or "$Citrus$" in lines[i]:
             break
-        # OpenBSD likes to say where stuff originally came from:
         if "Original version ID:" in lines[i]:
             break
         i += 1
 
     end = i
 
-    # Trim trailing cruft.
     while end > 0:
         if lines[end - 1] != " *" and lines[end - 1] != " * ====================================================":
             break
         end -= 1
 
-    # Remove C/assembler comment formatting, pulling out just the text.
     clean_lines = []
     for line in lines[start:end]:
         line = line.replace("\t", "    ")
@@ -100,12 +96,10 @@ def extract_copyright_at(lines, i):
             continue
         line = line.replace("--Copyright--", "")
         line = line.rstrip()
-        # These come last and take care of "blank" comment lines.
         if line == "#" or line == " *" or line == "**" or line == "-":
             line = ""
         clean_lines.append(line)
 
-    # Trim blank lines from head and tail.
     while clean_lines[0] == "":
         clean_lines = clean_lines[1:]
     while clean_lines[len(clean_lines) - 1] == "":

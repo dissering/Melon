@@ -1,4 +1,3 @@
-/*	$OpenBSD: mktemp.c,v 1.39 2017/11/28 06:55:49 tb Exp $ */
 /*
  * Copyright (c) 1996-1998, 2008 Theo de Raadt
  * Copyright (c) 1997, 2008-2009 Todd C. Miller
@@ -78,10 +77,6 @@ mktemp_internal(char *path, int slen, int mode, int flags)
 			unsigned short rbuf[16];
 			unsigned int i;
 
-			/*
-			 * Avoid lots of arc4random() calls by using
-			 * a buffer sized for up to 16 Xs at a time.
-			 */
 			arc4random_buf(rbuf, sizeof(rbuf));
 			for (i = 0; i < nitems(rbuf) && cp != ep; i++)
 				*cp++ = tempchars[rbuf[i] % NUM_CHARS];

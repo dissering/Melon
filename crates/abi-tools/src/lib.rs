@@ -1,15 +1,3 @@
-//! Rust port of the Melon HostAbi evidence-scoring solver chain:
-//! `roblox_function_index.py`, `roblox_abi_targets.py`,
-//! `roblox_abi_solver.py` and the comparison driver `roblox_abi_check.py`.
-//!
-//! Deriver helpers those scripts call (`derive_roblox_host_abi_profile.py`)
-//! are reimplemented here where the solver chain needs them: ELF parsing,
-//! APS2 relocations, RVA/JSON validation, profile-shape validation,
-//! constructor-range remapping, the byte-pattern contracts, registry-slot
-//! derivation, `check_derivation_inputs`, `load_reference_runtime_profile`
-//! and `validated_sidecar`. The deriver's own signature-based
-//! `derive_profile` / `derive_runtime_compatibility` are not ported; see
-//! [`deriver_derive_profile`].
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -48,12 +36,8 @@ fn err<T>(message: impl Into<String>) -> Result<T> {
     Err(AnalyzerError::new(message))
 }
 
-// ---------------------------------------------------------------------------
-// Small JSON / hex helpers (deriver: parse_rva, format_rva, read_json_object)
-// ---------------------------------------------------------------------------
 
 pub fn is_rva_str(value: &str) -> bool {
-    // ^0x[1-9a-f][0-9a-f]*$
     let b = value.as_bytes();
     b.len() >= 3
         && b[0] == b'0'
@@ -88,7 +72,6 @@ pub fn format_rva(value: u64) -> Result<String> {
     Ok(format!("0x{value:x}"))
 }
 
-/// Strict JSON integer (Python `type(x) is int`, booleans excluded).
 pub fn strict_int(value: &Value) -> Option<i128> {
     if let Some(v) = value.as_i64() {
         if value.is_i64() {
@@ -103,7 +86,6 @@ pub fn strict_int(value: &Value) -> Option<i128> {
     None
 }
 
-/// Python `value == target` numeric equality (bool/float count as numbers).
 pub fn json_number_eq_int(value: &Value, target: i128) -> bool {
     match value {
         Value::Bool(b) => (*b as i128) == target,
@@ -198,9 +180,6 @@ fn object_get<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     value.as_object().and_then(|m| m.get(key))
 }
 
-// ---------------------------------------------------------------------------
-// ELF image (deriver: ElfImage, APS2 decoding)
-// ---------------------------------------------------------------------------
 
 pub const MAX_ELF_BYTES: u64 = 512 * 1024 * 1024;
 const ELF_HEADER_SIZE: usize = 64;
@@ -888,7 +867,6 @@ pub fn find_bytes_from(haystack: &[u8], needle: &[u8], from: usize) -> Option<us
         return Some(from.min(haystack.len()));
     }
     if haystack.len() < needle.len() || from > haystack.len() - needle.len() {
-        // still allow from == len when needle empty handled above
         if from >= haystack.len() {
             return None;
         }
@@ -899,9 +877,6 @@ pub fn find_bytes_from(haystack: &[u8], needle: &[u8], from: usize) -> Option<us
         .map(|p| p + from)
 }
 
-// ---------------------------------------------------------------------------
-// Capstone helpers and instruction decoding (roblox_function_index.py)
-// ---------------------------------------------------------------------------
 
 pub fn require_capstone() -> Result<()> {
     let (major, _minor) = Capstone::lib_version();
@@ -935,7 +910,6 @@ pub struct Instruction {
 
 pub const STABLE_IMMEDIATE_LIMIT: u64 = 0x1000;
 
-/// Replaces `[rip ± N]` operands (used internally) and large immediates.
 pub fn normalize_operands(operands: &str) -> String {
     let rip_replaced = replace_rip_operands(operands);
     replace_large_immediates(&rip_replaced)
@@ -950,7 +924,6 @@ fn replace_large_immediates(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut i = 0usize;
     while i < b.len() {
-        // hex immediate: 0x[0-9a-f]+
         if b[i] == b'0' && i + 1 < b.len() && b[i + 1] == b'x' {
             let mut j = i + 2;
             while j < b.len() && (b[j].is_ascii_digit() || (b'a'..=b'f').contains(&b[j])) {
@@ -968,7 +941,6 @@ fn replace_large_immediates(s: &str) -> String {
                 continue;
             }
         }
-        // decimal immediate: \b\d+\b
         if b[i].is_ascii_digit() {
             let prev_is_word = i > 0 && is_word_byte(b[i - 1]);
             if !prev_is_word {
@@ -990,7 +962,6 @@ fn replace_large_immediates(s: &str) -> String {
                 }
             }
         }
-        // copy one char (operands are ASCII from capstone)
         let ch_len = utf8_len(b[i]);
         out.push_str(&s[i..i + ch_len]);
         i += ch_len;
@@ -1010,7 +981,6 @@ fn utf8_len(first: u8) -> usize {
     }
 }
 
-/// Finds `[rip (+|-) (0x[0-9a-f]+|\d+)]` occurrences: (start, end, sign, value).
 fn find_rip_operands(s: &str) -> Vec<(usize, usize, bool, i128)> {
     let mut found = Vec::new();
     let bytes = s.as_bytes();
@@ -1105,8 +1075,6 @@ pub fn decode_function(decoder: &Capstone, code: &[u8], start: u64) -> Vec<Instr
                 });
                 continue;
             }
-            // Python int(operands,16) would succeed for any 0x... text; fall
-            // through generically if the Rust parse fails (e.g. overflow).
         }
         let mut rip_targets = Vec::new();
         for (_, _, neg, disp) in find_rip_operands(&operands) {
@@ -1125,9 +1093,6 @@ pub fn decode_function(decoder: &Capstone, code: &[u8], start: u64) -> Vec<Instr
     instructions
 }
 
-// ---------------------------------------------------------------------------
-// Function index (roblox_function_index.py)
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionInfo {
@@ -1422,7 +1387,6 @@ impl FunctionIndex {
     }
 
     pub fn containing(&self, rva: u64) -> Option<u64> {
-        // bisect_right(starts, rva) - 1
         let idx = self.starts.partition_point(|&s| s <= rva);
         if idx == 0 {
             return None;
@@ -1458,9 +1422,6 @@ impl FunctionIndex {
     }
 }
 
-// ---------------------------------------------------------------------------
-// difflib.SequenceMatcher port (autojunk=False, no junk function)
-// ---------------------------------------------------------------------------
 
 pub fn sequence_matching_blocks(a: &[String], b: &[String]) -> Vec<(usize, usize, usize)> {
     let mut b2j: HashMap<&str, Vec<usize>> = HashMap::new();
@@ -1566,9 +1527,6 @@ pub fn sequence_ratio(a: &[String], b: &[String]) -> f64 {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Deriver pure helpers: FMOD fields/slots, contracts, ranges, profile shape
-// ---------------------------------------------------------------------------
 
 pub const FMOD_OUTPUT_FIELDS: &[&str] = &[
     "vtable_rva",
@@ -1607,7 +1565,6 @@ pub fn fmod_vtable_slots(layout: i128, with_input: bool) -> IndexMap<String, u64
     slots
 }
 
-/// Alias matching `roblox_abi_targets.fmod_slots`.
 pub fn fmod_slots(layout: i128, with_input: bool) -> IndexMap<String, u64> {
     fmod_vtable_slots(layout, with_input)
 }
@@ -2203,9 +2160,6 @@ pub fn check_inputs(reference: &ElfImage, candidate: &ElfImage, reference_sideca
     check_derivation_inputs(reference, candidate, reference_sidecar).map(|_| ())
 }
 
-// ---------------------------------------------------------------------------
-// Registry slot derivation (deriver: derive_registry_slot)
-// ---------------------------------------------------------------------------
 
 const CS_GRP_RET: u8 = 3;
 
@@ -2293,9 +2247,6 @@ pub fn validate_reference_registry_slot(reference: &ElfImage, bootstrap: &Value)
     Ok(())
 }
 
-// ---------------------------------------------------------------------------
-// Runtime compatibility source loading (deriver) and solver conversion
-// ---------------------------------------------------------------------------
 
 pub fn load_reference_runtime_profile(paths: &[PathBuf], reference_build_id: &str) -> Result<Value> {
     let mut result = Map::new();
@@ -2402,8 +2353,6 @@ pub fn load_reference_runtime_profile(paths: &[PathBuf], reference_build_id: &st
     Ok(Value::Object(result))
 }
 
-/// Converts integer runtime anchors (deriver loader output) to the hex
-/// strings the solver targets read. Mirrors `_solver_runtime_source`.
 pub fn solver_runtime_source(source: &Value) -> Result<Value> {
     let obj = match source.as_object() {
         Some(o) => o,
@@ -2430,9 +2379,6 @@ pub fn solver_runtime_source(source: &Value) -> Result<Value> {
     Ok(Value::Object(result))
 }
 
-// ---------------------------------------------------------------------------
-// Unported deriver side (used only by roblox_abi_check's deriver attempt)
-// ---------------------------------------------------------------------------
 
 pub const DERIVER_UNPORTED_MESSAGE: &str = "deriver derive_profile/derive_runtime_compatibility (signature-based HostAbi deriver) is not ported in the Rust abi-tools crate";
 
@@ -2452,9 +2398,6 @@ pub fn deriver_derive_runtime_compatibility(
     err(DERIVER_UNPORTED_MESSAGE)
 }
 
-// ---------------------------------------------------------------------------
-// roblox_abi_check comparison helpers
-// ---------------------------------------------------------------------------
 
 pub fn python_repr(value: &Value) -> String {
     match value {
@@ -2521,7 +2464,6 @@ fn python_str_repr(s: &str) -> String {
     out
 }
 
-/// Python f-string `{value}` formatting: strings raw, containers repr'd.
 fn python_format(value: &Value) -> String {
     match value {
         Value::String(s) => s.clone(),
@@ -2604,9 +2546,6 @@ pub fn describe_error(error: &AnalyzerError) -> String {
     error.0.clone()
 }
 
-// ---------------------------------------------------------------------------
-// Solver (roblox_abi_solver.py) and targets (roblox_abi_targets.py)
-// ---------------------------------------------------------------------------
 
 pub const ACCEPT_SCORE: f64 = 0.6;
 pub const ACCEPT_LEAD: f64 = 0.2;
@@ -2688,7 +2627,6 @@ fn weighted(parts: &[(Option<f64>, f64)]) -> f64 {
     weighted_sum / weight_sum
 }
 
-/// Counter.most_common with first-encounter tie order (insertion order).
 fn counter_most_common<T: Eq + std::hash::Hash + Clone>(
     counter: &IndexMap<T, usize>,
     limit: Option<usize>,
@@ -2703,8 +2641,6 @@ fn counter_most_common<T: Eq + std::hash::Hash + Clone>(
 
 pub type ContractFn = fn(&ElfImage, u64) -> bool;
 
-/// Python `TargetDerivation` is the mixin `Solver` inherits; in Rust the
-/// target-derivation methods live on `Solver` directly.
 pub type TargetDerivation = Solver;
 
 pub struct Solver {
@@ -3234,7 +3170,6 @@ impl Solver {
         Ok(found.items[0])
     }
 
-    // -- TargetDerivation methods --
 
     fn check_registry_allocator(
         &mut self,
@@ -3717,7 +3652,6 @@ impl Solver {
     }
 }
 
-/// Small insertion-ordered set used where Python iterates a set of ints.
 pub(crate) struct IndexSetVec {
     pub items: Vec<u64>,
     present: HashSet<u64>,
@@ -3842,9 +3776,7 @@ mod tests {
         let mut reader = Sleb128Reader::new(&[0x80, 0x20]);
         assert_eq!(reader.pop().unwrap(), 4096);
         assert!(reader.at_end());
-        // count=1, offset=4096, group_size=1, flags=0, delta=8, info=8
         let encoded: [u8; 11] = [b'A', b'P', b'S', b'2', 0x01, 0x80, 0x20, 0x01, 0x00, 0x08, 0x08];
-        // trailing info byte consumed above? stream: after delta(08) info(08) -> done
         let relocs = decode_aps2_relocations(&encoded).unwrap();
         assert_eq!(relocs.len(), 1);
         assert_eq!(relocs[0].offset, 4104);
@@ -3904,7 +3836,6 @@ mod tests {
                 json!({"begin": 5, "end_exclusive": 22})
             ]
         );
-        // invalid: overlapping/backwards ranges rejected by validated_ranges
         let bad = json!([
             {"begin": 5, "end_exclusive": 9},
             {"begin": 3, "end_exclusive": 20}
@@ -4119,7 +4050,6 @@ mod tests {
         let matched = solver.match_function("targetD", 0x1100, None, None, false).unwrap();
         assert_eq!(matched, 0x5200);
         assert_eq!(solver.matches["targetD"].decided_by, "score");
-        // pop rbp at offset 9 in both D and D1
         assert_eq!(solver.map_instruction("thing", 0x1109).unwrap(), 0x5209);
     }
 

@@ -38,11 +38,6 @@ static int toggle_O_NONBLOCK(int s) {
     return s;
 }
 
-// Connect to the given host and port.
-// 'timeout' is in seconds (0 for no timeout).
-// Returns a file descriptor or -1 on error.
-// On error, check *getaddrinfo_error (for use with gai_strerror) first;
-// if that's 0, use errno instead.
 int socket_network_client_timeout(const char* host, int port, int type, int timeout,
                                   int* getaddrinfo_error) {
     struct addrinfo hints;
@@ -61,7 +56,6 @@ int socket_network_client_timeout(const char* host, int port, int type, int time
 
     int result = -1;
     for (struct addrinfo* addr = addrs; addr != NULL; addr = addr->ai_next) {
-        // The Mac doesn't have SOCK_NONBLOCK.
         int s = socket(addr->ai_family, type, addr->ai_protocol);
         if (s == -1 || toggle_O_NONBLOCK(s) == -1) break;
 
@@ -86,7 +80,7 @@ int socket_network_client_timeout(const char* host, int port, int type, int time
             close(s);
             break;
         }
-        if (rc == 0) {  // we had a timeout
+        if (rc == 0) {
             errno = ETIMEDOUT;
             close(s);
             break;
@@ -104,8 +98,7 @@ int socket_network_client_timeout(const char* host, int port, int type, int time
             break;
         }
 
-        if (error) {  // check if we had a socket error
-            // TODO: Update the timeout.
+        if (error) {
             errno = error;
             close(s);
             continue;

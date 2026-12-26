@@ -22,14 +22,8 @@ namespace runtime {
 namespace {
 
 constexpr size_t kMaxPendingLaunchRequests = 8;
-// libroblox's static TLS requires the proven 16 MiB guest-thread stack floor.
 constexpr size_t kLaunchWorkerStackSize = 64ULL * 1024 * 1024;
-// Covers helper exec through window creation, including cold Flatpak starts.
 constexpr std::chrono::milliseconds kWebSurfaceReadyTimeout{5000};
-// Roblox closes a solved WebViewProtocol challenge itself with closeWindow,
-// as on Android. The host closes it only if Roblox has not done so within
-// this period. Captcha windows close at once instead (see
-// RobloxWebViewOpenRequest::close_when_challenge_solved).
 constexpr std::chrono::milliseconds kSolvedChallengeCloseGrace{3000};
 constexpr char kRobloxBaseUrl[] = "https://www.roblox.com/";
 
@@ -57,8 +51,6 @@ bool SameSurface(const GameSurface& left, const GameSurface& right) {
 }
 
 int32_t JoinRequestTypeFor(const RobloxExperienceLaunchRequest& request) {
-  // Mirrors APK zh.l0.a/b. Empty JSON strings are equivalent to the APK's
-  // TextUtils.isEmpty -> null normalization.
   if (request.conversation_id > 0) {
     return 6;
   }
@@ -262,7 +254,7 @@ Status Allocate(JNIEnv* env, const char* class_name, jclass* clazz,
   return CheckJni(env, class_name);
 }
 
-}  // namespace
+}
 
 struct RobloxExperienceComposition::GlobalObjects {
   jclass native_gl_class = nullptr;
@@ -470,8 +462,6 @@ Status RobloxExperienceComposition::InitializePlatformProtocols() {
       return status;
     }
   }
-  // AccountProtocol only shortens a device-integrity login challenge that
-  // cannot succeed here, so its absence or failure never blocks startup.
   std::unique_ptr<RobloxAccountBridge> account_bridge;
   if (account_symbols_.complete()) {
     account_bridge = std::make_unique<RobloxAccountBridge>(
@@ -644,7 +634,6 @@ Status RobloxExperienceComposition::OpenWebSurface(
     }
   }
 
-  // Serialize setup so presentation state cannot leak between routes.
   const bool cookie_synchronized =
       clear_persisted_cookie ? current->ClearRobloxCookie()
                              : current->SetRobloxCookie(cookie.value());
@@ -705,9 +694,6 @@ Status RobloxExperienceComposition::CloseWebSurface(
     web_surface_logical_generation_ = 0;
     web_surface_close_when_challenge_solved_ = false;
   }
-  // A closed challenge must stop executing. Reusing its hidden document lets
-  // late callbacks from the old attempt reach the next login attempt. The APK
-  // removes its WebView fragment here and creates a new one on the next open.
   const bool closed =
       process == nullptr || !process->running() || process->RequestClose();
   if (exit_observer.valid()) {
@@ -793,8 +779,6 @@ Status RobloxExperienceComposition::DispatchWebViewOpen(
   presentation.visible = request.is_visible.value_or(true);
   presentation.show_domain_as_title =
       request.show_domain_as_title.value_or(false);
-  // The host helper has no toolbar, so a hidden Roblox back button disables
-  // host back navigation too.
   presentation.back_navigation_disabled =
       request.back_button_visible.has_value() && !*request.back_button_visible;
   presentation.close_when_challenge_solved =
@@ -1023,8 +1007,6 @@ Status RobloxExperienceComposition::RouteWebSurfaceEvent(
   switch (event.type) {
     case WebViewHelperEventType::kExecuteRoblox:
     case WebViewHelperEventType::kRobloxWkHybrid:
-      // WebViewProtocol listens on the shared gi.a fragment. Preserve the raw
-      // command, including RequestGameJob instance and attempt IDs.
       if (route == WebSurfaceRoute::kNone) {
         return FailedPrecondition(
             "WebView helper event has no active logical route");
@@ -1055,7 +1037,6 @@ Status RobloxExperienceComposition::RouteCurrentWebSurfaceEvent(
         logical_generation == 0 ||
         logical_generation != web_surface_logical_generation_ ||
         web_surface_route_ == WebSurfaceRoute::kNone) {
-      // Closing or replacing the helper invalidates buffered surface events.
       return Status::Ok();
     }
     route = web_surface_route_;
@@ -1065,9 +1046,6 @@ Status RobloxExperienceComposition::RouteCurrentWebSurfaceEvent(
     return AcceptWebViewRobloxCookie(event.payload);
   }
   if (event.type == WebViewHelperEventType::kExecuteRoblox) {
-    // A web Play button's launchGame is launched through the experience
-    // pipeline and closes the surface. It is never forwarded, so Roblox
-    // cannot start a second join from the same command.
     RobloxExperienceLaunchRequest request;
     if (ParseRobloxWebViewLaunchGame(event.payload, &request).ok() &&
         Dispatch(request).ok()) {
@@ -1208,7 +1186,6 @@ Status RobloxExperienceComposition::PromoteAuthenticatedSession() {
   if (consumes_window_surface_events_) {
     window::WindowSurfaceEvent stale_event;
     while (window::PollWindowSurfaceEvent(&stale_event)) {
-      // Readiness already captured the latest snapshot; discard older events.
     }
   }
   vm->SetRobloxExperienceLifecycleCallbacks(
@@ -1404,8 +1381,6 @@ Status RobloxExperienceComposition::DrainExternalLaunchRequests() {
   Status status = DrainActiveExternalLaunchRequests(
       ExternalLaunchSink{this, &RobloxExperienceComposition::DispatchLaunch},
       available);
-  // A MessageBus race can fill the queue; leave the request at the broker's
-  // front and retry on the next drain.
   return status.code() == StatusCode::kUnavailable ? Status::Ok() : status;
 }
 
@@ -1467,7 +1442,6 @@ Status RobloxExperienceComposition::DrainLaunchRequests() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (lua_app_return_pending_ && !launch_in_progress_ &&
         active_launch_ == nullptr) {
-      // Consume first so a concurrent callback can set a new observation.
       lua_app_return_pending_ = false;
       returned_controller = controller_;
     }
@@ -1521,9 +1495,6 @@ Status RobloxExperienceComposition::DrainLaunchRequests() {
       return Status::Ok();
     if (!launch_in_progress_ && active_launch_ == nullptr && game_active_ &&
         !pending_launch_requests_.empty()) {
-      // Blocks a reentrant drain while the leave pumps main-thread messages.
-      // The leave ends in the Native stage with no Lua app return, so the
-      // queued launch starts on the next drain.
       controlled_switch_waiting_for_return_ = true;
       switch_active_game = true;
     }
@@ -2368,5 +2339,5 @@ Status RobloxExperienceComposition::ReleaseLuaAppGlobalObjects() {
   return CheckJni(env, "release LuaApp experience JNI roots");
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

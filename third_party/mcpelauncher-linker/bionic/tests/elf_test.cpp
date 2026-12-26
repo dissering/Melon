@@ -18,26 +18,21 @@
 
 #include <gtest/gtest.h>
 
-// https://github.com/android-ndk/ndk/issues/377
 TEST(elf, have_ELF_ST_INFO_macros) {
   uint8_t info;
 
-  // 0x0f
   info = ELF32_ST_INFO(STB_LOCAL, STT_HIPROC);
   ASSERT_EQ(STB_LOCAL, ELF32_ST_BIND(info));
   ASSERT_EQ(STT_HIPROC, ELF32_ST_TYPE(info));
 
-  // 0x0f
   info = ELF64_ST_INFO(STB_LOCAL, STT_HIPROC);
   ASSERT_EQ(STB_LOCAL, ELF64_ST_BIND(info));
   ASSERT_EQ(STT_HIPROC, ELF64_ST_TYPE(info));
 
-  // 0xf0
   info = ELF32_ST_INFO(STB_LOCAL, STT_HIPROC);
   ASSERT_EQ(STB_LOCAL, ELF32_ST_BIND(info));
   ASSERT_EQ(STT_HIPROC, ELF32_ST_TYPE(info));
 
-  // 0xf0
   info = ELF64_ST_INFO(STB_LOCAL, STT_HIPROC);
   ASSERT_EQ(STB_LOCAL, ELF64_ST_BIND(info));
   ASSERT_EQ(STT_HIPROC, ELF64_ST_TYPE(info));

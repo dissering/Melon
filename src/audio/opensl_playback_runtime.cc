@@ -167,9 +167,6 @@ struct RuntimeObject {
   std::atomic<bool> consumption_reported{false};
 };
 
-// Destroyed objects stay allocated here so a guest call through a stale
-// handle reads live memory and fails the magic check. Guarded by
-// g_active_objects_mutex.
 constexpr std::size_t kMelonRetiredObjectLimit = 64;
 std::deque<std::unique_ptr<RuntimeObject>> g_retired_objects;
 
@@ -378,7 +375,7 @@ abi::Result ValidateOutputMixSink(const abi::DataSink* sink) {
 }
 
 void OnQueueEvent(void* context, OpenSlBufferQueueEvent event,
-                  std::size_t /*size_bytes*/) {
+                  std::size_t  ) {
   auto* player = static_cast<RuntimeObject*>(context);
   if (player == nullptr || player->magic != kRuntimeObjectMagic) {
     return;
@@ -454,8 +451,6 @@ abi::Result ObjectRealize(abi::Object self, abi::Boolean async) {
     SdlAudioSinkOptions sink_options;
     sink_options.source_spec = object->pcm_spec;
     sink_options.start_paused = true;
-    // Roblox queues only two buffers; 50 ms more keeps a late mix or a large
-    // PipeWire quantum from running the device dry.
     sink_options.release_lead_bytes =
         BytesPerFrame(object->pcm_spec) *
         static_cast<std::size_t>(object->pcm_spec.sample_rate_hz) / 20;
@@ -490,7 +485,7 @@ abi::Result ObjectRealize(abi::Object self, abi::Boolean async) {
   return abi::kResultSuccess;
 }
 
-abi::Result ObjectResume(abi::Object self, abi::Boolean /*async*/) {
+abi::Result ObjectResume(abi::Object self, abi::Boolean  ) {
   RuntimeObject* object = FromObject(self);
   if (object == nullptr) {
     return abi::kResultParameterInvalid;
@@ -571,7 +566,7 @@ abi::Result ObjectRegisterCallback(abi::Object self,
   return abi::kResultSuccess;
 }
 
-void ObjectAbortAsyncOperation(abi::Object /*self*/) {}
+void ObjectAbortAsyncOperation(abi::Object  ) {}
 
 void ObjectDestroy(abi::Object self) {
   if (self == nullptr) {
@@ -646,7 +641,6 @@ void ObjectDestroy(abi::Object self) {
       g_retired_objects.pop_front();
     }
   }
-  // ~RuntimeObject takes g_active_objects_mutex, so free outside it.
 }
 
 abi::Result ObjectSetPriority(abi::Object self, abi::Int32 priority,
@@ -676,17 +670,17 @@ abi::Result ObjectGetPriority(abi::Object self, abi::Int32* priority,
 }
 
 abi::Result ObjectSetLossOfControlInterfaces(
-    abi::Object self, abi::Int16 /*num_interfaces*/, abi::InterfaceId* /*ids*/,
-    abi::Boolean /*enabled*/) {
+    abi::Object self, abi::Int16  , abi::InterfaceId*  ,
+    abi::Boolean  ) {
   return FromObject(self) == nullptr ? abi::kResultParameterInvalid
                                      : abi::kResultFeatureUnsupported;
 }
 
 abi::Result UnsupportedDeviceFactory(abi::Engine self, abi::Object* object,
-                                     abi::Uint32 /*device_id*/,
-                                     abi::Uint32 /*num_interfaces*/,
-                                     const abi::InterfaceId* /*ids*/,
-                                     const abi::Boolean* /*required*/) {
+                                     abi::Uint32  ,
+                                     abi::Uint32  ,
+                                     const abi::InterfaceId*  ,
+                                     const abi::Boolean*  ) {
   if (object != nullptr) {
     *object = nullptr;
   }
@@ -768,9 +762,9 @@ abi::Result EngineCreateAudioPlayer(
 }
 
 abi::Result EngineCreateAudioRecorder(
-    abi::Engine self, abi::Object* recorder, abi::DataSource* /*source*/,
-    abi::DataSink* /*sink*/, abi::Uint32 /*num_interfaces*/,
-    const abi::InterfaceId* /*ids*/, const abi::Boolean* /*required*/) {
+    abi::Engine self, abi::Object* recorder, abi::DataSource*  ,
+    abi::DataSink*  , abi::Uint32  ,
+    const abi::InterfaceId*  , const abi::Boolean*  ) {
   if (recorder != nullptr) {
     *recorder = nullptr;
   }
@@ -781,11 +775,11 @@ abi::Result EngineCreateAudioRecorder(
 }
 
 abi::Result EngineCreateMidiPlayer(
-    abi::Engine self, abi::Object* player, abi::DataSource* /*midi_source*/,
-    abi::DataSource* /*bank_source*/, abi::DataSink* /*audio_output*/,
-    abi::DataSink* /*vibra*/, abi::DataSink* /*led_array*/,
-    abi::Uint32 /*num_interfaces*/, const abi::InterfaceId* /*ids*/,
-    const abi::Boolean* /*required*/) {
+    abi::Engine self, abi::Object* player, abi::DataSource*  ,
+    abi::DataSource*  , abi::DataSink*  ,
+    abi::DataSink*  , abi::DataSink*  ,
+    abi::Uint32  , const abi::InterfaceId*  ,
+    const abi::Boolean*  ) {
   if (player != nullptr) {
     *player = nullptr;
   }
@@ -795,9 +789,9 @@ abi::Result EngineCreateMidiPlayer(
 }
 
 abi::Result UnsupportedObjectFactory(abi::Engine self, abi::Object* object,
-                                     abi::Uint32 /*num_interfaces*/,
-                                     const abi::InterfaceId* /*ids*/,
-                                     const abi::Boolean* /*required*/) {
+                                     abi::Uint32  ,
+                                     const abi::InterfaceId*  ,
+                                     const abi::Boolean*  ) {
   if (object != nullptr) {
     *object = nullptr;
   }
@@ -844,7 +838,7 @@ abi::Result EngineCreateOutputMix(abi::Engine self, abi::Object* mix,
 }
 
 abi::Result EngineCreateMetadataExtractor(
-    abi::Engine self, abi::Object* extractor, abi::DataSource* /*source*/,
+    abi::Engine self, abi::Object* extractor, abi::DataSource*  ,
     abi::Uint32 num_interfaces, const abi::InterfaceId* ids,
     const abi::Boolean* required) {
   return UnsupportedObjectFactory(self, extractor, num_interfaces, ids,
@@ -852,8 +846,8 @@ abi::Result EngineCreateMetadataExtractor(
 }
 
 abi::Result EngineCreateExtensionObject(
-    abi::Engine self, abi::Object* object, void* /*parameters*/,
-    abi::Uint32 /*object_id*/, abi::Uint32 num_interfaces,
+    abi::Engine self, abi::Object* object, void*  ,
+    abi::Uint32  , abi::Uint32 num_interfaces,
     const abi::InterfaceId* ids, const abi::Boolean* required) {
   return UnsupportedObjectFactory(self, object, num_interfaces, ids, required);
 }
@@ -926,7 +920,7 @@ abi::Result EngineQueryNumSupportedExtensions(abi::Engine self,
 }
 
 abi::Result EngineQuerySupportedExtension(abi::Engine self,
-                                          abi::Uint32 /*index*/,
+                                          abi::Uint32  ,
                                           abi::Char* name,
                                           abi::Int16* name_length) {
   if (FromEngine(self) == nullptr || name_length == nullptr) {
@@ -1015,13 +1009,13 @@ abi::Result PlayGetPosition(abi::Play self, abi::Uint32* milliseconds) {
 }
 
 abi::Result UnsupportedPlayCallback(abi::Play self,
-                                    abi::PlayCallback /*callback*/,
-                                    void* /*context*/) {
+                                    abi::PlayCallback  ,
+                                    void*  ) {
   return FromPlay(self) == nullptr ? abi::kResultParameterInvalid
                                    : abi::kResultFeatureUnsupported;
 }
 
-abi::Result UnsupportedPlayValue(abi::Play self, abi::Uint32 /*value*/) {
+abi::Result UnsupportedPlayValue(abi::Play self, abi::Uint32  ) {
   return FromPlay(self) == nullptr ? abi::kResultParameterInvalid
                                    : abi::kResultFeatureUnsupported;
 }
@@ -1131,7 +1125,7 @@ abi::Result VolumeIsStereoPositionEnabled(abi::Volume self,
 }
 
 abi::Result VolumeSetStereoPosition(abi::Volume self,
-                                    abi::Permille /*position*/) {
+                                    abi::Permille  ) {
   return FromVolume(self) == nullptr ? abi::kResultParameterInvalid
                                      : abi::kResultFeatureUnsupported;
 }
@@ -1227,7 +1221,7 @@ abi::Result ConfigurationGet(abi::AndroidConfiguration self,
 }
 
 abi::Result ConfigurationAcquireJavaProxy(abi::AndroidConfiguration self,
-                                          abi::Uint32 /*proxy_type*/,
+                                          abi::Uint32  ,
                                           abi::JavaProxyObject* proxy_object) {
   if (proxy_object != nullptr) {
     *proxy_object = nullptr;
@@ -1238,7 +1232,7 @@ abi::Result ConfigurationAcquireJavaProxy(abi::AndroidConfiguration self,
 }
 
 abi::Result ConfigurationReleaseJavaProxy(abi::AndroidConfiguration self,
-                                          abi::Uint32 /*proxy_type*/) {
+                                          abi::Uint32  ) {
   return FromConfiguration(self) == nullptr ? abi::kResultParameterInvalid
                                             : abi::kResultFeatureUnsupported;
 }
@@ -1318,8 +1312,8 @@ abi::Result QuerySupportedEngineInterface(abi::Uint32 index,
                          : abi::kResultParameterInvalid;
 }
 
-}  // namespace
-}  // namespace melon::audio
+}
+}
 
 extern "C" {
 
@@ -1361,7 +1355,6 @@ MELON_OPENSL_API_ENTRY slCreateEngine(
   if ((num_options > 0 && options == nullptr) || num_options > 1) {
     return abi::kResultParameterInvalid;
   }
-  // THREADSAFE is the only engine option this mutex-backed runtime can claim.
   if (num_options == 1 && (options[0].feature != 1 || options[0].data == 0)) {
     return abi::kResultFeatureUnsupported;
   }
@@ -1420,4 +1413,4 @@ melonOpenSlGetRuntimeStats(MelonOpenSlRuntimeStats* stats,
   return abi::kResultSuccess;
 }
 
-}  // extern "C"
+}

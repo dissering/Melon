@@ -35,16 +35,13 @@
 #define	BIAS		(LDBL_MAX_EXP - 1)
 #define	MANH_SIZE	(LDBL_MANH_SIZE + 1)
 
-/* Approximation thresholds. */
-#define	ASIN_LINEAR	(BIAS - 56)	/* 2**-56 */
-#define	ACOS_CONST	(BIAS - 113)	/* 2**-113 */
-#define	ATAN_CONST	(BIAS + 113)	/* 2**113 */
-#define	ATAN_LINEAR	(BIAS - 56)	/* 2**-56 */
+#define	ASIN_LINEAR	(BIAS - 56)
+#define	ACOS_CONST	(BIAS - 113)
+#define	ATAN_CONST	(BIAS + 113)
+#define	ATAN_LINEAR	(BIAS - 56)
 
-/* 0.95 */
 #define	THRESH	((0xe666666666666666ULL>>(64-(MANH_SIZE-1)))|LDBL_NBIT)
 
-/* Constants shared by the long double inverse trig functions. */
 #define	pS0	_ItL_pS0
 #define	pS1	_ItL_pS1
 #define	pS2	_ItL_pS2
@@ -73,7 +70,6 @@
 #define	pio2_lo	atanlo[3]
 #define	pio4_hi	atanhi[1]
 
-/* Constants shared by the long double inverse trig functions. */
 extern const long double pS0, pS1, pS2, pS3, pS4, pS5, pS6, pS7, pS8, pS9;
 extern const long double qS1, qS2, qS3, qS4, qS5, qS6, qS7, qS8, qS9;
 extern const long double atanhi[], atanlo[], aT[];

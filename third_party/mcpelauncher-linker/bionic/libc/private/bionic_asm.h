@@ -29,8 +29,8 @@
 #ifndef _PRIVATE_BIONIC_ASM_H_
 #define _PRIVATE_BIONIC_ASM_H_
 
-#include <asm/unistd.h> /* For system call numbers. */
-#define MAX_ERRNO 4095  /* For recognizing system call error returns. */
+#include <asm/unistd.h>
+#define MAX_ERRNO 4095
 
 #define __bionic_asm_custom_entry(f)
 #define __bionic_asm_custom_end(f)
@@ -68,12 +68,10 @@
     .cfi_endproc; \
     END_NO_DWARF(f) \
 
-/* Like ENTRY, but with hidden visibility. */
 #define ENTRY_PRIVATE(f) \
     ENTRY(f); \
     .hidden f \
 
-/* Like ENTRY_NO_DWARF, but with hidden visibility. */
 #define ENTRY_PRIVATE_NO_DWARF(f) \
     ENTRY_NO_DWARF(f); \
     .hidden f \

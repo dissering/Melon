@@ -1,5 +1,3 @@
-/*	$NetBSD: icmp6.h,v 1.47 2013/07/01 12:43:15 christos Exp $	*/
-/*	$KAME: icmp6.h,v 1.84 2003/04/23 10:26:51 itojun Exp $	*/
 
 
 /*
@@ -65,115 +63,107 @@
 #ifndef _NETINET_ICMP6_H_
 #define _NETINET_ICMP6_H_
 
-#include <netinet/in.h> /* android-added: glibc source compatibility. */
+#include <netinet/in.h>
 #include <sys/cdefs.h>
 
-#define ICMPV6_PLD_MAXLEN	1232	/* IPV6_MMTU - sizeof(struct ip6_hdr)
-					   - sizeof(struct icmp6_hdr) */
+#define ICMPV6_PLD_MAXLEN	1232
 
 struct icmp6_hdr {
-	u_int8_t	icmp6_type;	/* type field */
-	u_int8_t	icmp6_code;	/* code field */
-	u_int16_t	icmp6_cksum;	/* checksum field */
+	u_int8_t	icmp6_type;
+	u_int8_t	icmp6_code;
+	u_int16_t	icmp6_cksum;
 	union {
-		u_int32_t	icmp6_un_data32[1]; /* type-specific field */
-		u_int16_t	icmp6_un_data16[2]; /* type-specific field */
-		u_int8_t	icmp6_un_data8[4];  /* type-specific field */
+		u_int32_t	icmp6_un_data32[1];
+		u_int16_t	icmp6_un_data16[2];
+		u_int8_t	icmp6_un_data8[4];
 	} icmp6_dataun;
 } __packed;
 
 #define icmp6_data32	icmp6_dataun.icmp6_un_data32
 #define icmp6_data16	icmp6_dataun.icmp6_un_data16
 #define icmp6_data8	icmp6_dataun.icmp6_un_data8
-#define icmp6_pptr	icmp6_data32[0]		/* parameter prob */
-#define icmp6_mtu	icmp6_data32[0]		/* packet too big */
-#define icmp6_id	icmp6_data16[0]		/* echo request/reply */
-#define icmp6_seq	icmp6_data16[1]		/* echo request/reply */
-#define icmp6_maxdelay	icmp6_data16[0]		/* mcast group membership */
+#define icmp6_pptr	icmp6_data32[0]
+#define icmp6_mtu	icmp6_data32[0]
+#define icmp6_id	icmp6_data16[0]
+#define icmp6_seq	icmp6_data16[1]
+#define icmp6_maxdelay	icmp6_data16[0]
 
-#define ICMP6_DST_UNREACH		1	/* dest unreachable, codes: */
-#define ICMP6_PACKET_TOO_BIG		2	/* packet too big */
-#define ICMP6_TIME_EXCEEDED		3	/* time exceeded, code: */
-#define ICMP6_PARAM_PROB		4	/* ip6 header bad */
+#define ICMP6_DST_UNREACH		1
+#define ICMP6_PACKET_TOO_BIG		2
+#define ICMP6_TIME_EXCEEDED		3
+#define ICMP6_PARAM_PROB		4
 
-#define ICMP6_ECHO_REQUEST		128	/* echo service */
-#define ICMP6_ECHO_REPLY		129	/* echo reply */
-#define MLD_LISTENER_QUERY		130 	/* multicast listener query */
-#define MLD_LISTENER_REPORT		131	/* multicast listener report */
-#define MLD_LISTENER_DONE		132	/* multicast listener done */
-#define MLD_LISTENER_REDUCTION MLD_LISTENER_DONE /* RFC3542 definition */
+#define ICMP6_ECHO_REQUEST		128
+#define ICMP6_ECHO_REPLY		129
+#define MLD_LISTENER_QUERY		130
+#define MLD_LISTENER_REPORT		131
+#define MLD_LISTENER_DONE		132
+#define MLD_LISTENER_REDUCTION MLD_LISTENER_DONE
 
-/* RFC2292 decls */
-#define ICMP6_MEMBERSHIP_QUERY		130	/* group membership query */
-#define ICMP6_MEMBERSHIP_REPORT		131	/* group membership report */
-#define ICMP6_MEMBERSHIP_REDUCTION	132	/* group membership termination */
+#define ICMP6_MEMBERSHIP_QUERY		130
+#define ICMP6_MEMBERSHIP_REPORT		131
+#define ICMP6_MEMBERSHIP_REDUCTION	132
 
-#define ND_ROUTER_SOLICIT		133	/* router solicitation */
-#define ND_ROUTER_ADVERT		134	/* router advertisement */
-#define ND_NEIGHBOR_SOLICIT		135	/* neighbor solicitation */
-#define ND_NEIGHBOR_ADVERT		136	/* neighbor advertisement */
-#define ND_REDIRECT			137	/* redirect */
+#define ND_ROUTER_SOLICIT		133
+#define ND_ROUTER_ADVERT		134
+#define ND_NEIGHBOR_SOLICIT		135
+#define ND_NEIGHBOR_ADVERT		136
+#define ND_REDIRECT			137
 
-#define ICMP6_ROUTER_RENUMBERING	138	/* router renumbering */
+#define ICMP6_ROUTER_RENUMBERING	138
 
-#define ICMP6_WRUREQUEST		139	/* who are you request */
-#define ICMP6_WRUREPLY			140	/* who are you reply */
-#define ICMP6_FQDN_QUERY		139	/* FQDN query */
-#define ICMP6_FQDN_REPLY		140	/* FQDN reply */
-#define ICMP6_NI_QUERY			139	/* node information request */
-#define ICMP6_NI_REPLY			140	/* node information reply */
-#define MLDV2_LISTENER_REPORT		143	/* RFC3810 listener report */
+#define ICMP6_WRUREQUEST		139
+#define ICMP6_WRUREPLY			140
+#define ICMP6_FQDN_QUERY		139
+#define ICMP6_FQDN_REPLY		140
+#define ICMP6_NI_QUERY			139
+#define ICMP6_NI_REPLY			140
+#define MLDV2_LISTENER_REPORT		143
 
-/* The definitions below are experimental. TBA */
-#define MLD_MTRACE_RESP			200	/* mtrace response(to sender) */
-#define MLD_MTRACE			201	/* mtrace messages */
+#define MLD_MTRACE_RESP			200
+#define MLD_MTRACE			201
 
 #define ICMP6_MAXTYPE			201
 
-#define ICMP6_DST_UNREACH_NOROUTE	0	/* no route to destination */
-#define ICMP6_DST_UNREACH_ADMIN	 	1	/* administratively prohibited */
-#define ICMP6_DST_UNREACH_NOTNEIGHBOR	2	/* not a neighbor(obsolete) */
-#define ICMP6_DST_UNREACH_BEYONDSCOPE	2	/* beyond scope of source address */
-#define ICMP6_DST_UNREACH_ADDR		3	/* address unreachable */
-#define ICMP6_DST_UNREACH_NOPORT	4	/* port unreachable */
-#define ICMP6_DST_UNREACH_POLICY	5	/* source address failed ingress/egress policy */
-#define ICMP6_DST_UNREACH_REJROUTE	6	/* reject route to destination */
-#define ICMP6_DST_UNREACH_SOURCERT	7	/* error in source routing header */
+#define ICMP6_DST_UNREACH_NOROUTE	0
+#define ICMP6_DST_UNREACH_ADMIN	 	1
+#define ICMP6_DST_UNREACH_NOTNEIGHBOR	2
+#define ICMP6_DST_UNREACH_BEYONDSCOPE	2
+#define ICMP6_DST_UNREACH_ADDR		3
+#define ICMP6_DST_UNREACH_NOPORT	4
+#define ICMP6_DST_UNREACH_POLICY	5
+#define ICMP6_DST_UNREACH_REJROUTE	6
+#define ICMP6_DST_UNREACH_SOURCERT	7
 
-#define ICMP6_TIME_EXCEED_TRANSIT 	0	/* ttl==0 in transit */
-#define ICMP6_TIME_EXCEED_REASSEMBLY	1	/* ttl==0 in reass */
+#define ICMP6_TIME_EXCEED_TRANSIT 	0
+#define ICMP6_TIME_EXCEED_REASSEMBLY	1
 
-#define ICMP6_PARAMPROB_HEADER 	 	0	/* erroneous header field */
-#define ICMP6_PARAMPROB_NEXTHEADER	1	/* unrecognized next header */
-#define ICMP6_PARAMPROB_OPTION		2	/* unrecognized option */
+#define ICMP6_PARAMPROB_HEADER 	 	0
+#define ICMP6_PARAMPROB_NEXTHEADER	1
+#define ICMP6_PARAMPROB_OPTION		2
 
-#define ICMP6_INFOMSG_MASK		0x80	/* all informational messages */
+#define ICMP6_INFOMSG_MASK		0x80
 
-#define ICMP6_NI_SUBJ_IPV6	0	/* Query Subject is an IPv6 address */
-#define ICMP6_NI_SUBJ_FQDN	1	/* Query Subject is a Domain name */
-#define ICMP6_NI_SUBJ_IPV4	2	/* Query Subject is an IPv4 address */
+#define ICMP6_NI_SUBJ_IPV6	0
+#define ICMP6_NI_SUBJ_FQDN	1
+#define ICMP6_NI_SUBJ_IPV4	2
 
-#define ICMP6_NI_SUCCESS	0	/* node information successful reply */
-#define ICMP6_NI_REFUSED	1	/* node information request is refused */
-#define ICMP6_NI_UNKNOWN	2	/* unknown Qtype */
+#define ICMP6_NI_SUCCESS	0
+#define ICMP6_NI_REFUSED	1
+#define ICMP6_NI_UNKNOWN	2
 
-#define ICMP6_ROUTER_RENUMBERING_COMMAND  0	/* rr command */
-#define ICMP6_ROUTER_RENUMBERING_RESULT   1	/* rr result */
-#define ICMP6_ROUTER_RENUMBERING_SEQNUM_RESET   255	/* rr seq num reset */
+#define ICMP6_ROUTER_RENUMBERING_COMMAND  0
+#define ICMP6_ROUTER_RENUMBERING_RESULT   1
+#define ICMP6_ROUTER_RENUMBERING_SEQNUM_RESET   255
 
-/* Used in kernel only */
-#define ND_REDIRECT_ONLINK	0	/* redirect to an on-link node */
-#define ND_REDIRECT_ROUTER	1	/* redirect to a better router */
+#define ND_REDIRECT_ONLINK	0
+#define ND_REDIRECT_ROUTER	1
 
-/*
- * Multicast Listener Discovery
- */
 struct mld_hdr {
 	struct icmp6_hdr	mld_icmp6_hdr;
-	struct in6_addr		mld_addr; /* multicast address */
+	struct in6_addr		mld_addr;
 } __packed;
 
-/* shortcut macro definitions */
 #define mld_type	mld_icmp6_hdr.icmp6_type
 #define mld_code	mld_icmp6_hdr.icmp6_code
 #define mld_cksum	mld_icmp6_hdr.icmp6_cksum
@@ -182,13 +172,9 @@ struct mld_hdr {
 
 #define MLD_MINLEN			24
 
-/*
- * Neighbor Discovery
- */
 
-struct nd_router_solicit {	/* router solicitation */
+struct nd_router_solicit {
 	struct icmp6_hdr 	nd_rs_hdr;
-	/* could be followed by options */
 } __packed;
 
 #define nd_rs_type	nd_rs_hdr.icmp6_type
@@ -196,11 +182,10 @@ struct nd_router_solicit {	/* router solicitation */
 #define nd_rs_cksum	nd_rs_hdr.icmp6_cksum
 #define nd_rs_reserved	nd_rs_hdr.icmp6_data32[0]
 
-struct nd_router_advert {	/* router advertisement */
+struct nd_router_advert {
 	struct icmp6_hdr	nd_ra_hdr;
-	u_int32_t		nd_ra_reachable;	/* reachable time */
-	u_int32_t		nd_ra_retransmit;	/* retransmit timer */
-	/* could be followed by options */
+	u_int32_t		nd_ra_reachable;
+	u_int32_t		nd_ra_retransmit;
 } __packed;
 
 #define nd_ra_type		nd_ra_hdr.icmp6_type
@@ -212,22 +197,18 @@ struct nd_router_advert {	/* router advertisement */
 #define ND_RA_FLAG_OTHER	0x40
 #define ND_RA_FLAG_HOME_AGENT	0x20
 
-/*
- * Router preference values based on RFC4191.
- */
-#define ND_RA_FLAG_RTPREF_MASK	0x18 /* 00011000 */
+#define ND_RA_FLAG_RTPREF_MASK	0x18
 
-#define ND_RA_FLAG_RTPREF_HIGH	0x08 /* 00001000 */
-#define ND_RA_FLAG_RTPREF_MEDIUM	0x00 /* 00000000 */
-#define ND_RA_FLAG_RTPREF_LOW	0x18 /* 00011000 */
-#define ND_RA_FLAG_RTPREF_RSV	0x10 /* 00010000 */
+#define ND_RA_FLAG_RTPREF_HIGH	0x08
+#define ND_RA_FLAG_RTPREF_MEDIUM	0x00
+#define ND_RA_FLAG_RTPREF_LOW	0x18
+#define ND_RA_FLAG_RTPREF_RSV	0x10
 
 #define nd_ra_router_lifetime	nd_ra_hdr.icmp6_data16[1]
 
-struct nd_neighbor_solicit {	/* neighbor solicitation */
+struct nd_neighbor_solicit {
 	struct icmp6_hdr	nd_ns_hdr;
-	struct in6_addr		nd_ns_target;	/*target address */
-	/* could be followed by options */
+	struct in6_addr		nd_ns_target;
 } __packed;
 
 #define nd_ns_type		nd_ns_hdr.icmp6_type
@@ -235,10 +216,9 @@ struct nd_neighbor_solicit {	/* neighbor solicitation */
 #define nd_ns_cksum		nd_ns_hdr.icmp6_cksum
 #define nd_ns_reserved		nd_ns_hdr.icmp6_data32[0]
 
-struct nd_neighbor_advert {	/* neighbor advertisement */
+struct nd_neighbor_advert {
 	struct icmp6_hdr	nd_na_hdr;
-	struct in6_addr		nd_na_target;	/* target address */
-	/* could be followed by options */
+	struct in6_addr		nd_na_target;
 } __packed;
 
 #define nd_na_type		nd_na_hdr.icmp6_type
@@ -249,11 +229,10 @@ struct nd_neighbor_advert {	/* neighbor advertisement */
 #define ND_NA_FLAG_SOLICITED		0x40
 #define ND_NA_FLAG_OVERRIDE		0x20
 
-struct nd_redirect {		/* redirect */
+struct nd_redirect {
 	struct icmp6_hdr	nd_rd_hdr;
-	struct in6_addr		nd_rd_target;	/* target address */
-	struct in6_addr		nd_rd_dst;	/* destination address */
-	/* could be followed by options */
+	struct in6_addr		nd_rd_target;
+	struct in6_addr		nd_rd_dst;
 } __packed;
 
 #define nd_rd_type		nd_rd_hdr.icmp6_type
@@ -261,10 +240,9 @@ struct nd_redirect {		/* redirect */
 #define nd_rd_cksum		nd_rd_hdr.icmp6_cksum
 #define nd_rd_reserved		nd_rd_hdr.icmp6_data32[0]
 
-struct nd_opt_hdr {		/* Neighbor discovery option header */
+struct nd_opt_hdr {
 	u_int8_t	nd_opt_type;
 	u_int8_t	nd_opt_len;
-	/* followed by option specific data*/
 } __packed;
 
 #define ND_OPT_SOURCE_LINKADDR		1
@@ -276,21 +254,20 @@ struct nd_opt_hdr {		/* Neighbor discovery option header */
 #define ND_OPT_HOMEAGENT_INFO		8
 #define ND_OPT_SOURCE_ADDRLIST		9
 #define ND_OPT_TARGET_ADDRLIST		10
-#define ND_OPT_MAP			23	/* RFC 5380 */
-#define ND_OPT_ROUTE_INFO		24	/* RFC 4191 */
-#define ND_OPT_RDNSS			25	/* RFC 6016 */
-#define ND_OPT_DNSSL			31	/* RFC 6016 */
+#define ND_OPT_MAP			23
+#define ND_OPT_ROUTE_INFO		24
+#define ND_OPT_RDNSS			25
+#define ND_OPT_DNSSL			31
 
-struct nd_opt_route_info {	/* route info */
+struct nd_opt_route_info {
 	u_int8_t	nd_opt_rti_type;
 	u_int8_t	nd_opt_rti_len;
 	u_int8_t	nd_opt_rti_prefixlen;
 	u_int8_t	nd_opt_rti_flags;
 	u_int32_t	nd_opt_rti_lifetime;
-	/* prefix follows */
 };
 
-struct nd_opt_prefix_info {	/* prefix information */
+struct nd_opt_prefix_info {
 	u_int8_t	nd_opt_pi_type;
 	u_int8_t	nd_opt_pi_len;
 	u_int8_t	nd_opt_pi_prefix_len;
@@ -304,40 +281,34 @@ struct nd_opt_prefix_info {	/* prefix information */
 #define ND_OPT_PI_FLAG_ONLINK		0x80
 #define ND_OPT_PI_FLAG_AUTO		0x40
 
-struct nd_opt_rd_hdr {		/* redirected header */
+struct nd_opt_rd_hdr {
 	u_int8_t	nd_opt_rh_type;
 	u_int8_t	nd_opt_rh_len;
 	u_int16_t	nd_opt_rh_reserved1;
 	u_int32_t	nd_opt_rh_reserved2;
-	/* followed by IP header and data */
 } __packed;
 
-struct nd_opt_mtu {		/* MTU option */
+struct nd_opt_mtu {
 	u_int8_t	nd_opt_mtu_type;
 	u_int8_t	nd_opt_mtu_len;
 	u_int16_t	nd_opt_mtu_reserved;
 	u_int32_t	nd_opt_mtu_mtu;
 } __packed;
 
-struct nd_opt_rdnss {		/* RDNSS option RFC 6106 */
+struct nd_opt_rdnss {
 	u_int8_t	nd_opt_rdnss_type;
 	u_int8_t	nd_opt_rdnss_len;
 	u_int16_t	nd_opt_rdnss_reserved;
 	u_int32_t	nd_opt_rdnss_lifetime;
-	/* followed by list of IP prefixes */
 } __packed;
 
-struct nd_opt_dnssl {		/* DNSSL option RFC 6106 */
+struct nd_opt_dnssl {
 	u_int8_t	nd_opt_dnssl_type;
 	u_int8_t	nd_opt_dnssl_len;
 	u_int16_t	nd_opt_dnssl_reserved;
 	u_int32_t	nd_opt_dnssl_lifetime;
-	/* followed by list of IP prefixes */
 } __packed;
 
-/*
- * icmp6 namelookup
- */
 
 struct icmp6_namelookup {
 	struct icmp6_hdr 	icmp6_nl_hdr;
@@ -347,34 +318,20 @@ struct icmp6_namelookup {
 	u_int8_t	icmp6_nl_len;
 	u_int8_t	icmp6_nl_name[3];
 #endif
-	/* could be followed by options */
 } __packed;
 
-/*
- * icmp6 node information
- */
 struct icmp6_nodeinfo {
 	struct icmp6_hdr icmp6_ni_hdr;
 	u_int8_t icmp6_ni_nonce[8];
-	/* could be followed by reply data */
 } __packed;
 
-/*
- * BEGIN android-removed: glibc doesn't have these, and external/ping declares them itself.
-#define ni_type		icmp6_ni_hdr.icmp6_type
-#define ni_code		icmp6_ni_hdr.icmp6_code
-#define ni_cksum	icmp6_ni_hdr.icmp6_cksum
-#define ni_qtype	icmp6_ni_hdr.icmp6_data16[0]
-#define ni_flags	icmp6_ni_hdr.icmp6_data16[1]
- * END android-removed
- */
 
-#define NI_QTYPE_NOOP		0 /* NOOP  */
-#define NI_QTYPE_SUPTYPES	1 /* Supported Qtypes */
-#define NI_QTYPE_FQDN		2 /* FQDN (draft 04) */
-#define NI_QTYPE_DNSNAME	2 /* DNS Name */
-#define NI_QTYPE_NODEADDR	3 /* Node Addresses */
-#define NI_QTYPE_IPV4ADDR	4 /* IPv4 Addresses */
+#define NI_QTYPE_NOOP		0
+#define NI_QTYPE_SUPTYPES	1
+#define NI_QTYPE_FQDN		2
+#define NI_QTYPE_DNSNAME	2
+#define NI_QTYPE_NODEADDR	3
+#define NI_QTYPE_IPV4ADDR	4
 
 #define NI_SUPTYPE_FLAG_COMPRESS	0x0100
 #define NI_FQDN_FLAG_VALIDTTL		0x0100
@@ -385,27 +342,24 @@ struct icmp6_nodeinfo {
 #define NI_NODEADDR_FLAG_GLOBAL		0x0400
 #define NI_NODEADDR_FLAG_ALL		0x0800
 #define NI_NODEADDR_FLAG_TRUNCATE	0x1000
-#define NI_NODEADDR_FLAG_ANYCAST	0x2000 /* just experimental. not in spec */
-#else  /* draft-ietf-ipngwg-icmp-name-lookups-05 (and later?) */
+#define NI_NODEADDR_FLAG_ANYCAST	0x2000
+#else
 #define NI_NODEADDR_FLAG_TRUNCATE	0x0100
 #define NI_NODEADDR_FLAG_ALL		0x0200
 #define NI_NODEADDR_FLAG_COMPAT		0x0400
 #define NI_NODEADDR_FLAG_LINKLOCAL	0x0800
 #define NI_NODEADDR_FLAG_SITELOCAL	0x1000
 #define NI_NODEADDR_FLAG_GLOBAL		0x2000
-#define NI_NODEADDR_FLAG_ANYCAST	0x4000 /* just experimental. not in spec */
+#define NI_NODEADDR_FLAG_ANYCAST	0x4000
 #endif
 
 struct ni_reply_fqdn {
-	u_int32_t ni_fqdn_ttl;	/* TTL */
-	u_int8_t ni_fqdn_namelen; /* length in octets of the FQDN */
-	u_int8_t ni_fqdn_name[3]; /* XXX: alignment */
+	u_int32_t ni_fqdn_ttl;
+	u_int8_t ni_fqdn_namelen;
+	u_int8_t ni_fqdn_name[3];
 } __packed;
 
-/*
- * Router Renumbering. as router-renum-08.txt
- */
-struct icmp6_router_renum {	/* router renumbering header */
+struct icmp6_router_renum {
 	struct icmp6_hdr	rr_hdr;
 	u_int8_t	rr_segnum;
 	u_int8_t	rr_flags;
@@ -424,7 +378,7 @@ struct icmp6_router_renum {	/* router renumbering header */
 #define rr_cksum	rr_hdr.icmp6_cksum
 #define rr_seqnum 	rr_hdr.icmp6_data32[0]
 
-struct rr_pco_match {		/* match prefix part */
+struct rr_pco_match {
 	u_int8_t	rpm_code;
 	u_int8_t	rpm_len;
 	u_int8_t	rpm_ordinal;
@@ -440,7 +394,7 @@ struct rr_pco_match {		/* match prefix part */
 #define RPM_PCO_SETGLOBAL	3
 #define RPM_PCO_MAX		4
 
-struct rr_pco_use {		/* use prefix part */
+struct rr_pco_use {
 	u_int8_t	rpu_uselen;
 	u_int8_t	rpu_keeplen;
 	u_int8_t	rpu_ramask;
@@ -456,7 +410,7 @@ struct rr_pco_use {		/* use prefix part */
 #define ICMP6_RR_PCOUSE_FLAGS_DECRVLTIME     0x80
 #define ICMP6_RR_PCOUSE_FLAGS_DECRPLTIME     0x40
 
-struct rr_result {		/* router renumbering result message */
+struct rr_result {
 	u_int16_t	rrr_flags;
 	u_int8_t	rrr_ordinal;
 	u_int8_t	rrr_matchedlen;
@@ -466,19 +420,11 @@ struct rr_result {		/* router renumbering result message */
 #define ICMP6_RR_RESULT_FLAGS_OOB		0x0200
 #define ICMP6_RR_RESULT_FLAGS_FORBIDDEN		0x0100
 
-/*
- * icmp6 filter structures.
- */
 
 struct icmp6_filter {
 	u_int32_t icmp6_filt[8];
 };
 
-/*
- * BEGIN android-changed
- * Linux and *BSD kernels use opposite values to indicate pass/block in ICMPv6
- * filters, and assign a different value to the ICMP6_FILTER sockopt.
- */
 #define ICMP6_FILTER 1
 
 #define	ICMP6_FILTER_SETPASSALL(filterp) \
@@ -493,8 +439,5 @@ struct icmp6_filter {
 	((((filterp)->icmp6_filt[(type) >> 5]) & (1 << ((type) & 31))) == 0)
 #define	ICMP6_FILTER_WILLBLOCK(type, filterp) \
 	((((filterp)->icmp6_filt[(type) >> 5]) & (1 << ((type) & 31))) != 0)
-/*
- * END android-changed
- */
 
-#endif /* !_NETINET_ICMP6_H_ */
+#endif

@@ -17,17 +17,12 @@ struct SystemProxyResult {
   explicit operator bool() const { return error.empty(); }
 };
 
-// Selects the first proxy returned by the host resolver. An empty `proxy`
-// means that the resolver selected a direct connection.
 SystemProxyResult SelectSystemProxy(
     const std::vector<std::string>& candidates);
 
-// Resolves the host's proxy policy for Roblox HTTPS traffic. GIO delegates to
-// the desktop/environment proxy resolver, including PAC when it is available.
-// HTTP/HTTPS resolver results and SOCKS5 proxy endpoints are supported.
 SystemProxyResult ResolveSystemProxy();
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_SYSTEM_PROXY_H_
+#endif

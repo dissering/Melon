@@ -44,12 +44,6 @@
 
 extern "C" int __getdents64(unsigned int, dirent*, unsigned int);
 
-// Apportable decided to copy the data structure from this file
-// and use it in their own code, but they also call into readdir.
-// In order to avoid a lockup, the structure must be maintained in
-// the exact same order as in L and below. New structure members
-// need to be added to the end of this structure.
-// See b/21037208 for more details.
 struct DIR {
   int fd_;
   size_t available_bytes_;
@@ -86,7 +80,6 @@ int dirfd(DIR* d) {
 }
 
 DIR* fdopendir(int fd) {
-  // Is 'fd' actually a directory?
   struct stat sb;
   if (fstat(fd, &sb) == -1) {
     return nullptr;
@@ -123,8 +116,6 @@ static dirent* __readdir_locked(DIR* d) {
   dirent* entry = d->next_;
   d->next_ = reinterpret_cast<dirent*>(reinterpret_cast<char*>(entry) + entry->d_reclen);
   d->available_bytes_ -= entry->d_reclen;
-  // The directory entry offset uses 0, 1, 2 instead of real file offset,
-  // so the value range of long type is enough.
   d->current_pos_ = static_cast<long>(entry->d_off);
   return entry;
 }

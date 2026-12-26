@@ -38,23 +38,16 @@
 
 __BEGIN_DECLS
 
-/*
- * While this was never an inline, this function alone has caused most of the
- * bug reports related to _FILE_OFFSET_BITS=64. Providing an inline for it
- * should allow a lot more code to build with _FILE_OFFSET_BITS=64 when
- * targeting pre-L.
- */
 static __inline void* mmap64(void* __addr, size_t __size, int __prot, int __flags, int __fd,
                              off64_t __offset) __RENAME(mmap64);
 static __inline void* mmap64(void* __addr, size_t __size, int __prot, int __flags, int __fd,
                              off64_t __offset) {
-  const int __mmap2_shift = 12; // 2**12 == 4096
+  const int __mmap2_shift = 12;
   if (__offset < 0 || (__offset & ((1UL << __mmap2_shift) - 1)) != 0) {
     errno = EINVAL;
     return MAP_FAILED;
   }
 
-  // prevent allocations large enough for `end - start` to overflow
   size_t __rounded = __BIONIC_ALIGN(__size, PAGE_SIZE);
   if (__rounded < __size || __rounded > PTRDIFF_MAX) {
     errno = ENOMEM;

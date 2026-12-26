@@ -42,8 +42,6 @@
 
 __BEGIN_DECLS
 
-// Supporting separate input and output speeds would require an ABI
-// change for `struct termios`.
 
 static __inline speed_t cfgetspeed(const struct termios* s) {
   return __BIONIC_CAST(static_cast, speed_t, s->c_cflag & CBAUD);
@@ -68,7 +66,6 @@ __BIONIC_TERMIOS_INLINE void cfmakeraw(struct termios* s) {
 }
 
 __BIONIC_TERMIOS_INLINE int cfsetspeed(struct termios* s, speed_t speed) {
-  // CBAUD is 0x100f, and every matching bit pattern has a Bxxx constant.
   if ((speed & ~CBAUD) != 0) {
     errno = EINVAL;
     return -1;
@@ -86,8 +83,6 @@ __BIONIC_TERMIOS_INLINE int cfsetospeed(struct termios* s, speed_t speed) {
 }
 
 __BIONIC_TERMIOS_INLINE int tcdrain(int fd) {
-  // A non-zero argument to TCSBRK means "don't send a break".
-  // The drain is a side-effect of the ioctl!
   return ioctl(fd, TCSBRK, __BIONIC_CAST(static_cast, unsigned long, 1));
 }
 

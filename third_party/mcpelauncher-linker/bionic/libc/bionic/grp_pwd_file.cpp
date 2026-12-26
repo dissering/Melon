@@ -39,11 +39,6 @@
 #include "private/ErrnoRestorer.h"
 #include "private/ScopedFd.h"
 
-// This file mmap's /*/etc/passwd and /*/etc/group in order to return their contents without any
-// allocations.  Note that these files and the strings contained within them are explicitly not
-// null-terminated.  ':'s are used to deliminate fields and '\n's are used to deliminate lines.
-// There is a check that the file ends with '\n', such that terminating loops at '\n' ensures that
-// memory will be not read beyond the mmap region.
 
 namespace {
 
@@ -70,7 +65,6 @@ bool FieldToUid(const char* field, uid_t* uid) {
   return true;
 }
 
-// Returns a pointer to one past the end of line.
 const char* ParseLine(const char* begin, const char* end, const char** fields, size_t num_fields) {
   size_t fields_written = 0;
   const char* position = begin;
@@ -97,14 +91,12 @@ struct PasswdLine {
   const char* name() const {
     return fields[0];
   }
-  // Password is not supported.
   const char* uid() const {
     return fields[2];
   }
   const char* gid() const {
     return fields[3];
   }
-  // User Info is not supported
   const char* dir() const {
     return fields[5];
   }
@@ -156,11 +148,9 @@ struct GroupLine {
   const char* name() const {
     return fields[0];
   }
-  // Password is not supported.
   const char* gid() const {
     return fields[2];
   }
-  // User list is not supported (returns simply name)
 
   bool ToGroupState(group_state_t* group_state) {
     if (name() == nullptr || gid() == nullptr) {
@@ -191,7 +181,7 @@ struct GroupLine {
   const char* fields[kNumFields] = {};
 };
 
-}  // namespace
+}
 
 MmapFile::MmapFile(const char* filename, const char* required_prefix)
     : filename_(filename), required_prefix_(required_prefix) {
@@ -268,8 +258,6 @@ bool MmapFile::Find(Line* line, Predicate predicate) {
 
   while (line_beginning < end) {
     line_beginning = ParseLine(line_beginning, end, line->fields, line->kNumFields);
-    // To comply with Treble, users/groups from each partition need to be prefixed with
-    // the partition name.
     if (required_prefix_ != nullptr) {
       if (strncmp(line->fields[0], required_prefix_, strlen(required_prefix_)) != 0) {
         char name[kGrpPwdBufferSize];

@@ -30,8 +30,6 @@ private:
 
 using MethodCallback = std::function<void(JNIEnv *, jobject)>;
 
-// Resolved Roblox account identity supplied by the host runtime. This
-// intentionally contains no cookie or other authentication credential.
 struct RobloxAuthIdentity {
   int64_t user_id = -1;
   std::string username;
@@ -73,20 +71,15 @@ using RobloxStorePurchaseHandler = void (*)(void* context, jlong player_id,
 
 jobject CreateAndroidConfiguration(JNIEnv *env);
 
-// A stored credential replaces the bound provider for the rest of this VM's
-// lifetime.
 struct RobloxCredentialSinkCallbacks {
   bool (*store)(void *context, const char *data, std::size_t size) = nullptr;
 };
 
-// Receives every raw Set-Cookie value the engine reports, with its URL.
 struct RobloxSetCookieObserverCallbacks {
   void (*observe)(void *context, const std::string &url,
                   const std::vector<std::string> &set_cookies) = nullptr;
 };
 
-// The VM keeps the host context opaque. Receiver identities let the backend
-// track devices without retaining JNI local references.
 struct FmodAudioDeviceCallbacks {
   bool (*init)(void *context, const void *identity, int channels,
                int sample_rate_hz, int block_size_frames,
@@ -97,9 +90,6 @@ struct FmodAudioDeviceCallbacks {
   void (*shutdown)(void *context) = nullptr;
 };
 
-// Parameters passed by WebRtcAudioManager's constructor to the guest's
-// nativeCacheAudioParameters(IIIZZZZZZZIIJ)V. Buffer sizes are PCM frames,
-// not bytes. Querying them must not open a microphone.
 struct WebRtcAudioManagerParameters {
   int sample_rate_hz = 0;
   int output_channels = 0;
@@ -127,8 +117,6 @@ using WebRtcAudioRecordDataCallback = void (*)(void *context,
                                                const void *identity,
                                                std::size_t size_bytes);
 
-// Host implementation of org/webrtc/voiceengine/WebRtcAudioRecord. Init
-// returns the number of PCM frames in the stable direct buffer, or -1.
 struct WebRtcAudioRecordCallbacks {
   int (*init)(void *context, const void *identity, int sample_rate_hz,
               int channels, WebRtcAudioRecordDataCallback data_callback,
@@ -144,8 +132,6 @@ using WebRtcAudioTrackDataCallback = void (*)(void *context,
                                               const void *identity,
                                               std::size_t size_bytes);
 
-// Host implementation of org/webrtc/voiceengine/WebRtcAudioTrack. Init
-// returns the emulated Android AudioTrack buffer size in bytes, or -1.
 struct WebRtcAudioTrackCallbacks {
   int (*init)(void *context, const void *identity, int sample_rate_hz,
               int channels, double buffer_size_factor,
@@ -158,8 +144,6 @@ struct WebRtcAudioTrackCallbacks {
   void (*close)(void *context, const void *identity) = nullptr;
 };
 
-// Guest JNI threads only publish Android window flags. The host callback must
-// marshal SDL work onto the main thread.
 struct AndroidWindowCallbacks {
   bool (*set_flags)(void *context, int flags, int mask) = nullptr;
 };
@@ -192,7 +176,6 @@ struct RobloxTextInputShowRequest {
   RobloxTextBoxInfo info;
 };
 
-// JNI-owned arguments are copied before the host callback runs.
 struct RobloxTextInputCallbacks {
   void (*show)(void *context,
                const RobloxTextInputShowRequest &request) = nullptr;
@@ -202,8 +185,6 @@ struct RobloxTextInputCallbacks {
   void (*shutdown)(void *context) = nullptr;
 };
 
-// Dispatch accepts run(String) only on a receiver created by this VM. The
-// context stays alive while the callback runs.
 struct MessageBusRawCallbacks {
   void (*run)(void *context, JNIEnv *env, jstring message) = nullptr;
 };
@@ -217,14 +198,10 @@ struct MessageBusAsyncRequestHandlerCallbacks {
               jstring response_id) = nullptr;
 };
 
-// Dispatch accepts Callback.onItemSet(String) only on a receiver created by
-// this VM. The context stays alive while the callback runs.
 struct MemStorageCallbackCallbacks {
   void (*on_item_set)(void *context, JNIEnv *env, jstring value) = nullptr;
 };
 
-// Web callbacks share a retained context while in flight. Consumers must copy
-// JNI strings before returning.
 struct RobloxDataModelNotificationCallbacks {
   void (*on_notification)(void *context, JNIEnv *env, jstring type,
                           jstring data) = nullptr;
@@ -269,48 +246,31 @@ public:
   VM(const VM &) = delete;
   VM &operator=(const VM &) = delete;
 
-  // Repeated registration returns the existing class.
   std::shared_ptr<Class> RegisterClass(const std::string &class_name);
 
-  // Returns nullptr if the class has not been registered.
   std::shared_ptr<Class> FindClass(const std::string &class_name) const;
 
   JavaVM *GetJavaVM() { return java_vm_; }
 
-  // Resolves the live pseudo-VM that owns an exact JavaVM pointer. Returns
-  // null for foreign VMs and after the owner is destroyed.
   static VM *FromJavaVM(JavaVM *java_vm);
 
-  // Binds this thread's JNI environment to this VM. Switching owners must
-  // not reuse the previous VM's native function table.
   JNIEnv *GetJNIEnv();
 
   std::size_t GetClassCount() const { return class_registry_.size(); }
 
-  // Replaces the resolved account identity with an independent copy. Invalid
-  // (non-positive) identities are normalized to the unresolved state.
   void SetRobloxAuthIdentity(const RobloxAuthIdentity &identity);
 
   void ClearRobloxAuthIdentity();
 
-  // Returns an immutable-by-value snapshot safe for use by JNI callbacks on
-  // another thread.
   RobloxAuthIdentity GetRobloxAuthIdentitySnapshot() const;
 
   void SetPlatformIdentity(const PlatformIdentity &identity);
   PlatformIdentity GetPlatformIdentitySnapshot() const;
 
-  // Installs a non-owning production credential provider. A configured
-  // provider returning an empty view blocks legacy env/disk
-  // fallback for guest sessions. The provider owner must outlive all JNI
-  // calls and clear the provider only after native workers have stopped.
   void SetRobloxCredentialProvider(const void *context,
                                    RobloxCredentialProvider provider);
   void ClearRobloxCredentialProvider();
 
-  // Returns true when the authoritative provider is configured, including an
-  // explicitly empty guest credential. A credential accepted by the sink is
-  // retained privately and returned instead until the provider is cleared.
   bool CopyRobloxCredentialFromProvider(std::string *credential) const;
 
   void SetRobloxCookieGetter(RobloxCookieGetter getter);
@@ -327,7 +287,6 @@ public:
                                const RobloxCredentialSinkCallbacks &callbacks);
   void ClearRobloxCredentialSink();
   bool DispatchRobloxCredential(const char *data, std::size_t size);
-  // True once this session accepted a credential through the sink.
   bool HasDispatchedRobloxCredential() const;
 
   void SetRobloxSetCookieObserver(
@@ -335,16 +294,10 @@ public:
       const RobloxSetCookieObserverCallbacks &callbacks);
   void ClearRobloxSetCookieObserver();
 
-  // Installs an org/fmod/AudioDevice backend. The VM retains context for
-  // every in-flight callback and calls shutdown when the binding is cleared or
-  // the VM is destroyed. Replacing or clearing a binding is only safe after
-  // guest JNI worker threads have stopped.
   void SetFmodAudioDeviceCallbacks(std::shared_ptr<void> context,
                                    const FmodAudioDeviceCallbacks &callbacks);
   void ClearFmodAudioDeviceCallbacks();
 
-  // Internal dispatch entry points used by the JNI function table. They are
-  // public because JNI requires captureless C-compatible callbacks.
   bool DispatchFmodAudioDeviceInit(const void *identity, int channels,
                                    int sample_rate_hz, int block_size_frames,
                                    int block_count);
@@ -376,8 +329,6 @@ public:
   void DispatchWebRtcAudioRecordData(const void *identity,
                                      std::size_t size_bytes);
 
-  // RegisterNatives stores these exact WebRTC callbacks so the host capture
-  // thread can emulate the Java AudioRecord thread.
   void RegisterWebRtcAudioRecordNative(const char *name, const char *signature,
                                        void *function);
 
@@ -394,8 +345,6 @@ public:
   void DispatchWebRtcAudioTrackData(const void *identity,
                                     std::size_t size_bytes);
 
-  // RegisterNatives stores the exact WebRTC playout callbacks so the host
-  // thread can emulate AudioTrackJavaThread.
   void RegisterWebRtcAudioTrackNative(const char *name, const char *signature,
                                       void *function);
 
@@ -412,9 +361,6 @@ public:
   bool DispatchRobloxTextInputReplaceText(const std::string &text);
   bool DispatchRobloxTextInputPropertiesChanged();
 
-  // Creates a pseudo com.roblox.universalapp.messagebus.RawCallback receiver
-  // backed by a host callback. Clear removes future dispatch while an
-  // already-running call keeps its shared context alive until return.
   jobject CreateMessageBusRawCallback(std::shared_ptr<void> context,
                                       const MessageBusRawCallbacks &callbacks);
   void ClearMessageBusRawCallback(jobject callback);
@@ -427,8 +373,6 @@ public:
   jstring DispatchMessageBusRequestHandler(jobject handler, JNIEnv *env,
                                            jstring message);
 
-  // Exact RequestHandlerAsyncRaw.run(String, String) receiver. Clearing stops
-  // new calls; an in-flight call retains the host context until it returns.
   jobject CreateMessageBusAsyncRequestHandler(
       std::shared_ptr<void> context,
       const MessageBusAsyncRequestHandlerCallbacks& callbacks);
@@ -437,18 +381,12 @@ public:
                                              jstring message,
                                              jstring response_id);
 
-  // Creates the exact com.roblox.engine.jni.memstorage.Callback receiver used
-  // by MemStorage.bind. Clear prevents future dispatch while an in-flight call
-  // retains its shared context until the callback returns.
   jobject CreateMemStorageCallback(
       std::shared_ptr<void> context,
       const MemStorageCallbackCallbacks& callbacks);
   void ClearMemStorageCallback(jobject callback);
   bool DispatchMemStorageCallback(jobject callback, JNIEnv *env, jstring value);
 
-  // Installs the platform web callbacks reached through NativeGLJavaInterface,
-  // MainGameActivity, and JNICookieProtocol. Clear prevents future dispatch
-  // while an in-flight call retains its shared context until return.
   void SetRobloxDataModelNotificationCallbacks(
       std::shared_ptr<void> context,
       const RobloxDataModelNotificationCallbacks &callbacks);
@@ -462,17 +400,12 @@ public:
   bool DispatchRobloxCookieSync(JNIEnv* env, jstring cookie);
   bool DispatchRobloxCookieSet(JNIEnv* env, jobjectArray cookies, jstring url);
 
-  // Installs the callback used by the exact NativeHelper
-  // gameActivity_onLuaAppDidReturn()V and ASMA/V2 NativeGLJavaInterface
-  // gameDidLeave()V contracts. Dispatch snapshots the shared binding so Clear
-  // cannot destroy context while a call is in flight.
   void SetRobloxExperienceLifecycleCallbacks(
       std::shared_ptr<void> context,
       const RobloxExperienceLifecycleCallbacks &callbacks);
   void ClearRobloxExperienceLifecycleCallbacks();
   bool DispatchRobloxExperienceLuaAppDidReturn();
 
-  // Restores the pseudo-JNI table after guest code replaces env->functions.
   void RestoreFunctions();
 
 private:
@@ -620,6 +553,6 @@ private:
   void InitJNIFunctionTables();
 };
 
-} // namespace jnivm
+}
 
-#endif  // MELON_JNIVM_JNIVM_H_
+#endif

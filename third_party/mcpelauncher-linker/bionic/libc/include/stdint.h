@@ -103,7 +103,6 @@ typedef uint32_t      uint_fast32_t;
 typedef uint64_t      uintmax_t;
 typedef int64_t       intmax_t;
 
-/* Keep the kernel from trying to define these types... */
 #define __BIT_TYPES_DEFINED__
 
 #define INT8_C(c)         c
@@ -226,4 +225,4 @@ typedef int64_t       intmax_t;
 #  define SIZE_MAX       UINT32_MAX
 #endif
 
-#endif /* _STDINT_H */
+#endif

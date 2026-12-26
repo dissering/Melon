@@ -1,4 +1,3 @@
-/*	$NetBSD: gethnamaddr.c,v 1.91 2014/06/19 15:08:18 christos Exp $	*/
 
 /*
  * ++Copyright++ 1985, 1988, 1993
@@ -82,7 +81,7 @@
 # define LOG_AUTH 0
 #endif
 
-#define MULTI_PTRS_ARE_ALIASES 1	/* XXX - experimental */
+#define MULTI_PTRS_ARE_ALIASES 1
 
 #include "nsswitch.h"
 #include <stdlib.h>
@@ -105,15 +104,14 @@
 		siz += 10;				\
 	}						\
 	*d++ = s;					\
-} while (/*CONSTCOND*/0)
+} while ( 0)
 
 #define setup(arr, siz) do {				\
 	arr = malloc((siz = 10) * sizeof(*arr)); 	\
 	if (arr == NULL)				\
 		goto nospc;				\
-} while (/*CONSTCOND*/0)
+} while ( 0)
 
-// This should be synchronized to ResponseCode.h
 static const int DnsProxyQueryResult = 222;
 
 static const char AskedForGot[] =
@@ -171,12 +169,10 @@ static const ns_src default_dns_files[] = {
 };
 
 static int h_errno_to_result(int* herrno_p) {
-  // glibc considers ERANGE a special case (and BSD uses ENOSPC instead).
   if (*herrno_p == NETDB_INTERNAL && errno == ENOSPC) {
     errno = ERANGE;
     return errno;
   }
-  // glibc considers HOST_NOT_FOUND not an error for the _r functions' return value.
   return (*herrno_p != HOST_NOT_FOUND) ? *herrno_p : 0;
 }
 
@@ -198,20 +194,20 @@ debugprintf(const char *msg, res_state res, ...)
 	}
 }
 #else
-# define debugprintf(msg, res, num) /*nada*/
+# define debugprintf(msg, res, num)
 #endif
 
 #define BOUNDED_INCR(x) \
 	do { \
 		BOUNDS_CHECK(cp, x); \
 		cp += (x); \
-	} while (/*CONSTCOND*/0)
+	} while ( 0)
 
 #define BOUNDS_CHECK(ptr, count) \
 	do { \
 		if (eom - (ptr) < (count)) \
 			goto no_recovery; \
-	} while (/*CONSTCOND*/0)
+	} while ( 0)
 
 static struct hostent *
 getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
@@ -249,13 +245,10 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 		break;
 	default:
 	  *he = NO_RECOVERY;
-		return NULL;	/* XXX should be abort(); */
+		return NULL;
 	}
 
 	setup(aliases, maxaliases);
-	/*
-	 * find first satisfactory answer
-	 */
 	hp = &answer->hdr;
 	ancount = ntohs(hp->ancount);
 	qdcount = ntohs(hp->qdcount);
@@ -272,16 +265,11 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 
 	BOUNDED_INCR(n + QFIXEDSZ);
 	if (qtype == T_A || qtype == T_AAAA) {
-		/* res_send() has already verified that the query name is the
-		 * same as the one we sent; this just gets the expanded name
-		 * (i.e., with the succeeding search-domain tacked on).
-		 */
-		n = (int)strlen(bp) + 1;		/* for the \0 */
+		n = (int)strlen(bp) + 1;
 		if (n >= MAXHOSTNAMELEN)
 			goto no_recovery;
 		hent->h_name = bp;
 		bp += n;
-		/* The qname can be abbreviated, but h_name is now absolute. */
 		qname = hent->h_name;
 	}
 	hent->h_aliases = ap = aliases;
@@ -296,20 +284,19 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 			had_error++;
 			continue;
 		}
-		cp += n;			/* name */
+		cp += n;
 		BOUNDS_CHECK(cp, 3 * INT16SZ + INT32SZ);
 		type = _getshort(cp);
- 		cp += INT16SZ;			/* type */
+ 		cp += INT16SZ;
 		class = _getshort(cp);
- 		cp += INT16SZ + INT32SZ;	/* class, TTL */
+ 		cp += INT16SZ + INT32SZ;
 		n = _getshort(cp);
-		cp += INT16SZ;			/* len */
+		cp += INT16SZ;
 		BOUNDS_CHECK(cp, n);
 		erdata = cp + n;
 		if (class != C_IN) {
-			/* XXX - debug? syslog? */
 			cp += n;
-			continue;		/* XXX - had_error++ ? */
+			continue;
 		}
 		if ((qtype == T_A || qtype == T_AAAA) && type == T_CNAME) {
 			n = dn_expand(answer->buf, eom, cp, tbuf,
@@ -321,16 +308,14 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 			cp += n;
 			if (cp != erdata)
 				goto no_recovery;
-			/* Store alias. */
 			addalias(ap, bp, aliases, maxaliases);
-			n = (int)strlen(bp) + 1;	/* for the \0 */
+			n = (int)strlen(bp) + 1;
 			if (n >= MAXHOSTNAMELEN) {
 				had_error++;
 				continue;
 			}
 			bp += n;
-			/* Get canonical name. */
-			n = (int)strlen(tbuf) + 1;	/* for the \0 */
+			n = (int)strlen(tbuf) + 1;
 			if (n > ep - bp || n >= MAXHOSTNAMELEN) {
 				had_error++;
 				continue;
@@ -350,8 +335,7 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 			cp += n;
 			if (cp != erdata)
 				goto no_recovery;
-			/* Get canonical name. */
-			n = (int)strlen(tbuf) + 1;	/* for the \0 */
+			n = (int)strlen(tbuf) + 1;
 			if (n > ep - bp || n >= MAXHOSTNAMELEN) {
 				had_error++;
 				continue;
@@ -368,7 +352,7 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 				       qname, p_class(C_IN), p_type(qtype),
 				       p_type(type));
 			cp += n;
-			continue;		/* XXX - had_error++ ? */
+			continue;
 		}
 		switch (type) {
 		case T_PTR:
@@ -376,7 +360,7 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 				syslog(LOG_NOTICE|LOG_AUTH,
 				       AskedForGot, qname, bp);
 				cp += n;
-				continue;	/* XXX - had_error++ ? */
+				continue;
 			}
 			n = dn_expand(answer->buf, eom, cp, bp, (int)(ep - bp));
 			if ((n < 0) || !maybe_hnok(res, bp)) {
@@ -392,7 +376,7 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 			else
 				addalias(ap, bp, aliases, maxaliases);
 			if (n != -1) {
-				n = (int)strlen(bp) + 1;	/* for the \0 */
+				n = (int)strlen(bp) + 1;
 				if (n >= MAXHOSTNAMELEN) {
 					had_error++;
 					break;
@@ -403,7 +387,7 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 #else
 			hent->h_name = bp;
 			if (res->options & RES_USE_INET6) {
-				n = strlen(bp) + 1;	/* for the \0 */
+				n = strlen(bp) + 1;
 				if (n >= MAXHOSTNAMELEN) {
 					had_error++;
 					break;
@@ -419,7 +403,7 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 				syslog(LOG_NOTICE|LOG_AUTH,
 				       AskedForGot, hent->h_name, bp);
 				cp += n;
-				continue;	/* XXX - had_error++ ? */
+				continue;
 			}
 			if (n != hent->h_length) {
 				cp += n;
@@ -437,7 +421,7 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 				int nn;
 
 				hent->h_name = bp;
-				nn = (int)strlen(bp) + 1;	/* for the \0 */
+				nn = (int)strlen(bp) + 1;
 				bp += nn;
 			}
 
@@ -472,15 +456,10 @@ getanswer(const querybuf *answer, int anslen, const char *qname, int qtype,
 	if (haveanswer) {
 		*ap = NULL;
 		*hap = NULL;
-		/*
-		 * Note: we sort even if host can take only one address
-		 * in its return structures - should give it the "best"
-		 * address in that case, not some random one
-		 */
 		if (res->nsort && haveanswer > 1 && qtype == T_A)
 			addrsort(addr_ptrs, haveanswer, res);
 		if (!hent->h_name) {
-			n = (int)strlen(qname) + 1;	/* for the \0 */
+			n = (int)strlen(qname) + 1;
 			if (n > ep - bp || n >= MAXHOSTNAMELEN)
 				goto no_recovery;
 			strlcpy(bp, qname, (size_t)(ep - bp));
@@ -522,7 +501,6 @@ nospc:
 	return NULL;
 }
 
-/* The prototype of gethostbyname_r is from glibc, not that in netbsd. */
 int
 gethostbyname_r(const char *name, struct hostent *hp, char *buf, size_t buflen,
     struct hostent **result, int *errorp)
@@ -549,7 +527,6 @@ gethostbyname_r(const char *name, struct hostent *hp, char *buf, size_t buflen,
 	return h_errno_to_result(errorp);
 }
 
-/* The prototype of gethostbyname2_r is from glibc, not that in netbsd. */
 int
 gethostbyname2_r(const char *name, int af, struct hostent *hp, char *buf,
     size_t buflen, struct hostent **result, int *errorp)
@@ -572,8 +549,6 @@ android_read_hostent(FILE* proxy, struct hostent* hp, char* hbuf, size_t hbuflen
 	char buf[4];
 	if (fread(buf, 1, sizeof(buf), proxy) != sizeof(buf)) return NULL;
 
-	// This is reading serialized data from system/netd/server/DnsProxyListener.cpp
-	// and changes here need to be matched there.
 	int result_code = strtol(buf, NULL, 10);
 	if (result_code != DnsProxyQueryResult) {
 		fread(&size, 1, sizeof(size), proxy);
@@ -616,7 +591,6 @@ android_read_hostent(FILE* proxy, struct hostent* hp, char* hbuf, size_t hbuflen
 		ptr += size;
 	}
 
-	// Fix alignment after variable-length data.
 	ptr = (char*)ALIGN(ptr);
 
 	int aliases_len = ((int)(aliases - aliases_ptrs) + 1) * sizeof(*hp->h_aliases);
@@ -653,7 +627,6 @@ android_read_hostent(FILE* proxy, struct hostent* hp, char* hbuf, size_t hbuflen
 		ptr += size;
 	}
 
-	// Fix alignment after variable-length data.
 	ptr = (char*)ALIGN(ptr);
 
 	int addrs_len = ((int)(addr_p - addr_ptrs) + 1) * sizeof(*hp->h_addr_list);
@@ -681,7 +654,7 @@ gethostbyname_internal_real(const char *name, int af, res_state res, struct host
 	size_t size;
 	static const ns_dtab dtab[] = {
 		NS_FILES_CB(_hf_gethtbyname, NULL)
-		{ NSSRC_DNS, _dns_gethtbyname, NULL },	/* force -DHESIOD */
+		{ NSSRC_DNS, _dns_gethtbyname, NULL },
 		NS_NIS_CB(_yp_gethtbyname, NULL)
 		NS_NULL_CB
 	};
@@ -706,29 +679,15 @@ gethostbyname_internal_real(const char *name, int af, res_state res, struct host
 	hp->h_addrtype = af;
 	hp->h_length = (int)size;
 
-	/*
-	 * if there aren't any dots, it could be a user-level alias.
-	 * this is also done in res_nquery() since we are not the only
-	 * function that looks up host names.
-	 */
 	if (!strchr(name, '.') && (cp = res_hostalias(res, name,
 	    hbuf, sizeof(hbuf))))
 		name = cp;
 
-	/*
-	 * disallow names consisting only of digits/dots, unless
-	 * they end in a dot.
-	 */
 	if (isdigit((u_char) name[0]))
 		for (cp = name;; ++cp) {
 			if (!*cp) {
 				if (*--cp == '.')
 					break;
-				/*
-				 * All-numeric, no dot at the end.
-				 * Fake up a hostent as if we'd actually
-				 * done a lookup.
-				 */
 				goto fake;
 			}
 			if (!isdigit((u_char) *cp) && *cp != '.')
@@ -740,11 +699,6 @@ gethostbyname_internal_real(const char *name, int af, res_state res, struct host
 			if (!*cp) {
 				if (*--cp == '.')
 					break;
-				/*
-				 * All-IPv6-legal, no dot at the end.
-				 * Fake up a hostent as if we'd actually
-				 * done a lookup.
-				 */
 				goto fake;
 			}
 			if (!isxdigit((u_char) *cp) && *cp != ':' && *cp != '.')
@@ -794,14 +748,11 @@ gethostbyname_internal(const char *name, int af, res_state res, struct hostent *
 {
 	FILE* proxy = fdopen(__netdClientDispatch.dnsOpenProxy(), "r+");
 	if (proxy == NULL) {
-		// Either we're not supposed to be using the proxy or the proxy is unavailable.
 		res_setnetcontext(res, netcontext);
 		return gethostbyname_internal_real(name, af, res, hp, hbuf, hbuflen, errorp);
 	}
 	unsigned netid = __netdClientDispatch.netIdForResolv(netcontext->app_netid);
 
-	// This is writing to system/netd/server/DnsProxyListener.cpp and changes
-	// here need to be matched there.
 	if (fprintf(proxy, "gethostbyname %u %s %d",
 			netid,
 			name == NULL ? "^" : name,
@@ -820,7 +771,6 @@ gethostbyname_internal(const char *name, int af, res_state res, struct hostent *
 	return result;
 }
 
-/* The prototype of gethostbyaddr_r is from glibc, not that in netbsd. */
 int gethostbyaddr_r(const void *addr, socklen_t len, int af, struct hostent *hp, char *buf,
                     size_t buflen, struct hostent **result, int *h_errnop)
 {
@@ -839,7 +789,7 @@ android_gethostbyaddrfornetcontext_real(const void *addr, socklen_t len, int af,
 	struct getnamaddr info;
 	static const ns_dtab dtab[] = {
 		NS_FILES_CB(_hf_gethtbyaddr, NULL)
-		{ NSSRC_DNS, _dns_gethtbyaddr, NULL },	/* force -DHESIOD */
+		{ NSSRC_DNS, _dns_gethtbyaddr, NULL },
 		NS_NIS_CB(_yp_gethtbyaddr, NULL)
 		NS_NULL_CB
 	};
@@ -855,7 +805,6 @@ android_gethostbyaddrfornetcontext_real(const void *addr, socklen_t len, int af,
 	if (af == AF_INET6 && len == NS_IN6ADDRSZ &&
 	    (IN6_IS_ADDR_V4MAPPED((const struct in6_addr *)addr) ||
 	     IN6_IS_ADDR_V4COMPAT((const struct in6_addr *)addr))) {
-		/* Unmap. */
 		uaddr += NS_IN6ADDRSZ - NS_INADDRSZ;
 		addr = uaddr;
 		af = AF_INET;
@@ -897,10 +846,9 @@ android_gethostbyaddrfornetcontext_proxy_internal(const void* addr, socklen_t le
 {
 	FILE* proxy = fdopen(__netdClientDispatch.dnsOpenProxy(), "r+");
 	if (proxy == NULL) {
-		// Either we're not supposed to be using the proxy or the proxy is unavailable.
 		return android_gethostbyaddrfornetcontext_real(addr,len, af, hp, hbuf, hbuflen, he, netcontext);
 	}
-	char buf[INET6_ADDRSTRLEN];  //big enough for IPv4 and IPv6
+	char buf[INET6_ADDRSTRLEN];
 	const char * addrStr = inet_ntop(af, addr, buf, sizeof(buf));
 	if (addrStr == NULL) {
 		fclose(proxy);
@@ -944,11 +892,6 @@ netbsd_gethostent_r(FILE *hf, struct hostent *hent, char *buf, size_t buflen, in
 	p = NULL;
 	setup(aliases, maxaliases);
 
-	/* Allocate a new space to read file lines like upstream does.
-	 * To keep reentrancy we cannot use __res_get_static()->hostbuf here,
-	 * as the buffer may be used to store content for a previous hostent
-	 * returned by non-reentrant functions like gethostbyname().
-	 */
 	const size_t line_buf_size = sizeof(__res_get_static()->hostbuf);
 	if ((p = malloc(line_buf_size)) == NULL) {
 	  goto nospc;
@@ -991,7 +934,6 @@ netbsd_gethostent_r(FILE *hf, struct hostent *hent, char *buf, size_t buflen, in
 			__res_put_state(res);
 		}
 
-		/* if this is not something we're looking for, skip it. */
 		if (hent->h_addrtype != 0 && hent->h_addrtype != af)
 			continue;
 		if (hent->h_length != 0 && hent->h_length != len)
@@ -1049,14 +991,11 @@ map_v4v6_address(const char *src, char *dst)
 	_DIAGASSERT(src != NULL);
 	_DIAGASSERT(dst != NULL);
 
-	/* Stash a temporary copy so our caller can update in place. */
 	(void)memcpy(tmp, src, NS_INADDRSZ);
-	/* Mark this ipv6 addr as a mapped ipv4. */
 	for (i = 0; i < 10; i++)
 		*p++ = 0x00;
 	*p++ = 0xff;
 	*p++ = 0xff;
-	/* Retrieve the saved copy and we're done. */
 	(void)memcpy(p, tmp, NS_INADDRSZ);
 }
 
@@ -1078,7 +1017,6 @@ map_v4v6_hostent(struct hostent *hp, char **bpp, char *ep)
 		    (size_t)((u_long)*bpp % sizeof(align)));
 
 		if (ep - *bpp < (i + NS_IN6ADDRSZ)) {
-			/* Out of memory.  Truncate address list here.  XXX */
 			*ap = NULL;
 			return;
 		}
@@ -1132,7 +1070,6 @@ addrsort(char **ap, int num, res_state res)
 	}
 }
 
-/*ARGSUSED*/
 static int
 _dns_gethtbyname(void *rv, void *cb_data, va_list ap)
 {
@@ -1146,7 +1083,7 @@ _dns_gethtbyname(void *rv, void *cb_data, va_list ap)
 	_DIAGASSERT(rv != NULL);
 
 	name = va_arg(ap, char *);
-	/* NOSTRICT skip string len */(void)va_arg(ap, int);
+	(void)va_arg(ap, int);
 	info->hp->h_addrtype = va_arg(ap, int);
 
 	switch (info->hp->h_addrtype) {
@@ -1194,7 +1131,6 @@ _dns_gethtbyname(void *rv, void *cb_data, va_list ap)
 	return NS_SUCCESS;
 }
 
-/*ARGSUSED*/
 static int
 _dns_gethtbyaddr(void *rv, void	*cb_data, va_list ap)
 {
@@ -1305,7 +1241,6 @@ nospc:
 }
 
 #ifdef YP
-/*ARGSUSED*/
 static struct hostent *
 _yp_hostent(char *line, int af, struct getnamaddr *info)
 {
@@ -1339,7 +1274,6 @@ _yp_hostent(char *line, int af, struct getnamaddr *info)
 	q = aliases;
 
 nextline:
-	/* check for host_addrs overflow */
 	if (naddrs >= __arraycount(host_addrs))
 		goto done;
 
@@ -1349,10 +1283,8 @@ nextline:
 		goto done;
 	*cp++ = '\0';
 
-	/* p has should have an address */
 	addrok = inet_pton(af, p, &host_addrs[naddrs]);
 	if (addrok != 1) {
-		/* skip to the next line */
 		while (cp && *cp) {
 			if (*cp == '\n') {
 				cp++;
@@ -1431,14 +1363,13 @@ nospc:
 	return NULL;
 }
 
-/*ARGSUSED*/
 int
 _yp_gethtbyaddr(void *rv, void *cb_data, va_list ap)
 {
 	struct hostent *hp = NULL;
 	char *ypcurrent;
 	int ypcurrentlen, r;
-	char name[INET6_ADDRSTRLEN];	/* XXX enough? */
+	char name[INET6_ADDRSTRLEN];
 	const unsigned char *uaddr;
 	int af;
 	const char *map;
@@ -1447,17 +1378,13 @@ _yp_gethtbyaddr(void *rv, void *cb_data, va_list ap)
 	_DIAGASSERT(rv != NULL);
 
 	uaddr = va_arg(ap, unsigned char *);
-	/* NOSTRICT skip len */(void)va_arg(ap, int);
+	(void)va_arg(ap, int);
 	af = va_arg(ap, int);
 
 	if (!__ypdomain) {
 		if (_yp_check(&__ypdomain) == 0)
 			return NS_UNAVAIL;
 	}
-	/*
-	 * XXX unfortunately, we cannot support IPv6 extended scoped address
-	 * notation here.  gethostbyaddr() is not scope-aware.  too bad.
-	 */
 	if (inet_ntop(af, uaddr, name, (socklen_t)sizeof(name)) == NULL)
 		return NS_UNAVAIL;
 	switch (af) {
@@ -1483,7 +1410,6 @@ _yp_gethtbyaddr(void *rv, void *cb_data, va_list ap)
 	return NS_SUCCESS;
 }
 
-/*ARGSUSED*/
 int
 _yp_gethtbyname(void *rv, void *cb_data, va_list ap)
 {
@@ -1498,7 +1424,7 @@ _yp_gethtbyname(void *rv, void *cb_data, va_list ap)
 	_DIAGASSERT(rv != NULL);
 
 	name = va_arg(ap, char *);
-	/* NOSTRICT skip string len */(void)va_arg(ap, int);
+	(void)va_arg(ap, int);
 	af = va_arg(ap, int);
 
 	if (!__ypdomain) {
@@ -1529,15 +1455,12 @@ _yp_gethtbyname(void *rv, void *cb_data, va_list ap)
 }
 #endif
 
-/*
- * Non-reentrant versions.
- */
 
 struct hostent *
 gethostbyname(const char *name)
 {
 	struct hostent *result = NULL;
-	res_static rs = __res_get_static(); /* Use res_static to provide thread-safety. */
+	res_static rs = __res_get_static();
 
 	gethostbyname_r(name, &rs->host, rs->hostbuf, sizeof(rs->hostbuf), &result, &h_errno);
 	return result;
@@ -1547,18 +1470,12 @@ struct hostent *
 gethostbyname2(const char *name, int af)
 {
 	struct hostent *result = NULL;
-	res_static rs = __res_get_static(); /* Use res_static to provide thread-safety. */
+	res_static rs = __res_get_static();
 
 	gethostbyname2_r(name, af, &rs->host, rs->hostbuf, sizeof(rs->hostbuf), &result, &h_errno);
 	return result;
 }
 
-// android_gethostby*fornet can be called in two different contexts.
-//  - In the proxy client context (proxy != NULL), |netid| is |app_netid|.
-//  - In the proxy listener context (proxy == NULL), |netid| is |dns_netid|.
-// The netcontext is constructed before checking which context we are in.
-// Therefore, we have to populate both fields, and rely on the downstream code to check whether
-// |proxy == NULL|, and use that info to query the field that matches the caller's intent.
 static struct android_net_context make_context(unsigned netid, unsigned mark) {
 	struct android_net_context netcontext = NETCONTEXT_UNSET;
 	netcontext.app_netid = netid;
@@ -1583,7 +1500,7 @@ android_gethostbynamefornetcontext(const char *name, int af,
 	res_state res = __res_get_state();
 	if (res == NULL)
 		return NULL;
-	res_static rs = __res_get_static(); /* Use res_static to provide thread-safety. */
+	res_static rs = __res_get_static();
 	hp = gethostbyname_internal(name, af, res, &rs->host, rs->hostbuf, sizeof(rs->hostbuf),
 	                            &h_errno, netcontext);
 	__res_put_state(res);
@@ -1614,7 +1531,7 @@ __LIBC_HIDDEN__ struct hostent*
 android_gethostbyaddrfornetcontext_proxy(const void* addr, socklen_t len, int af,
                                   const struct android_net_context *netcontext)
 {
-	res_static rs = __res_get_static(); /* Use res_static to provide thread-safety. */
+	res_static rs = __res_get_static();
 	return android_gethostbyaddrfornetcontext_proxy_internal(addr, len, af, &rs->host, rs->hostbuf,
                                                     sizeof(rs->hostbuf), &h_errno, netcontext);
 }

@@ -23,7 +23,6 @@ int test_dlsym_symbol = -1;
 extern "C" int* lookup_dlsym_symbol_using_RTLD_DEFAULT() {
   dlerror();
   int* result = static_cast<int*>(dlsym(RTLD_DEFAULT, "test_dlsym_symbol"));
-  // TODO: remove this once b/20049306 is fixed
   if (result == nullptr) {
     printf("Cannot find the answer\n");
   }
@@ -33,7 +32,6 @@ extern "C" int* lookup_dlsym_symbol_using_RTLD_DEFAULT() {
 extern "C" int* lookup_dlsym_symbol2_using_RTLD_DEFAULT() {
   dlerror();
   int* result = static_cast<int*>(dlsym(RTLD_DEFAULT, "test_dlsym_symbol2"));
-  // TODO: remove this once b/20049306 is fixed
   if (result == nullptr) {
     printf("Cannot find the answer\n");
   }
@@ -43,7 +41,6 @@ extern "C" int* lookup_dlsym_symbol2_using_RTLD_DEFAULT() {
 extern "C" int* lookup_dlsym_symbol_using_RTLD_NEXT() {
   dlerror();
   int* result = static_cast<int*>(dlsym(RTLD_NEXT, "test_dlsym_symbol"));
-  // TODO: remove this once b/20049306 is fixed
   if (result == nullptr) {
     printf("Cannot find the answer\n");
   }

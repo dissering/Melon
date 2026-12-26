@@ -18,10 +18,6 @@ Function Resolve(void* library, const char* name) {
       linker::ResolveSymbol(library, std::string(name)));
 }
 
-// Reads the mapped initializer and follows its getter call only when both
-// match the code contract for this host's architecture. Both reads stay
-// inside libroblox.so's text segment: the initializer is longer than the scan
-// window, and the getter address comes from a verified call site.
 AcquireWebViewProtocolFn FindWebViewProtocolGetter(const void* initializer) {
   if (initializer == nullptr) return nullptr;
   const auto address = reinterpret_cast<std::uintptr_t>(initializer);
@@ -53,7 +49,7 @@ AcquireWebViewProtocolFn FindWebViewProtocolGetter(const void* initializer) {
                         : nullptr;
 }
 
-}  // namespace
+}
 
 RobloxPlatformWebSymbols ResolveRobloxPlatformWebSymbols(
     void* roblox_library, SubscribeWebViewRawFn subscribe_raw,
@@ -191,5 +187,5 @@ RobloxPlatformWebSymbols ResolveRobloxPlatformWebSymbols(
   return symbols;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

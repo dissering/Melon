@@ -41,7 +41,6 @@ constexpr char kBridgeSource[] = R"JS(
       configurable: false
     });
   } catch (_) {
-    // A page-defined object is never allowed to replace the native bridge.
   }
 })();
 )JS";
@@ -116,7 +115,7 @@ bool IsRobloxHost(const char* host) {
          value[value.size() - kRoot.size() - 1] == '.';
 }
 
-}  // namespace
+}
 
 bool ShouldDisableWebKitSandbox(std::string_view kernel_version,
                                 const char* sandbox_override) {
@@ -405,5 +404,5 @@ std::string BuildCallbackScript(std::string_view callback_id) {
          ", true, {}); return true; } } catch (_) {} return false; })();";
 }
 
-}  // namespace webview
-}  // namespace melon
+}
+}

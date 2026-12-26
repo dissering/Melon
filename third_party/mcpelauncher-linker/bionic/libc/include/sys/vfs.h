@@ -35,7 +35,6 @@
 
 __BEGIN_DECLS
 
-/* The kernel's __kernel_fsid_t has a 'val' member but glibc uses '__val'. */
 typedef struct { int __val[2]; } __fsid_t;
 typedef __fsid_t fsid_t;
 
@@ -55,11 +54,10 @@ typedef __fsid_t fsid_t;
   uint64_t f_spare[4]; \
 
 #elif defined(__mips__) && defined(__LP64__)
-/* 64-bit MIPS. */
 #define __STATFS64_BODY \
   uint64_t f_type; \
   uint64_t f_bsize; \
-  uint64_t f_frsize; /* Fragment size - unsupported. */ \
+  uint64_t f_frsize;   \
   uint64_t f_blocks; \
   uint64_t f_bfree; \
   uint64_t f_files; \
@@ -71,7 +69,6 @@ typedef __fsid_t fsid_t;
   uint64_t f_spare[5]; \
 
 #elif defined(__mips__)
-/* 32-bit MIPS (corresponds to the kernel's statfs64 type). */
 #define __STATFS64_BODY \
   uint32_t f_type; \
   uint32_t f_bsize; \
@@ -88,7 +85,6 @@ typedef __fsid_t fsid_t;
   uint32_t f_spare[5]; \
 
 #else
-/* 32-bit ARM or x86 (corresponds to the kernel's statfs64 type). */
 #define __STATFS64_BODY \
   uint32_t f_type; \
   uint32_t f_bsize; \
@@ -110,14 +106,11 @@ struct statfs64 { __STATFS64_BODY };
 
 #undef __STATFS64_BODY
 
-/* Declare that we have the f_namelen, f_frsize, and f_flags fields. */
 #define _STATFS_F_NAMELEN
 #define _STATFS_F_FRSIZE
 #define _STATFS_F_FLAGS
 
-/* Pull in the kernel magic numbers. */
 #include <linux/magic.h>
-/* Add in ones that we had historically that aren't in the uapi header. */
 #define BEFS_SUPER_MAGIC      0x42465331
 #define BFS_MAGIC             0x1BADFACE
 #define CIFS_MAGIC_NUMBER     0xFF534D42

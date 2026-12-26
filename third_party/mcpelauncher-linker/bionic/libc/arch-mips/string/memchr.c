@@ -108,9 +108,6 @@ memchr (void const *s, int c_in, size_t n)
     op_t mask_1, mask_128, mask_c;
     unsigned char ch = (unsigned char) c_in;
 
-    /*
-     * Check bytewize till initial alignment
-     */
     for (; n > 0 && ((size_t) p % op_size) != 0; --n, ++p) {
       if (*p == ch)
         return (void *) p;
@@ -130,9 +127,6 @@ memchr (void const *s, int c_in, size_t n)
 #endif
     mask_128 = mask_1 << 7;
 
-    /*
-     * Check op_size byteswize after initial alignment
-     */
 #if ((_MIPS_SIM == _ABIO32) || _MIPS_TUNE_I6400)
     PREFETCH (w);
     PREFETCH (w + 8);
@@ -172,9 +166,6 @@ memchr (void const *s, int c_in, size_t n)
       n -= op_size;
     }
 
-    /*
-     * Check bytewize for remaining bytes
-     */
     p = (const unsigned char *) w;
     for (; n > 0; --n, ++p) {
       if (*p == ch)

@@ -45,6 +45,6 @@ std::string PayloadRuntimeFingerprint(
     const std::filesystem::path& payload_directory,
     const PayloadIntegrityResult& payload, std::string* error);
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_CANDIDATE_APPROVAL_H_
+#endif

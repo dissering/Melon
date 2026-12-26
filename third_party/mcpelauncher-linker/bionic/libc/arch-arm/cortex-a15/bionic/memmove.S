@@ -61,51 +61,47 @@ ENTRY(memmove_a15)
         add         r0, r0, r2
         add         r1, r1, r2
 
-        /* preload next cache line */
         pld         [r1, #-CACHE_LINE_SIZE]
         pld         [r1, #-CACHE_LINE_SIZE*2]
 
 .L_reversed_memcpy_align_dest:
-        /* Deal with very small blocks (< 32bytes) asap */
         cmp         r2, #32
         blo         .L_reversed_memcpy_lt_32bytes
-        /* no need to align if len < 128 bytes */
         cmp         r2, #128
         blo         .L_reversed_memcpy_lt_128bytes
-        /* align destination to 64 bytes (1 cache line) */
         ands        r3, r0, #0x3f
         beq         .L_reversed_memcpy_dispatch
         sub         r2, r2, r3
-0:      /* copy 1 byte */
+0:
         movs        ip, r3, lsl #31
         ldrbmi      ip, [r1, #-1]!
         strbmi      ip, [r0, #-1]!
-1:      /* copy 2 bytes */
+1:
         ldrbcs      ip, [r1, #-1]!
         strbcs      ip, [r0, #-1]!
         ldrbcs      ip, [r1, #-1]!
         strbcs      ip, [r0, #-1]!
-2:      /* copy 4 bytes */
+2:
         movs        ip, r3, lsl #29
         bpl         3f
         sub         r1, r1, #4
         sub         r0, r0, #4
         vld4.8      {d0[0], d1[0], d2[0], d3[0]}, [r1]
         vst4.8      {d0[0], d1[0], d2[0], d3[0]}, [r0, :32]
-3:      /* copy 8 bytes */
+3:
         bcc         4f
         sub         r1, r1, #8
         sub         r0, r0, #8
         vld1.8      {d0}, [r1]
         vst1.8      {d0}, [r0, :64]
-4:      /* copy 16 bytes */
+4:
         movs        ip, r3, lsl #27
         bpl         5f
         sub         r1, r1, #16
         sub         r0, r0, #16
         vld1.8      {q0}, [r1]
         vst1.8      {q0}, [r0, :128]
-5:      /* copy 32 bytes */
+5:
         bcc         .L_reversed_memcpy_dispatch
         sub         r1, r1, #32
         sub         r0, r0, #32
@@ -113,7 +109,6 @@ ENTRY(memmove_a15)
         vst1.8      {q0, q1}, [r0, :256]
 
 .L_reversed_memcpy_dispatch:
-        /* preload more cache lines */
         pld         [r1, #-CACHE_LINE_SIZE*3]
         pld         [r1, #-CACHE_LINE_SIZE*4]
 
@@ -124,7 +119,6 @@ ENTRY(memmove_a15)
         b           .L_reversed_memcpy_neon_pld_far
 
 .L_reversed_memcpy_neon_pld_near:
-        /* less than 128 bytes? */
         subs        r2, r2, #128
         blo         1f
         sub         r1, r1, #32
@@ -132,20 +126,15 @@ ENTRY(memmove_a15)
         mov         r3, #-32
         .align      4
 0:
-        /* copy 128 bytes in each loop */
         subs        r2, r2, #128
 
-        /* preload to cache */
         pld         [r1, #-(PREFETCH_DISTANCE_NEAR+CACHE_LINE_SIZE*2)+32]
-        /* copy a cache line */
         vld1.8      {q0, q1}, [r1], r3
         vst1.8      {q0, q1}, [r0, :256], r3
         vld1.8      {q0, q1}, [r1], r3
         vst1.8      {q0, q1}, [r0, :256], r3
 
-        /* preload to cache */
         pld         [r1, #-(PREFETCH_DISTANCE_NEAR+CACHE_LINE_SIZE*2)+32]
-        /* copy a cache line */
         vld1.8      {q0, q1}, [r1], r3
         vst1.8      {q0, q1}, [r0, :256], r3
         vld1.8      {q0, q1}, [r1], r3
@@ -166,20 +155,15 @@ ENTRY(memmove_a15)
         mov         r3, #-32
         .align      4
 0:
-        /* copy 128 bytes in each loop */
         subs        r2, r2, #128
 
-        /* preload to cache */
         pld         [r1, #-(PREFETCH_DISTANCE_MID+CACHE_LINE_SIZE)+32]
-        /* copy a cache line */
         vld1.8      {q0, q1}, [r1], r3
         vst1.8      {q0, q1}, [r0, :256], r3
         vld1.8      {q0, q1}, [r1], r3
         vst1.8      {q0, q1}, [r0, :256], r3
 
-        /* preload to cache */
         pld         [r1, #-(PREFETCH_DISTANCE_MID+CACHE_LINE_SIZE)+32]
-        /* copy a cache line */
         vld1.8      {q0, q1}, [r1], r3
         vst1.8      {q0, q1}, [r0, :256], r3
         vld1.8      {q0, q1}, [r1], r3
@@ -199,18 +183,14 @@ ENTRY(memmove_a15)
         sub         r1, r1, #128
         .align      4
 0:
-        /* copy 128 bytes in each loop */
         subs        r2, r2, #128
 
-        /* preload to cache */
         pld         [r1, #-(PREFETCH_DISTANCE_FAR+CACHE_LINE_SIZE*2)+128]
         pld         [r1, #-(PREFETCH_DISTANCE_FAR+CACHE_LINE_SIZE)+128]
-        /* read */
         vld1.8      {q0, q1}, [r1]!
         vld1.8      {q2, q3}, [r1]!
         vld1.8      {q8, q9}, [r1]!
         vld1.8      {q10, q11}, [r1]!
-        /* write */
         vst1.8      {q0, q1}, [r0, :256]!
         vst1.8      {q2, q3}, [r0, :256]!
         vst1.8      {q8, q9}, [r0, :256]!
@@ -227,7 +207,7 @@ ENTRY(memmove_a15)
         pop         {r0, pc}
 
 .L_reversed_memcpy_lt_128bytes:
-6:      /* copy 64 bytes */
+6:
         movs        ip, r2, lsl #26
         bcc         5f
         sub         r1, r1, #32
@@ -238,40 +218,40 @@ ENTRY(memmove_a15)
         sub         r0, r0, #32
         vld1.8      {q0, q1}, [r1]
         vst1.8      {q0, q1}, [r0]
-5:      /* copy 32 bytes */
+5:
         bpl         4f
         sub         r1, r1, #32
         sub         r0, r0, #32
         vld1.8      {q0, q1}, [r1]
         vst1.8      {q0, q1}, [r0]
 .L_reversed_memcpy_lt_32bytes:
-4:      /* copy 16 bytes */
+4:
         movs        ip, r2, lsl #28
         bcc         3f
         sub         r1, r1, #16
         sub         r0, r0, #16
         vld1.8      {q0}, [r1]
         vst1.8      {q0}, [r0]
-3:      /* copy 8 bytes */
+3:
         bpl         2f
         sub         r1, r1, #8
         sub         r0, r0, #8
         vld1.8      {d0}, [r1]
         vst1.8      {d0}, [r0]
-2:      /* copy 4 bytes */
+2:
         ands        ip, r2, #0x4
         beq         1f
         sub         r1, r1, #4
         sub         r0, r0, #4
         vld4.8      {d0[0], d1[0], d2[0], d3[0]}, [r1]
         vst4.8      {d0[0], d1[0], d2[0], d3[0]}, [r0]
-1:      /* copy 2 bytes */
+1:
         movs        ip, r2, lsl #31
         ldrbcs      ip, [r1, #-1]!
         strbcs      ip, [r0, #-1]!
         ldrbcs      ip, [r1, #-1]!
         strbcs      ip, [r0, #-1]!
-0:      /* copy 1 byte */
+0:
         ldrbmi      ip, [r1, #-1]!
         strbmi      ip, [r0, #-1]!
 

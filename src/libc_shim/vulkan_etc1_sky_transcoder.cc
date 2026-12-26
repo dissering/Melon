@@ -146,7 +146,6 @@ void WriteLe32(uint8_t *bytes, uint32_t value) {
 }
 
 bool IsBundledSkyTexture(const char *path) {
-  // Also matches the asset overlay's copy of the folder.
   constexpr char kSkyDirectory[] = "/android/textures/sky/";
   if (path == nullptr || std::strstr(path, kSkyDirectory) == nullptr) {
     return false;
@@ -217,7 +216,7 @@ bool TranscodeKtx1Etc1(std::vector<uint8_t> *file) {
   return true;
 }
 
-} // namespace
+}
 
 void ConvertEtc1RgbBlockToBc1(const uint8_t *etc1, uint8_t *bc1) {
   std::array<Rgb, 16> pixels{};
@@ -291,9 +290,6 @@ void ConvertEtc1RgbBlockToBc1(const uint8_t *etc1, uint8_t *bc1) {
 
 namespace {
 
-// The transcoded BC1 copies are kept on disk beside the Vulkan shader cache,
-// so the bundled sky textures are only transcoded once per texture version
-// (adapted from Blox7's vulkan_etc1_sky_transcoder).
 struct KeptTranscodes {
   std::mutex mutex;
   std::unordered_map<std::string, std::vector<unsigned char>> files;
@@ -370,7 +366,7 @@ bool KeepTranscode(const std::string &path,
   return false;
 }
 
-} // namespace
+}
 
 bool LoadKeptSkyTextureForVulkan(const char *path,
                                   std::vector<unsigned char> *data) {
@@ -456,4 +452,4 @@ bool TranscodeEtc1SkyTextureForVulkan(const char *path,
   return true;
 }
 
-} // namespace libc_shim
+}

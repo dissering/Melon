@@ -1,16 +1,7 @@
-/*!
-This module defines a few quickcheck properties for substring search.
 
-It also provides a forward and reverse macro for conveniently defining
-quickcheck tests that run these properties over any substring search
-implementation.
-*/
 
 use crate::tests::substring::naive;
 
-/// $fwd is a `impl FnMut(haystack, needle) -> Option<Option<usize>>`. When the
-/// routine returns `None`, then it's skipped, which is useful for substring
-/// implementations that don't work for all inputs.
 #[macro_export]
 macro_rules! define_substring_forward_quickcheck {
     ($fwd:expr) => {
@@ -39,9 +30,6 @@ macro_rules! define_substring_forward_quickcheck {
     };
 }
 
-/// $rev is a `impl FnMut(haystack, needle) -> Option<Option<usize>>`. When the
-/// routine returns `None`, then it's skipped, which is useful for substring
-/// implementations that don't work for all inputs.
 #[macro_export]
 macro_rules! define_substring_reverse_quickcheck {
     ($rev:expr) => {
@@ -70,7 +58,6 @@ macro_rules! define_substring_reverse_quickcheck {
     };
 }
 
-/// Check that every prefix of the given byte string is a substring.
 pub(crate) fn prefix_is_substring(
     bs: &[u8],
     mut search: impl FnMut(&[u8], &[u8]) -> Option<Option<usize>>,
@@ -88,7 +75,6 @@ pub(crate) fn prefix_is_substring(
     true
 }
 
-/// Check that every suffix of the given byte string is a substring.
 pub(crate) fn suffix_is_substring(
     bs: &[u8],
     mut search: impl FnMut(&[u8], &[u8]) -> Option<Option<usize>>,
@@ -106,8 +92,6 @@ pub(crate) fn suffix_is_substring(
     true
 }
 
-/// Check that naive substring search matches the result of the given search
-/// algorithm.
 pub(crate) fn same_as_naive(
     reverse: bool,
     haystack: &[u8],

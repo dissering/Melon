@@ -11,6 +11,6 @@ std::unique_ptr<RobloxMessageBusRequestBridge> MakeRobloxPermissionsBridge(
     JniEnvironmentProvider environment,
     RobloxPermissionsMessageBusSymbols symbols,
     RobloxPermissionsMessageBusObjects objects, bool microphone_enabled);
-}  // namespace runtime
-}  // namespace melon
+}
+}
 #endif

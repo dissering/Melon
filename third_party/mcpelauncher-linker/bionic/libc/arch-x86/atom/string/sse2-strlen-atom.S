@@ -46,7 +46,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #  define cfi_endproc	.cfi_endproc
 # endif
 
-/* calee safe register only for strnlen is required */
 
 # ifdef USE_AS_STRNLEN
 #  ifndef cfi_rel_offset
@@ -581,7 +580,6 @@ L(return_start_len):
 	RETURN
 #endif
 
-/* for prolog only */
 
 	.p2align 4
 L(len_less4_prolog):

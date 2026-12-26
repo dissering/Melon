@@ -16,10 +16,8 @@ namespace melon {
 namespace graphics {
 namespace {
 
-// Buffered bytes that wake the writer before its periodic tick.
 constexpr std::size_t kWakeBytes = 256 * 1024;
 constexpr std::chrono::milliseconds kWriteInterval{250};
-// Every write ends the file with this, and the next write starts over it.
 constexpr char kArrayEnd[] = "\n]\n";
 constexpr long kArrayEndBytes = sizeof(kArrayEnd) - 1;
 
@@ -30,14 +28,11 @@ void AppendInteger(std::string* out, std::int64_t value) {
   if (error == std::errc()) {
     out->append(digits, end);
   } else {
-    // Appending nothing would leave "ts": with no value, which costs the
-    // whole trace rather than the one field.
     out->push_back('0');
   }
 }
 
 void AppendDouble(std::string* out, double value) {
-  // to_chars spells inf and nan without quotes, which no JSON reader accepts.
   if (!std::isfinite(value)) {
     out->push_back('0');
     return;
@@ -98,7 +93,7 @@ std::string& ThreadScratch() {
   return scratch;
 }
 
-}  // namespace
+}
 
 std::uint64_t TraceClockNanos() {
   timespec now{};
@@ -116,7 +111,7 @@ std::uint64_t ClockNanos(clockid_t clock) {
          static_cast<std::uint64_t>(now.tv_nsec);
 }
 
-}  // namespace
+}
 
 std::uint64_t TraceThreadCpuNanos() {
   return ClockNanos(CLOCK_THREAD_CPUTIME_ID);
@@ -132,8 +127,6 @@ bool FrameCpuSampler::Sample(std::uint64_t thread_id,
                              FrameCpuSample* sample) {
   std::lock_guard<std::mutex> lock(mutex_);
   const bool had_previous = has_previous_;
-  // Clocks are read before the lock, so a reading can arrive after a later
-  // one; a reused thread id restarts its thread clock. Neither may wrap.
   if (had_previous) {
     *sample = {};
     if (process_cpu_ns > previous_process_cpu_ns_) {
@@ -253,8 +246,6 @@ void ChromeTraceWriter::WriterLoop() {
   }
 }
 
-// The file lock is taken before the buffer lock, so chunks reach the file in
-// the order they were buffered.
 void ChromeTraceWriter::WritePending() {
   std::lock_guard<std::mutex> file_lock(file_mutex_);
   spare_.clear();
@@ -275,8 +266,6 @@ void ChromeTraceWriter::WritePending() {
     {
       std::lock_guard<std::mutex> lock(mutex_);
       closed_ = true;
-      // Nothing can reach the file now, so the writer thread exits instead of
-      // ticking for the rest of the process.
       stopping_ = true;
     }
     wake_.notify_all();
@@ -286,12 +275,9 @@ void ChromeTraceWriter::WritePending() {
 void ChromeTraceWriter::Flush() { WritePending(); }
 
 void ChromeTraceWriter::Close() {
-  // A forked child shares the file but not the writer thread.
   if (getpid() != owner_pid_) {
     return;
   }
-  // A write failure sets stopping_ without joining the thread, so the join
-  // below runs even when stopping_ is already set.
   {
     std::lock_guard<std::mutex> lock(mutex_);
     stopping_ = true;
@@ -326,8 +312,6 @@ ChromeTraceWriter* ActiveProfileTrace() {
       return nullptr;
     }
     std::fprintf(stderr, "  [profile] writing Chrome trace to %s\n", path);
-    // Leaked so threads still recording during exit never touch a destroyed
-    // writer; they find it closed instead.
     static struct CloseAtExit {
       ChromeTraceWriter* writer;
       ~CloseAtExit() { writer->Close(); }
@@ -337,5 +321,5 @@ ChromeTraceWriter* ActiveProfileTrace() {
   return trace;
 }
 
-}  // namespace graphics
-}  // namespace melon
+}
+}

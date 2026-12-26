@@ -49,13 +49,6 @@ __LIBC_HIDDEN__  void do_mips_start(void *raw_args) {
   __libc_init(raw_args, NULL, &main, &array);
 }
 
-/*
- * This function prepares the return address with a branch-and-link
- * instruction (bal) and then uses a .cpsetup to compute the Global
- * Offset Table (GOT) pointer ($gp). The $gp is then used to load
- * the address of _do_mips_start() into $t9 just before calling it.
- * Terminating the stack with a NULL return address.
- */
 __asm__ (
 "       .set push                   \n"
 "                                   \n"

@@ -76,5 +76,4 @@ static void BenchmarkStringPrintfStrings(benchmark::State& state) {
 
 BENCHMARK(BenchmarkStringPrintfStrings);
 
-// Run the benchmark
 BENCHMARK_MAIN();

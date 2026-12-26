@@ -186,30 +186,13 @@ static int send_prop_msg(const prop_msg* msg) {
 
   const int num_bytes = TEMP_FAILURE_RETRY(send(s, msg, sizeof(prop_msg), 0));
   if (num_bytes == sizeof(prop_msg)) {
-    // We successfully wrote to the property server but now we
-    // wait for the property server to finish its work.  It
-    // acknowledges its completion by closing the socket so we
-    // poll here (on nothing), waiting for the socket to close.
-    // If you 'adb shell setprop foo bar' you'll see the POLLHUP
-    // once the socket closes.  Out of paranoia we cap our poll
-    // at 250 ms.
     pollfd pollfds[1];
     pollfds[0].fd = s;
     pollfds[0].events = 0;
-    const int poll_result = TEMP_FAILURE_RETRY(poll(pollfds, 1, 250 /* ms */));
+    const int poll_result = TEMP_FAILURE_RETRY(poll(pollfds, 1, 250  ));
     if (poll_result == 1 && (pollfds[0].revents & POLLHUP) != 0) {
       result = 0;
     } else {
-      // Ignore the timeout and treat it like a success anyway.
-      // The init process is single-threaded and its property
-      // service is sometimes slow to respond (perhaps it's off
-      // starting a child process or something) and thus this
-      // times out and the caller thinks it failed, even though
-      // it's still getting around to it.  So we fake it here,
-      // mostly for ctl.* properties, but we do try and wait 250
-      // ms so callers who do read-after-write can reliably see
-      // what they've written.  Most of the time.
-      // TODO: fix the system properties design.
       async_safe_format_log(ANDROID_LOG_WARN, "libc",
                             "Property service has timed out while trying to set \"%s\" to \"%s\"",
                             msg->name, msg->value);
@@ -221,7 +204,7 @@ static int send_prop_msg(const prop_msg* msg) {
 }
 
 static constexpr uint32_t kProtocolVersion1 = 1;
-static constexpr uint32_t kProtocolVersion2 = 2;  // current
+static constexpr uint32_t kProtocolVersion2 = 2;
 
 static atomic_uint_least32_t g_propservice_protocol_version = 0;
 
@@ -255,7 +238,6 @@ int __system_property_set(const char* key, const char* value) {
   }
 
   if (g_propservice_protocol_version == kProtocolVersion1) {
-    // Old protocol does not support long names or values
     if (strlen(key) >= PROP_NAME_MAX) return -1;
     if (strlen(value) >= PROP_VALUE_MAX) return -1;
 
@@ -267,9 +249,7 @@ int __system_property_set(const char* key, const char* value) {
 
     return send_prop_msg(&msg);
   } else {
-    // New protocol only allows long values for ro. properties only.
     if (strlen(value) >= PROP_VALUE_MAX && strncmp(key, "ro.", 3) != 0) return -1;
-    // Use proper protocol
     PropertyServiceConnection connection;
     if (!connection.IsValid()) {
       errno = connection.GetLastError();

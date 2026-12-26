@@ -1,4 +1,3 @@
-/*	$OpenBSD: strcmp.c,v 1.9 2015/08/31 02:53:57 guenther Exp $	*/
 
 /*-
  * Copyright (c) 1990 The Regents of the University of California.
@@ -34,9 +33,6 @@
 
 #include <string.h>
 
-/*
- * Compare strings.
- */
 int
 strcmp(const char *s1, const char *s2)
 {

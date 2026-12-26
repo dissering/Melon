@@ -69,7 +69,7 @@ int ppoll(struct pollfd* const fds __pass_object_size, nfds_t fd_count, const st
 #endif
   return __call_bypassing_fortify(ppoll)(fds, fd_count, timeout, mask);
 }
-#endif /* __ANDROID_API__ >= 21 */
+#endif
 
 #if __ANDROID_API__ >= 28
 __BIONIC_FORTIFY_INLINE
@@ -86,8 +86,8 @@ int ppoll64(struct pollfd* const fds __pass_object_size, nfds_t fd_count, const 
 #endif
   return __call_bypassing_fortify(ppoll64)(fds, fd_count, timeout, mask);
 }
-#endif /* __ANDROID_API__ >= 28 */
+#endif
 
 #undef __bos_fd_count_trivially_safe
 
-#endif /* defined(__BIONIC_FORTIFY) */
+#endif

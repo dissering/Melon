@@ -29,10 +29,6 @@
 #include <dlfcn.h>
 #include <stdio.h>
 
-// This helper executable attempts to load libtest_elftls_shared_var_ie.so,
-// then reports success or failure. With Bionic, it is expected to fail, because
-// libtest_elftls_shared_var_ie.so tries to access a dynamically-allocated TLS
-// variable using the IE access model intended for static TLS.
 
 int main() {
   void* lib = dlopen("libtest_elftls_shared_var_ie.so", RTLD_LOCAL | RTLD_NOW);

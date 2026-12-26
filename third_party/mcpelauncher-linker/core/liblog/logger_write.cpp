@@ -62,7 +62,6 @@ using android::base::ErrnoRestorer;
 static int check_log_uid_permissions() {
   uid_t uid = getuid();
 
-  /* Matches clientHasLogCredentials() in logd */
   if ((uid != AID_SYSTEM) && (uid != AID_ROOT) && (uid != AID_LOG)) {
     uid = geteuid();
     if ((uid != AID_SYSTEM) && (uid != AID_ROOT) && (uid != AID_LOG)) {
@@ -100,9 +99,6 @@ static int check_log_uid_permissions() {
 }
 #endif
 
-/*
- * Release any logger resources. A new log write will immediately re-acquire.
- */
 void __android_log_close() {
 #ifdef __ANDROID__
   LogdClose();
@@ -135,9 +131,6 @@ static const char* getprogname() {
 }
 #endif
 
-// It's possible for logging to happen during static initialization before our globals are
-// initialized, so we place this std::string in a function such that it is initialized on the first
-// call.
 std::string& GetDefaultTag() {
   static std::string default_tag = getprogname();
   return default_tag;
@@ -206,7 +199,6 @@ static int write_to_log(log_id_t log_id, struct iovec* vec, size_t nr) {
       return ret;
     }
     if (!__android_log_security()) {
-      /* If only we could reset downstream logd counter */
       return -EPERM;
     }
   } else if (log_id == LOG_ID_EVENTS || log_id == LOG_ID_STATS) {
@@ -222,13 +214,10 @@ static int write_to_log(log_id_t log_id, struct iovec* vec, size_t nr) {
 }
 #else
 static int write_to_log(log_id_t, struct iovec*, size_t) {
-  // Non-Android text logs should go to __android_log_stderr_logger, not here.
-  // Non-Android binary logs are always dropped.
   return 1;
 }
 #endif
 
-// Copied from base/threads.cpp
 static uint64_t GetThreadId() {
 #if defined(__BIONIC__)
   return gettid();
@@ -397,18 +386,12 @@ void __android_log_assert(const char* cond, const char* tag, const char* fmt, ..
     vsnprintf(buf, LOG_BUF_SIZE, fmt, ap);
     va_end(ap);
   } else {
-    /* Msg not provided, log condition.  N.B. Do not use cond directly as
-     * format string as it could contain spurious '%' syntax (e.g.
-     * "%d" in "blocks%devs == 0").
-     */
     if (cond)
       snprintf(buf, LOG_BUF_SIZE, "Assertion failed: %s", cond);
     else
       strcpy(buf, "Unspecified assertion failed");
   }
 
-  // Log assertion failures to stderr for the benefit of "adb shell" users
-  // and gtests (http://b/23675822).
   TEMP_FAILURE_RETRY(write(2, buf, strlen(buf)));
   TEMP_FAILURE_RETRY(write(2, "\n", 1));
 
@@ -456,11 +439,6 @@ int __android_log_security_bwrite(int32_t tag, const void* payload, size_t len) 
   return write_to_log(LOG_ID_SECURITY, vec, 2);
 }
 
-/*
- * Like __android_log_bwrite, but takes the type as well.  Doesn't work
- * for the general case where we're generating lists of stuff, but very
- * handy if we just want to dump an integer into the log.
- */
 int __android_log_btwrite(int32_t tag, char type, const void* payload, size_t len) {
   ErrnoRestorer errno_restorer;
 
@@ -476,10 +454,6 @@ int __android_log_btwrite(int32_t tag, char type, const void* payload, size_t le
   return write_to_log(LOG_ID_EVENTS, vec, 3);
 }
 
-/*
- * Like __android_log_bwrite, but used for writing strings to the
- * event log.
- */
 int __android_log_bswrite(int32_t tag, const char* payload) {
   ErrnoRestorer errno_restorer;
 
@@ -499,10 +473,6 @@ int __android_log_bswrite(int32_t tag, const char* payload) {
   return write_to_log(LOG_ID_EVENTS, vec, 4);
 }
 
-/*
- * Like __android_log_security_bwrite, but used for writing strings to the
- * security log.
- */
 int __android_log_security_bswrite(int32_t tag, const char* payload) {
   ErrnoRestorer errno_restorer;
 

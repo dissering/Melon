@@ -23,10 +23,6 @@
  * questions.
  */
 
-/*
- * We used part of Netscape's Java Runtime Interface (JRI) as the starting
- * point of our design and implementation.
- */
 
 /******************************************************************************
  * Java Runtime Interface
@@ -39,8 +35,6 @@
 #include <stdio.h>
 #include <stdarg.h>
 
-/* jni_md.h contains the machine-dependent typedefs for jbyte, jint
-   and jlong */
 
 #include "jni_md.h"
 
@@ -48,9 +42,6 @@
 extern "C" {
 #endif
 
-/*
- * JNI Types
- */
 
 #ifndef JNI_TYPES_ALREADY_DEFINED_IN_JNI_MD_H
 
@@ -135,7 +126,6 @@ typedef struct _jfieldID *jfieldID;
 struct _jmethodID;
 typedef struct _jmethodID *jmethodID;
 
-/* Return values from jobjectRefType */
 typedef enum _jobjectType {
      JNIInvalidRefType    = 0,
      JNILocalRefType      = 1,
@@ -144,38 +134,25 @@ typedef enum _jobjectType {
 } jobjectRefType;
 
 
-#endif /* JNI_TYPES_ALREADY_DEFINED_IN_JNI_MD_H */
+#endif
 
-/*
- * jboolean constants
- */
 
 #define JNI_FALSE 0
 #define JNI_TRUE 1
 
-/*
- * possible return values for JNI functions.
- */
 
-#define JNI_OK           0                 /* success */
-#define JNI_ERR          (-1)              /* unknown error */
-#define JNI_EDETACHED    (-2)              /* thread detached from the VM */
-#define JNI_EVERSION     (-3)              /* JNI version error */
-#define JNI_ENOMEM       (-4)              /* not enough memory */
-#define JNI_EEXIST       (-5)              /* VM already created */
-#define JNI_EINVAL       (-6)              /* invalid arguments */
+#define JNI_OK           0
+#define JNI_ERR          (-1)
+#define JNI_EDETACHED    (-2)
+#define JNI_EVERSION     (-3)
+#define JNI_ENOMEM       (-4)
+#define JNI_EEXIST       (-5)
+#define JNI_EINVAL       (-6)
 
-/*
- * used in ReleaseScalarArrayElements
- */
 
 #define JNI_COMMIT 1
 #define JNI_ABORT 2
 
-/*
- * used in RegisterNatives to describe native method name, signature,
- * and function pointer.
- */
 
 typedef struct {
     char *name;
@@ -183,9 +160,6 @@ typedef struct {
     void *fnPtr;
 } JNINativeMethod;
 
-/*
- * JNI Native Method Interface.
- */
 
 struct JNINativeInterface_;
 
@@ -197,9 +171,6 @@ typedef JNIEnv_ JNIEnv;
 typedef const struct JNINativeInterface_ *JNIEnv;
 #endif
 
-/*
- * JNI Invocation Interface.
- */
 
 struct JNIInvokeInterface_;
 
@@ -761,28 +732,15 @@ struct JNINativeInterface_ {
     jlong (JNICALL *GetDirectBufferCapacity)
        (JNIEnv* env, jobject buf);
 
-    /* New JNI 1.6 Features */
 
     jobjectRefType (JNICALL *GetObjectRefType)
         (JNIEnv* env, jobject obj);
 
-    /* Module Features */
 
     jobject (JNICALL *GetModule)
        (JNIEnv* env, jclass clazz);
 };
 
-/*
- * We use inlined functions for C++ so that programmers can write:
- *
- *    env->FindClass("java/lang/String")
- *
- * in C++ rather than:
- *
- *    (*env)->FindClass(env, "java/lang/String")
- *
- * in C.
- */
 
 struct JNIEnv_ {
     const struct JNINativeInterface_ *functions;
@@ -1862,29 +1820,14 @@ struct JNIEnv_ {
         return functions->GetObjectRefType(this, obj);
     }
 
-    /* Module Features */
 
     jobject GetModule(jclass clazz) {
         return functions->GetModule(this, clazz);
     }
 
-#endif /* __cplusplus */
+#endif
 };
 
-/*
- * optionString may be any option accepted by the JVM, or one of the
- * following:
- *
- * -D<name>=<value>          Set a system property.
- * -verbose[:class|gc|jni]   Enable verbose output, comma-separated. E.g.
- *                           "-verbose:class" or "-verbose:gc,class"
- *                           Standard names include: gc, class, and jni.
- *                           All nonstandard (VM-specific) names must begin
- *                           with "X".
- * vfprintf                  extraInfo is a pointer to the vfprintf hook.
- * exit                      extraInfo is a pointer to the exit hook.
- * abort                     extraInfo is a pointer to the abort hook.
- */
 typedef struct JavaVMOption {
     char *optionString;
     void *extraInfo;
@@ -1905,12 +1848,10 @@ typedef struct JavaVMAttachArgs {
     jobject group;
 } JavaVMAttachArgs;
 
-/* These will be VM-specific. */
 
 #define JDK1_2
 #define JDK1_4
 
-/* End VM-specific. */
 
 struct JNIInvokeInterface_ {
     void *reserved0;
@@ -1965,7 +1906,6 @@ JNI_CreateJavaVM(JavaVM **pvm, void **penv, void *args);
 _JNI_IMPORT_OR_EXPORT_ jint JNICALL
 JNI_GetCreatedJavaVMs(JavaVM **, jsize, jsize *);
 
-/* Defined by native libraries. */
 JNIEXPORT jint JNICALL
 JNI_OnLoad(JavaVM *vm, void *reserved);
 
@@ -1981,7 +1921,7 @@ JNI_OnUnload(JavaVM *vm, void *reserved);
 #define JNI_VERSION_10  0x000a0000
 
 #ifdef __cplusplus
-} /* extern "C" */
-#endif /* __cplusplus */
+}
+#endif
 
-#endif /* !_JAVASOFT_JNI_H_ */
+#endif

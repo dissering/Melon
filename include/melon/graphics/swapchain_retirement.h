@@ -25,7 +25,6 @@ struct SwapchainShape {
   VkPresentModeKHR present_mode = VK_PRESENT_MODE_FIFO_KHR;
   VkBool32 clipped = VK_FALSE;
 
-  // None for chained or concurrent-sharing creates, which are never reused.
   static std::optional<SwapchainShape> From(const VkSwapchainCreateInfoKHR& info);
   bool operator==(const SwapchainShape& other) const;
 };
@@ -33,9 +32,7 @@ struct SwapchainShape {
 struct HeldSwapchain {
   VkDevice device = VK_NULL_HANDLE;
   VkSwapchainKHR swapchain = VK_NULL_HANDLE;
-  // The host surface the swapchain was created on.
   VkSurfaceKHR surface = VK_NULL_HANDLE;
-  // A copy: the game's callbacks struct need not outlive its destroy call.
   bool has_allocator = false;
   VkAllocationCallbacks allocator{};
   const VkAllocationCallbacks* Allocator() const {
@@ -56,10 +53,6 @@ struct KeptSurface {
   explicit operator bool() const { return surface != VK_NULL_HANDLE; }
 };
 
-// The one host surface for the SDL window. NVIDIA's Wayland driver crashes on
-// present once a second VkSurfaceKHR exists for the window, which Roblox makes
-// on every game join, so later creates get this one back and the game's
-// destroys keep it until its instance goes.
 class SharedWindowSurface final {
  public:
   VkSurfaceKHR Acquire(VkInstance instance,
@@ -75,13 +68,6 @@ class SharedWindowSurface final {
   VkSurfaceKHR surface_ = VK_NULL_HANDLE;
 };
 
-// Keeps the driver from destroying and creating swapchains Roblox rebuilds
-// unchanged. NVIDIA on X11 with PRIME blocks ~22 s in each swapchain destroy or
-// retiring create. Roblox rebuilds an identical swapchain on every view change
-// and destroys its swapchain and surface on every game join, so an identical
-// create gets the current or the last destroyed swapchain back. Every surface
-// is the one SDL window, so a swapchain may serve or retire into any surface;
-// a surface the game destroys stays alive until no swapchain uses it.
 class SwapchainRetirement final {
  public:
   void Enable() { enabled_.store(true, std::memory_order_relaxed); }
@@ -91,25 +77,18 @@ class SwapchainRetirement final {
                const std::optional<SwapchainShape>& shape = std::nullopt);
   VkSwapchainKHR Reuse(VkDevice device, VkSwapchainKHR old_swapchain,
                        const SwapchainShape& shape);
-  // True when the game still holds another copy of a reused swapchain, so its
-  // destroy must not reach the driver.
   bool DropReference(VkSwapchainKHR swapchain);
   void NoteAcquired(VkSwapchainKHR swapchain, std::uint32_t image_index);
   void NotePresented(VkSwapchainKHR swapchain, std::uint32_t image_index);
   void NoteResult(VkSwapchainKHR swapchain, VkResult result);
-  // A failed create still retires its oldSwapchain.
   void Retired(VkSwapchainKHR old_swapchain);
-  // Returns what to destroy now; the last live swapchain is held instead.
   HeldSwapchain Destroyed(VkDevice device, VkSwapchainKHR swapchain,
                           const VkAllocationCallbacks* allocator);
   HeldSwapchain TakeForCreate(VkDevice device, VkSwapchainKHR* old_swapchain);
   HeldSwapchain ReleaseIfDevice(VkDevice device);
   HeldSwapchain Release();
-  // True when a swapchain still uses `surface`, so its host destroy waits.
   bool SurfaceDestroyed(VkSurfaceKHR surface, VkInstance instance,
                         const VkAllocationCallbacks* allocator);
-  // Call once a swapchain on `surface` goes to the driver for destroy; returns
-  // the surface when the game destroyed it and nothing else uses it.
   KeptSurface SwapchainGone(VkSurfaceKHR surface);
 
  private:
@@ -135,6 +114,6 @@ class SwapchainRetirement final {
   std::atomic<bool> enabled_{false};
 };
 
-}  // namespace melon::graphics
+}
 
 #endif

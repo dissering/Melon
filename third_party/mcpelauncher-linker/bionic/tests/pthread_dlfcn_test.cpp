@@ -50,7 +50,6 @@ TEST(pthread, pthread_atfork_with_dlclose) {
   typedef int (*fn_t)(void (*)(void), void (*)(void), void (*)(void));
   fn_t fn = reinterpret_cast<fn_t>(dlsym(handle, "proxy_pthread_atfork"));
   ASSERT_TRUE(fn != nullptr) << dlerror();
-  // the library registers 2 additional atfork handlers in a constructor
   ASSERT_EQ(0, fn(AtForkPrepare2, AtForkParent2, AtForkChild2));
   ASSERT_EQ(0, fn(AtForkPrepare3, AtForkParent3, AtForkChild3));
 
@@ -95,7 +94,6 @@ TEST(pthread, pthread_atfork_child_with_dlclose) {
   typedef int (*fn_t)(void (*)(void), void (*)(void), void (*)(void));
   fn_t fn = reinterpret_cast<fn_t>(dlsym(g_atfork_test_handle, "proxy_pthread_atfork"));
   ASSERT_TRUE(fn != nullptr) << dlerror();
-  // the library registers 2 additional atfork handlers in a constructor
 
   ASSERT_EQ(0, pthread_atfork(AtForkPrepare, AtForkParent, AtForkChild));
 

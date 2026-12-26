@@ -15,5 +15,5 @@ bool DirectVulkanWindowRequiresInitialSync(std::string_view video_driver) {
   return video_driver == "wayland";
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

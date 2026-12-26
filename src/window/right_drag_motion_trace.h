@@ -9,9 +9,6 @@
 
 namespace melon::window {
 
-// Session-log trace of each relative-mode camera drag: one summary line per
-// drag, plus a line for any single motion of 100 px or more during the drag or
-// in the first events after it. Costs a few comparisons per motion event.
 class RightDragMotionTrace {
  public:
   static constexpr std::size_t kMaxDrags = 300;
@@ -34,4 +31,4 @@ class RightDragMotionTrace {
   float start_x_ = 0, start_y_ = 0;
 };
 
-}  // namespace melon::window
+}

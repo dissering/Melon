@@ -83,4 +83,4 @@ ssize_t send(int socket, const void* const buf __pass_object_size0, size_t len, 
   return sendto(socket, buf, len, flags, NULL, 0);
 }
 
-#endif /* __BIONIC_FORTIFY */
+#endif

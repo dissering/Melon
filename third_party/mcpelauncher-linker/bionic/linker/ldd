@@ -1,7 +1,5 @@
 #!/system/bin/sh
 
-# Rather than have ldd and ldd64, this script does the right thing depending
-# on the argument.
 
 function error() {
   echo "$1"

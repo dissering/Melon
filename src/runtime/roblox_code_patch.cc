@@ -138,5 +138,5 @@ bool FitsRel32(std::uintptr_t from, std::uintptr_t target) {
          distance <= std::numeric_limits<std::int32_t>::max();
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

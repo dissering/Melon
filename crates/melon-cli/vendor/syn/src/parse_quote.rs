@@ -1,81 +1,3 @@
-/// Quasi-quotation macro that accepts input like the [`quote!`] macro but uses
-/// type inference to figure out a return type for those tokens.
-///
-/// [`quote!`]: https://docs.rs/quote/1.0/quote/index.html
-///
-/// The return type can be any syntax tree node that implements the [`Parse`]
-/// trait.
-///
-/// [`Parse`]: crate::parse::Parse
-///
-/// ```
-/// use quote::quote;
-/// use syn::{parse_quote, Stmt};
-///
-/// fn main() {
-///     let name = quote!(v);
-///     let ty = quote!(u8);
-///
-///     let stmt: Stmt = parse_quote! {
-///         let #name: #ty = Default::default();
-///     };
-///
-///     println!("{:#?}", stmt);
-/// }
-/// ```
-///
-/// *This macro is available only if Syn is built with both the `"parsing"` and
-/// `"printing"` features.*
-///
-/// # Example
-///
-/// The following helper function adds a bound `T: HeapSize` to every type
-/// parameter `T` in the input generics.
-///
-/// ```
-/// use syn::{parse_quote, Generics, GenericParam};
-///
-/// // Add a bound `T: HeapSize` to every type parameter T.
-/// fn add_trait_bounds(generics: &mut Generics) {
-///     for param in &mut generics.params {
-///         if let GenericParam::Type(type_param) = param {
-///             type_param.bounds.push(parse_quote!(::heapsize::HeapSize));
-///         }
-///     }
-/// }
-/// ```
-///
-/// # Special cases
-///
-/// This macro can parse the following additional types as a special case even
-/// though they do not implement the `Parse` trait.
-///
-/// - [`Attribute`] — parses one attribute, allowing either outer like `#[...]`
-///   or inner like `#![...]`
-/// - [`Vec<Attribute>`] — parses multiple attributes, including mixed kinds in
-///   any order
-/// - [`Punctuated<T, P>`] — parses zero or more `T` separated by punctuation
-///   `P` with optional trailing punctuation
-/// - [`Vec<Arm>`] — parses arms separated by optional commas according to the
-///   same grammar as the inside of a `match` expression
-/// - [`Vec<Stmt>`] — parses the same as `Block::parse_within`
-/// - [`Pat`], [`Box<Pat>`] — parses the same as
-///   `Pat::parse_multi_with_leading_vert`
-/// - [`Field`] — parses a named or unnamed struct field
-/// - [`Safety`] — parses the same as `Safety::parse_safe_or_unsafe`
-///
-/// [`Vec<Attribute>`]: Attribute
-/// [`Vec<Arm>`]: Arm
-/// [`Vec<Stmt>`]: Block::parse_within
-/// [`Pat`]: Pat::parse_multi_with_leading_vert
-/// [`Box<Pat>`]: Pat::parse_multi_with_leading_vert
-/// [`Safety`]: Safety::parse_safe_or_unsafe
-///
-/// # Panics
-///
-/// Panics if the tokens fail to parse as the expected syntax tree type. The
-/// caller is responsible for ensuring that the input tokens are syntactically
-/// valid.
 #[cfg_attr(docsrs, doc(cfg(all(feature = "parsing", feature = "printing"))))]
 #[macro_export]
 macro_rules! parse_quote {
@@ -84,30 +6,6 @@ macro_rules! parse_quote {
     };
 }
 
-/// This macro is [`parse_quote!`] + [`quote_spanned!`][quote::quote_spanned].
-///
-/// Please refer to each of their documentation.
-///
-/// # Example
-///
-/// ```
-/// use quote::{quote, quote_spanned};
-/// use syn::spanned::Spanned;
-/// use syn::{parse_quote_spanned, ReturnType, Signature};
-///
-/// // Changes `fn()` to `fn() -> Pin<Box<dyn Future<Output = ()>>>`,
-/// // and `fn() -> T` to `fn() -> Pin<Box<dyn Future<Output = T>>>`,
-/// // without introducing any call_site() spans.
-/// fn make_ret_pinned_future(sig: &mut Signature) {
-///     let ret = match &sig.output {
-///         ReturnType::Default => quote_spanned!(sig.paren_token.span=> ()),
-///         ReturnType::Type(_, ret) => quote!(#ret),
-///     };
-///     sig.output = parse_quote_spanned! {ret.span()=>
-///         -> ::core::pin::Pin<::alloc::boxed::Box<dyn ::core::future::Future<Output = #ret>>>
-///     };
-/// }
-/// ```
 #[cfg_attr(docsrs, doc(cfg(all(feature = "parsing", feature = "printing"))))]
 #[macro_export]
 macro_rules! parse_quote_spanned {
@@ -116,8 +14,6 @@ macro_rules! parse_quote_spanned {
     };
 }
 
-////////////////////////////////////////////////////////////////////////////////
-// Can parse any type that implements Parse.
 
 use crate::error::Result;
 use crate::parse::{Parse, ParseStream, Parser};
@@ -127,7 +23,6 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 use proc_macro2::TokenStream;
 
-// Not public API.
 #[doc(hidden)]
 #[track_caller]
 pub fn parse<T: ParseQuote>(token_stream: TokenStream) -> T {
@@ -149,8 +44,6 @@ impl<T: Parse> ParseQuote for T {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
-// Any other types that we want `parse_quote!` to be able to parse.
 
 use crate::punctuated::Punctuated;
 #[cfg(any(feature = "full", feature = "derive"))]

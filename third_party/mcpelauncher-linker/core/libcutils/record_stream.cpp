@@ -24,7 +24,7 @@
 #include <string.h>
 #include <stdint.h>
 #if defined(_WIN32)
-#include <winsock2.h>   /* for ntohl */
+#include <winsock2.h>
 #else
 #include <netinet/in.h>
 #endif
@@ -70,7 +70,6 @@ extern void record_stream_free(RecordStream *rs)
 }
 
 
-/* returns NULL; if there isn't a full record in the buffer */
 static unsigned char * getEndOfRecord (unsigned char *p_begin,
                                             unsigned char *p_end)
 {
@@ -81,7 +80,6 @@ static unsigned char * getEndOfRecord (unsigned char *p_begin,
         return NULL;
     }
 
-    //First four bytes are length
     len = ntohl(*((uint32_t *)p_begin));
 
     p_ret = p_begin + HEADER_SIZE + len;
@@ -100,7 +98,6 @@ static void *getNextRecord (RecordStream *p_rs, size_t *p_outRecordLen)
     record_end = getEndOfRecord (p_rs->unconsumed, p_rs->read_end);
 
     if (record_end != NULL) {
-        /* one full line in the buffer */
         record_start = p_rs->unconsumed + HEADER_SIZE;
         p_rs->unconsumed = record_end;
 
@@ -112,19 +109,6 @@ static void *getNextRecord (RecordStream *p_rs, size_t *p_outRecordLen)
     return NULL;
 }
 
-/**
- * Reads the next record from stream fd
- * Records are prefixed by a 16-bit big endian length value
- * Records may not be larger than maxRecordLen
- *
- * Doesn't guard against EINTR
- *
- * p_outRecord and p_outRecordLen may not be NULL
- *
- * Return 0 on success, -1 on fail
- * Returns 0 with *p_outRecord set to NULL on end of stream
- * Returns -1 / errno = EAGAIN if it needs to read again
- */
 int record_stream_get_next (RecordStream *p_rs, void ** p_outRecord, 
                                     size_t *p_outRecordLen)
 {
@@ -132,7 +116,6 @@ int record_stream_get_next (RecordStream *p_rs, void ** p_outRecord,
 
     ssize_t countRead;
 
-    /* is there one record already in the buffer? */
     ret = getNextRecord (p_rs, p_outRecordLen);
 
     if (ret != NULL) {
@@ -140,19 +123,15 @@ int record_stream_get_next (RecordStream *p_rs, void ** p_outRecord,
         return 0;
     }
 
-    // if the buffer is full and we don't have a full record
     if (p_rs->unconsumed == p_rs->buffer 
         && p_rs->read_end == p_rs->buffer_end
     ) {
-        // this should never happen
-        //ALOGE("max record length exceeded\n");
         assert (0);
         errno = EFBIG;
         return -1;
     }
 
     if (p_rs->unconsumed != p_rs->buffer) {
-        // move remainder to the beginning of the buffer
         size_t toMove;
 
         toMove = p_rs->read_end - p_rs->unconsumed;
@@ -167,7 +146,6 @@ int record_stream_get_next (RecordStream *p_rs, void ** p_outRecord,
     countRead = read (p_rs->fd, p_rs->read_end, p_rs->buffer_end - p_rs->read_end);
 
     if (countRead <= 0) {
-        /* note: end-of-stream drops through here too */
         *p_outRecord = NULL;
         return countRead;
     }
@@ -177,7 +155,6 @@ int record_stream_get_next (RecordStream *p_rs, void ** p_outRecord,
     ret = getNextRecord (p_rs, p_outRecordLen);
 
     if (ret == NULL) {
-        /* not enough of a buffer to for a whole command */
         errno = EAGAIN;
         return -1;
     }

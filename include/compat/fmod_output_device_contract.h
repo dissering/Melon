@@ -8,10 +8,6 @@
 
 namespace melon::compat {
 
-// The 2.738 integer-index selector adds a feature-flag dispatch before the
-// count/clamp/setDriver path. Keep the calling convention, count slot (5),
-// object offset (0x28), and branch into that path exact. Only relocated
-// addresses and non-local branch/call targets vary between builds.
 inline constexpr char kFmodDeviceListsSelectContract[] =
     "\x55\x48\x89\xe5\x41\x57\x41\x56\x41\x54\x53\x48\x83\xec\x50\x41"
     "\x89\xf7\x49\x89\xfe\x4c\x8b\x25\x00\x00\x00\x00\x49\x8b\x04\x24"
@@ -24,8 +20,6 @@ inline constexpr char kFmodDeviceListsSelectContract[] =
 inline constexpr std::size_t kFmodDeviceListsSelectContractSize =
     sizeof(kFmodDeviceListsSelectContract) - 1;
 
-// The same selector from 2.746, which ORs two feature flags where 2.738
-// tested one.
 inline constexpr char kFmodDeviceListsSelectTwoFlagContract[] =
     "\x55\x48\x89\xe5\x41\x57\x41\x56\x41\x54\x53\x48\x83\xec\x50\x41"
     "\x89\xf7\x49\x89\xfe\x4c\x8b\x25\x00\x00\x00\x00\x49\x8b\x04\x24"
@@ -70,6 +64,6 @@ inline bool HasFmodDeviceListsSelectContract(std::string_view code) {
              {24, 39, 48, 66, 89, 107, 127});
 }
 
-}  // namespace melon::compat
+}
 
-#endif  // MELON_COMPAT_FMOD_OUTPUT_DEVICE_CONTRACT_H_
+#endif

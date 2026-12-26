@@ -73,7 +73,7 @@ enum {
 #define REG_R15 REG_R15
 };
 
-#define NGREG 18 /* Like glibc. */
+#define NGREG 18
 
 typedef int greg_t;
 typedef greg_t gregset_t[NGREG];
@@ -90,19 +90,17 @@ typedef struct ucontext {
   union {
     struct {
       sigset_t uc_sigmask;
-      /* Android has a wrong (smaller) sigset_t on ARM. */
       uint32_t __padding_rt_sigset;
     };
     sigset64_t uc_sigmask64;
   };
-  /* The kernel adds extra padding after uc_sigmask to match glibc sigset_t on ARM. */
   char __padding[120];
   unsigned long uc_regspace[128] __attribute__((__aligned__(8)));
 } ucontext_t;
 
 #elif defined(__aarch64__)
 
-#define NGREG 34 /* x0..x30 + sp + pc + pstate */
+#define NGREG 34
 typedef unsigned long greg_t;
 typedef greg_t gregset_t[NGREG];
 typedef struct user_fpsimd_struct fpregset_t;
@@ -118,7 +116,6 @@ typedef struct ucontext {
     sigset_t uc_sigmask;
     sigset64_t uc_sigmask64;
   };
-  /* The kernel adds extra padding after uc_sigmask to match glibc sigset_t on ARM64. */
   char __padding[128 - sizeof(sigset_t)];
   mcontext_t uc_mcontext;
 } ucontext_t;
@@ -205,7 +202,6 @@ typedef struct ucontext {
   union {
     struct {
       sigset_t uc_sigmask;
-      /* Android has a wrong (smaller) sigset_t on x86. */
       uint32_t __padding_rt_sigset;
     };
     sigset64_t uc_sigmask64;
@@ -215,7 +211,6 @@ typedef struct ucontext {
 
 #elif defined(__mips__)
 
-/* glibc doesn't have names for MIPS registers. */
 
 #define NGREG 32
 #define NFPREG 32
@@ -389,4 +384,4 @@ typedef struct ucontext {
 
 __END_DECLS
 
-#endif /* _SYS_UCONTEXT_H_ */
+#endif

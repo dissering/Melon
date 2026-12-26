@@ -26,8 +26,6 @@ THIS SOFTWARE.
 
 ****************************************************************/
 
-/* Please send bug reports to David M. Gay (dmg at acm dot org,
- * with " at " changed at "@" and " dot " changed to ".").	*/
 
 #include "gdtoaimp.h"
 
@@ -57,7 +55,6 @@ ULtod(ULong *L, ULong *bits, Long exp, int k)
 
 	  case STRTOG_NoMemory:
 		errno = ERANGE;
-		/* FALLTHROUGH */
 	  case STRTOG_Infinite:
 		L[_0] = 0x7ff00000;
 		L[_1] = 0;

@@ -30,7 +30,7 @@
 #define _SYS_USER_H_
 
 #include <sys/cdefs.h>
-#include <stddef.h> /* For size_t. */
+#include <stddef.h>
 #include <stdint.h>
 
 __BEGIN_DECLS
@@ -257,4 +257,4 @@ struct user_fpsimd_struct {
 
 __END_DECLS
 
-#endif  /* _SYS_USER_H_ */
+#endif

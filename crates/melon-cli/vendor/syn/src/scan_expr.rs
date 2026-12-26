@@ -2,7 +2,6 @@ use self::{Action::*, Input::*};
 use proc_macro2::{Delimiter, Ident, Spacing, TokenTree};
 use syn::parse::{ParseStream, Result};
 #[allow(unused_imports)]
-//#[cfg_attr(not(test), expect(unused_imports))] // Rust 1.81+
 use syn::Token;
 use syn::{AngleBracketedGenericArguments, BinOp, Expr, ExprPath, Lifetime, Lit, Type};
 

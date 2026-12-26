@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// HostAbi profile derivation (ELF inspection, APS2 relocation
-// decoding, Capstone signature matching, sidecar/manifest emission)
-// lives in the Rust host-abi-deriver crate (crates/host-abi-deriver);
-// this file is the thin C++ wrapper behind the unchanged header API.
 #include "update/host_abi_deriver.h"
 
 #include <cstdint>
@@ -34,7 +30,7 @@ nlohmann::json HadBlob(const std::string& contents) {
   return blob;
 }
 
-}  // namespace
+}
 
 HostAbiSidecarIdentity ReadHostAbiSidecarIdentity(
     const std::filesystem::path& sidecar) {
@@ -76,4 +72,4 @@ HostAbiDerivationResult DeriveHostAbiProfile(
   return result;
 }
 
-}  // namespace melon::update
+}

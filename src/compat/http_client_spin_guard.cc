@@ -12,7 +12,7 @@ namespace {
 
 struct ThreadSpinState {
   HttpClientSpinRateLimiter limiter;
-  uint8_t checked_state = 0;  // 0 = unchecked, 1 = not_http, 2 = is_http
+  uint8_t checked_state = 0;
   uint8_t retries_remaining = 8;
 };
 
@@ -63,7 +63,7 @@ void SleepForNs(std::uint64_t pause_ns) {
   }
 }
 
-}  // namespace
+}
 
 std::uint64_t HttpClientSpinRateLimiter::Observe(std::uint64_t now_ns) {
   ++operation_count_;
@@ -98,5 +98,5 @@ void ApplyHttpClientSpinGuard() {
   }
 }
 
-}  // namespace compat
-}  // namespace melon
+}
+}

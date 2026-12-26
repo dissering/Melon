@@ -116,10 +116,6 @@ if [[ "${melon_executable}" == \
   launch_working_directory="${source_tree_root}"
 fi
 
-# Exec is emitted without a shell. Keep the executable path to a
-# conservative Desktop Entry token set so an unusual path cannot create an
-# additional argument or field code. Users can move an AppImage to such a path
-# before registering it.
 if [[ ! "${melon_executable}" =~ ^/[[:alnum:]_./+:,@=-]+$ ]]; then
   Die "Melon executable path contains unsupported desktop-entry characters"
 fi
@@ -177,7 +173,6 @@ temporary="$(mktemp "${applications_dir}/.${DESKTOP_ID}.XXXXXX.desktop")"
 trap 'rm -f -- "${temporary}"' EXIT
 while IFS= read -r line || [[ -n "${line}" ]]; do
   if [[ "${line}" == 'Exec=melon '* ]]; then
-    # An action. Path is a key of the main entry only.
     printf 'Exec=%s %s\n' "${melon_executable}" "${line#Exec=melon }"
   elif [[ "${line}" == Exec=* ]]; then
     printf 'Exec=env SDL_VIDEODRIVER=wayland,x11 %s %%u\n' \

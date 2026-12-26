@@ -84,7 +84,7 @@ std::string FingerprintRevision(const nlohmann::json& fingerprint) {
   return revision->get<std::string>();
 }
 
-}  // namespace
+}
 
 std::string BuildPlatformProfileRevision(std::string_view device_profile,
                                          bool touch_enabled, bool mouse_enabled,
@@ -309,5 +309,5 @@ bool ApplyRobloxThemeCacheOverride(
   return AtomicWriteJson(app_storage_file, storage.value, error);
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

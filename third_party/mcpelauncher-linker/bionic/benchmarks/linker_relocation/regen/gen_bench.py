@@ -26,7 +26,6 @@
 # OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
-# Generate a benchmark using a JSON dump of ELF file symbols and relocations.
 
 import argparse
 import codecs
@@ -61,7 +60,6 @@ kBionicSonames: Set[str] = set([
     'ld-android.so',
 ])
 
-# Skip these symbols so the benchmark runs on multiple C libraries (glibc, Bionic, musl).
 kBionicSymbolBlacklist: Set[str] = set([
     '__FD_ISSET_chk',
     '__FD_SET_chk',
@@ -138,21 +136,19 @@ def build_symbol_index(lib: LoadedLibrary) -> Definitions:
 
 
 def sanity_check_rels(root: LoadedLibrary, defs: Definitions) -> None:
-    # Find every symbol for every relocation in the load group.
     has_missing = False
     for lib in bfs_walk(root):
         rels = lib.rels
         for sym in rels.got + rels.jump_slots + [sym for off, sym in rels.symbolic]:
             if sym.name not in defs:
                 if sym.is_weak:
-                    pass # print('info: weak undefined', lib.soname, r)
+                    pass
                 else:
                     print(f'error: {lib.soname}: unresolved relocation to {sym.name}')
                     has_missing = True
     if has_missing: sys.exit('error: had unresolved relocations')
 
 
-# Obscure names to avoid polluting Android code search.
 def rot13(text: str) -> str:
     if g_obfuscate:
         result = codecs.getencoder("rot-13")(text)[0]
@@ -170,8 +166,6 @@ def make_asm_file(lib: LoadedLibrary, is_main: bool, out_filename: Path, map_out
         d = defs.get(name)
         if d is not None and d.soname in kBionicSonames:
             if name in kBionicSymbolBlacklist: return None
-            # Discard relocations to newer Bionic symbols, because there aren't many of them, and
-            # they would limit where the benchmark can run.
             if ver == 'LIBC': return name
             return None
         return 'b_' + rot13(name)
@@ -197,7 +191,7 @@ def make_asm_file(lib: LoadedLibrary, is_main: bool, out_filename: Path, map_out
                           f'.type {sym},%function\n'
                           f'{sym}:\n'
                           'nop\n')
-            else: # SymKind.Var
+            else:
                 out.write('.data\n'
                           f'.globl {sym}\n'
                           f'.type {sym},%object\n'
@@ -277,9 +271,6 @@ class LibNames:
             return f'lib{g_benchmark_name}_{self._names[lib]}'
 
 
-# Generate a ninja file directly that builds the benchmark using a C compiler driver and ninja.
-# Using a driver directly can be faster than building with Soong, and it allows testing
-# configurations that Soong can't target, like musl.
 def make_ninja_benchmark(root: LoadedLibrary, defs: Definitions, cc: str, out: Path) -> None:
 
     lib_names = LibNames(root)

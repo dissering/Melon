@@ -34,23 +34,17 @@
 
 __BEGIN_DECLS
 
-// Types of an android_fdtrack_event.
 enum android_fdtrack_event_type {
-  // File descriptor creation: create is the active member of android_fdtrack_event::data.
   ANDROID_FDTRACK_EVENT_TYPE_CREATE,
 
-  // File descriptor closed.
   ANDROID_FDTRACK_EVENT_TYPE_CLOSE,
 };
 
 struct android_fdtrack_event {
-  // File descriptor for which this event occurred.
   int fd;
 
-  // Type of event: this is one of the enumerators of android_fdtrack_event_type.
   uint8_t type;
 
-  // Data for the event.
   union {
     struct {
       const char* function_name;
@@ -58,15 +52,10 @@ struct android_fdtrack_event {
   } data;
 };
 
-// Callback invoked upon file descriptor creation/closure.
 typedef void (*android_fdtrack_hook_t)(struct android_fdtrack_event*);
 
-// Register a hook which is called to track fd lifecycle events.
 bool android_fdtrack_compare_exchange_hook(android_fdtrack_hook_t* expected, android_fdtrack_hook_t value) __INTRODUCED_IN(30);
 
-// Enable/disable fdtrack *on the current thread*.
-// This is primarily useful when performing operations which you don't want to track
-// (e.g. when emitting already-recorded information).
 bool android_fdtrack_get_enabled() __INTRODUCED_IN(30);
 bool android_fdtrack_set_enabled(bool new_value) __INTRODUCED_IN(30);
 

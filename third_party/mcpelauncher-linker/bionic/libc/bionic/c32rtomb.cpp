@@ -37,14 +37,9 @@ size_t c32rtomb(char* s, char32_t c32, mbstate_t* ps) {
   mbstate_t* state = (ps == nullptr) ? &__private_state : ps;
 
   if (s == nullptr) {
-    // Equivalent to c32rtomb(buf, U'\0', ps).
     return mbstate_reset_and_return(1, state);
   }
 
-  // POSIX states that if char32_t is a null wide character, a null byte shall
-  // be stored, preceded by any shift sequence needed to restore the initial
-  // shift state. Since shift states are not supported, only the null byte is
-  // stored.
   if (c32 == U'\0') {
     *s = '\0';
     return mbstate_reset_and_return(1, state);
@@ -55,15 +50,10 @@ size_t c32rtomb(char* s, char32_t c32, mbstate_t* ps) {
   }
 
   if ((c32 & ~0x7f) == 0) {
-    // Fast path for plain ASCII characters.
     *s = c32;
     return 1;
   }
 
-  // Determine the number of octets needed to represent this character.
-  // We always output the shortest sequence possible. Also specify the
-  // first few bits of the first octet, which contains the information
-  // about the sequence length.
   uint8_t lead;
   size_t length;
   if ((c32 & ~0x7f) == 0) {
@@ -83,10 +73,6 @@ size_t c32rtomb(char* s, char32_t c32, mbstate_t* ps) {
     return __MB_ERR_ILLEGAL_SEQUENCE;
   }
 
-  // Output the octets representing the character in chunks
-  // of 6 bits, least significant last. The first octet is
-  // a special case because it contains the sequence length
-  // information.
   for (size_t i = length - 1; i > 0; i--) {
     s[i] = (c32 & 0x3f) | 0x80;
     c32 >>= 6;

@@ -105,26 +105,19 @@ name:                            \
 #if (defined SHARED || defined __PIC__)
 # define JMPTBL(I, B)	I - B
 
-/* Load an entry in a jump table into ECX and branch to it.  TABLE is a
-	jump	table with relative offsets.  INDEX is a register contains the
-	index	into the jump table.   SCALE is the scale of INDEX. */
 
 # define BRANCH_TO_JMPTBL_ENTRY(TABLE, INDEX, SCALE)            \
-	/* We first load PC into ECX.  */                       \
+	                       \
 	call	__x86.get_pc_thunk.cx;                         \
-	/* Get the address of the jump table.  */               \
+	               \
 	addl	$(TABLE - .), %ecx;                             \
-	/* Get the entry and convert the relative offset to the \
-	absolute	address.  */                            \
+                            \
 	addl	(%ecx,INDEX,SCALE), %ecx;                       \
-	/* We loaded the jump table and adjuested ECX. Go.  */  \
+	  \
 	jmp	*%ecx
 #else
 # define JMPTBL(I, B)	I
 
-/* Branch to an entry in a jump table.  TABLE is a jump table with
-	absolute	offsets.  INDEX is a register contains the index into the
-	jump	table.  SCALE is the scale of INDEX. */
 
 # define BRANCH_TO_JMPTBL_ENTRY(TABLE, INDEX, SCALE)		\
 	jmp	*TABLE(,INDEX,SCALE)
@@ -143,7 +136,7 @@ ENTRY (STRCPY)
 
 	mov	%esi, %ecx
 #ifndef USE_AS_STPCPY
-	mov	%edi, %eax      /* save result */
+	mov	%edi, %eax
 #endif
 	and	$15, %ecx
 	jz	L(SourceStringAlignmentZero)
@@ -184,7 +177,7 @@ ENTRY (STRCPY)
 	test	%edx, %edx
 	jnz	L(CopyFrom1To32Bytes)
 
-	movdqu	(%esi, %ecx), %xmm1   /* copy 16 bytes */
+	movdqu	(%esi, %ecx), %xmm1
 	movdqu	%xmm1, (%edi)
 
 	sub	%ecx, %edi
@@ -193,7 +186,6 @@ ENTRY (STRCPY)
 	and	$15, %edx
 	jz	L(Align16Both)
 
-/* If source adress alignment != destination adress alignment */
 	.p2align 4
 L(Unalign16Both):
 	movdqa	(%esi, %ecx), %xmm1
@@ -379,7 +371,6 @@ L(Unaligned64Leave):
 	BRANCH_TO_JMPTBL_ENTRY (L(ExitTable), %edx, 4)
 #endif
 
-/* If source adress alignment == destination adress alignment */
 
 L(SourceStringAlignmentZero):
 	pxor	%xmm0, %xmm0
@@ -604,9 +595,7 @@ L(Aligned64Leave):
 	BRANCH_TO_JMPTBL_ENTRY (L(ExitTable), %edx, 4)
 #endif
 
-/*----------------------------------------------------*/
 
-/* Case1 */
 #ifndef USE_AS_STRNCPY
 	.p2align 4
 L(CopyFrom1To16Bytes):
@@ -816,7 +805,6 @@ L(CopyFrom1To16BytesUnalignedXmm1):
 L(CopyFrom1To16BytesExit):
 	BRANCH_TO_JMPTBL_ENTRY (L(ExitTable), %edx, 4)
 
-/* Case2 */
 
 	.p2align 4
 L(CopyFrom1To16BytesCase2):
@@ -853,7 +841,6 @@ L(CopyFrom1To16BytesTail1Case2):
 	jb	L(CopyFrom1To16BytesExit)
 	BRANCH_TO_JMPTBL_ENTRY (L(ExitStrncpyTable), %ebx, 4)
 
-/* Case2 or Case3,  Case3 */
 
 	.p2align 4
 L(CopyFrom1To16BytesCase2OrCase3):
@@ -893,7 +880,6 @@ L(CopyFrom1To16BytesTail1Case2OrCase3):
 
 #endif
 
-/*-----------------------------------------------------------------*/
 	.p2align 4
 L(Exit0):
 #ifdef USE_AS_STPCPY

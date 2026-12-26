@@ -1,8 +1,4 @@
 #!/bin/sh
-# Install the Melon Rust CLI for the current user: ~/.local/bin/melon.
-# The C++ core (melon-core) is built separately from the repository root:
-#   git submodule update --init --recursive
-#   make build && make install PREFIX=~/.local
 set -eu
 
 PREFIX="${PREFIX:-$HOME/.local}"
@@ -14,7 +10,6 @@ if ! command -v "$CARGO" >/dev/null 2>&1; then
     exit 1
 fi
 
-# Keep build artifacts off noexec mounts (e.g. SMB shares) by default.
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-${TMPDIR:-/tmp}/melon-cli-target}"
 
 mkdir -p "$PREFIX/bin" "$PREFIX/share/icons/hicolor/scalable/apps"
@@ -31,8 +26,6 @@ if [ -f "$SRC_DIR/melon.svg" ]; then
     cp "$SRC_DIR/melon.svg" "$PREFIX/share/icons/hicolor/scalable/apps/melon.svg"
 fi
 
-# Desktop shortcuts when the C++ core is installed alongside:
-# "Melon" opens the launcher, "Melon (Game)" goes straight to the game.
 if [ -x "$PREFIX/bin/melon-core" ]; then
     APPS_DIR="$PREFIX/share/applications"
     mkdir -p "$APPS_DIR"
@@ -71,7 +64,6 @@ EOF
     update-desktop-database "$APPS_DIR" >/dev/null 2>&1 || true
 fi
 
-# Create the config file on first install (never overwrites your edits).
 "$PREFIX/bin/melon" init || true
 "$PREFIX/bin/melon" install-handler || true
 

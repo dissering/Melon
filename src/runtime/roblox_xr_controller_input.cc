@@ -13,9 +13,6 @@ namespace melon {
 namespace runtime {
 namespace {
 
-// SDL3 gamepad ordinals for the merged synthetic controller. Both hands feed
-// one device: left hand -> left stick/left shoulder/X/Y, right hand -> right
-// stick/right shoulder/A/B; menu -> START.
 constexpr std::int16_t kAxisFull = 32767;
 
 std::int16_t FloatToRaw(float value) {
@@ -37,15 +34,12 @@ std::uint64_t NowNs() {
          static_cast<std::uint64_t>(ts.tv_nsec);
 }
 
-} // namespace
+}
 
 bool RobloxXrControllerInput::Initialize(EventSink sink, void *context) {
   if (sink == nullptr) {
     return false;
   }
-  // Resolve the XR controller ABI through dlsym so this module links and runs
-  // in non-VR builds (symbols absent) and stays inert while no backend is
-  // armed. Never a hard dependency on OpenXR here.
   auto pop = reinterpret_cast<MelonVrControllerPopFn>(
       dlsym(RTLD_DEFAULT, "melon_vr_controller_pop_delivery"));
   auto haptics = reinterpret_cast<MelonVrControllerHapticsFn>(
@@ -60,8 +54,6 @@ bool RobloxXrControllerInput::InitializeWithAbi(
     MelonVrControllerHapticsFn haptics,
     MelonVrControllerStopHapticsFn stop_haptics) {
   if (sink == nullptr || pop == nullptr) {
-    // No XR controller layer (non-VR build or backend without controllers).
-    // This is the normal case for --no-vr and must not be treated as failure.
     sink_ = nullptr;
     context_ = nullptr;
     pop_ = nullptr;
@@ -81,8 +73,6 @@ bool RobloxXrControllerInput::InitializeWithAbi(
 
 void RobloxXrControllerInput::Shutdown() {
   if (connected_) {
-    // Release the synthetic controller once so no button or stick stays live
-    // after teardown.
     EmitConnection(false);
   }
   initialized_ = false;
@@ -127,7 +117,6 @@ void RobloxXrControllerInput::EmitConnection(bool connected) {
               1, vr::ControllerButton::kSqueeze))}) {
       descriptor.buttons |= (std::uint32_t{1} << button);
     }
-    // Six axes: both sticks (x/y) and both triggers.
     descriptor.axes = 0b111111;
   }
   platform::GamepadConnectionEvent event;
@@ -188,16 +177,11 @@ void RobloxXrControllerInput::Drain() {
         EmitConnection(false);
       generation_ = delivery.session_generation;
     }
-    // Connection transitions first so subsequent button/axis events land on a
-    // registered device. Either hand being connected presents the merged
-    // controller as connected.
     const bool connected = delivery.connected[0] || delivery.connected[1];
     if (connected != connected_) {
       EmitConnection(connected);
     }
     if (!connected_) {
-      // Nothing to deliver while disconnected; the disconnect already released
-      // every control through the router.
       continue;
     }
 
@@ -207,9 +191,6 @@ void RobloxXrControllerInput::Drain() {
     }
     if (delivery.resync)
       ++resyncs_;
-    // Levels belong to this delivery, not a separately read newer snapshot.
-    // Merge first so a release/unbound button on one hand cannot cancel the
-    // other.
     bool merged[16] = {};
     for (int hand = 0; hand < 2; ++hand) {
       if (!delivery.connected[hand])
@@ -228,8 +209,6 @@ void RobloxXrControllerInput::Drain() {
       last_buttons_[button] = merged[button];
     }
 
-    // Analog axes. Delivered as raw int16 so the router applies its single
-    // deadzone; we never pre-filter (avoids a double deadzone).
     if (delivery.axes_valid[0] || delivery.axes_valid[1]) {
       EmitAxis(
           vr::ControllerAxisToSdlOrdinal(0, vr::ControllerAxis::kThumbstickX),
@@ -268,5 +247,5 @@ void RobloxXrControllerInput::StopHaptics(int hand) {
   reinterpret_cast<MelonVrControllerStopHapticsFn>(stop_haptics_)(hand);
 }
 
-} // namespace runtime
-} // namespace melon
+}
+}

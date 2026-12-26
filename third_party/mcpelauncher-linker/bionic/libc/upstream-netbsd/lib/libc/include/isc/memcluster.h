@@ -1,4 +1,3 @@
-/*	$NetBSD: memcluster.h,v 1.1.1.4 2009/04/12 16:35:44 christos Exp $	*/
 
 /*
  * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")
@@ -26,15 +25,15 @@
 #ifdef MEMCLUSTER_DEBUG
 #define memget(s)	__memget_debug(s, __FILE__, __LINE__)
 #define memput(p, s)	__memput_debug(p, s, __FILE__, __LINE__)
-#else /*MEMCLUSTER_DEBUG*/
+#else
 #ifdef MEMCLUSTER_RECORD
 #define memget(s)	__memget_record(s, __FILE__, __LINE__)
 #define memput(p, s)	__memput_record(p, s, __FILE__, __LINE__)
-#else /*MEMCLUSTER_RECORD*/
+#else
 #define memget		__memget
 #define memput		__memput
-#endif /*MEMCLUSTER_RECORD*/
-#endif /*MEMCLUSTER_DEBUG*/
+#endif
+#endif
 #define memstats	__memstats
 #define memactive	__memactive
 
@@ -48,5 +47,4 @@ void 	__memput_record(void *, size_t, const char *, int);
 void 	memstats(FILE *);
 int	memactive(void);
 
-#endif /* MEMCLUSTER_H */
-/*! \file */
+#endif

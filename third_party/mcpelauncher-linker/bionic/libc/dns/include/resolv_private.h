@@ -1,4 +1,3 @@
-/*	$NetBSD: resolv.h,v 1.31 2005/12/26 19:01:47 perry Exp $	*/
 
 /*
  * Copyright (c) 1983, 1987, 1989
@@ -46,10 +45,6 @@
  * OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
-/*
- *	@(#)resolv.h	8.1 (Berkeley) 6/2/93
- *	Id: resolv.h,v 1.7.2.11.4.2 2004/06/25 00:41:05 marka Exp
- */
 
 #ifndef _RESOLV_PRIVATE_H_
 #define	_RESOLV_PRIVATE_H_
@@ -63,50 +58,18 @@
 #include <net/if.h>
 #include <time.h>
 
-// Linux defines MAXHOSTNAMELEN as 64, while the domain name limit in
-// RFC 1034 and RFC 1035 is 255 octets.
 #ifdef MAXHOSTNAMELEN
 #undef MAXHOSTNAMELEN
 #endif
 #define MAXHOSTNAMELEN 256
 
-/*
- * Revision information.  This is the release date in YYYYMMDD format.
- * It can change every day so the right thing to do with it is use it
- * in preprocessor commands such as "#if (__RES > 19931104)".  Do not
- * compare for equality; rather, use it to determine whether your resolver
- * is new enough to contain a certain feature.
- */
 
 #define	__RES	20030124
 
-/*
- * This used to be defined in res_query.c, now it's in herror.c.
- * [XXX no it's not.  It's in irs/irs_data.c]
- * It was
- * never extern'd by any *.h file before it was placed here.  For thread
- * aware programs, the last h_errno value set is stored in res->h_errno.
- *
- * XXX:	There doesn't seem to be a good reason for exposing RES_SET_H_ERRNO
- *	(and __h_errno_set) to the public via <resolv.h>.
- * XXX:	__h_errno_set is really part of IRS, not part of the resolver.
- *	If somebody wants to build and use a resolver that doesn't use IRS,
- *	what do they do?  Perhaps something like
- *		#ifdef WANT_IRS
- *		# define RES_SET_H_ERRNO(r,x) __h_errno_set(r,x)
- *		#else
- *		# define RES_SET_H_ERRNO(r,x) (h_errno = (r)->res_h_errno = (x))
- *		#endif
- */
 
 #define RES_SET_H_ERRNO(r,x) (h_errno = (r)->res_h_errno = (x))
-struct __res_state; /* forward */
+struct __res_state;
 
-/*
- * Resolver configuration file.
- * Normally not present, but may contain the address of the
- * initial name server(s) to query and the domain search list.
- */
 
 #ifndef _PATH_RESCONF
 #ifdef ANDROID_CHANGES
@@ -117,50 +80,47 @@ struct __res_state; /* forward */
 #endif
 
 struct res_sym {
-	int		number;	   /* Identifying number, like T_MX */
-	const char *	name;	   /* Its symbolic name, like "MX" */
-	const char *	humanname; /* Its fun name, like "mail exchanger" */
+	int		number;
+	const char *	name;
+	const char *	humanname;
 };
 
-/*
- * Global defines and variables for resolver stub.
- */
-#define	MAXDFLSRCH		3	/* # default domain levels to try */
-#define	LOCALDOMAINPARTS	2	/* min levels in name that is "local" */
+#define	MAXDFLSRCH		3
+#define	LOCALDOMAINPARTS	2
 
-#define	RES_TIMEOUT		5	/* min. seconds between retries */
-#define	MAXRESOLVSORT		10	/* number of net to sort on */
-#define	RES_MAXNDOTS		15	/* should reflect bit field size */
-#define	RES_MAXRETRANS		30	/* only for resolv.conf/RES_OPTIONS */
-#define	RES_MAXRETRY		5	/* only for resolv.conf/RES_OPTIONS */
-#define	RES_DFLRETRY		2	/* Default #/tries. */
-#define	RES_MAXTIME		65535	/* Infinity, in milliseconds. */
+#define	RES_TIMEOUT		5
+#define	MAXRESOLVSORT		10
+#define	RES_MAXNDOTS		15
+#define	RES_MAXRETRANS		30
+#define	RES_MAXRETRY		5
+#define	RES_DFLRETRY		2
+#define	RES_MAXTIME		65535
 
 struct __res_state_ext;
 
 struct __res_state {
-	unsigned	netid;			/* NetId: cache key and socket mark */
-	int	retrans;	 	/* retransmission time interval */
-	int	retry;			/* number of times to retransmit */
+	unsigned	netid;
+	int	retrans;
+	int	retry;
 #ifdef sun
-	u_int	options;		/* option flags - see below. */
+	u_int	options;
 #else
-	u_long	options;		/* option flags - see below. */
+	u_long	options;
 #endif
-	int	nscount;		/* number of name servers */
+	int	nscount;
 	struct sockaddr_in
-		nsaddr_list[MAXNS];	/* address of name server */
-#define	nsaddr	nsaddr_list[0]		/* for backward compatibility */
-	u_short	id;			/* current message id */
-	char	*dnsrch[MAXDNSRCH+1];	/* components of domain to search */
-	char	defdname[256];		/* default domain (deprecated) */
+		nsaddr_list[MAXNS];
+#define	nsaddr	nsaddr_list[0]
+	u_short	id;
+	char	*dnsrch[MAXDNSRCH+1];
+	char	defdname[256];
 #ifdef sun
-	u_int	pfcode;			/* RES_PRF_ flags - see below. */
+	u_int	pfcode;
 #else
-	u_long	pfcode;			/* RES_PRF_ flags - see below. */
+	u_long	pfcode;
 #endif
-	unsigned ndots:4;		/* threshold for initial abs. query */
-	unsigned nsort:4;		/* number of elements in sort_list[] */
+	unsigned ndots:4;
+	unsigned nsort:4;
 	char	unused[3];
 	struct {
 		struct in_addr	addr;
@@ -169,21 +129,20 @@ struct __res_state {
 #ifdef __OLD_RES_STATE
 	char lookups[4];
 #else
-	res_send_qhook qhook;		/* query hook */
-	res_send_rhook rhook;		/* response hook */
-	int	res_h_errno;		/* last one set for this context */
-	unsigned _mark;			/* If non-0 SET_MARK to _mark on all request sockets */
-	int	_vcsock;		/* PRIVATE: for res_send VC i/o */
-	u_int	_flags;			/* PRIVATE: see below */
-	u_int	_pad;			/* make _u 64 bit aligned */
+	res_send_qhook qhook;
+	res_send_rhook rhook;
+	int	res_h_errno;
+	unsigned _mark;
+	int	_vcsock;
+	u_int	_flags;
+	u_int	_pad;
 	union {
-		/* On an 32-bit arch this means 512b total. */
 		char	pad[72 - 4*sizeof (int) - 2*sizeof (void *)];
 		struct {
 			uint16_t		nscount;
-			uint16_t		nstimes[MAXNS];	/* ms. */
+			uint16_t		nstimes[MAXNS];
 			int			nssocks[MAXNS];
-			struct __res_state_ext *ext;	/* extention for IPv6 */
+			struct __res_state_ext *ext;
 		} _ext;
 	} _u;
 #endif
@@ -192,23 +151,16 @@ struct __res_state {
 
 typedef struct __res_state *res_state;
 
-/* Retrieve a local copy of the stats for the given netid. The buffer must have space for
- * MAXNS __resolver_stats. Returns the revision id of the resolvers used.
- */
 __LIBC_HIDDEN__
 extern int
 _resolv_cache_get_resolver_stats( unsigned netid, struct __res_params* params,
         struct __res_stats stats[MAXNS]);
 
-/* Add a sample to the shared struct for the given netid and server, provided that the
- * revision_id of the stored servers has not changed.
- */
 __LIBC_HIDDEN__
 extern void
 _resolv_cache_add_resolver_stats_sample( unsigned netid, int revision_id, int ns,
         const struct __res_sample* sample, int max_samples);
 
-/* End of stats related definitions */
 
 union res_sockaddr_union {
 	struct sockaddr_in	sin;
@@ -216,64 +168,52 @@ union res_sockaddr_union {
 	struct sockaddr_in6	sin6;
 #endif
 #ifdef ISC_ALIGN64
-	int64_t			__align64;	/* 64bit alignment */
+	int64_t			__align64;
 #else
-	int32_t			__align32;	/* 32bit alignment */
+	int32_t			__align32;
 #endif
-	char			__space[128];   /* max size */
+	char			__space[128];
 };
 
-/*
- * Resolver flags (used to be discrete per-module statics ints).
- */
-#define	RES_F_VC	0x00000001	/* socket is TCP */
-#define	RES_F_CONN	0x00000002	/* socket is connected */
-#define	RES_F_EDNS0ERR	0x00000004	/* EDNS0 caused errors */
-#define	RES_F__UNUSED	0x00000008	/* (unused) */
-#define	RES_F_LASTMASK	0x000000F0	/* ordinal server of last res_nsend */
-#define	RES_F_LASTSHIFT	4		/* bit position of LASTMASK "flag" */
+#define	RES_F_VC	0x00000001
+#define	RES_F_CONN	0x00000002
+#define	RES_F_EDNS0ERR	0x00000004
+#define	RES_F__UNUSED	0x00000008
+#define	RES_F_LASTMASK	0x000000F0
+#define	RES_F_LASTSHIFT	4
 #define	RES_GETLAST(res) (((res)._flags & RES_F_LASTMASK) >> RES_F_LASTSHIFT)
 
-/* res_findzonecut2() options */
-#define	RES_EXHAUSTIVE	0x00000001	/* always do all queries */
-#define	RES_IPV4ONLY	0x00000002	/* IPv4 only */
-#define	RES_IPV6ONLY	0x00000004	/* IPv6 only */
+#define	RES_EXHAUSTIVE	0x00000001
+#define	RES_IPV4ONLY	0x00000002
+#define	RES_IPV6ONLY	0x00000004
 
-/*
- * Resolver options (keep these in synch with res_debug.c, please)
- */
-#define RES_INIT	0x00000001	/* address initialized */
-#define RES_DEBUG	0x00000002	/* print debug messages */
-#define RES_AAONLY	0x00000004	/* authoritative answers only (!IMPL)*/
-#define RES_USEVC	0x00000008	/* use virtual circuit */
-#define RES_PRIMARY	0x00000010	/* query primary server only (!IMPL) */
-#define RES_IGNTC	0x00000020	/* ignore trucation errors */
-#define RES_RECURSE	0x00000040	/* recursion desired */
-#define RES_DEFNAMES	0x00000080	/* use default domain name */
-#define RES_STAYOPEN	0x00000100	/* Keep TCP socket open */
-#define RES_DNSRCH	0x00000200	/* search up local domain tree */
-#define	RES_INSECURE1	0x00000400	/* type 1 security disabled */
-#define	RES_INSECURE2	0x00000800	/* type 2 security disabled */
-#define	RES_NOALIASES	0x00001000	/* shuts off HOSTALIASES feature */
-#define	RES_USE_INET6	0x00002000	/* use/map IPv6 in gethostbyname() */
-#define RES_ROTATE	0x00004000	/* rotate ns list after each query */
-#define	RES_NOCHECKNAME	0x00008000	/* do not check names for sanity. */
-#define	RES_KEEPTSIG	0x00010000	/* do not strip TSIG records */
-#define	RES_BLAST	0x00020000	/* blast all recursive servers */
-#define RES_NOTLDQUERY	0x00100000	/* don't unqualified name as a tld */
-#define RES_USE_DNSSEC	0x00200000	/* use DNSSEC using OK bit in OPT */
-/* #define RES_DEBUG2	0x00400000 */	/* nslookup internal */
-/* KAME extensions: use higher bit to avoid conflict with ISC use */
-#define RES_USE_DNAME	0x10000000	/* use DNAME */
-#define RES_USE_EDNS0	0x40000000	/* use EDNS0 if configured */
-#define RES_NO_NIBBLE2	0x80000000	/* disable alternate nibble lookup */
+#define RES_INIT	0x00000001
+#define RES_DEBUG	0x00000002
+#define RES_AAONLY	0x00000004
+#define RES_USEVC	0x00000008
+#define RES_PRIMARY	0x00000010
+#define RES_IGNTC	0x00000020
+#define RES_RECURSE	0x00000040
+#define RES_DEFNAMES	0x00000080
+#define RES_STAYOPEN	0x00000100
+#define RES_DNSRCH	0x00000200
+#define	RES_INSECURE1	0x00000400
+#define	RES_INSECURE2	0x00000800
+#define	RES_NOALIASES	0x00001000
+#define	RES_USE_INET6	0x00002000
+#define RES_ROTATE	0x00004000
+#define	RES_NOCHECKNAME	0x00008000
+#define	RES_KEEPTSIG	0x00010000
+#define	RES_BLAST	0x00020000
+#define RES_NOTLDQUERY	0x00100000
+#define RES_USE_DNSSEC	0x00200000
+#define RES_USE_DNAME	0x10000000
+#define RES_USE_EDNS0	0x40000000
+#define RES_NO_NIBBLE2	0x80000000
 
 #define RES_DEFAULT	(RES_RECURSE | RES_DEFNAMES | \
 			 RES_DNSRCH | RES_NO_NIBBLE2)
 
-/*
- * Resolver "pfcode" values.  Used by dig.
- */
 #define RES_PRF_STATS	0x00000001
 #define RES_PRF_UPDATE	0x00000002
 #define RES_PRF_CLASS   0x00000004
@@ -290,19 +230,13 @@ union res_sockaddr_union {
 #define RES_PRF_REPLY	0x00002000
 #define RES_PRF_INIT	0x00004000
 #define RES_PRF_TRUNC	0x00008000
-/*			0x00010000	*/
 
-/* Things involving an internal (static) resolver context. */
 __BEGIN_DECLS
 
 __LIBC_HIDDEN__ extern struct __res_state *__res_get_state(void);
 __LIBC_HIDDEN__ extern void __res_put_state(struct __res_state *);
 
 #ifndef ANDROID_CHANGES
-/*
- * Source and Binary compatibility; _res will not work properly
- * with multi-threaded programs.
- */
 extern struct __res_state *__res_state(void);
 #define _res (*__res_state())
 #endif
@@ -348,19 +282,12 @@ __END_DECLS
 #endif
 
 #if !defined(SHARED_LIBBIND) || defined(LIB)
-/*
- * If libbind is a shared object (well, DLL anyway)
- * these externs break the linker when resolv.h is
- * included by a lib client (like named)
- * Make them go away if a client is including this
- *
- */
 __LIBC_HIDDEN__ extern const struct res_sym __p_key_syms[];
 __LIBC_HIDDEN__ extern const struct res_sym __p_cert_syms[];
 extern const struct res_sym __p_class_syms[];
 extern const struct res_sym __p_type_syms[];
 __LIBC_HIDDEN__ extern const struct res_sym __p_rcode_syms[];
-#endif /* SHARED_LIBBIND */
+#endif
 
 #ifndef ANDROID_CHANGES
 #define dn_comp			__dn_comp
@@ -463,7 +390,6 @@ int		res_nameinquery(const char *, int, int, const u_char *,
 int		res_queriesmatch(const u_char *, const u_char *,
 				      const u_char *, const u_char *);
 __LIBC_HIDDEN__ const char *	p_section(int, int);
-/* Things involving a resolver context. */
 int		res_ninit(res_state);
 int		res_nisourserver(const res_state, const struct sockaddr_in *);
 void		fp_resstat(const res_state, FILE *);
@@ -504,12 +430,10 @@ __LIBC_HIDDEN__ void		res_setservers(res_state,
 __LIBC_HIDDEN__ int		res_getservers(res_state,
 				    union res_sockaddr_union *, int);
 
-struct android_net_context; /* forward */
+struct android_net_context;
 __LIBC_HIDDEN__ void res_setnetcontext(res_state, const struct android_net_context *);
 
-// We use the OpenBSD __res_randomid...
 u_int __res_randomid(void);
-// ...but NetBSD calls it res_randomid.
 #define res_randomid __res_randomid
 
 #ifdef __i386__
@@ -522,7 +446,6 @@ __socketcall int __connect(int, const struct sockaddr*, socklen_t);
 
 #undef __socketcall
 
-// Symbols that are supposed to be in resolv.h, but that we aren't exporting.
 int ns_parserr2(ns_msg*, ns_sect, int, ns_rr2*);
 int ns_name_pton2(const char*, u_char*, size_t, size_t*);
 int ns_name_unpack2(const u_char*, const u_char*, const u_char*, u_char*, size_t, size_t*);
@@ -533,4 +456,4 @@ int ns_name_labels(ns_nname_ct, size_t);
 
 __END_DECLS
 
-#endif /* !_RESOLV_PRIVATE_H_ */
+#endif

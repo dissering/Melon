@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Update-configuration loading lives in the Rust update-state crate
-// (crates/update-state); this file is the thin C++ wrapper behind the
-// unchanged header API. The Rust side returns one JSON result document.
 #include "update/update_config.h"
 
 #include <nlohmann/json.hpp>
@@ -44,4 +41,4 @@ UpdateConfigResult LoadUpdateConfig(const std::filesystem::path& path) {
   return result;
 }
 
-}  // namespace melon::update
+}

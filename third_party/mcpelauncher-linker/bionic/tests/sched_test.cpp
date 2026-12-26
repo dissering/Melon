@@ -42,20 +42,14 @@ TEST(sched, clone) {
   ASSERT_EQ(123, WEXITSTATUS(status));
 }
 #else
-// For glibc, any call to clone with CLONE_VM set will cause later pthread
-// calls in the same process to misbehave.
-// See https://sourceware.org/bugzilla/show_bug.cgi?id=10311 for more details.
 TEST(sched, clone) {
-  // In order to enumerate all possible tests for CTS, create an empty test.
   GTEST_SKIP() << "glibc is broken";
 }
 #endif
 
 TEST(sched, clone_errno) {
-  // Check that our hand-written clone assembler sets errno correctly on failure.
   uintptr_t fake_child_stack[16];
   errno = 0;
-  // If CLONE_THREAD is set, CLONE_SIGHAND must be set too.
   ASSERT_EQ(-1, clone(child_fn, &fake_child_stack[16], CLONE_THREAD, nullptr));
   ASSERT_EQ(EINVAL, errno);
 }
@@ -77,7 +71,6 @@ TEST(sched, cpu_set) {
     ASSERT_EQ(i == 0 || i == 17, CPU_ISSET(i, &set));
   }
 
-  // We should fail silently if we try to set/test outside the range.
   CPU_SET(CPU_SETSIZE, &set);
   ASSERT_FALSE(CPU_ISSET(CPU_SETSIZE, &set));
 }
@@ -118,7 +111,6 @@ TEST(sched, cpu_clr) {
     ASSERT_EQ(i == 0, CPU_ISSET(i, &set));
   }
 
-  // We should fail silently if we try to clear/test outside the range.
   CPU_CLR(CPU_SETSIZE, &set);
   ASSERT_FALSE(CPU_ISSET(CPU_SETSIZE, &set));
 }
@@ -280,8 +272,6 @@ TEST(sched, sched_get_priority_min_sched_get_priority_max) {
 }
 
 TEST(sched, sched_getscheduler_sched_setscheduler) {
-  // POSIX: "If pid is zero, the scheduling policy shall be returned for the
-  // calling process".
   ASSERT_EQ(sched_getscheduler(getpid()), sched_getscheduler(0));
 
   const int original_policy = sched_getscheduler(getpid());
@@ -293,11 +283,5 @@ TEST(sched, sched_getscheduler_sched_setscheduler) {
 
   ASSERT_EQ(0, sched_getparam(getpid(), &p));
   ASSERT_EQ(original_policy, sched_setscheduler(getpid(), SCHED_BATCH, &p));
-  // POSIX says this should return the previous policy (here SCHED_BATCH),
-  // but the Linux system call doesn't, and the glibc wrapper doesn't correct
-  // this (the "returns 0" behavior is even documented on the man page in
-  // the BUGS section). This was our historical behavior too, so in the
-  // absence of reasons to break compatibility with ourselves and glibc, we
-  // don't behave as POSIX specifies. http://b/26203902.
   ASSERT_EQ(0, sched_setscheduler(getpid(), original_policy, &p));
 }

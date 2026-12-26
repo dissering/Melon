@@ -1,11 +1,7 @@
-// Adapted from https://github.com/Alexhuszagh/rust-lexical.
 
-//! Utilities for Rust numbers.
 
 use core::ops;
 
-/// Precalculated values of radix**i for i in range [0, arr.len()-1].
-/// Each value can be **exactly** represented as that type.
 const F32_POW10: [f32; 11] = [
     1.0,
     10.0,
@@ -20,8 +16,6 @@ const F32_POW10: [f32; 11] = [
     10000000000.0,
 ];
 
-/// Precalculated values of radix**i for i in range [0, arr.len()-1].
-/// Each value can be **exactly** represented as that type.
 const F64_POW10: [f64; 23] = [
     1.0,
     10.0,
@@ -48,7 +42,6 @@ const F64_POW10: [f64; 23] = [
     10000000000000000000000.0,
 ];
 
-/// Type that can be converted to primitive with `as`.
 pub trait AsPrimitive: Sized + Copy + PartialOrd {
     fn as_u32(self) -> u32;
     fn as_u64(self) -> u64;
@@ -98,10 +91,7 @@ macro_rules! as_primitive_impl {
 
 as_primitive_impl! { u32 u64 u128 usize f32 f64 }
 
-/// An interface for casting between machine scalars.
 pub trait AsCast: AsPrimitive {
-    /// Creates a number from another value that can be converted into
-    /// a primitive via the `AsPrimitive` trait.
     fn as_cast<N: AsPrimitive>(n: N) -> Self;
 }
 
@@ -123,7 +113,6 @@ as_cast_impl!(usize, as_usize);
 as_cast_impl!(f32, as_f32);
 as_cast_impl!(f64, as_f64);
 
-/// Numerical type trait.
 pub trait Number: AsCast + ops::Add<Output = Self> {}
 
 macro_rules! number_impl {
@@ -136,7 +125,6 @@ macro_rules! number_impl {
 
 number_impl! { u32 u64 u128 usize f32 f64 }
 
-/// Defines a trait that supports integral operations.
 pub trait Integer: Number + ops::BitAnd<Output = Self> + ops::Shr<i32, Output = Self> {
     const ZERO: Self;
 }
@@ -153,15 +141,10 @@ macro_rules! integer_impl {
 
 integer_impl! { u32 u64 u128 usize }
 
-/// Type trait for the mantissa type.
 pub trait Mantissa: Integer {
-    /// Mask to extract the high bits from the integer.
     const HIMASK: Self;
-    /// Mask to extract the low bits from the integer.
     const LOMASK: Self;
-    /// Full size of the integer, in bits.
     const FULL: i32;
-    /// Half size of the integer, in bits.
     const HALF: i32 = Self::FULL / 2;
 }
 
@@ -171,99 +154,52 @@ impl Mantissa for u64 {
     const FULL: i32 = 64;
 }
 
-/// Get exact exponent limit for radix.
 pub trait Float: Number {
-    /// Unsigned type of the same size.
     type Unsigned: Integer;
 
-    /// Literal zero.
     const ZERO: Self;
-    /// Maximum number of digits that can contribute in the mantissa.
-    ///
-    /// We can exactly represent a float in radix `b` from radix 2 if
-    /// `b` is divisible by 2. This function calculates the exact number of
-    /// digits required to exactly represent that float.
-    ///
-    /// According to the "Handbook of Floating Point Arithmetic",
-    /// for IEEE754, with emin being the min exponent, p2 being the
-    /// precision, and b being the radix, the number of digits follows as:
-    ///
-    /// `−emin + p2 + ⌊(emin + 1) log(2, b) − log(1 − 2^(−p2), b)⌋`
-    ///
-    /// For f32, this follows as:
-    ///     emin = -126
-    ///     p2 = 24
-    ///
-    /// For f64, this follows as:
-    ///     emin = -1022
-    ///     p2 = 53
-    ///
-    /// In Python:
-    ///     `-emin + p2 + math.floor((emin+1)*math.log(2, b) - math.log(1-2**(-p2), b))`
-    ///
-    /// This was used to calculate the maximum number of digits for [2, 36].
     const MAX_DIGITS: usize;
 
-    // MASKS
 
-    /// Bitmask for the exponent, including the hidden bit.
     const EXPONENT_MASK: Self::Unsigned;
-    /// Bitmask for the hidden bit in exponent, which is an implicit 1 in the fraction.
     const HIDDEN_BIT_MASK: Self::Unsigned;
-    /// Bitmask for the mantissa (fraction), excluding the hidden bit.
     const MANTISSA_MASK: Self::Unsigned;
 
-    // PROPERTIES
 
-    /// Positive infinity as bits.
     const INFINITY_BITS: Self::Unsigned;
-    /// Size of the significand (mantissa) without hidden bit.
     const MANTISSA_SIZE: i32;
-    /// Bias of the exponent
     const EXPONENT_BIAS: i32;
-    /// Exponent portion of a denormal float.
     const DENORMAL_EXPONENT: i32;
-    /// Maximum exponent value in float.
     const MAX_EXPONENT: i32;
 
-    // ROUNDING
 
-    /// Default number of bits to shift (or 64 - mantissa size - 1).
     const DEFAULT_SHIFT: i32;
-    /// Mask to determine if a full-carry occurred (1 in bit above hidden bit).
     const CARRY_MASK: u64;
 
-    /// Get min and max exponent limits (exact) from radix.
     fn exponent_limit() -> (i32, i32);
 
-    /// Get the number of digits that can be shifted from exponent to mantissa.
     fn mantissa_limit() -> i32;
 
-    // Re-exported methods from std.
     fn pow10(self, n: i32) -> Self;
     fn from_bits(u: Self::Unsigned) -> Self;
     fn to_bits(self) -> Self::Unsigned;
     fn is_sign_positive(self) -> bool;
 
-    /// Returns true if the float is a denormal.
     #[inline]
     fn is_denormal(self) -> bool {
         self.to_bits() & Self::EXPONENT_MASK == Self::Unsigned::ZERO
     }
 
-    /// Returns true if the float is a NaN or Infinite.
     #[inline]
     fn is_special(self) -> bool {
         self.to_bits() & Self::EXPONENT_MASK == Self::EXPONENT_MASK
     }
 
-    /// Returns true if the float is infinite.
     #[inline]
     fn is_inf(self) -> bool {
         self.is_special() && (self.to_bits() & Self::MANTISSA_MASK) == Self::Unsigned::ZERO
     }
 
-    /// Get exponent component from the float.
     #[inline]
     fn exponent(self) -> i32 {
         if self.is_denormal() {
@@ -275,7 +211,6 @@ pub trait Float: Number {
         biased_e as i32 - Self::EXPONENT_BIAS
     }
 
-    /// Get mantissa (significand) component from float.
     #[inline]
     fn mantissa(self) -> Self::Unsigned {
         let bits = self.to_bits();
@@ -287,15 +222,12 @@ pub trait Float: Number {
         }
     }
 
-    /// Get next greater float for a positive float.
-    /// Value must be >= 0.0 and < INFINITY.
     #[inline]
     fn next_positive(self) -> Self {
         debug_assert!(self.is_sign_positive() && !self.is_inf());
         Self::from_bits(self.to_bits() + Self::Unsigned::as_cast(1u32))
     }
 
-    /// Round a positive number to even.
     #[inline]
     fn round_positive_even(self) -> Self {
         if self.mantissa() & Self::Unsigned::as_cast(1u32) == Self::Unsigned::as_cast(1u32) {
@@ -334,7 +266,6 @@ impl Float for f32 {
 
     #[inline]
     fn pow10(self, n: i32) -> f32 {
-        // Check the exponent is within bounds in debug builds.
         debug_assert!({
             let (min, max) = Self::exponent_limit();
             n >= min && n <= max
@@ -391,7 +322,6 @@ impl Float for f64 {
 
     #[inline]
     fn pow10(self, n: i32) -> f64 {
-        // Check the exponent is within bounds in debug builds.
         debug_assert!({
             let (min, max) = Self::exponent_limit();
             n >= min && n <= max

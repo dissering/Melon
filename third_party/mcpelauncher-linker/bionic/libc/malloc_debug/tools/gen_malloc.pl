@@ -1,4 +1,3 @@
-#!/usr/bin/perl -w
 # Copyright (C) 2018 The Android Open Source Project
 # All rights reserved.
 #

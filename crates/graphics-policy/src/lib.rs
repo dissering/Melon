@@ -1,7 +1,3 @@
-//! Host Vulkan ICD selection and graphics launch policy. Rust port of
-//! src/runtime/graphics_launch_policy.cc, including the forked-child
-//! Vulkan probe and ICD load resolution (dlopen stays in the child so
-//! a crashing driver cannot take the launcher down).
 
 use serde_json::{json, Value};
 use std::ffi::{CStr, CString};
@@ -60,19 +56,14 @@ const BACKEND_ZINK_NAMES: &[&str] = &["zink", "opengl-zink"];
 const BACKEND_LAVAPIPE_NAMES: &[&str] =
     &["lavapipe", "vulkan-lavapipe", "software-vulkan"];
 
-/// True for the Mesa Zink backend: OpenGL ES running on Vulkan.
 pub fn is_zink_backend(name: &str) -> bool {
     BACKEND_ZINK_NAMES.contains(&name)
 }
 
-/// True for the Mesa Lavapipe backend: software Vulkan.
 pub fn is_lavapipe_backend(name: &str) -> bool {
     BACKEND_LAVAPIPE_NAMES.contains(&name)
 }
 
-/// The software Vulkan (Mesa Lavapipe) ICD manifest, searched in the standard
-/// ICD directories.
-/// Empty when not installed.
 pub fn find_lavapipe_icd_manifest(directories: &[PathBuf]) -> String {
     for directory in directories {
         let Ok(entries) = std::fs::read_dir(directory) else {
@@ -128,10 +119,6 @@ fn parse_pci_vendor(raw: &str) -> Option<u32> {
     if raw.is_empty() {
         return None;
     }
-    // strtoul base-16 semantics: optional sign, optional 0x prefix
-    // (only when a hex digit follows), then hex digits until the first
-    // invalid character. Trailing junk is tolerated; overflow saturates
-    // and so fails the u16 bound.
     let mut rest = raw;
     let mut negative = false;
     if let Some(stripped) = rest.strip_prefix('+') {
@@ -256,7 +243,6 @@ fn skip_reason(gpu: &HostGpu, icds: &[&str]) -> String {
     message
 }
 
-// Match Mesa ANV: 75% of RAM when the machine has more than 4GiB, else 50%.
 fn anv_sys_mem_limit_percent() -> &'static str {
     let Ok(text) = std::fs::read_to_string("/proc/meminfo") else {
         return "50";
@@ -297,7 +283,6 @@ pub fn select_host_vulkan_icd(
     };
     let mut selection = IcdSelection::default();
     for vendor in order {
-        // ANV and hasvk each claim only their own Intel generations.
         let pin_every_driver = *vendor == VENDOR_INTEL;
         for gpu in gpus.iter().filter(|g| g.vendor == *vendor) {
             let icds = vulkan_icds_for(gpu);
@@ -441,8 +426,6 @@ fn add_unique(list: &mut Vec<PathBuf>, path: PathBuf) {
 }
 
 fn glob_match(pattern: &str, name: &str) -> bool {
-    // Wildcard match supporting '*' and '?', byte-wise (ASCII patterns
-    // and filenames in ld.so.conf.d practice).
     fn inner(p: &[u8], n: &[u8]) -> bool {
         if p.is_empty() {
             return n.is_empty();
@@ -464,7 +447,6 @@ fn glob_match(pattern: &str, name: &str) -> bool {
 }
 
 fn glob_paths(pattern: &Path) -> Vec<PathBuf> {
-    // Component-wise glob expansion, sorted like glob(3).
     let pattern_str = pattern.display().to_string();
     let absolute = pattern_str.starts_with('/');
     let components: Vec<&str> = pattern_str.split('/').collect();
@@ -506,8 +488,6 @@ fn glob_paths(pattern: &Path) -> Vec<PathBuf> {
     results
 }
 
-// ldconfig's format: directories split by whitespace, commas or colons;
-// `include` globs are relative to the including file.
 fn read_ld_so_conf(file: &Path, depth: usize, directories: &mut Vec<PathBuf>) {
     if depth > 8 {
         return;
@@ -614,8 +594,6 @@ fn find_host_library(name: &str, directories: &[PathBuf]) -> String {
     String::new()
 }
 
-// glibc reports "<soname>: cannot open shared object file: ..." for a
-// DT_NEEDED entry no search path holds.
 fn missing_library(error: &str) -> String {
     match error.find(": cannot open shared object file") {
         Some(end) if !error[..end].contains('/') => error[..end].to_string(),
@@ -650,7 +628,6 @@ pub fn icd_manifest_library(manifest: &Path) -> String {
         .to_string()
 }
 
-// --------------------------------------------------------- child helpers --
 
 extern "C" {
     fn fork() -> i32;
@@ -666,8 +643,6 @@ extern "C" {
     fn dlerror() -> *mut c_char;
 }
 
-// False when the child overran the deadline or waitpid failed; the
-// child is then killed and reaped, never left behind.
 fn wait_for_child(child: i32, status: &mut i32) -> bool {
     const WNOHANG: i32 = 1;
     let deadline = Instant::now() + Duration::from_secs(5);
@@ -737,8 +712,6 @@ fn dlerror_string() -> String {
 const K_RESOLVE_LOADS: i32 = 20;
 const K_RESOLVE_FAILS: i32 = 21;
 
-// Runs in the forked child. Writes "L" and the preloads, or "F" and the
-// dlerror text, one per line.
 fn resolve_in_child(library: &str, directories: &[PathBuf], output: i32) -> i32 {
     let mut pending: Vec<String> = vec![library.to_string()];
     let mut preloads: Vec<String> = Vec::new();
@@ -846,14 +819,6 @@ extern "C" {
     fn freeaddrinfo(res: *mut std::ffi::c_void);
 }
 
-/// Loads the NSS modules (files/dns/myhostname) serially on this thread.
-///
-/// libcurl's threaded resolver dlopens NSS modules from its worker
-/// threads during the first DNS lookup; if such a thread is cancelled
-/// by a concurrent curl_multi_cleanup while holding glibc's loader
-/// lock, the lock stays locked by a dead thread and every later
-/// dlopen deadlocks the process at startup. Loading the modules here,
-/// before any resolver threads or forks exist, removes the race.
 extern "C" {
     fn gethostname(name: *mut c_char, len: usize) -> i32;
 }
@@ -878,9 +843,6 @@ pub fn preload_nss_modules() {
         ai_canonname: std::ptr::null_mut(),
         ai_next: std::ptr::null_mut(),
     };
-    // "localhost" resolves from /etc/hosts and never reaches the later
-    // NSS modules; the machine hostname reaches myhostname, and a
-    // guaranteed miss reaches dns.
     let mut host_buf = [0u8; 256];
     if unsafe { gethostname(host_buf.as_mut_ptr() as *mut c_char, host_buf.len()) } == 0 {
         if let Ok(hostname) = std::ffi::CStr::from_bytes_until_nul(&host_buf) {
@@ -917,8 +879,6 @@ pub fn resolve_host_icd_library(library: &str, directories: &[PathBuf]) -> IcdLo
     unsafe { close(pipe_fds[1]) };
     let mut status: i32 = 0;
     let exited = wait_for_child(child, &mut status);
-    // Non-blocking: a process the driver spawned may still hold the
-    // write end.
     unsafe { fcntl(pipe_fds[0], 4, 0o4000) };
     let mut output: Vec<u8> = Vec::new();
     let mut buffer = [0u8; 4096];
@@ -996,8 +956,6 @@ type VkEnumerateFn =
     unsafe extern "C" fn(*mut std::ffi::c_void, *mut u32, *mut *mut std::ffi::c_void) -> i32;
 type VkGetPropertiesFn = unsafe extern "C" fn(*mut std::ffi::c_void, *mut u8);
 
-// Runs in the forked child. Never destroys the instance: the child
-// exits straight away, and some drivers crash on teardown.
 fn probe_in_child() -> i32 {
     let loader = dlopen_cstr("libvulkan.so.1");
     if loader.is_null() {
@@ -1124,9 +1082,6 @@ pub fn probe_host_vulkan_devices() -> i32 {
 }
 
 pub fn load_pinned_host_icds(manifests: &str) -> bool {
-    // The host's own ld.so finds every dependency through ld.so.cache;
-    // only the AppImage's bundled linker misses directories such as
-    // Gentoo's /usr/lib/llvm/<N>/lib64.
     if !env_set("SHARUN_DIR") {
         return true;
     }
@@ -1142,7 +1097,7 @@ pub fn load_pinned_host_icds(manifests: &str) -> bool {
         rest = next;
         let library = icd_manifest_library(Path::new(manifest));
         if library.is_empty() {
-            any_loads = true; // Unreadable here; leave it to the loader.
+            any_loads = true;
             continue;
         }
         let load = resolve_host_icd_library(&library, &directories);
@@ -1185,7 +1140,6 @@ pub fn load_pinned_host_icds(manifests: &str) -> bool {
     any_loads
 }
 
-// ---------------------------------------------------------------- policy --
 
 #[derive(Clone, Debug)]
 pub struct PolicyConfig {
@@ -1221,13 +1175,10 @@ fn apply_vulkan_icd_policy(
     gpus: &[HostGpu],
     policy: &mut IcdPolicy,
 ) -> Result<(), String> {
-    // A user-pinned driver list is used as given, lavapipe included.
     if env_set("VK_DRIVER_FILES") || env_set("VK_ICD_FILENAMES") {
         policy.user_pinned = true;
         return Ok(());
     }
-    // The loader matches comma-separated globs against the manifest file
-    // name; old loaders ignore this variable.
     set_default("VK_LOADER_DRIVERS_DISABLE", "*lvp_icd*,*dzn_icd*")?;
     let prefer_discrete =
         !env_is_off("DRI_PRIME") && !env_is_off("__NV_PRIME_RENDER_OFFLOAD");
@@ -1243,8 +1194,6 @@ fn apply_vulkan_icd_policy(
     if selection.manifest.is_empty() {
         return Ok(());
     }
-    // Pinning a driver that cannot load leaves the loader with nothing,
-    // and skips the probe that would otherwise fall back to OpenGL.
     if !load_pinned_host_icds(&selection.manifest) {
         eprint!(
             "  [runtime] vulkan: not pinning {}; it cannot load\n",
@@ -1269,8 +1218,6 @@ pub fn apply_policy(config: &PolicyConfig) -> PolicyOutcome {
         return fail("cannot apply an unknown graphics backend".to_string());
     }
     if is_zink_backend(&config.backend_name) {
-        // Mesa's loader picks Zink (OpenGL ES on Vulkan) instead of the
-        // native Gallium driver.
         if let Err(error) = set_value("MESA_LOADER_DRIVER_OVERRIDE", "zink")
             .and_then(|()| set_value("GALLIUM_DRIVER", "zink"))
         {
@@ -1303,9 +1250,6 @@ pub fn apply_policy(config: &PolicyConfig) -> PolicyOutcome {
         };
     }
     if is_lavapipe_backend(&config.backend_name) {
-        // Pin the software Vulkan ICD.
-        // VK_DRIVER_FILES also marks the ICD as user-picked, so the
-        // hardware GPU policy below leaves it alone.
         let directories: Vec<PathBuf> =
             ICD_DIRECTORIES.iter().map(PathBuf::from).collect();
         let manifest = find_lavapipe_icd_manifest(&directories);
@@ -1350,8 +1294,6 @@ pub fn apply_policy(config: &PolicyConfig) -> PolicyOutcome {
     }
     let intel = icd.vendor == VENDOR_INTEL
         || (icd.vendor == 0 && gpus.iter().any(|g| g.vendor == VENDOR_INTEL));
-    // Mesa's device-select layer is what honours DRI_PRIME and orders an
-    // iGPU+dGPU pair on one Mesa ICD; keep it for a pinned AMD or Intel ICD.
     let mesa_pinned = icd.vendor == VENDOR_AMD || icd.vendor == VENDOR_INTEL;
     let result = set_default(
         "MELON_CLIENT_SETTINGS_OVERRIDES_JSON",
@@ -1397,7 +1339,6 @@ pub fn apply_policy(config: &PolicyConfig) -> PolicyOutcome {
     }
 }
 
-// ------------------------------------------------------------------- FFI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() {
@@ -1658,10 +1599,8 @@ mod tests {
         write_manifest(&dir, "nvidia_icd.x86_64.json");
         write_manifest(&dir, "nvidia_icd.i686.json");
         write_manifest(&dir, "other.json");
-        // Native-arch manifest wins over the generic one.
         let chosen = select_vulkan_icd_manifest(&[dir.clone()], "nvidia_icd");
         assert!(chosen.ends_with("nvidia_icd.x86_64.json"), "{chosen}");
-        // Foreign-arch-only directory yields nothing for that vendor.
         let dir2 = temp_dir("manifest2");
         write_manifest(&dir2, "nvidia_icd.i686.json");
         assert_eq!(select_vulkan_icd_manifest(&[dir2], "nvidia_icd"), "");
@@ -1685,10 +1624,8 @@ mod tests {
         assert!(discrete.manifest.ends_with("nvidia_icd.json"));
         let integrated = select_host_vulkan_icd(&gpus, &[dir.clone()], false);
         assert_eq!(integrated.vendor, VENDOR_INTEL);
-        // Intel pins both ANV and hasvk, colon-separated.
         assert!(integrated.manifest.contains("intel_icd.json"), "{}", integrated.manifest);
         assert!(integrated.manifest.contains("intel_hasvk_icd.json"), "{}", integrated.manifest);
-        // Radeon-bound AMD has no Vulkan support and is reported skipped.
         let gpus = vec![HostGpu {
             vendor: VENDOR_AMD,
             kernel_driver: "radeon".to_string(),
@@ -1715,7 +1652,6 @@ mod tests {
             r#"{"ICD":{"library_path":"libfoo.so"}}"#,
         )
         .unwrap();
-        // A bare soname (no slash) is returned as-is.
         assert_eq!(icd_manifest_library(&manifest), "libfoo.so");
         std::fs::write(
             &manifest,
@@ -1754,7 +1690,6 @@ mod tests {
         assert!(dirs.contains(&PathBuf::from("/opt/vendor/lib")), "{dirs:?}");
         assert!(dirs.contains(&PathBuf::from("/lib64")));
         assert!(dirs.contains(&PathBuf::from("/usr/lib64")));
-        // Second /lib64 from defaults is deduped.
         assert_eq!(dirs.iter().filter(|d| *d == &PathBuf::from("/lib64")).count(), 1);
     }
 
@@ -1877,8 +1812,6 @@ mod tests {
 
     #[test]
     fn probe_and_resolve_smoke() {
-        // On this host libvulkan may or may not exist; the probe must
-        // return a valid enum either way and never hang.
         let devices = probe_host_vulkan_devices();
         assert!((0..=3).contains(&devices));
         let load = resolve_host_icd_library("libdefinitely-missing-melon.so", &[]);

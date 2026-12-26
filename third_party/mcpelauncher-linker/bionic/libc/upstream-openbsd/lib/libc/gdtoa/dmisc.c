@@ -26,8 +26,6 @@ THIS SOFTWARE.
 
 ****************************************************************/
 
-/* Please send bug reports to David M. Gay (dmg at acm dot org,
- * with " at " changed at "@" and " dot " changed to ".").	*/
 
 #include "gdtoaimp.h"
 
@@ -83,11 +81,6 @@ nrv_alloc(char *s, char **rve, int n)
 	return rv;
 	}
 
-/* freedtoa(s) must be used to free values s returned by dtoa
- * when MULTIPLE_THREADS is #defined.  It should be used in all cases,
- * but for consistency with earlier versions of dtoa, it is optional
- * when MULTIPLE_THREADS is not defined.
- */
 
  void
 #ifdef KR_headers
@@ -127,8 +120,8 @@ quorem
 
 	n = S->wds;
 #ifdef DEBUG
-	/*debug*/ if (b->wds > n)
-	/*debug*/	Bug("oversize b in quorem");
+	 if (b->wds > n)
+		Bug("oversize b in quorem");
 #endif
 	if (b->wds < n)
 		return 0;
@@ -136,10 +129,10 @@ quorem
 	sxe = sx + --n;
 	bx = b->x;
 	bxe = bx + n;
-	q = *bxe / (*sxe + 1);	/* ensure q <= true quotient */
+	q = *bxe / (*sxe + 1);
 #ifdef DEBUG
-	/*debug*/ if (q > 9)
-	/*debug*/	Bug("oversized quotient in quorem");
+	 if (q > 9)
+		Bug("oversized quotient in quorem");
 #endif
 	if (q) {
 		borrow = 0;

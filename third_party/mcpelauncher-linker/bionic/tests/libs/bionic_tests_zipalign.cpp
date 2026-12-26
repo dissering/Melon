@@ -55,7 +55,6 @@ static bool GetEntries(ZipArchiveHandle handle, std::vector<ZipData>* entries) {
   if (return_value != -1) {
     fprintf(stderr, "Error while iterating over zip entries: %s\n", ErrorCodeString(return_value));
   } else {
-    // Sort by offset.
     std::sort(entries->begin(), entries->end(),
               [](ZipData& a, ZipData& b) { return a.first->offset < b.first->offset; });
   }
@@ -66,8 +65,6 @@ static bool GetEntries(ZipArchiveHandle handle, std::vector<ZipData>* entries) {
 
 static bool CreateAlignedZip(ZipArchiveHandle& handle, FILE* zip_dst, uint32_t alignment) {
   std::vector<ZipData> entries;
-  // We will not free the memory created in entries since the program
-  // terminates right after this function is called.
   if (!GetEntries(handle, &entries)) {
     return false;
   }

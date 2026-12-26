@@ -31,7 +31,7 @@
 
 #include <stdio.h>
 #include <sys/cdefs.h>
-#include <paths.h>  /* for _PATH_MOUNTED */
+#include <paths.h>
 
 #define MOUNTED _PATH_MOUNTED
 

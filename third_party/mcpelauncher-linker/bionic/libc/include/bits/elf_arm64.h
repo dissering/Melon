@@ -29,11 +29,9 @@
 #ifndef _AARCH64_ELF_MACHDEP_H_
 #define _AARCH64_ELF_MACHDEP_H_
 
-/* Null relocations */
 #define R_ARM_NONE                      0
 #define R_AARCH64_NONE                  256
 
-/* Static Data relocations */
 #define R_AARCH64_ABS64                 257
 #define R_AARCH64_ABS32                 258
 #define R_AARCH64_ABS16                 259
@@ -52,7 +50,6 @@
 #define R_AARCH64_MOVW_SABS_G1          271
 #define R_AARCH64_MOVW_SABS_G2          272
 
-/* PC-relative addresses */
 #define R_AARCH64_LD_PREL_LO19          273
 #define R_AARCH64_ADR_PREL_LO21         274
 #define R_AARCH64_ADR_PREL_PG_HI21      275
@@ -60,7 +57,6 @@
 #define R_AARCH64_ADD_ABS_LO12_NC       277
 #define R_AARCH64_LDST8_ABS_LO12_NC     278
 
-/* Control-flow relocations */
 #define R_AARCH64_TSTBR14               279
 #define R_AARCH64_CONDBR19              280
 #define R_AARCH64_JUMP26                282
@@ -78,15 +74,14 @@
 #define R_AARCH64_MOVW_PREL_G2_NC       292
 #define R_AARCH64_MOVW_PREL_G3          293
 
-/* Dynamic relocations */
 #define R_AARCH64_COPY                  1024
-#define R_AARCH64_GLOB_DAT              1025    /* Create GOT entry.  */
-#define R_AARCH64_JUMP_SLOT             1026    /* Create PLT entry.  */
-#define R_AARCH64_RELATIVE              1027    /* Adjust by program base.  */
-#define R_AARCH64_TLS_DTPMOD            1028    /* Module index. */
-#define R_AARCH64_TLS_DTPREL            1029    /* Module-relative offset. */
-#define R_AARCH64_TLS_TPREL             1030    /* TP-relative offset. */
-#define R_AARCH64_TLSDESC               1031    /* 16-byte descriptor: resolver func + arg. */
+#define R_AARCH64_GLOB_DAT              1025
+#define R_AARCH64_JUMP_SLOT             1026
+#define R_AARCH64_RELATIVE              1027
+#define R_AARCH64_TLS_DTPMOD            1028
+#define R_AARCH64_TLS_DTPREL            1029
+#define R_AARCH64_TLS_TPREL             1030
+#define R_AARCH64_TLSDESC               1031
 #define R_AARCH64_IRELATIVE             1032
 
-#endif /* _AARCH64_ELF_MACHDEP_H_ */
+#endif

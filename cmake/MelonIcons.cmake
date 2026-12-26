@@ -1,7 +1,5 @@
 include_guard(GLOBAL)
 
-# Builds src/ui/icons/*.svg into one GResource and embeds it in a header,
-# so the launcher's icons never come from the desktop's icon theme.
 find_program(MELON_GLIB_COMPILE_RESOURCES glib-compile-resources REQUIRED)
 
 set(MELON_ICON_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../src/ui/icons")

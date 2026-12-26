@@ -19,14 +19,13 @@
 #include <chrono>
 #include <sstream>
 
-#if __cplusplus > 201103L && !defined(__WIN32)  // C++14
+#if __cplusplus > 201103L && !defined(__WIN32)
 using namespace std::chrono_literals;
 #endif
 
 namespace android {
 namespace base {
 
-// A std::chrono clock based on CLOCK_BOOTTIME.
 class boot_clock {
  public:
   typedef std::chrono::nanoseconds duration;
@@ -49,5 +48,5 @@ class Timer {
 
 std::ostream& operator<<(std::ostream& os, const Timer& t);
 
-}  // namespace base
-}  // namespace android
+}
+}

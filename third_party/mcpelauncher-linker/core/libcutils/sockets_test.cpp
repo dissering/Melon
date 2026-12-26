@@ -14,9 +14,6 @@
  * limitations under the License.
  */
 
-// Tests socket functionality using loopback connections. Requires IPv4 and
-// IPv6 capabilities. These tests assume that no UDP packets are lost, which
-// should be the case for loopback communication, but is not guaranteed.
 
 #include <string.h>
 #include <sys/socket.h>
@@ -26,11 +23,6 @@
 #include <cutils/sockets.h>
 #include <gtest/gtest.h>
 
-// Makes sure the passed sockets are valid, sends data between them, and closes
-// them. Any failures are logged with gtest.
-//
-// On Mac recvfrom() will not fill in the address for TCP sockets, so we need
-// separate logic paths depending on socket type.
 static void TestConnectedSockets(cutils_socket_t server, cutils_socket_t client,
                                  int type) {
     ASSERT_NE(INVALID_SOCKET, server);
@@ -40,7 +32,6 @@ static void TestConnectedSockets(cutils_socket_t server, cutils_socket_t client,
     sockaddr_storage addr;
     socklen_t addr_size = sizeof(addr);
 
-    // Send client -> server first to get the UDP client's address.
     ASSERT_EQ(3, send(client, "foo", 3, 0));
     if (type == SOCK_DGRAM) {
         EXPECT_EQ(3, recvfrom(server, buffer, sizeof(buffer), 0,
@@ -50,7 +41,6 @@ static void TestConnectedSockets(cutils_socket_t server, cutils_socket_t client,
     }
     EXPECT_EQ(0, memcmp(buffer, "foo", 3));
 
-    // Now send server -> client.
     if (type == SOCK_DGRAM) {
         ASSERT_EQ(3, sendto(server, "bar", 3, 0,
                             reinterpret_cast<sockaddr*>(&addr), addr_size));
@@ -60,7 +50,6 @@ static void TestConnectedSockets(cutils_socket_t server, cutils_socket_t client,
     EXPECT_EQ(3, recv(client, buffer, sizeof(buffer), 0));
     EXPECT_EQ(0, memcmp(buffer, "bar", 3));
 
-    // Send multiple buffers using socket_send_buffers().
     std::string data[] = {"foo", "bar", "12345"};
     cutils_socket_buffer_t socket_buffers[] = { {data[0].data(), data[0].length()},
                                                 {data[1].data(), data[1].length()},
@@ -73,13 +62,9 @@ static void TestConnectedSockets(cutils_socket_t server, cutils_socket_t client,
     EXPECT_EQ(0, socket_close(client));
 }
 
-// Tests socket_get_local_port().
 TEST(SocketsTest, TestGetLocalPort) {
     cutils_socket_t server;
 
-    // Check a bunch of ports so that we can ignore any conflicts in case
-    // of ports already being taken, but if a server is able to start up we
-    // should always be able to read its port.
     for (int port : {10000, 12345, 15999, 20202, 25000}) {
         for (int type : {SOCK_DGRAM, SOCK_STREAM}) {
             server = socket_inaddr_any_server(port, type);
@@ -90,11 +75,9 @@ TEST(SocketsTest, TestGetLocalPort) {
         }
     }
 
-    // Check expected failure for an invalid socket.
     EXPECT_EQ(-1, socket_get_local_port(INVALID_SOCKET));
 }
 
-// Tests socket_inaddr_any_server() and socket_network_client() for IPv4 UDP.
 TEST(SocketsTest, TestIpv4UdpLoopback) {
     cutils_socket_t server = socket_inaddr_any_server(0, SOCK_DGRAM);
     cutils_socket_t client = socket_network_client(
@@ -103,7 +86,6 @@ TEST(SocketsTest, TestIpv4UdpLoopback) {
     TestConnectedSockets(server, client, SOCK_DGRAM);
 }
 
-// Tests socket_inaddr_any_server() and socket_network_client() for IPv4 TCP.
 TEST(SocketsTest, TestIpv4TcpLoopback) {
     cutils_socket_t server = socket_inaddr_any_server(0, SOCK_STREAM);
     ASSERT_NE(INVALID_SOCKET, server);
@@ -116,7 +98,6 @@ TEST(SocketsTest, TestIpv4TcpLoopback) {
     TestConnectedSockets(handler, client, SOCK_STREAM);
 }
 
-// Tests socket_inaddr_any_server() and socket_network_client() for IPv6 UDP.
 TEST(SocketsTest, TestIpv6UdpLoopback) {
     cutils_socket_t server = socket_inaddr_any_server(0, SOCK_DGRAM);
     cutils_socket_t client = socket_network_client(
@@ -125,7 +106,6 @@ TEST(SocketsTest, TestIpv6UdpLoopback) {
     TestConnectedSockets(server, client, SOCK_DGRAM);
 }
 
-// Tests socket_inaddr_any_server() and socket_network_client() for IPv6 TCP.
 TEST(SocketsTest, TestIpv6TcpLoopback) {
     cutils_socket_t server = socket_inaddr_any_server(0, SOCK_STREAM);
     ASSERT_NE(INVALID_SOCKET, server);
@@ -138,7 +118,6 @@ TEST(SocketsTest, TestIpv6TcpLoopback) {
     TestConnectedSockets(handler, client, SOCK_STREAM);
 }
 
-// Tests socket_send_buffers() failure.
 TEST(SocketsTest, TestSocketSendBuffersFailure) {
     EXPECT_EQ(-1, socket_send_buffers(INVALID_SOCKET, nullptr, 0));
 }

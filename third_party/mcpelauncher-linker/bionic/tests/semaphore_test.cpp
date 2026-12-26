@@ -29,22 +29,18 @@
 TEST(semaphore, sem_init) {
   sem_t s;
 
-  // Perfectly fine initial values.
   ASSERT_EQ(0, sem_init(&s, 0, 0));
   ASSERT_EQ(0, sem_init(&s, 0, 1));
   ASSERT_EQ(0, sem_init(&s, 0, 123));
 
-  // Too small an initial value.
   errno = 0;
   ASSERT_EQ(-1, sem_init(&s, 0, -1));
   ASSERT_EQ(EINVAL, errno);
 
   ASSERT_EQ(SEM_VALUE_MAX, sysconf(_SC_SEM_VALUE_MAX));
 
-  // The largest initial value.
   ASSERT_EQ(0, sem_init(&s, 0, SEM_VALUE_MAX));
 
-  // Too large an initial value.
   errno = 0;
   ASSERT_EQ(-1, sem_init(&s, 0, SEM_VALUE_MAX + 1));
   ASSERT_EQ(EINVAL, errno);
@@ -114,7 +110,6 @@ static void sem_timedwait_helper(clockid_t clock,
   ASSERT_EQ(-1, wait_function(&s, &ts));
   ASSERT_EQ(ETIMEDOUT, errno);
 
-  // A negative timeout is an error.
   errno = 0;
   ts.tv_nsec = -1;
   ASSERT_EQ(-1, wait_function(&s, &ts));
@@ -140,9 +135,9 @@ TEST(semaphore, sem_timedwait) {
 TEST(semaphore, sem_timedwait_monotonic_np) {
 #if defined(__BIONIC__)
   sem_timedwait_helper(CLOCK_MONOTONIC, sem_timedwait_monotonic_np);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "sem_timedwait_monotonic_np is only supported on bionic";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(semaphore, sem_clockwait) {
@@ -153,9 +148,9 @@ TEST(semaphore, sem_clockwait) {
   sem_timedwait_helper(CLOCK_REALTIME, [](sem_t* __sem, const timespec* __ts) {
     return sem_clockwait(__sem, CLOCK_REALTIME, __ts);
   });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "sem_clockwait is only supported on bionic";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(semaphore_DeathTest, sem_timedwait_null_timeout) {
@@ -220,10 +215,8 @@ TEST(semaphore, sem_wait_no_EINTR_in_sdk_less_equal_than_23) {
   ScopedSignalHandler handler(SIGUSR1, sem_wait_test_signal_handler);
   pthread_t thread;
   ASSERT_EQ(0, pthread_create(&thread, nullptr, SemWaitEINTRThreadFn, &s));
-  // Give some time for the thread to run sem_wait.
   usleep(500000);
   ASSERT_EQ(0, pthread_kill(thread, SIGUSR1));
-  // Give some time for the thread to handle signal.
   usleep(500000);
   ASSERT_EQ(0, sem_post(&s));
   void* result;
@@ -243,10 +236,8 @@ TEST(semaphore, sem_wait_EINTR_in_sdk_greater_than_23) {
   ScopedSignalHandler handler(SIGUSR1, sem_wait_test_signal_handler);
   pthread_t thread;
   ASSERT_EQ(0, pthread_create(&thread, nullptr, SemWaitEINTRThreadFn, &s));
-  // Give some time for the thread to run sem_wait.
   usleep(500000);
   ASSERT_EQ(0, pthread_kill(thread, SIGUSR1));
-  // Give some time for the thread to handle signal.
   usleep(500000);
   ASSERT_EQ(0, sem_post(&s));
   void* result;

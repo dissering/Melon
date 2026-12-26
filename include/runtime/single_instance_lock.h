@@ -11,29 +11,18 @@
 namespace melon {
 namespace runtime {
 
-// Stable lowercase-hex namespace derived from the executable installation
-// path. Separate source trees cannot steal each other's browser launches,
-// while every process started from one installed binary shares one owner.
 std::string CurrentExecutableInstanceKey();
 
 std::filesystem::path CurrentUserInstanceLockPath();
 
-// The program that starts this installation: the AppImage file when running
-// from one, otherwise this executable.
 std::filesystem::path CurrentExecutableIdentityPath();
 
-// How far the holder of an instance lock got, kept in the lock file for the
-// launcher. A free lock left at kMelonInstanceShown means it crashed.
 inline constexpr std::string_view kMelonInstanceShown = "shown";
 inline constexpr std::string_view kMelonInstanceClosed = "closed";
 inline constexpr std::string_view kMelonInstanceRestarting = "restarting";
 
-// Empty until the holder has shown its window.
 std::string ReadMelonInstanceState(const std::filesystem::path& lock_file);
 
-// Holds a non-blocking advisory lock for one Melon game process. The
-// descriptor remains open for the lifetime of this object, so the kernel also
-// releases the lock after a crash or forced process termination.
 class SingleInstanceLock final {
  public:
   enum class Status { kAcquired, kAlreadyRunning, kError };
@@ -46,10 +35,6 @@ class SingleInstanceLock final {
   SingleInstanceLock& operator=(SingleInstanceLock&& other) noexcept;
 
   static SingleInstanceLock AcquireForCurrentUser();
-  // Updater canaries use fully isolated data/cache/state roots and an
-  // isolated lock so they can validate a candidate while the user's current
-  // payload remains open. Normal launches use one lock per user and Melon
-  // installation path.
   static SingleInstanceLock AcquireForLaunch(const Environment& environment,
                                              const RuntimePaths& paths);
   static SingleInstanceLock Acquire(const std::filesystem::path& lock_file);
@@ -60,7 +45,6 @@ class SingleInstanceLock final {
   const std::filesystem::path& path() const { return path_; }
   const std::string& error() const { return error_; }
 
-  // Acquiring the lock clears the last holder's state.
   void WriteState(std::string_view state) const;
 
  private:
@@ -73,7 +57,7 @@ class SingleInstanceLock final {
   std::string error_;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_SINGLE_INSTANCE_LOCK_H_
+#endif

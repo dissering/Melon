@@ -26,14 +26,14 @@ pub(crate) fn skip(mut s: &str) -> &str {
                 while i < upper {
                     if bytes[i] == b'/' && bytes[i + 1] == b'*' {
                         depth += 1;
-                        i += 1; // eat '*'
+                        i += 1;
                     } else if bytes[i] == b'*' && bytes[i + 1] == b'/' {
                         depth -= 1;
                         if depth == 0 {
                             s = &s[i + 2..];
                             continue 'skip;
                         }
-                        i += 1; // eat '/'
+                        i += 1;
                     }
                     i += 1;
                 }
@@ -60,6 +60,5 @@ pub(crate) fn skip(mut s: &str) -> &str {
 }
 
 fn is_whitespace(ch: char) -> bool {
-    // Rust treats left-to-right mark and right-to-left mark as whitespace
     ch.is_whitespace() || ch == '\u{200e}' || ch == '\u{200f}'
 }

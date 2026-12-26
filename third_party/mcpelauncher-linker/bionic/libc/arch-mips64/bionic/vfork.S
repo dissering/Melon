@@ -29,8 +29,6 @@
 #include <private/bionic_asm.h>
 #include <linux/sched.h>
 
-// TODO: mips' uapi signal.h is missing #ifndef __ASSEMBLY__.
-// #include <asm/signal.h>
 #define SIGCHLD 18
 
 	.text
@@ -48,10 +46,9 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(vfork)
 #endif
 	SETUP_GP64($a5, vfork)
 
-	// __get_tls()[TLS_SLOT_THREAD_ID]->cached_pid_ = 0
-	rdhwr	$v0, $29			// v0 = tls
-	REG_L	$v0, REGSZ*1($v0)		// v0 = v0[TLS_SLOT_THREAD_ID ie 1]
-	sw	$0, REGSZ*2+4($v0)	// v0->cached_pid_ = 0
+	rdhwr	$v0, $29
+	REG_L	$v0, REGSZ*1($v0)
+	sw	$0, REGSZ*2+4($v0)
 
 	LI	$a0, (CLONE_VM | CLONE_VFORK | SIGCHLD)
 	move	$a1, $0

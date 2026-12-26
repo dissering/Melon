@@ -18,9 +18,6 @@ inline constexpr std::string_view kWebViewRobloxCookiePath = "/";
 
 struct WebViewRobloxCookieResult;
 
-// Move-only credential material prepared for WebKitCookieManager. The value
-// contains no name or attributes so the transport cannot alter the fixed
-// Roblox-only scope. Its allocation is cleared before release.
 class SecureWebViewRobloxCookie final {
  public:
   SecureWebViewRobloxCookie() = default;
@@ -57,13 +54,10 @@ struct WebViewRobloxCookieResult {
   explicit operator bool() const { return error.empty(); }
 };
 
-// Derives the exact WebKit cookie value from the already validated runtime
-// credential. No environment or disk fallback is permitted at this boundary.
-// Guest credentials intentionally produce a successful empty cookie.
 WebViewRobloxCookieResult PrepareWebViewRobloxCookie(
     const SecureRobloxCredential& credential);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_WEBVIEW_ROBLOX_COOKIE_H_
+#endif

@@ -35,11 +35,9 @@
 
 __BEGIN_DECLS
 
-/* glibc uses different PTRACE_ names from the kernel for these two... */
 #define PTRACE_POKEUSER PTRACE_POKEUSR
 #define PTRACE_PEEKUSER PTRACE_PEEKUSR
 
-/* glibc exports a different set of PT_ names too... */
 #define PT_TRACE_ME PTRACE_TRACEME
 #define PT_READ_I PTRACE_PEEKTEXT
 #define PT_READ_D PTRACE_PEEKDATA

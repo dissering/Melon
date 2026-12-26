@@ -61,7 +61,6 @@ static constexpr CpuVariantNames cpu_variant_names[] = {
     {"krait", kKrait},
     {"cortex-a9", kCortexA9},
     {"cortex-a7", kCortexA7},
-    // kUnknown indicates the end of this array.
     {"", kUnknown},
 };
 
@@ -118,8 +117,6 @@ static CpuVariant init_cpu_variant() {
     ifunc_close(fd);
 
     if (bytes_read != 0) {
-        // The file is too big. We haven't reach the end. Or maybe there is an
-        // error when reading.
         return kGeneric;
     }
     name[total_read] = 0;
@@ -289,4 +286,4 @@ DEFINE_IFUNC_FOR(strlen) {
     }
 }
 
-}  // extern "C"
+}

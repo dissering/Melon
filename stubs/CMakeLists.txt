@@ -34,7 +34,6 @@ foreach(_pair
   target_link_libraries(${_target} PRIVATE -l${_link})
 endforeach()
 
-# GCC links libc implicitly.
 add_library(stub_sys_c SHARED empty.cc)
 configure_stub(stub_sys_c "libc.so")
 target_link_options(stub_sys_c PRIVATE "LINKER:--no-as-needed")
@@ -60,12 +59,9 @@ target_include_directories(stub_log PRIVATE ${CMAKE_SOURCE_DIR}/include)
 
 add_library(stub_mediandk SHARED libmediandk_stub.cc)
 configure_stub(stub_mediandk "libmediandk.so")
-# In-game video (VideoFrame) decodes through FFmpeg; without it every video
-# stays black.
 pkg_check_modules(FFMPEG IMPORTED_TARGET libavcodec libavutil)
 if(FFMPEG_FOUND)
   target_compile_definitions(stub_mediandk PRIVATE MELON_MEDIANDK_FFMPEG=1)
-  # Headers only: the library opens libavcodec itself at runtime.
   target_include_directories(stub_mediandk PRIVATE ${FFMPEG_INCLUDE_DIRS})
   target_link_libraries(stub_mediandk PRIVATE ${CMAKE_DL_LIBS}
     Threads::Threads)
@@ -80,17 +76,14 @@ endif()
 add_library(stub_openmax SHARED libopensl_stub.cc)
 configure_stub(stub_openmax "libOpenMAXAL.so")
 
-# Fake EGL handles require MELON_ENABLE_TEST_GRAPHICS_STUBS=1.
 add_library(stub_egl SHARED libegl_stub.cc)
 configure_stub(stub_egl "libEGL.so")
 target_link_libraries(stub_egl PRIVATE dl)
 
-# Production uses ANGLE or the system GLES library.
 add_library(stub_glesv2 SHARED libgles_stub.cc)
 configure_stub(stub_glesv2 "libGLESv2.so")
 target_link_libraries(stub_glesv2 PRIVATE dl)
 
-# The host Vulkan loader owns device commands; this target adapts Android WSI.
 add_library(stub_vulkan SHARED
   ${CMAKE_SOURCE_DIR}/src/graphics/bionic_vulkan_loader_adapter.cc
   ${CMAKE_SOURCE_DIR}/src/graphics/chrome_trace_writer.cc
@@ -107,8 +100,6 @@ add_library(stub_vulkan SHARED
   ${CMAKE_SOURCE_DIR}/src/graphics/texture_override.cc
 )
 configure_stub(stub_vulkan "libvulkan.so")
-# Keep proc-address lookups bound to our wrappers even if the host Vulkan
-# loader was loaded first. Host calls use explicitly resolved function pointers.
 target_link_options(stub_vulkan PRIVATE "LINKER:-Bsymbolic-functions")
 target_include_directories(stub_vulkan PRIVATE ${CMAKE_SOURCE_DIR}/include)
 pkg_check_modules(LIBPLACEBO REQUIRED IMPORTED_TARGET libplacebo)

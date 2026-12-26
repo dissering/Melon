@@ -47,7 +47,6 @@ int pthread_detach(pthread_t t) {
   if (old_state == THREAD_NOT_JOINED) {
     return 0;
   } else if (old_state == THREAD_EXITED_NOT_JOINED) {
-    // Use pthread_join to clean it up.
     return pthread_join(t, nullptr);
   }
   return EINVAL;

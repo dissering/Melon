@@ -35,11 +35,6 @@ __FBSDID("$FreeBSD: head/lib/libc/stdlib/hsearch_r.c 292767 2015-12-27 07:50:11Z
 
 #include "hsearch.h"
 
-/*
- * Look up an unused entry in the hash table for a given hash. For this
- * implementation we use quadratic probing. Quadratic probing has the
- * advantage of preventing primary clustering.
- */
 static ENTRY *
 hsearch_lookup_free(struct __hsearch *hsearch, size_t hash)
 {
@@ -52,10 +47,6 @@ hsearch_lookup_free(struct __hsearch *hsearch, size_t hash)
 	}
 }
 
-/*
- * Computes an FNV-1a hash of the key. Depending on the pointer size, this
- * either uses the 32- or 64-bit FNV prime.
- */
 static size_t
 hsearch_hash(size_t offset_basis, const char *str)
 {
@@ -82,10 +73,6 @@ hsearch_r(ENTRY item, ACTION action, ENTRY **retval, struct hsearch_data *htab)
 	hsearch = htab->__hsearch;
 	hash = hsearch_hash(hsearch->offset_basis, item.key);
 
-	/*
-	 * Search the hash table for an existing entry for this key.
-	 * Stop searching if we run into an unused hash table entry.
-	 */
 	for (index = hash, i = 0;; index += ++i) {
 		entry = &hsearch->entries[index & hsearch->index_mask];
 		if (entry->key == NULL)
@@ -96,23 +83,15 @@ hsearch_r(ENTRY item, ACTION action, ENTRY **retval, struct hsearch_data *htab)
 		}
 	}
 
-	/* Only perform the insertion if action is set to ENTER. */
 	if (action == FIND) {
 		errno = ESRCH;
 		return (0);
 	}
 
 	if (hsearch->entries_used * 2 >= hsearch->index_mask) {
-		/* Preserve the old hash table entries. */
 		old_count = hsearch->index_mask + 1;
 		old_entries = hsearch->entries;
 
-		/*
-		 * Allocate and install a new table if insertion would
-		 * yield a hash table that is more than 50% used. By
-		 * using 50% as a threshold, a lookup will only take up
-		 * to two steps on average.
-		 */
 		new_count = (hsearch->index_mask + 1) * 2;
 		new_entries = calloc(new_count, sizeof(ENTRY));
 		if (new_entries == NULL)
@@ -120,7 +99,6 @@ hsearch_r(ENTRY item, ACTION action, ENTRY **retval, struct hsearch_data *htab)
 		hsearch->entries = new_entries;
 		hsearch->index_mask = new_count - 1;
 
-		/* Copy over the entries from the old table to the new table. */
 		for (i = 0; i < old_count; ++i) {
 			entry = &old_entries[i];
 			if (entry->key != NULL) {
@@ -131,18 +109,12 @@ hsearch_r(ENTRY item, ACTION action, ENTRY **retval, struct hsearch_data *htab)
 			}
 		}
 
-		/* Destroy the old hash table entries. */
 		free(old_entries);
 
-		/*
-		 * Perform a new lookup for a free table entry, so that
-		 * we insert the entry into the new hash table.
-		 */
 		hsearch = htab->__hsearch;
 		entry = hsearch_lookup_free(hsearch, hash);
 	}
 
-	/* Insert the new entry into the hash table. */
 	*entry = item;
 	++hsearch->entries_used;
 	*retval = entry;

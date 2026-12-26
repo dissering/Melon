@@ -34,7 +34,6 @@
 
 __BEGIN_DECLS
 
-// Avoid circular dependencies since this is exposed from <sys/cdefs.h>.
 int __system_property_get(const char* __name, char* __value);
 int atoi(const char* __s) __attribute_pure__;
 
@@ -47,4 +46,4 @@ __BIONIC_GET_DEVICE_API_LEVEL_INLINE int android_get_device_api_level() {
 
 __END_DECLS
 
-#endif  // __BIONIC_GET_DEVICE_API_LEVEL_INLINE
+#endif

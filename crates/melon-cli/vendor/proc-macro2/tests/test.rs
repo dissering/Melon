@@ -140,7 +140,6 @@ fn literal_raw_string() {
         .parse::<TokenStream>()
         .unwrap();
 
-    // https://github.com/rust-lang/rust/pull/95251
     raw_string_literal_with_hashes(256)
         .parse::<TokenStream>()
         .unwrap_err();
@@ -674,13 +673,13 @@ fn fail() {
     fail("' static");
     fail("r#1");
     fail("r#_");
-    fail("\"\\u{0000000}\""); // overlong unicode escape (rust allows at most 6 hex digits)
-    fail("\"\\u{999999}\""); // outside of valid range of char
-    fail("\"\\u{_0}\""); // leading underscore
-    fail("\"\\u{}\""); // empty
-    fail("b\"\r\""); // bare carriage return in byte string
-    fail("r\"\r\""); // bare carriage return in raw string
-    fail("\"\\\r  \""); // backslash carriage return
+    fail("\"\\u{0000000}\"");
+    fail("\"\\u{999999}\"");
+    fail("\"\\u{_0}\"");
+    fail("\"\\u{}\"");
+    fail("b\"\r\"");
+    fail("r\"\r\"");
+    fail("\"\\\r  \"");
     fail("'aa'aa");
     fail("br##\"\"#");
     fail("cr##\"\"#");
@@ -698,16 +697,16 @@ testing 123
   testing 234
 }",
         &[
-            (1, 0, 1, 30),  // #
-            (1, 0, 1, 30),  // [ ... ]
-            (1, 0, 1, 30),  // doc
-            (1, 0, 1, 30),  // =
-            (1, 0, 1, 30),  // "This is..."
-            (2, 0, 2, 7),   // testing
-            (2, 8, 2, 11),  // 123
-            (3, 0, 5, 1),   // { ... }
-            (4, 2, 4, 9),   // testing
-            (4, 10, 4, 13), // 234
+            (1, 0, 1, 30),
+            (1, 0, 1, 30),
+            (1, 0, 1, 30),
+            (1, 0, 1, 30),
+            (1, 0, 1, 30),
+            (2, 0, 2, 7),
+            (2, 8, 2, 11),
+            (3, 0, 5, 1),
+            (4, 2, 4, 9),
+            (4, 10, 4, 13),
         ],
     );
 }
@@ -777,10 +776,6 @@ fn punct_before_comment() {
 
 #[test]
 fn joint_last_token() {
-    // This test verifies that we match the behavior of libproc_macro *not* in
-    // the range nightly-2020-09-06 through nightly-2020-09-10, in which this
-    // behavior was temporarily broken.
-    // See https://github.com/rust-lang/rust/issues/76399
 
     let joint_punct = Punct::new(':', Spacing::Joint);
     let stream = TokenStream::from(TokenTree::Punct(joint_punct));
@@ -957,7 +952,6 @@ fn tokenstream_size_hint() {
 
 #[test]
 fn tuple_indexing() {
-    // This behavior may change depending on https://github.com/rust-lang/rust/pull/71322
     let mut tokens = "tuple.0.0".parse::<TokenStream>().unwrap().into_iter();
     assert_eq!("tuple", tokens.next().unwrap().to_string());
     assert_eq!(".", tokens.next().unwrap().to_string());
@@ -1033,8 +1027,6 @@ fn check_spans_internal(ts: TokenStream, lines: &mut &[(usize, usize, usize, usi
 
 #[test]
 fn whitespace() {
-    // space, horizontal tab, vertical tab, form feed, carriage return, line
-    // feed, non-breaking space, left-to-right mark, right-to-left mark
     let various_spaces = " \t\u{b}\u{c}\r\n\u{a0}\u{200e}\u{200f}";
     let tokens = various_spaces.parse::<TokenStream>().unwrap();
     assert_eq!(tokens.into_iter().count(), 0);
@@ -1076,8 +1068,6 @@ fn test_invalidate_current_thread_spans() {
     proc_macro2::extra::invalidate_current_thread_spans();
 
     let actual = format!("{:#?}", create_span());
-    // Test that span offsets have been reset after the call
-    // to invalidate_current_thread_spans()
     assert_eq!(actual, "bytes(1..2)");
 }
 

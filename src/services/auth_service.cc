@@ -42,8 +42,6 @@ bool IsSafeCookieValue(std::string_view value) {
     return false;
   }
   for (const unsigned char character : value) {
-    // Roblox security cookies are ASCII cookie-octets. Reject whitespace,
-    // controls and non-ASCII bytes instead of placing them in an HTTP header.
     if (character <= 0x20 || character >= 0x7f || character == ';') {
       return false;
     }
@@ -149,7 +147,7 @@ bool ParseIdentity(const std::string& body, AuthIdentity* identity) {
   return true;
 }
 
-}  // namespace
+}
 
 bool AuthService::HasRoblosecurityCookie(const std::string& cookie_header) {
   return ExtractCookie(cookie_header).present;
@@ -179,9 +177,6 @@ bool AuthService::RedactRejectedRoblosecurity(std::string_view cookie_header,
   bool redacted = false;
   size_t segment_begin = 0;
 
-  // A raw security value is accepted as the first file segment for backwards
-  // compatibility. Redact it before processing any named segments that may
-  // follow on later delimiter-separated lines.
   if (cookie_header.rfind("_|", 0) == 0) {
     size_t segment_end = 0;
     while (segment_end < cookie_header.size() &&
@@ -241,8 +236,6 @@ AuthSession AuthService::ResolveSession(std::string_view cookie_header,
   request.url = std::string(kAuthenticatedUserUrl);
   request.timeout_ms = 15000;
   request.maximum_body_bytes = 1024 * 1024;
-  // Never forward a raw security cookie to another origin through an
-  // unexpected redirect.
   request.follow_redirects = false;
   request.cancel = cancel;
   request.headers.push_back("Accept: application/json");
@@ -252,8 +245,6 @@ AuthSession AuthService::ResolveSession(std::string_view cookie_header,
   session.http_status = response.status_code;
   if (!response.transport_ok) {
     session.status = AuthSessionStatus::kUnavailable;
-    // Do not propagate backend error strings: a custom HttpClient may include
-    // request headers in them, which would disclose the security cookie.
     session.error = "authentication service unavailable";
   } else if (response.status_code == 200) {
     if (!ParseIdentity(response.body, &session.identity)) {
@@ -293,5 +284,5 @@ AuthCookieValidation AuthService::ValidateCookie(
   return validation;
 }
 
-}  // namespace services
-}  // namespace melon
+}
+}

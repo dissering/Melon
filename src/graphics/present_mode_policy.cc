@@ -16,12 +16,10 @@ std::string_view EnvironmentOr(const char *name, const char *fallback) {
   return value;
 }
 
-} // namespace
+}
 
 PresentModePolicy CachedPresentModePolicy() {
   static const PresentModePolicy policy = [] {
-    // main() clears MELON_VR_ENABLED when VR cannot start for this build,
-    // so the VR limit only applies while VR is actually active.
     const std::string_view vr = EnvironmentOr("MELON_VR_ENABLED", "0");
     const bool vr_enabled = vr == "1" || vr == "true" || vr == "on";
     return ResolvePresentModePolicy(
@@ -38,9 +36,6 @@ FilterPresentModes(PresentModePolicy policy,
   if (policy == PresentModePolicy::kHostDefault || host_modes.empty()) {
     return host_modes;
   }
-  // Late frames: FIFO waits for the next vblank. FIFO_LATEST_READY and
-  // MAILBOX present the newest image instead. FIFO_RELAXED only tears if
-  // the deadline was already missed.
   const VkPresentModeKHR vsync_modes[] = {
       VK_PRESENT_MODE_FIFO_LATEST_READY_KHR, VK_PRESENT_MODE_MAILBOX_KHR,
       VK_PRESENT_MODE_FIFO_RELAXED_KHR, VK_PRESENT_MODE_FIFO_KHR};
@@ -123,5 +118,5 @@ std::uint32_t PreferSwapchainMinImageCount(PresentModePolicy policy,
   return count;
 }
 
-} // namespace graphics
-} // namespace melon
+}
+}

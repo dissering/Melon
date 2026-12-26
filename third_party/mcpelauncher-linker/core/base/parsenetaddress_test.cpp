@@ -84,12 +84,10 @@ TEST(ParseNetAddressTest, TestInvalidAddress) {
   int port;
 
   std::string failure_cases[] = {
-      // Invalid IPv4.
       "1.2.3.4:",
       "1.2.3.4::",
       ":123",
 
-      // Invalid IPv6.
       ":1",
       "::::::::1",
       "[::1",
@@ -97,7 +95,6 @@ TEST(ParseNetAddressTest, TestInvalidAddress) {
       "[::1]:",
       "[::1]::",
 
-      // Invalid port.
       "1.2.3.4:-1",
       "1.2.3.4:0",
       "1.2.3.4:65536"
@@ -109,14 +106,12 @@ TEST(ParseNetAddressTest, TestInvalidAddress) {
   };
 
   for (const auto& address : failure_cases) {
-    // Failure should give some non-empty error string.
     std::string error;
     EXPECT_FALSE(ParseNetAddress(address, &host, &port, &canonical, &error));
     EXPECT_NE("", error);
   }
 }
 
-// Null canonical address argument.
 TEST(ParseNetAddressTest, TestNullCanonicalAddress) {
   std::string host, error;
   int port = 42;

@@ -32,11 +32,9 @@ TEST(eventfd, smoke) {
   ASSERT_EQ(0, eventfd_read(fd, &value));
   ASSERT_EQ(kInitialValue, value);
 
-  // Reading clears the counter.
   ASSERT_EQ(-1, eventfd_read(fd, &value));
   ASSERT_EQ(EAGAIN, errno);
 
-  // Values written are added until the next read.
   ASSERT_EQ(0, eventfd_write(fd, 1));
   ASSERT_EQ(0, eventfd_write(fd, 1));
   ASSERT_EQ(0, eventfd_write(fd, 1));
@@ -86,7 +84,6 @@ TEST(eventfd, semaphore) {
   ASSERT_EQ(0, eventfd_read(fd, &value));
   ASSERT_EQ(1U, value);
 
-  // The counter is cleared after the initial value decrements to 0.
   ASSERT_EQ(-1, eventfd_read(fd, &value));
   ASSERT_EQ(EAGAIN, errno);
 

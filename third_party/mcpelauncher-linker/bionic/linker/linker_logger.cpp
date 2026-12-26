@@ -29,7 +29,6 @@
 #include "linker_logger.h"
 
 #include <string.h>
-// #include <sys/prctl.h>
 #include <unistd.h>
 
 #include <string>
@@ -70,11 +69,8 @@ static uint32_t ParseProperty(const std::string& value) {
 
 #if 0
 static void GetAppSpecificProperty(char* buffer) {
-  // Get process basename.
   const char* process_name_start = basename(g_argv[0]);
 
-  // Remove ':' and everything after it. This is the naming convention for
-  // services: https://developer.android.com/guide/components/services.html
   const char* process_name_end = strchr(process_name_start, ':');
 
   std::string process_name = (process_name_end != nullptr) ?
@@ -87,34 +83,16 @@ static void GetAppSpecificProperty(char* buffer) {
 #endif
 
 void LinkerLogger::ResetState() {
-  // The most likely scenario app is not debuggable and
-  // is running on a user build, in which case logging is disabled.
-  // if (prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) == 0) {
-  //   return;
-  // }
 
-  // This is a convenient place to check whether the greylist should be disabled for testing.
-  // static CachedProperty greylist_disabled("debug.ld.greylist_disabled");
-  // bool old_value = g_greylist_disabled;
-  g_greylist_disabled = false;//(strcmp(greylist_disabled.Get(), "true") == 0);
-  // if (g_greylist_disabled != old_value) {
-  //   async_safe_format_log(ANDROID_LOG_INFO, "linker", "%s greylist",
-  //                         g_greylist_disabled ? "Disabling" : "Enabling");
-  // }
+  g_greylist_disabled = false;
 
   flags_ = 0;
 
-  // For logging, check the flag applied to all processes first.
-  //static CachedProperty debug_ld_all("debug.ld.all");
-  // flags_ |= ParseProperty(debug_ld_all.Get());
 
-  // Safeguard against a NULL g_argv. Ignore processes started without argv (http://b/33276926).
   if (g_argv == nullptr || g_argv[0] == nullptr) {
     return;
   }
 #if 0
-  // Otherwise check the app-specific property too.
-  // We can't easily cache the property here because argv[0] changes.
   char debug_ld_app[PROP_VALUE_MAX] = {};
   GetAppSpecificProperty(debug_ld_app);
   flags_ |= ParseProperty(debug_ld_app);

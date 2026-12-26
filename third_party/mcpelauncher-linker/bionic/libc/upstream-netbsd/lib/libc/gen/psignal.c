@@ -1,4 +1,3 @@
-/*	$NetBSD: psignal.c,v 1.23 2012/03/13 21:13:36 christos Exp $	*/
 
 /*
  * Copyright (c) 1983, 1993
@@ -36,7 +35,7 @@ static char sccsid[] = "@(#)psignal.c	8.1 (Berkeley) 6/4/93";
 #else
 __RCSID("$NetBSD: psignal.c,v 1.23 2012/03/13 21:13:36 christos Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include "namespace.h"
 

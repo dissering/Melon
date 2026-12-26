@@ -1,4 +1,3 @@
-/*	$NetBSD: hostent.h,v 1.2 2013/08/27 09:56:12 christos Exp $	*/
 
 /*-
  * Copyright (c) 2013 The NetBSD Foundation, Inc.
@@ -35,18 +34,10 @@
 #include <netdb.h>
 #include <stdarg.h>
 
-/*
- * These are not being advertised because the interfaces are non-standard.
- * There are versions by linux, aix, qnx, sun, etc. Our versions are used
- * internally to provide thread safety; they mostly resemble qnx.
- */
 void sethostent_r(FILE **);
 struct hostent	*netbsd_gethostent_r(FILE *, struct hostent *, char *, size_t, int *);
 void endhostent_r(FILE **);
 
-/*
- * The following are internal API's and are used only for testing.
- */
 struct getnamaddr {
 	struct hostent *hp;
 	char *buf;
@@ -54,12 +45,10 @@ struct getnamaddr {
 	int *he;
 };
 
-/* /etc/hosts lookup */
 int _hf_gethtbyaddr(void *, void *, va_list);
 int _hf_gethtbyname(void *, void *, va_list);
 
 #ifdef YP
-/* NIS lookup */
 int _yp_gethtbyaddr(void *, void *, va_list);
 int _yp_gethtbyname(void *, void *, va_list);
 #endif
@@ -72,7 +61,7 @@ int _yp_gethtbyname(void *, void *, va_list);
 		dst = (void *)ptr; \
 		ptr += _len; \
 		len -= _len; \
-	} while (/*CONSTCOND*/0)
+	} while ( 0)
 
 #define HENT_COPY(dst, src, slen, ptr, len) \
 	do { \
@@ -82,12 +71,12 @@ int _yp_gethtbyname(void *, void *, va_list);
 		dst = ptr; \
 		ptr += slen; \
 		len -= slen; \
-	} while (/* CONSTCOND */0)
+	} while ( 0)
 
 #define HENT_SCOPY(dst, src, ptr, len) \
 	do { \
 		size_t _len = strlen(src) + 1; \
 		HENT_COPY(dst, src, _len, ptr, len); \
-	} while (/* CONSTCOND */0)
+	} while ( 0)
 
-#endif /* _DNS_NET_HOSTENT_H */
+#endif

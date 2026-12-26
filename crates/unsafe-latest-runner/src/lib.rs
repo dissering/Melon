@@ -1,9 +1,3 @@
-//! One-shot unsafe-latest launch: validate the runtime/payload files,
-//! build the child's environment (inherited entries minus the ones we
-//! override, plus our own), spawn the runtime windowed, and report its
-//! exit. Rust port of src/update/unsafe_latest_runner.cc. Spawning uses
-//! std::process::Command (fork+exec) in place of posix_spawn; exit and
-//! signal reporting mirrors the C++ waitpid decoding.
 
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -67,7 +61,6 @@ pub struct RunOptions {
     pub payload_directory: PathBuf,
     pub compatibility_manifest: PathBuf,
     pub host_abi_profile: PathBuf,
-    /// Empty means inherit the process environment (as in the C++).
     pub inherited_environment: Vec<String>,
 }
 
@@ -184,9 +177,6 @@ pub fn run_unsafe_latest_candidate(options: &RunOptions) -> RunResult {
     let status = match command.status() {
         Ok(status) => status,
         Err(e) => {
-            // Distinguish spawn failure from wait failure the way the C++
-            // does is impractical through Command; spawn errors surface
-            // from status() here, so report them as start failures.
             result.error = format!("cannot start unsafe latest Roblox: {}", errno_text(&e));
             return result;
         }
@@ -209,7 +199,6 @@ pub fn run_unsafe_latest_candidate(options: &RunOptions) -> RunResult {
     result
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -303,7 +292,6 @@ mod tests {
         let payload = make_payload(&dir);
         let compat = dir.join("compat.json");
         std::fs::write(&compat, b"{}").unwrap();
-        // Missing runtime.
         let options = RunOptions {
             runtime_binary: dir.join("nope"),
             payload_directory: payload.clone(),
@@ -314,7 +302,6 @@ mod tests {
             run_unsafe_latest_candidate(&options).error,
             "unsafe latest runtime is not an executable regular file"
         );
-        // Non-executable runtime.
         let runtime = dir.join("runtime");
         std::fs::write(&runtime, b"x").unwrap();
         let options = RunOptions {
@@ -328,7 +315,6 @@ mod tests {
             "unsafe latest runtime is not an executable regular file"
         );
         write_executable(&runtime, "#!/bin/sh\nexit 0\n");
-        // Missing payload library.
         let empty_payload = dir.join("empty-payload");
         std::fs::create_dir_all(&empty_payload).unwrap();
         let options = RunOptions {
@@ -341,7 +327,6 @@ mod tests {
             run_unsafe_latest_candidate(&options).error,
             "unsafe latest payload library is not a regular file"
         );
-        // Missing compat manifest.
         let options = RunOptions {
             runtime_binary: runtime.clone(),
             payload_directory: payload.clone(),
@@ -352,7 +337,6 @@ mod tests {
             run_unsafe_latest_candidate(&options).error,
             "unsafe latest compatibility manifest is not a regular file"
         );
-        // Missing host profile.
         let options = RunOptions {
             runtime_binary: runtime,
             payload_directory: payload,

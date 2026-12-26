@@ -1,9 +1,3 @@
-//! Deserialization for adjacently tagged enums:
-//!
-//! ```ignore
-//! #[serde(tag = "...", content = "...")]
-//! enum Enum {}
-//! ```
 
 use crate::de::enum_;
 use crate::de::enum_untagged;
@@ -15,7 +9,6 @@ use crate::private;
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 
-/// Generates `Deserialize::deserialize` body for an `enum Enum {...}` with `#[serde(tag, content)]` attributes
 pub(super) fn deserialize(
     params: &Parameters,
     variants: &[Variant],
@@ -51,8 +44,6 @@ pub(super) fn deserialize(
     let type_name = cattrs.name().deserialize_name();
     let deny_unknown_fields = cattrs.deny_unknown_fields();
 
-    // If unknown fields are allowed, we pick the visitor that can step over
-    // those. Otherwise we pick the visitor that fails on unknown keys.
     let field_visitor_ty = if deny_unknown_fields {
         quote! { _serde::#private::de::TagOrContentFieldVisitor }
     } else {
@@ -101,7 +92,6 @@ pub(super) fn deserialize(
         };
     }
 
-    // Advance the map by one key, returning early in case of error.
     let next_key = quote! {
         _serde::de::MapAccess::next_key_seed(&mut __map, #field_visitor_ty {
             tag: #tag,
@@ -117,8 +107,6 @@ pub(super) fn deserialize(
         })?
     };
 
-    // When allowing unknown fields, we want to transparently step through keys
-    // we don't care about until we find `tag`, `content`, or run out of keys.
     let next_relevant_key = if deny_unknown_fields {
         next_key
     } else {
@@ -145,9 +133,6 @@ pub(super) fn deserialize(
         })
     };
 
-    // Step through remaining keys, looking for duplicates of previously-seen
-    // keys. When unknown fields are denied, any key that isn't a duplicate will
-    // at this point immediately produce an error.
     let visit_remaining_keys = quote! {
         match #next_relevant_key {
             _serde::#private::Some(_serde::#private::de::TagOrContentField::Tag) => {
@@ -173,7 +158,6 @@ pub(super) fn deserialize(
             };
             let __deserializer = _serde::#private::de::ContentDeserializer::<__A::Error>::new(__content);
             let __ret = _serde::de::DeserializeSeed::deserialize(__seed, __deserializer)?;
-            // Visit remaining keys, looking for duplicates.
             #visit_remaining_keys
         }
     };
@@ -222,19 +206,13 @@ pub(super) fn deserialize(
             where
                 __A: _serde::de::MapAccess<#delife>,
             {
-                // Visit the first relevant key.
                 match #next_relevant_key {
-                    // First key is the tag.
                     _serde::#private::Some(_serde::#private::de::TagOrContentField::Tag) => {
-                        // Parse the tag.
                         let __field = #variant_from_map;
-                        // Visit the second key.
                         match #next_relevant_key {
-                            // Second key is a duplicate of the tag.
                             _serde::#private::Some(_serde::#private::de::TagOrContentField::Tag) => {
                                 _serde::#private::Err(<__A::Error as _serde::de::Error>::duplicate_field(#tag))
                             }
-                            // Second key is the content.
                             _serde::#private::Some(_serde::#private::de::TagOrContentField::Content) => {
                                 let __ret = _serde::de::MapAccess::next_value_seed(&mut __map,
                                     __Seed {
@@ -242,34 +220,25 @@ pub(super) fn deserialize(
                                         marker: _serde::#private::PhantomData,
                                         lifetime: _serde::#private::PhantomData,
                                     })?;
-                                // Visit remaining keys, looking for duplicates.
                                 #visit_remaining_keys
                             }
-                            // There is no second key; might be okay if the we have a unit variant.
                             _serde::#private::None => #missing_content
                         }
                     }
-                    // First key is the content.
                     _serde::#private::Some(_serde::#private::de::TagOrContentField::Content) => {
-                        // Buffer up the content.
                         let __content = _serde::de::MapAccess::next_value_seed(&mut __map, _serde::#private::de::ContentVisitor::new())?;
-                        // Visit the second key.
                         match #next_relevant_key {
-                            // Second key is the tag.
                             _serde::#private::Some(_serde::#private::de::TagOrContentField::Tag) => {
                                 #finish_content_then_tag
                             }
-                            // Second key is a duplicate of the content.
                             _serde::#private::Some(_serde::#private::de::TagOrContentField::Content) => {
                                 _serde::#private::Err(<__A::Error as _serde::de::Error>::duplicate_field(#content))
                             }
-                            // There is no second key.
                             _serde::#private::None => {
                                 _serde::#private::Err(<__A::Error as _serde::de::Error>::missing_field(#tag))
                             }
                         }
                     }
-                    // There is no first key.
                     _serde::#private::None => {
                         _serde::#private::Err(<__A::Error as _serde::de::Error>::missing_field(#tag))
                     }
@@ -280,10 +249,8 @@ pub(super) fn deserialize(
             where
                 __A: _serde::de::SeqAccess<#delife>,
             {
-                // Visit the first element - the tag.
                 match _serde::de::SeqAccess::next_element(&mut __seq) {
                     _serde::#private::Ok(_serde::#private::Some(__variant)) => {
-                        // Visit the second element - the content.
                         match _serde::de::SeqAccess::next_element_seed(
                             &mut __seq,
                             __Seed {
@@ -293,14 +260,12 @@ pub(super) fn deserialize(
                             },
                         ) {
                             _serde::#private::Ok(_serde::#private::Some(__ret)) => _serde::#private::Ok(__ret),
-                            // There is no second element.
                             _serde::#private::Ok(_serde::#private::None) => {
                                 _serde::#private::Err(_serde::de::Error::invalid_length(1, &self))
                             }
                             _serde::#private::Err(__err) => _serde::#private::Err(__err),
                         }
                     }
-                    // There is no first element.
                     _serde::#private::Ok(_serde::#private::None) => {
                         _serde::#private::Err(_serde::de::Error::invalid_length(0, &self))
                     }

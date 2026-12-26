@@ -21,7 +21,7 @@ bool IsExecutableRegularFile(const std::filesystem::path& path) {
          access(path.c_str(), X_OK) == 0;
 }
 
-}  // namespace
+}
 
 std::filesystem::path FindHelperProgram(const Environment& environment,
                                         std::string_view override_variable,
@@ -65,5 +65,5 @@ std::filesystem::path FindHelperProgram(const Environment& environment,
   return {};
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

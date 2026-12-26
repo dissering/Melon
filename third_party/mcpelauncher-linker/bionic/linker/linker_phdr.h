@@ -28,12 +28,6 @@
 
 #pragma once
 
-/* Declarations related to the ELF program header table and segments.
- *
- * The design goal is to provide an API that is as close as possible
- * to the ELF spec, and does not depend on linker-specific data
- * structures (e.g. the exact layout of struct soinfo).
- */
 
 #include "linker.h"
 #include "linker_mapped_file_fragment.h"
@@ -92,17 +86,12 @@ class ElfReader {
   const char* strtab_;
   size_t strtab_size_;
 
-  // First page of reserved address space.
   void* load_start_;
-  // Size in bytes of reserved address space.
   size_t load_size_;
-  // Load bias.
   ElfW(Addr) load_bias_;
 
-  // Loaded phdr.
   const ElfW(Phdr)* loaded_phdr_;
 
-  // Is map owned by the caller
   bool mapped_by_caller_;
 };
 

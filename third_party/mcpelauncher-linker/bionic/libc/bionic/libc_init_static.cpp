@@ -51,9 +51,6 @@
 #include <sanitizer/hwasan_interface.h>
 #endif
 
-// Leave the variable uninitialized for the sake of the dynamic loader, which
-// links in this file. The loader will initialize this variable before
-// relocating itself.
 #if defined(__i386__)
 __LIBC_HIDDEN__ void* __libc_sysinfo;
 #endif
@@ -61,7 +58,6 @@ __LIBC_HIDDEN__ void* __libc_sysinfo;
 extern "C" int __cxa_atexit(void (*)(void *), void *, void *);
 
 static void call_array(void(**list)()) {
-  // First element is -1, list is null-terminated
   while (*++list) {
     (*list)();
   }
@@ -72,13 +68,6 @@ extern __LIBC_HIDDEN__ __attribute__((weak)) ElfW(Rela) __rela_iplt_start[], __r
 
 static void call_ifunc_resolvers() {
   if (__rela_iplt_start == nullptr || __rela_iplt_end == nullptr) {
-    // These symbols are not emitted by gold. Gold has code to do so, but for
-    // whatever reason it is not being run. In these cases ifuncs cannot be
-    // resolved, so we do not support using ifuncs in static executables linked
-    // with gold.
-    //
-    // Since they are weak, they will be non-null when linked with bfd/lld and
-    // null when linked with gold.
     return;
   }
 
@@ -93,13 +82,6 @@ extern __LIBC_HIDDEN__ __attribute__((weak)) ElfW(Rel) __rel_iplt_start[], __rel
 
 static void call_ifunc_resolvers() {
   if (__rel_iplt_start == nullptr || __rel_iplt_end == nullptr) {
-    // These symbols are not emitted by gold. Gold has code to do so, but for
-    // whatever reason it is not being run. In these cases ifuncs cannot be
-    // resolved, so we do not support using ifuncs in static executables linked
-    // with gold.
-    //
-    // Since they are weak, they will be non-null when linked with bfd/lld and
-    // null when linked with gold.
     return;
   }
 
@@ -123,7 +105,6 @@ static void apply_gnu_relro() {
     ElfW(Addr) seg_page_start = PAGE_START(phdr->p_vaddr);
     ElfW(Addr) seg_page_end = PAGE_END(phdr->p_vaddr + phdr->p_memsz);
 
-    // Check return value here? What do we do if we fail?
     mprotect(reinterpret_cast<void*>(seg_page_start), seg_page_end - seg_page_start, PROT_READ);
   }
 }
@@ -151,7 +132,6 @@ static void layout_static_tls(KernelArgumentBlock& args) {
   } else {
     layout.reserve_exe_segment_and_tcb(nullptr, progname);
   }
-  // Enable the fast path in __tls_get_addr.
   __libc_tls_generation_copy = modules.generation;
 
   layout.finish_layout();
@@ -164,7 +144,6 @@ __noreturn static void __real_libc_init(void *raw_args,
                                         bionic_tcb* temp_tcb) {
   BIONIC_STOP_UNWIND;
 
-  // Initialize TLS early so system calls and errno work.
   KernelArgumentBlock args(raw_args);
   __libc_init_main_thread_early(args, temp_tcb);
   __libc_init_main_thread_late();
@@ -179,15 +158,10 @@ __noreturn static void __real_libc_init(void *raw_args,
   call_ifunc_resolvers();
   apply_gnu_relro();
 
-  // Several Linux ABIs don't pass the onexit pointer, and the ones that
-  // do never use it.  Therefore, we ignore it.
 
   call_array(structors->preinit_array);
   call_array(structors->init_array);
 
-  // The executable may have its own destructors listed in its .fini_array
-  // so we need to ensure that these are called when the program exits
-  // normally.
   if (structors->fini_array != nullptr) {
     __cxa_atexit(__libc_fini,structors->fini_array,nullptr);
   }
@@ -197,10 +171,6 @@ __noreturn static void __real_libc_init(void *raw_args,
 
 extern "C" void __hwasan_init_static();
 
-// This __libc_init() is only used for static executables, and is called from crtbegin.c.
-//
-// The 'structors' parameter contains pointers to various initializer
-// arrays that must be run before the program's 'main' routine is launched.
 __attribute__((no_sanitize("hwaddress")))
 __noreturn void __libc_init(void* raw_args,
                             void (*onexit)(void) __unused,
@@ -208,13 +178,8 @@ __noreturn void __libc_init(void* raw_args,
                             structors_array_t const * const structors) {
   bionic_tcb temp_tcb = {};
 #if __has_feature(hwaddress_sanitizer)
-  // Install main thread TLS early. It will be initialized later in __libc_init_main_thread. For now
-  // all we need is access to TLS_SLOT_SANITIZER.
   __set_tls(&temp_tcb.tls_slot(0));
-  // Initialize HWASan enough to run instrumented code. This sets up TLS_SLOT_SANITIZER, among other
-  // things.
   __hwasan_init_static();
-  // We are ready to run HWASan-instrumented code, proceed with libc initialization...
 #endif
   __real_libc_init(raw_args, onexit, slingshot, structors, &temp_tcb);
 }
@@ -229,9 +194,6 @@ extern "C" void android_set_application_target_sdk_version(int target) {
   g_target_sdk_version = target;
 }
 
-// This function is called in the dynamic linker before ifunc resolvers have run, so this file is
-// compiled with -ffreestanding to avoid implicit string.h function calls. (It shouldn't strictly
-// be necessary, though.)
 __LIBC_HIDDEN__ libc_shared_globals* __libc_shared_globals() {
   static libc_shared_globals globals;
   return &globals;

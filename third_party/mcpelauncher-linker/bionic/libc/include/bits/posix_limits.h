@@ -39,53 +39,50 @@
 #define __BIONIC_POSIX_FEATURE_SINCE(level) \
     (((__ANDROID_API__) >= level) ? _POSIX_VERSION : __BIONIC_POSIX_FEATURE_MISSING)
 
-/* Availability macros. */
-/* See http://man7.org/linux/man-pages/man7/posixoptions.7.html for documentation. */
-/* Keep this list sorted by name. */
-#define _POSIX_ADVISORY_INFO __BIONIC_POSIX_FEATURE_SINCE(23) /* posix_memadvise arrived late. */
+#define _POSIX_ADVISORY_INFO __BIONIC_POSIX_FEATURE_SINCE(23)
 #define _POSIX_ASYNCHRONOUS_IO __BIONIC_POSIX_FEATURE_MISSING
 #define _POSIX_BARRIERS __BIONIC_POSIX_FEATURE_SINCE(24)
-#define _POSIX_CHOWN_RESTRICTED 1 /* chown/fchown require appropriate privileges. */
-#define _POSIX_CLOCK_SELECTION __BIONIC_POSIX_FEATURE_SINCE(21) /* clock_nanosleep/pthread_condattr_getclock/pthread_condattr_setclock. */
-#define _POSIX_CPUTIME _POSIX_VERSION /* CLOCK_PROCESS_CPUTIME_ID. */
-#define _POSIX_FSYNC _POSIX_VERSION /* fsync. */
+#define _POSIX_CHOWN_RESTRICTED 1
+#define _POSIX_CLOCK_SELECTION __BIONIC_POSIX_FEATURE_SINCE(21)
+#define _POSIX_CPUTIME _POSIX_VERSION
+#define _POSIX_FSYNC _POSIX_VERSION
 #define _POSIX_IPV6 _POSIX_VERSION
-#define _POSIX_JOB_CONTROL __BIONIC_POSIX_FEATURE_SINCE(21) /* setpgid/tcdrain/tcflush/tcgetpgrp/tcsendbreak/tcsetattr/tcsetpgrp. */
-#define _POSIX_MAPPED_FILES _POSIX_VERSION /* mmap/msync/munmap. */
-#define _POSIX_MEMLOCK __BIONIC_POSIX_FEATURE_SINCE(17) /* mlockall/munlockall. */
-#define _POSIX_MEMLOCK_RANGE _POSIX_VERSION /* mlock/munlock. */
-#define _POSIX_MEMORY_PROTECTION _POSIX_VERSION /* mprotect. */
+#define _POSIX_JOB_CONTROL __BIONIC_POSIX_FEATURE_SINCE(21)
+#define _POSIX_MAPPED_FILES _POSIX_VERSION
+#define _POSIX_MEMLOCK __BIONIC_POSIX_FEATURE_SINCE(17)
+#define _POSIX_MEMLOCK_RANGE _POSIX_VERSION
+#define _POSIX_MEMORY_PROTECTION _POSIX_VERSION
 #define _POSIX_MESSAGE_PASSING __BIONIC_POSIX_FEATURE_MISSING
-#define _POSIX_MONOTONIC_CLOCK _POSIX_VERSION /* CLOCK_MONOTONIC. */
-#define _POSIX_NO_TRUNC 1 /* Over-long pathnames return errors. */
+#define _POSIX_MONOTONIC_CLOCK _POSIX_VERSION
+#define _POSIX_NO_TRUNC 1
 #define _POSIX_PRIORITIZED_IO __BIONIC_POSIX_FEATURE_MISSING
-#define _POSIX_PRIORITY_SCHEDULING _POSIX_VERSION /* sched_*. */
+#define _POSIX_PRIORITY_SCHEDULING _POSIX_VERSION
 #define _POSIX_RAW_SOCKETS _POSIX_VERSION
-#define _POSIX_READER_WRITER_LOCKS _POSIX_VERSION /* pthread_rwlock*. */
-#define _POSIX_REALTIME_SIGNALS __BIONIC_POSIX_FEATURE_SINCE(23) /* sigqueue/sigtimedwait/sigwaitinfo. */
+#define _POSIX_READER_WRITER_LOCKS _POSIX_VERSION
+#define _POSIX_REALTIME_SIGNALS __BIONIC_POSIX_FEATURE_SINCE(23)
 #define _POSIX_REGEXP 1
 #define _POSIX_SAVED_IDS 1
-#define _POSIX_SEMAPHORES _POSIX_VERSION /* sem_*. */
-#define _POSIX_SHARED_MEMORY_OBJECTS __BIONIC_POSIX_FEATURE_MISSING /* mmap/munmap are implemented, but shm_open/shm_unlink are not. */
-#define _POSIX_SHELL 1 /* system. */
-#define _POSIX_SPAWN __BIONIC_POSIX_FEATURE_SINCE(28) /* <spawn.h> */
-#define _POSIX_SPIN_LOCKS __BIONIC_POSIX_FEATURE_SINCE(24) /* pthread_spin_*. */
-#define _POSIX_SPORADIC_SERVER __BIONIC_POSIX_FEATURE_MISSING /* No SCHED_SPORADIC. */
+#define _POSIX_SEMAPHORES _POSIX_VERSION
+#define _POSIX_SHARED_MEMORY_OBJECTS __BIONIC_POSIX_FEATURE_MISSING
+#define _POSIX_SHELL 1
+#define _POSIX_SPAWN __BIONIC_POSIX_FEATURE_SINCE(28)
+#define _POSIX_SPIN_LOCKS __BIONIC_POSIX_FEATURE_SINCE(24)
+#define _POSIX_SPORADIC_SERVER __BIONIC_POSIX_FEATURE_MISSING
 #define _POSIX_SYNCHRONIZED_IO _POSIX_VERSION
-#define _POSIX_THREAD_ATTR_STACKADDR _POSIX_VERSION /* Strictly, we're missing the deprecated pthread_attr_getstackaddr/pthread_attr_setstackaddr, but we do have pthread_attr_getstack/pthread_attr_setstack. */
-#define _POSIX_THREAD_ATTR_STACKSIZE _POSIX_VERSION /* pthread_attr_getstack/pthread_attr_getstacksize/pthread_attr_setstack/pthread_attr_setstacksize. */
-#define _POSIX_THREAD_CPUTIME _POSIX_VERSION /* CLOCK_THREAD_CPUTIME_ID. */
+#define _POSIX_THREAD_ATTR_STACKADDR _POSIX_VERSION
+#define _POSIX_THREAD_ATTR_STACKSIZE _POSIX_VERSION
+#define _POSIX_THREAD_CPUTIME _POSIX_VERSION
 #define _POSIX_THREAD_PRIO_INHERIT __BIONIC_POSIX_FEATURE_MISSING
 #define _POSIX_THREAD_PRIO_PROTECT __BIONIC_POSIX_FEATURE_MISSING
-#define _POSIX_THREAD_PRIORITY_SCHEDULING _POSIX_VERSION /* Strictly, pthread_attr_getinheritsched/pthread_attr_setinheritsched arrived in 28. */
+#define _POSIX_THREAD_PRIORITY_SCHEDULING _POSIX_VERSION
 #define _POSIX_THREAD_PROCESS_SHARED _POSIX_VERSION
 #define _POSIX_THREAD_ROBUST_PRIO_INHERIT __BIONIC_POSIX_FEATURE_MISSING
 #define _POSIX_THREAD_ROBUST_PRIO_PROTECT __BIONIC_POSIX_FEATURE_MISSING
 #define _POSIX_THREAD_SAFE_FUNCTIONS _POSIX_VERSION
-#define _POSIX_THREAD_SPORADIC_SERVER __BIONIC_POSIX_FEATURE_MISSING /* No SCHED_SPORADIC. */
-#define _POSIX_THREADS _POSIX_VERSION /* Strictly, pthread_cancel/pthread_testcancel are missing. */
-#define _POSIX_TIMEOUTS __BIONIC_POSIX_FEATURE_SINCE(21) /* pthread_mutex_timedlock arrived late. */
-#define _POSIX_TIMERS _POSIX_VERSION /* clock_getres/clock_gettime/clock_settime/nanosleep/timer_create/timer_delete/timer_gettime/timer_getoverrun/timer_settime. */
+#define _POSIX_THREAD_SPORADIC_SERVER __BIONIC_POSIX_FEATURE_MISSING
+#define _POSIX_THREADS _POSIX_VERSION
+#define _POSIX_TIMEOUTS __BIONIC_POSIX_FEATURE_SINCE(21)
+#define _POSIX_TIMERS _POSIX_VERSION
 #define _POSIX_TRACE __BIONIC_POSIX_FEATURE_MISSING
 #define _POSIX_TRACE_EVENT_FILTER __BIONIC_POSIX_FEATURE_MISSING
 #define _POSIX_TRACE_INHERIT __BIONIC_POSIX_FEATURE_MISSING
@@ -124,8 +121,6 @@
 #define _XOPEN_STREAMS              __BIONIC_POSIX_FEATURE_MISSING
 #define _XOPEN_UNIX                 1
 
-/* Minimum values for other maxima. These numbers are simply lower bounds mandated by POSIX. */
-/* The constant values here are explicitly specified by POSIX, not implementation dependent. */
 #define _POSIX_AIO_LISTIO_MAX       2
 #define _POSIX_AIO_MAX              1
 #define _POSIX_ARG_MAX              4096

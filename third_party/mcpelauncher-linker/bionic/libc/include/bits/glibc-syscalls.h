@@ -1,4 +1,3 @@
-/* Generated file. Do not edit. */
 #pragma once
 #if defined(__NR__llseek)
   #define SYS__llseek __NR__llseek

@@ -38,8 +38,6 @@ TEST(mapped_file, smoke) {
 }
 
 TEST(mapped_file, zero_length_mapping) {
-  // http://b/119818070 "app crashes when reading asset of zero length".
-  // mmap fails with EINVAL for a zero length region.
   TemporaryFile tf;
   ASSERT_TRUE(tf.fd != -1);
 

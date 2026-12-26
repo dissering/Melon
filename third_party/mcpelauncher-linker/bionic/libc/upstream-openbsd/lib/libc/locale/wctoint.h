@@ -1,5 +1,3 @@
-/*	$OpenBSD: wctoint.h,v 1.2 2015/09/13 11:38:08 guenther Exp $	*/
-/* $NetBSD: __wctoint.h,v 1.1 2001/09/28 11:25:37 yamt Exp $ */
 
 /*-
  * Copyright (c)2001 Citrus Project,
@@ -72,7 +70,7 @@ wctoint(wchar_t wc)
 	case L'X': case L'x': n = 33; break;
 	case L'Y': case L'y': n = 34; break;
 	case L'Z': case L'z': n = 35; break;
-	default: n = -1; break; /* error */
+	default: n = -1; break;
 	}
 
 	return n;

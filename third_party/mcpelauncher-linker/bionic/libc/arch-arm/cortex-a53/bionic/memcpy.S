@@ -59,11 +59,8 @@
         .syntax unified
         .fpu    neon
 
-        // To avoid warning about deprecated instructions, add an explicit
-        // arch. The code generated is exactly the same.
         .arch armv7-a
 
-// Prototype: void *memcpy (void *dst, const void *src, size_t count).
 ENTRY(__memcpy_a53)
         pld     [r1, #64]
         push    {r0, lr}

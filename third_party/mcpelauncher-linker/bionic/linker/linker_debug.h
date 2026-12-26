@@ -28,14 +28,7 @@
 
 #pragma once
 
-// You can increase the verbosity of debug traces by defining the LD_DEBUG
-// environment variable to a numeric value from 0 to 2 (corresponding to
-// INFO, TRACE, and DEBUG calls in the source). This will only
-// affect new processes being launched.
 
-// By default, traces are sent to logcat, with the "linker" tag. You can
-// change this to go to stdout instead by setting the definition of
-// LINKER_DEBUG_TO_LOG to 0.
 #define LINKER_DEBUG_TO_LOG  1
 
 #define TRACE_DEBUG          1
@@ -45,12 +38,6 @@
 #define TIMING               0
 #define STATS                0
 
-/*********************************************************************
- * You shouldn't need to modify anything below unless you are adding
- * more debugging information.
- *
- * To enable/disable specific debug options, change the defines above
- *********************************************************************/
 
 #include <stdarg.h>
 #include <unistd.h>
@@ -79,8 +66,8 @@ __LIBC_HIDDEN__ void linker_log(int prio, const char* fmt, ...) __printflike(2, 
 
 #if TRACE_DEBUG
 #define DEBUG(x...)          _PRINTVF(LINKER_VERBOSITY_DEBUG, "DEBUG: " x)
-#else /* !TRACE_DEBUG */
+#else
 #define DEBUG(x...)          do {} while (0)
-#endif /* TRACE_DEBUG */
+#endif
 
 #define TRACE_TYPE(t, x...)   do { if (DO_TRACE_##t) { TRACE(x); } } while (0)

@@ -29,18 +29,14 @@ TEST(sys_epoll, smoke) {
   ASSERT_NE(-1, epoll_fd) << strerror(errno);
   epoll_event events[1];
 
-  // Regular epoll_wait.
   ASSERT_EQ(0, epoll_wait(epoll_fd, events, 1, 1));
 
-  // epoll_pwait without a sigset (which is equivalent to epoll_wait).
   ASSERT_EQ(0, epoll_pwait(epoll_fd, events, 1, 1, nullptr));
 
 #if defined(__BIONIC__)
-  // epoll_pwait64 without a sigset (which is equivalent to epoll_wait).
   ASSERT_EQ(0, epoll_pwait64(epoll_fd, events, 1, 1, nullptr));
 #endif
 
-  // epoll_pwait with a sigset.
   sigset_t ss;
   sigemptyset(&ss);
   sigaddset(&ss, SIGPIPE);
@@ -62,16 +58,13 @@ TEST(sys_epoll, epoll_event_data) {
 
   const uint64_t expected = 0x123456789abcdef0;
 
-  // Get ready to poll on read end of pipe.
   epoll_event ev;
   ev.events = EPOLLIN;
   ev.data.u64 = expected;
   ASSERT_NE(-1, epoll_ctl(epoll_fd, EPOLL_CTL_ADD, fds[0], &ev));
 
-  // Ensure there's something in the pipe.
   ASSERT_EQ(1, write(fds[1], "\n", 1));
 
-  // Poll.
   epoll_event events[1];
   ASSERT_EQ(1, epoll_wait(epoll_fd, events, 1, 1));
   ASSERT_EQ(expected, events[0].data.u64);

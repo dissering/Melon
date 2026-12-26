@@ -1,4 +1,3 @@
-/*	$OpenBSD: fvwrite.h,v 1.7 2015/08/27 04:37:09 guenther Exp $	*/
 
 /*-
  * Copyright (c) 1990, 1993
@@ -32,4 +31,3 @@
  * SUCH DAMAGE.
  */
 
-/* Moved to "local.h". */

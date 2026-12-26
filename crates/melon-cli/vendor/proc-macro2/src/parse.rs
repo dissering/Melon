@@ -138,13 +138,13 @@ fn block_comment(input: Cursor) -> PResult<&str> {
     while i < upper {
         if bytes[i] == b'/' && bytes[i + 1] == b'*' {
             depth += 1;
-            i += 1; // eat '*'
+            i += 1;
         } else if bytes[i] == b'*' && bytes[i + 1] == b'/' {
             depth -= 1;
             if depth == 0 {
                 return Ok((input.advance(i + 2), &input.rest[..i + 2]));
             }
-            i += 1; // eat '/'
+            i += 1;
         }
         i += 1;
     }
@@ -153,7 +153,6 @@ fn block_comment(input: Cursor) -> PResult<&str> {
 }
 
 fn is_whitespace(ch: char) -> bool {
-    // Rust treats left-to-right mark and right-to-left mark as whitespace
     ch.is_whitespace() || ch == '\u{200e}' || ch == '\u{200f}'
 }
 
@@ -164,8 +163,6 @@ fn word_break(input: Cursor) -> Result<Cursor, Reject> {
     }
 }
 
-// Rustc's representation of a macro expansion error in expression position or
-// type position.
 const ERROR: &str = "(/*ERROR*/)";
 
 pub(crate) fn token_stream(mut input: Cursor) -> Result<TokenStream, LexError> {
@@ -264,7 +261,6 @@ fn lex_error(cursor: Cursor) -> LexError {
 
 fn leaf_token(input: Cursor) -> PResult<TokenTree> {
     if let Ok((input, l)) = literal(input) {
-        // must be parsed before ident
         Ok((input, TokenTree::Literal(crate::Literal::_new_fallback(l))))
     } else if let Ok((input, p)) = punct(input) {
         Ok((input, TokenTree::Punct(p)))
@@ -475,7 +471,6 @@ fn delimiter_of_raw_string(input: Cursor) -> PResult<&str> {
         match byte {
             b'"' => {
                 if i > 255 {
-                    // https://github.com/rust-lang/rust/pull/95251
                     return Err(Reject);
                 }
                 return Ok((input.advance(i + 1), &input.rest[..i]));
@@ -889,7 +884,6 @@ fn punct(input: Cursor) -> PResult<Punct> {
 
 fn punct_char(input: Cursor) -> PResult<char> {
     if input.starts_with("//") || input.starts_with("/*") {
-        // Do not accept `/` of a comment as a punct.
         return Err(Reject);
     }
 

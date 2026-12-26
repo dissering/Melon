@@ -14,27 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-###  Usage: generate_uapi_headers.sh [<options>]
-###
-###  This script is used to get a copy of the uapi kernel headers
-###  from an android kernel tree and copies them into an android source
-###  tree without any processing. The script also creates all of the
-###  generated headers and copies them into the android source tree.
-###
-###  Options:
-###   --skip-generation
-###     Skip the step that generates all of the include files.
-###   --download-kernel
-###     Automatically create a temporary git repository and check out the
-###     linux kernel source code at TOT.
-###   --use-kernel-dir <DIR>
-###     Do not check out the kernel source, use the kernel directory
-###     pointed to by <DIR>.
-###   --verify-modified-headers-only <DIR>
-###     Do not build anything, simply verify that the set of modified
-###     kernel headers have not changed.
 
-# Terminate the script if any command fails.
 set -eE
 
 TMPDIR=""
@@ -69,7 +49,6 @@ function copy_hdrs () {
 
   local search_dirs=()
 
-  # This only works if none of the filenames have spaces.
   for file in $(ls -d ${src_dir}/* 2> /dev/null); do
     if [[ -d "${file}" ]]; then
       search_dirs+=("${file}")
@@ -92,10 +71,8 @@ function copy_if_exists () {
 
   mkdir -p ${tgt_dir}
 
-  # This only works if none of the filenames have spaces.
   for file in $(ls -d ${src_dir}/* 2> /dev/null); do
     if [[ -f  "${file}" ]] && [[ "${file}" =~ .h$ ]]; then
-      # Check that this file exists in check_dir.
       header=$(basename ${file})
       if [[ -f "${check_dir}/${header}" ]]; then
         cp ${file} ${tgt_dir}
@@ -111,7 +88,6 @@ function verify_modified_hdrs () {
 
   local search_dirs=()
 
-  # This only works if none of the filenames have spaces.
   for file in $(ls -d ${src_dir}/* 2> /dev/null); do
     if [[ -d "${file}" ]]; then
       search_dirs+=("${file}")
@@ -134,7 +110,6 @@ function verify_modified_hdrs () {
 }
 
 trap cleanup EXIT
-# This automatically triggers a call to cleanup.
 trap "exit 1" HUP INT TERM TSTP
 
 while [ $# -gt 0 ]; do
@@ -210,7 +185,6 @@ else
 fi
 
 if [[ ${VERIFY_HEADERS_ONLY} -eq 1 ]]; then
-  # Verify if modified headers have changed.
   verify_modified_hdrs "${KERNEL_DIR}/include/scsi" \
                        "${ANDROID_KERNEL_DIR}/scsi" \
                        "${KERNEL_DIR}"
@@ -218,58 +192,43 @@ if [[ ${VERIFY_HEADERS_ONLY} -eq 1 ]]; then
 fi
 
 if [[ ${SKIP_GENERATION} -eq 0 ]]; then
-  # Clean up any leftover headers.
   make distclean
 
-  # Build all of the generated headers.
   for arch in "${ARCH_LIST[@]}"; do
     echo "Generating headers for arch ${arch}"
     make ARCH=${arch} headers_install
   done
 fi
 
-# Completely delete the old original headers so that any deleted/moved
-# headers are also removed.
 rm -rf "${ANDROID_KERNEL_DIR}/uapi"
 mkdir -p "${ANDROID_KERNEL_DIR}/uapi"
 
 cd ${ANDROID_BUILD_TOP}
 
-# Copy all of the include/uapi files to the kernel headers uapi directory.
 copy_hdrs "${KERNEL_DIR}/include/uapi" "${ANDROID_KERNEL_DIR}/uapi"
 
-# Copy the staging files to uapi/linux.
 copy_hdrs "${KERNEL_DIR}/drivers/staging/android/uapi" \
           "${ANDROID_KERNEL_DIR}/uapi/linux" "no-copy-dirs"
 
-# Remove ion.h, it's not fully supported by the upstream kernel (see b/77976082).
 rm -f "${ANDROID_KERNEL_DIR}/uapi/linux/ion.h"
 
-# Copy the generated headers.
 copy_hdrs "${KERNEL_DIR}/include/generated/uapi" \
           "${ANDROID_KERNEL_DIR}/uapi"
 
 for arch in "${ARCH_LIST[@]}"; do
-  # Copy arch headers.
   copy_hdrs "${KERNEL_DIR}/arch/${arch}/include/uapi" \
             "${ANDROID_KERNEL_DIR}/uapi/asm-${arch}"
-  # Copy the generated arch headers.
   copy_hdrs "${KERNEL_DIR}/arch/${arch}/include/generated/uapi" \
             "${ANDROID_KERNEL_DIR}/uapi/asm-${arch}"
 
-  # Special copy of generated header files from arch/<ARCH>/generated/asm that
-  # also exist in uapi/asm-generic.
   copy_if_exists "${KERNEL_DIR}/include/uapi/asm-generic" \
                  "${KERNEL_DIR}/arch/${arch}/include/generated/asm" \
                  "${ANDROID_KERNEL_DIR}/uapi/asm-${arch}/asm"
 done
 
-# The arm types.h uapi header is not properly being generated, so copy it
-# directly.
 cp "${KERNEL_DIR}/include/uapi/asm-generic/types.h" \
    "${ANDROID_KERNEL_DIR}/uapi/asm-arm/asm"
 
-# Verify if modified headers have changed.
 verify_modified_hdrs "${KERNEL_DIR}/include/scsi" \
                      "${ANDROID_KERNEL_DIR}/scsi" \
                      "${KERNEL_DIR}"

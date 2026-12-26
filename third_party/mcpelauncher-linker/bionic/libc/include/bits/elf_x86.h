@@ -1,9 +1,7 @@
-/*	$NetBSD: elf_machdep.h,v 1.12 2016/02/02 20:16:59 christos Exp $	*/
 
 #ifndef _X86_ELF_MACHDEP_H_
 #define _X86_ELF_MACHDEP_H_
 
-/* i386 relocations */
 #define	R_386_NONE	0
 #define	R_386_32	1
 #define	R_386_PC32	2
@@ -17,7 +15,6 @@
 #define	R_386_GOTPC	10
 #define	R_386_32PLT	11
 
-/* TLS relocations */
 #define	R_386_TLS_TPOFF	14
 #define	R_386_TLS_IE	15
 #define	R_386_TLS_GOTIE	16
@@ -25,13 +22,11 @@
 #define	R_386_TLS_GD	18
 #define	R_386_TLS_LDM	19
 
-/* The following relocations are GNU extensions. */
 #define	R_386_16	20
 #define	R_386_PC16	21
 #define	R_386_8		22
 #define	R_386_PC8	23
 
-/* More TLS relocations */
 #define	R_386_TLS_GD_32		24
 #define	R_386_TLS_GD_PUSH	25
 #define	R_386_TLS_GD_CALL	26
@@ -49,7 +44,6 @@
 
 #define R_386_SIZE32		38
 
-/* More TLS relocations */
 #define	R_386_TLS_GOTDESC	39
 #define	R_386_TLS_DESC_CALL	40
 #define	R_386_TLS_DESC		41

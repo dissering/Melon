@@ -118,7 +118,6 @@ struct OwnedHostAbiProfile {
   std::string reference_build_id;
   std::string reference_payload_sha256;
   std::vector<uintptr_t> derivation_code_rvas;
-  // The init-array index of each constructor anchor, ascending.
   std::vector<size_t> constructor_anchor_indexes;
 
   void BindViews() {
@@ -379,9 +378,6 @@ bool ParseRanges(const Json& object, const char* name, std::size_t init_count,
   return true;
 }
 
-// The "profile" object external sidecars and catalog entries share. Built-in
-// profiles may leave the allocator object and empty string slots unset;
-// ARM64 2.748 has neither.
 bool ParseProfileBody(const Json& profile_json, bool allow_unset_seed_slots,
                       HostAbiProfile* profile,
                       std::array<std::string, kMaxHostBridgeEntries>* labels,
@@ -512,7 +508,6 @@ bool ParseProfileBody(const Json& profile_json, bool allow_unset_seed_slots,
       data_seeds.arena_table_slot,
       profile->native_pre_jni_bootstrap.registry_slot,
   };
-  // Only an unset optional slot is zero.
   writable_slots.erase(
       std::remove(writable_slots.begin(), writable_slots.end(), 0U),
       writable_slots.end());
@@ -619,8 +614,6 @@ std::unique_ptr<OwnedHostAbiProfile> ParseProfile(const Json& root,
     *error = "external host ABI profile has invalid constructor anchors";
     return nullptr;
   }
-  // Four anchors keyed by init-array index, among the first six leading
-  // entries (2..7). Up to 2.742 they are 2..5; 2.746 has 2, 3, 4 and 6.
   constexpr size_t kAnchorCount = 4;
   constexpr size_t kFirstAnchorIndex = 2;
   constexpr size_t kAnchorWindow = 6;
@@ -648,11 +641,6 @@ std::unique_ptr<OwnedHostAbiProfile> ParseProfile(const Json& root,
     return nullptr;
   }
   owned->BindViews();
-  // The verified constructor layout is the same on both guest ABIs. Payloads
-  // differ in the order of the four leading constructors, and the guest ABIs
-  // differ in the index the native replay starts at.
-  // derivation_code_rvas holds three initializer anchors, then the anchors of
-  // the four leading constructors in .init_array order.
   constexpr size_t kJniSingletonAnchor = 2;
   constexpr size_t kFirstConstructorAnchor = 3;
   constexpr size_t kConstructorAnchors = 4;
@@ -938,7 +926,6 @@ bool ValidateCanaryAttestation(const std::string& attestation_path,
       attestation_runtime_build_id != runtime_build_id ||
       !ReadRequiredString(attestation, "readiness_log_sha256",
                           &readiness_log_sha256) ||
-      // A run that did not pass has no log to bind.
       (status == "passed" ? !IsLowerHex(readiness_log_sha256, 64)
                           : !readiness_log_sha256.empty())) {
     *error = "canary attestation does not match the exact approval evidence";
@@ -1155,7 +1142,7 @@ ExternalHostAbiProfileResult RegisterProfile(
   return {registered, payload_sha256, profile_sha256, {}};
 }
 
-}  // namespace
+}
 
 FileSha256Result ComputeFileSha256(const std::string& path) {
   std::ifstream input(path, std::ios::binary);
@@ -1367,7 +1354,6 @@ void SetHostAbiProfileHashingFaultForTesting(bool enabled) noexcept {
 }
 
 void ResetLoadedExternalHostAbiProfilesForTesting() noexcept {
-  // Unregistered profiles stay allocated so pointers a test kept stay valid.
   static std::vector<std::unique_ptr<OwnedHostAbiProfile>> unregistered;
   std::lock_guard<std::mutex> lock(g_external_profiles_mutex);
   for (auto& profile : g_external_profiles) {
@@ -1447,4 +1433,4 @@ const HostAbiProfile* HostAbiProfileCatalog::Find(
   return nullptr;
 }
 
-}  // namespace melon::compat
+}

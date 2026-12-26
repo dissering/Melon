@@ -30,15 +30,8 @@
 
 extern const char linker_offset;
 
-// This will be replaced by host_bionic_inject, but must be non-zero
-// here so that it's placed in the data section.
 uintptr_t original_start = 42;
 
-/* Find the load bias and base address of an executable or shared object loaded
- * by the kernel. The ELF file's PHDR table must have a PT_PHDR entry.
- *
- * A VDSO doesn't have a PT_PHDR entry in its PHDR table.
- */
 static void get_elf_base_from_phdr(const ElfW(Phdr)* phdr_table, size_t phdr_count,
                                    ElfW(Addr)* base, ElfW(Addr)* load_bias) {
   for (size_t i = 0; i < phdr_count; ++i) {
@@ -50,10 +43,6 @@ static void get_elf_base_from_phdr(const ElfW(Phdr)* phdr_table, size_t phdr_cou
   }
 }
 
-/*
- * This is the entry point for the linker wrapper, which finds
- * the real linker, then bootstraps into it.
- */
 extern "C" ElfW(Addr) __linker_init(void* raw_args) {
   KernelArgumentBlock args(raw_args);
 
@@ -68,15 +57,12 @@ extern "C" ElfW(Addr) __linker_init(void* raw_args) {
 
   for (ElfW(auxv_t)* v = args.auxv; v->a_type != AT_NULL; ++v) {
     if (v->a_type == AT_BASE) {
-      // Set AT_BASE to the embedded linker
       v->a_un.a_val = linker_addr;
     }
     if (v->a_type == AT_ENTRY) {
-      // Set AT_ENTRY to the proper entry point
       v->a_un.a_val = base_addr + original_start;
     }
   }
 
-  // Return address of linker entry point
   return linker_addr + linker_entry_offset;
 }

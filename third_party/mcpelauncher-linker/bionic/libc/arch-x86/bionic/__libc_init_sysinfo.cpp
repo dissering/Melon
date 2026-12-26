@@ -29,8 +29,6 @@
 #include "private/bionic_auxv.h"
 #include "private/bionic_globals.h"
 
-// This file is compiled without stack protection, because it runs before TLS
-// has been set up.
 
 __LIBC_HIDDEN__ __attribute__((__naked__)) void __libc_int0x80() {
   __asm__ volatile("int $0x80; ret");
@@ -41,7 +39,6 @@ __LIBC_HIDDEN__ void __libc_init_sysinfo() {
   __libc_sysinfo = reinterpret_cast<void*>(__bionic_getauxval(AT_SYSINFO, dummy));
 }
 
-// TODO: lose this function and just access __libc_sysinfo directly.
 __LIBC_HIDDEN__ extern "C" void* __kernel_syscall() {
   return __libc_sysinfo;
 }

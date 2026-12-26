@@ -43,21 +43,17 @@
 
 __BEGIN_DECLS
 
-/* The kernel headers define SIG_DFL (0) and SIG_IGN (1) but not SIG_HOLD, since
- * SIG_HOLD is only used by the deprecated SysV signal API.
- */
 #define SIG_HOLD __BIONIC_CAST(reinterpret_cast, sighandler_t, 2)
 
-/* We take a few real-time signals for ourselves. May as well use the same names as glibc. */
 #define SIGRTMIN (__libc_current_sigrtmin())
 #define SIGRTMAX (__libc_current_sigrtmax())
 int __libc_current_sigrtmin(void) __INTRODUCED_IN(21);
 int __libc_current_sigrtmax(void) __INTRODUCED_IN(21);
 
 extern const char* const sys_siglist[_NSIG];
-extern const char* const sys_signame[_NSIG]; /* BSD compatibility. */
+extern const char* const sys_signame[_NSIG];
 
-#define si_timerid si_tid /* glibc compatibility. */
+#define si_timerid si_tid
 
 int sigaction(int __signal, const struct sigaction* __new_action, struct sigaction* __old_action);
 int sigaction64(int __signal, const struct sigaction64* __new_action, struct sigaction64* __old_action) __INTRODUCED_IN(28);
@@ -77,7 +73,6 @@ int sigfillset64(sigset64_t* __set) __INTRODUCED_IN(28);
 int sigismember(const sigset_t* __set, int __signal) __INTRODUCED_IN(21);
 int sigismember64(const sigset64_t* __set, int __signal) __INTRODUCED_IN(28);
 #else
-// Implemented as static inlines before 21.
 #endif
 
 int sigpending(sigset_t* __set);

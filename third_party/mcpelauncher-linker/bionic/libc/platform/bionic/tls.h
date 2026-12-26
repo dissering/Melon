@@ -34,7 +34,7 @@
 # define __get_tls() ({ void** __val; __asm__("mrc p15, 0, %0, c13, c0, 3" : "=r"(__val)); __val; })
 #elif defined(__mips__)
 # define __get_tls() \
-    /* On mips32r1, this goes via a kernel illegal instruction trap that's optimized for v1. */ \
+     \
     ({ register void** __val asm("v1"); \
        __asm__(".set    push\n" \
                ".set    mips32r2\n" \

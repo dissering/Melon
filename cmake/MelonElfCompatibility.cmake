@@ -11,8 +11,6 @@ find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBELF REQUIRED IMPORTED_TARGET libelf)
 find_package(nlohmann_json CONFIG REQUIRED)
 
-# The built-in HostAbi profiles are the catalog's. Compiling it in keeps them
-# the trust anchor an edited install cannot extend.
 set(MELON_BUILTIN_CATALOG_SOURCE
   "${CMAKE_CURRENT_BINARY_DIR}/generated/melon_builtin_catalog.cc"
 )

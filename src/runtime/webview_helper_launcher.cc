@@ -215,10 +215,6 @@ int ConnectToFreeBsdHost() {
   return descriptor;
 }
 
-// Returns 0 once the helper has closed its end, -1 when nothing is waiting and
-// -2 on an error. A helper that dies with a command unread resets the socket;
-// Linux reports that once and still delivers what the helper had sent, so the
-// read is tried again.
 ssize_t ReceivePacket(WebViewHelperProcess::State *state,
                       std::string *packet) {
   if (!state->tcp) {
@@ -479,7 +475,7 @@ void TerminateAndReapChild(pid_t child) {
   }
 }
 
-} // namespace
+}
 
 bool ValidateWebViewUrl(std::string_view url, std::string *error) {
   const auto fail = [error](const char *message) {
@@ -1100,5 +1096,5 @@ WebViewHelperLaunchResult LaunchWebViewHelper(
   return result;
 }
 
-} // namespace runtime
-} // namespace melon
+}
+}

@@ -46,7 +46,7 @@ int PmsgRead(struct logger_list* logger_list, struct log_msg* log_msg) {
     if (fd < 0) {
       return -errno;
     }
-    if (fd == 0) { /* Argggg */
+    if (fd == 0) {
       fd = open("/sys/fs/pstore/pmsg-ramoops-0", O_RDONLY | O_CLOEXEC);
       close(0);
       if (fd < 0) {
@@ -182,7 +182,6 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
     return -EINVAL;
   }
 
-  /* Add just enough clues in logger_list and transp to make API function */
   memset(&logger_list, 0, sizeof(logger_list));
 
   logger_list.mode = ANDROID_LOG_PSTORE | ANDROID_LOG_NONBLOCK | ANDROID_LOG_RDONLY;
@@ -195,12 +194,10 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
     return -EINVAL;
   }
 
-  /* Initialize name list */
   list_init(&name_list);
 
   ret = SSIZE_MAX;
 
-  /* Validate incoming prefix, shift until it contains only 0 or 1 : or / */
   prefix_len = 0;
   if (prefix) {
     const char *prev = NULL, *last = NULL, *cp = prefix;
@@ -215,7 +212,6 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
     prefix_len = strlen(prefix);
   }
 
-  /* Read the file content */
   log_msg log_msg;
   while (PmsgRead(&logger_list, &log_msg) > 0) {
     const char* cp;
@@ -227,14 +223,12 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
     if (hdr_size != sizeof(log_msg.entry)) {
       continue;
     }
-    /* Check for invalid sequence number */
     if (log_msg.entry.nsec % ANDROID_LOG_PMSG_FILE_SEQUENCE ||
         (log_msg.entry.nsec / ANDROID_LOG_PMSG_FILE_SEQUENCE) >=
             ANDROID_LOG_PMSG_FILE_MAX_SEQUENCE) {
       continue;
     }
 
-    /* Determine if it has <dirbase>:<filebase> format for tag */
     len = log_msg.entry.len - sizeof(prio);
     for (cp = msg + sizeof(prio); *cp && isprint(*cp) && !isspace(*cp) && --len; ++cp) {
       if (*cp == ':') {
@@ -248,13 +242,8 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
       continue;
     }
 
-    /* Filters */
     if (prefix_len && strncmp(msg + sizeof(prio), prefix, prefix_len)) {
       size_t offset;
-      /*
-       *   Allow : to be a synonym for /
-       * Things we do dealing with const char * and do not alloc
-       */
       split = strchr(prefix, ':');
       if (split) {
         continue;
@@ -278,7 +267,6 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
       continue;
     }
 
-    /* check if there is an existing entry */
     list_for_each(node, &name_list) {
       names = node_to_item(node, struct names, node);
       if (!strcmp(names->name, msg + sizeof(prio)) && names->id == log_msg.entry.lid &&
@@ -287,7 +275,6 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
       }
     }
 
-    /* We do not have an existing entry, create and add one */
     if (node == &name_list) {
       static const char numbers[] = "0123456789";
       unsigned long long nl;
@@ -302,25 +289,6 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
       names->id = static_cast<log_id_t>(log_msg.entry.lid);
       names->prio = *msg;
       list_init(&names->content);
-      /*
-       * Insert in reverse numeric _then_ alpha sorted order as
-       * representative of log rotation:
-       *
-       *   log.10
-       *   klog.10
-       *   . . .
-       *   log.2
-       *   klog.2
-       *   log.1
-       *   klog.1
-       *   log
-       *   klog
-       *
-       * thus when we present the content, we are provided the oldest
-       * first, which when 'refreshed' could spill off the end of the
-       * pmsg FIFO but retaining the newest data for last with best
-       * chances to survive.
-       */
       nl = 0;
       cp = strpbrk(names->name, numbers);
       if (cp) {
@@ -349,7 +317,6 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
       list_add_head(node, &names->node);
     }
 
-    /* Remove any file fragments that match our sequence number */
     list_for_each_safe(node, n, &names->content) {
       content = node_to_item(node, struct content, node);
       if (log_msg.entry.nsec == content->entry.nsec) {
@@ -358,7 +325,6 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
       }
     }
 
-    /* Add content */
     content = static_cast<struct content*>(
         calloc(1, sizeof(content->node) + hdr_size + log_msg.entry.len));
     if (!content) {
@@ -367,7 +333,6 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
     }
     memcpy(&content->entry, &log_msg.entry, hdr_size + log_msg.entry.len);
 
-    /* Insert in sequence number sorted order, to ease reconstruction */
     list_for_each_reverse(node, &names->content) {
       if ((node_to_item(node, struct content, node))->entry.nsec < log_msg.entry.nsec) {
         break;
@@ -377,7 +342,6 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
   }
   PmsgClose(&logger_list);
 
-  /* Progress through all the collected files */
   list_for_each_safe(node, n, &name_list) {
     struct listnode *content_node, *m;
     char* buf;
@@ -385,11 +349,10 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
 
     names = node_to_item(node, struct names, node);
 
-    /* Construct content into a linear buffer */
     buf = NULL;
     len = 0;
     sequence = 0;
-    tag_len = strlen(names->name) + sizeof(char); /* tag + nul */
+    tag_len = strlen(names->name) + sizeof(char);
     list_for_each_safe(content_node, m, &names->content) {
       ssize_t add_len;
 
@@ -412,14 +375,12 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
         *buf = '\0';
       }
 
-      /* Missing sequence numbers */
       while (sequence < content->entry.nsec) {
-        /* plus space for enforced nul */
         buf = static_cast<char*>(realloc_or_free(buf, len + sizeof(char) + sizeof(char)));
         if (!buf) {
           break;
         }
-        buf[len] = '\f'; /* Mark missing content with a form feed */
+        buf[len] = '\f';
         buf[++len] = '\0';
         sequence += ANDROID_LOG_PMSG_FILE_SEQUENCE;
       }
@@ -429,7 +390,6 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
         free(content);
         continue;
       }
-      /* plus space for enforced nul */
       buf = static_cast<char*>(realloc_or_free(buf, len + add_len + sizeof(char)));
       if (!buf) {
         ret = -ENOMEM;
@@ -440,7 +400,7 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
       memcpy(buf + len, (char*)&content->entry + content->entry.hdr_size + tag_len + sizeof(prio),
              add_len);
       len += add_len;
-      buf[len] = '\0'; /* enforce trailing hidden nul */
+      buf[len] = '\0';
       sequence = content->entry.nsec + ANDROID_LOG_PMSG_FILE_SEQUENCE;
 
       list_remove(content_node);
@@ -448,9 +408,8 @@ ssize_t __android_log_pmsg_file_read(log_id_t logId, char prio, const char* pref
     }
     if (buf) {
       if (len) {
-        /* Buffer contains enforced trailing nul just beyond length */
         ssize_t r;
-        *strchr(names->name, ':') = '/'; /* Convert back to filename */
+        *strchr(names->name, ':') = '/';
         r = (*fn)(names->id, names->prio, names->name, buf, len, arg);
         if ((ret >= 0) && (r > 0)) {
           if (ret == SSIZE_MAX) {

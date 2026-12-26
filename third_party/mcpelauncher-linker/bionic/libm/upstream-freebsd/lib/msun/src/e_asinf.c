@@ -1,6 +1,3 @@
-/* e_asinf.c -- float version of e_asin.c.
- * Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
- */
 
 /*
  * ====================================================
@@ -20,9 +17,8 @@ __FBSDID("$FreeBSD$");
 #include "math_private.h"
 
 static const float
-one =  1.0000000000e+00, /* 0x3F800000 */
+one =  1.0000000000e+00,
 huge =  1.000e+30,
-	/* coefficient for R(x^2) */
 pS0 =  1.6666586697e-01,
 pS1 = -4.2743422091e-02,
 pS2 = -8.6563630030e-03,
@@ -39,13 +35,13 @@ __ieee754_asinf(float x)
 	int32_t hx,ix;
 	GET_FLOAT_WORD(hx,x);
 	ix = hx&0x7fffffff;
-	if(ix>=0x3f800000) {		/* |x| >= 1 */
-	    if(ix==0x3f800000)		/* |x| == 1 */
-		return x*pio2;		/* asin(+-1) = +-pi/2 with inexact */
-	    return (x-x)/(x-x);		/* asin(|x|>1) is NaN */
-	} else if (ix<0x3f000000) {	/* |x|<0.5 */
-	    if(ix<0x39800000) {		/* |x| < 2**-12 */
-		if(huge+x>one) return x;/* return x with inexact if x!=0*/
+	if(ix>=0x3f800000) {
+	    if(ix==0x3f800000)
+		return x*pio2;
+	    return (x-x)/(x-x);
+	} else if (ix<0x3f000000) {
+	    if(ix<0x39800000) {
+		if(huge+x>one) return x;
 	    }
 	    t = x*x;
 	    p = t*(pS0+t*(pS1+t*pS2));
@@ -53,7 +49,6 @@ __ieee754_asinf(float x)
 	    w = p/q;
 	    return x+x*w;
 	}
-	/* 1> |x|>= 0.5 */
 	w = one-fabsf(x);
 	t = w*(float)0.5;
 	p = t*(pS0+t*(pS1+t*pS2));

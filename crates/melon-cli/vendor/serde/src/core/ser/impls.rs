@@ -2,7 +2,6 @@ use crate::lib::*;
 
 use crate::ser::{Error, Serialize, SerializeTuple, Serializer};
 
-////////////////////////////////////////////////////////////////////////////////
 
 macro_rules! primitive_impl {
     ($ty:ident, $method:ident $($cast:tt)*) => {
@@ -35,7 +34,6 @@ primitive_impl!(f32, serialize_f32);
 primitive_impl!(f64, serialize_f64);
 primitive_impl!(char, serialize_char);
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl Serialize for str {
     #[inline]
@@ -68,7 +66,6 @@ impl<'a> Serialize for fmt::Arguments<'a> {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
 impl Serialize for CStr {
@@ -93,7 +90,6 @@ impl Serialize for CString {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<T> Serialize for Option<T>
 where
@@ -111,7 +107,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<T> Serialize for PhantomData<T>
 where
@@ -126,9 +121,7 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
-// Does not require T: Serialize.
 impl<T> Serialize for [T; 0] {
     #[inline]
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -169,7 +162,6 @@ array_impls! {
     31 32
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<T> Serialize for [T]
 where
@@ -241,7 +233,6 @@ seq_impl! {
     VecDeque<T>
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<Idx> Serialize for Range<Idx>
 where
@@ -259,7 +250,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<Idx> Serialize for RangeFrom<Idx>
 where
@@ -276,7 +266,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<Idx> Serialize for RangeInclusive<Idx>
 where
@@ -294,7 +283,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<Idx> Serialize for RangeTo<Idx>
 where
@@ -311,7 +299,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<T> Serialize for Bound<T>
 where
@@ -333,7 +320,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl Serialize for () {
     #[inline]
@@ -356,7 +342,6 @@ impl Serialize for ! {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 macro_rules! tuple_impls {
     ($($len:expr => ($($n:tt $name:ident)+))+) => {
@@ -418,7 +403,6 @@ tuple_impls! {
     16 => (0 T0 1 T1 2 T2 3 T3 4 T4 5 T5 6 T6 7 T7 8 T8 9 T9 10 T10 11 T11 12 T12 13 T13 14 T14 15 T15)
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 macro_rules! map_impl {
     (
@@ -454,7 +438,6 @@ map_impl! {
     HashMap<K: Eq + Hash, V, H: BuildHasher>
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 macro_rules! deref_impl {
     (
@@ -489,28 +472,12 @@ deref_impl! {
 }
 
 deref_impl! {
-    /// This impl requires the [`"rc"`] Cargo feature of Serde.
-    ///
-    /// Serializing a data structure containing `Rc` will serialize a copy of
-    /// the contents of the `Rc` each time the `Rc` is referenced within the
-    /// data structure. Serialization will not attempt to deduplicate these
-    /// repeated data.
-    ///
-    /// [`"rc"`]: https://serde.rs/feature-flags.html#-features-rc
     #[cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))]
     #[cfg_attr(docsrs, doc(cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))))]
     <T> Serialize for Rc<T> where T: ?Sized + Serialize
 }
 
 deref_impl! {
-    /// This impl requires the [`"rc"`] Cargo feature of Serde.
-    ///
-    /// Serializing a data structure containing `Arc` will serialize a copy of
-    /// the contents of the `Arc` each time the `Arc` is referenced within the
-    /// data structure. Serialization will not attempt to deduplicate these
-    /// repeated data.
-    ///
-    /// [`"rc"`]: https://serde.rs/feature-flags.html#-features-rc
     #[cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))]
     #[cfg_attr(docsrs, doc(cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))))]
     <T> Serialize for Arc<T> where T: ?Sized + Serialize
@@ -522,11 +489,7 @@ deref_impl! {
     <'a, T> Serialize for Cow<'a, T> where T: ?Sized + Serialize + ToOwned
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
-/// This impl requires the [`"rc"`] Cargo feature of Serde.
-///
-/// [`"rc"`]: https://serde.rs/feature-flags.html#-features-rc
 #[cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))]
 #[cfg_attr(
     docsrs,
@@ -544,9 +507,6 @@ where
     }
 }
 
-/// This impl requires the [`"rc"`] Cargo feature of Serde.
-///
-/// [`"rc"`]: https://serde.rs/feature-flags.html#-features-rc
 #[cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))]
 #[cfg_attr(
     docsrs,
@@ -564,7 +524,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 macro_rules! nonzero_integers {
     ($($T:ident,)+) => {
@@ -657,7 +616,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(feature = "result")]
 #[cfg_attr(docsrs, doc(cfg(feature = "result")))]
@@ -679,7 +637,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl Serialize for Duration {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -694,7 +651,6 @@ impl Serialize for Duration {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(feature = "std")]
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
@@ -715,12 +671,7 @@ impl Serialize for SystemTime {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
-/// Serialize a value that implements `Display` as a string, when that string is
-/// statically known to never have more than a constant `MAX_LEN` bytes.
-///
-/// Panics if the `Display` impl tries to write more than `MAX_LEN` bytes.
 #[cfg(any(feature = "std", not(no_core_net)))]
 macro_rules! serialize_display_bounded_length {
     ($value:expr, $max:expr, $serializer:expr) => {{
@@ -813,10 +764,8 @@ impl Serialize for net::Ipv4Addr {
             let mut buf = [b'.'; MAX_LEN];
             let mut written = format_u8(self.octets()[0], &mut buf);
             for oct in &self.octets()[1..] {
-                // Skip over delimiters that we initialized buf with
                 written += format_u8(*oct, &mut buf[written + 1..]) + 1;
             }
-            // Safety: We've only written ASCII bytes to the buffer, so it is valid UTF-8
             let buf = unsafe { str::from_utf8_unchecked(&buf[..written]) };
             serializer.serialize_str(buf)
         } else {
@@ -900,7 +849,6 @@ impl Serialize for net::SocketAddrV6 {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(feature = "std")]
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
@@ -961,7 +909,6 @@ impl Serialize for OsString {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<T> Serialize for Wrapping<T>
 where
@@ -1003,7 +950,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(feature = "std")]
 macro_rules! atomic_impl {
@@ -1016,7 +962,6 @@ macro_rules! atomic_impl {
                 where
                     S: Serializer,
                 {
-                    // Matches the atomic ordering used in libcore for the Debug impl
                     self.load(Ordering::Relaxed).serialize(serializer)
                 }
             }

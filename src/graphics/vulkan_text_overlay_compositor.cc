@@ -130,7 +130,7 @@ void LibplaceboLog(void*, enum pl_log_level level, const char* message) {
   }
 }
 
-}  // namespace
+}
 
 struct VulkanTextOverlayCompositor::Impl {
   struct ImageState {
@@ -184,7 +184,6 @@ struct VulkanTextOverlayCompositor::Impl {
       std::uint32_t height = 0;
     };
     std::array<Layer, kMelonTextOverlayMaxLayers> layers{};
-    // Reused for every upload; cleared after each, but keeps its capacity.
     std::vector<std::uint8_t> source_pixels;
     bool enabled = true;
     bool dispatch_failure_logged = false;
@@ -749,9 +748,6 @@ bool VulkanTextOverlayCompositor::RegisterDevice(
   import_params.extensions = state->extension_pointers.data();
   import_params.num_extensions =
       static_cast<int>(state->extension_pointers.size());
-  // libplacebo queue ranges always start at queue index zero. Restrict it to
-  // that one queue so it cannot submit through an application queue that the
-  // adapter did not explicitly synchronize with.
   import_params.queue_graphics = {graphics_queue_family, 1};
   import_params.features = &pl_vulkan_required_features;
   import_params.lock_queue = &Impl::LockQueue;
@@ -898,8 +894,6 @@ void VulkanTextOverlayCompositor::DestroySwapchain(VkDevice device,
   state->swapchains.erase(iterator);
 }
 
-// Calls the host's queue function, under the queue lock when the overlay
-// shares that queue.
 template <typename Fn, typename... Args>
 VkResult VulkanTextOverlayCompositor::CallQueue(Fn fallback, VkQueue queue,
                                                 Args... args) {
@@ -984,10 +978,6 @@ VkResult VulkanTextOverlayCompositor::QueuePresent(
   if (impl_ == nullptr || queue == VK_NULL_HANDLE || present_info == nullptr) {
     return fallback(queue, present_info);
   }
-  // No compositor work has consumed the application's wait semaphores yet,
-  // so an inactive overlay forwards the original present without touching the
-  // registry or the imported queue lock. libplacebo only shares VkQueue while
-  // an overlay is actually compositing.
   if (impl_->overlay_may_present != nullptr &&
       !impl_->overlay_may_present()) {
     impl_->SetOverlayActive(false);
@@ -1018,9 +1008,6 @@ VkResult VulkanTextOverlayCompositor::QueuePresent(
                                fallback);
   }
 
-  // Device and swapchain lifetime are externally synchronized by Vulkan. A
-  // per-device overlay lock protects libplacebo state without holding the
-  // global registry lock across a potentially blocking host queue call.
   std::lock_guard<std::mutex> overlay_lock(device->overlay_mutex);
 
   std::array<MelonTextOverlayFrameInfo, kMelonTextOverlayMaxLayers>
@@ -1144,9 +1131,6 @@ VkResult VulkanTextOverlayCompositor::QueuePresent(
     hold.semaphore = {item.image->done, 0};
     bool held = pl_vulkan_hold_ex(device->vulkan->gpu, &hold);
     if (!held) {
-      // A failed dispatch may temporarily leave libplacebo unable to emit the
-      // hand-off. Drain its pending work once and retry before falling back to
-      // the emergency zero-wait presentation path.
       (void)pl_gpu_finish(device->vulkan->gpu);
       held = pl_vulkan_hold_ex(device->vulkan->gpu, &hold);
     }
@@ -1161,9 +1145,6 @@ VkResult VulkanTextOverlayCompositor::QueuePresent(
 
   VkPresentInfoKHR host_present = *present_info;
   if (!all_images_held) {
-    // The original waits were consumed by bridge_submit, so forwarding them
-    // is no longer legal. Drain both owners and fail closed to a zero-wait
-    // present; affected swapchains remain disabled until recreation.
     (void)pl_gpu_finish(device->vulkan->gpu);
     if (shared_queue_mutex != nullptr) {
       std::lock_guard<std::mutex> queue_lock(*shared_queue_mutex);
@@ -1174,9 +1155,6 @@ VkResult VulkanTextOverlayCompositor::QueuePresent(
     host_present.waitSemaphoreCount = 0;
     host_present.pWaitSemaphores = nullptr;
     for (Impl::WorkItem& item : work_items) {
-      // Successful hold semaphores are not consumed by this
-      // emergency present, so none of this generation's semaphore pairs may
-      // be recycled.
       item.swapchain->enabled = false;
     }
   } else {
@@ -1197,9 +1175,6 @@ VkResult VulkanTextOverlayCompositor::QueuePresent(
     }
   }
   if (!waits_consumed) {
-    // On presentation failure Vulkan does not give us a portable guarantee
-    // that every binary wait was consumed. Keep the resources alive, but do
-    // not signal either semaphore again before swapchain destruction.
     for (Impl::WorkItem& item : work_items) {
       item.swapchain->enabled = false;
     }
@@ -1207,5 +1182,5 @@ VkResult VulkanTextOverlayCompositor::QueuePresent(
   return present_result;
 }
 
-}  // namespace graphics
-}  // namespace melon
+}
+}

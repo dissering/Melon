@@ -17,7 +17,6 @@
 #include <cutils/properties.h>
 
 #define LOG_TAG "properties"
-// #define LOG_NDEBUG 0
 
 #include <assert.h>
 #include <ctype.h>
@@ -57,7 +56,6 @@ int8_t property_get_bool(const char *key, int8_t default_value) {
     return result;
 }
 
-// Convert string property to int (default if fails); return default value if out of bounds
 static intmax_t property_get_imax(const char *key, intmax_t lower_bound, intmax_t upper_bound,
                                   intmax_t default_value) {
     if (!key) {
@@ -73,18 +71,14 @@ static intmax_t property_get_imax(const char *key, intmax_t lower_bound, intmax_
         int tmp = errno;
         errno = 0;
 
-        // Infer base automatically
-        result = strtoimax(buf, &end, /*base*/ 0);
+        result = strtoimax(buf, &end,   0);
         if ((result == INTMAX_MIN || result == INTMAX_MAX) && errno == ERANGE) {
-            // Over or underflow
             result = default_value;
             ALOGV("%s(%s,%" PRIdMAX ") - overflow", __FUNCTION__, key, default_value);
         } else if (result < lower_bound || result > upper_bound) {
-            // Out of range of requested bounds
             result = default_value;
             ALOGV("%s(%s,%" PRIdMAX ") - out of range", __FUNCTION__, key, default_value);
         } else if (end == buf) {
-            // Numeric conversion failed
             result = default_value;
             ALOGV("%s(%s,%" PRIdMAX ") - numeric conversion failed", __FUNCTION__, key,
                   default_value);
@@ -129,7 +123,7 @@ struct callback_data {
     void* cookie;
 };
 
-static void trampoline(void* raw_data, const char* name, const char* value, unsigned /*serial*/) {
+static void trampoline(void* raw_data, const char* name, const char* value, unsigned  ) {
     callback_data* data = reinterpret_cast<callback_data*>(raw_data);
     data->callback(name, value, data->cookie);
 }

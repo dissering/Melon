@@ -21,7 +21,7 @@ bool IsFullscreenSelectorCycle(const char* message) {
              nullptr;
 }
 
-}  // namespace
+}
 
 bool RobloxFullscreenMenuRequestGate::RequestFromAndroidLog(
     const char* tag, const char* message, std::uint64_t monotonic_ns) {
@@ -57,5 +57,5 @@ void RobloxFullscreenMenuRequestGate::Reset() {
   pending_ = false;
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

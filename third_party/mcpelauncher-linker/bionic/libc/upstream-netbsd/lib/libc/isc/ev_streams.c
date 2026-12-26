@@ -1,4 +1,3 @@
-/*	$NetBSD: ev_streams.c,v 1.6 2009/04/12 17:07:17 christos Exp $	*/
 
 /*
  * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")
@@ -17,9 +16,6 @@
  * OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
-/* ev_streams.c - implement asynch stream file IO for the eventlib
- * vix 04mar96 [initial]
- */
 
 #include <sys/cdefs.h>
 #if !defined(LINT) && !defined(CODECENTER) && !defined(lint)
@@ -132,7 +128,7 @@ evRead(evContext opaqueCtx, int fd, const struct iovec *iov, int iocnt,
 }
 
 int
-evTimeRW(evContext opaqueCtx, evStreamID id, evTimerID timer) /*ARGSUSED*/ {
+evTimeRW(evContext opaqueCtx, evStreamID id, evTimerID timer)   {
 	evStream *str = id.opaque;
 
 	UNUSED(opaqueCtx);
@@ -143,7 +139,7 @@ evTimeRW(evContext opaqueCtx, evStreamID id, evTimerID timer) /*ARGSUSED*/ {
 }
 
 int
-evUntimeRW(evContext opaqueCtx, evStreamID id) /*ARGSUSED*/ {
+evUntimeRW(evContext opaqueCtx, evStreamID id)   {
 	evStream *str = id.opaque;
 
 	UNUSED(opaqueCtx);
@@ -157,15 +153,7 @@ evCancelRW(evContext opaqueCtx, evStreamID id) {
 	evContext_p *ctx = opaqueCtx.opaque;
 	evStream *old = id.opaque;
 
-	/*
-	 * The streams list is doubly threaded.  First, there's ctx->streams
-	 * that's used by evDestroy() to find and cancel all streams.  Second,
-	 * there's ctx->strDone (head) and ctx->strLast (tail) which thread
-	 * through the potentially smaller number of "IO completed" streams,
-	 * used in evGetNext() to avoid scanning the entire list.
-	 */
 
-	/* Unlink from ctx->streams. */
 	if (old->prev != NULL)
 		old->prev->next = old->next;
 	else
@@ -173,16 +161,7 @@ evCancelRW(evContext opaqueCtx, evStreamID id) {
 	if (old->next != NULL)
 		old->next->prev = old->prev;
 
-	/*
-	 * If 'old' is on the ctx->strDone list, remove it.  Update
-	 * ctx->strLast if necessary.
-	 */
 	if (old->prevDone == NULL && old->nextDone == NULL) {
-		/*
-		 * Either 'old' is the only item on the done list, or it's
-		 * not on the done list.  If the former, then we unlink it
-		 * from the list.  If the latter, we leave the list alone.
-		 */
 		if (ctx->strDone == old) {
 			ctx->strDone = NULL;
 			ctx->strLast = NULL;
@@ -198,7 +177,6 @@ evCancelRW(evContext opaqueCtx, evStreamID id) {
 			ctx->strLast = old->prevDone;
 	}
 
-	/* Deallocate the stream. */
 	if (old->file.opaque)
 		evDeselectFD(opaqueCtx, old->file);
 	memput(old->iovOrig, sizeof (struct iovec) * old->iovOrigCount);
@@ -206,7 +184,6 @@ evCancelRW(evContext opaqueCtx, evStreamID id) {
 	return (0);
 }
 
-/* Copy a scatter/gather vector and initialize a stream handler's IO. */
 static int
 copyvec(evStream *str, const struct iovec *iov, int iocnt) {
 	int i;
@@ -228,7 +205,6 @@ copyvec(evStream *str, const struct iovec *iov, int iocnt) {
 	return (0);
 }
 
-/* Pull off or truncate lead iovec(s). */
 static void
 consume(evStream *str, size_t bytes) {
 	while (bytes > 0U) {
@@ -247,7 +223,6 @@ consume(evStream *str, size_t bytes) {
 	}
 }
 
-/* Add a stream to Done list and deselect the FD. */
 static void
 done(evContext opaqueCtx, evStream *str) {
 	evContext_p *ctx = opaqueCtx.opaque;
@@ -262,10 +237,8 @@ done(evContext opaqueCtx, evStream *str) {
 	}
 	evDeselectFD(opaqueCtx, str->file);
 	str->file.opaque = NULL;
-	/* evDrop() will call evCancelRW() on us. */
 }
 
-/* Dribble out some bytes on the stream.  (Called by evDispatch().) */
 static void
 writable(evContext opaqueCtx, void *uap, int fd, int evmask) {
 	evStream *str = uap;
@@ -288,7 +261,6 @@ writable(evContext opaqueCtx, void *uap, int fd, int evmask) {
 		done(opaqueCtx, str);
 }
 
-/* Scoop up some bytes from the stream.  (Called by evDispatch().) */
 static void
 readable(evContext opaqueCtx, void *uap, int fd, int evmask) {
 	evStream *str = uap;
@@ -316,4 +288,3 @@ readable(evContext opaqueCtx, void *uap, int fd, int evmask) {
 }
 #endif
 
-/*! \file */

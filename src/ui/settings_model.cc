@@ -26,8 +26,6 @@ Setting Live(Setting setting) {
   return setting;
 }
 
-// Followed by LiveConfigReloader. The mic row is not: turning it on or off
-// still takes a restart.
 std::vector<SettingsPage> MarkLive(std::vector<SettingsPage> pages) {
   constexpr std::string_view kDiscord = "integrations.discord_rpc.";
   for (SettingsPage& page : pages) {
@@ -58,17 +56,12 @@ Setting ConfirmOff(Setting setting, std::string_view title,
   return setting;
 }
 
-// The touch switch. The file holds it inside the device block, which the
-// loader does not let input.touch_enabled be combined with.
 constexpr std::string_view kTouchKey = "device.touch";
-// Where a file with no device key holds it.
 constexpr std::string_view kTouchKeyWithoutDevice = "input.touch_enabled";
 constexpr std::string_view kMouseKey = "device.mouse";
 constexpr std::string_view kKeyboardKey = "device.keyboard";
 constexpr std::string_view kDeviceKey = "device";
 constexpr std::string_view kDeviceTypeKey = "device.type";
-// The older way to pick a PC or a phone. The loader refuses it beside a
-// device.
 constexpr std::string_view kPlayabilityKey =
     "compatibility.desktop_playability";
 constexpr std::string_view kVrModeKey = "vr.mode";
@@ -111,7 +104,6 @@ class Reader {
   ValueCache* cache_;
 };
 
-// The preset the file picks, as the file spells it. Empty when it picks none.
 std::string DevicePreset(const Reader& file) {
   for (const std::string_view key : {kDeviceKey, kDeviceTypeKey}) {
     if (const runtime::RuntimeConfigValue& device = file.Get(key);
@@ -143,7 +135,6 @@ bool HasYamlContent(std::string_view text) {
   return false;
 }
 
-// Keys cannot be added next to the `{}` that Save writes into an empty file.
 std::string WithoutEmptyMapping(std::string_view text) {
   std::string kept;
   bool dropped = false;
@@ -165,7 +156,6 @@ std::string WithoutEmptyMapping(std::string_view text) {
   return kept;
 }
 
-// What the file's device turns on for the input `key`.
 bool PresetInput(const Reader& file, std::string_view key) {
   const std::string preset = DevicePreset(file);
   const runtime::DeviceProfile* profile = runtime::FindDeviceProfile(
@@ -193,7 +183,6 @@ bool DeviceInput(const Reader& file, std::string_view key) {
   return PresetInput(file, key);
 }
 
-// Runs `step` on the text of `edit`, unless `edit` already failed.
 template <typename Step>
 runtime::RuntimeConfigEdit Then(runtime::RuntimeConfigEdit edit, Step step) {
   return edit ? step(edit.text) : edit;
@@ -209,8 +198,6 @@ runtime::RuntimeConfigEdit UnsetIfSet(std::string_view text,
                               : Unchanged(text);
 }
 
-// `text` with the device in block form: a type, the touch switch moved in
-// from input.touch_enabled, and no desktop_playability.
 runtime::RuntimeConfigEdit ToDeviceBlock(std::string_view text) {
   if (Get(text, kDeviceTypeKey).found) {
     return Unchanged(text);
@@ -235,8 +222,6 @@ runtime::RuntimeConfigEdit ToDeviceBlock(std::string_view text) {
   });
 }
 
-// A new preset brings its own touch, mouse and keyboard, so the switches set
-// for the old one are dropped.
 runtime::RuntimeConfigEdit SetDevicePreset(std::string_view text,
                                            std::string_view value) {
   const std::string_view key =
@@ -284,7 +269,6 @@ std::string ProxyValue(const Reader& file) {
                                   : std::string();
 }
 
-// `text` with the fixed proxy set from "host:port", or unset when empty.
 runtime::RuntimeConfigEdit SetProxy(std::string_view text,
                                     std::string_view value) {
   if (value.empty()) {
@@ -334,11 +318,8 @@ bool IsDeviceDetail(std::string_view key) {
          key != kTouchKey;
 }
 
-// `text` with touch input set to `value`, which is "true" or "false".
 runtime::RuntimeConfigEdit SetTouchInput(std::string_view text,
                                          std::string_view value) {
-  // A device given as one name has no place for the switch. It becomes the
-  // block form of the same device.
   if (Get(text, kDeviceKey).found || Get(text, kDeviceTypeKey).found) {
     return Then(ToDeviceBlock(text), [value](std::string_view block) {
       return runtime::SetRuntimeConfigString(block, kTouchKey, value);
@@ -347,8 +328,6 @@ runtime::RuntimeConfigEdit SetTouchInput(std::string_view text,
   return runtime::SetRuntimeConfigString(text, kTouchKeyWithoutDevice, value);
 }
 
-// Accepts every value, and records where the parser gave up and the first
-// name the outermost object lists twice.
 class JsonSyntaxProbe final : public nlohmann::json_sax<nlohmann::json> {
  public:
   bool null() override { return true; }
@@ -376,7 +355,6 @@ class JsonSyntaxProbe final : public nlohmann::json_sax<nlohmann::json> {
   }
 
   bool failed = false;
-  // How many bytes the parser had read when it gave up.
   std::size_t fault = 0;
   std::optional<std::string> repeated;
 
@@ -390,7 +368,6 @@ class JsonSyntaxProbe final : public nlohmann::json_sax<nlohmann::json> {
     return true;
   }
 
-  // How many objects and arrays the parser is inside.
   std::size_t depth_ = 0;
   std::set<std::string> names_;
 };
@@ -404,14 +381,11 @@ JsonSyntaxProbe ProbeJson(std::string_view text) {
 
 TextPosition FaultPosition(const JsonSyntaxProbe& probe,
                            std::string_view text) {
-  // The fault is the last byte read.
   const std::size_t end =
       probe.fault == 0 ? 0 : std::min(probe.fault - 1, text.size());
   TextPosition position;
   for (std::size_t index = 0; index < end; ++index) {
     const char character = text[index];
-    // A carriage return ends a line by itself, as it does in the editor,
-    // unless a line feed follows and ends it.
     const bool lone_return =
         character == '\r' &&
         (index + 1 == text.size() || text[index + 1] != '\n');
@@ -419,7 +393,6 @@ TextPosition FaultPosition(const JsonSyntaxProbe& probe,
       ++position.line;
       position.column = 1;
     } else if ((static_cast<unsigned char>(character) & 0xC0) != 0x80) {
-      // Only the first byte of a character counts.
       ++position.column;
     }
   }
@@ -435,7 +408,7 @@ std::string Quoted(std::string_view name) {
   return "\"" + std::string(name) + "\"";
 }
 
-}  // namespace
+}
 
 std::string FFlagsContentError(std::string_view text) {
   const JsonSyntaxProbe probe = ProbeJson(text);
@@ -466,7 +439,6 @@ std::string FFlagsContentError(std::string_view text) {
 
 namespace {
 
-// Whether `text` is UTF-8 with no NUL byte, which a text view needs.
 bool IsUtf8Text(std::string_view text) {
   std::size_t index = 0;
   while (index < text.size()) {
@@ -480,7 +452,6 @@ bool IsUtf8Text(std::string_view text) {
     }
     std::size_t length = 0;
     char32_t point = 0;
-    // The smallest value this length may encode.
     char32_t least = 0;
     if ((lead & 0xE0) == 0xC0) {
       length = 2;
@@ -517,7 +488,7 @@ bool IsUtf8Text(std::string_view text) {
   return true;
 }
 
-}  // namespace
+}
 
 const std::vector<SettingsPage>& SettingsPages() {
   static std::vector<SettingsPage> built = {
@@ -1139,7 +1110,6 @@ const std::vector<SettingsPage>& SettingsPages() {
 }
 
 std::string NumberValue(double number, double step) {
-  // The decimals GtkSpinButton shows for this step.
   const int decimals =
       step > 0 && step < 1
           ? std::min(3, static_cast<int>(-std::floor(std::log10(step))))
@@ -1147,7 +1117,7 @@ std::string NumberValue(double number, double step) {
   const double scale = std::pow(10.0, decimals);
   double rounded = std::round(number * scale) / scale;
   if (rounded == 0) {
-    rounded = 0;  // Not -0.
+    rounded = 0;
   }
   char text[64];
   const auto result = std::to_chars(text, text + sizeof(text), rounded,
@@ -1205,7 +1175,6 @@ std::vector<DeviceChoice> DeviceChoices(const Setting& setting,
   if (listed(value)) {
     return choices;
   }
-  // The input device can be given as "id:" and SDL's number for it.
   constexpr std::string_view kNumberPrefix = "id:";
   const std::string_view number =
       value.substr(std::min(kNumberPrefix.size(), value.size()));
@@ -1230,8 +1199,6 @@ bool ToggleState(const Setting& setting, std::string_view value) {
 }
 
 FrameRate ParseFrameRate(std::string_view value) {
-  // The loader's own reading of the key, so the window and Melon cannot
-  // disagree about what a value means.
   const runtime::FrameRatePolicy policy = runtime::ParseFrameRatePolicy(value);
   FrameRate rate;
   switch (policy.mode) {
@@ -1297,7 +1264,6 @@ bool SettingsDocument::Load(std::string* error) {
     *error = read.error;
     return false;
   }
-  // A file the editor cannot read is reported now, not on the first change.
   const runtime::RuntimeConfigValue probe =
       runtime::GetRuntimeConfigValue(read.text, "graphics.backend");
   if (!probe) {
@@ -1369,7 +1335,6 @@ bool SettingsDocument::IsSwitchedOn(std::string_view key) const {
 }
 
 bool SettingsDocument::IsActive(std::string_view key) const {
-  // The loader refuses a fixed proxy next to the system one.
   if (key == kProxyKey && Value(kProxyKey).empty() &&
       IsSwitchedOn("network.use_system_proxy")) {
     return false;
@@ -1434,7 +1399,6 @@ bool SettingsDocument::IsChanged(const Setting& setting) const {
              (now.mode == FrameRateMode::kCustom && now.custom != then.custom);
     }
     case SettingKind::kNumber: {
-      // from_chars, unlike strtod, ignores the locale's decimal separator.
       const auto number = [](const std::string& text) {
         double parsed = 0;
         std::from_chars(text.data(), text.data() + text.size(), parsed);
@@ -1460,7 +1424,6 @@ bool SettingsDocument::IsChanged(const Setting& setting) const {
 }
 
 bool SettingsDocument::Reset(const Setting& setting, std::string* error) {
-  // The device's own inputs come back once the switch is out of the file.
   if (setting.key == kTouchKey || setting.key == kMouseKey ||
       setting.key == kKeyboardKey) {
     runtime::RuntimeConfigEdit edit =
@@ -1472,11 +1435,9 @@ bool SettingsDocument::Reset(const Setting& setting, std::string* error) {
     }
     return Save(std::move(edit), error);
   }
-  // An empty device would not load, so it is set to the default preset.
   if (setting.key == kDeviceKey) {
     return Set(setting.key, setting.default_value, error);
   }
-  // An empty value unsets the key, which brings the default back.
   return Set(setting.key, "", error);
 }
 
@@ -1518,7 +1479,6 @@ bool SettingsDocument::Undo(std::string* error) {
     return true;
   }
   const bool saved = Save({std::move(*undo_), {}}, error);
-  // An undo is not itself a change to take back.
   undo_.reset();
   return saved;
 }
@@ -1530,8 +1490,6 @@ bool SettingsDocument::Save(runtime::RuntimeConfigEdit edit,
     return false;
   }
   std::string edited = std::move(edit.text);
-  // Melon refuses a file without keys, which taking out the last one
-  // leaves. An empty mapping stands for every default.
   if (!HasYamlContent(edited)) {
     if (!edited.empty() && edited.back() != '\n') {
       edited += '\n';
@@ -1545,7 +1503,6 @@ bool SettingsDocument::Save(runtime::RuntimeConfigEdit edit,
       runtime::SaveRuntimeConfigText(config_file_, text_, edited);
   if (!saved) {
     *error = saved.error;
-    // The file may have changed under the window. Show what it holds now.
     runtime::RuntimeConfigText read =
         runtime::ReadRuntimeConfigText(config_file_);
     if (read && read.text != text_) {
@@ -1607,8 +1564,6 @@ bool FFlagsDocument::Save(std::string_view text, std::string* error) {
     *error = std::move(content_error);
     return false;
   }
-  // Melon refuses to start on a file its loader rejects, so the loader
-  // itself checks the text.
   const runtime::RuntimeConfigSaveResult saved = runtime::SaveCheckedTextFile(
       file_, disk_, text, [](const std::filesystem::path& candidate) {
         return services::LoadAndMergeFflagsFile(candidate, "{}").error;
@@ -1630,5 +1585,5 @@ bool FFlagsDocument::Save(std::string_view text, std::string* error) {
   return true;
 }
 
-}  // namespace ui
-}  // namespace melon
+}
+}

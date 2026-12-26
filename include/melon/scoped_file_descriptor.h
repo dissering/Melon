@@ -5,7 +5,6 @@
 
 namespace melon {
 
-// Closes a file descriptor when it leaves scope. Negative values are ignored.
 class ScopedFileDescriptor final {
  public:
   explicit ScopedFileDescriptor(int descriptor = -1)
@@ -30,6 +29,6 @@ class ScopedFileDescriptor final {
   int descriptor_ = -1;
 };
 
-}  // namespace melon
+}
 
-#endif  // MELON_SCOPED_FILE_DESCRIPTOR_H_
+#endif

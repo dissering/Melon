@@ -1,4 +1,3 @@
-/* $OpenBSD: res_random.c,v 1.23 2015/10/05 02:57:16 guenther Exp $ */
 
 /*
  * Copyright 1997 Niels Provos <provos@physnet.uni-hamburg.de>
@@ -36,28 +35,6 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-/* 
- * seed = random 15bit
- * n = prime, g0 = generator to n,
- * j = random so that gcd(j,n-1) == 1
- * g = g0^j mod n will be a generator again.
- *
- * X[0] = random seed.
- * X[n] = a*X[n-1]+b mod m is a Linear Congruential Generator
- * with a = 7^(even random) mod m, 
- *      b = random with gcd(b,m) == 1
- *      m = 31104 and a maximal period of m-1.
- *
- * The transaction id is determined by:
- * id[n] = seed xor (g^X[n] mod n)
- *
- * Effectivly the id is restricted to the lower 15 bits, thus
- * yielding two different cycles by toggling the msb on and off.
- * This avoids reuse issues caused by reseeding.
- *
- * The output of this generator is then randomly permuted though a
- * custom 15 bit Luby-Rackoff block cipher.
- */
 
 #include <sys/types.h>
 #include <netinet/in.h>
@@ -70,19 +47,17 @@
 
 #include "thread_private.h"
 
-#define RU_OUT  	180	/* Time after wich will be reseeded */
-#define RU_MAX		30000	/* Uniq cycle, avoid blackjack prediction */
-#define RU_GEN		2	/* Starting generator */
-#define RU_N		32749	/* RU_N-1 = 2*2*3*2729 */
-#define RU_AGEN		7	/* determine ru_a as RU_AGEN^(2*rand) */
-#define RU_M		31104	/* RU_M = 2^7*3^5 - don't change */
-#define RU_ROUNDS	11	/* Number of rounds for permute (odd) */
+#define RU_OUT  	180
+#define RU_MAX		30000
+#define RU_GEN		2
+#define RU_N		32749
+#define RU_AGEN		7
+#define RU_M		31104
+#define RU_ROUNDS	11
 
 struct prf_ctx {
-	/* PRF lookup table for odd rounds (7 bits input to 8 bits output) */
 	u_char prf7[(RU_ROUNDS / 2) * (1 << 7)];
 
-	/* PRF lookup table for even rounds (8 bits input to 7 bits output) */
 	u_char prf8[((RU_ROUNDS + 1) / 2) * (1 << 8)];
 };
 
@@ -106,10 +81,6 @@ static pid_t ru_pid;
 static u_int16_t pmod(u_int16_t, u_int16_t, u_int16_t);
 static void res_initid(void);
 
-/*
- * Do a fast modular exponation, returned value will be in the range
- * of 0 - (mod-1)
- */
 static u_int16_t
 pmod(u_int16_t gen, u_int16_t exp, u_int16_t mod)
 {
@@ -128,9 +99,6 @@ pmod(u_int16_t gen, u_int16_t exp, u_int16_t mod)
 	return (s);
 }
 
-/*
- * 15-bit permutation based on Luby-Rackoff block cipher
- */
 static u_int
 permute15(u_int in)
 {
@@ -143,11 +111,6 @@ permute15(u_int in)
 	left = (in >> 8) & 0x7f;
 	right = in & 0xff;
 
-	/*
-	 * Each round swaps the width of left and right. Even rounds have
-	 * a 7-bit left, odd rounds have an 8-bit left.	Since this uses an
-	 * odd number of rounds, left is always 8 bits wide at the end.
-	 */
 	for (i = 0; i < RU_ROUNDS; i++) {
 		if ((i & 1) == 0)
 			tmp = ru_prf->prf8[(i << (8 - 1)) | right] & 0x7f;
@@ -161,14 +124,6 @@ permute15(u_int in)
 	return (right << 8) | left;
 }
 
-/* 
- * Initializes the seed and chooses a suitable generator. Also toggles 
- * the msb flag. The msb flag is used to generate two distinct
- * cycles of random numbers and thus avoiding reuse of ids.
- *
- * This function is called from res_randomid() when needed, an 
- * application does not have to worry about it.
- */
 static void 
 res_initid(void)
 {
@@ -179,12 +134,10 @@ res_initid(void)
 
 	ru_x = arc4random_uniform(RU_M);
 
-	/* 15 bits of random seed */
 	tmp = arc4random();
 	ru_seed = (tmp >> 16) & 0x7FFF;
 	ru_seed2 = tmp & 0x7FFF;
 
-	/* Determine the LCG we use */
 	tmp = arc4random();
 	ru_b = (tmp & 0xfffe) | 1;
 	ru_a = pmod(RU_AGEN, (tmp >> 16) & 0xfffe, RU_M);
@@ -193,11 +146,6 @@ res_initid(void)
 	
 	j = arc4random_uniform(RU_N);
 
-	/* 
-	 * Do a fast gcd(j,RU_N-1), so we can find a j with
-	 * gcd(j, RU_N-1) == 1, giving a new generator for
-	 * RU_GEN^j mod RU_N
-	 */
 
 	while (noprime) {
 		for (i = 0; i < PFAC_N; i++)
@@ -213,7 +161,6 @@ res_initid(void)
 	ru_g = pmod(RU_GEN, j, RU_N);
 	ru_counter = 0;
 
-	/* Initialise PRF for Luby-Rackoff permutation */
 	if (ru_prf == NULL)
 		ru_prf = malloc(sizeof(*ru_prf));
 	if (ru_prf != NULL)
@@ -242,7 +189,6 @@ __res_randomid(void)
 		ru_pid = pid;
 	}
 
-	/* Linear Congruential Generator */
 	ru_x = (ru_a * ru_x + ru_b) % RU_M;
 	ru_counter++;
 

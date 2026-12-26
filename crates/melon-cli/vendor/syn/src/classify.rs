@@ -26,7 +26,7 @@ pub(crate) fn requires_comma_to_be_match_arm(expr: &Expr) -> bool {
     match expr {
         Expr::If(_)
         | Expr::Match(_)
-        | Expr::Block(_) | Expr::Unsafe(_) // both under ExprKind::Block in rustc
+        | Expr::Block(_) | Expr::Unsafe(_)
         | Expr::While(_)
         | Expr::Loop(_)
         | Expr::ForLoop(_)
@@ -125,7 +125,6 @@ pub(crate) fn trailing_unparameterized_path(mut ty: &Type) -> bool {
     }
 }
 
-/// Whether the expression's first token is the label of a loop/block.
 #[cfg(all(feature = "printing", feature = "full"))]
 pub(crate) fn expr_leading_label(mut expr: &Expr) -> bool {
     loop {
@@ -179,7 +178,6 @@ pub(crate) fn expr_leading_label(mut expr: &Expr) -> bool {
     }
 }
 
-/// Whether the expression's last token is `}`.
 #[cfg(feature = "full")]
 pub(crate) fn expr_trailing_brace(mut expr: &Expr) -> bool {
     loop {

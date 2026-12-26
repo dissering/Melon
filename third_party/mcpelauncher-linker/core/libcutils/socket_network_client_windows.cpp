@@ -35,7 +35,6 @@ SOCKET socket_network_client(const char* host, int port, int type) {
         return INVALID_SOCKET;
     }
 
-    // First resolve the host and port parameters into a usable network address.
     struct addrinfo hints;
     memset(&hints, 0, sizeof(hints));
     hints.ai_socktype = type;
@@ -50,7 +49,6 @@ SOCKET socket_network_client(const char* host, int port, int type) {
         return INVALID_SOCKET;
     }
 
-    // Now create and connect the socket.
     SOCKET sock = socket(address->ai_family, address->ai_socktype,
                          address->ai_protocol);
     if (sock == INVALID_SOCKET) {

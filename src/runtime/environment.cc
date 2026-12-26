@@ -21,8 +21,6 @@ std::string Environment::GetOr(std::string_view name,
 
 std::optional<std::string> ProcessEnvironment::Get(
     std::string_view name) const {
-  // getenv requires a null-terminated name; std::string also prevents callers
-  // from accidentally passing a transient, non-terminated string_view.
   const std::string owned_name(name);
   const char* value = std::getenv(owned_name.c_str());
   if (value == nullptr) {
@@ -31,5 +29,5 @@ std::optional<std::string> ProcessEnvironment::Get(
   return std::string(value);
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

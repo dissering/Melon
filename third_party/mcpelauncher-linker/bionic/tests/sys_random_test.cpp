@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-// <sys/random.h> was only added as of glibc version 2.25.
-// Don't try to compile this code on older glibc versions.
 
 #include <sys/cdefs.h>
 #if defined(__BIONIC__)

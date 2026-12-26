@@ -42,14 +42,10 @@
 #include "private/bionic_lock.h"
 #include "private/bionic_tls.h"
 
-// Has the thread been detached by a pthread_join or pthread_detach call?
 #define PTHREAD_ATTR_FLAG_DETACHED 0x00000001
 
-// Has the thread been joined by another thread?
 #define PTHREAD_ATTR_FLAG_JOINED 0x00000002
 
-// Used for pthread_attr_setinheritsched. We need two flags for this apparent
-// boolean because our historical behavior matches neither of the POSIX choices.
 #define PTHREAD_ATTR_FLAG_INHERIT 0x00000004
 #define PTHREAD_ATTR_FLAG_EXPLICIT 0x00000008
 
@@ -102,31 +98,8 @@ class pthread_internal_t {
 
   void* alternate_signal_stack;
 
-  // The start address of the shadow call stack's guard region (arm64 only).
-  // This address is only used to deallocate the shadow call stack on thread
-  // exit; the address of the stack itself is stored only in the x18 register.
-  // Because the protection offered by SCS relies on the secrecy of the stack
-  // address, storing the address here weakens the protection, but only
-  // slightly, because it is relatively easy for an attacker to discover the
-  // address of the guard region anyway (e.g. it can be discovered by reference
-  // to other allocations), but not the stack itself, which is <0.1% of the size
-  // of the guard region.
-  //
-  // There are at least two other options for discovering the start address of
-  // the guard region on thread exit, but they are not as simple as storing in
-  // TLS.
-  // 1) Derive it from the value of the x18 register. This is only possible in
-  //    processes that do not contain legacy code that might clobber x18,
-  //    therefore each process must declare early during process startup whether
-  //    it might load legacy code.
-  // 2) Mark the guard region as such using prctl(PR_SET_VMA_ANON_NAME) and
-  //    discover its address by reading /proc/self/maps. One issue with this is
-  //    that reading /proc/self/maps can race with allocations, so we may need
-  //    code to handle retries.
   void* shadow_call_stack_guard_region;
 
-  // A pointer to the top of the stack. This lets android_unsafe_frame_pointer_chase determine the
-  // top of the stack quickly, which would otherwise require special logic for the main thread.
   uintptr_t stack_top;
 
   Lock startup_handshake_lock;
@@ -134,17 +107,12 @@ class pthread_internal_t {
   void* mmap_base;
   size_t mmap_size;
 
-  // The location of the VMA to label as the thread's stack_and_tls.
   void* mmap_base_unguarded;
   size_t mmap_size_unguarded;
   char vma_name_buffer[32];
 
   thread_local_dtor* thread_local_dtors;
 
-  /*
-   * The dynamic linker implements dlerror(3), which makes it hard for us to implement this
-   * per-thread buffer by simply using malloc(3) and free(3).
-   */
   char* current_dlerror;
 #define __BIONIC_DLERROR_BUFFER_SIZE 512
   char dlerror_buffer[__BIONIC_DLERROR_BUFFER_SIZE];
@@ -186,7 +154,6 @@ static inline __always_inline bionic_tcb* __get_bionic_tcb() {
   return reinterpret_cast<bionic_tcb*>(&__get_tls()[MIN_TLS_SLOT]);
 }
 
-// Make __get_thread() inlined for performance reason. See http://b/19825434.
 static inline __always_inline pthread_internal_t* __get_thread() {
   return static_cast<pthread_internal_t*>(__get_tls()[TLS_SLOT_THREAD_ID]);
 }
@@ -208,34 +175,18 @@ extern "C" __LIBC_HIDDEN__ int __set_tls(void* ptr);
 
 __LIBC_HIDDEN__ void pthread_key_clean_all(void);
 
-// Address space is precious on LP32, so use the minimum unit: one page.
-// On LP64, we could use more but there's no obvious advantage to doing
-// so, and the various media processes use RLIMIT_AS as a way to limit
-// the amount of allocation they'll do.
 #define PTHREAD_GUARD_SIZE PAGE_SIZE
 
-// SIGSTKSZ (8KiB) is not big enough.
-// An snprintf to a stack buffer of size PATH_MAX consumes ~7KiB of stack.
-// On 64-bit, logging uses more than 8KiB by itself, ucontext is comically
-// large on aarch64, and we have effectively infinite address space, so double
-// the signal stack size.
 #if defined(__LP64__)
 #define SIGNAL_STACK_SIZE_WITHOUT_GUARD (32 * 1024)
 #else
 #define SIGNAL_STACK_SIZE_WITHOUT_GUARD (16 * 1024)
 #endif
 
-// Traditionally we gave threads a 1MiB stack. When we started
-// allocating per-thread alternate signal stacks to ease debugging of
-// stack overflows, we subtracted the same amount we were using there
-// from the default thread stack size. This should keep memory usage
-// roughly constant.
 #define PTHREAD_STACK_SIZE_DEFAULT ((1 * 1024 * 1024) - SIGNAL_STACK_SIZE_WITHOUT_GUARD)
 
-// Leave room for a guard page in the internally created signal stacks.
 #define SIGNAL_STACK_SIZE (SIGNAL_STACK_SIZE_WITHOUT_GUARD + PTHREAD_GUARD_SIZE)
 
-// Needed by fork.
 __LIBC_HIDDEN__ extern void __bionic_atfork_run_prepare();
 __LIBC_HIDDEN__ extern void __bionic_atfork_run_child();
 __LIBC_HIDDEN__ extern void __bionic_atfork_run_parent();

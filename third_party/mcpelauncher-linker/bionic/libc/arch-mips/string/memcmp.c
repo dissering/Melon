@@ -40,7 +40,6 @@
   asm("pref 0, " STRNG(offset) "(%[src]) \n\t" : : [src] "r" (src_ptr));
 
 #if !defined(UNALIGNED_INSTR_SUPPORT)
-/* does target have unaligned lw/ld/ualw/uald instructions? */
 #define UNALIGNED_INSTR_SUPPORT 0
 #if __mips_isa_rev < 6 && !__mips1
 #undef UNALIGNED_INSTR_SUPPORT
@@ -49,7 +48,6 @@
 #endif
 
 #if !defined(HW_UNALIGNED_SUPPORT)
-/* Does target have hardware support for unaligned accesses?  */
 #define HW_UNALIGNED_SUPPORT 0
 #if __mips_isa_rev >= 6
 #undef HW_UNALIGNED_SUPPORT
@@ -74,8 +72,6 @@ typedef struct bits
 } bits_t;
 #endif
 
-/* This union assumes that small structures can be in registers.  If
-   not, then memory accesses will be done - not optimal, but ok.  */
 typedef union
 {
   reg_t v;
@@ -85,7 +81,6 @@ typedef union
 #define do_bitfield(__i) \
   if (x.b.B##__i != y.b.B##__i) return x.b.B##__i - y.b.B##__i;
 
-/* pull apart the words to find the first differing unsigned byte.  */
 static int __attribute__ ((noinline)) do_by_bitfields (reg_t a, reg_t b)
 {
   bitfields_t x, y;
@@ -105,9 +100,6 @@ static int __attribute__ ((noinline)) do_by_bitfields (reg_t a, reg_t b)
 #endif
 }
 
-/* This code is called when aligning a pointer, there are remaining bytes
-   after doing word compares, or architecture does not have some form
-   of unaligned support.  */
 static inline int __attribute__ ((always_inline))
 do_bytes (const void *a, const void *b, unsigned long len)
 {
@@ -115,8 +107,6 @@ do_bytes (const void *a, const void *b, unsigned long len)
   unsigned char *y = (unsigned char *) b;
   unsigned long i;
 
-  /* 'len' might be zero here, so preloading the first two values
-     before the loop may access unallocated memory.  */
   for (i = 0; i < len; i++) {
     if (*x != *y)
       return *x - *y;
@@ -128,19 +118,15 @@ do_bytes (const void *a, const void *b, unsigned long len)
 
 #if !HW_UNALIGNED_SUPPORT
 #if UNALIGNED_INSTR_SUPPORT
-/* for MIPS GCC, there are no unaligned builtins - so this struct forces
-   the compiler to treat the pointer access as unaligned.  */
 struct ulw
 {
   reg_t uli;
 } __attribute__ ((packed));
 
-/* first pointer is not aligned while second pointer is.  */
 static int unaligned_words (const struct ulw *a, const reg_t *b,
                             unsigned long words, unsigned long bytes)
 {
 #if ENABLE_PREFETCH
-  /* prefetch pointer aligned to 32 byte boundary */
   const reg_t *pref_ptr = (const reg_t *) (((uintptr_t) b + 31) & ~31);
   const reg_t *pref_ptr_a = (const reg_t *) (((uintptr_t) a + 31) & ~31);
 #endif
@@ -198,7 +184,6 @@ static int unaligned_words (const struct ulw *a, const reg_t *b,
     b += 4;
   }
 
-  /* do remaining words.  */
   while (words--) {
     reg_t x0 = a->uli;
     reg_t y0 = *b;
@@ -208,25 +193,21 @@ static int unaligned_words (const struct ulw *a, const reg_t *b,
       return do_by_bitfields (x0, y0);
   }
 
-  /* mop up any remaining bytes.  */
   return do_bytes (a, b, bytes);
 }
 #else
-/* no HW support or unaligned lw/ld/ualw/uald instructions.  */
 static int unaligned_words (const reg_t *a, const reg_t *b,
                             unsigned long words, unsigned long bytes)
 {
   return do_bytes (a, b, (sizeof (reg_t) * words) + bytes);
 }
-#endif /* UNALIGNED_INSTR_SUPPORT */
-#endif /* HW_UNALIGNED_SUPPORT */
+#endif
+#endif
 
-/* both pointers are aligned, or first isn't and HW support for unaligned.  */
 static int aligned_words (const reg_t *a, const reg_t *b,
                           unsigned long words, unsigned long bytes)
 {
 #if ENABLE_PREFETCH
-  /* prefetch pointer aligned to 32 byte boundary */
   const reg_t *pref_ptr = (const reg_t *) (((uintptr_t) b + 31) & ~31);
   const reg_t *pref_ptr_a = (const reg_t *) (((uintptr_t) a + 31) & ~31);
 #endif
@@ -295,7 +276,6 @@ static int aligned_words (const reg_t *a, const reg_t *b,
     b += 4;
   }
 
-  /* do remaining words.  */
   while (words--) {
     reg_t x0 = *a;
     reg_t y0 = *b;
@@ -305,7 +285,6 @@ static int aligned_words (const reg_t *a, const reg_t *b,
       return do_by_bitfields (x0, y0);
   }
 
-  /* mop up any remaining bytes.  */
   return do_bytes (a, b, bytes);
 }
 
@@ -313,14 +292,10 @@ int memcmp (const void *a, const void *b, size_t len)
 {
   unsigned long bytes, words;
 
-  /* shouldn't hit that often.  */
   if (len < sizeof (reg_t) * 4) {
     return do_bytes (a, b, len);
   }
 
-  /* Align the second pointer to word/dword alignment.
-     Note that the pointer is only 32-bits for o32/n32 ABIs. For
-     n32, loads are done as 64-bit while address remains 32-bit.   */
   bytes = ((unsigned long) b) % sizeof (reg_t);
   if (bytes) {
     int res;
@@ -335,18 +310,15 @@ int memcmp (const void *a, const void *b, size_t len)
     b = (const void *) (((unsigned char *) b) + bytes);
   }
 
-  /* Second pointer now aligned.  */
   words = len / sizeof (reg_t);
   bytes = len % sizeof (reg_t);
 
 #if HW_UNALIGNED_SUPPORT
-  /* treat possible unaligned first pointer as aligned.  */
   return aligned_words (a, b, words, bytes);
 #else
   if (((unsigned long) a) % sizeof (reg_t) == 0) {
     return aligned_words (a, b, words, bytes);
   }
-  /* need to use unaligned instructions on first pointer.  */
   return unaligned_words (a, b, words, bytes);
 #endif
 }

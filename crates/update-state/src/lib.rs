@@ -1,10 +1,3 @@
-//! Guarded state-file IO and timed exclusive locking for the updater.
-//! Rust port of src/update/state_file.cc and src/update/file_lock.cc with
-//! identical semantics and error strings. The C++ headers/API are
-//! unchanged; the .cc files are thin FFI wrappers. JSON documents move
-//! across the FFI as text; the C++ side re-parses reads into nlohmann
-//! objects and dumps writes compactly, so key ordering/content match
-//! (both libraries use sorted-key objects).
 
 use std::ffi::{CStr, CString};
 use std::fs::{File, OpenOptions};
@@ -38,9 +31,6 @@ fn errno_text(e: &io::Error) -> String {
     }
 }
 
-/// Read a state file: regular file, at most 64 KiB, must parse as a JSON
-/// object. Any failure (missing, symlink, oversize, invalid, non-object)
-/// yields `None`, matching the C++ nullptr result.
 pub fn read_state_file(path: &Path) -> Option<String> {
     let mut opts = OpenOptions::new();
     opts.read(true).custom_flags(O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
@@ -50,8 +40,6 @@ pub fn read_state_file(path: &Path) -> Option<String> {
         return None;
     }
     let mut contents = Vec::new();
-    // Cap the read one byte past the limit so a growing file is rejected
-    // the way the C++ accumulative check rejects it.
     let mut limited = (&mut file).take(MAX_STATE_BYTES + 1);
     if limited.read_to_end(&mut contents).is_err() || contents.len() as u64 > MAX_STATE_BYTES {
         return None;
@@ -63,9 +51,6 @@ pub fn read_state_file(path: &Path) -> Option<String> {
     }
 }
 
-/// Atomically write a JSON document (pretty, 2-space indent, trailing
-/// newline) via a `path.XXXXXX` temp file in the same directory, fsync,
-/// rename, then fsync the parent directory. Parents are created first.
 pub fn write_state_file(path: &Path, document_json: &str) -> bool {
     let parsed: serde_json::Value = match serde_json::from_str(document_json) {
         Ok(v) => v,
@@ -114,8 +99,6 @@ fn fsync_directory(parent: &Path) -> bool {
     }
 }
 
-/// Take an exclusive flock, retrying every 250 ms until `wait_ms` elapses.
-/// Error strings mirror the C++ implementation exactly.
 pub fn lock_exclusive_within(descriptor: i32, wait_ms: u64, what: &str) -> Result<(), String> {
     let deadline = Instant::now() + Duration::from_millis(wait_ms);
     let mut announced = false;
@@ -126,7 +109,7 @@ pub fn lock_exclusive_within(descriptor: i32, wait_ms: u64, what: &str) -> Resul
         }
         let error = io::Error::last_os_error();
         if error.raw_os_error() == Some(4) {
-            continue; // EINTR
+            continue;
         }
         if error.raw_os_error() != Some(11) && error.raw_os_error() != Some(35) {
             return Err(format!("cannot lock {what}: {}", errno_text(&error)));
@@ -145,7 +128,6 @@ pub fn lock_exclusive_within(descriptor: i32, wait_ms: u64, what: &str) -> Resul
     }
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -200,15 +182,6 @@ pub extern "C" fn melon_state_free_string(p: *mut c_char) {
 fn bool_to_int(b: bool) -> c_int { if b { 1 } else { 0 } }
 
 
-// ------------------------------------------------------- update config --
-//
-// LoadUpdateConfig port: libyaml node scalars become serde_yaml values
-// converted back to scalar text (bool -> "true"/"false", number -> its
-// decimal text, string -> itself, null -> "~", containers -> ""). This
-// matches the C++ validation outcomes for Melon-written configs, which
-// use lowercase booleans; exotic spellings resolved differently by
-// serde_yaml (e.g. `True`) may validate where libyaml's raw scalar text
-// would not. Error strings are identical.
 
 const MAX_UPDATE_CONFIG_BYTES: u64 = 1024 * 1024;
 
@@ -398,8 +371,6 @@ pub fn load_update_config(path: &Path) -> UpdateConfigResult {
             }
             "source" => {
                 result.config.source = yaml_scalar_text(value_node);
-                // `apk-pure` predates the fallback chain and still selects
-                // it, so existing configuration files keep working.
                 if !matches!(result.config.source.as_str(), "apk-pure" | "auto" | "github") {
                     result.error =
                         "updates.source must be auto, github or apk-pure in the native updater"
@@ -440,12 +411,6 @@ pub extern "C" fn melon_uc_load(path: *const c_char) -> *mut c_char {
 }
 
 
-// ---------------------------------------------------- roblox update offer --
-//
-// ReadRobloxUpdateOffer + RobloxCatalogPath port. Catalog loading itself
-// (LoadCompatibilityCatalog / PreferredSupportedProfile / archive sizes)
-// stays in C++ for now; the wrapper passes the pinned profile and its
-// archive byte total across the FFI.
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct OfferVersion {
@@ -609,12 +574,6 @@ pub extern "C" fn melon_offer_read(
 }
 
 
-// ------------------------------------------------ compatibility catalog --
-//
-// Port of src/update/compatibility_catalog.cc. The size bound, schema
-// check, and profile filtering are identical; error strings match.
-// guest_abi is passed in because the C++ side selects it per build
-// (compat::kGuestAbi). JSON documents cross the FFI as text.
 
 const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -862,7 +821,6 @@ pub fn load_catalog_references(path: &Path, guest_abi: &str) -> (Vec<CatalogRefe
     (references, error)
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn profile_json(profile: &SupportedProfile) -> serde_json::Value {
     serde_json::json!({
@@ -944,14 +902,6 @@ pub extern "C" fn melon_cat_references(path: *const c_char, guest_abi: *const c_
 }
 
 
-// ------------------------------------------------------------- retry store --
-//
-// Port of RetryStore / StoredVersion from update_coordinator.cc: the
-// update.json "retry_after" map holds every build a background run
-// leaves alone for 6 hours, importing the legacy "download_failed" map
-// and rejections/*.txt markers (read-only; left in place for the older
-// build that shares this data). Error-free and total: malformed entries
-// are dropped by the prune, matching the C++.
 
 pub const RETRY_AFTER_SECONDS: i64 = 6 * 60 * 60;
 
@@ -987,8 +937,6 @@ fn import_retry(
 }
 
 fn path_extension(file_name: &str) -> Option<String> {
-    // std::filesystem::path::extension(): empty for dotfiles with a
-    // single leading dot, the suffix after the last dot otherwise.
     if file_name == ".." {
         return None;
     }
@@ -999,7 +947,6 @@ fn path_extension(file_name: &str) -> Option<String> {
 }
 
 fn path_stem(file_name: &str) -> String {
-    // std::filesystem::path::stem(): filename minus extension.
     match file_name.rfind('.') {
         Some(0) | None => file_name.to_string(),
         Some(at) => file_name[..at].to_string(),
@@ -1011,7 +958,6 @@ pub fn retry_store(state: &serde_json::Value, data_root: &Path, now: i64) -> ser
     if !matches!(state.get("retry_after"), Some(serde_json::Value::Object(_))) {
         state["retry_after"] = serde_json::Value::Object(serde_json::Map::new());
     }
-    // Legacy download_failed map imports first.
     let legacy: Vec<(String, i64)> = match state.get("download_failed") {
         Some(serde_json::Value::Object(map)) => map
             .iter()
@@ -1025,8 +971,6 @@ pub fn retry_store(state: &serde_json::Value, data_root: &Path, now: i64) -> ser
             import_retry(retry, &format!("download:{key}"), at, b"");
         }
     }
-    // Rejection markers: rejections/<stem>.txt first line is the reason,
-    // the file mtime is the rejection time.
     if let Ok(entries) = std::fs::read_dir(data_root.join("rejections")) {
         let mut markers: Vec<(String, i64, Vec<u8>)> = Vec::new();
         for entry in entries.flatten() {
@@ -1058,7 +1002,6 @@ pub fn retry_store(state: &serde_json::Value, data_root: &Path, now: i64) -> ser
             import_retry(retry, key, *at, reason);
         }
     }
-    // Prune expired/malformed entries.
     if let Some(retry) = state.get_mut("retry_after").and_then(|v| v.as_object_mut()) {
         retry.retain(|_, entry| {
             entry.is_object()
@@ -1118,12 +1061,6 @@ pub extern "C" fn melon_uc_stored_version(value_json: *const c_char) -> *mut c_c
 }
 
 
-// ------------------------------------------------------- update planning --
-//
-// Port of PlanUpdateCandidates / ResolveReferenceProfile / LocateRuntime /
-// LacksFmodBridge from update_coordinator.cc. Inputs arrive as one JSON
-// document; filesystem probes mirror the C++ std::filesystem semantics
-// (is_directory/is_regular_file follow symlinks).
 
 #[derive(Clone, Debug, PartialEq)]
 struct PlanProfile {
@@ -1323,11 +1260,6 @@ pub extern "C" fn melon_uc_lacks_fmod(text: *const c_char) -> i32 {
 }
 
 
-// --------------------------------------------------------- payload store --
-//
-// Port of ValidPayloadId / ReadRegular / ReadManifest and the
-// CollectGarbage selection logic from payload_store.cc. Tree removal
-// and publication stay in C++.
 
 pub fn valid_payload_id(value: &[u8]) -> bool {
     let Some(dash) = value.iter().position(|b| *b == b'-') else {
@@ -1459,8 +1391,6 @@ pub fn garbage_candidates(root: &Path, keep: &[String]) -> Result<Vec<PathBuf>, 
     if io_error {
         return Err("cannot inspect the payload store".to_string());
     }
-    // Quarantined trees are never read back; collect them all. Iteration
-    // errors here are silent in the C++ (loop just stops).
     if let Ok(entries) = std::fs::read_dir(root.join("quarantine")) {
         for entry in entries.flatten() {
             if let Ok(meta) = std::fs::symlink_metadata(entry.path()) {
@@ -1524,11 +1454,6 @@ pub extern "C" fn melon_ps_garbage_candidates(root: *const c_char, keep_json: *c
 }
 
 
-// ---------------------------------------------------- payload identity --
-//
-// Port of ActivationManifest / ProbationActivationManifest /
-// SamePayloadContent / TimestampSuffix / the ExactSupported profile
-// search from payload_store.cc. All pure value construction.
 
 pub fn activation_manifest(
     payload_id: &str,
@@ -1659,10 +1584,6 @@ pub extern "C" fn melon_ps_exact_supported(
 }
 
 
-// ------------------------------------------- populated store result --
-//
-// Port of PopulateInspectedResult's manifest validation and
-// PersistPayloadSha256's decision logic from payload_store.cc.
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PopulatedResult {
@@ -1752,7 +1673,6 @@ pub fn populate_inspected(
     result
 }
 
-/// Returns (error, needs_write, new_contents_pretty_with_newline).
 pub fn persist_sha256_decision(
     manifest_contents: &str,
     library_sha256: &str,
@@ -1824,12 +1744,6 @@ pub extern "C" fn melon_ps_persist_sha256(contents: *const c_char, library_sha25
 }
 
 
-// ------------------------------------------- atomic manifest writes --
-//
-// Port of WriteAtomic / FlushFilesystem / NoPendingRecovery /
-// RemoveRecovery from payload_store.cc. Fault injection arrives via a
-// callback (phase: 0 create, 1 write, 2 file fsync, 3 rename), exactly
-// like the C++ ManifestWriteFault hook.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -1844,7 +1758,6 @@ fn fault_triggered(fault: Option<FaultFn>, ctx: *mut std::ffi::c_void, destinati
     rc != 0
 }
 
-/// Returns Err(error_message) mirroring the C++ WriteAtomic failures.
 pub fn write_atomic(
     root: &Path,
     destination: &Path,
@@ -1899,7 +1812,6 @@ pub fn write_atomic(
         let _ = std::fs::remove_file(&temporary);
         return Err("cannot publish atomic payload manifest".to_string());
     }
-    // Best-effort directory fsync, mirroring the C++.
     let mut dir_opts = std::fs::OpenOptions::new();
     dir_opts.read(true).custom_flags(O_DIRECTORY | O_CLOEXEC);
     if let Ok(dir) = dir_opts.open(root) {
@@ -1920,7 +1832,6 @@ pub fn flush_filesystem(fd: i32) -> bool {
     }
     let err = std::io::Error::last_os_error();
     if err.raw_os_error() != Some(38) {
-        // ENOSYS
         return false;
     }
     unsafe { sync() };
@@ -1951,7 +1862,6 @@ pub fn no_pending_recovery(root: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Mirrors RemoveRecovery: appends to `error` on failure.
 pub fn remove_recovery(path: &Path, current_published: bool, error: &str) -> (bool, String) {
     match std::fs::remove_file(path) {
         Ok(()) => (true, error.to_string()),
@@ -2056,12 +1966,6 @@ pub extern "C" fn melon_ps_remove_recovery(
 }
 
 
-// ------------------------------------------------------- payload trees --
-//
-// Port of CloneOrCopyFile / CopyTree / RemovePayloadTree /
-// QuarantinePayloadCollision from payload_store.cc. The reflink and
-// copy_file_range fast paths are attempted exactly like the C++, with
-// the buffered copy as fallback.
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::ffi::OsStrExt as _;
@@ -2097,12 +2001,10 @@ fn close_fd(file: std::fs::File) -> bool {
 }
 
 fn plain_copy(input_fd: i32, output_fd: i32) -> bool {
-    // Buffered fallback on raw fds (offsets are where the caller left them).
     let mut buffer = vec![0u8; 256 * 1024];
     loop {
         let mut chunk = [0u8; 0];
         let _ = &mut chunk;
-        // SAFETY: read via a File view over the borrowed fd.
         let mut borrowed = unsafe { std::fs::File::from_raw_fd(input_fd) };
         let result = borrowed.read(&mut buffer);
         std::mem::forget(borrowed);
@@ -2154,7 +2056,6 @@ pub fn clone_or_copy_file(source: &Path, destination: &Path) -> bool {
     let size = metadata.len() as i64;
 
     let mut copied = false;
-    // Reflink attempt (Linux): clone extents, verify resulting size.
     let clone_rc = unsafe { ioctl(out_fd, FICLONE, in_fd) };
     if clone_rc == 0 {
         if let Ok(meta) = output.metadata() {
@@ -2162,8 +2063,6 @@ pub fn clone_or_copy_file(source: &Path, destination: &Path) -> bool {
         }
     }
     if !copied {
-        // copy_file_range fast path; on partial failure rewind both fds
-        // completely before the portable fallback.
         let mut remaining = size;
         let mut cfr_ok = true;
         while remaining > 0 {
@@ -2270,8 +2169,6 @@ pub fn copy_tree(source: &Path, destination: &Path) -> Result<(), String> {
                     .map_err(|_| "cannot copy payload into immutable store".to_string())?;
                 walk(&entry.path(), &output)?;
             } else if !clone_or_copy_file(&entry.path(), &output) {
-                // std::filesystem::copy_file(none) semantics: fails when
-                // the destination already exists.
                 if std::fs::symlink_metadata(&output).is_ok() || !plain_copy_create_new(&entry.path(), &output) {
                     return Err("cannot copy payload into immutable store".to_string());
                 }
@@ -2280,7 +2177,6 @@ pub fn copy_tree(source: &Path, destination: &Path) -> Result<(), String> {
         Ok(())
     }
     walk(source, destination)?;
-    // Make the whole tree read-only (files 0444, directories 0555).
     fn lock_down(path: &Path) -> Result<(), String> {
         let message = "cannot make staged payload immutable".to_string();
         let meta = std::fs::symlink_metadata(path).map_err(|_| message.clone())?;
@@ -2299,18 +2195,16 @@ pub fn copy_tree(source: &Path, destination: &Path) -> Result<(), String> {
 }
 
 pub fn remove_payload_tree(payload: &Path) -> (bool, u64) {
-    // Best-effort owner-write on the root, mirroring the C++.
     if let Ok(meta) = std::fs::symlink_metadata(payload) {
         let mode = meta.permissions().mode() | 0o200;
         let _ = std::fs::set_permissions(payload, std::fs::Permissions::from_mode(mode));
     } else if !payload.symlink_metadata().is_ok() {
-        // Missing root: remove_all on a nonexistent path is a no-op success.
         return (true, 0);
     }
     fn remove_rec(path: &Path, freed: &mut u64) -> bool {
         let meta = match std::fs::symlink_metadata(path) {
             Ok(m) => m,
-            Err(_) => return true, // vanished mid-walk: nothing to do
+            Err(_) => return true,
         };
         if meta.file_type().is_symlink() || !meta.is_dir() {
             if meta.is_file() {
@@ -2318,7 +2212,6 @@ pub fn remove_payload_tree(payload: &Path) -> (bool, u64) {
             }
             return std::fs::remove_file(path).is_ok();
         }
-        // Directory: unlock, recurse, then remove the directory itself.
         let mode = meta.permissions().mode() | 0o200;
         let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode));
         let Ok(entries) = std::fs::read_dir(path) else {
@@ -2446,12 +2339,6 @@ pub extern "C" fn melon_ps_quarantine(
 }
 
 
-// ------------------------------------------- publication / recovery --
-//
-// Port of RecoverPublication + PublishActivation orchestration from
-// payload_store.cc. The installed-payload proof (PopulateInspectedResult
-// + VerifyPreparedPayload) arrives via callback; manifest reads/writes
-// and recovery cleanup are the Rust helpers above.
 
 pub type VerifyInstalledFn =
     unsafe extern "C" fn(*const c_char, *const c_char, *const c_char, *mut std::ffi::c_void) -> i32;
@@ -2586,8 +2473,6 @@ pub fn publish_activation(
     } else {
         String::new()
     };
-    // read_regular_bounded returns String; previous bytes for the snapshot
-    // must be the raw file contents (valid UTF-8 in practice: manifests).
     let recovery = root.join(if previous_present {
         PREVIOUS_RECOVERY
     } else {
@@ -2720,12 +2605,6 @@ pub extern "C" fn melon_ps_publish_activation(
 }
 
 
-// ------------------------------------------- store stage/promote flow --
-//
-// Port of PayloadStore::Stage / Promote / InspectCurrent / Rollback
-// orchestration from payload_store.cc. Inspection, verification, and
-// candidate-approval validation arrive via callbacks (their C++
-// implementations are already Rust-backed or approval-specific).
 
 pub type InspectFn = unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
 pub type ValidateApprovalFn =
@@ -2826,7 +2705,6 @@ pub fn stage_payload(
         .join("payloads")
         .join(format!(".stage-{}-{}", result.payload_id, std::process::id()));
     let _ = remove_payload_tree(&staging);
-    // Open the payloads directory before copying so flush reports errors.
     let payloads_dir = root.join("payloads");
     let mut dir_opts = std::fs::OpenOptions::new();
     dir_opts.read(true).custom_flags(O_DIRECTORY_ | O_CLOEXEC_);
@@ -3180,11 +3058,6 @@ pub extern "C" fn melon_ps_rollback(
 }
 
 
-// ------------------------------------------- probation / verify flows --
-//
-// Port of PayloadStore::PromoteProbation and VerifyCurrent orchestration
-// from payload_store.cc. Approval creation/validation and the remembered
-// digest cache arrive via callbacks.
 
 pub type CreateApprovalFn = unsafe extern "C" fn(
     *const c_char,
@@ -3261,8 +3134,6 @@ pub fn promote_probation(
         };
         return result;
     }
-    // Exact-supported payloads must use regular promotion. A catalog load
-    // failure reads as "not exact" here, matching ExactSupported's bool.
     let exact = matches!(
         exact_supported_rust(compatibility_manifest, &payload, guest_abi),
         Ok(true)
@@ -3297,8 +3168,6 @@ pub fn promote_probation(
     let approval_error = approval.get("error").and_then(|v| v.as_str()).unwrap_or("");
     let generation = approval.get("generation").and_then(|v| v.as_str()).unwrap_or("");
     if !approval_error.is_empty() || generation.is_empty() {
-        // Mirrors the C++ `if (!approval)` quirk: an empty generation with
-        // no error returns the result untouched (and unpromoted).
         result.error = approval_error.to_string();
         return result;
     }
@@ -3445,8 +3314,6 @@ pub fn verify_current(
                 None,
                 std::ptr::null_mut(),
             ) {
-                // PersistPayloadSha256 writes via WriteAtomic(root, ...) whose
-                // temp lives in root; errors propagate as-is.
                 result.error = e;
                 return false;
             }
@@ -3577,14 +3444,6 @@ pub extern "C" fn melon_ps_verify_current(
 }
 
 
-// ------------------------------------------- coordinator download flow --
-//
-// Port of DownloadCandidate / ResolveReference / RunCandidateCanaries /
-// PromoteCandidate orchestration from update_coordinator.cc. Provider
-// downloads, payload preparation/staging, canary launches, and store
-// promotion arrive via callbacks; the flow decisions (stale-archive
-// cleanup, reference selection precedence, canary retry/problem rules)
-// live here.
 
 pub type ProgressFn = unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void);
 pub type DownloadFn = unsafe extern "C" fn(
@@ -3708,7 +3567,6 @@ pub fn download_candidate(
     progress(progress_fn, progress_ctx, "Downloading Roblox...");
     let archives = cache_root.join("downloads/native-updater/archives");
     let download_directory = archives.join(format!("{guest_abi}-{version_code}"));
-    // Clear other versions' download directories before fetching.
     if let Ok(entries) = std::fs::read_dir(&archives) {
         let stale: Vec<PathBuf> = entries
             .flatten()
@@ -3743,7 +3601,6 @@ pub fn download_candidate(
     });
     result.staged = store_result_from(&staged_json);
     if result.staged.error.is_empty() && result.staged.payload_id.is_empty() {
-        // Mirror PayloadStoreResult::operator bool on an empty result.
         result.error = result.staged.error.clone();
         return result;
     }
@@ -3893,7 +3750,6 @@ pub fn resolve_reference(
         result.compatibility_manifests.push(compatibility_manifest.to_string());
         return result;
     }
-    // Download the reference payload (identity = the reference profile).
     let identity_json = serde_json::json!({
         "version_name": reference.get("version_name").and_then(|v| v.as_str()).unwrap_or(""),
         "version_code": reference.get("version_code").and_then(|v| v.as_u64()).unwrap_or(0),
@@ -4004,7 +3860,7 @@ pub fn promote_candidate(
                     || canary_result.get("teardown_crash").and_then(|v| v.as_bool()).unwrap_or(false));
             if !canary_ok {
                 let spawn_error = canary_result.get("spawn_error").and_then(|v| v.as_i64()).unwrap_or(0);
-                outcome.test_failed = spawn_error != 11; // EAGAIN
+                outcome.test_failed = spawn_error != 11;
                 let mut problem = format!(
                     "{}{}",
                     if outcome.test_failed { "failed its test launch: " } else { "could not be tested: " },
@@ -4182,12 +4038,6 @@ pub extern "C" fn melon_uc_promote_candidate(
 }
 
 
-// ------------------------------------------------------- unsafe latest --
-//
-// Port of RunUnsafeLatest flow decisions from update_coordinator.cc.
-// Provider check/download, staged-candidate lookup, voice-library
-// restaging, reference resolution, HostAbi derivation, and the launch
-// itself arrive via callbacks.
 
 pub type CheckLatestFn =
     unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut c_char;
@@ -4547,14 +4397,6 @@ pub extern "C" fn melon_uc_unsafe_latest(
 }
 
 
-// ------------------------------------------------------------- RunUpdate --
-//
-// Port of the RunUpdate top-level flow decisions from
-// update_coordinator.cc. The store lock and stale-workspace sweep stay
-// in the C++ wrapper; everything else (config/catalog gates, current /
-// installed resolution, latest discovery, backoff/rejection bookkeeping
-// in update.json, candidate loop, promotion outcomes) is mirrored here
-// against the same state-file writes (save_phase) the C++ performs.
 
 pub type CheckLatestCb = unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut c_char;
 pub type StoreOpCb = unsafe extern "C" fn(*mut std::ffi::c_void) -> *mut c_char;
@@ -5472,7 +5314,6 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
                     "graphics_backend": backend_code,
                 },
             });
-            // The promote callback performs canaries+promotion itself.
             let promoted_json = flow.call_json(ops_fn::<PromoteCandidateCb>(ops.promote_candidate), ops.promote_ctx, |f| {
                 let cs = CString::new(promote_input.to_string()).unwrap_or_default();
                 unsafe { f(cs.as_ptr(), ops.promote_ctx) }
@@ -5598,13 +5439,6 @@ pub extern "C" fn melon_uc_run_update(
 }
 
 
-// ------------------------------------------------ coordinator leftovers --
-//
-// Port of the remaining logic from update_coordinator.cc: staged
-// candidate lookup, native-library diffing, voice-library repair,
-// canary rejection keys, and reference payload IDs. Inspection,
-// verification, zip listing, hashing, preparation, and staging
-// arrive via callbacks (their C++ implementations are Rust-backed).
 
 pub type VerifyPreparedFn = unsafe extern "C" fn(
     *const c_char,
@@ -5655,10 +5489,6 @@ fn trace_enabled() -> bool {
     flag("MELON_UPDATE_TRACE") || flag("MELON_TRACE_ALL") || flag("MELON_FULL_TRACE")
 }
 
-/// Without `verify` only the layout and metadata are read. Verification
-/// remembers each archive's digest under the cache root, so a candidate
-/// the background check already hashed is not hashed again until it
-/// changes.
 pub fn find_staged_candidate(
     data_root: &Path,
     cache_root: &Path,
@@ -5711,9 +5541,6 @@ pub fn find_staged_candidate(
             continue;
         }
         if found.is_some() {
-            // Provider download remains the unambiguous source of truth
-            // if the local store somehow contains two Build IDs for one
-            // version.
             return empty;
         }
         let mut staged = StoreResult::default();
@@ -5836,8 +5663,6 @@ pub fn new_native_libraries(
     .collect();
     let mut shipped: std::collections::BTreeSet<String> =
         std::collections::BTreeSet::new();
-    // False when the payload has no APKs or one cannot be listed; an
-    // empty error here mirrors the C++ unset error slot.
     if !collect(reference_payload, guest_split_file, &prefix, &mut known, list, list_ctx)?
         || !collect(candidate_payload, guest_split_file, &prefix, &mut shipped, list, list_ctx)?
     {
@@ -6040,8 +5865,6 @@ pub fn rejection_key(
         .and_then(|v| v.as_str())
         .unwrap_or("")
         .to_string();
-    // The manifest without its activation time, which changes each time
-    // another build sharing this data re-activates the same payload.
     let current_path = data_root.join("current.json");
     let active = match std::fs::read_to_string(&current_path)
         .ok()
@@ -6063,7 +5886,6 @@ pub fn rejection_key(
             unsafe { f(cs.as_ptr(), hash_file_ctx) }
         }),
     };
-    // The catalog carries the derivation references, so its hash covers them.
     let catalog_hash = plain_callback(hash_file, |f| {
         let cs = CString::new(
             compatibility_manifest.as_os_str().as_bytes(),
@@ -6372,7 +6194,6 @@ pub extern "C" fn melon_uc_reference_payload_ids(input_json: *const c_char) -> *
 }
 
 
-// ------------------------------------------------- payload store leftovers --
 
 pub fn acquire_store_lock(root: &Path) -> Result<std::fs::File, String> {
     std::fs::create_dir_all(root.join("payloads"))
@@ -6412,8 +6233,6 @@ pub fn collect_garbage(
     root: &Path,
     keep: &[String],
 ) -> (Vec<String>, u64, String) {
-    // Every start gets here, and recovery hashes the whole installed
-    // payload, so that is left to the next publication.
     if let Err(error) = no_pending_recovery(root) {
         return (Vec::new(), 0, error);
     }
@@ -6585,7 +6404,6 @@ pub extern "C" fn melon_ps_status_json(
 }
 
 
-// ------------------------------------------------- coordinator entry glue --
 
 pub fn acquire_update_lock(root: &Path) -> Result<std::fs::File, String> {
     std::fs::create_dir_all(root)
@@ -6602,7 +6420,6 @@ pub fn acquire_update_lock(root: &Path) -> Result<std::fs::File, String> {
     Ok(file)
 }
 
-/// The update lock is held, so no live run owns one of these.
 pub fn remove_stale_workspaces(parent: &Path) {
     let Ok(entries) = std::fs::read_dir(parent) else {
         return;
@@ -6704,7 +6521,6 @@ mod tests {
         assert!(text.ends_with('\n'));
         assert!(text.contains("\"a\": \"x\""), "pretty dump: {text}");
         assert_eq!(read_state_file(&path).as_deref(), Some(r#"{"a":"x","b":1}"#));
-        // No temp residue.
         let entries: Vec<_> = std::fs::read_dir(path.parent().unwrap()).unwrap().collect();
         assert_eq!(entries.len(), 1);
     }
@@ -6723,7 +6539,6 @@ mod tests {
         let big = dir.join("big.json");
         std::fs::write(&big, format!("{{\"k\":\"{}\"}}", "x".repeat(70000))).unwrap();
         assert_eq!(read_state_file(&big), None);
-        // Exactly at the limit but valid object parses.
         let ok = dir.join("ok.json");
         std::fs::write(&ok, "{}").unwrap();
         assert_eq!(read_state_file(&ok).as_deref(), Some("{}"));
@@ -6739,7 +6554,6 @@ mod tests {
         let second = OpenOptions::new().read(true).write(true).open(&path).unwrap();
         let err = lock_exclusive_within(second.as_raw_fd(), 300, "test lock").unwrap_err();
         assert_eq!(err, "another Melon held the test lock for 0 s");
-        // Bad descriptor reports the strerror form.
         let err = lock_exclusive_within(-1, 0, "test lock").unwrap_err();
         assert_eq!(err, "cannot lock test lock: Bad file descriptor");
     }
@@ -6795,7 +6609,6 @@ mod tests {
         assert_eq!(load("badsource.yaml", "version: 1\nupdates:\n  source: gitlab\n").error, "updates.source must be auto, github or apk-pure in the native updater");
         assert_eq!(load("unknown.yaml", "version: 1\nupdates:\n  frobnicate: true\n").error, "unknown updates key: frobnicate");
         assert_eq!(load("garbage.yaml", "version: [1,\n").error, "cannot parse update configuration");
-        // No updates section: defaults, no error.
         let r = load("noupdates.yaml", "version: 1\nother: 2\n");
         assert!(r.error.is_empty() && r.file_loaded && r.config.automatic);
     }
@@ -6825,7 +6638,6 @@ mod tests {
         let offer = read_roblox_update_offer(&dir, "rt1", checked.clone(), pinned, 999);
         assert_eq!(offer.installed_code, 0);
         assert_eq!(offer.download_bytes, 999);
-        // Without a pinned profile there is nothing to download.
         let offer = read_roblox_update_offer(&dir, "rt1", checked, None, 999);
         assert_eq!(offer.download_bytes, 0);
     }
@@ -6839,21 +6651,16 @@ mod tests {
         assert_eq!(offer.installed_name, "1.0");
         assert_eq!(offer.newer_name, "1.2");
         assert_eq!(offer.newer_code, 120);
-        // Rejected by this runtime at >= newest: offer suppressed.
         write_json(&dir, "update.json", r#"{"latest_seen":{"version_name":"1.2","version_code":120},"latest_rejected":{"version_name":"1.2","version_code":120,"runtime_build_id":"rt1"}}"#);
         let offer = read_roblox_update_offer(&dir, "rt1", OfferVersion::default(), None, 0);
         assert_eq!(offer.newer_code, 0);
-        // Same rejection under a different runtime build: still offered.
         let offer = read_roblox_update_offer(&dir, "rt2", OfferVersion::default(), None, 0);
         assert_eq!(offer.newer_code, 120);
-        // Checked version wins when newest.
         let offer = read_roblox_update_offer(&dir, "rt2", OfferVersion { name: "1.3".into(), code: 130 }, None, 0);
         assert_eq!(offer.newer_name, "1.3");
-        // Nothing newer than installed.
         write_json(&dir, "update.json", r#"{"latest_seen":{"version_name":"1.0","version_code":100}}"#);
         let offer = read_roblox_update_offer(&dir, "rt2", OfferVersion::default(), None, 0);
         assert_eq!(offer.newer_code, 0);
-        // Malformed version types read as no version.
         write_json(&dir, "current.json", r#"{"version_name":5,"version_code":100}"#);
         let offer = read_roblox_update_offer(&dir, "rt2", OfferVersion::default(), None, 7);
         assert_eq!(offer.installed_code, 0);
@@ -6864,23 +6671,19 @@ mod tests {
         std::env::remove_var("MELON_UPDATE_COMPATIBILITY_PATH");
         std::env::remove_var("MELON_COMPATIBILITY_MANIFEST");
         let dir = temp_dir("catalog");
-        // Installed layout: <prefix>/bin/melon-core, metadata under share/.
         let meta = dir.join("share/melon/metadata");
         write_json(&meta, "roblox_compatibility.json", "{}");
         let exe = dir.join("bin/melon-core");
         let fallback = dir.join("fallback.json");
         assert_eq!(roblox_catalog_path(&exe, &fallback), meta.join("roblox_compatibility.json"));
-        // Private binary layout: <prefix>/lib64/melon/<binary>.
         let priv_exe = dir.join("lib64/melon/melon-core.bin");
         assert_eq!(roblox_catalog_path(&priv_exe, &fallback), meta.join("roblox_compatibility.json"));
-        // Env override wins outright (first non-empty variable).
         std::env::set_var("MELON_UPDATE_COMPATIBILITY_PATH", "/tmp/env-catalog.json");
         assert_eq!(roblox_catalog_path(&exe, &fallback), PathBuf::from("/tmp/env-catalog.json"));
         std::env::remove_var("MELON_UPDATE_COMPATIBILITY_PATH");
         std::env::set_var("MELON_COMPATIBILITY_MANIFEST", "/tmp/env-catalog2.json");
         assert_eq!(roblox_catalog_path(&exe, &fallback), PathBuf::from("/tmp/env-catalog2.json"));
         std::env::remove_var("MELON_COMPATIBILITY_MANIFEST");
-        // Empty prefix metadata dir: fallback returned.
         let empty = temp_dir("catalog-empty");
         assert_eq!(roblox_catalog_path(&empty.join("bin/x"), &fallback), fallback);
     }
@@ -6916,8 +6719,6 @@ mod tests {
         let dir = temp_dir("cat-load");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("catalog.json");
-        // One good profile (uppercase build id lowercases), others skipped
-        // for status/default/legacy/abi reasons; non-object skipped.
         let big = build_id40().to_uppercase();
         let profiles = format!(
             "{},7,{},{},{},{}",
@@ -6933,27 +6734,23 @@ mod tests {
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].version_name, "r1");
         assert_eq!(loaded[0].elf_build_id, build_id40());
-        // Preferred = highest code, first on ties; find by name/code.
         let (loaded2, _) = load_compatibility_catalog(&path, "x86_64");
         assert_eq!(preferred_supported_profile(&loaded2).unwrap().version_name, "r1");
         assert!(find_supported_profile(&loaded2, "r1", 0).is_some());
         assert!(find_supported_profile(&loaded2, "r1", 999).is_none());
         assert!(preferred_supported_profile(&[]).is_none());
-        // Flag type errors.
         std::fs::write(&path, catalog_text(r#"{"status":5}"#)).unwrap();
         let (_, error) = load_compatibility_catalog(&path, "x86_64");
         assert_eq!(error, "compatibility profile flags have invalid types");
         std::fs::write(&path, catalog_text(r#"{"status":"supported","default_allowed":"yes"}"#)).unwrap();
         let (_, error) = load_compatibility_catalog(&path, "x86_64");
         assert_eq!(error, "compatibility profile flags have invalid types");
-        // Incomplete supported profile (bad abi type, missing fields).
         std::fs::write(&path, catalog_text(r#"{"status":"supported","default_allowed":true,"allow_legacy_binary_patches":false,"abi":7}"#)).unwrap();
         let (_, error) = load_compatibility_catalog(&path, "x86_64");
         assert_eq!(error, "supported compatibility profile is incomplete");
         std::fs::write(&path, catalog_text(&supported_profile("", 0))).unwrap();
         let (_, error) = load_compatibility_catalog(&path, "x86_64");
         assert_eq!(error, "supported compatibility profile has invalid identity");
-        // Nothing supported.
         std::fs::write(&path, catalog_text(r#"{"status":"beta"}"#)).unwrap();
         let (loaded, error) = load_compatibility_catalog(&path, "x86_64");
         assert!(loaded.is_empty());
@@ -6978,7 +6775,6 @@ mod tests {
         assert_eq!(sidecar["schema_version"], 1);
         assert_eq!(sidecar["deriv"], "x");
         assert!(refs[0].sidecar.ends_with('\n'));
-        // Invalid reference accumulates the named error; wrong abi skipped.
         let profiles = format!(
             r#"{{"abi":"x86_64","version_name":"bad","version_code":7,"elf_build_id":"short","host_abi_reference":{{}},"host_abi_profile":{{}}}},"#,
         );
@@ -7014,9 +6810,7 @@ mod tests {
         assert_eq!(out["retry_after"]["download:25104"]["reason"], "");
         assert!(out["retry_after"].get("download:bad").is_none());
         assert!(out["retry_after"].get("download:float").is_none());
-        // download_failed left in place for the older build.
         assert!(out.get("download_failed").is_some());
-        // Boundary: exactly 6h old expires.
         let out = retry_store(&state, &dir, 1000 + 6 * 3600);
         assert!(out["retry_after"].as_object().unwrap().is_empty());
         let out = retry_store(&state, &dir, 1000 + 6 * 3600 - 1);
@@ -7031,7 +6825,6 @@ mod tests {
         let out = retry_store(&state, &dir, 5000);
         assert_eq!(out["retry_after"]["download:1"]["reason"], "newer");
         assert_eq!(out["retry_after"]["download:1"]["at"], 5000);
-        // Older existing is replaced by a newer import.
         let state = parse_state(r#"{"retry_after":{"download:1":{"at":10,"reason":"old"}},"download_failed":{"1":1000}}"#);
         let out = retry_store(&state, &dir, 1100);
         assert_eq!(out["retry_after"]["download:1"]["at"], 1000);
@@ -7045,7 +6838,7 @@ mod tests {
         let out = retry_store(&state, &dir, 1000);
         let retry = out["retry_after"].as_object().unwrap();
         assert_eq!(retry.len(), 1);
-        assert!(retry.contains_key("d")); // future at: negative age is live
+        assert!(retry.contains_key("d"));
     }
 
     #[test]
@@ -7056,7 +6849,6 @@ mod tests {
         let f = rej.join("buildx.txt");
         std::fs::write(&f, b"canary crashed\nsecond line\n").unwrap();
         set_mtime(&f, 2000);
-        // Non-.txt ignored; directory named *.txt ignored; symlink ignored.
         std::fs::write(rej.join("note.md"), b"nope").unwrap();
         std::fs::create_dir_all(rej.join("dir.txt")).unwrap();
         std::os::unix::fs::symlink(&f, rej.join("link.txt")).unwrap();
@@ -7065,7 +6857,6 @@ mod tests {
         assert_eq!(entry["at"], 2000);
         assert_eq!(entry["reason"], "canary crashed");
         assert_eq!(out["retry_after"].as_object().unwrap().len(), 1);
-        // Expired marker prunes.
         let out = retry_store(&parse_state("{}"), &dir, 2000 + 6 * 3600);
         assert!(out["retry_after"].as_object().unwrap().is_empty());
     }
@@ -7115,13 +6906,11 @@ mod tests {
         assert_eq!(plans.len(), 1);
         assert_eq!(plans[0]["origin"], "provider latest");
         assert_eq!(plans[0]["version_name"], "r3");
-        assert_eq!(plans[0]["exact_supported"], false); // r3 not in catalog
+        assert_eq!(plans[0]["exact_supported"], false);
         assert_eq!(plans[0]["reuse_installed"], true);
-        // No host_abi_profile: reuse off.
         let mut input = plan_input();
         input["installed"]["has_host_abi_profile"] = serde_json::json!(false);
         assert_eq!(plan_update_candidates(&input)[0]["reuse_installed"], false);
-        // Exact supported when latest is in the catalog.
         let mut input = plan_input();
         input["latest"]["version_name"] = serde_json::json!("r2");
         input["latest"]["version_code"] = serde_json::json!(200);
@@ -7133,7 +6922,6 @@ mod tests {
 
     #[test]
     fn plan_catalog_fallback_and_none() {
-        // Latest older than preferred: catalog wins.
         let mut input = plan_input();
         input["current"]["version_code"] = serde_json::json!(100);
         input["latest"]["version_code"] = serde_json::json!(150);
@@ -7142,17 +6930,14 @@ mod tests {
         assert_eq!(plans.len(), 1);
         assert_eq!(plans[0]["origin"], "supported catalog");
         assert_eq!(plans[0]["exact_build_id"], "bbb");
-        // Latest equals runnable code: no plans.
         let mut input = plan_input();
         input["latest"]["version_code"] = serde_json::json!(200);
         input["latest"]["version_name"] = serde_json::json!("r2");
         assert!(plan_update_candidates(&input).is_empty());
-        // No latest, current ahead of preferred: no plans.
         let mut input = plan_input();
         input["latest"] = serde_json::json!({"present": false});
         input["current"]["version_code"] = serde_json::json!(999);
         assert!(plan_update_candidates(&input).is_empty());
-        // Nothing runnable, no latest: catalog plan.
         input["current"] = serde_json::json!({"valid": false, "version_code": 0});
         let plans = plan_update_candidates(&input);
         assert_eq!(plans.len(), 1);
@@ -7173,35 +6958,27 @@ mod tests {
             serde_json::json!({"version_code": 100, "elf_build_id": "aaa", "payload_id": "100-aaa"}),
             serde_json::json!({"version_code": 300, "elf_build_id": "ccc", "payload_id": "300-ccc"}),
         ];
-        // Staged older (100-aaa on disk) beats newer unstaged (200-bbb);
-        // unsupported 300-ccc skipped.
         assert_eq!(resolve_reference_index(&references, &profiles, &payloads), Some(1));
-        // Nothing staged: newest supported wins.
         assert_eq!(resolve_reference_index(&references, &profiles, &dir.join("empty")), Some(0));
-        // No supported references.
         assert_eq!(resolve_reference_index(&references[2..], &profiles, &payloads), None);
-        // Empty payloads path: nothing counts as staged.
         assert_eq!(resolve_reference_index(&references, &profiles, Path::new("")), Some(0));
     }
 
     #[test]
     fn locate_runtime_layouts() {
         let dir = temp_dir("locate");
-        // Plain bin layout.
         let (launcher, binary) = locate_runtime(&dir.join("bin/melon_updater"));
         assert_eq!(launcher, dir.join("bin/melon"));
         assert_eq!(binary, launcher);
-        // Binary beside updater wins when present.
         std::fs::create_dir_all(dir.join("bin")).unwrap();
         std::fs::write(dir.join("bin/melon"), b"x").unwrap();
         let (_, binary) = locate_runtime(&dir.join("bin/melon_updater"));
         assert_eq!(binary, dir.join("bin/melon"));
-        // Private lib64 layout prefers <prefix>/bin/melon.
         let priv_dir = dir.join("lib64/melon");
         std::fs::create_dir_all(&priv_dir).unwrap();
         let (launcher, binary) = locate_runtime(&priv_dir.join("melon_updater"));
         assert_eq!(launcher, dir.join("bin/melon"));
-        assert_eq!(binary, launcher); // no beside-binary yet
+        assert_eq!(binary, launcher);
         std::fs::write(priv_dir.join("melon"), b"x").unwrap();
         let (launcher, binary) = locate_runtime(&priv_dir.join("melon_updater"));
         assert_eq!(binary, priv_dir.join("melon"));
@@ -7234,7 +7011,6 @@ mod tests {
         assert!(!valid_payload_id(format!("1-{}", "a".repeat(41)).as_bytes()));
         assert!(!valid_payload_id(format!("1-{}", "A".repeat(40)).as_bytes()));
         assert!(!valid_payload_id(format!("x1-{}", "a".repeat(40)).as_bytes()));
-        // Second dash lands in the suffix and fails the hex check.
         assert!(!valid_payload_id(format!("1-2-{}", "a".repeat(38)).as_bytes()));
     }
 
@@ -7243,27 +7019,21 @@ mod tests {
         let dir = temp_dir("manifest");
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("current.json");
-        // Missing + missing_ok.
         let m = read_payload_manifest(&path, true);
         assert!(m.error.is_empty() && m.payload_id.is_empty() && m.contents.is_empty());
-        // Missing without ok.
         let m = read_payload_manifest(&path, false);
         assert_eq!(m.error, format!("cannot open payload-store file: {}", path.display()));
-        // Valid.
         let id = pid(25104);
         std::fs::write(&path, manifest_for(&id)).unwrap();
         let m = read_payload_manifest(&path, true);
         assert!(m.error.is_empty(), "{}", m.error);
         assert_eq!(m.payload_id, id);
-        // Schema violations.
         std::fs::write(&path, manifest_for(&id).replace("\"schema_version\":1", "\"schema_version\":2")).unwrap();
         assert_eq!(read_payload_manifest(&path, true).error, "active payload manifest is invalid");
-        // payload_path mismatch keeps payload_id but errors identity.
         std::fs::write(&path, manifest_for(&id).replace(&format!("payloads/{id}"), "payloads/other")).unwrap();
         let m = read_payload_manifest(&path, true);
         assert_eq!(m.error, "active payload manifest identity is invalid");
         assert_eq!(m.payload_id, id);
-        // Directory is not a bounded regular file.
         assert_eq!(read_payload_manifest(&dir, true).error, "payload-store file is not a bounded regular file");
     }
 
@@ -7278,7 +7048,6 @@ mod tests {
         std::fs::create_dir_all(payloads.join(".stage-xyz")).unwrap();
         std::fs::create_dir_all(payloads.join("random-name")).unwrap();
         std::fs::write(payloads.join(pid(5)), b"file not dir").unwrap();
-        // Symlink with a valid-id name pointing at a real dir: not collected.
         std::os::unix::fs::symlink(payloads.join(&a), payloads.join(pid(6))).unwrap();
         let quarantine = dir.join("quarantine");
         std::fs::create_dir_all(quarantine.join("q1")).unwrap();
@@ -7296,7 +7065,6 @@ mod tests {
         assert!(names.contains(".stage-xyz"));
         assert!(names.contains("q1"));
         assert!(!names.contains(&a) && !names.contains(&b) && !names.contains(&c));
-        // Broken manifest aborts with its error.
         std::fs::write(dir.join("current.json"), "not json").unwrap();
         assert_eq!(garbage_candidates(&dir, &[]).unwrap_err(), "active payload manifest is invalid");
     }
@@ -7376,10 +7144,8 @@ mod tests {
         assert_eq!(r.payload_directory, format!("/store/payloads/{}", pid(25104)));
         assert_eq!(r.version_name, "2.750.2046");
         assert!(r.host_abi_profile.is_empty());
-        // Cached sha matching is accepted.
         let r = populate_inspected(root, &pid(25104), &manifest_contents(r#","payload_sha256":"ff00""#), &inspect_ok());
         assert!(r.error.is_empty(), "{}", r.error);
-        // Full approval reference set resolves under root.
         let r = populate_inspected(
             root, &pid(25104),
             &manifest_contents(r#","host_abi_profile_path":"host_abi_profiles/x.json","compatibility_manifest_path":"compatibility_profiles/x.json","approval_path":"approvals/x.json""#),
@@ -7393,26 +7159,21 @@ mod tests {
     #[test]
     fn populate_errors() {
         let root = Path::new("/store");
-        // Inspect failure passes through.
         let bad = serde_json::json!({"error": "payload root is not a real directory", "payload_id": pid(25104)});
         let r = populate_inspected(root, &pid(25104), &manifest_contents(""), &bad);
         assert_eq!(r.error, "payload root is not a real directory");
-        // Identity mismatch with otherwise-valid inspect.
         let mut other = inspect_ok();
         other["payload_id"] = serde_json::json!(pid(999));
         let r = populate_inspected(root, &pid(25104), &manifest_contents(""), &other);
         assert_eq!(r.error, "current payload identity mismatch");
-        // Manifest identity fields disagreeing with inspect.
         let wrong = manifest_contents("").replace("\"version_code\":25104", "\"version_code\":7");
         let r = populate_inspected(root, &pid(25104), &wrong, &inspect_ok());
         assert_eq!(r.error, "active payload manifest is invalid");
-        assert_eq!(r.version_code, 25104); // still populated from inspect
-        // Cached sha mismatch / non-string.
+        assert_eq!(r.version_code, 25104);
         let r = populate_inspected(root, &pid(25104), &manifest_contents(r#","payload_sha256":"00ff""#), &inspect_ok());
         assert_eq!(r.error, "active payload manifest hash does not match payload");
         let r = populate_inspected(root, &pid(25104), &manifest_contents(r#","payload_sha256":5"#), &inspect_ok());
         assert_eq!(r.error, "active payload manifest hash does not match payload");
-        // Approval reference non-string and incomplete set.
         let r = populate_inspected(root, &pid(25104), &manifest_contents(r#","approval_path":7"#), &inspect_ok());
         assert_eq!(r.error, "active payload approval reference set is invalid");
         let r = populate_inspected(root, &pid(25104), &manifest_contents(r#","host_abi_profile_path":"h.json""#), &inspect_ok());
@@ -7427,16 +7188,13 @@ mod tests {
         assert!(needs_write);
         assert!(new_contents.contains("\"payload_sha256\": \"ff00\""), "{new_contents}");
         assert!(new_contents.ends_with('\n'));
-        // Already persisted with same value: no write.
         let (error, needs_write, _) = persist_sha256_decision(
             &manifest_contents(r#","payload_sha256":"ff00""#), "ff00");
         assert!(error.is_empty() && !needs_write);
-        // Different cached value: hard error.
         let (error, needs_write, _) = persist_sha256_decision(
             &manifest_contents(r#","payload_sha256":"00ff""#), "ff00");
         assert_eq!(error, "active payload manifest hash does not match payload");
         assert!(!needs_write);
-        // Non-object / garbage contents.
         let (error, _, _) = persist_sha256_decision("[1,2]", "ff00");
         assert_eq!(error, "active payload manifest is invalid");
         let (error, _, _) = persist_sha256_decision("not json", "ff00");
@@ -7459,11 +7217,9 @@ mod tests {
         assert_eq!(std::fs::read(&dest).unwrap(), b"hello\n");
         write_atomic(&dir, &dest, b"second", None, std::ptr::null_mut()).unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), b"second");
-        // No temp residue.
         let entries: Vec<String> = std::fs::read_dir(&dir).unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
         assert_eq!(entries, vec!["current.json".to_string()]);
-        // Empty contents still creates the file.
         let dest = dir.join("empty.json");
         write_atomic(&dir, &dest, b"", None, std::ptr::null_mut()).unwrap();
         assert_eq!(std::fs::read(&dest).unwrap(), b"");
@@ -7488,7 +7244,6 @@ mod tests {
             assert_eq!(std::fs::read(&dest).unwrap(), b"old", "phase {phase} preserved dest");
         }
         FAULT_PHASE.store(-1, std::sync::atomic::Ordering::SeqCst);
-        // Missing root: create fails.
         let err = write_atomic(&dir.join("nope"), &dest, b"x", None, std::ptr::null_mut()).unwrap_err();
         assert_eq!(err, "cannot create atomic payload manifest");
     }
@@ -7498,7 +7253,6 @@ mod tests {
         let dir = temp_dir("recovery");
         std::fs::create_dir_all(&dir).unwrap();
         assert!(no_pending_recovery(&dir).is_ok());
-        // Dangling symlink counts as pending.
         std::os::unix::fs::symlink("/nonexistent-target-xyz", dir.join(PREVIOUS_RECOVERY)).unwrap();
         assert_eq!(
             no_pending_recovery(&dir).unwrap_err(),
@@ -7507,10 +7261,8 @@ mod tests {
         let (ok, _) = remove_recovery(&dir.join(PREVIOUS_RECOVERY), false, "");
         assert!(ok);
         assert!(no_pending_recovery(&dir).is_ok());
-        // Absent marker also pending.
         std::fs::write(dir.join(ABSENT_RECOVERY), b"absent\n").unwrap();
         assert!(no_pending_recovery(&dir).is_err());
-        // Removal failure appends with the published prefix when asked.
         let missing = dir.join("nope.json");
         let (ok, message) = remove_recovery(&missing, true, "prior");
         assert!(!ok);
@@ -7541,11 +7293,9 @@ mod tests {
         let dst = dir.join("dst.bin");
         assert!(clone_or_copy_file(&src, &dst));
         assert_eq!(std::fs::read(&dst).unwrap(), b"payload-bytes");
-        // EXCL: second copy to same destination fails.
         assert!(!clone_or_copy_file(&src, &dst));
         assert!(!clone_or_copy_file(&dir.join("missing"), &dir.join("x.bin")));
         assert!(!clone_or_copy_file(&dir, &dir.join("y.bin")));
-        // Empty file.
         let empty = dir.join("empty");
         std::fs::write(&empty, b"").unwrap();
         assert!(clone_or_copy_file(&empty, &dir.join("empty2")));
@@ -7567,12 +7317,10 @@ mod tests {
         let dir_mode = std::fs::metadata(dst.join("sub")).unwrap().permissions().mode() & 0o777;
         assert_eq!(file_mode, 0o444);
         assert_eq!(dir_mode, 0o555);
-        // Existing destination is an error.
         assert_eq!(
             copy_tree(&src, &dst).unwrap_err(),
             "cannot create immutable payload staging directory"
         );
-        // Symlink inside source is unsafe.
         let src2 = dir.join("src2");
         std::fs::create_dir_all(&src2).unwrap();
         std::os::unix::fs::symlink(src.join("a.txt"), src2.join("link")).unwrap();
@@ -7595,7 +7343,6 @@ mod tests {
         assert!(ok);
         assert_eq!(freed, 8);
         assert!(!dst.exists());
-        // Missing path: success with zero freed (remove_all semantics).
         let (ok, freed) = remove_payload_tree(&dir.join("nope"));
         assert!(ok && freed == 0);
     }
@@ -7615,8 +7362,7 @@ mod tests {
         assert_eq!(moved.len(), 1);
         assert!(moved[0].starts_with("1-abc-"), "{}", moved[0]);
         let mode = std::fs::metadata(qdir.join(&moved[0])).unwrap().permissions().mode() & 0o777;
-        assert_eq!(mode, 0o555); // original permissions restored
-        // Missing payload: inspect error.
+        assert_eq!(mode, 0o555);
         let err = quarantine_collision(&dir, &dir.join("nope"), "9-z").unwrap_err();
         assert!(err.starts_with("cannot inspect corrupt payload collision: "), "{err}");
     }
@@ -7652,12 +7398,10 @@ mod tests {
         let dir = temp_dir("publish");
         std::fs::create_dir_all(&dir).unwrap();
         let verify: Option<VerifyInstalledFn> = Some(verify_always_ok);
-        // Fresh store: only current.json written.
         let (ok, err) = publish_activation(&dir, &pid(1), b"{\"v\":1}\n", None, std::ptr::null_mut(), verify, std::ptr::null_mut());
         assert!(ok, "{err}");
         assert_eq!(std::fs::read_to_string(dir.join("current.json")).unwrap(), "{\"v\":1}\n");
         assert!(!dir.join("previous_good.json").exists());
-        // Replace with a real manifest current: previous_good gets old bytes.
         let old = manifest_for(&pid(1));
         std::fs::write(dir.join("current.json"), &old).unwrap();
         let (ok, err) = publish_activation(&dir, &pid(2), b"{\"v\":2}\n", None, std::ptr::null_mut(), verify, std::ptr::null_mut());
@@ -7665,7 +7409,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(dir.join("previous_good.json")).unwrap(), old);
         assert_eq!(std::fs::read_to_string(dir.join("current.json")).unwrap(), "{\"v\":2}\n");
         assert!(!dir.join(PREVIOUS_RECOVERY).exists() && !dir.join(ABSENT_RECOVERY).exists());
-        // Same payload id: direct rewrite, previous_good untouched.
         let prev_before = std::fs::read_to_string(dir.join("previous_good.json")).unwrap();
         std::fs::write(dir.join("current.json"), manifest_for(&pid(2))).unwrap();
         let (ok, err) = publish_activation(&dir, &pid(2), b"{\"v\":3}\n", None, std::ptr::null_mut(), verify, std::ptr::null_mut());
@@ -7690,8 +7433,6 @@ mod tests {
     fn recover_restores_snapshot_when_names_current() {
         let dir = temp_dir("recover-snap");
         std::fs::create_dir_all(&dir).unwrap();
-        // Crash after previous_good was overwritten with current (both name
-        // pid1), snapshot holds the older pid0 manifest.
         write_manifests(&dir, Some(&manifest_for(&pid(1))), Some(&manifest_for(&pid(1))));
         std::fs::write(dir.join(PREVIOUS_RECOVERY), manifest_for(&pid(0))).unwrap();
         let verify: Option<VerifyInstalledFn> = Some(verify_always_ok);
@@ -7721,15 +7462,12 @@ mod tests {
         let current = manifest_for(&pid(1));
         let previous = manifest_for(&pid(0));
         write_manifests(&dir, Some(&current), Some(&previous));
-        // Fail the rename when publishing current.json (phase 3), but let the
-        // restore write to previous_good.json succeed.
         let spec = FaultSpec { dest_contains: "current.json", phase: 3 };
         let (fault, ctx) = fault_for(&spec);
         let verify: Option<VerifyInstalledFn> = Some(verify_always_ok);
         let (ok, err) = publish_activation(&dir, &pid(2), b"{\"v\":2}\n", fault, ctx, verify, std::ptr::null_mut());
         assert!(!ok);
         assert!(err.contains("cannot publish atomic payload manifest"), "{err}");
-        // previous_good restored to the pre-publish bytes; recovery cleaned.
         assert_eq!(std::fs::read_to_string(dir.join("previous_good.json")).unwrap(), previous);
         assert_eq!(std::fs::read_to_string(dir.join("current.json")).unwrap(), current);
         assert!(!dir.join(PREVIOUS_RECOVERY).exists());
@@ -7784,8 +7522,6 @@ mod tests {
             r#"{{"schema_version":1,"profiles":[{{"status":"{status}","default_allowed":true,"allow_legacy_binary_patches":false,"abi":"x86_64","version_name":"2.750.2046","version_code":25104,"elf_build_id":"{}"}}]}}"#,
             "a".repeat(40)
         );
-        // build_id in inspect values below uses "abc"; align catalog to it by
-        // using a 40-char id there instead.
         let path = dir.join("catalog.json");
         std::fs::write(&path, text.replace("\"abc\"", &format!("\"{}\"", "a".repeat(40)))).ok();
         path
@@ -7813,7 +7549,6 @@ mod tests {
         assert!(r.error.is_empty(), "{}", r.error);
         assert_eq!(r.payload_id, id);
         assert!(root.join("payloads").join(&id).join("libroblox.so").exists());
-        // Restage identical: existing verify matches content -> reuse path.
         ops.verify.insert(root.join("payloads").join(&id).display().to_string(), inspect40(&id, "sha1"));
         let r = stage_payload(&root, &prepared, Some(fake_inspect), ctx, Some(fake_verify), ctx);
         assert!(r.error.is_empty(), "{}", r.error);
@@ -7831,20 +7566,16 @@ mod tests {
         let mut ops = FakeOps { inspect: Map::new(), verify: Map::new(), approval_error: String::new() };
         ops.verify.insert(payloads.join(&id).display().to_string(), inspect40(&id, "sha1"));
         let ctx = &ops as *const FakeOps as *mut std::ffi::c_void;
-        // Invalid id.
         let r = promote_payload(&root, &catalog, "bogus", "x86_64", Some(fake_verify), ctx, None, std::ptr::null_mut());
         assert_eq!(r.error, "invalid payload ID");
-        // Happy promote writes current.json.
         let r = promote_payload(&root, &catalog, &id, "x86_64", Some(fake_verify), ctx, None, std::ptr::null_mut());
         assert!(r.error.is_empty(), "{}", r.error);
         let current: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root.join("current.json")).unwrap()).unwrap();
         assert_eq!(current["payload_id"], id);
-        // InspectCurrent reads it back via fake inspect.
         ops.inspect.insert(payloads.join(&id).display().to_string(), inspect40(&id, "sha1"));
         let r = inspect_current(&root, Some(fake_inspect), ctx);
         assert!(r.error.is_empty(), "{}", r.error);
         assert_eq!(r.version_code, 25104);
-        // Rollback with previous_good pointing at the same payload.
         std::fs::copy(root.join("current.json"), root.join("previous_good.json")).unwrap();
         std::fs::remove_file(root.join("current.json")).unwrap();
         let r = rollback_payload(&root, &catalog, "x86_64", Some(fake_verify), ctx, Some(fake_validate), ctx);
@@ -7914,7 +7645,6 @@ mod tests {
         assert_eq!(r.host_abi_profile, "hp");
         let current: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root.join("current.json")).unwrap()).unwrap();
         assert_eq!(current["approval_path"], format!("approvals/{id}-gen1.json"));
-        // Exact-supported payload must refuse probation.
         let catalog = probation_catalog(&dir, true);
         let r = promote_probation(
             &root, &catalog, "/usr/bin/melon", &id, "prof", "compat",
@@ -7923,7 +7653,6 @@ mod tests {
             None, std::ptr::null_mut(),
         );
         assert_eq!(r.error, "exact-supported payload must use regular promotion");
-        // Empty generation without error: untouched result, no publish.
         aops.generation = String::new();
         let before = std::fs::read_to_string(root.join("current.json")).unwrap();
         let r = promote_probation(
@@ -7934,7 +7663,6 @@ mod tests {
         );
         assert_eq!(r.error, "");
         assert_eq!(std::fs::read_to_string(root.join("current.json")).unwrap(), before);
-        // Missing runtime binary.
         let r = promote_probation(
             &root, &catalog, "", &id, "prof", "compat", ["l1", "l2"], "x86_64",
             Some(fake_verify), vctx, Some(fake_create), actx,
@@ -7965,23 +7693,19 @@ mod tests {
         aops.remembered.insert(lib_path.clone(), ("sha1".into(), String::new()));
         let ictx = &ops as *const FakeOps as *mut std::ffi::c_void;
         let actx = &aops as *const FakeApprovalOps as *mut std::ffi::c_void;
-        // Exact-supported: persists sha into current.json, no approval fields.
         let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
                                Some(fake_remembered), actx, Some(fake_validate), ictx);
         assert!(r.error.is_empty(), "{}", r.error);
         let current = std::fs::read_to_string(root.join("current.json")).unwrap();
         assert!(current.contains("\"payload_sha256\": \"sha1\""), "{current}");
-        // Library mismatch.
         aops.remembered.insert(lib_path.clone(), ("other".into(), String::new()));
         let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
                                Some(fake_remembered), actx, Some(fake_validate), ictx);
         assert_eq!(r.error, "current payload library hash mismatch");
-        // Remembered-digest error propagates.
         aops.remembered.insert(lib_path.clone(), (String::new(), "cannot open regular file for hashing: x".into()));
         let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
                                Some(fake_remembered), actx, Some(fake_validate), ictx);
         assert_eq!(r.error, "cannot open regular file for hashing: x");
-        // Non-exact: approval validation fills the reference fields.
         aops.remembered.insert(lib_path.clone(), ("sha1".into(), String::new()));
         let catalog = probation_catalog(&dir, false);
         let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
@@ -7989,7 +7713,6 @@ mod tests {
         assert!(r.error.is_empty(), "{}", r.error);
         assert_eq!(r.host_abi_profile, "hp");
         assert_eq!(r.approval_receipt, "ar");
-        // Validation failure propagates.
         ops.approval_error = "approval revoked".into();
         let r = verify_current(&root, &catalog, "", "x86_64", Some(fake_inspect), ictx,
                                Some(fake_remembered), actx, Some(fake_validate), ictx);
@@ -8013,7 +7736,6 @@ mod tests {
         let name_s = unsafe { CStr::from_ptr(name) }.to_string_lossy().to_string();
         let dir_s = unsafe { CStr::from_ptr(dir) }.to_string_lossy().to_string();
         ops.calls.push(format!("download:{name_s}:{code}:{dir_s}"));
-        // Simulate the provider writing into the download directory.
         let _ = std::fs::create_dir_all(&dir_s);
         let _ = std::fs::write(format!("{dir_s}/candidate-1.apk"), b"apk");
         let doc = serde_json::json!({
@@ -8062,10 +7784,8 @@ mod tests {
         assert!(r.error.is_empty(), "{}", r.error);
         assert_eq!(r.staged.payload_id, id);
         assert_eq!(ops.progress, vec!["Downloading Roblox...".to_string()]);
-        // Stale other-version download dir removed; ours cleaned after stage.
         assert!(!archives.join("x86_64-111").exists());
         assert!(!archives.join("x86_64-222").exists());
-        // Download failure propagates and keeps stale cleanup done.
         std::fs::create_dir_all(archives.join("x86_64-333")).unwrap();
         ops.download_error = "network down".into();
         let r = download_candidate(
@@ -8152,7 +7872,6 @@ mod tests {
             "payload_id": ref_id, "sidecar": "{\"k\":1}"
         })];
         let installed = serde_json::json!({"valid": false});
-        // Staged reference inspect ok: sidecar written, library resolved.
         let mut ops = FakeResolveOps { sidecar_ok: false, sidecar_build: String::new(), written: Vec::new(), downloaded: None };
         let mut fops = FakeOps { inspect: Map::new(), verify: Map::new(), approval_error: String::new() };
         fops.inspect.insert(payloads.join(&ref_id).display().to_string(), inspect40(&ref_id, "sha"));
@@ -8168,7 +7887,6 @@ mod tests {
         assert_eq!(ops.written.len(), 1);
         assert!(ops.written[0].0.ends_with(&format!("reference-{ref_id}.json")));
         assert_eq!(r.compatibility_manifests, vec!["/compat/catalog.json".to_string()]);
-        // No staged reference: downloads it.
         fops.inspect.remove(&payloads.join(&ref_id).display().to_string());
         ops.downloaded = Some(serde_json::json!({
             "error": "", "staged": {"payload_directory": "/store/payloads/dl", "payload_id": ref_id, "error": ""}
@@ -8180,7 +7898,6 @@ mod tests {
         );
         assert!(r.error.is_empty(), "{}", r.error);
         assert_eq!(r.library, "/store/payloads/dl/libroblox.so");
-        // No reference at all: error with catalog detail appended.
         let r = resolve_reference(
             "/compat/catalog.json", &root, &dir.join("ws"), &installed, &[], &profiles, "manifest broken",
             Some(fake_inspect), ictx, Some(fake_sidecar_identity), rctx,
@@ -8231,7 +7948,6 @@ mod tests {
 
     #[test]
     fn promote_candidate_canary_rules() {
-        // Exact: one canary run.
         let mut ops = FakePromoteOps {
             canary_results: vec![serde_json::json!({"error": "", "log_path": "/logs/a.txt", "spawn_error": 0, "exit_code": 0, "teardown_crash": false})],
             canary_calls: 0, promote_calls: Vec::new(),
@@ -8241,7 +7957,6 @@ mod tests {
         assert!(r.error.is_empty(), "{}", r.error);
         assert_eq!(ops.canary_calls, 1);
         assert!(ops.promote_calls.iter().any(|c| c.contains("|1|")));
-        // Non-exact: two runs; second spawn EAGAIN is not a failure.
         let mut ops = FakePromoteOps {
             canary_results: vec![
                 serde_json::json!({"error": "", "log_path": "/logs/a.txt", "spawn_error": 0, "exit_code": 0, "teardown_crash": false}),
@@ -8255,7 +7970,6 @@ mod tests {
         assert!(!r.test_failed);
         assert_eq!(r.test_problem, "could not be tested: spawn busy");
         assert_eq!(ops.canary_calls, 2);
-        // Hard failure on first run stops and still promotes (by design).
         let mut ops = FakePromoteOps {
             canary_results: vec![serde_json::json!({"error": "crashed", "log_path": "/logs/x.txt", "spawn_error": 0, "exit_code": 1, "teardown_crash": false})],
             canary_calls: 0, promote_calls: Vec::new(),
@@ -8383,11 +8097,9 @@ mod tests {
         assert!(ops.calls.iter().any(|c| c == "check"));
         assert!(ops.calls.iter().any(|c| c.starts_with("find:")));
         assert!(!ops.calls.iter().any(|c| c.starts_with("resolve")));
-        // Workspace cleaned up.
         let cache_root = dir.join("downloads/native-updater");
         let leftovers = std::fs::read_dir(&cache_root).map(|rd| rd.count()).unwrap_or(0);
         assert_eq!(leftovers, 0);
-        // Launch used the exact compatibility manifest.
         assert_eq!(ops.launch_options[0]["compatibility_manifest"], "/compat/main.json");
     }
 
@@ -8395,19 +8107,16 @@ mod tests {
     fn unsafe_latest_guards_and_download() {
         let dir = temp_dir("unsafe-guards");
         std::fs::create_dir_all(&dir).unwrap();
-        // Preflight guard fires before any callback.
         let mut ops = base_ops();
         let mut input = unsafe_input(&dir, true);
         input["startup_preflight"] = serde_json::json!(true);
         let r = run_unsafe(&mut ops, &input);
         assert_eq!(r.error, "unsafe latest launch requires an explicit latest-version check");
         assert!(ops.calls.is_empty());
-        // Latest check failure wraps the provider error.
         let mut ops = base_ops();
         ops.latest = serde_json::json!({"valid": false, "error": "boom", "version_name": "", "version_code": 0});
         let r = run_unsafe(&mut ops, &unsafe_input(&dir, true));
         assert_eq!(r.error, "cannot check latest Roblox for unsafe launch: boom");
-        // No staged candidate: downloads.
         let mut ops = base_ops();
         ops.staged_candidate = serde_json::json!({"error": "", "staged": {"payload_id": "", "error": ""}});
         let r = run_unsafe(&mut ops, &unsafe_input(&dir, true));
@@ -8430,14 +8139,12 @@ mod tests {
         assert!(ops.calls.iter().any(|c| c.starts_with("derive:")));
         assert_eq!(ops.launch_options[0]["compatibility_manifest"], "/derived/compat.json");
         assert_eq!(ops.launch_options[0]["host_abi_profile"], "/derived/profile.json");
-        // Derive failure wraps.
         let mut ops = base_ops();
         ops.staged_candidate = staged_candidate(false);
         ops.latest = serde_json::json!({"valid": true, "error": "", "version_name": "2.8", "version_code": 8});
         ops.derived = serde_json::json!({"error": "no anchors", "profile": "", "compatibility_manifest": ""});
         let r = run_unsafe(&mut ops, &input);
         assert_eq!(r.error, "cannot derive latest Roblox HostAbi profile: no anchors");
-        // Launch failure wraps with version name.
         let mut ops = base_ops();
         ops.launch_result = serde_json::json!({"error": "crashed on start", "exit_code": 1});
         let r = run_unsafe(&mut ops, &unsafe_input(&dir, true));
@@ -8452,7 +8159,6 @@ mod tests {
         let created = unique_directory(&parent).unwrap();
         assert!(created.is_dir());
         assert!(created.file_name().unwrap().to_string_lossy().starts_with(".update-"));
-        // Parent that cannot be created (a file in the way) errors.
         let blocker = dir.join("blocker");
         std::fs::write(&blocker, b"x").unwrap();
         assert_eq!(
@@ -8672,7 +8378,6 @@ mod tests {
         assert_eq!(r.message, "automatic Roblox updates are disabled");
         assert!(fake.saved.iter().any(|s| s["phase"] == "disabled"), "{:?}", fake.saved);
 
-        // Up to date: latest == current == preferred.
         let dir = temp_dir("run-uptodate");
         let (config, catalog) = run_setup(&dir, true);
         let mut fake = base_run_fake();
@@ -8730,7 +8435,6 @@ mod tests {
         assert!(r.message.contains("kept Roblox 2.7 (7)"), "{}", r.message);
         assert!(r.message.contains("was rejected: it ships native libraries Melon does not load: libfoo.so"), "{}", r.message);
         assert!(r.stale);
-        // rejection recorded into retry_after + latest_rejected in saved state.
         let last = fake.saved.last().unwrap();
         assert!(last["retry_after"].get("rejected:x").is_some(), "{last}");
         assert_eq!(last["latest_rejected"]["payload_id"], pid(8));
@@ -8827,7 +8531,6 @@ mod coordinator_leftover_tests {
         let payloads = root.join("payloads");
         std::fs::create_dir_all(payloads.join("7-abother")).unwrap();
         std::fs::create_dir_all(payloads.join("7-abc")).unwrap();
-        // A symlink to a payload dir must be skipped.
         #[cfg(unix)]
         std::os::unix::fs::symlink(
             payloads.join("7-abc"),
@@ -8865,7 +8568,6 @@ mod coordinator_leftover_tests {
         );
         assert_eq!(found.staged.payload_id, "7-abc");
         assert!(found.exact_supported);
-        // Verification failure discards the candidate.
         let rejected = find_staged_candidate(
             &root,
             &root.join("cache"),
@@ -8962,7 +8664,6 @@ mod coordinator_leftover_tests {
         )
         .unwrap();
         assert_eq!(added, vec!["libbar.so".to_string()]);
-        // No APKs at all in candidate -> empty result with unset error.
         let bare = root.join("bare");
         std::fs::create_dir_all(&bare).unwrap();
         let result = new_native_libraries(
@@ -9044,7 +8745,6 @@ mod coordinator_leftover_tests {
             vec![("lib/x86_64/librobloxwebrtc.so".to_string(), false)],
         );
         let identity = candidate_identity();
-        // Stage reports the same directory: restage succeeds silently.
         let prepare_fake = PrepareFake {
             stage_directory: payload.display().to_string(),
             prepare_error: String::new(),
@@ -9068,7 +8768,6 @@ mod coordinator_leftover_tests {
         );
         assert!(result.error.is_empty(), "{}", result.error);
         assert_eq!(result.payload_id, "7-abc");
-        // Stage landing elsewhere is an identity change.
         let prepare_fake2 = PrepareFake {
             stage_directory: root.join("elsewhere").display().to_string(),
             prepare_error: String::new(),
@@ -9161,7 +8860,6 @@ mod coordinator_leftover_tests {
         assert!(key.ends_with("-direct-vulkan"), "{key}");
         let middle = &key["rejected:7-abc-runtime42-".len()..];
         assert_eq!(middle.trim_end_matches("-direct-vulkan").len(), 16);
-        // Empty staged identity yields no key.
         let empty = rejection_key(
             &root,
             &root.join("compat.json"),
@@ -9298,7 +8996,6 @@ mod coordinator_entry_tests {
         let _ = std::fs::remove_dir_all(&root);
         let _file = acquire_update_lock(&root).unwrap();
         assert!(root.join(".native-update.lock").is_file());
-        // Stale workspace cleanup removes only .update-* entries.
         let parent = root.join("ws");
         std::fs::create_dir_all(parent.join(".update-abc")).unwrap();
         std::fs::create_dir_all(parent.join("keep")).unwrap();

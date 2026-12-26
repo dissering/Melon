@@ -57,8 +57,6 @@
 
     .syntax unified
 
-    // To avoid warning about deprecated instructions, add an explicit
-    // arch. The code generated is exactly the same.
     .arch armv7-a
 
     .thumb
@@ -90,7 +88,6 @@ mainloop:
 
 zero_in_first_register:
     sub     r0, r1, r0
-    // Check for zero in byte 0.
     lsls    r2, ip, #17
     beq     check_byte1_reg1
 
@@ -104,7 +101,6 @@ check_byte1_reg1:
     bx      lr
 
 check_byte2_reg1:
-    // Check for zero in byte 2.
     tst     ip, #0x800000
     itt     ne
     subne   r0, r0, #6
@@ -114,7 +110,6 @@ check_byte2_reg1:
 
 zero_in_second_register:
     sub     r0, r1, r0
-    // Check for zero in byte 0.
     lsls    r2, ip, #17
     beq     check_byte1_reg2
 
@@ -128,7 +123,6 @@ check_byte1_reg2:
     bx      lr
 
 check_byte2_reg2:
-    // Check for zero in byte 2.
     tst     ip, #0x800000
     itt     ne
     subne   r0, r0, #2
@@ -137,7 +131,6 @@ check_byte2_reg2:
     bx      lr
 
 align_src:
-    // Align to a double word (64 bits).
     rsb     r3, r3, #8
     lsls    ip, r3, #31
     beq     align_to_32

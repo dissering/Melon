@@ -8,14 +8,12 @@
     <clipPath id="tileClip">
       <rect x="76" y="76" width="360" height="360" rx="56"/>
     </clipPath>
-    <!-- Centre cut-out: transparent hole through the tile -->
     <mask id="hole" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
       <rect width="512" height="512" fill="#fff"/>
       <rect x="212" y="212" width="88" height="88" rx="10" fill="#000" transform="rotate(16 256 256)"/>
     </mask>
   </defs>
 
-  <!-- Transparent background, 1:1. Tilted watermelon tile: green stripes + centre cut-out only. -->
   <g mask="url(#hole)">
     <g transform="rotate(16 256 256)">
       <rect x="76" y="76" width="360" height="360" rx="56" fill="url(#melon)"/>

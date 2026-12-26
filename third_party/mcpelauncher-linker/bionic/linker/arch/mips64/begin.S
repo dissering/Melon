@@ -60,14 +60,12 @@ _start:
 #endif
     .set	reorder
 
-    /* Discover the load address */
     LA		$t0, 1b
     PTR_SUBU	$t0, $ra, $t0
 
 #define DT_PLTGOT 3
 #define DT_MIPS_LOCAL_GOTNO 0x7000000a
 
-    /* Search dynamic table for DT_MIPS_LOCAL_GOTNO and DT_PLTGOT values */
     LA		$t1, _DYNAMIC
     PTR_ADDU	$t1, $t0
     LI		$t3, DT_PLTGOT
@@ -76,24 +74,19 @@ _start:
     REG_L	$t2, ELF_DYN_TAG($t1)
     beqz	$t2, .Lrelocate_local_got
 
-    bne		$t2, $t3, 1f	/* DT_PLTGOT? */
+    bne		$t2, $t3, 1f
     REG_L	$s0, ELF_DYN_VAL($t1)
     PTR_ADDU	$s0, $t0
     b		2f
 
 1:
-    bne		$t2, $ta0, 2f    /* DT_MIPS_LOCAL_GOTNO? */
+    bne		$t2, $ta0, 2f
     REG_L	$s1, ELF_DYN_VAL($t1)
 
 2:  PTR_ADDU    $t1, ELF_DYNSZ
     b		0b
 
 .Lrelocate_local_got:
-    /*
-     * Relocate the local GOT entries
-     * got[0] is address of lazy resolver function
-     * got[1] may be used for a GNU extension
-     */
 
     PTR_ADDU	$s0, GOTENT_SZ
     SUBU	$s1, 1
@@ -110,14 +103,13 @@ _start:
 9:  SUBU	$s1, 1
     bgez	$s1, 1b
 
-    /* call linker_init */
     move	$a0, $sp
 #if (_MIPS_SIM == _ABIO32) || (_MIPS_SIM == _ABI32)
-    PTR_SUBU	$sp, 4*REGSZ       /* space for arg saves in linker_init */
+    PTR_SUBU	$sp, 4*REGSZ
 #endif
     jal		__linker_init
 #if (_MIPS_SIM == _ABIO32) || (_MIPS_SIM == _ABI32)
-    PTR_ADDU	$sp, 4*REGSZ        /* restore sp */
+    PTR_ADDU	$sp, 4*REGSZ
 #endif
     move	$t9, $v0
     j		$t9

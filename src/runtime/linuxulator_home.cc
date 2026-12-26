@@ -20,7 +20,6 @@ std::string ReadText(const char* path) {
   return contents.str();
 }
 
-// /proc/mounts escapes spaces and other bytes as \ooo.
 std::string UnescapeMountField(std::string_view field) {
   std::string out;
   for (std::size_t i = 0; i < field.size(); ++i) {
@@ -89,8 +88,6 @@ LinuxulatorHomeHost ReadLinuxulatorHomeHost() {
   if (!IsFreeBsdKernelVersion(host.proc_version)) return host;
   if (const char* home = std::getenv("HOME")) host.home = home;
   if (host.home.empty() || host.home.front() != '/') return host;
-  // The Linuxulator finds no /compat/linux/compat/linux, so this path falls
-  // through to the real /compat/linux tree.
   const std::string compat_home = std::string(kCompatRoot) + host.home;
   char resolved[PATH_MAX];
   if (::realpath(compat_home.c_str(), resolved) != nullptr) {
@@ -112,4 +109,4 @@ std::string LinuxulatorShadowHomeWarning(const std::string& home,
          " until it is unmounted; move anything you need out of it first.";
 }
 
-}  // namespace melon::runtime
+}

@@ -16,9 +16,6 @@
 
 #include <stdlib.h>
 
-// The BSD rand/srand is very weak. glibc just uses random/srandom instead.
-// Since we're likely to run code intended for glibc, and POSIX doesn't seem
-// to disallow this, we go that route too.
 
 int rand() {
   return random();

@@ -16,9 +16,6 @@
 
 #include <sys/statfs.h>
 
-// Paper over the fact that 32-bit kernels use fstatfs64/statfs64 with
-// an extra argument, but 64-bit kernels don't have the "64" bit suffix or
-// the extra size_t argument.
 #if defined(__LP64__)
 extern "C" int __fstatfs(int, struct statfs*);
 extern "C" int __statfs(const char*, struct statfs*);
@@ -29,9 +26,6 @@ extern "C" int __fstatfs64(int, size_t, struct statfs*);
 extern "C" int __statfs64(const char*, size_t, struct statfs*);
 #endif
 
-// The kernel sets a private ST_VALID flag to signal to the C library
-// whether the f_flags field is valid. This flag should not be exposed to
-// users of the C library.
 #define ST_VALID 0x0020
 
 int fstatfs(int fd, struct statfs* result) {

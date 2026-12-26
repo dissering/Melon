@@ -30,10 +30,10 @@
   .balign 4
   .type kuser_helper_on, %object
 kuser_helper_on:
-  .long 2f-1f         // int32_t namesz
-  .long 3f-2f         // int32_t descsz
-  .long 3             // int32_t type
-1:.ascii "Android\0"  // char name[]
-2:.long 1             // int32_t on
+  .long 2f-1f
+  .long 3f-2f
+  .long 3
+1:.ascii "Android\0"
+2:.long 1
 3:
   .size kuser_helper_on, .-kuser_helper_on

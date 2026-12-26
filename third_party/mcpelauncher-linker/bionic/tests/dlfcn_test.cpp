@@ -47,9 +47,8 @@
 #include <llvm/Object/ObjectFile.h>
 
 #pragma clang diagnostic pop
-#endif //  defined(__ANDROID__) && (defined(__arm__) || defined(__i386__))
+#endif
 
-// Declared manually because the macro definitions in <elf.h> conflict with LLVM headers.
 #ifdef __arm__
 typedef uintptr_t _Unwind_Ptr;
 extern "C" _Unwind_Ptr dl_unwind_find_exidx(_Unwind_Ptr, int*);
@@ -86,7 +85,7 @@ TEST(dlfcn, ctor_function_call) {
 }
 
 TEST(dlfcn, dlsym_in_executable) {
-  dlerror(); // Clear any pending errors.
+  dlerror();
   void* self = dlopen(nullptr, RTLD_NOW);
   ASSERT_TRUE(self != nullptr);
   ASSERT_TRUE(dlerror() == nullptr);
@@ -107,7 +106,6 @@ TEST(dlfcn, dlsym_from_sofile) {
   void* handle = dlopen("libtest_dlsym_from_this.so", RTLD_LAZY | RTLD_LOCAL);
   ASSERT_TRUE(handle != nullptr) << dlerror();
 
-  // check that we can't find '_test_dlsym_symbol' via dlsym(RTLD_DEFAULT)
   void* symbol = dlsym(RTLD_DEFAULT, "test_dlsym_symbol");
   ASSERT_TRUE(symbol == nullptr);
   ASSERT_SUBSTR("undefined symbol: test_dlsym_symbol", dlerror());
@@ -147,7 +145,6 @@ TEST(dlfcn, dlsym_from_sofile_with_preload) {
   void* handle = dlopen("libtest_dlsym_from_this.so", RTLD_NOW | RTLD_LOCAL);
   ASSERT_TRUE(handle != nullptr) << dlerror();
 
-  // check that we can't find '_test_dlsym_symbol' via dlsym(RTLD_DEFAULT)
   void* symbol = dlsym(RTLD_DEFAULT, "test_dlsym_symbol");
   ASSERT_TRUE(symbol == nullptr);
   ASSERT_SUBSTR("undefined symbol: test_dlsym_symbol", dlerror());
@@ -182,8 +179,6 @@ TEST(dlfcn, dlsym_from_sofile_with_preload) {
 }
 
 TEST(dlfcn, dlsym_handle_global_sym) {
-  // check that we do not look into global group
-  // when looking up symbol by handle
   void* handle = dlopen("libtest_empty.so", RTLD_NOW);
   dlopen("libtest_with_dependency.so", RTLD_NOW | RTLD_GLOBAL);
   void* sym = dlsym(handle, "getRandomNumber");
@@ -197,7 +192,6 @@ TEST(dlfcn, dlsym_handle_global_sym) {
 }
 
 TEST(dlfcn, dlsym_handle_empty_symbol) {
-  // check that dlsym of an empty symbol fails (see http://b/33530622)
   void* handle = dlopen("libtest_dlsym_from_this.so", RTLD_NOW);
   ASSERT_TRUE(handle != nullptr) << dlerror();
   void* sym = dlsym(handle, "");
@@ -210,7 +204,6 @@ TEST(dlfcn, dlsym_with_dependencies) {
   void* handle = dlopen("libtest_with_dependency.so", RTLD_NOW);
   ASSERT_TRUE(handle != nullptr);
   dlerror();
-  // This symbol is in DT_NEEDED library.
   void* sym = dlsym(handle, "getRandomNumber");
   ASSERT_TRUE(sym != nullptr) << dlerror();
   int (*fn)(void);
@@ -234,20 +227,16 @@ TEST(dlfcn, dlopen_noload) {
 TEST(dlfcn, dlopen_by_soname) {
   static const char* soname = "libdlext_test_soname.so";
   static const char* filename = "libdlext_test_different_soname.so";
-  // 1. Make sure there is no library with soname in default search path
   void* handle = dlopen(soname, RTLD_NOW);
   ASSERT_TRUE(handle == nullptr);
 
-  // 2. Load a library using filename
   handle = dlopen(filename, RTLD_NOW);
   ASSERT_TRUE(handle != nullptr) << dlerror();
 
-  // 3. Find library by soname
   void* handle_soname = dlopen(soname, RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle_soname != nullptr) << dlerror();
   ASSERT_EQ(handle, handle_soname);
 
-  // 4. RTLD_NOLOAD should still work with filename
   void* handle_filename = dlopen(filename, RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle_filename != nullptr) << dlerror();
   ASSERT_EQ(handle, handle_filename);
@@ -273,15 +262,11 @@ TEST(dlfcn, dlopen_vdso) {
   dlclose(handle);
 }
 
-// mips doesn't support ifuncs
 #if !defined(__mips__)
 TEST(dlfcn, ifunc_variable) {
   typedef const char* (*fn_ptr)();
 
-  // ifunc's choice depends on whether IFUNC_CHOICE has a value
-  // first check the set case
   setenv("IFUNC_CHOICE", "set", 1);
-  // preload libtest_ifunc_variable_impl.so
   void* handle_impl = dlopen("libtest_ifunc_variable_impl.so", RTLD_NOW);
   void* handle = dlopen("libtest_ifunc_variable.so", RTLD_NOW);
   ASSERT_TRUE(handle != nullptr) << dlerror();
@@ -294,7 +279,6 @@ TEST(dlfcn, ifunc_variable) {
   dlclose(handle);
   dlclose(handle_impl);
 
-  // then check the unset case
   unsetenv("IFUNC_CHOICE");
   handle_impl = dlopen("libtest_ifunc_variable_impl.so", RTLD_NOW);
   handle = dlopen("libtest_ifunc_variable.so", RTLD_NOW);
@@ -312,8 +296,6 @@ TEST(dlfcn, ifunc_variable) {
 TEST(dlfcn, ifunc) {
   typedef const char* (*fn_ptr)();
 
-  // ifunc's choice depends on whether IFUNC_CHOICE has a value
-  // first check the set case
   setenv("IFUNC_CHOICE", "set", 1);
   void* handle = dlopen("libtest_ifunc.so", RTLD_NOW);
   ASSERT_TRUE(handle != nullptr) << dlerror();
@@ -325,7 +307,6 @@ TEST(dlfcn, ifunc) {
   ASSERT_EQ(strncmp("set", foo_library_ptr(), 3), 0);
   dlclose(handle);
 
-  // then check the unset case
   unsetenv("IFUNC_CHOICE");
   handle = dlopen("libtest_ifunc.so", RTLD_NOW);
   ASSERT_TRUE(handle != nullptr) << dlerror();
@@ -370,17 +351,6 @@ TEST(dlfcn, ifunc_ctor_call_rtld_lazy) {
 #endif
 
 TEST(dlfcn, dlopen_check_relocation_dt_needed_order) {
-  // This is the structure of the test library and
-  // its dt_needed libraries
-  // libtest_relo_check_dt_needed_order.so
-  // |
-  // +-> libtest_relo_check_dt_needed_order_1.so
-  // |
-  // +-> libtest_relo_check_dt_needed_order_2.so
-  //
-  // The root library references relo_test_get_answer_lib - which is defined
-  // in both dt_needed libraries, the correct relocation should
-  // use the function defined in libtest_relo_check_dt_needed_order_1.so
   void* handle = nullptr;
   auto guard = android::base::make_scope_guard([&]() { dlclose(handle); });
 
@@ -394,29 +364,6 @@ TEST(dlfcn, dlopen_check_relocation_dt_needed_order) {
 }
 
 TEST(dlfcn, dlopen_check_order_dlsym) {
-  // Here is how the test library and its dt_needed
-  // libraries are arranged
-  //
-  //  libtest_check_order_children.so
-  //  |
-  //  +-> ..._1_left.so
-  //  |   |
-  //  |   +-> ..._a.so
-  //  |   |
-  //  |   +-> ...r_b.so
-  //  |
-  //  +-> ..._2_right.so
-  //  |   |
-  //  |   +-> ..._d.so
-  //  |       |
-  //  |       +-> ..._b.so
-  //  |
-  //  +-> ..._3_c.so
-  //
-  //  load order should be (1, 2, 3, a, b, d)
-  //
-  // get_answer() is defined in (2, 3, a, b, c)
-  // get_answer2() is defined in (b, d)
   void* sym = dlsym(RTLD_DEFAULT, "check_order_dlsym_get_answer");
   ASSERT_TRUE(sym == nullptr);
   void* handle = dlopen("libtest_check_order_dlsym.so", RTLD_NOW | RTLD_GLOBAL);
@@ -434,40 +381,10 @@ TEST(dlfcn, dlopen_check_order_dlsym) {
 }
 
 TEST(dlfcn, dlopen_check_order_reloc_siblings) {
-  // This is how this one works:
-  // we lookup and call get_answer which is defined in '_2.so'
-  // and in turn calls external get_answer_impl() defined in _1.so and in '_[a-f].so'
-  // the correct _impl() is implemented by '_a.so';
-  //
-  // Note that this is test for RTLD_LOCAL (TODO: test for GLOBAL?)
-  //
-  // Here is the picture:
-  //
-  // libtest_check_order_reloc_siblings.so
-  // |
-  // +-> ..._1.so <- empty
-  // |   |
-  // |   +-> ..._a.so <- exports correct answer_impl()
-  // |   |
-  // |   +-> ..._b.so <- every other letter exporting incorrect one.
-  // |
-  // +-> ..._2.so <- empty
-  // |   |
-  // |   +-> ..._c.so
-  // |   |
-  // |   +-> ..._d.so
-  // |
-  // +-> ..._3.so <- empty
-  //     |
-  //     +-> ..._e.so
-  //     |
-  //     +-> ..._f.so <- exports get_answer() that calls get_anser_impl();
-  //                     implements incorrect get_answer_impl()
 
   void* handle = dlopen("libtest_check_order_reloc_siblings.so", RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle == nullptr);
 #ifdef __BIONIC__
-  // TODO: glibc returns nullptr on dlerror() here. Is it bug?
   ASSERT_STREQ("dlopen failed: library \"libtest_check_order_reloc_siblings.so\" wasn't loaded and RTLD_NOLOAD prevented it", dlerror());
 #endif
 
@@ -483,10 +400,6 @@ TEST(dlfcn, dlopen_check_order_reloc_siblings) {
 }
 
 TEST(dlfcn, dlopen_check_order_reloc_siblings_with_preload) {
-  // This test uses the same library as dlopen_check_order_reloc_siblings.
-  // Unlike dlopen_check_order_reloc_siblings it preloads
-  // libtest_check_order_reloc_siblings_1.so (first dependency) prior to
-  // dlopen(libtest_check_order_reloc_siblings.so)
 
   void* handle = dlopen("libtest_check_order_reloc_siblings.so", RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle == nullptr);
@@ -510,29 +423,10 @@ TEST(dlfcn, dlopen_check_order_reloc_siblings_with_preload) {
 }
 
 TEST(dlfcn, dlopen_check_order_reloc_grandchild) {
-  // This is how this one works:
-  // we lookup and call grandchild_get_answer which is defined in '_2.so'
-  // and in turn calls external get_answer_impl() defined in '_c_1.so and _c_2.so'
-  // the correct _impl() is implemented by '_c_1.so';
-  //
-  // Here is the picture of subtree:
-  //
-  // libtest_check_order_reloc_siblings.so
-  // |
-  // +-> ..._2.so <- grandchild_get_answer()
-  //     |
-  //     +-> ..._c.so <- empty
-  //     |   |
-  //     |   +-> _c_1.so <- exports correct answer_impl()
-  //     |   |
-  //     |   +-> _c_2.so <- exports incorrect answer_impl()
-  //     |
-  //     +-> ..._d.so <- empty
 
   void* handle = dlopen("libtest_check_order_reloc_siblings.so", RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle == nullptr);
 #ifdef __BIONIC__
-  // TODO: glibc returns nullptr on dlerror() here. Is it bug?
   ASSERT_STREQ("dlopen failed: library \"libtest_check_order_reloc_siblings.so\" wasn't loaded and RTLD_NOLOAD prevented it", dlerror());
 #endif
 
@@ -548,37 +442,10 @@ TEST(dlfcn, dlopen_check_order_reloc_grandchild) {
 }
 
 TEST(dlfcn, dlopen_check_order_reloc_nephew) {
-  // This is how this one works:
-  // we lookup and call nephew_get_answer which is defined in '_2.so'
-  // and in turn calls external get_answer_impl() defined in '_[a-f].so'
-  // the correct _impl() is implemented by '_a.so';
-  //
-  // Here is the picture:
-  //
-  // libtest_check_order_reloc_siblings.so
-  // |
-  // +-> ..._1.so <- empty
-  // |   |
-  // |   +-> ..._a.so <- exports correct answer_impl()
-  // |   |
-  // |   +-> ..._b.so <- every other letter exporting incorrect one.
-  // |
-  // +-> ..._2.so <- empty
-  // |   |
-  // |   +-> ..._c.so
-  // |   |
-  // |   +-> ..._d.so
-  // |
-  // +-> ..._3.so <- nephew_get_answer() that calls get_answer_impl();
-  //     |
-  //     +-> ..._e.so
-  //     |
-  //     +-> ..._f.so
 
   void* handle = dlopen("libtest_check_order_reloc_siblings.so", RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle == nullptr);
 #ifdef __BIONIC__
-  // TODO: glibc returns nullptr on dlerror() here. Is it bug?
   ASSERT_STREQ("dlopen failed: library \"libtest_check_order_reloc_siblings.so\" wasn't loaded and RTLD_NOLOAD prevented it", dlerror());
 #endif
 
@@ -594,17 +461,6 @@ TEST(dlfcn, dlopen_check_order_reloc_nephew) {
 }
 
 TEST(dlfcn, check_unload_after_reloc) {
-  // This is how this one works:
-  // libtest_two_parents_parent1 <- answer_impl() used by libtest_two_parents_child
-  // |
-  // +-> libtest_two_parents_child
-  //
-  // libtest_two_parents_parent2 <- answer_impl() not used by libtest_two_parents_child
-  // |
-  // +-> libtest_two_parents_child
-  //
-  // Test dlopens parent1 which loads and relocates libtest_two_parents_child.so
-  // as a second step it dlopens parent2 and dlcloses parent1...
 
   void* handle = dlopen("libtest_two_parents_parent1.so", RTLD_NOW | RTLD_LOCAL);
   ASSERT_TRUE(handle != nullptr) << dlerror();
@@ -638,22 +494,10 @@ extern "C" int check_order_reloc_root_get_answer_impl() {
 }
 
 TEST(dlfcn, dlopen_check_order_reloc_main_executable) {
-  // This is how this one works:
-  // we lookup and call get_answer3 which is defined in 'root.so'
-  // and in turn calls external root_get_answer_impl() defined in _2.so and
-  // above the correct _impl() is one in the executable.
-  //
-  // libtest_check_order_reloc_root.so
-  // |
-  // +-> ..._1.so <- empty
-  // |
-  // +-> ..._2.so <- gives incorrect answer for answer_main_impl()
-  //
 
   void* handle = dlopen("libtest_check_order_reloc_root.so", RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle == nullptr);
 #ifdef __BIONIC__
-  // TODO: glibc returns nullptr on dlerror() here. Is it bug?
   ASSERT_STREQ("dlopen failed: library \"libtest_check_order_reloc_root.so\" wasn't loaded and RTLD_NOLOAD prevented it", dlerror());
 #endif
 
@@ -672,7 +516,6 @@ TEST(dlfcn, dlopen_check_rtld_local) {
   void* sym = dlsym(RTLD_DEFAULT, "dlopen_testlib_simple_func");
   ASSERT_TRUE(sym == nullptr);
 
-  // implicit RTLD_LOCAL
   void* handle = dlopen("libtest_simple.so", RTLD_NOW);
   sym = dlsym(RTLD_DEFAULT, "dlopen_testlib_simple_func");
   ASSERT_TRUE(sym == nullptr);
@@ -682,7 +525,6 @@ TEST(dlfcn, dlopen_check_rtld_local) {
   ASSERT_TRUE(reinterpret_cast<bool (*)(void)>(sym)());
   dlclose(handle);
 
-  // explicit RTLD_LOCAL
   handle = dlopen("libtest_simple.so", RTLD_NOW | RTLD_LOCAL);
   sym = dlsym(RTLD_DEFAULT, "dlopen_testlib_simple_func");
   ASSERT_TRUE(sym == nullptr);
@@ -704,13 +546,9 @@ TEST(dlfcn, dlopen_check_rtld_global) {
   ASSERT_TRUE(reinterpret_cast<bool (*)(void)>(sym)());
   dlclose(handle);
 
-  // RTLD_GLOBAL implies RTLD_NODELETE, let's check that
   void* sym_after_dlclose = dlsym(RTLD_DEFAULT, "dlopen_testlib_simple_func");
   ASSERT_EQ(sym, sym_after_dlclose);
 
-  // Check if dlsym() for main program's handle searches RTLD_GLOBAL
-  // shared libraries after symbol was not found in the main executable
-  // and dependent libraries.
   void* handle_for_main_executable = dlopen(nullptr, RTLD_NOW);
   sym = dlsym(handle_for_main_executable, "dlopen_testlib_simple_func");
   ASSERT_TRUE(sym != nullptr) << dlerror();
@@ -718,9 +556,6 @@ TEST(dlfcn, dlopen_check_rtld_global) {
   dlclose(handle_for_main_executable);
 }
 
-// libtest_with_dependency_loop.so -> libtest_with_dependency_loop_a.so ->
-// libtest_with_dependency_loop_b.so -> libtest_with_dependency_loop_c.so ->
-// libtest_with_dependency_loop_a.so
 TEST(dlfcn, dlopen_check_loop) {
   void* handle = dlopen("libtest_with_dependency_loop.so", RTLD_NOW);
   ASSERT_TRUE(handle != nullptr) << dlerror();
@@ -729,13 +564,11 @@ TEST(dlfcn, dlopen_check_loop) {
   EXPECT_TRUE(reinterpret_cast<bool (*)(void)>(f)());
   ASSERT_EQ(0, dlclose(handle));
 
-  // dlopen second time to make sure that the library was unloaded correctly
   handle = dlopen("libtest_with_dependency_loop.so", RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle == nullptr);
 #ifdef __BIONIC__
   ASSERT_STREQ("dlopen failed: library \"libtest_with_dependency_loop.so\" wasn't loaded and RTLD_NOLOAD prevented it", dlerror());
 #else
-  // TODO: glibc returns nullptr on dlerror() here. Is it bug?
   ASSERT_TRUE(dlerror() == nullptr);
 #endif
 
@@ -792,7 +625,6 @@ TEST(dlfcn, dlopen_nodelete_on_second_dlopen) {
   ASSERT_EQ(1729U, *taxicab_number);
   *taxicab_number = 2;
 
-  // This RTLD_NODELETE should be ignored
   void* handle1 = dlopen("libtest_nodelete_2.so", RTLD_NOW | RTLD_NODELETE);
   ASSERT_TRUE(handle1 != nullptr) << dlerror();
   ASSERT_EQ(handle, handle1);
@@ -844,9 +676,6 @@ TEST(dlfcn, dlclose_unload) {
   ASSERT_TRUE(taxicab_number != nullptr) << dlerror();
   EXPECT_EQ(1729U, *taxicab_number);
   dlclose(handle);
-  // Making sure that the library has been unmapped as part of library unload
-  // process. Note that mprotect somewhat counter-intuitively returns ENOMEM in
-  // this case.
   uintptr_t page_start = reinterpret_cast<uintptr_t>(taxicab_number) & ~(PAGE_SIZE - 1);
   ASSERT_TRUE(mprotect(reinterpret_cast<void*>(page_start), PAGE_SIZE, PROT_NONE) != 0);
   ASSERT_EQ(ENOMEM, errno) << strerror(errno);
@@ -876,7 +705,6 @@ TEST(dlfcn, dlerror_concurrent_buffer) {
   t.join();
   ASSERT_SUBSTR("/child/thread", child_thread_error.c_str());
 
-  // Check that main thread local buffer was not modified.
   ASSERT_SUBSTR("/main/thread", main_thread_error);
 }
 
@@ -895,7 +723,7 @@ TEST(dlfcn, dlerror_concurrent) {
 }
 
 TEST(dlfcn, dlsym_failures) {
-  dlerror(); // Clear any pending errors.
+  dlerror();
   void* self = dlopen(nullptr, RTLD_NOW);
   ASSERT_TRUE(self != nullptr);
   ASSERT_TRUE(dlerror() == nullptr);
@@ -903,14 +731,11 @@ TEST(dlfcn, dlsym_failures) {
   void* sym;
 
 #if defined(__BIONIC__) && !defined(__LP64__)
-  // RTLD_DEFAULT in lp32 bionic is not (void*)0
-  // so it can be distinguished from the NULL handle.
   sym = dlsym(nullptr, "test");
   ASSERT_TRUE(sym == nullptr);
   ASSERT_STREQ("dlsym failed: library handle is null", dlerror());
 #endif
 
-  // Symbol that doesn't exist.
   sym = dlsym(self, "ThisSymbolDoesNotExist");
   ASSERT_TRUE(sym == nullptr);
   ASSERT_SUBSTR("undefined symbol: ThisSymbolDoesNotExist", dlerror());
@@ -919,7 +744,7 @@ TEST(dlfcn, dlsym_failures) {
 }
 
 TEST(dlfcn, dladdr_executable) {
-  dlerror(); // Clear any pending errors.
+  dlerror();
   void* self = dlopen(nullptr, RTLD_NOW);
   ASSERT_TRUE(self != nullptr);
   ASSERT_TRUE(dlerror() == nullptr);
@@ -927,25 +752,20 @@ TEST(dlfcn, dladdr_executable) {
   void* sym = dlsym(self, "DlSymTestFunction");
   ASSERT_TRUE(sym != nullptr);
 
-  // Deliberately ask dladdr for an address inside a symbol, rather than the symbol base address.
   void* addr = reinterpret_cast<void*>(reinterpret_cast<uintptr_t>(sym) + 2);
 
   Dl_info info;
   int rc = dladdr(addr, &info);
-  ASSERT_NE(rc, 0); // Zero on error, non-zero on success.
+  ASSERT_NE(rc, 0);
 
-  // Get the name of this executable.
   const std::string executable_path = android::base::GetExecutablePath();
 
-  // The filename should be that of this executable.
   char dli_realpath[PATH_MAX];
   ASSERT_TRUE(realpath(info.dli_fname, dli_realpath) != nullptr);
   ASSERT_STREQ(executable_path.c_str(), dli_realpath);
 
-  // The symbol name should be the symbol we looked up.
   ASSERT_STREQ(info.dli_sname, "DlSymTestFunction");
 
-  // The address should be the exact address of the symbol.
   ASSERT_EQ(info.dli_saddr, sym);
 
   std::vector<map_record> maps;
@@ -959,7 +779,6 @@ TEST(dlfcn, dladdr_executable) {
     }
   }
 
-  // The base address should be the address we were loaded at.
   ASSERT_EQ(info.dli_fbase, base_address);
 
   ASSERT_EQ(0, dlclose(self));
@@ -1008,27 +827,23 @@ TEST(dlfcn, dladdr_libc) {
 #endif
 
   Dl_info info;
-  void* addr = reinterpret_cast<void*>(puts); // well-known libc function
+  void* addr = reinterpret_cast<void*>(puts);
   ASSERT_TRUE(dladdr(addr, &info) != 0);
 
   char libc_realpath[PATH_MAX];
 
-  // Check if libc is in canonical path or in alternate path.
   if (strncmp(ALTERNATE_PATH_TO_SYSTEM_LIB,
               info.dli_fname,
               sizeof(ALTERNATE_PATH_TO_SYSTEM_LIB) - 1) == 0) {
-    // Platform with emulated architecture.  Symlink on ARC++.
     ASSERT_TRUE(realpath(ALTERNATE_PATH_TO_LIBC, libc_realpath) == libc_realpath);
   } else if (strncmp(PATH_TO_BOOTSTRAP_LIBC, info.dli_fname,
                      sizeof(PATH_TO_BOOTSTRAP_LIBC) - 1) == 0) {
     ASSERT_TRUE(realpath(PATH_TO_BOOTSTRAP_LIBC, libc_realpath) == libc_realpath);
   } else {
-    // /system/lib is symlink when this test is executed on host.
     ASSERT_TRUE(realpath(PATH_TO_LIBC, libc_realpath) == libc_realpath);
   }
 
   ASSERT_STREQ(libc_realpath, info.dli_fname);
-  // TODO: add check for dfi_fbase
   ASSERT_STREQ("puts", info.dli_sname);
   ASSERT_EQ(addr, info.dli_saddr);
 }
@@ -1036,22 +851,18 @@ TEST(dlfcn, dladdr_libc) {
 TEST(dlfcn, dladdr_invalid) {
   Dl_info info;
 
-  dlerror(); // Clear any pending errors.
+  dlerror();
 
-  // No symbol corresponding to NULL.
-  ASSERT_EQ(dladdr(nullptr, &info), 0); // Zero on error, non-zero on success.
-  ASSERT_TRUE(dlerror() == nullptr); // dladdr(3) doesn't set dlerror(3).
+  ASSERT_EQ(dladdr(nullptr, &info), 0);
+  ASSERT_TRUE(dlerror() == nullptr);
 
-  // No symbol corresponding to a stack address.
-  ASSERT_EQ(dladdr(&info, &info), 0); // Zero on error, non-zero on success.
-  ASSERT_TRUE(dlerror() == nullptr); // dladdr(3) doesn't set dlerror(3).
+  ASSERT_EQ(dladdr(&info, &info), 0);
+  ASSERT_TRUE(dlerror() == nullptr);
 }
 
-// GNU-style ELF hash tables are incompatible with the MIPS ABI.
-// MIPS requires .dynsym to be sorted to match the GOT but GNU-style requires sorting by hash code.
 TEST(dlfcn, dlopen_library_with_only_gnu_hash) {
 #if !defined(__mips__)
-  dlerror(); // Clear any pending errors.
+  dlerror();
   void* handle = dlopen("libgnu-hash-table-library.so", RTLD_NOW);
   ASSERT_TRUE(handle != nullptr) << dlerror();
   auto guard = android::base::make_scope_guard([&]() { dlclose(handle); });
@@ -1091,11 +902,10 @@ TEST(dlfcn, dlopen_library_with_only_sysv_hash) {
 }
 
 TEST(dlfcn, dlopen_bad_flags) {
-  dlerror(); // Clear any pending errors.
+  dlerror();
   void* handle;
 
 #if defined(__GLIBC__)
-  // glibc was smart enough not to define RTLD_NOW as 0, so it can detect missing flags.
   handle = dlopen(nullptr, 0);
   ASSERT_TRUE(handle == nullptr);
   ASSERT_SUBSTR("invalid", dlerror());
@@ -1105,7 +915,6 @@ TEST(dlfcn, dlopen_bad_flags) {
   ASSERT_TRUE(handle == nullptr);
   ASSERT_SUBSTR("invalid", dlerror());
 
-  // glibc actually allows you to choose both RTLD_NOW and RTLD_LAZY at the same time, and so do we.
   handle = dlopen(nullptr, RTLD_NOW|RTLD_LAZY);
   ASSERT_TRUE(handle != nullptr);
   ASSERT_SUBSTR(nullptr, dlerror());
@@ -1131,7 +940,6 @@ TEST(dlfcn, rtld_next_known_symbol) {
   ASSERT_TRUE(addr != nullptr);
 }
 
-// Check that RTLD_NEXT of a libc symbol works in dlopened library
 TEST(dlfcn, rtld_next_from_library) {
   void* library_with_fclose = dlopen("libtest_check_rtld_next_from_library.so", RTLD_NOW | RTLD_GLOBAL);
   ASSERT_TRUE(library_with_fclose != nullptr) << dlerror();
@@ -1181,10 +989,6 @@ TEST(dlfcn, dlopen_symlink) {
   dlclose(handle2);
 }
 
-// libtest_dlopen_from_ctor_main.so depends on
-// libtest_dlopen_from_ctor.so which has a constructor
-// that calls dlopen(libc...). This is to test the situation
-// described in b/7941716.
 TEST(dlfcn, dlopen_dlopen_from_ctor) {
 #if defined(__GLIBC__)
   GTEST_SKIP() << "glibc segfaults if you try to call dlopen from a constructor";
@@ -1269,7 +1073,7 @@ TEST(dlfcn, symbol_versioning_default_via_dlsym) {
   typedef int (*fn_t)();
   fn_t fn = reinterpret_cast<fn_t>(dlsym(handle, "versioned_function"));
   ASSERT_TRUE(fn != nullptr) << dlerror();
-  ASSERT_EQ(3, fn()); // the default version is 3
+  ASSERT_EQ(3, fn());
   dlclose(handle);
 }
 
@@ -1293,12 +1097,10 @@ TEST(dlfcn, dlvsym_smoke) {
   dlclose(handle);
 }
 
-// This preempts the implementation from libtest_versioned_lib.so
 extern "C" int version_zero_function() {
   return 0;
 }
 
-// This preempts the implementation from libtest_versioned_uselibv*.so
 extern "C" int version_zero_function2() {
   return 0;
 }
@@ -1389,8 +1191,6 @@ static void test_dlclose_before_thread_local_dtor(const char* library_name) {
 
     ASSERT_TRUE(!*is_dtor_triggered);
 
-    // Since we have thread_atexit dtors associated with handle - the library should
-    // still be availabe.
     handle = dlopen(library_name, RTLD_NOW | RTLD_NOLOAD);
     ASSERT_TRUE(handle != nullptr) << dlerror();
     dlclose(handle);
@@ -1406,12 +1206,10 @@ static void test_dlclose_before_thread_local_dtor(const char* library_name) {
   std::thread t(f, &is_dtor_triggered);
   t.join();
 #if defined(__BIONIC__)
-  // ld-android.so unloads unreferenced libraries on pthread_exit()
   ASSERT_TRUE(is_dtor_triggered);
   handle = dlopen(library_name, RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle == nullptr);
 #else
-  // GLIBC does not unload libraries with ref_count = 0 on pthread_exit
   ASSERT_TRUE(is_dtor_triggered);
   handle = dlopen(library_name, RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle != nullptr) << dlerror();
@@ -1465,8 +1263,6 @@ TEST(dlfcn, dlclose_before_thread_local_dtor_multiple_dsos) {
 
     ASSERT_TRUE(!is_dtor1_triggered);
 
-    // Since we have thread_atexit dtors associated with handle - the library should
-    // still be availabe.
     handle = dlopen(library_name, RTLD_NOW | RTLD_NOLOAD);
     ASSERT_TRUE(handle != nullptr) << dlerror();
     dlclose(handle);
@@ -1522,11 +1318,9 @@ TEST(dlfcn, dlclose_before_thread_local_dtor_multiple_dsos) {
   ASSERT_TRUE(is_dtor2_triggered);
 
 #if defined(__BIONIC__)
-  // ld-android.so unloads unreferenced libraries on pthread_exit()
   handle = dlopen(library_name, RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle == nullptr);
 #else
-  // GLIBC does not unload libraries with ref_count = 0 on pthread_exit
   handle = dlopen(library_name, RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle != nullptr) << dlerror();
 #endif
@@ -1548,7 +1342,6 @@ TEST(dlfcn, RTLD_macros) {
 #endif
 }
 
-// Bionic specific tests
 #if defined(__BIONIC__)
 
 #if defined(__arm__)
@@ -1556,11 +1349,6 @@ const llvm::ELF::Elf32_Dyn* to_dynamic_table(const char* p) {
   return reinterpret_cast<const llvm::ELF::Elf32_Dyn*>(p);
 }
 
-// Duplicate these definitions here because they are android specific
-//  - note that we cannot include <elf.h> because #defines conflict with
-//    enum names provided by LLVM.
-//  - we also don't use llvm::ELF::DT_LOOS because its value is 0x60000000
-//    rather than the 0x6000000d we expect
 #define DT_LOOS 0x6000000d
 #define DT_ANDROID_REL (DT_LOOS + 2)
 #define DT_ANDROID_RELA (DT_LOOS + 4)
@@ -1571,7 +1359,6 @@ void validate_compatibility_of_native_library(const std::string& soname,
   bool has_elf_hash = false;
   bool has_android_rel = false;
   bool has_rel = false;
-  // Find dynamic section and check that DT_HASH and there is no DT_ANDROID_REL
   for (auto it = elf->section_begin(); it != elf->section_end(); ++it) {
     const llvm::object::ELFSectionRef& section_ref = *it;
     if (section_ref.getType() == llvm::ELF::SHT_DYNAMIC) {
@@ -1593,16 +1380,12 @@ void validate_compatibility_of_native_library(const std::string& soname,
 
   ASSERT_TRUE(has_elf_hash) << path.c_str() << ": missing elf hash (DT_HASH)";
   ASSERT_TRUE(!has_android_rel) << path.c_str() << ": has packed relocations";
-  // libdl.so is simple enough that it might not have any relocations, so
-  // exempt it from the DT_REL/DT_RELA check.
   if (soname != "libdl.so") {
     ASSERT_TRUE(has_rel) << path.c_str() << ": missing DT_REL/DT_RELA";
   }
 }
 
 void validate_compatibility_of_native_library(const std::string& soname) {
-  // On the systems with emulation system libraries would be of different
-  // architecture.  Try to use alternate paths first.
   std::string path = std::string(ALTERNATE_PATH_TO_SYSTEM_LIB) + soname;
   auto binary_or_error = llvm::object::createBinary(path);
   if (!binary_or_error) {
@@ -1623,8 +1406,6 @@ void validate_compatibility_of_native_library(const std::string& soname) {
   validate_compatibility_of_native_library(soname, path, elf);
 }
 
-// This is a test for app compatibility workaround for arm apps
-// affected by http://b/24465209
 TEST(dlext, compat_elf_hash_and_relocation_tables) {
   validate_compatibility_of_native_library("libc.so");
   validate_compatibility_of_native_library("liblog.so");
@@ -1635,7 +1416,7 @@ TEST(dlext, compat_elf_hash_and_relocation_tables) {
   validate_compatibility_of_native_library("libjnigraphics.so");
 }
 
-#endif //  defined(__arm__)
+#endif
 
 TEST(dlfcn, dlopen_invalid_rw_load_segment) {
   const std::string libpath = GetTestlibRoot() +

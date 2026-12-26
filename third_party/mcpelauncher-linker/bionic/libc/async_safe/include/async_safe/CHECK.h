@@ -34,7 +34,6 @@
 
 __BEGIN_DECLS
 
-// TODO: replace this with something more like <android-base/logging.h>'s family of macros.
 
 #define CHECK(predicate) \
   do { \

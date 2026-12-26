@@ -29,7 +29,6 @@ class ErrnoRestorer {
 
   ~ErrnoRestorer() { errno = saved_errno_; }
 
-  // Allow this object to be used as part of && operation.
   operator bool() const { return true; }
 
  private:
@@ -38,5 +37,5 @@ class ErrnoRestorer {
   DISALLOW_COPY_AND_ASSIGN(ErrnoRestorer);
 };
 
-}  // namespace base
-}  // namespace android
+}
+}

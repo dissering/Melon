@@ -61,8 +61,6 @@ static void __TestPosixBasename(const char* in, const char* expected_out, int li
 #define TestPosixBasename(in, expected) __TestPosixBasename(in, expected, __LINE__)
 
 TEST(libgen_basename, gnu_basename) {
-  // GNU's basename doesn't accept NULL
-  // TestGnuBasename(NULL, ".");
   TestGnuBasename("", "");
   TestGnuBasename("/usr/lib", "lib");
   TestGnuBasename("/system/bin/sh/", "");

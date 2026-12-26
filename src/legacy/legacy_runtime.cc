@@ -112,8 +112,6 @@
 
 std::atomic<bool> g_allow_host_abi_bridges{false};
 std::atomic<bool> g_allow_host_constructor_replay{false};
-// input.system_cursor and input.hardware_cursor, read before libroblox.so
-// loads.
 std::atomic<bool> g_system_cursor_requested{false};
 std::atomic<bool> g_hardware_cursor_requested{false};
 std::atomic<const melon::compat::HostAbiProfile*>
@@ -271,7 +269,7 @@ void* RunJniOnLoadWorker(void* arg) {
   auto settings_class = context->vm->RegisterClass("rbx/JNIRobloxSettings");
   settings_class->RegisterMethod(
       "nativeInitClientSettings", "()V",
-      [](JNIEnv* /*env*/, jobject /*obj*/) {
+      [](JNIEnv*  , jobject  ) {
         std::cout << "  [JNI callback] nativeInitClientSettings invoked\n";
       });
   static_cast<void>(context_class);
@@ -381,9 +379,6 @@ const char* CachedGetenv(const char* name) {
   if (name == nullptr) {
     return nullptr;
   }
-  // Launch flags are string literals and do not change after startup. Cache by
-  // pointer identity so the main-thread pump does not walk environ + allocate
-  // on every tick.
   static std::mutex mutex;
   static std::unordered_map<const char*, const char*> cache;
   std::lock_guard<std::mutex> lock(mutex);
@@ -430,11 +425,6 @@ struct SymbolResolveResult {
   SymbolResolveSource source = SymbolResolveSource::kMissing;
 };
 
-// dlsym searches the object and its dependency chain, so a
-// stub that transitively links SDL or another host library would
-// satisfy EGL/GL/Vulkan lookups with unrelated host symbols
-//
-// So, we should only accept the symbol if its stub owns it.
 bool StubOwnsSymbolAddress(void* handle, void* address) {
   if (handle == nullptr || address == nullptr) {
     return false;
@@ -580,22 +570,14 @@ void* OpenRealGlesLibrary() {
 void ApplyRuntimeDefaults() {
   SetEnvDefault("MELON_SOBER_MODE", "1");
   SetEnvDefault("MELON_HEADLESS", "0");
-  // Startup worker ownership is joined. Returning while it still references
-  // JNI, runtime, or stack state is never supported.
   SetEnvDefault("MELON_ENGINE_DETACH", "0");
   SetEnvDefault("MELON_INIT_CLIENT_SETTINGS", "0");
   SetEnvDefault("MELON_POST_CLIENT_SETTINGS", "0");
   SetEnvDefault("MELON_ALLOW_NO_COOKIE_LUA_APP", "1");
-  // nativeAppBridgeAppStart runs Roblox's StartupController, which builds the
-  // experimentation protocol that writes ClientSettings/IxpSettings.json. It
-  // runs inline before V2 init; on its own thread it can block V2 init.
   SetEnvDefault("MELON_APP_BRIDGE_APP_START", "1");
   SetEnvDefault("MELON_APP_BRIDGE_APP_START_THREAD", "0");
   SetEnvDefault("MELON_START_LUA_APP_DM", "1");
   SetEnvDefault("MELON_START_LUA_APP_DM_INLINE", "0");
-  // The shipped APK drives these callbacks in a mostly synchronous ASMA flow.
-  // Keep the background worker path opt-in so the default mirrors release
-  // ordering and avoids racing heap-sensitive V2 startup state.
   SetEnvDefault("MELON_START_LUA_APP_DM_THREAD", "0");
   SetEnvDefault("MELON_START_LUA_APP_DM_AFTER_START_APP", "1");
   SetEnvDefault("MELON_START_LUA_APP_DM_DELAY_MS", "500");
@@ -607,9 +589,6 @@ void ApplyRuntimeDefaults() {
   SetEnvDefault("MELON_CALL_REAL_APP_BRIDGE_START", "1");
   SetEnvDefault("MELON_START_GAME_WITH_PARAM", "0");
   SetEnvDefault("MELON_SET_APP_BRIDGE_NOTIFICATION_LISTENER", "1");
-  // APK ASMA calls nativeAppBridgeV2StartAppWithParams synchronously before
-  // driving post-start surface/Lua callbacks. Keep the worker path opt-in so
-  // those follow-up callbacks cannot race native StartApp construction.
   SetEnvDefault("MELON_CALL_REAL_APP_BRIDGE_START_THREAD", "0");
   SetEnvDefault("MELON_ASMA_START_TASK_SCHEDULER_FOREGROUND", "1");
   SetEnvDefault("MELON_TASK_SCHEDULER_FOREGROUND_ON_MAIN_THREAD", "1");
@@ -617,8 +596,6 @@ void ApplyRuntimeDefaults() {
   SetEnvDefault("MELON_PASS_CURRENT_DISPLAY_REFRESH_RATE", "1");
   SetEnvDefault("MELON_PASS_SUPPORTED_REFRESH_RATES", "1");
   SetEnvDefault("MELON_PASS_ACTIVITY_TO_GAME_SURFACE_PARAMS", "0");
-  // APK ASMA publishes queued ready events after the Lua app startup path has
-  // run. Keep this inline by default; the detached worker can outlive teardown.
   SetEnvDefault("MELON_SEND_APP_READY", "1");
   SetEnvDefault("MELON_SEND_APP_READY_THREAD", "0");
   SetEnvDefault("MELON_SEND_GAME_LOADED", "0");
@@ -627,12 +604,8 @@ void ApplyRuntimeDefaults() {
   SetEnvDefault("MELON_STEP_UPDATE_SURFACE_APP", "0");
   SetEnvDefault("MELON_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE", "0");
   SetEnvDefault("MELON_CALL_REAL_APP_BRIDGE_UPDATE_SURFACE_THREAD", "0");
-  // Keep the ASMA/V2 NativeGL path as the default. GameActivity's native app
-  // glue currently stalls V2 init on surface flags; leave it available opt-in.
   SetEnvDefault("MELON_STEP_GAME_ACTIVITY_INIT", "0");
   SetEnvDefault("MELON_STEP_GAME_ACTIVITY_SURFACE", "0");
-  // GameActivity lifecycle callbacks can block on android_app_set_activity_state
-  // in some Linux shims; keep them opt-in to avoid startup dead-ends.
   SetEnvDefault("MELON_GAME_ACTIVITY_LIFECYCLE_CALLBACKS", "0");
   SetEnvDefault("MELON_NATIVE_SET_USER_ID", "0");
   SetEnvDefault("MELON_MAIN_THREAD_MESSAGE_PUMP", "0");
@@ -701,8 +674,6 @@ uint64_t MonotonicNanos() {
          static_cast<uint64_t>(ts.tv_nsec);
 }
 
-// `attached` reports whether AttachCurrentThread itself succeeded, so a caller
-// that caches the env can tell a real attach from the GetJNIEnv fallback.
 JNIEnv* AttachMainThreadJniEnv(bool* attached = nullptr) {
   if (attached != nullptr) {
     *attached = false;
@@ -734,26 +705,14 @@ JNIEnv* AttachMainThreadJniEnv(bool* attached = nullptr) {
   return env;
 }
 
-// The pseudo-VM attach is idempotent: once this thread holds a live env for
-// the VM, re-attaching hands back the same thread-local pointer. Only the
-// main thread calls this, so the cache needs no synchronization. The game
-// session installs RestoreGameSessionJniEnvironment, which restores the JNI
-// function tables when a guest JNI_OnLoad replaces them.
 JNIEnv* MainThreadPumpJniEnv() {
   static JNIEnv* cached_env = nullptr;
   static const jnivm::VM* cached_vm = nullptr;
   if (cached_env != nullptr && cached_vm == g_vm_for_main_thread_pump) {
-    // Only the attach is cached. The table restore and the env publish run on
-    // every tick: a guest JNI_OnLoad can replace the function tables, and any
-    // other thread that publishes its own env overwrites the single global
-    // slot this one shares.
     g_vm_for_main_thread_pump->RestoreFunctions();
     PublishCurrentJniEnv(cached_env);
     return cached_env;
   }
-  // Only a real attach is worth caching. The GetJNIEnv fallback means this
-  // thread is not attached to the VM, and the next tick has to retry: a VM
-  // swap can make AttachCurrentThread fail for one tick and succeed after.
   bool attached = false;
   JNIEnv* env = AttachMainThreadJniEnv(&attached);
   if (env != nullptr && attached) {
@@ -871,9 +830,6 @@ bool RunTaskSchedulerForegroundOnMainThread(
   }
 }
 
-// The profile trace writer is compiled into the Vulkan adapter, which the host
-// dlopens RTLD_GLOBAL, so the pump slice goes through symbols resolved from it.
-// Until the adapter is loaded there is no writer and nothing is recorded.
 struct PumpTraceHooks {
   using ActiveFn = melon::graphics::ChromeTraceWriter* (*)();
   using ClockFn = std::uint64_t (*)();
@@ -887,8 +843,6 @@ struct PumpTraceHooks {
 
 const PumpTraceHooks& PumpTrace() {
   static PumpTraceHooks hooks;
-  // The adapter loads during startup, so a few hundred ticks cover it. After
-  // that the lookups stop and the pump stays untraced.
   static int attempts = 0;
   if (hooks.active == nullptr && attempts++ < 1000) {
     PumpTraceHooks resolved;
@@ -973,7 +927,6 @@ void PumpRobloxMainThreadMessagesOnce() {
   melon::graphics::ChromeTraceWriter* trace =
       hooks.active != nullptr ? hooks.active() : nullptr;
   const std::uint64_t pump_start_ns = trace != nullptr ? hooks.clock() : 0;
-  // CPU time separates a step that computes from one that waits.
   const auto thread_cpu_ns = [] {
     timespec now{};
     clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now);
@@ -985,8 +938,6 @@ void PumpRobloxMainThreadMessagesOnce() {
   g_native_call_messages_from_main_thread(
       env, g_native_gl_class_for_main_thread);
   if (trace != nullptr) {
-    // Empty polls run at kilohertz rates and would swamp the trace, so only
-    // calls that ran a message are recorded.
     const std::uint64_t pump_end_ns = hooks.clock();
     if (pump_end_ns - pump_start_ns >= 20'000) {
       const melon::graphics::TraceArg args[] = {
@@ -1009,7 +960,7 @@ void PumpRobloxMainThreadMessagesOnce() {
   }
 }
 
-void PumpStartupOwnerThread(void* /*context*/) {
+void PumpStartupOwnerThread(void*  ) {
   RunPendingMainThreadTaskSchedulerForeground();
   PumpRobloxMainThreadMessagesOnce();
 }
@@ -1226,7 +1177,6 @@ std::string DefaultAssetPath() {
   return CurrentRuntimePaths().DefaultAssetPath().string();
 }
 
-// Empty while config.yaml's assets.overlay is off.
 std::filesystem::path ActiveAssetOverlayDir() {
   const char* overlay = std::getenv("MELON_ASSET_OVERLAY");
   if (overlay != nullptr && std::string_view(overlay) == "0") {
@@ -1400,8 +1350,6 @@ void PrintStage(int stage, const char* description) {
 
 void PublishCurrentJniEnv(JNIEnv* env) {
   using SetCurrentJniEnvFn = void (*)(void*);
-  // RTLD_DEFAULT resolves this to the runtime's own exported setter, so the
-  // address is fixed for the life of the process.
   static SetCurrentJniEnvFn set_current_jni_env =
       reinterpret_cast<SetCurrentJniEnvFn>(
           ::dlsym(RTLD_DEFAULT, "melon_set_current_jni_env"));
@@ -1463,7 +1411,6 @@ bool HostAbiExperimentRequested() {
          !IsDisabled("MELON_HOST_ABI_BRIDGES");
 }
 
-// Roblox's own mimalloc is in use exactly when the profile installed.
 bool HostAbiInstalled() {
   return g_host_abi_install_attempted &&
          static_cast<bool>(g_host_abi_install_result);
@@ -1606,8 +1553,6 @@ bool IndexRangeListContains(const char* range_list, size_t index) {
   return false;
 }
 
-// Constructors run once per libroblox load and nothing sets these variables
-// in between, so read them once instead of walking environ per constructor.
 struct LibRobloxConstructorEnv {
   const char* skip_offsets;
   const char* skip_index_ranges;
@@ -1752,8 +1697,6 @@ extern "C" void MelonConstructorWrapper() {
   MaybePrintLibRobloxConstructorSummary(idx);
 }
 
-// Rebuilds the font overlay from the font picked in Settings and exports it
-// to the asset lookup. Empty without a pick or while custom assets are off.
 std::filesystem::path PrepareCustomFontOverlay() {
   unsetenv("MELON_FONT_OVERLAY_DIR");
   const melon::runtime::RuntimePaths& paths = CurrentRuntimePaths();
@@ -1785,10 +1728,6 @@ std::filesystem::path PrepareCustomFontOverlay() {
   return out;
 }
 
-// Unmaps the rbxasset:// names that have a file in the asset overlay folder, so
-// Roblox opens those files instead of downloading the stock asset. Must run
-// before any libroblox code does: the segment loses PROT_EXEC while it is
-// written.
 void DisableOverlaidAssetMappings(uintptr_t base) {
   const char* asset_root = std::getenv("MELON_ASSET_ROOT");
   const std::filesystem::path shipped_root =
@@ -1803,7 +1742,6 @@ void DisableOverlaidAssetMappings(uintptr_t base) {
       names.push_back(std::move(name));
     }
   }
-  // Stock cursors become transparent local files under the system theme.
   if (melon::runtime::RobloxCursorThemeActive()) {
     for (std::string& name :
          melon::runtime::StockSystemCursorAssetNames()) {
@@ -1866,7 +1804,6 @@ std::string FetchCursorPicture(void* context, const std::string& content) {
       content);
 }
 
-// An input of "disabled" is the microphone switch, which waits for a restart.
 void ApplyLiveAudioDevice(const std::string& name, bool input) {
   using namespace melon::audio;
   std::uint32_t id = 0;
@@ -1942,7 +1879,6 @@ void ApplyLiveConfig(
   }
 }
 
-// Must run before any libroblox code does: it patches the cursor draw.
 void InstallCursorHooks(uintptr_t base) {
   melon::runtime::RobloxCursorOptions options;
   options.system_theme =
@@ -1952,11 +1888,7 @@ void InstallCursorHooks(uintptr_t base) {
     return;
   }
   if (options.hardware) {
-    // Lives as long as the process: the picture worker never stops.
     static auto* http = new melon::services::CurlHttpClient;
-    // The sign-in is in its file, or in the keyring with auth.use_libsecret.
-    // Re-read at most once a minute, so a rotated cookie is picked up without
-    // starting the keyring helper for every download.
     static auto* pictures = new melon::services::CursorPictureSource(
         http,
         [path = CurrentRuntimePaths().cookie_file()] {
@@ -1977,7 +1909,6 @@ void InstallCursorHooks(uintptr_t base) {
           return saved;
         },
         ActiveAssetOverlayDir(), [] {
-          // Roblox reports its asset folder once it starts.
           const char* root = std::getenv("MELON_ASSET_ROOT");
           return std::filesystem::path(root != nullptr ? root
                                                        : DefaultAssetPath());
@@ -2023,7 +1954,6 @@ extern "C" void melon_before_soinfo_constructors(const char* realpath,
   const melon::compat::HostAbiProfile* host_abi =
       g_active_host_abi_profile.load(std::memory_order_acquire);
 
-  // Host alloc bridges must be in place before any constructor executes.
   if (HostAbiExperimentRequested() && !InstallActiveHostAbiExperiment(base)) {
     std::cerr << "  [compat] host ABI install failed before constructors\n"
               << std::flush;
@@ -2118,8 +2048,6 @@ extern "C" void melon_before_soinfo_constructors(const char* realpath,
             << std::flush;
 }
 
-// Runs the copy taken before the linker's pass, through the wrapper's index
-// filter; true when it ran, so the linker skips Roblox's untouched table.
 static bool RunCopiedLibRobloxConstructors() {
   if (g_original_ctors.empty()) {
     return false;
@@ -2146,15 +2074,6 @@ extern "C" bool melon_should_skip_soinfo_constructors(const char* realpath) {
     return true;
   }
 
-  // Explicit host ABI policy, independent of fixed-offset binary patches.
-  // Native libroblox .init_array currently aborts in emutls growth on Linux
-  // hosts (caller off≈0x28bae15 on 2.725.1142). Skip by default for
-  // non-patched profiles so name-based JNI startup remains reachable.
-  //
-  // Controls:
-  //   MELON_SKIP_LIBROBLOX_CTORS=1  force skip
-  //   MELON_SKIP_LIBROBLOX_CTORS=0  force run
-  //   MELON_RUN_LIBROBLOX_CTORS=1   force run (legacy name)
   const char* skip_constructors = std::getenv("MELON_SKIP_LIBROBLOX_CTORS");
   if (skip_constructors != nullptr) {
     if (std::strcmp(skip_constructors, "0") == 0) {
@@ -2525,8 +2444,6 @@ melon::runtime::DisplaySize HostDisplaySize() {
       std::getenv(melon::runtime::kDisplaySizeEnvironment));
 }
 
-// Live window pixels once the host window exists; the initial window size
-// handoff otherwise.
 melon::runtime::DisplaySize HostWindowPixelSize() {
   const melon::window::WindowViewportSnapshot viewport =
       melon::window::GetWindowViewportSnapshot();
@@ -2573,8 +2490,6 @@ jobject BuildDeviceParams(JNIEnv* env) {
   SetStringField(env, params, "appBuildVariant", "googleProdRelease");
   SetStringField(env, params, "testDeviceName", device_name.c_str());
 
-  // MELON_DISABLE_LOW_RAM_DEVICE forces the normal-RAM profile even when
-  // the host total cannot be read or is below 4 GiB.
   std::uint64_t host_memory_bytes = melon::runtime::DetectHostMemoryBytes();
   if (IsEnabled("MELON_DISABLE_LOW_RAM_DEVICE")) {
     host_memory_bytes =
@@ -3246,8 +3161,6 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
   };
   if (context->native_cookie_manager_set_cookie &&
       !cookie_manager_cookies.empty() &&
-      // This native path expects Roblox's full cookie backend singleton. In
-      // Melon it currently reaches heap function pointers, so keep it opt-in.
       ShouldRunStartupStep("MELON_JNI_COOKIE_MANAGER_SET_COOKIE", false)) {
     jclass cls = find_cookie_manager_class();
     if (cls != nullptr) {
@@ -3277,8 +3190,6 @@ void ConfigureNativeSettings(JNIEnv* env, jclass settings_class,
               << std::flush;
   }
 
-  // Signed out, these still carry the BrowserTracker cookie Roblox requires
-  // once the user signs in.
   if (context->native_set_multiple_cookies && startup_cookies != nullptr &&
       !startup_cookies->view().empty() &&
       ShouldRunStartupStep("MELON_NATIVE_SET_MULTIPLE_COOKIES", true)) {
@@ -3394,9 +3305,6 @@ void ConfigureLocalStorage(JNIEnv* env, const EngineStartupContext* context) {
 }
 
 
-// Resolve Android adapters from the runtime bundle even when a launcher
-// relocates the executable. Host libraries with the same unversioned SONAME
-// do not implement the Android ABI (notably VK_KHR_android_surface).
 static std::string RuntimeBionicAdapterPath(const char* name) {
   const char* override_dir = std::getenv("MELON_RUNTIME_LIBRARY_DIR");
   std::string directory;
@@ -3419,8 +3327,6 @@ static std::string RuntimeBionicAdapterPath(const char* name) {
 }
 
 
-// What the guest LuaApp needs to restart onto a recreated surface. Set once
-// after the real StartAppWithParams and used only from the main loop.
 struct GuestLuaAppRestartState {
   std::atomic<bool> ready{false};
   jclass native_gl_class = nullptr;
@@ -3486,9 +3392,6 @@ void RetainGuestLuaAppRestartInputs(
   state.ready.store(true, std::memory_order_release);
 }
 
-// Guest-session counterpart of
-// RobloxExperienceComposition::RestartLuaAppSurface. The new Surface is created
-// before the old one is released so the engine never sees a reused identity.
 melon::Status RestartGuestLuaAppSurface(
     void*, const melon::runtime::GameSurface& host_surface) {
   GuestLuaAppRestartState& state = g_guest_lua_app_restart;
@@ -3628,16 +3531,12 @@ void* EngineStartupThread(void* arg) {
   EngineLog("PublishCurrentJniEnv");
   PublishCurrentJniEnv(env);
 
-  // Keep EGL unbound by default so the worker that runs real Roblox surface
-  // calls can become the first owner of the context. Binding here makes later
-  // worker MakeCurrent fail with EGL_BAD_ACCESS on Mesa/Wayland.
   if (melon::window::IsInitialised() &&
       IsEnabled("MELON_BIND_EGL_ON_STARTUP_THREAD")) {
     std::cout << "  [engine] binding EGL context on engine thread\n"
               << std::flush;
     melon::window::MakeCurrentOnThread();
   }
-  // JNI_OnLoad replaces env->functions; Stage 6 needs the pseudo-VM table.
   if (env && context->vm) {
     context->vm->RestoreFunctions();
     env = context->vm->GetJNIEnv();
@@ -4532,7 +4431,7 @@ std::cerr << "  [engine] nativeAppBridgeV2InitWithParams recovered\n"
   return nullptr;
 }
 
-}  // namespace
+}
 
 int melon::legacy::Run(const runtime::CommandLineOptions& options,
                           RuntimeDependencies dependencies) {
@@ -4726,8 +4625,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
     std::cout << "  [trace] full tracing enabled\n" << std::flush;
   }
 
-  // Roblox internal threads trigger SI_KERNEL traps from CET shadow-stack
-  // return mismatches. Unsupported kernels ignore this request.
 #if defined(__x86_64__)
   {
     long r = syscall(SYS_arch_prctl, ARCH_SHSTK_DISABLE, ARCH_SHSTK_SHSTK);
@@ -4756,7 +4653,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
   }
   std::cout << "  Pseudo-JVM instance created successfully.\n";
 
-  // FindClass needs these descriptors before JNI_OnLoad.
   PrintStage(2, "Registering Android SDK JNI classes");
 
   auto context_class = jni_vm->RegisterClass("android/content/Context");
@@ -4766,7 +4662,7 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
 
   settings_class->RegisterMethod(
       "nativeInitClientSettings", "()V",
-      [](JNIEnv* /*env*/, jobject /*obj*/) {
+      [](JNIEnv*  , jobject  ) {
         std::cout << "  [JNI callback] nativeInitClientSettings invoked\n";
       });
 
@@ -4846,8 +4742,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
   std::cout << "  Registered " << jni_vm->GetClassCount()
             << " JNI class(es)\n";
 
-  // Create SDL/EGL before loading Android stubs so SDL binds the host graphics
-  // backend. The window stays hidden until the first real frame.
   bool window_initialised = false;
   if (!is_headless) {
     const int win_w = runtime_config.window().width;
@@ -4876,8 +4770,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
     const SDL_DisplayMode* mode =
         display != 0 ? SDL_GetCurrentDisplayMode(display) : nullptr;
     if (mode != nullptr && mode->w > 0 && mode->h > 0) {
-      // SDL display modes are in desktop units; pixel_density maps them to
-      // physical pixels.
       const float density = mode->pixel_density > 0.0f ? mode->pixel_density
                                                        : 1.0f;
       const std::string display_size =
@@ -4977,10 +4869,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
 
   libc_shim::Install();
 
-  // Android unwinders must see mcpelauncher-linker's soinfo list. Stage the
-  // exact per-SONAME exports before any synthetic library snapshots the legacy
-  // map, and keep the global compatibility map consistent for unresolved ELF
-  // imports discovered below.
   void* bionic_dl_iterate_phdr = linker::BionicDlIteratePhdrAddress();
   linker::RegisterSyntheticSymbol("libc.so", "dl_iterate_phdr",
                                   bionic_dl_iterate_phdr);
@@ -4988,10 +4876,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
                                   bionic_dl_iterate_phdr);
   linker::RegisterSymbol("dl_iterate_phdr", bionic_dl_iterate_phdr);
 
-  // SDL owns the host window and surface. Android libroblox must instead see
-  // Melon's libEGL adapter, which reuses that surface. Do not resolve this
-  // by SONAME: Chromium ANGLE also calls itself libEGL.so and would otherwise
-  // win once the SDL backend has loaded it.
   melon::graphics::BionicEglBridge bionic_egl_bridge;
   if (has_window) {
     if (!bionic_egl_bridge.Load()) {
@@ -5071,7 +4955,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
     real_gles_handle = OpenRealGlesLibrary();
   }
 
-  // Prefer Bionic shims over glibc for guest layouts such as pthread and FILE.
   int registered = 0;
   int total_symbols = 0;
   int gl_symbol_count = 0;
@@ -5280,9 +5163,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
     }
   }
 
-  // Register imports before loading synthetic SONAMEs. Roblox dlopens its
-  // voice chat library itself, and the guest linker fails it on any import
-  // libroblox.so does not share.
   const std::size_t library_slash = library_path.rfind('/');
   const std::string webrtc_path =
       library_slash == std::string::npos
@@ -5307,7 +5187,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
               << " additional ELF symbols from " << import_path << '\n';
   }
 
-  // Load synthetic libraries only after the import map is complete.
   linker::RegisterBionicPthreadKeyRuntimeForLibc();
   linker::RegisterBionicSysconfRuntimeForLibc();
   linker::RegisterBionicSignalRuntimeForLibc();
@@ -5348,11 +5227,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
   std::cout << "  [linker] Bionic unwind metadata validated for libroblox\n"
             << std::flush;
 
-  // The experimental VR bridge (armed only once main() has checked this
-  // library's VR addresses) resolves them again from the loaded image and
-  // interposes the DebugDeviceVR vtable slots after relocations and before
-  // guest startup can create the object. A no-op success while no bridge is
-  // armed.
   if (const melon::Status vr_activation =
           melon::vr::NotifyRobloxVrImageLoaded(
               linker::FindLoadedAndroidLibraryBase("libroblox"));
@@ -5363,8 +5237,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
     return EXIT_FAILURE;
   }
 
-  // The pre-constructor hook owns installation; repeating arena setup here is
-  // not idempotent.
   if (HostAbiExperimentRequested() &&
       (!g_host_abi_install_attempted || !g_host_abi_install_result)) {
     std::cerr << "\n[FATAL] Host ABI profile did not install before "
@@ -5493,9 +5365,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
             << std::hex << std::setw(8) << std::setfill('0') << jni_version
             << std::dec << '\n';
 
-  // libroblox owns this tagged-pointer segment table.  Keep it intact by
-  // default; replacing it with the pseudo-JNI table makes native Roblox
-  // scheduler objects resolve to Java object stubs with the wrong layout.
   {
     uintptr_t base_addr = g_libroblox_base;
     const uintptr_t loader_base =
@@ -5519,7 +5388,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
               << std::flush;
   }
 
-  // Restore the pseudo-JNI table if JNI_OnLoad replaced it.
   {
     JNIEnv* main_env = jni_vm->GetJNIEnv();
     if (main_env) {
@@ -5829,7 +5697,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
                 roblox_handle,
                 "Java_com_roblox_engine_jni_NativeGLInterface_"
                 "setTaskSchedulerBackgroundMode"));
-    // Written before the engine startup thread exists, read only afterwards.
     g_guest_lua_app_restart.symbols.pause_app =
         reinterpret_cast<melon::runtime::NativeAppBridgeV2PauseAppFn>(
         linker::ResolveSymbol(roblox_handle,
@@ -6074,8 +5941,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
 
     std::cout << "  [compat] skipped fixed-offset Stage 6 patch set\n"
               << std::flush;
-    // Real startup calls run by default; signal recovery falls back to the
-    // Melon implementations.
     const bool run_set_asset_path =
         ShouldRunStartupStep("MELON_STEP_SET_ASSET_PATH", true);
     const bool call_real_set_asset_path =
@@ -6142,7 +6007,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
          native_pass_supported_refresh_rates != nullptr);
     const bool run_start_app_with_params =
         ShouldRunStartupStep("MELON_STEP_START_APP_WITH_PARAMS", true);
-    // Keep the real call opt-in because it can block before rendering starts.
     const bool call_real_start_app_with_params =
         run_start_app_with_params &&
         IsEnabled("MELON_CALL_REAL_APP_BRIDGE_START");
@@ -6223,8 +6087,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
               << " run_start_app_with_params="
               << (run_start_app_with_params ? 1 : 0) << '\n' << std::flush;
 
-    // The direct GAME path still runs CoreScripts that query app protocols.
-    // Install these independently of ExperienceProtocol's dynamic launch path.
     if (game_session_runtime != nullptr) {
       melon::runtime::JniEnvironmentProvider environment{
           raw_vm, jni_vm.get(), &RestoreGameSessionJniEnvironment};
@@ -6671,8 +6533,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
               experience_consumer,
               melon::window::MakeWindowResizeReadinessCommitObserver());
     }
-    // The login screen has no game session or subscribed composition, so
-    // nothing else consumes surface events there.
     std::unique_ptr<melon::window::GuestLuaAppSurfaceRecovery>
         guest_surface_recovery;
     std::unique_ptr<melon::window::WindowGameSurfaceBridge>
@@ -6691,7 +6551,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
     }
     const auto drain_game_surface_events = [&]() {
       if (surface_bridge == nullptr && guest_surface_bridge != nullptr) {
-        // After authentication the composition is the only event consumer.
         if (experience_composition != nullptr &&
             experience_composition->subscribed()) {
           guest_surface_bridge.reset();
@@ -6701,7 +6560,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
         const melon::window::WindowGameSurfaceDrainResult guest_result =
             guest_surface_bridge->Drain();
         if (!guest_result.ok()) {
-          // Best effort: never end the session over a failed recovery.
           std::cerr << "  [surface] guest LuaApp surface recovery disabled: "
                     << guest_result.status.message() << '\n'
                     << std::flush;
@@ -6753,9 +6611,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
         }
       }
       const bool keep_window_open = melon::window::PumpEvents();
-      // Deliver XR tracked-controller input on the same thread and through the
-      // same router as SDL input, once per loop iteration after the SDL pump.
-      // Inert in non-VR builds or while no OpenXR controller layer is active.
       if (window_input_runtime != nullptr) {
         window_input_runtime->DrainXrControllers();
       }
@@ -6818,9 +6673,6 @@ int melon::legacy::Run(const runtime::CommandLineOptions& options,
         }
       }
       const uint64_t fps_after_launch_ns = fps_trace ? MonotonicNanos() : 0;
-      // The pacer sleeps only under throttled presentation. Unthrottled, the
-      // engine pump above is a poll, and the rest between polls is what keeps
-      // it from spinning.
       uint64_t fps_pace_ns = melon::window::PaceInputPump();
       if (fps_pace_ns == 0 &&
           melon::window::UnthrottledPresentationRequested()) {

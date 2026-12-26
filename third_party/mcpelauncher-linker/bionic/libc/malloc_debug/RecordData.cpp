@@ -80,7 +80,6 @@ std::string ReallocEntry::GetString() const {
   return android::base::StringPrintf("%d: realloc %p %p %zu\n", tid_, pointer_, old_pointer_, size_);
 }
 
-// aligned_alloc, posix_memalign, memalign, pvalloc, valloc all recorded with this class.
 MemalignEntry::MemalignEntry(void* pointer, size_t size, size_t alignment)
     : MallocEntry(pointer, size), alignment_(alignment) {}
 
@@ -101,7 +100,6 @@ static void ThreadKeyDelete(void* data) {
 
   thread_data->count++;
 
-  // This should be the last time we are called.
   if (thread_data->count == 4) {
     ScopedDisableDebugCalls disable;
 
@@ -113,23 +111,17 @@ static void ThreadKeyDelete(void* data) {
 }
 
 static void RecordDump(int, siginfo_t*, void*) {
-  // It's not necessarily safe to do the dump here, instead wait for the
-  // next allocation call to do the dump.
   g_debug->record->SetToDump();
 }
 
 void RecordData::Dump() {
   std::lock_guard<std::mutex> lock(dump_lock_);
 
-  // Make it so that no more entries can be added while dumping.
   unsigned int last_entry_index = cur_index_.exchange(static_cast<unsigned int>(num_entries_));
   if (dump_ == false) {
-    // Multiple Dump() calls from different threads, and we lost. Do nothing.
     return;
   }
 
-  // cur_index_ keeps getting incremented even if we hit the num_entries_.
-  // If that happens, cap the entries to dump by num_entries_.
   if (last_entry_index > num_entries_) {
     last_entry_index = num_entries_;
   }
@@ -142,8 +134,6 @@ void RecordData::Dump() {
       ssize_t bytes = write(dump_fd, line.c_str(), line.length());
       if (bytes == -1 || static_cast<size_t>(bytes) != line.length()) {
         error_log("Failed to write record alloc information: %s", strerror(errno));
-        // Free all of the rest of the errors, we don't have any way
-        // to dump a partial list of the entries.
         for (i++; i < last_entry_index; i++) {
           delete entries_[i];
           entries_[i] = nullptr;
@@ -155,12 +145,9 @@ void RecordData::Dump() {
     }
     close(dump_fd);
 
-    // Mark the entries dumped.
     cur_index_ = 0U;
   } else {
     error_log("Cannot create record alloc file %s: %s", dump_file_.c_str(), strerror(errno));
-    // Since we couldn't create the file, reset the entries dumped back
-    // to the original value.
     cur_index_ = last_entry_index;
   }
 
@@ -216,7 +203,6 @@ void RecordData::AddEntry(const RecordEntry* entry) {
 
   AddEntryOnly(entry);
 
-  // Check to see if it's time to dump the entries.
   if (dump_) {
     Dump();
   }

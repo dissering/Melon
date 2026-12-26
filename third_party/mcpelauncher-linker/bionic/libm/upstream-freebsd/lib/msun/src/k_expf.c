@@ -34,15 +34,9 @@ __FBSDID("$FreeBSD: head/lib/msun/src/k_expf.c 326219 2017-11-26 02:00:33Z pfg $
 #include "math.h"
 #include "math_private.h"
 
-static const uint32_t k = 235;			/* constant for reduction */
-static const float kln2 =  162.88958740F;	/* k * ln2 */
+static const uint32_t k = 235;
+static const float kln2 =  162.88958740F;
 
-/*
- * See k_exp.c for details.
- *
- * Input:  ln(FLT_MAX) <= x < ln(2 * FLT_MAX / FLT_MIN_DENORM) ~= 192.7
- * Output: 2**127 <= y < 2**128
- */
 static float
 __frexp_expf(float x, int *expt)
 {

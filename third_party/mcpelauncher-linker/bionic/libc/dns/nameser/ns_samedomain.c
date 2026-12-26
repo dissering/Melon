@@ -1,4 +1,3 @@
-/*	$NetBSD: ns_samedomain.c,v 1.8 2012/11/22 20:22:31 christos Exp $	*/
 
 /*
  * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")
@@ -32,24 +31,6 @@ __RCSID("$NetBSD: ns_samedomain.c,v 1.8 2012/11/22 20:22:31 christos Exp $");
 #include <string.h>
 
 #ifdef _LIBRESOLV
-/*
- *	Check whether a name belongs to a domain.
- *
- * Inputs:
- *	a - the domain whose ancestory is being verified
- *	b - the potential ancestor we're checking against
- *
- * Return:
- *	boolean - is a at or below b?
- *
- * Notes:
- *	Trailing dots are first removed from name and domain.
- *	Always compare complete subdomains, not only whether the
- *	domain name is the trailing string of the given name.
- *
- *	"host.foobar.top" lies in "foobar.top" and in "top" and in ""
- *	but NOT in "bar.top"
- */
 
 int
 ns_samedomain(const char *a, const char *b) {
@@ -60,10 +41,8 @@ ns_samedomain(const char *a, const char *b) {
 	la = strlen(a);
 	lb = strlen(b);
 
-	/* Ignore a trailing label separator (i.e. an unescaped dot) in 'a'. */
 	if (la != 0U && a[la - 1] == '.') {
 		escaped = 0;
-		/* Note this loop doesn't get executed if la==1. */
 		for (i = la - 1; i > 0; i--)
 			if (a[i - 1] == '\\') {
 				if (escaped)
@@ -76,10 +55,8 @@ ns_samedomain(const char *a, const char *b) {
 			la--;
 	}
 
-	/* Ignore a trailing label separator (i.e. an unescaped dot) in 'b'. */
 	if (lb != 0U && b[lb - 1] == '.') {
 		escaped = 0;
-		/* note this loop doesn't get executed if lb==1 */
 		for (i = lb - 1; i > 0; i--)
 			if (b[i - 1] == '\\') {
 				if (escaped)
@@ -92,42 +69,24 @@ ns_samedomain(const char *a, const char *b) {
 			lb--;
 	}
 
-	/* lb == 0 means 'b' is the root domain, so 'a' must be in 'b'. */
 	if (lb == 0U)
 		return (1);
 
-	/* 'b' longer than 'a' means 'a' can't be in 'b'. */
 	if (lb > la)
 		return (0);
 
-	/* 'a' and 'b' being equal at this point indicates sameness. */
 	if (lb == la)
 		return (strncasecmp(a, b, lb) == 0);
 
-	/* Ok, we know la > lb. */
 
 	diff = (int)(la - lb);
 
-	/*
-	 * If 'a' is only 1 character longer than 'b', then it can't be
-	 * a subdomain of 'b' (because of the need for the '.' label
-	 * separator).
-	 */
 	if (diff < 2)
 		return (0);
 
-	/*
-	 * If the character before the last 'lb' characters of 'b'
-	 * isn't '.', then it can't be a match (this lets us avoid
-	 * having "foobar.com" match "bar.com").
-	 */
 	if (a[diff - 1] != '.')
 		return (0);
 
-	/*
-	 * We're not sure about that '.', however.  It could be escaped
-         * and thus not a really a label separator.
-	 */
 	escaped = 0;
 	for (i = diff - 1; i > 0; i--)
 		if (a[i - 1] == '\\') {
@@ -140,14 +99,10 @@ ns_samedomain(const char *a, const char *b) {
 	if (escaped)
 		return (0);
 
-	/* Now compare aligned trailing substring. */
 	cp = a + diff;
 	return (strncasecmp(cp, b, lb) == 0);
 }
 
-/*
- *	is "a" a subdomain of "b"?
- */
 int
 ns_subdomain(const char *a, const char *b) {
 	return (ns_samename(a, b) != 1 && ns_samedomain(a, b));
@@ -155,29 +110,19 @@ ns_subdomain(const char *a, const char *b) {
 #endif
 
 #ifdef _LIBC
-/*
- *	make a canonical copy of domain name "src"
- *
- * notes:
- *	foo -> foo.
- *	foo. -> foo.
- *	foo.. -> foo.
- *	foo\. -> foo\..
- *	foo\\. -> foo\\.
- */
 
 int
 ns_makecanon(const char *src, char *dst, size_t dstsize) {
 	size_t n = strlen(src);
 
-	if (n + sizeof "." > dstsize) {			/* Note: sizeof == 2 */
+	if (n + sizeof "." > dstsize) {
 		errno = EMSGSIZE;
 		return (-1);
 	}
 	strcpy(dst, src);
-	while (n >= 1U && dst[n - 1] == '.')		/* Ends in "." */
-		if (n >= 2U && dst[n - 2] == '\\' &&	/* Ends in "\." */
-		    (n < 3U || dst[n - 3] != '\\'))	/* But not "\\." */
+	while (n >= 1U && dst[n - 1] == '.')
+		if (n >= 2U && dst[n - 2] == '\\' &&
+		    (n < 3U || dst[n - 3] != '\\'))
 			break;
 		else
 			dst[--n] = '\0';
@@ -186,14 +131,6 @@ ns_makecanon(const char *src, char *dst, size_t dstsize) {
 	return (0);
 }
 
-/*
- *	determine whether domain name "a" is the same as domain name "b"
- *
- * return:
- *	-1 on error
- *	0 if names differ
- *	1 if names are the same
- */
 
 int
 ns_samename(const char *a, const char *b) {

@@ -20,11 +20,9 @@ namespace {
 constexpr TextInputArea kSafeDefaultArea{0, 0, 1, 1, 0};
 
 SDL_TextInputType MapRobloxTextInputType(int input_type) {
-  // Mirrors the APK RbxKeyboard mapping without passing Android bitmasks into
-  // SDL. Unknown/new values remain ordinary text and therefore fail safely.
   switch (input_type) {
     case 2:
-    case 4:  // SDL has no phone type; numeric is the closest host contract.
+    case 4:
     case 8:
       return SDL_TEXTINPUT_TYPE_NUMBER;
     case 3:
@@ -40,7 +38,7 @@ SDL_TextInputType MapRobloxTextInputType(int input_type) {
   }
 }
 
-}  // namespace
+}
 
 WindowTextInputOwner::WindowTextInputOwner(TextInputBackend* backend)
     : backend_(backend) {}
@@ -116,9 +114,6 @@ bool WindowTextInputOwner::Pump() {
   }
 
   if (command.type == CommandType::kHide) {
-    // A hide can replace both a pending show and the hide of the previous
-    // editor. It must also stop that older editor if the new show was never
-    // pumped (Roblox briefly focuses an empty TextBox when closing chat).
     if (!active_ || active_generation_ > command.generation) {
       return true;
     }
@@ -255,5 +250,5 @@ void SdlTextInputBackend::FlushTextEvents() {
   SDL_FlushEvent(SDL_EVENT_TEXT_EDITING_CANDIDATES);
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

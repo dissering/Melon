@@ -1,4 +1,3 @@
-/*	$OpenBSD: lldiv.c,v 1.2 2016/08/14 23:18:03 guenther Exp $	*/
 /*
  * Copyright (c) 1990 Regents of the University of California.
  * All rights reserved.
@@ -31,14 +30,13 @@
  * SUCH DAMAGE.
  */
 
-#include <stdlib.h>		/* lldiv_t */
+#include <stdlib.h>
 
 lldiv_t
 lldiv(long long num, long long denom)
 {
 	lldiv_t r;
 
-	/* see div.c for comments */
 
 	r.quot = num / denom;
 	r.rem = num % denom;

@@ -41,7 +41,6 @@
 
 __BEGIN_DECLS
 
-// FIXME: implement these in HWASan allocator.
 int __sanitizer_malloc_iterate(uintptr_t base, size_t size,
                                void (*callback)(uintptr_t base, size_t size, void* arg),
                                void* arg);
@@ -53,7 +52,7 @@ __END_DECLS
 
 #define Malloc(function)  __sanitizer_ ## function
 
-#else // __has_feature(hwaddress_sanitizer)
+#else
 
 #if defined(USE_SCUDO)
 
@@ -84,13 +83,9 @@ static inline const MallocDispatch* GetDefaultDispatchTable() {
   return atomic_load_explicit(&__libc_globals->default_dispatch_table, memory_order_acquire);
 }
 
-// =============================================================================
-// Log functions
-// =============================================================================
 #define error_log(format, ...)  \
     async_safe_format_log(ANDROID_LOG_ERROR, "libc", (format), ##__VA_ARGS__ )
 #define info_log(format, ...)  \
     async_safe_format_log(ANDROID_LOG_INFO, "libc", (format), ##__VA_ARGS__ )
 #define warning_log(format, ...)  \
     async_safe_format_log(ANDROID_LOG_WARN, "libc", (format), ##__VA_ARGS__ )
-// =============================================================================

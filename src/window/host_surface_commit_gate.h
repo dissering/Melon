@@ -9,15 +9,8 @@
 namespace melon {
 namespace window {
 
-// Keeps main-thread wl_surface commits out of a host vkQueuePresentKHR call.
-// With explicit sync a Wayland driver sends its sync points, buffer attach
-// and commit as separate requests inside that call. A commit from another
-// thread between them carries sync points without a buffer, which is a
-// no_buffer protocol error that disconnects the client.
 class HostSurfaceCommitGate final {
  public:
-  // A host present can block for as long as the compositor withholds a
-  // frame, so the main thread proceeds unguarded after this wait.
   static constexpr std::chrono::milliseconds kMainThreadWait{50};
 
   HostSurfaceCommitGate() = default;
@@ -27,7 +20,6 @@ class HostSurfaceCommitGate final {
   void BeginHostPresent() {
     if (present_thread_.load(std::memory_order_acquire) ==
         std::this_thread::get_id()) {
-      // The previous present on this thread never reported its end.
       return;
     }
     mutex_.lock();
@@ -44,7 +36,6 @@ class HostSurfaceCommitGate final {
     mutex_.unlock();
   }
 
-  // Held around SDL calls that can commit the window surface.
   class MainThreadScope final {
    public:
     explicit MainThreadScope(
@@ -70,7 +61,7 @@ inline HostSurfaceCommitGate& ProcessHostSurfaceCommitGate() {
   return gate;
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_HOST_SURFACE_COMMIT_GATE_H_
+#endif

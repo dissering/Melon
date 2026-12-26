@@ -181,7 +181,6 @@ TEST_F(MallocHooksTest, other_malloc_functions) {
   RunTest("*.DISABLED_other_malloc_functions");
 }
 
-// Call other intercepted functions to make sure there are no crashes.
 TEST_F(MallocHooksTest, DISABLED_other_malloc_functions) {
   struct mallinfo info = mallinfo();
   EXPECT_NE(0U, info.uordblks);
@@ -213,7 +212,6 @@ TEST_F(MallocHooksTest, DISABLED_extended_functions) {
 
   EXPECT_EQ(0, malloc_iterate(0, 0, nullptr, nullptr));
 
-  // Malloc hooks doesn't support any backtracing.
   EXPECT_EQ(0, malloc_backtrace(nullptr, nullptr, 10));
 }
 

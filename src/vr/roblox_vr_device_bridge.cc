@@ -56,9 +56,6 @@ std::uintptr_t RelativeTarget(const std::uint8_t* displacement,
 }
 
 std::atomic<RobloxVrDeviceBridge *> g_active_bridge{nullptr};
-// Guest calls currently inside an interposed hook. Shutdown unpublishes the
-// bridge and then waits for this to drain, so no hook ever dereferences a
-// bridge that is being destroyed.
 std::atomic<int> g_hook_calls{0};
 struct HookCall {
   HookCall() { g_hook_calls.fetch_add(1, std::memory_order_seq_cst); }
@@ -66,13 +63,8 @@ struct HookCall {
   HookCall(const HookCall&) = delete;
   HookCall& operator=(const HookCall&) = delete;
 };
-// Roblox's original getters, kept for the process lifetime (libroblox is
-// never unloaded) so a hook still reachable after shutdown, or whose vtable
-// could not be restored, always forwards instead of returning garbage.
 std::atomic<void *(*)(void *, void *)> g_original_state_getter{nullptr};
 std::atomic<void *(*)(void *, int)> g_original_eye_getter{nullptr};
-// Evidence queries expose only the current native call's provenance. These
-// pointers are identities for the layer, never retained/dereferenced by it.
 thread_local void *g_initializing_object = nullptr;
 thread_local void *g_eye_object = nullptr;
 thread_local void *g_eye_framebuffer = nullptr;
@@ -82,7 +74,6 @@ std::mutex g_native_pose_mutex;
 ScriptedPoseSample g_native_pose;
 using PointerFrameFn = void *(*)(void *, void *);
 std::atomic<PointerFrameFn> g_pointer_original{nullptr};
-// Whole instructions, no RIP-relative operands; shared sret prologue.
 constexpr std::array<unsigned char, 15> kPointerPrologue = {
     0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56,
     0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x70};
@@ -118,8 +109,6 @@ bool SetCodeWritable(std::uintptr_t target, bool writable) {
 }
 
 bool InstallPointerHook(std::uintptr_t base, std::uintptr_t pointer_rva) {
-  // The jump stays installed for the process lifetime (see
-  // RestorePointerHook); a later activation reuses it.
   if (g_pointer_target)
     return g_pointer_target == base + pointer_rva;
   auto* target = reinterpret_cast<unsigned char*>(base + pointer_rva);
@@ -150,16 +139,10 @@ bool InstallPointerHook(std::uintptr_t base, std::uintptr_t pointer_rva) {
     (void)SetCodeWritable(base + pointer_rva, false);
     return false;
   }
-  // Retain this single RX page for process lifetime: an in-flight guest call
-  // may still be returning through it when the entrypoint is restored.
   g_pointer_target = base + pointer_rva;
   return true;
 }
 
-// Never rewrites the guest prologue: guest threads may be executing those
-// bytes, and a torn 15-byte store would crash them. The installed jump stays;
-// with no active bridge melon_vr_pointer_frame only forwards to the
-// original code through the retained trampoline.
 bool RestorePointerHook() { return true; }
 
 Status InvalidArgument(std::string message) {
@@ -297,8 +280,6 @@ void Log(const char *format, ...) {
 std::uintptr_t* g_is_vr_app_build_slot = nullptr;
 std::uintptr_t g_is_vr_app_build_original = 0;
 
-// Aligned: Roblox calls this through a C++ member function pointer, which
-// reads an odd address as a vtable offset. Unoptimized builds do not align.
 extern "C" __attribute__((aligned(16))) bool melon_vr_is_vr_app_build(
     const void*) {
   HookCall in_flight;
@@ -359,7 +340,6 @@ void InstallIsVrAppBuildHook(std::uintptr_t image_base) {
         continue;
       }
       const std::uintptr_t expected_fn = image_base + fn_rva;
-      // Roblox grew the descriptor by 0x20 bytes in 2.746 (+0xa8).
       for (std::size_t slot_off :
            {std::size_t{0x80}, std::size_t{0x88}, std::size_t{0xa8}}) {
         if (!IsWritableDataImageRange(image_base, desc_rva,
@@ -392,8 +372,6 @@ void RestoreIsVrAppBuildHook() {
   }
 }
 
-// HapticService:SetMotor on the hand motors: a level the game holds until it
-// sets another. (HapticEffect output plays from SetMotorState instead.)
 constexpr std::uint64_t kHapticLeaseNs = 50000000;
 std::atomic<float> g_set_motor_level[2] = {};
 
@@ -401,8 +379,6 @@ void ApplyHandHaptics(int hand) {
   auto* backend = ActiveVrBackend();
   if (backend == nullptr) return;
   const float level = g_set_motor_level[hand].load(std::memory_order_relaxed);
-  // A short lease, refreshed every engine frame, so a stalled or
-  // disconnected engine never leaves a controller vibrating.
   if (level > 0)
     backend->RequestControllerHaptics(hand, level, kHapticLeaseNs, 0);
   else
@@ -417,15 +393,11 @@ void ResetHandHaptics() {
 using SetMotorFn = void (*)(void* service, std::int32_t input_type,
                             std::int32_t motor, const void* values);
 std::uintptr_t* g_set_motor_slot = nullptr;
-// Kept for the process lifetime, like the getters: a call already past the
-// slot load still forwards after the slot is restored.
 std::atomic<SetMotorFn> g_set_motor_original{nullptr};
 std::atomic<std::uintptr_t> g_motor_intensity_reader{0};
 std::atomic<internal::MotorIntensityAbi> g_motor_intensity_abi{
     internal::MotorIntensityAbi::kNone};
 
-// `values` is the guest's shared_ptr<const Tuple>; a Tuple starts with its
-// std::vector<Variant>.
 std::optional<float> ReadMotorIntensity(const void* values) {
   const auto reader = g_motor_intensity_reader.load(std::memory_order_acquire);
   if (reader == 0 || values == nullptr) return std::nullopt;
@@ -434,7 +406,6 @@ std::optional<float> ReadMotorIntensity(const void* values) {
   if (tuple == nullptr) return std::nullopt;
   const void* span[2] = {};
   std::memcpy(span, tuple, sizeof(span));
-  // SetMotor rejects an empty tuple; the reader would read past it.
   if (span[0] == nullptr || span[0] == span[1]) return std::nullopt;
   float intensity = 0;
   switch (g_motor_intensity_abi.load(std::memory_order_acquire)) {
@@ -452,7 +423,6 @@ std::optional<float> ReadMotorIntensity(const void* values) {
   return std::clamp(intensity, 0.f, 1.f);
 }
 
-// Aligned for the same member function pointer reason as IsVRAppBuild.
 extern "C" __attribute__((aligned(16))) void melon_vr_haptic_set_motor(
     void* service, std::int32_t input_type, std::int32_t motor,
     const void* values) {
@@ -516,7 +486,6 @@ void InstallSetMotorHook(std::uintptr_t image_base) {
     Log("  [vr-device] SetMotor hand haptics unavailable: no method slot in "
         "descriptor +0x%" PRIxPTR "\n",
         descriptor);
-    // Shows where a new build moved the method.
     for (std::size_t offset = 0x40; offset <= 0xc8; offset += 8) {
       std::uintptr_t value = 0;
       std::memcpy(&value,
@@ -555,7 +524,7 @@ void RestoreSetMotorHook() {
   }
 }
 
-} // namespace
+}
 
 namespace internal {
 
@@ -641,7 +610,6 @@ bool HasExpectedVrPointerContract(const std::uint8_t* code, std::size_t size,
       code[0x59] != 0xe8 || code[0x6d] != 0xff || code[0x6e] != 0x91) {
     return false;
   }
-  // movsxd rax,[rsi+selector] at +0x24; movss xmm0,[r14+HeadScale] at +0x13d.
   static constexpr std::array<std::uint8_t, 3> kSelectorLoad = {0x48, 0x63,
                                                                 0x86};
   static constexpr std::array<std::uint8_t, 5> kHeadScaleLoad = {
@@ -690,8 +658,6 @@ EyeResourceState InspectEyeResources(const void *object) {
 bool HasExpectedVrStateGetterContract(const std::uint8_t* code,
                                       std::size_t size,
                                       const VrAddresses& addresses) {
-  // push rbp; mov rbp,rsp; push rbx; push rax; mov rbx,rdi; add rsi,0x14;
-  // mov edx,0x138; call memcpy; mov rax,rbx; add rsp,8; pop rbx; pop rbp; ret
   static constexpr std::array<std::uint8_t, kStateGetterContractSize>
       kExpected = {0x55, 0x48, 0x89, 0xe5, 0x53, 0x50, 0x48, 0x89, 0xfb,
                    0x48, 0x83, 0xc6, 0x14, 0xba, 0x38, 0x01, 0x00, 0x00,
@@ -706,7 +672,6 @@ bool HasExpectedVrStateGetterContract(const std::uint8_t* code,
 
 bool HasExpectedVrEyeGetterContract(const std::uint8_t *code,
                                     std::size_t size) {
-  // movsxd rax,esi; shl rax,4; mov rax,[rdi+rax+0x150]; ret
   static constexpr std::array<std::uint8_t, kEyeGetterContractSize> kExpected =
       {0x48, 0x63, 0xc6, 0x48, 0xc1, 0xe0, 0x04, 0x48,
        0x8b, 0x84, 0x07, 0x50, 0x01, 0x00, 0x00, 0xc3};
@@ -721,21 +686,16 @@ bool HasExpectedVrConstructorContract(const std::uint8_t* code,
       0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55,
       0x41, 0x54, 0x53, 0x48, 0x83, 0xec, 0x28, 0x49, 0x89, 0xcf,
       0x41, 0x89, 0xd4, 0x41, 0x89, 0xf5, 0x48, 0x89, 0xfb};
-  // lea rax,[rip -> DebugDeviceVR vtable]; mov [rdi],rax
   static constexpr std::array<std::uint8_t, 3> kVtableStore = {0x48, 0x8d,
                                                                0x05};
   static constexpr std::array<std::uint8_t, 3> kVptrWrite = {0x48, 0x89, 0x07};
-  // mov dword ptr [rdi+0x10], 6
   static constexpr std::array<std::uint8_t, 7> kTypeStore = {
       0xc7, 0x47, 0x10, 0x06, 0x00, 0x00, 0x00};
-  // lea r14,[rdi+0x14]; mov edx,0x134 (state block memset)
   static constexpr std::array<std::uint8_t, 9> kStateMemset = {
       0x4c, 0x8d, 0x77, 0x14, 0xba, 0x34, 0x01, 0x00, 0x00};
-  // mov [rbx+0x190],r13d ; mov [rbx+0x194],r12d
   static constexpr std::array<std::uint8_t, 14> kWidthHeightStore = {
       0x44, 0x89, 0xab, 0x90, 0x01, 0x00, 0x00,
       0x44, 0x89, 0xa3, 0x94, 0x01, 0x00, 0x00};
-  // mov [rbx+0x198],r15 (graphics device captured from rcx)
   static constexpr std::array<std::uint8_t, 7> kDeviceStore = {
       0x4c, 0x89, 0xbb, 0x98, 0x01, 0x00, 0x00};
   if (code == nullptr || size < kConstructorContractSize) {
@@ -760,17 +720,13 @@ bool HasExpectedVrEyeInitializerContract(const std::uint8_t* code,
   static constexpr std::array<std::uint8_t, 24> kPrologue = {
       0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54,
       0x53, 0x48, 0x81, 0xec, 0xa8, 0x00, 0x00, 0x00, 0x48, 0x89, 0xb5, 0x50};
-  // mov cl,1; mov [rdi+0x147],cl; mov [rdi+0x94],cl; mov [rdi+0x144],cl
   static constexpr std::array<std::uint8_t, 20> kReadyBytes = {
       0xb1, 0x01, 0x88, 0x8f, 0x47, 0x01, 0x00, 0x00, 0x88, 0x8f,
       0x94, 0x00, 0x00, 0x00, 0x88, 0x8f, 0x44, 0x01, 0x00, 0x00};
-  // lea rax,[rdi+0x170] (texture slots)
   static constexpr std::array<std::uint8_t, 7> kTextureSlotBase = {
       0x48, 0x8d, 0x87, 0x70, 0x01, 0x00, 0x00};
-  // lea rax,[rdi+0x150] (framebuffer slots)
   static constexpr std::array<std::uint8_t, 7> kFramebufferSlotBase = {
       0x48, 0x8d, 0x87, 0x50, 0x01, 0x00, 0x00};
-  // mov rsi,[rbp-0xb0]; mov rax,[rsi]; mov rax,[rax+createSlot]; call rax
   std::array<std::uint8_t, 13> device_call = {0x48, 0x8b, 0x06, 0x48, 0x8b,
                                               0x80, 0x00, 0x00, 0x00, 0x00,
                                               0x00, 0x00, 0x00};
@@ -780,7 +736,6 @@ bool HasExpectedVrEyeInitializerContract(const std::uint8_t* code,
   device_call[7] = static_cast<std::uint8_t>(create_slot >> 8);
   device_call[8] = static_cast<std::uint8_t>(create_slot >> 16);
   device_call[9] = static_cast<std::uint8_t>(create_slot >> 24);
-  // Two-iteration eye loop: mov r15d,1; test [rbp-0xa4],1; mov ecx,0; jne back
   static constexpr std::array<std::uint8_t, 15> kEyeLoopTail = {
       0x41, 0xbf, 0x01, 0x00, 0x00, 0x00, 0xf6, 0x85,
       0x5c, 0xff, 0xff, 0xff, 0x01, 0xb9, 0x00};
@@ -810,15 +765,10 @@ bool HasExpectedVrDebugDeviceVtable(const std::uintptr_t* vtable,
              image_base + profile.eye_initializer_rva;
 }
 
-} // namespace internal
+}
 
 namespace {
 
-// Guest-callable interposed vtable entries. The guest Android ABI for these
-// methods is SysV amd64: the state getter is sret (rdi = hidden 0x138-byte
-// result buffer, rsi = device object, returns the buffer) and the eye getter
-// takes (rdi = device object, esi = eye index) and returns the framebuffer
-// object pointer.
 extern "C" void melon_vr_debug_device_haptics(void* object, int hand, float amplitude) {
   HookCall in_flight;
   if (auto* bridge = g_active_bridge.load(std::memory_order_seq_cst))
@@ -834,7 +784,6 @@ extern "C" void *melon_vr_debug_device_state_getter(void *result_buffer,
     bridge->OnStateGetterCall(result_buffer, device_object);
   } else if (const auto original =
                  g_original_state_getter.load(std::memory_order_acquire)) {
-    // Bridge gone but the slot still points here: Roblox's own answer.
     original(result_buffer, device_object);
   }
   return result_buffer;
@@ -854,7 +803,7 @@ extern "C" void *melon_vr_debug_device_eye_getter(void *device_object,
   return framebuffer;
 }
 
-} // namespace
+}
 
 extern "C" void *melon_vr_initializing_object() {
   return g_initializing_object;
@@ -886,8 +835,6 @@ extern "C" void melon_vr_note_host_present_begin() {
 
 namespace {
 
-// Resolves and validates every address in the relocated image at image_base.
-// Returns an empty string, or "could not <step> ...: <reason>".
 std::string ResolveVrImage(std::uintptr_t image_base,
                            internal::VrAddresses* out) {
   internal::VrImageView view;
@@ -907,7 +854,7 @@ double MillisecondsSince(std::chrono::steady_clock::time_point started) {
       .count();
 }
 
-}  // namespace
+}
 
 Status CheckRobloxVrSupport(const std::string& library_path) {
   const auto started = std::chrono::steady_clock::now();
@@ -956,7 +903,6 @@ bool EnableNamedFastFlag(std::uintptr_t image_base, std::uintptr_t rva,
               reinterpret_cast<const void*>(image_base + rva +
                                             kNamePointerOffset),
               sizeof(name_address));
-  // The stored name is NUL-terminated, so a longer flag name never matches.
   if (name_address < image_base ||
       !IsProgramHeaderRange(image_base, name_address - image_base,
                             name.size() + 1, PT_LOAD, PF_R)) {
@@ -975,19 +921,14 @@ MotorIntensityReader FindMotorIntensityReader(const std::uint8_t* image,
                                               std::size_t image_size,
                                               std::uintptr_t scan_rva,
                                               std::size_t scan_size) {
-  // cmp esi,0xc; jne rel32; cmp edx,1; je rel8; test edx,edx; jne rel8
   static constexpr std::uint8_t kDispatch[] = {0x83, 0xfe, 0x0c, 0x0f, 0x85};
   static constexpr std::size_t kDispatchSize = 18;
-  // 3222: lea r15,[rbp+disp8]; mov rdi,r15 (a copy of the shared_ptr).
   static constexpr std::uint8_t kSharedTuple[] = {0x4c, 0x89, 0xff, 0xe8};
-  // 2998: mov rdi,[rax]; mov rsi,[rax+8] (the tuple's begin and end).
   static constexpr std::uint8_t kTupleSpan[] = {0x48, 0x8b, 0x38, 0x48,
                                                 0x8b, 0x70, 0x08, 0xe8};
-  // movss [r14+0x54],xmm0: the Large motor store after the call.
   static constexpr std::uint8_t kLargeStore[] = {0xf3, 0x41, 0x0f, 0x11,
                                                  0x46, 0x54};
   static constexpr std::size_t kCallWindow = 48;
-  // Longest read past a window offset: the span setup, rel32 and the store.
   static constexpr std::size_t kWindowTail =
       sizeof(kTupleSpan) + 4 + sizeof(kLargeStore);
   if (scan_rva > image_size || scan_size > image_size - scan_rva) return {};
@@ -1037,7 +978,6 @@ std::uintptr_t FindSetMotorDescriptor(const std::uint8_t* image,
   if (scan_rva > image_size || scan_size > image_size - scan_rva) return 0;
   std::uintptr_t found = 0;
   int matches = 0;
-  // lea rdi,[rip+descriptor]; lea rdx,[rip+"SetMotor"]
   for (std::size_t at = scan_rva; at + 14 <= scan_rva + scan_size; ++at) {
     const std::uint8_t* code = image + at;
     if (code[0] != 0x48 || code[1] != 0x8d || code[2] != 0x3d ||
@@ -1059,7 +999,6 @@ std::size_t SetMotorDescriptorSlot(std::uintptr_t image_base,
                                    std::uintptr_t descriptor_rva,
                                    bool (*is_code)(std::uintptr_t image_base,
                                                    std::uintptr_t rva)) {
-  // Roblox grows this descriptor between builds; 2.746 added 0x20 bytes.
   for (const std::size_t slot :
        {std::size_t{0x80}, std::size_t{0x88}, std::size_t{0xa8}}) {
     std::uintptr_t function = 0;
@@ -1072,7 +1011,6 @@ std::size_t SetMotorDescriptorSlot(std::uintptr_t image_base,
                 reinterpret_cast<const void*>(image_base + descriptor_rva +
                                               slot + sizeof(function)),
                 sizeof(adjust));
-    // An odd pointer is a virtual-call offset, not code.
     if (function > image_base && function % 2 == 0 && adjust == 0 &&
         is_code(image_base, function - image_base)) {
       return slot;
@@ -1091,16 +1029,14 @@ float GetHandPitchOffsetDeg() {
         return val;
       }
     }
-    // Default -20 deg matches user preference for controller/laser pitch.
     return -20.f;
   }();
   return offset;
 }
 
 namespace {
-// Engine default hand pitch; replaced by the guest's stored value once read.
 std::atomic<float> g_native_hand_pitch_deg{20.f};
-}  // namespace
+}
 
 void NoteNativeHandPitchDeg(int degrees) {
   if (std::abs(degrees) <= 360)
@@ -1125,8 +1061,6 @@ float GetTotalHandPitchDeg(float native_pitch_deg) {
     }
     return std::nullopt;
   }();
-  // Cancel the pitch the engine itself applies (read from the guest, not
-  // assumed), then add the configurable offset.
   return override_deg ? *override_deg
                       : native_pitch_deg + GetHandPitchOffsetDeg();
 }
@@ -1173,8 +1107,6 @@ pose::Quat ComputeHandRecordOrientation(const VrHandPose& source,
           &base_ori);
     }
   }
-  // The grip source, or an unusable aim pose: rotate from the grip pose.
-  // (base_ori starts as identity, so a norm check alone never caught this.)
   if (!have_base) {
     if (!pose::QuatNormalize(
             {source.grip_orientation[0], source.grip_orientation[1],
@@ -1189,7 +1121,7 @@ pose::Quat ComputeHandRecordOrientation(const VrHandPose& source,
       base_ori, {std::sin(half_angle), 0.f, 0.f, std::cos(half_angle)});
 }
 
-}  // namespace internal
+}
 
 RobloxVrDeviceBridge::RobloxVrDeviceBridge() = default;
 
@@ -1219,7 +1151,6 @@ void RobloxVrDeviceBridge::OnPointerFrameCall(void* result, void* service) {
   const auto& hand = native_pose.hands[index - 1];
   if (!hand.grip_valid || !hand.aim_valid) return;
   const auto base = image_base();
-  // Follow the same workspace/camera path as the guest pointer getter.
   auto get_workspace = reinterpret_cast<void* (*)(void*)>(
       base + addresses.workspace_getter_rva);
   void* workspace = get_workspace(service);
@@ -1249,8 +1180,6 @@ void RobloxVrDeviceBridge::OnPointerFrameCall(void* result, void* service) {
   pointer_hand.grip_orientation[1] = pitched.y;
   pointer_hand.grip_orientation[2] = pitched.z;
   pointer_hand.grip_orientation[3] = pitched.w;
-  // Apply the same hand pitch offset to aim orientation so that the native
-  // pointer ray rotates in lockstep with the controller and laser beam.
   const float pitch_offset_rad =
       internal::GetHandPitchOffsetDeg() * pose::kPi / 180.f;
   const float half_pitch = pitch_offset_rad * 0.5f;
@@ -1262,9 +1191,6 @@ void RobloxVrDeviceBridge::OnPointerFrameCall(void* result, void* service) {
   pointer_hand.aim_orientation[1] = aim_rot.y;
   pointer_hand.aim_orientation[2] = aim_rot.z;
   pointer_hand.aim_orientation[3] = aim_rot.w;
-  // Keep ray origin identical to UserCFrame[hand].p (grip origin), so the
-  // C++ pointer ray and Luau's LaserPointer share the exact same origin
-  // with zero vertical or lateral offset.
   pointer_hand.aim_position[0] = pointer_hand.grip_position[0];
   pointer_hand.aim_position[1] = pointer_hand.grip_position[1];
   pointer_hand.aim_position[2] = pointer_hand.grip_position[2];
@@ -1437,8 +1363,6 @@ void RobloxVrDeviceBridge::Shutdown() {
     std::fprintf(stderr, "  [vr-device] failed to restore DebugDeviceVR vtable "
                          "protection\n");
   }
-  // Unpublish, then wait out guest calls already inside a hook: they hold a
-  // raw pointer to this bridge. New calls see no bridge and only forward.
   RobloxVrDeviceBridge *expected = this;
   (void)g_active_bridge.compare_exchange_strong(
       expected, nullptr, std::memory_order_seq_cst, std::memory_order_seq_cst);
@@ -1497,7 +1421,6 @@ void RobloxVrDeviceBridge::NoteHostPresent() {
         thread_id);
   }
   g_thread_presented = true;
-  // SetMotor is a held level with no engine-side refresh; renew its lease.
   for (int hand = 0; hand < 2; ++hand) {
     if (g_set_motor_level[hand].load(std::memory_order_relaxed) > 0)
       ApplyHandHaptics(hand);
@@ -1668,9 +1591,6 @@ bool internal::ApplyXrPose(void *state, const ScriptedPoseSample &pose) {
   const std::uint32_t changed = 0x0fffffff;
   std::memcpy(bytes + 0x84, &changed, sizeof(changed));
   std::memset(bytes + 0x88, 0, 28 * sizeof(float));
-  // Hand records are cleared unless a tracked grip pose is supplied below.
-  // Clearing the valid byte (never the whole record) makes the guest report
-  // the hand as untracked instead of holding a stale pose. Index 3 is Floor.
   bytes[kExtraRecordOffset + kRecordValidOffset] = 0;
   bytes[kLeftHandRecordOffset + kRecordValidOffset] = 0;
   bytes[kRightHandRecordOffset + kRecordValidOffset] = 0;
@@ -1700,16 +1620,13 @@ bool internal::ApplyXrPose(void *state, const ScriptedPoseSample &pose) {
     const float raw = pose.controller_channels[channel];
     const float value =
         pose.valid && pose.controllers_connected && std::isfinite(raw) &&
-                channel != 27  // menu goes by gamepad Select/Start; both routes toggled twice
+                channel != 27
             ? std::clamp(raw, -1.f, 1.f)
             : 0.f;
     std::memcpy(bytes + 0x88 + channel * 4, &value, sizeof(value));
   }
   bytes[0x132] = pose.valid && pose.controllers_connected;
 
-  // World scale factor: scales spatial tracking metrics (head, hands, floor,
-  // eye separation). Defaults to 1.0f (raw metres, unscaled); configurable
-  // via MELON_VR_WORLD_SCALE or MELON_VR_EYE_OFFSET_SCALE.
   static const float world_scale = [] {
     for (const char* var : {"MELON_VR_WORLD_SCALE", "MELON_VR_EYE_OFFSET_SCALE"}) {
       if (const char *env = std::getenv(var)) {
@@ -1724,7 +1641,6 @@ bool internal::ApplyXrPose(void *state, const ScriptedPoseSample &pose) {
     return 1.0f;
   }();
 
-  // The verified guest pose helper applies metres-to-studs conversion.
   const float head_pos[3] = {pose.position[0] * world_scale,
                              pose.position[1] * world_scale,
                              pose.position[2] * world_scale};
@@ -1749,11 +1665,6 @@ bool internal::ApplyXrPose(void *state, const ScriptedPoseSample &pose) {
       bytes[kExtraRecordOffset + kRecordValidOffset] = 1;
     }
   }
-  // Tracked hands go into the same state copy the head uses, so the guest's
-  // own conversion (10/3 studs) and -20 deg hand pitch offset apply once,
-  // exactly as they do for the head. Grip is the held-object pose; a hand
-  // without a valid grip pose stays marked untracked rather than being
-  // fabricated at the origin.
   for (int hand = 0; hand < 2; ++hand) {
     const auto &source = pose.hands[hand];
     if (!source.grip_valid)
@@ -1816,10 +1727,6 @@ void RobloxVrDeviceBridge::OnHapticsCall(void *device_object, int hand,
   std::lock_guard<std::mutex> lock(mutex_);
   if (!active() || !ValidateObjectHeader(device_object) || hand < 0 || hand > 1)
     return;
-  // Observed only. The engine pulls this every frame but with each mix
-  // buffer's first sample, which it holds until the next buffer (~1 s): a
-  // 50 ms click arrives as a 1 s buzz. The same HapticEffect output plays
-  // sample by sample from SetMotorState in the HapticProtocol bridge.
   static std::atomic<bool> logged[2]{};
   if (amplitude > 0 && !logged[hand].exchange(true))
     Log("  [vr-input] native haptic callback observed: hand=%d "
@@ -1839,8 +1746,6 @@ void RobloxVrDeviceBridge::OnSetMotorCall(int hand, float amplitude) {
 
 void RobloxVrDeviceBridge::OnStateGetterCall(void *result_buffer,
                                              void *device_object) {
-  // Serialize initialization with all copies of readiness: the initializer
-  // raises the guest ready byte before its resources have been allocated.
   std::lock_guard<std::mutex> lock(mutex_);
   if (active_.load(std::memory_order_acquire) && g_thread_presented &&
       ValidateObjectHeader(device_object) &&
@@ -1876,8 +1781,6 @@ void RobloxVrDeviceBridge::OnStateGetterCall(void *result_buffer,
   if (active_.load(std::memory_order_acquire) && result_buffer != nullptr &&
       internal::InspectEyeResources(device_object) !=
           internal::EyeResourceState::kReady) {
-    // Fail closed in the returned state, without changing guest ownership or
-    // manufacturing readiness. Partial/failed resources must never be rendered.
     static_cast<std::uint8_t *>(
         result_buffer)[internal::kStateReadyOffsetInCopy] = 0;
   }
@@ -2049,9 +1952,8 @@ bool NativeControllerInputActive() {
   return bridge && bridge->active() && ActiveVrBackend();
 }
 
-} // namespace melon::vr
+}
 
 extern "C" bool melon_vr_native_controller_input_active() {
-  // Query through the bridge's public ownership API below.
   return melon::vr::NativeControllerInputActive();
 }

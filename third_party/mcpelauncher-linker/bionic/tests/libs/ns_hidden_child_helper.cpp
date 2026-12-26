@@ -45,7 +45,6 @@ int main(int argc, char* argv[]) {
     exit(1);
   }
 
-  // Ensure that -Wl,--needed doesn't break the test by removing DT_NEEDED entries.
   global_function();
   internal_function();
 

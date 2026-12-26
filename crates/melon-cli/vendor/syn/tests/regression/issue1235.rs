@@ -3,8 +3,6 @@ use quote::quote;
 
 #[test]
 fn main() {
-    // Okay. Rustc allows top-level `static` with no value syntactically, but
-    // not semantically. Syn parses as Item::Verbatim.
     let tokens = quote! {
         pub static FOO: usize;
         pub static BAR: usize;
@@ -12,7 +10,6 @@ fn main() {
     let file = syn::parse2::<syn::File>(tokens).unwrap();
     println!("{:#?}", file);
 
-    // Okay.
     let inner = Group::new(
         Delimiter::None,
         quote!(static FOO: usize = 0; pub static BAR: usize = 0),
@@ -21,7 +18,6 @@ fn main() {
     let file = syn::parse2::<syn::File>(tokens).unwrap();
     println!("{:#?}", file);
 
-    // Formerly parser crash.
     let inner = Group::new(
         Delimiter::None,
         quote!(static FOO: usize; pub static BAR: usize),

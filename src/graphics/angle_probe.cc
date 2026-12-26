@@ -64,7 +64,7 @@ bool HasSymbols(const SharedLibrary& library,
   return true;
 }
 
-}  // namespace
+}
 
 Status InspectAngleLibraries(const AngleProbeOptions& options) {
   if (options.egl_library_path.empty() || options.gles_library_path.empty()) {
@@ -112,5 +112,5 @@ Status InspectAngleLibraries(const AngleProbeOptions& options) {
   return Status::Ok();
 }
 
-}  // namespace graphics
-}  // namespace melon
+}
+}

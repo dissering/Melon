@@ -147,16 +147,8 @@ typedef struct {
 
 lldiv_t lldiv(long long __numerator, long long __denominator) __attribute_const__;
 
-/**
- * [getloadavg(3)](http://man7.org/linux/man-pages/man3/getloadavg.3.html) queries the
- * number of runnable processes averaged over time. The Linux kernel supports averages
- * over the last 1, 5, and 15 minutes.
- *
- * Returns the number of samples written to `__averages` (at most 3), and returns -1 on failure.
- */
 int getloadavg(double __averages[], int __n) __INTRODUCED_IN(29);
 
-/* BSD compatibility. */
 const char* getprogname(void) __INTRODUCED_IN(21);
 void setprogname(const char* __name) __INTRODUCED_IN(21);
 
@@ -171,11 +163,6 @@ size_t wcstombs(char* __dst, const wchar_t* __src, size_t __n);
 size_t __ctype_get_mb_cur_max(void) __INTRODUCED_IN(21);
 #define MB_CUR_MAX __ctype_get_mb_cur_max()
 #else
-/*
- * Pre-L we didn't have any locale support and so we were always the POSIX
- * locale. POSIX specifies that MB_CUR_MAX for the POSIX locale is 1:
- * http://pubs.opengroup.org/onlinepubs/9699919799/basedefs/stdlib.h.html
- */
 #define MB_CUR_MAX 1
 #endif
 
@@ -188,7 +175,6 @@ int abs(int __x) __attribute_const__ __INTRODUCED_IN(19);
 long labs(long __x) __attribute_const__ __INTRODUCED_IN(19);
 long long llabs(long long __x) __attribute_const__ __INTRODUCED_IN(19);
 #else
-// Implemented as static inlines before 19.
 #endif
 
 #if __ANDROID_API__ >= 21
@@ -204,7 +190,6 @@ long long strtoll_l(const char* __s, char** __end_ptr, int __base, locale_t __l)
 unsigned long long strtoull_l(const char* __s, char** __end_ptr, int __base, locale_t __l) __INTRODUCED_IN(21);
 long double strtold_l(const char* __s, char** __end_ptr, locale_t __l) __INTRODUCED_IN(21);
 #else
-// Implemented as static inlines before 21.
 #endif
 
 #if __ANDROID_API__ >= 26
@@ -212,11 +197,10 @@ double strtod_l(const char* __s, char** __end_ptr, locale_t __l) __INTRODUCED_IN
 float strtof_l(const char* __s, char** __end_ptr, locale_t __l) __INTRODUCED_IN(26);
 long strtol_l(const char* __s, char** __end_ptr, int, locale_t __l) __INTRODUCED_IN(26);
 #else
-// Implemented as static inlines before 26.
 #endif
 
 __END_DECLS
 
 #include <android/legacy_stdlib_inlines.h>
 
-#endif /* _STDLIB_H */
+#endif

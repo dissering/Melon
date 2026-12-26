@@ -40,10 +40,6 @@ namespace {
 constexpr std::string_view kWirePrefix = "MELON-EXTERNAL-LAUNCH/1\n";
 constexpr std::array<unsigned char, 4> kReplyPrefix = {'M', 'T', 'L', '1'};
 constexpr std::size_t kReplySize = kReplyPrefix.size() + 1;
-// Melon links the Android guest loader into the process. Its static-TLS
-// image makes one-megabyte pthread stacks fail with EINVAL on the real runtime
-// even before the payload compatibility gate runs. Match the proven guest
-// worker floor used by the ExperienceProtocol launch path.
 constexpr std::size_t kWorkerStackSize = 64ULL * 1024 * 1024;
 constexpr int kWorkerJoinTimeoutMs = 5000;
 constexpr int kPeerIoTimeoutSeconds = 2;
@@ -292,7 +288,7 @@ Status SendForwardPacket(
   return Platform("external-launch owner returned an unknown ACK");
 }
 
-}  // namespace
+}
 
 Status ResolveExternalLaunchSocketPath(bool owner,
                                        std::filesystem::path* socket_path) {
@@ -302,10 +298,6 @@ Status ResolveExternalLaunchSocketPath(bool owner,
   socket_path->clear();
   const uid_t user_id = getuid();
   const std::string instance_key = CurrentExecutableInstanceKey();
-  // Keep this endpoint coupled to SingleInstanceLock's process-independent
-  // current-user path. XDG_RUNTIME_DIR may legitimately differ between a
-  // browser sandbox and an already-running Melon process; consulting it
-  // here would make both processes agree on the lock but disagree on IPC.
   const std::filesystem::path runtime_directory =
       std::filesystem::path("/run/user") / std::to_string(user_id);
   if (IsPrivateOwnedDirectory(runtime_directory)) {
@@ -421,10 +413,6 @@ class ExternalLaunchBroker::Impl final {
     if (!sink.valid()) {
       return Invalid("external-launch sink is incomplete");
     }
-    // The host main loop drains on every tick and the queue is almost always
-    // empty. Observe that without either lock, so an idle tick never waits
-    // behind a dispatch already in flight. A request queued just after this
-    // load is delivered on the next tick.
     if (pending_count_.load(std::memory_order_acquire) == 0 &&
         !stopping_.load(std::memory_order_acquire)) {
       return Status::Ok();
@@ -463,8 +451,6 @@ class ExternalLaunchBroker::Impl final {
     }
     OwnedPthreadWaitResult wait = worker_.WaitFor(kWorkerJoinTimeoutMs, 5);
     if (!wait.joined()) {
-      // Closing the listener makes a missed wake observable to poll while the
-      // stop flag prevents any newly accepted request from being queued.
       CloseDescriptor(&listener_);
       wait = worker_.WaitFor(kPeerIoTimeoutSeconds * 1000 + 1000, 5);
     }
@@ -587,8 +573,6 @@ class ExternalLaunchBroker::Impl final {
     return Status::Ok();
   }
 
-  // Mirrors pending_.size() for Drain's lock-free idle check. Every caller
-  // holds queue_mutex_, except Start, which runs before the worker exists.
   void PublishPendingCount() {
     pending_count_.store(pending_.size(), std::memory_order_release);
   }
@@ -747,5 +731,5 @@ Status DrainActiveExternalLaunchRequests(const ExternalLaunchSink& sink,
                            : Status::Ok();
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

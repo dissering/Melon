@@ -26,8 +26,6 @@ THIS SOFTWARE.
 
 ****************************************************************/
 
-/* Please send bug reports to David M. Gay (dmg at acm dot org,
- * with " at " changed at "@" and " dot " changed to ".").	*/
 
 #include "gdtoaimp.h"
 
@@ -138,7 +136,7 @@ match
 	*sp = s + 1;
 	return 1;
 	}
-#endif /* INFNAN_CHECK */
+#endif
 
  void
 #ifdef KR_headers

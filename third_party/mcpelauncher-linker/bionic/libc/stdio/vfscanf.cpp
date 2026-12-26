@@ -1,4 +1,3 @@
-/*	$OpenBSD: vfscanf.c,v 1.31 2014/03/19 05:17:01 guenther Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -46,62 +45,53 @@
 #include <platform/bionic/macros.h>
 #include <private/bionic_mbstate.h>
 
-#define BUF 513 /* Maximum length of numeric string. */
+#define BUF 513
 
-// Flags used during conversion.
-// Size/type:
-#define LONG       0x00001 // l: long or double
-#define LONGDBL    0x00002 // L: long double
-#define SHORT      0x00004 // h: short
-#define SHORTSHORT 0x00008 // hh: 8 bit integer
-#define LLONG      0x00010 // ll: long long (+ deprecated q: quad)
-#define POINTER    0x00020 // p: void* (as hex)
-#define SIZEINT    0x00040 // z: (signed) size_t
-#define MAXINT     0x00080 // j: intmax_t
-#define PTRINT     0x00100 // t: ptrdiff_t
-#define NOSKIP     0x00200 // [ or c: do not skip blanks
-// Modifiers:
-#define SUPPRESS   0x00400 // *: suppress assignment
-#define UNSIGNED   0x00800 // %[oupxX] conversions
-#define ALLOCATE   0x01000 // m: allocate a char*
-// Internal use during integer parsing:
-#define SIGNOK     0x02000 // +/- is (still) legal
-#define HAVESIGN   0x04000 // Sign detected
-#define NDIGITS    0x08000 // No digits detected
-#define PFXOK      0x10000 // "0x" prefix is (still) legal
-#define NZDIGITS   0x20000 // No zero digits detected
+#define LONG       0x00001
+#define LONGDBL    0x00002
+#define SHORT      0x00004
+#define SHORTSHORT 0x00008
+#define LLONG      0x00010
+#define POINTER    0x00020
+#define SIZEINT    0x00040
+#define MAXINT     0x00080
+#define PTRINT     0x00100
+#define NOSKIP     0x00200
+#define SUPPRESS   0x00400
+#define UNSIGNED   0x00800
+#define ALLOCATE   0x01000
+#define SIGNOK     0x02000
+#define HAVESIGN   0x04000
+#define NDIGITS    0x08000
+#define PFXOK      0x10000
+#define NZDIGITS   0x20000
 
-// Conversion types.
-#define CT_CHAR 0   // %c conversion
-#define CT_CCL 1    // %[...] conversion
-#define CT_STRING 2 // %s conversion
-#define CT_INT 3    // Integer: strtoimax/strtoumax
-#define CT_FLOAT 4  // Float: strtod
+#define CT_CHAR 0
+#define CT_CCL 1
+#define CT_STRING 2
+#define CT_INT 3
+#define CT_FLOAT 4
 
 static const unsigned char* __sccl(char*, const unsigned char*);
 
-/*
- * Internal, unlocked version of vfscanf
- */
 int __svfscanf(FILE* fp, const char* fmt0, va_list ap) {
   const unsigned char* fmt = reinterpret_cast<const unsigned char*>(fmt0);
-  int c;            /* character from format, or conversion */
-  size_t width;     /* field width, or 0 */
+  int c;
+  size_t width;
   char* p;
   wchar_t* wcp;
   size_t n;
-  int flags;        /* flags as defined above */
-  int nassigned;    /* number of fields assigned */
-  int nread;        /* number of characters consumed from fp */
-  int base;         /* base argument to strtoimax/strtouimax */
-  char ccltab[256]; /* character class table for %[...] */
-  char buf[BUF];    /* buffer for numeric conversions */
-  size_t nconv;     /* length of multibyte sequence converted */
+  int flags;
+  int nassigned;
+  int nread;
+  int base;
+  char ccltab[256];
+  char buf[BUF];
+  size_t nconv;
   mbstate_t mbs;
-  void* allocation = nullptr; // Allocated but unassigned result for %mc/%ms/%m[.
-  size_t capacity = 0; // Number of char/wchar_t units allocated in `allocation`.
+  void* allocation = nullptr;
+  size_t capacity = 0;
 
-  /* `basefix' is used to avoid `if' tests in the integer scanner */
   static short basefix[17] = { 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 
   _SET_ORIENTATION(fp, -1);
@@ -118,10 +108,6 @@ int __svfscanf(FILE* fp, const char* fmt0, va_list ap) {
     if (c != '%') goto literal;
     width = 0;
     flags = 0;
-    /*
-     * switch on the format.  continue if done;
-     * break once format type is derived.
-     */
 again:
     c = *fmt++;
     switch (c) {
@@ -162,7 +148,7 @@ literal:
         flags |= ALLOCATE;
         goto again;
       case 'q':
-        flags |= LLONG; /* deprecated */
+        flags |= LLONG;
         goto again;
       case 't':
         flags |= PTRINT;
@@ -184,11 +170,7 @@ literal:
         width = width * 10 + c - '0';
         goto again;
 
-      /*
-       * Conversions.
-       * Those marked `compat' are for 4.[123]BSD compatibility.
-       */
-      case 'D': /* compat */
+      case 'D':
         flags |= LONG;
         __BIONIC_FALLTHROUGH;
       case 'd':
@@ -201,7 +183,7 @@ literal:
         base = 0;
         break;
 
-      case 'O': /* compat */
+      case 'O':
         flags |= LONG;
         __BIONIC_FALLTHROUGH;
       case 'o':
@@ -218,7 +200,7 @@ literal:
 
       case 'X':
       case 'x':
-        flags |= PFXOK; /* enable 0x prefixing */
+        flags |= PFXOK;
         c = CT_INT;
         flags |= UNSIGNED;
         base = 16;
@@ -252,7 +234,7 @@ literal:
         c = CT_CHAR;
         break;
 
-      case 'p': /* pointer format is like hex */
+      case 'p':
         flags |= POINTER | PFXOK;
         c = CT_INT;
         flags |= UNSIGNED;
@@ -280,13 +262,10 @@ literal:
         }
         continue;
 
-      /*
-       * Disgusting backwards compatibility hacks.	XXX
-       */
-      case '\0': /* compat */
+      case '\0':
         return EOF;
 
-      default: /* compat */
+      default:
         if (isupper(c)) flags |= LONG;
         c = CT_INT;
         base = 10;
@@ -300,15 +279,8 @@ literal:
       __fortify_fatal("scanf 'm' makes no sense with '*'");
     }
 
-    /*
-     * We have a conversion that requires input.
-     */
     if (fp->_r <= 0 && __srefill(fp)) goto input_failure;
 
-    /*
-     * Consume leading white space, except for formats
-     * that suppress this.
-     */
     if ((flags & NOSKIP) == 0) {
       while (isspace(*fp->_p)) {
         nread++;
@@ -318,19 +290,10 @@ literal:
           goto input_failure;
         }
       }
-      /*
-       * Note that there is at least one character in
-       * the buffer, so conversions that do not set NOSKIP
-       * ca no longer result in an input failure.
-       */
     }
 
-    /*
-     * Do the conversion.
-     */
     switch (c) {
       case CT_CHAR:
-        /* scan arbitrary characters (sets NOSKIP) */
         if (width == 0) width = 1;
         if (flags & LONG) {
           if (flags & ALLOCATE) {
@@ -415,11 +378,8 @@ literal:
 
       case CT_CCL:
       case CT_STRING:
-        // CT_CCL: scan a (nonempty) character class (sets NOSKIP).
-        // CT_STRING: like CCL, but zero-length string OK, & no NOSKIP.
         if (width == 0) width = SIZE_MAX;
         if (flags & LONG) {
-          // TODO: since no-one cares, replace this with a simple fgetwc loop?
           n = 0;
           if (flags & ALLOCATE) {
             capacity = MIN(width, 32);
@@ -536,34 +496,16 @@ literal:
         break;
 
       case CT_INT:
-        /* scan an integer as if by strtoimax/strtoumax */
 #ifdef hardway
         if (width == 0 || width > sizeof(buf) - 1) width = sizeof(buf) - 1;
 #else
-        /* size_t is unsigned, hence this optimisation */
         if (--width > sizeof(buf) - 2) width = sizeof(buf) - 2;
         width++;
 #endif
         flags |= SIGNOK | NDIGITS | NZDIGITS;
         for (p = buf; width; width--) {
           c = *fp->_p;
-          /*
-           * Switch on the character; `goto ok'
-           * if we accept it as a part of number.
-           */
           switch (c) {
-            /*
-             * The digit 0 is always legal, but is
-             * special.  For %i conversions, if no
-             * digits (zero or nonzero) have been
-             * scanned (only signs), we will have
-             * base==0.  In that case, we should set
-             * it to 8 and enable 0x prefixing.
-             * Also, if we have not scanned zero digits
-             * before this, do not turn off prefixing
-             * (someone else will turn it off if we
-             * have scanned any nonzero digits).
-             */
             case '0':
               if (base == 0) {
                 base = 8;
@@ -575,7 +517,6 @@ literal:
                 flags &= ~(SIGNOK | PFXOK | NDIGITS);
               goto ok;
 
-            /* 1 through 7 always legal */
             case '1':
             case '2':
             case '3':
@@ -587,15 +528,13 @@ literal:
               flags &= ~(SIGNOK | PFXOK | NDIGITS);
               goto ok;
 
-            /* digits 8 and 9 ok iff decimal or hex */
             case '8':
             case '9':
               base = basefix[base];
-              if (base <= 8) break; /* not legal here */
+              if (base <= 8) break;
               flags &= ~(SIGNOK | PFXOK | NDIGITS);
               goto ok;
 
-            /* letters ok iff hex */
             case 'A':
             case 'B':
             case 'C':
@@ -608,12 +547,10 @@ literal:
             case 'd':
             case 'e':
             case 'f':
-              /* no need to fix base here */
-              if (base <= 10) break; /* not legal here */
+              if (base <= 10) break;
               flags &= ~(SIGNOK | PFXOK | NDIGITS);
               goto ok;
 
-            /* sign ok only as first character */
             case '+':
             case '-':
               if (flags & SIGNOK) {
@@ -623,41 +560,24 @@ literal:
               }
               break;
 
-            /*
-             * x ok iff flag still set and 2nd char (or
-             * 3rd char if we have a sign).
-             */
             case 'x':
             case 'X':
               if ((flags & PFXOK) && p == buf + 1 + !!(flags & HAVESIGN)) {
-                base = 16; /* if %i */
+                base = 16;
                 flags &= ~PFXOK;
                 goto ok;
               }
               break;
           }
 
-          /*
-           * If we got here, c is not a legal character
-           * for a number.  Stop accumulating digits.
-           */
           break;
         ok:
-          /*
-           * c is legal: store it and look at the next.
-           */
           *p++ = c;
           if (--fp->_r > 0)
             fp->_p++;
           else if (__srefill(fp))
-            break; /* EOF */
+            break;
         }
-        /*
-         * If we had only a sign, it is no good; push
-         * back the sign.  If the number ends in `x',
-         * it was [sign] '0' 'x', so push back the x
-         * and treat it as [sign] '0'.
-         */
         if (flags & NDIGITS) {
           if (p > buf) (void)ungetc(*(u_char*)--p, fp);
           goto match_failure;
@@ -701,7 +621,6 @@ literal:
         break;
 
       case CT_FLOAT:
-        /* scan a floating point number as if by strtod */
         if (width == 0 || width > sizeof(buf) - 1) width = sizeof(buf) - 1;
         if ((width = parsefloat(fp, buf, buf + width)) == 0) goto match_failure;
         if ((flags & SUPPRESS) == 0) {
@@ -730,76 +649,39 @@ match_failure:
   return nassigned;
 }
 
-/*
- * Fill in the given table from the scanset at the given format
- * (just after `[').  Return a pointer to the character past the
- * closing `]'.  The table has a 1 wherever characters should be
- * considered part of the scanset.
- */
 static const unsigned char* __sccl(char* tab, const unsigned char* fmt) {
   int c, n, v;
 
-  /* first `clear' the whole table */
-  c = *fmt++; /* first char hat => negated scanset */
+  c = *fmt++;
   if (c == '^') {
-    v = 1;      /* default => accept */
-    c = *fmt++; /* get new first char */
+    v = 1;
+    c = *fmt++;
   } else {
-    v = 0; /* default => reject */
+    v = 0;
   }
   memset(tab, v, 256);
-  if (c == 0) return (fmt - 1); /* format ended before closing ] */
+  if (c == 0) return (fmt - 1);
 
-  /*
-   * Now set the entries corresponding to the actual scanset
-   * to the opposite of the above.
-   *
-   * The first character may be ']' (or '-') without being special;
-   * the last character may be '-'.
-   */
   v = 1 - v;
   for (;;) {
-    tab[c] = v; /* take character c */
+    tab[c] = v;
   doswitch:
-    n = *fmt++; /* and examine the next */
+    n = *fmt++;
     switch (n) {
-      case 0: /* format ended too soon */
+      case 0:
         return (fmt - 1);
 
       case '-':
-        /*
-         * A scanset of the form
-         *	[01+-]
-         * is defined as `the digit 0, the digit 1,
-         * the character +, the character -', but
-         * the effect of a scanset such as
-         *	[a-zA-Z0-9]
-         * is implementation defined.  The V7 Unix
-         * scanf treats `a-z' as `the letters a through
-         * z', but treats `a-a' as `the letter a, the
-         * character -, and the letter a'.
-         *
-         * For compatibility, the `-' is not considerd
-         * to define a range if the character following
-         * it is either a close bracket (required by ANSI)
-         * or is not numerically greater than the character
-         * we just stored in the table (c).
-         */
         n = *fmt;
         if (n == ']' || n < c) {
           c = '-';
-          break; /* resume the for(;;) */
+          break;
         }
         fmt++;
-        do { /* fill in the range */
+        do {
           tab[++c] = v;
         } while (c < n);
-#if 1 /* XXX another disgusting compatibility hack */
-        /*
-         * Alas, the V7 Unix scanf also treats formats
-         * such as [a-c-e] as `the letters a through e'.
-         * This too is permitted by the standard....
-         */
+#if 1
         goto doswitch;
 #else
         c = *fmt++;
@@ -808,13 +690,12 @@ static const unsigned char* __sccl(char* tab, const unsigned char* fmt) {
 #endif
         break;
 
-      case ']': /* end of scanset */
+      case ']':
         return fmt;
 
-      default: /* just another character */
+      default:
         c = n;
         break;
     }
   }
-  /* NOTREACHED */
 }

@@ -44,8 +44,6 @@
 #include "private/bionic_auxv.h"
 #include "private/bionic_call_ifunc_resolver.h"
 #include "private/bionic_globals.h"
-//#include "private/bionic_tls.h"
-// #include "private/KernelArgumentBlock.h"
 
 #include "android-base/unique_fd.h"
 #include "android-base/strings.h"
@@ -68,16 +66,12 @@ static void get_elf_base_from_phdr(const ElfW(Phdr)* phdr_table, size_t phdr_cou
 
 static void set_bss_vma_name(soinfo* si);
 
-// These should be preserved static to avoid emitting
-// RELATIVE relocations for the part of the code running
-// before linker links itself.
 
-// TODO (dimtiry): remove somain, rename solist to solist_head
 static soinfo* solist;
 static soinfo* sonext;
-static soinfo* somain; // main process, always the one after libdl_info
+static soinfo* somain;
 static soinfo* solinker;
-static soinfo* vdso; // vdso if present
+static soinfo* vdso;
 
 void solist_init() {
   sonext = solist = solinker = soinfo::load_empty_library("linker.so");
@@ -101,13 +95,10 @@ bool solist_remove_soinfo(soinfo* si) {
   }
 
   if (trav == nullptr) {
-    // si was not in solist
     PRINT("name \"%s\"@%p is not in solist!", si->get_realpath(), (void*)si);
     return false;
   }
 
-  // prev will never be null, because the first entry in solist is
-  // always the static libdl_info.
   CHECK(prev != nullptr);
   prev->next = si->next;
   if (si == sonext) {
@@ -152,7 +143,6 @@ static void parse_LD_LIBRARY_PATH(const char* path) {
 static void parse_LD_PRELOAD(const char* path) {
   g_ld_preload_names.clear();
   if (path != nullptr) {
-    // We have historically supported ':' as well as ' ' in LD_PRELOAD.
     g_ld_preload_names = android::base::Split(path, " :");
     g_ld_preload_names.erase(std::remove_if(g_ld_preload_names.begin(), g_ld_preload_names.end(),
                                             [](const std::string& s) { return s.empty(); }),
@@ -160,7 +150,6 @@ static void parse_LD_PRELOAD(const char* path) {
   }
 }
 
-// An empty list of soinfos
 static soinfo_list_t g_empty_list;
 #if 0
 
@@ -180,7 +169,6 @@ static void add_vdso() {
 
   si->prelink_image();
   si->link_image(SymbolLookupList(si), si, nullptr, nullptr);
-  // prevents accidental unloads...
   si->set_dt_flags_1(si->get_dt_flags_1() | DF_1_NODELETE);
   si->set_linked();
   si->call_constructors();
@@ -188,9 +176,6 @@ static void add_vdso() {
   vdso = si;
 }
 
-// Initializes an soinfo's link_map_head field using other fields from the
-// soinfo (phdr, phnum, load_bias). The soinfo's realpath must not change after
-// this function is called.
 static void init_link_map_head(soinfo& info) {
   auto& map = info.link_map_head;
   map.l_addr = info.load_bias;
@@ -212,11 +197,8 @@ static ExecutableInfo get_executable_info() {
   ExecutableInfo result = {};
 
   if (is_first_stage_init()) {
-    // /proc fs is not mounted when first stage init starts. Therefore we can't
-    // use /proc/self/exe for init.
     stat("/init", &result.file_stat);
 
-    // /init may be a symlink, so try to read it as such.
     char path[PATH_MAX];
     ssize_t path_len = readlink("/init", path, sizeof(path));
     if (path_len == -1 || path_len >= static_cast<ssize_t>(sizeof(path))) {
@@ -225,9 +207,6 @@ static ExecutableInfo get_executable_info() {
       result.path = std::string(path, path_len);
     }
   } else {
-    // Stat "/proc/self/exe" instead of executable_path because
-    // the executable could be unlinked by this point and it should
-    // not cause a crash (see http://b/31084669)
     if (TEMP_FAILURE_RETRY(stat("/proc/self/exe", &result.file_stat)) != 0) {
       async_safe_fatal("unable to stat \"/proc/self/exe\": %s", strerror(errno));
     }
@@ -272,9 +251,6 @@ static void __linker_cannot_link(const char* argv0) {
                  linker_get_error_buffer());
 }
 
-// Load an executable. Normally the kernel has already loaded the executable when the linker
-// starts. The linker can be invoked directly on an executable, though, and then the linker must
-// load it. This function doesn't load dependencies or resolve relocations.
 static ExecutableInfo load_executable(const char* orig_path) {
   ExecutableInfo result = {};
 
@@ -315,18 +291,14 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
   gettimeofday(&t0, 0);
 #endif
 
-  // Sanitize the environment.
   __libc_init_AT_SECURE(args.envp);
 
-  // Initialize system properties
-  __system_properties_init(); // may use 'environ'
+  __system_properties_init();
 
-  // Register the debuggerd signal handler.
   linker_debuggerd_init();
 
   g_linker_logger.ResetState();
 
-  // Get a few environment variables.
   const char* LD_DEBUG = getenv("LD_DEBUG");
   if (LD_DEBUG != nullptr) {
     g_ld_debug_verbosity = atoi(LD_DEBUG);
@@ -338,8 +310,6 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
   INFO("[ Android dynamic linker (32-bit) ]");
 #endif
 
-  // These should have been sanitized by __libc_init_AT_SECURE, but the test
-  // doesn't cost us anything.
   const char* ldpath_env = nullptr;
   const char* ldpreload_env = nullptr;
   if (!getauxval(AT_SECURE)) {
@@ -358,7 +328,6 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
 
   INFO("[ Linking executable \"%s\" ]", exe_info.path.c_str());
 
-  // Initialize the main exe's soinfo.
   soinfo* si = soinfo_alloc(&g_default_namespace,
                             exe_info.path.c_str(), &exe_info.file_stat,
                             0, RTLD_GLOBAL);
@@ -373,33 +342,14 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
 
   set_bss_vma_name(si);
 
-  // Use the executable's PT_INTERP string as the solinker filename in the
-  // dynamic linker's module list. gdb reads both PT_INTERP and the module list,
-  // and if the paths for the linker are different, gdb will report that the
-  // PT_INTERP linker path was unloaded once the module list is initialized.
-  // There are three situations to handle:
-  //  - the APEX linker (/system/bin/linker[64] -> /apex/.../linker[64])
-  //  - the ASAN linker (/system/bin/linker_asan[64] -> /apex/.../linker[64])
-  //  - the bootstrap linker (/system/bin/bootstrap/linker[64])
   const char *interp = phdr_table_get_interpreter_name(somain->phdr, somain->phnum,
                                                        somain->load_bias);
   if (interp == nullptr) {
-    // This case can happen if the linker attempts to execute itself
-    // (e.g. "linker64 /system/bin/linker64").
     interp = kFallbackLinkerPath;
   }
   solinker->set_realpath(interp);
   init_link_map_head(*solinker);
 
-  // Register the main executable and the linker upfront to have
-  // gdb aware of them before loading the rest of the dependency
-  // tree.
-  //
-  // gdb expects the linker to be in the debug shared object list.
-  // Without this, gdb has trouble locating the linker's ".text"
-  // and ".plt" sections. Gdb could also potentially use this to
-  // relocate the offset of our exported 'rtld_db_dlactivity' symbol.
-  //
   insert_link_map_into_debug_map(&si->link_map_head);
   insert_link_map_into_debug_map(&solinker->link_map_head);
 
@@ -407,15 +357,7 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
 
   ElfW(Ehdr)* elf_hdr = reinterpret_cast<ElfW(Ehdr)*>(si->base);
 
-  // We haven't supported non-PIE since Lollipop for security reasons.
   if (elf_hdr->e_type != ET_DYN) {
-    // We don't use async_safe_fatal here because we don't want a tombstone:
-    // even after several years we still find ourselves on app compatibility
-    // investigations because some app's trying to launch an executable that
-    // hasn't worked in at least three years, and we've "helpfully" dropped a
-    // tombstone for them. The tombstone never provided any detail relevant to
-    // fixing the problem anyway, and the utility of drawing extra attention
-    // to the problem is non-existent at this late date.
     async_safe_format_fd(STDERR_FILENO,
                          "\"%s\": error: Android 5.0 and later only support "
                          "position-independent executables (-fPIE).\n",
@@ -423,7 +365,6 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
     _exit(EXIT_FAILURE);
   }
 
-  // Use LD_LIBRARY_PATH and LD_PRELOAD (but only if we aren't setuid/setgid).
   parse_LD_LIBRARY_PATH(ldpath_env);
   parse_LD_PRELOAD(ldpreload_env);
 
@@ -431,9 +372,7 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
 
   if (!si->prelink_image()) __linker_cannot_link(g_argv[0]);
 
-  // add somain to global group
   si->set_dt_flags_1(si->get_dt_flags_1() | DF_1_GLOBAL);
-  // ... and add it to all other linked namespaces
   for (auto linked_ns : namespaces) {
     if (linked_ns != &g_default_namespace) {
       linked_ns->add_soinfo(somain);
@@ -443,7 +382,6 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
 
   linker_setup_exe_static_tls(g_argv[0]);
 
-  // Load ld_preloads and dependencies.
   std::vector<const char*> needed_library_name_list;
   size_t ld_preloads_count = 0;
 
@@ -469,8 +407,8 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
                       ld_preloads_count,
                       RTLD_GLOBAL,
                       nullptr,
-                      true /* add_as_children */,
-                      true /* search_linked_namespaces */,
+                      true  ,
+                      true  ,
                       &namespaces)) {
     __linker_cannot_link(g_argv[0]);
   } else if (needed_libraries_count == 0) {
@@ -503,8 +441,6 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
   fflush(stdout);
 #endif
 
-  // We are about to hand control over to the executable loaded.  We don't want
-  // to leave dirty pages behind unnecessarily.
   purge_unused_memory();
 
   ElfW(Addr) entry = exe_info.entry_point;
@@ -512,16 +448,6 @@ static ElfW(Addr) linker_main(KernelArgumentBlock& args, const char* exe_to_load
   return entry;
 }
 
-/* Compute the load-bias of an existing executable. This shall only
- * be used to compute the load bias of an executable or shared library
- * that was loaded by the kernel itself.
- *
- * Input:
- *    elf    -> address of ELF header, assumed to be at the start of the file.
- * Return:
- *    load bias, i.e. add the value of any p_vaddr in the file to get
- *    the corresponding address in memory.
- */
 static ElfW(Addr) get_elf_exec_load_bias(const ElfW(Ehdr)* elf) {
   ElfW(Addr) offset = elf->e_phoff;
   const ElfW(Phdr)* phdr_table =
@@ -536,11 +462,6 @@ static ElfW(Addr) get_elf_exec_load_bias(const ElfW(Ehdr)* elf) {
   return 0;
 }
 
-/* Find the load bias and base address of an executable or shared object loaded
- * by the kernel. The ELF file's PHDR table must have a PT_PHDR entry.
- *
- * A VDSO doesn't have a PT_PHDR entry in its PHDR table.
- */
 static void get_elf_base_from_phdr(const ElfW(Phdr)* phdr_table, size_t phdr_count,
                                    ElfW(Addr)* base, ElfW(Addr)* load_bias) {
   for (size_t i = 0; i < phdr_count; ++i) {
@@ -553,11 +474,6 @@ static void get_elf_base_from_phdr(const ElfW(Phdr)* phdr_table, size_t phdr_cou
   async_safe_fatal("Could not find a PHDR: broken executable?");
 }
 
-/*
- * Set anonymous VMA name for .bss section.  For DSOs loaded by the linker, this
- * is done by ElfReader.  This function is here for DSOs loaded by the kernel,
- * namely the linker itself and the main executable.
- */
 static void set_bss_vma_name(soinfo* si) {
   for (size_t i = 0; i < si->phnum; ++i) {
     auto phdr = &si->phdr[i];
@@ -579,10 +495,6 @@ static void set_bss_vma_name(soinfo* si) {
 }
 #endif
 
-// TODO: There is a similar ifunc resolver calling loop in libc_init_static.cpp, but that version
-// uses weak symbols, which don't work in the linker prior to its relocation. This version also
-// supports a load bias. When we stop supporting the gold linker in the NDK, then maybe we can use
-// non-weak definitions and merge the two loops.
 #if defined(USE_RELA)
 extern __LIBC_HIDDEN__ ElfW(Rela) __rela_iplt_start[], __rela_iplt_end[];
 
@@ -606,26 +518,17 @@ static void call_ifunc_resolvers(ElfW(Addr) load_bias) {
 #endif
 
 #if 0
-// Usable before ifunc resolvers have been called. This function is compiled with -ffreestanding.
 static void linker_memclr(void* dst, size_t cnt) {
   for (size_t i = 0; i < cnt; ++i) {
     reinterpret_cast<char*>(dst)[i] = '\0';
   }
 }
 
-// Detect an attempt to run the linker on itself. e.g.:
-//   /system/bin/linker64 /system/bin/linker64
-// Use priority-1 to run this constructor before other constructors.
 __attribute__((constructor(1))) static void detect_self_exec() {
-  // Normally, the linker initializes the auxv global before calling its
-  // constructors. If the linker loads itself, though, the first loader calls
-  // the second loader's constructors before calling __linker_init.
   if (__libc_shared_globals()->auxv != nullptr) {
     return;
   }
 #if defined(__i386__)
-  // We don't have access to the auxv struct from here, so use the int 0x80
-  // fallback.
   __libc_sysinfo = reinterpret_cast<void*>(__libc_int0x80);
 #endif
   __linker_error("error: linker cannot load itself\n");
@@ -634,28 +537,14 @@ __attribute__((constructor(1))) static void detect_self_exec() {
 static ElfW(Addr) __attribute__((noinline))
 __linker_init_post_relocation(KernelArgumentBlock& args, soinfo& linker_so);
 
-/*
- * This is the entry point for the linker, called from begin.S. This
- * method is responsible for fixing the linker's own relocations, and
- * then calling __linker_init_post_relocation().
- *
- * Because this method is called before the linker has fixed it's own
- * relocations, any attempt to reference an extern variable, extern
- * function, or other GOT reference will generate a segfault.
- */
 extern "C" ElfW(Addr) __linker_init(void* raw_args) {
-  // Initialize TLS early so system calls and errno work.
   KernelArgumentBlock args(raw_args);
   bionic_tcb temp_tcb __attribute__((uninitialized));
   linker_memclr(&temp_tcb, sizeof(temp_tcb));
   __libc_init_main_thread_early(args, &temp_tcb);
 
-  // When the linker is run by itself (rather than as an interpreter for
-  // another program), AT_BASE is 0.
   ElfW(Addr) linker_addr = getauxval(AT_BASE);
   if (linker_addr == 0) {
-    // The AT_PHDR and AT_PHNUM aux values describe this linker instance, so use
-    // the phdr to find the linker's base address.
     ElfW(Addr) load_bias;
     get_elf_base_from_phdr(
       reinterpret_cast<ElfW(Phdr)*>(getauxval(AT_PHDR)), getauxval(AT_PHNUM),
@@ -665,7 +554,6 @@ extern "C" ElfW(Addr) __linker_init(void* raw_args) {
   ElfW(Ehdr)* elf_hdr = reinterpret_cast<ElfW(Ehdr)*>(linker_addr);
   ElfW(Phdr)* phdr = reinterpret_cast<ElfW(Phdr)*>(linker_addr + elf_hdr->e_phoff);
 
-  // string.h functions must not be used prior to calling the linker's ifunc resolvers.
   const ElfW(Addr) load_bias = get_elf_exec_load_bias(elf_hdr);
   call_ifunc_resolvers(load_bias);
 
@@ -679,45 +567,27 @@ extern "C" ElfW(Addr) __linker_init(void* raw_args) {
   tmp_linker_so.phnum = elf_hdr->e_phnum;
   tmp_linker_so.set_linker_flag();
 
-  // Prelink the linker so we can access linker globals.
   if (!tmp_linker_so.prelink_image()) __linker_cannot_link(args.argv[0]);
   if (!tmp_linker_so.link_image(SymbolLookupList(&tmp_linker_so), &tmp_linker_so, nullptr, nullptr)) __linker_cannot_link(args.argv[0]);
 
   return __linker_init_post_relocation(args, tmp_linker_so);
 }
 
-/*
- * This code is called after the linker has linked itself and fixed its own
- * GOT. It is safe to make references to externs and other non-local data at
- * this point. The compiler sometimes moves GOT references earlier in a
- * function, so avoid inlining this function (http://b/80503879).
- */
 static ElfW(Addr) __attribute__((noinline))
 __linker_init_post_relocation(KernelArgumentBlock& args, soinfo& tmp_linker_so) {
-  // Finish initializing the main thread.
   __libc_init_main_thread_late();
 
-  // We didn't protect the linker's RELRO pages in link_image because we
-  // couldn't make system calls on x86 at that point, but we can now...
   if (!tmp_linker_so.protect_relro()) __linker_cannot_link(args.argv[0]);
 
-  // And we can set VMA name for the bss section now
   set_bss_vma_name(&tmp_linker_so);
 
-  // Initialize the linker's static libc's globals
   __libc_init_globals();
 
-  // Initialize the linker's own global variables
   tmp_linker_so.call_constructors();
 
-  // When the linker is run directly rather than acting as PT_INTERP, parse
-  // arguments and determine the executable to load. When it's instead acting
-  // as PT_INTERP, AT_ENTRY will refer to the loaded executable rather than the
-  // linker's _start.
   const char* exe_to_load = nullptr;
   if (getauxval(AT_ENTRY) == reinterpret_cast<uintptr_t>(&_start)) {
     if (args.argc == 3 && !strcmp(args.argv[1], "--list")) {
-      // We're being asked to behave like ldd(1).
       g_is_ldd = true;
       exe_to_load = args.argv[2];
     } else if (args.argc <= 1 || !strcmp(args.argv[1], "--help")) {
@@ -741,15 +611,11 @@ __linker_init_post_relocation(KernelArgumentBlock& args, soinfo& tmp_linker_so) 
     }
   }
 
-  // store argc/argv/envp to use them for calling constructors
   g_argc = args.argc - __libc_shared_globals()->initial_linker_arg_count;
   g_argv = args.argv + __libc_shared_globals()->initial_linker_arg_count;
   g_envp = args.envp;
   __libc_shared_globals()->init_progname = g_argv[0];
 
-  // Initialize static variables. Note that in order to
-  // get correct libdl_info we need to call constructors
-  // before get_libdl_info().
   sonext = solist = solinker = get_libdl_info(tmp_linker_so);
   g_default_namespace.add_soinfo(solinker);
 
@@ -759,7 +625,6 @@ __linker_init_post_relocation(KernelArgumentBlock& args, soinfo& tmp_linker_so) 
 
   INFO("[ Jumping to _start (%p)... ]", reinterpret_cast<void*>(start_address));
 
-  // Return the address that the calling assembly stub should jump to.
   return start_address;
 }
 #endif

@@ -1,4 +1,3 @@
-/*	$OpenBSD: arc4random.c,v 1.54 2015/09/13 08:31:47 guenther Exp $	*/
 
 /*
  * Copyright (c) 1996, David Mazieres <dm@uun.org>
@@ -19,9 +18,6 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
-/*
- * ChaCha based random number generator for OpenBSD.
- */
 
 #include <fcntl.h>
 #include <limits.h>
@@ -40,25 +36,23 @@
 
 #if defined(__GNUC__) || defined(_MSC_VER)
 #define inline __inline
-#else				/* __GNUC__ || _MSC_VER */
+#else
 #define inline
-#endif				/* !__GNUC__ && !_MSC_VER */
+#endif
 
 #define KEYSZ	32
 #define IVSZ	8
 #define BLOCKSZ	64
 #define RSBUFSZ	(16*BLOCKSZ)
 
-/* Marked MAP_INHERIT_ZERO, so zero'd out in fork children. */
 static struct _rs {
-	size_t		rs_have;	/* valid bytes at end of rs_buf */
-	size_t		rs_count;	/* bytes till reseed */
+	size_t		rs_have;
+	size_t		rs_count;
 } *rs;
 
-/* Maybe be preserved in fork children, if _rs_allocate() decides. */
 static struct _rsx {
-	chacha_ctx	rs_chacha;	/* chacha context for random keystream */
-	u_char		rs_buf[RSBUFSZ];	/* keystream blocks */
+	chacha_ctx	rs_chacha;
+	u_char		rs_buf[RSBUFSZ];
 } *rsx;
 
 static inline int _rs_allocate(struct _rs **, struct _rsx **);
@@ -94,9 +88,8 @@ _rs_stir(void)
 		_rs_init(rnd, sizeof(rnd));
 	else
 		_rs_rekey(rnd, sizeof(rnd));
-	explicit_bzero(rnd, sizeof(rnd));	/* discard source seed */
+	explicit_bzero(rnd, sizeof(rnd));
 
-	/* invalidate rs_buf */
 	rs->rs_have = 0;
 	memset(rsx->rs_buf, 0, sizeof(rsx->rs_buf));
 
@@ -121,10 +114,8 @@ _rs_rekey(u_char *dat, size_t datlen)
 #ifndef KEYSTREAM_ONLY
 	memset(rsx->rs_buf, 0, sizeof(rsx->rs_buf));
 #endif
-	/* fill rs_buf with the keystream */
 	chacha_encrypt_bytes(&rsx->rs_chacha, rsx->rs_buf,
 	    rsx->rs_buf, sizeof(rsx->rs_buf));
-	/* mix in optional user provided data */
 	if (dat) {
 		size_t i, m;
 
@@ -132,7 +123,6 @@ _rs_rekey(u_char *dat, size_t datlen)
 		for (i = 0; i < m; i++)
 			rsx->rs_buf[i] ^= dat[i];
 	}
-	/* immediately reinit for backtracking resistance */
 	_rs_init(rsx->rs_buf, KEYSZ + IVSZ);
 	memset(rsx->rs_buf, 0, KEYSZ + IVSZ);
 	rs->rs_have = sizeof(rsx->rs_buf) - KEYSZ - IVSZ;

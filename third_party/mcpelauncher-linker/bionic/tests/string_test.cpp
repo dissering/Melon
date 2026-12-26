@@ -55,11 +55,9 @@ static int signum(int i) {
 }
 
 TEST(STRING_TEST, strerror) {
-  // Valid.
   ASSERT_STREQ("Success", strerror(0));
   ASSERT_STREQ("Operation not permitted", strerror(1));
 
-  // Invalid.
   ASSERT_STREQ("Unknown error -1", strerror(-1));
   ASSERT_STREQ("Unknown error 134", strerror(EHWPOISON + 1));
 }
@@ -69,9 +67,8 @@ static void* ConcurrentStrErrorFn(void*) {
   bool equal = (strcmp("Unknown error 2002", strerror(2002)) == 0);
   return reinterpret_cast<void*>(equal);
 }
-#endif // __BIONIC__
+#endif
 
-// glibc's strerror isn't thread safe, only its strsignal.
 TEST(STRING_TEST, strerror_concurrent) {
 #if defined(__BIONIC__)
   const char* strerror1001 = strerror(1001);
@@ -84,17 +81,15 @@ TEST(STRING_TEST, strerror_concurrent) {
   ASSERT_TRUE(static_cast<bool>(result));
 
   ASSERT_STREQ("Unknown error 1001", strerror1001);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "thread-safe strerror not available";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(STRING_TEST, gnu_strerror_r) {
   char buf[256];
 
-  // Note that glibc doesn't necessarily write into the buffer.
 
-  // Valid.
   ASSERT_STREQ("Success", strerror_r(0, buf, sizeof(buf)));
 #if defined(__BIONIC__)
   ASSERT_STREQ("Success", buf);
@@ -104,34 +99,27 @@ TEST(STRING_TEST, gnu_strerror_r) {
   ASSERT_STREQ("Operation not permitted", buf);
 #endif
 
-  // Invalid.
   ASSERT_STREQ("Unknown error -1", strerror_r(-1, buf, sizeof(buf)));
   ASSERT_STREQ("Unknown error -1", buf);
   ASSERT_STREQ("Unknown error 1234", strerror_r(1234, buf, sizeof(buf)));
   ASSERT_STREQ("Unknown error 1234", buf);
 
-  // Buffer too small.
   errno = 0;
   memset(buf, 0, sizeof(buf));
   ASSERT_EQ(buf, strerror_r(4567, buf, 2));
   ASSERT_STREQ("U", buf);
-  // The GNU strerror_r doesn't set errno (the POSIX one sets it to ERANGE).
   ASSERT_EQ(0, errno);
 }
 
 TEST(STRING_TEST, strsignal) {
-  // A regular signal.
   ASSERT_STREQ("Hangup", strsignal(1));
 
-  // A real-time signal.
   ASSERT_STREQ("Real-time signal 14", strsignal(SIGRTMIN + 14));
-  // One of the signals the C library keeps to itself.
   ASSERT_STREQ("Unknown signal 32", strsignal(__SIGRTMIN));
 
-  // Errors.
-  ASSERT_STREQ("Unknown signal -1", strsignal(-1)); // Too small.
-  ASSERT_STREQ("Unknown signal 0", strsignal(0)); // Still too small.
-  ASSERT_STREQ("Unknown signal 1234", strsignal(1234)); // Too large.
+  ASSERT_STREQ("Unknown signal -1", strsignal(-1));
+  ASSERT_STREQ("Unknown signal 0", strsignal(0));
+  ASSERT_STREQ("Unknown signal 1234", strsignal(1234));
 }
 
 static void* ConcurrentStrSignalFn(void*) {
@@ -152,21 +140,14 @@ TEST(STRING_TEST, strsignal_concurrent) {
   ASSERT_STREQ("Unknown signal 1001", strsignal1001);
 }
 
-// TODO: where did this number come from?
 #define ITER        500
 
-// For every length we want to test, vary and change alignment
-// of allocated memory, fill it with some values, calculate
-// expected result and then run function and compare what we got.
-// These tests contributed by Intel Corporation.
-// TODO: make these tests more intention-revealing and less random.
 template<class Character>
 class StringTestState {
  public:
   explicit StringTestState(size_t MAX_LEN) : MAX_LEN(MAX_LEN), align1_index_(0), align2_index_(0) {
     int max_alignment = 64;
 
-    // TODO: fix the tests to not sometimes use twice their specified "MAX_LEN".
     glob_ptr = reinterpret_cast<Character*>(memalign(sysconf(_SC_PAGESIZE), 2 * sizeof(Character) * MAX_LEN + max_alignment));
     glob_ptr1 = reinterpret_cast<Character*>(memalign(sysconf(_SC_PAGESIZE), 2 * sizeof(Character) * MAX_LEN + max_alignment));
     glob_ptr2 = reinterpret_cast<Character*>(memalign(sysconf(_SC_PAGESIZE), 2 * sizeof(Character) * MAX_LEN + max_alignment));
@@ -219,10 +200,6 @@ class StringTestState {
   Character *glob_ptr, *glob_ptr1, *glob_ptr2;
   size_t align1_index_, align2_index_;
 
-  // Calculate input lengths and fill state.len with them.
-  // Test small lengths with more density than big ones. Manually push
-  // smallest (0) and biggest (MAX_LEN) lengths. Avoid repeats.
-  // Return number of lengths to test.
   void InitLenArray() {
     n = 0;
     len[n++] = 0;
@@ -272,7 +249,6 @@ TEST(STRING_TEST, strcat) {
   }
 }
 
-// one byte target with "\0" source
 TEST(STRING_TEST, strcpy2) {
   char buf[1];
   char* orig = strdup("");
@@ -281,7 +257,6 @@ TEST(STRING_TEST, strcpy2) {
   free(orig);
 }
 
-// multibyte target where we under fill target
 TEST(STRING_TEST, strcpy3) {
   char buf[10];
   char* orig = strdup("12345");
@@ -295,7 +270,6 @@ TEST(STRING_TEST, strcpy3) {
   free(orig);
 }
 
-// multibyte target where we fill target exactly
 TEST(STRING_TEST, strcpy4) {
   char buf[10];
   char* orig = strdup("123456789");
@@ -305,7 +279,6 @@ TEST(STRING_TEST, strcpy4) {
   free(orig);
 }
 
-// one byte target with "\0" source
 TEST(STRING_TEST, stpcpy2) {
   char buf[1];
   char* orig = strdup("");
@@ -314,7 +287,6 @@ TEST(STRING_TEST, stpcpy2) {
   free(orig);
 }
 
-// multibyte target where we under fill target
 TEST(STRING_TEST, stpcpy3) {
   char buf[10];
   char* orig = strdup("12345");
@@ -328,7 +300,6 @@ TEST(STRING_TEST, stpcpy3) {
   free(orig);
 }
 
-// multibyte target where we fill target exactly
 TEST(STRING_TEST, stpcpy4) {
   char buf[10];
   char* orig = strdup("123456789");
@@ -419,13 +390,6 @@ TEST(STRING_TEST, strchr_multiple) {
   memset(str, 'a', sizeof(str) - 1);
   str[sizeof(str)-1] = '\0';
 
-  // Verify that strchr finds the first occurrence of 'a' in a string
-  // filled with 'a' characters. Iterate over the string putting
-  // non 'a' characters at the front of the string during each iteration
-  // and continue to verify that strchr can find the first occurrence
-  // properly. The idea is to cover all possible alignments of the location
-  // of the first occurrence of the 'a' character and which includes
-  // other 'a' characters close by.
   for (size_t i = 0; i < sizeof(str) - 1; i++) {
     EXPECT_EQ(&str[i], strchr(str, 'a'));
     str[i] = 'b';
@@ -677,18 +641,13 @@ TEST(STRING_TEST, stpncpy) {
   StringTestState<char> state(SMALL);
   for (state.BeginIterations(); state.HasNextIteration(); state.NextIteration()) {
     memset(state.ptr1, 'J', state.MAX_LEN);
-    // Choose a random size for our src buffer.
     size_t ptr1_len = random() % state.MAX_LEN;
     state.ptr1[ptr1_len] = '\0';
-    // Copy ptr1 into ptr, used to verify that ptr1 does not get modified.
     memcpy(state.ptr, state.ptr1, state.MAX_LEN);
-    // Init ptr2 to a set value.
     memset(state.ptr2, '\1', state.MAX_LEN);
 
-    // Choose a random amount of data to copy.
     size_t copy_len = random() % state.MAX_LEN;
 
-    // Set the second half of ptr to the expected pattern in ptr2.
     memset(state.ptr + state.MAX_LEN, '\1', state.MAX_LEN);
     memcpy(state.ptr + state.MAX_LEN, state.ptr1, copy_len);
     size_t expected_end;
@@ -701,9 +660,7 @@ TEST(STRING_TEST, stpncpy) {
 
     ASSERT_EQ(state.ptr2 + expected_end, stpncpy(state.ptr2, state.ptr1, copy_len));
 
-    // Verify ptr1 was not modified.
     ASSERT_EQ(0, memcmp(state.ptr1, state.ptr, state.MAX_LEN));
-    // Verify ptr2 contains the expected data.
     ASSERT_EQ(0, memcmp(state.ptr2, state.ptr + state.MAX_LEN, state.MAX_LEN));
   }
 }
@@ -711,21 +668,14 @@ TEST(STRING_TEST, stpncpy) {
 TEST(STRING_TEST, strncpy) {
   StringTestState<char> state(SMALL);
   for (state.BeginIterations(); state.HasNextIteration(); state.NextIteration()) {
-    // Choose a random value to fill the string, except \0 (string terminator),
-    // or \1 (guarantees it's different from anything in ptr2).
     memset(state.ptr1, 'K', state.MAX_LEN);
-    // Choose a random size for our src buffer.
     size_t ptr1_len = random() % state.MAX_LEN;
     state.ptr1[ptr1_len] = '\0';
-    // Copy ptr1 into ptr, used to verify that ptr1 does not get modified.
     memcpy(state.ptr, state.ptr1, state.MAX_LEN);
-    // Init ptr2 to a set value.
     memset(state.ptr2, '\1', state.MAX_LEN);
 
-    // Choose a random amount of data to copy.
     size_t copy_len = random() % state.MAX_LEN;
 
-    // Set the second half of ptr to the expected pattern in ptr2.
     memset(state.ptr + state.MAX_LEN, '\1', state.MAX_LEN);
     memcpy(state.ptr + state.MAX_LEN, state.ptr1, copy_len);
     size_t expected_end;
@@ -738,9 +688,7 @@ TEST(STRING_TEST, strncpy) {
 
     ASSERT_EQ(state.ptr2 + expected_end, stpncpy(state.ptr2, state.ptr1, copy_len));
 
-    // Verify ptr1 was not modified.
     ASSERT_EQ(0, memcmp(state.ptr1, state.ptr, state.MAX_LEN));
-    // Verify ptr2 contains the expected data.
     ASSERT_EQ(0, memcmp(state.ptr2, state.ptr + state.MAX_LEN, state.MAX_LEN));
   }
 }
@@ -970,37 +918,27 @@ TEST(STRING_TEST, memmove_check) {
 
   char* src_data = reinterpret_cast<char*>(malloc(MEMMOVE_DATA_SIZE));
   ASSERT_TRUE(src_data != nullptr);
-  // Initialize to a known pattern to copy into src for each test and
-  // to compare dst against.
   for (size_t i = 0; i < MEMMOVE_DATA_SIZE; i++) {
     src_data[i] = (i + 1) % 255;
   }
 
-  // Check all different dst offsets between 0 and 127 inclusive.
   char* src = buffer;
   for (size_t i = 0; i < 127; i++) {
     char* dst = buffer + 256 + i;
-    // Small copy.
     verify_memmove(src_data, dst, src, 1024);
 
-    // Medium copy.
     verify_memmove(src_data, dst, src, 64 * 1024);
 
-    // Medium copy.
     verify_memmove(src_data, dst, src, 1024 * 1024 + 128 * 1024);
   }
 
-  // Check all leftover size offsets between 1 and 127 inclusive.
   char* dst = buffer + 256;
   src = buffer;
   for (size_t size = 1; size < 127; size++) {
-    // Small copy.
     verify_memmove(src_data, dst, src, 1024);
 
-    // Medium copy.
     verify_memmove(src_data, dst, src, 64 * 1024);
 
-    // Large copy.
     verify_memmove(src_data, dst, src, 1024 * 1024 + 128 * 1024);
   }
 }
@@ -1171,7 +1109,6 @@ TEST(STRING_TEST, stpcpy_overread) {
   RunSrcDstBufferOverreadTest(DoStpcpyTest);
 }
 
-// Use our own incrementer to cut down on the total number of calls.
 static size_t LargeSetIncrement(size_t len) {
   if (len >= 4096) {
     return 4096;
@@ -1192,9 +1129,7 @@ static void DoStrcatTest(uint8_t* src, uint8_t* dst, size_t len) {
     src[len-1] = '\0';
 
     if (len >= STRCAT_DST_LEN) {
-      // Create a small buffer for doing quick compares in each loop.
       uint8_t cmp_buf[STRCAT_DST_LEN];
-      // Make sure dst string contains a different value then the src string.
       int value2 = 32 + (value + 2) % 96;
       memset(cmp_buf, value2, sizeof(cmp_buf));
 
@@ -1206,8 +1141,6 @@ static void DoStrcatTest(uint8_t* src, uint8_t* dst, size_t len) {
                                                          reinterpret_cast<char*>(src))));
         ASSERT_TRUE(memcmp(dst, cmp_buf, i-1) == 0);
         ASSERT_TRUE(memcmp(src, dst+i-1, len-i+1) == 0);
-        // This is an expensive loop, so don't loop through every value,
-        // get to a certain size and then start doubling.
         if (i < 16) {
           i++;
         } else {
@@ -1239,9 +1172,7 @@ static void DoStrlcatTest(uint8_t* src, uint8_t* dst, size_t len) {
     src[len-1] = '\0';
 
     if (len >= STRCAT_DST_LEN) {
-      // Create a small buffer for doing quick compares in each loop.
       uint8_t cmp_buf[STRCAT_DST_LEN];
-      // Make sure dst string contains a different value then the src string.
       int value2 = 32 + (value + 2) % 96;
       memset(cmp_buf, value2, sizeof(cmp_buf));
 
@@ -1253,8 +1184,6 @@ static void DoStrlcatTest(uint8_t* src, uint8_t* dst, size_t len) {
                                  reinterpret_cast<char*>(src), len));
         ASSERT_TRUE(memcmp(dst, cmp_buf, i-1) == 0);
         ASSERT_TRUE(memcmp(src, dst+i-1, len-i+1) == 0);
-        // This is an expensive loop, so don't loop through every value,
-        // get to a certain size and then start doubling.
         if (i < 16) {
           i++;
         } else {
@@ -1299,7 +1228,6 @@ static void DoStrcmpTest(uint8_t* buf1, uint8_t* buf2, size_t len) {
 }
 
 static void DoStrcmpFailTest(uint8_t* buf1, uint8_t* buf2, size_t len1, size_t len2) {
-  // Do string length differences.
   int c = (32 + (len1 % 96));
   memset(buf1, c, len1 - 1);
   buf1[len1-1] = '\0';
@@ -1308,14 +1236,12 @@ static void DoStrcmpFailTest(uint8_t* buf1, uint8_t* buf2, size_t len1, size_t l
   ASSERT_NE(0, strcmp(reinterpret_cast<char*>(buf1),
                       reinterpret_cast<char*>(buf2)));
 
-  // Do single character differences.
   size_t len;
   if (len1 > len2) {
     len = len2;
   } else {
     len = len1;
   }
-  // Need at least a two character buffer to do this test.
   if (len > 1) {
     buf1[len-1] = '\0';
     buf2[len-1] = '\0';
@@ -1377,16 +1303,13 @@ static void DoMemchrTest(uint8_t* buf, size_t len) {
     int value = len % 128;
     int search_value = (len % 128) + 1;
     memset(buf, value, len);
-    // The buffer does not contain the search value.
     ASSERT_EQ(nullptr, memchr(buf, search_value, len));
     if (len >= 2) {
       buf[0] = search_value;
-      // The search value is the first element in the buffer.
       ASSERT_EQ(&buf[0], memchr(buf, search_value, len));
 
       buf[0] = value;
       buf[len - 1] = search_value;
-      // The search value is the last element in the buffer.
       ASSERT_EQ(&buf[len - 1], memchr(buf, search_value, len));
     }
   }
@@ -1406,20 +1329,15 @@ static void DoStrchrTest(uint8_t* buf, size_t len) {
     char search_value = 33 + (len % 96);
     memset(buf, value, len - 1);
     buf[len - 1] = '\0';
-    // The buffer does not contain the search value.
     ASSERT_EQ(nullptr, strchr(reinterpret_cast<char*>(buf), search_value));
-    // Search for the special '\0' character.
     ASSERT_EQ(reinterpret_cast<char*>(&buf[len - 1]), strchr(reinterpret_cast<char*>(buf), '\0'));
     if (len >= 2) {
       buf[0] = search_value;
-      // The search value is the first element in the buffer.
       ASSERT_EQ(reinterpret_cast<char*>(&buf[0]), strchr(reinterpret_cast<char*>(buf),
                                                          search_value));
 
       buf[0] = value;
       buf[len - 2] = search_value;
-      // The search value is the second to last element in the buffer.
-      // The last element is the '\0' character.
       ASSERT_EQ(reinterpret_cast<char*>(&buf[len - 2]), strchr(reinterpret_cast<char*>(buf),
                                                                search_value));
     }
@@ -1440,20 +1358,15 @@ static void DoStrrchrTest(uint8_t* buf, size_t len) {
     char search_value = 33 + (len % 96);
     memset(buf, value, len - 1);
     buf[len - 1] = '\0';
-    // The buffer does not contain the search value.
     ASSERT_EQ(nullptr, strrchr(reinterpret_cast<char*>(buf), search_value));
-    // Search for the special '\0' character.
     ASSERT_EQ(reinterpret_cast<char*>(&buf[len - 1]), strrchr(reinterpret_cast<char*>(buf), '\0'));
     if (len >= 2) {
       buf[0] = search_value;
-      // The search value is the first element in the buffer.
       ASSERT_EQ(reinterpret_cast<char*>(&buf[0]), strrchr(reinterpret_cast<char*>(buf),
                                                           search_value));
 
       buf[0] = value;
       buf[len - 2] = search_value;
-      // The search value is the second to last element in the buffer.
-      // The last element is the '\0' character.
       ASSERT_EQ(reinterpret_cast<char*>(&buf[len - 2]), strrchr(reinterpret_cast<char*>(buf),
                                                                 search_value));
     }
@@ -1488,7 +1401,6 @@ TEST(STRING_TEST, __gnu_basename) {
 }
 
 TEST(STRING_TEST, strnlen_147048) {
-  // https://code.google.com/p/android/issues/detail?id=147048
   char stack_src[64] = {0};
   EXPECT_EQ(0U, strnlen(stack_src, 1024*1024*1024));
   char* heap_src = new char[1];
@@ -1506,10 +1418,6 @@ TEST(STRING_TEST, mempcpy) {
   ASSERT_EQ(&dst[4], reinterpret_cast<char*>(mempcpy(dst, "hello", 4)));
 }
 
-// clang depends on the fact that a memcpy where src and dst is the same
-// still operates correctly. This test verifies that this assumption
-// holds true.
-// See https://llvm.org/bugs/show_bug.cgi?id=11763 for more information.
 static std::vector<uint8_t> g_memcpy_same_buffer;
 
 static void DoMemcpySameTest(uint8_t* buffer, size_t len) {
@@ -1550,9 +1458,6 @@ TEST(STRING_TEST, memmem_smoke) {
 TEST(STRING_TEST, strstr_smoke) {
   const char* haystack = "big daddy/giant haystacks!";
 
-  // The current strstr() implementation has special cases for needles of
-  // lengths 0, 1, 2, 3, and 4, plus a long needle case. We test matches at the
-  // beginning, middle, and end of the haystack.
 
   ASSERT_EQ(haystack + 0, strstr(haystack, ""));
 

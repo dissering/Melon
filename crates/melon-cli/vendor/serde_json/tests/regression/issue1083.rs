@@ -21,14 +21,11 @@ fn assert_invalid_unicode_at(input: &[u8], column: usize) {
     }
 }
 
-// https://github.com/serde-rs/json/issues/1083
 #[test]
 fn invalid_utf8_after_escape_reports_the_bad_byte() {
-    // " \" \xCE , \xA3 "
     assert_invalid_unicode_at(&[b'"', b'\\', b'"', 0xCE, b',', 0xA3, b'"'], 4);
 }
 
-// https://github.com/serde-rs/json/issues/1110
 #[test]
 fn invalid_utf8_inside_string_reports_the_bad_byte() {
     assert_invalid_unicode_at(&[b'"', 128, b' ', b' ', b' ', b'"'], 2);

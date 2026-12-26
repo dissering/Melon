@@ -1,10 +1,4 @@
-/*	$NetBSD: sha1.h,v 1.13 2005/12/26 18:41:36 perry Exp $	*/
 
-/*
- * SHA-1 in C
- * By Steve Reid <steve@edmweb.com>
- * 100% Public Domain
- */
 
 #ifndef _SYS_SHA1_H_
 #define	_SYS_SHA1_H_
@@ -28,4 +22,4 @@ void	SHA1Update(SHA1_CTX *, const u_char *, u_int);
 void	SHA1Final(u_char[SHA1_DIGEST_LENGTH], SHA1_CTX *);
 __END_DECLS
 
-#endif /* _SYS_SHA1_H_ */
+#endif

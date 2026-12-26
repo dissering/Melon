@@ -51,9 +51,6 @@ TEST(liblog_global_state, libbase_logs_with_libbase_SetLogger) {
 
 TEST(liblog_global_state, libbase_logs_with_liblog_set_logger) {
   using namespace android::base;
-  // These must be static since they're used by the liblog logger function, which only accepts
-  // lambdas without captures.  The items used by the libbase logger are explicitly not static, to
-  // ensure that lambdas with captures do work there.
   static bool message_seen = false;
   static std::string expected_file = Basename(__FILE__);
   static unsigned int expected_line;
@@ -102,9 +99,6 @@ TEST(liblog_global_state, liblog_logs_with_libbase_SetLogger) {
 
 TEST(liblog_global_state, liblog_logs_with_liblog_set_logger) {
   using namespace android::base;
-  // These must be static since they're used by the liblog logger function, which only accepts
-  // lambdas without captures.  The items used by the libbase logger are explicitly not static, to
-  // ensure that lambdas with captures do work there.
   static bool message_seen = false;
   static int expected_buffer_id = LOG_ID_MAIN;
   static int expected_priority = ANDROID_LOG_WARN;
@@ -214,9 +208,7 @@ TEST(liblog_global_state, is_loggable_both_set) {
   EXPECT_EQ(1, __android_log_is_loggable(ANDROID_LOG_INFO, LOG_TAG, ANDROID_LOG_INFO));
   EXPECT_EQ(1, __android_log_is_loggable(ANDROID_LOG_WARN, LOG_TAG, ANDROID_LOG_INFO));
 
-  // When both a tag and a minimum priority are set, we use the lower value of the two.
 
-  // tag = warning, minimum_priority = debug, expect 'debug'
   auto log_tag_property = std::string("log.tag.") + LOG_TAG;
   android::base::SetProperty(log_tag_property, "w");
   EXPECT_EQ(ANDROID_LOG_DEFAULT, __android_log_set_minimum_priority(ANDROID_LOG_DEBUG));
@@ -224,19 +216,16 @@ TEST(liblog_global_state, is_loggable_both_set) {
   EXPECT_EQ(1, __android_log_is_loggable(ANDROID_LOG_INFO, LOG_TAG, ANDROID_LOG_INFO));
   EXPECT_EQ(1, __android_log_is_loggable(ANDROID_LOG_WARN, LOG_TAG, ANDROID_LOG_INFO));
 
-  // tag = warning, minimum_priority = warning, expect 'warning'
   EXPECT_EQ(ANDROID_LOG_DEBUG, __android_log_set_minimum_priority(ANDROID_LOG_WARN));
   EXPECT_EQ(0, __android_log_is_loggable(ANDROID_LOG_DEBUG, LOG_TAG, ANDROID_LOG_INFO));
   EXPECT_EQ(0, __android_log_is_loggable(ANDROID_LOG_INFO, LOG_TAG, ANDROID_LOG_INFO));
   EXPECT_EQ(1, __android_log_is_loggable(ANDROID_LOG_WARN, LOG_TAG, ANDROID_LOG_INFO));
 
-  // tag = debug, minimum_priority = warning, expect 'debug'
   android::base::SetProperty(log_tag_property, "d");
   EXPECT_EQ(1, __android_log_is_loggable(ANDROID_LOG_DEBUG, LOG_TAG, ANDROID_LOG_INFO));
   EXPECT_EQ(1, __android_log_is_loggable(ANDROID_LOG_INFO, LOG_TAG, ANDROID_LOG_INFO));
   EXPECT_EQ(1, __android_log_is_loggable(ANDROID_LOG_WARN, LOG_TAG, ANDROID_LOG_INFO));
 
-  // tag = debug, minimum_priority = debug, expect 'debug'
   EXPECT_EQ(ANDROID_LOG_WARN, __android_log_set_minimum_priority(ANDROID_LOG_DEBUG));
   EXPECT_EQ(1, __android_log_is_loggable(ANDROID_LOG_DEBUG, LOG_TAG, ANDROID_LOG_INFO));
   EXPECT_EQ(1, __android_log_is_loggable(ANDROID_LOG_INFO, LOG_TAG, ANDROID_LOG_INFO));

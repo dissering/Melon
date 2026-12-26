@@ -38,6 +38,6 @@ class Status final {
   std::string message_;
 };
 
-}  // namespace melon
+}
 
-#endif  // MELON_STATUS_H_
+#endif

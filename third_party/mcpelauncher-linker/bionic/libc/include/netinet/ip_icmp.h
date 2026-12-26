@@ -1,5 +1,3 @@
-/*	$OpenBSD: ip_icmp.h,v 1.21 2005/07/31 03:30:55 pascoe Exp $	*/
-/*	$NetBSD: ip_icmp.h,v 1.10 1996/02/13 23:42:28 christos Exp $	*/
 
 /*
  * Copyright (c) 1982, 1986, 1993
@@ -42,43 +40,25 @@
 
 __BEGIN_DECLS
 
-/*
- * Interface Control Message Protocol Definitions.
- * Per RFC 792, September 1981.
- * RFC 950, August 1985. (Address Mask Request / Reply)
- * RFC 1256, September 1991. (Router Advertisement and Solicitation)
- * RFC 1108, November 1991. (Param Problem, Missing Req. Option)
- * RFC 1393, January 1993. (Traceroute)
- * RFC 1475, June 1993. (Datagram Conversion Error)
- * RFC 1812, June 1995. (adm prohib, host precedence, precedence cutoff)
- * RFC 2002, October 1996. (Mobility changes to Router Advertisement)
- */
 
-/*
- * ICMP Router Advertisement data
- */
 struct icmp_ra_addr {
 	uint32_t  ira_addr;
 	uint32_t  ira_preference;
 };
 
-/*
- * Structure of an icmp header.
- */
 struct icmp {
-	uint8_t  icmp_type;		/* type of message, see below */
-	uint8_t  icmp_code;		/* type sub code */
-	uint16_t icmp_cksum;		/* ones complement cksum of struct */
+	uint8_t  icmp_type;
+	uint8_t  icmp_code;
+	uint16_t icmp_cksum;
 	union {
-		uint8_t   ih_pptr;		/* ICMP_PARAMPROB */
-		struct in_addr ih_gwaddr;	/* ICMP_REDIRECT */
+		uint8_t   ih_pptr;
+		struct in_addr ih_gwaddr;
 		struct ih_idseq {
 			  uint16_t  icd_id;
 			  uint16_t  icd_seq;
 		} ih_idseq;
 		int32_t   ih_void;
 
-		/* ICMP_UNREACH_NEEDFRAG -- Path MTU Discovery (RFC1191) */
 		struct ih_pmtu {
 			  uint16_t  ipm_void;
 			  uint16_t  ipm_nextmtu;
@@ -108,7 +88,6 @@ struct icmp {
 		} id_ts;
 		struct id_ip  {
 			  struct ip idi_ip;
-			  /* options and then 64 bits of data */
 		} id_ip;
 		uint32_t  id_mask;
 		int8_t	  id_data[1];
@@ -121,86 +100,70 @@ struct icmp {
 #define	icmp_data	  icmp_dun.id_data
 };
 
-/*
- * For IPv6 transition related ICMP errors.
- */
 #define	ICMP_V6ADVLENMIN	(8 + sizeof(struct ip) + 40)
 #define	ICMP_V6ADVLEN(p)	(8 + ((p)->icmp_ip.ip_hl << 2) + 40)
 
-/*
- * Lower bounds on packet lengths for various types.
- * For the error advice packets must first insure that the
- * packet is large enough to contain the returned ip header.
- * Only then can we do the check to see if 64 bits of packet
- * data have been returned, since we need to check the returned
- * ip header length.
- */
-#define	ICMP_MINLEN	8				/* abs minimum */
-#define	ICMP_TSLEN	(8 + 3 * sizeof (n_time))	/* timestamp */
-#define	ICMP_MASKLEN	12				/* address mask */
-#define	ICMP_ADVLENMIN	(8 + sizeof (struct ip) + 8)	/* min */
+#define	ICMP_MINLEN	8
+#define	ICMP_TSLEN	(8 + 3 * sizeof (n_time))
+#define	ICMP_MASKLEN	12
+#define	ICMP_ADVLENMIN	(8 + sizeof (struct ip) + 8)
 #define	ICMP_ADVLEN(p)	(8 + ((p)->icmp_ip.ip_hl << 2) + 8)
-	/* N.B.: must separately check that ip_hl >= 5 */
 
-/*
- * Definition of type and code field values.
- *	http://www.iana.org/assignments/icmp-parameters
- */
-#define	ICMP_ECHOREPLY		0		/* echo reply */
-#define	ICMP_UNREACH		3		/* dest unreachable, codes: */
-#define	ICMP_UNREACH_NET		0	/* bad net */
-#define	ICMP_UNREACH_HOST		1	/* bad host */
-#define	ICMP_UNREACH_PROTOCOL		2	/* bad protocol */
-#define	ICMP_UNREACH_PORT		3	/* bad port */
-#define	ICMP_UNREACH_NEEDFRAG		4	/* IP_DF caused drop */
-#define	ICMP_UNREACH_SRCFAIL		5	/* src route failed */
-#define	ICMP_UNREACH_NET_UNKNOWN	6	/* unknown net */
-#define	ICMP_UNREACH_HOST_UNKNOWN	7	/* unknown host */
-#define	ICMP_UNREACH_ISOLATED		8	/* src host isolated */
-#define	ICMP_UNREACH_NET_PROHIB		9	/* for crypto devs */
-#define	ICMP_UNREACH_HOST_PROHIB	10	/* ditto */
-#define	ICMP_UNREACH_TOSNET		11	/* bad tos for net */
-#define	ICMP_UNREACH_TOSHOST		12	/* bad tos for host */
-#define	ICMP_UNREACH_FILTER_PROHIB	13	/* prohibited access */
-#define	ICMP_UNREACH_HOST_PRECEDENCE	14	/* precedence violat'n*/
-#define	ICMP_UNREACH_PRECEDENCE_CUTOFF	15	/* precedence cutoff */
-#define	ICMP_SOURCEQUENCH	4		/* packet lost, slow down */
-#define	ICMP_REDIRECT		5		/* shorter route, codes: */
-#define	ICMP_REDIRECT_NET	0		/* for network */
-#define	ICMP_REDIRECT_HOST	1		/* for host */
-#define	ICMP_REDIRECT_TOSNET	2		/* for tos and net */
-#define	ICMP_REDIRECT_TOSHOST	3		/* for tos and host */
-#define	ICMP_ALTHOSTADDR	6		/* alternate host address */
-#define	ICMP_ECHO		8		/* echo service */
-#define	ICMP_ROUTERADVERT	9		/* router advertisement */
-#define	ICMP_ROUTERADVERT_NORMAL		0	/* normal advertisement */
-#define	ICMP_ROUTERADVERT_NOROUTE_COMMON	16	/* selective routing */
-#define	ICMP_ROUTERSOLICIT	10		/* router solicitation */
-#define	ICMP_TIMXCEED		11		/* time exceeded, code: */
-#define	ICMP_TIMXCEED_INTRANS	0		/* ttl==0 in transit */
-#define	ICMP_TIMXCEED_REASS	1		/* ttl==0 in reass */
-#define	ICMP_PARAMPROB		12		/* ip header bad */
-#define	ICMP_PARAMPROB_ERRATPTR 0		/* req. opt. absent */
-#define	ICMP_PARAMPROB_OPTABSENT 1		/* req. opt. absent */
-#define	ICMP_PARAMPROB_LENGTH	2		/* bad length */
-#define	ICMP_TSTAMP		13		/* timestamp request */
-#define	ICMP_TSTAMPREPLY	14		/* timestamp reply */
-#define	ICMP_IREQ		15		/* information request */
-#define	ICMP_IREQREPLY		16		/* information reply */
-#define	ICMP_MASKREQ		17		/* address mask request */
-#define	ICMP_MASKREPLY		18		/* address mask reply */
-#define	ICMP_TRACEROUTE		30		/* traceroute */
-#define	ICMP_DATACONVERR	31		/* data conversion error */
-#define	ICMP_MOBILE_REDIRECT	32		/* mobile host redirect */
-#define	ICMP_IPV6_WHEREAREYOU	33		/* IPv6 where-are-you */
-#define	ICMP_IPV6_IAMHERE	34		/* IPv6 i-am-here */
-#define	ICMP_MOBILE_REGREQUEST	35		/* mobile registration req */
-#define	ICMP_MOBILE_REGREPLY	36		/* mobile registration reply */
-#define	ICMP_SKIP		39		/* SKIP */
-#define	ICMP_PHOTURIS		40		/* Photuris */
-#define	ICMP_PHOTURIS_UNKNOWN_INDEX	1	/* unknown sec index */
-#define	ICMP_PHOTURIS_AUTH_FAILED	2	/* auth failed */
-#define	ICMP_PHOTURIS_DECRYPT_FAILED	3	/* decrypt failed */
+#define	ICMP_ECHOREPLY		0
+#define	ICMP_UNREACH		3
+#define	ICMP_UNREACH_NET		0
+#define	ICMP_UNREACH_HOST		1
+#define	ICMP_UNREACH_PROTOCOL		2
+#define	ICMP_UNREACH_PORT		3
+#define	ICMP_UNREACH_NEEDFRAG		4
+#define	ICMP_UNREACH_SRCFAIL		5
+#define	ICMP_UNREACH_NET_UNKNOWN	6
+#define	ICMP_UNREACH_HOST_UNKNOWN	7
+#define	ICMP_UNREACH_ISOLATED		8
+#define	ICMP_UNREACH_NET_PROHIB		9
+#define	ICMP_UNREACH_HOST_PROHIB	10
+#define	ICMP_UNREACH_TOSNET		11
+#define	ICMP_UNREACH_TOSHOST		12
+#define	ICMP_UNREACH_FILTER_PROHIB	13
+#define	ICMP_UNREACH_HOST_PRECEDENCE	14
+#define	ICMP_UNREACH_PRECEDENCE_CUTOFF	15
+#define	ICMP_SOURCEQUENCH	4
+#define	ICMP_REDIRECT		5
+#define	ICMP_REDIRECT_NET	0
+#define	ICMP_REDIRECT_HOST	1
+#define	ICMP_REDIRECT_TOSNET	2
+#define	ICMP_REDIRECT_TOSHOST	3
+#define	ICMP_ALTHOSTADDR	6
+#define	ICMP_ECHO		8
+#define	ICMP_ROUTERADVERT	9
+#define	ICMP_ROUTERADVERT_NORMAL		0
+#define	ICMP_ROUTERADVERT_NOROUTE_COMMON	16
+#define	ICMP_ROUTERSOLICIT	10
+#define	ICMP_TIMXCEED		11
+#define	ICMP_TIMXCEED_INTRANS	0
+#define	ICMP_TIMXCEED_REASS	1
+#define	ICMP_PARAMPROB		12
+#define	ICMP_PARAMPROB_ERRATPTR 0
+#define	ICMP_PARAMPROB_OPTABSENT 1
+#define	ICMP_PARAMPROB_LENGTH	2
+#define	ICMP_TSTAMP		13
+#define	ICMP_TSTAMPREPLY	14
+#define	ICMP_IREQ		15
+#define	ICMP_IREQREPLY		16
+#define	ICMP_MASKREQ		17
+#define	ICMP_MASKREPLY		18
+#define	ICMP_TRACEROUTE		30
+#define	ICMP_DATACONVERR	31
+#define	ICMP_MOBILE_REDIRECT	32
+#define	ICMP_IPV6_WHEREAREYOU	33
+#define	ICMP_IPV6_IAMHERE	34
+#define	ICMP_MOBILE_REGREQUEST	35
+#define	ICMP_MOBILE_REGREPLY	36
+#define	ICMP_SKIP		39
+#define	ICMP_PHOTURIS		40
+#define	ICMP_PHOTURIS_UNKNOWN_INDEX	1
+#define	ICMP_PHOTURIS_AUTH_FAILED	2
+#define	ICMP_PHOTURIS_DECRYPT_FAILED	3
 
 #define	ICMP_MAXTYPE		40
 
@@ -213,4 +176,4 @@ struct icmp {
 
 __END_DECLS
 
-#endif /* _NETINET_IP_ICMP_H_ */
+#endif

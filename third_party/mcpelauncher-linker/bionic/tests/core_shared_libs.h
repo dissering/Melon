@@ -28,5 +28,4 @@
 
 #pragma once
 
-// A new namespace should have these libraries on a link to the default namespace.
 static constexpr const char* kCoreSharedLibs = "libc.so:libc++.so:libdl.so:libm.so";

@@ -1,5 +1,3 @@
-/*	$OpenBSD: getdelim.c,v 1.4 2015/08/31 02:53:57 guenther Exp $	*/
-/* $NetBSD: getdelim.c,v 1.13 2011/07/22 23:12:30 joerg Exp $ */
 
 /*
  * Copyright (c) 2009 The NetBSD Foundation, Inc.
@@ -37,9 +35,6 @@
 
 #include "local.h"
 
-/* Minimum buffer size we create.
- * This should allow config files to fit into our power of 2 buffer growth
- * without the need for a realloc. */
 #define MINBUF	128
 
 ssize_t
@@ -57,40 +52,34 @@ getdelim(char **__restrict buf, size_t *__restrict buflen,
 		goto error;
 	}
 
-	/* If buf is NULL, we have to assume a size of zero */
 	if (*buf == NULL)
 		*buflen = 0;
 
 	_SET_ORIENTATION(fp, -1);
 	off = 0;
 	do {
-		/* If the input buffer is empty, refill it */
 		if (fp->_r <= 0 && __srefill(fp)) {
 			if (__sferror(fp))
 				goto error;
-			/* No error, so EOF. */
 			break;
 		}
 
-		/* Scan through looking for the separator */
 		p = memchr(fp->_p, sep, (size_t)fp->_r);
 		if (p == NULL)
 			len = fp->_r;
 		else
 			len = (p - fp->_p) + 1;
 
-		/* Ensure we can handle it */
 		if (off > SSIZE_MAX || len + 1 > SSIZE_MAX - off) {
 			errno = EOVERFLOW;
 			goto error;
 		}
-		newlen = off + len + 1; /* reserve space for NUL terminator */
+		newlen = off + len + 1;
 		if (newlen > *buflen) {
 			if (newlen < MINBUF)
 				newlen = MINBUF;
 #define powerof2(x) ((((x)-1)&(x))==0)
 			if (!powerof2(newlen)) {
-				/* Grow the buffer to the next power of 2 */
 				newlen--;
 				newlen |= newlen >> 1;
 				newlen |= newlen >> 2;
@@ -111,7 +100,6 @@ getdelim(char **__restrict buf, size_t *__restrict buflen,
 		}
 
 		(void)memcpy((*buf + off), fp->_p, len);
-		/* Safe, len is never greater than what fp->_r can fit. */
 		fp->_r -= (int)len;
 		fp->_p += (int)len;
 		off += len;
@@ -119,7 +107,6 @@ getdelim(char **__restrict buf, size_t *__restrict buflen,
 
 	FUNLOCKFILE(fp);
 
-	/* POSIX demands we return -1 on EOF. */
 	if (off == 0)
 		return -1;
 

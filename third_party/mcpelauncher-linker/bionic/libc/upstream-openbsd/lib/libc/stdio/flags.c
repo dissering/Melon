@@ -1,4 +1,3 @@
-/*	$OpenBSD: flags.c,v 1.8 2014/08/31 02:21:18 guenther Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -37,11 +36,6 @@
 #include <errno.h>
 #include "local.h"
 
-/*
- * Return the (stdio) flags for a given mode.  Store the flags
- * to be passed to an open() syscall through *optr.
- * Return 0 on error.
- */
 int
 __sflags(const char *mode, int *optr)
 {
@@ -49,25 +43,25 @@ __sflags(const char *mode, int *optr)
 
 	switch (*mode++) {
 
-	case 'r':	/* open for reading */
+	case 'r':
 		ret = __SRD;
 		m = O_RDONLY;
 		o = 0;
 		break;
 
-	case 'w':	/* open for writing */
+	case 'w':
 		ret = __SWR;
 		m = O_WRONLY;
 		o = O_CREAT | O_TRUNC;
 		break;
 
-	case 'a':	/* open for appending */
+	case 'a':
 		ret = __SWR;
 		m = O_WRONLY;
 		o = O_CREAT | O_APPEND;
 		break;
 
-	default:	/* illegal mode */
+	default:
 		errno = EINVAL;
 		return (0);
 	}
@@ -88,10 +82,6 @@ __sflags(const char *mode, int *optr)
 				o |= O_EXCL;
 			break;
 		default:
-			/*
-			 * Lots of software passes other extension mode
-			 * letters, like Window's 't'
-			 */
 #if 0
 			errno = EINVAL;
 			return (0);

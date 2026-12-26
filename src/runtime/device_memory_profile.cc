@@ -10,7 +10,7 @@ namespace {
 constexpr std::uint64_t kMebibyte = 1024U * 1024U;
 constexpr std::uint64_t kMinimumNormalRamBytes = 4096U * kMebibyte;
 
-}  // namespace
+}
 
 DeviceMemoryProfile BuildDeviceMemoryProfile(std::uint64_t host_memory_bytes) {
   DeviceMemoryProfile profile;
@@ -31,5 +31,5 @@ DeviceMemoryProfile BuildDeviceMemoryProfile(std::uint64_t host_memory_bytes) {
   return profile;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

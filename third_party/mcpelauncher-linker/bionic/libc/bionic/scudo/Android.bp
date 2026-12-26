@@ -46,7 +46,6 @@ cc_library_shared {
         },
     },
 
-    // Will be referencing other libc code that won't be defined here.
     allow_undefined_symbols: true,
 
     multilib: {
@@ -58,6 +57,5 @@ cc_library_shared {
         },
     },
 
-    // Like libc, disable native coverage for libscudo_wrapper.
     native_coverage: false,
 }

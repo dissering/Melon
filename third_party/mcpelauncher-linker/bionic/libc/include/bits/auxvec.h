@@ -28,22 +28,13 @@
 
 #pragma once
 
-/**
- * @file bits/auxvec.h
- * @brief Constants for use with getauxval().
- */
 
 #include <sys/cdefs.h>
 
 #include <linux/auxvec.h>
 
-/** Historical SuperH cruft. Irrelevant on Android. */
 #define AT_FPUCW 18
-/** Historical PowerPC cruft. Irrelevant on Android. */
 #define AT_DCACHEBSIZE 19
-/** Historical PowerPC cruft. Irrelevant on Android. */
 #define AT_ICACHEBSIZE 20
-/** Historical PowerPC cruft. Irrelevant on Android. */
 #define AT_UCACHEBSIZE 21
-/** Historical PowerPC cruft. Irrelevant on Android. */
 #define AT_IGNOREPPC 22

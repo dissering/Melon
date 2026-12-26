@@ -47,7 +47,6 @@ TEST(atexit, sofile) {
   reinterpret_cast<void (*)(std::string*, bool*, bool*)>(sym)(&atexit_call_sequence, &valid_this_in_static_dtor, &attr_dtor_called);
 
   ASSERT_EQ(0, dlclose(handle));
-  // this test verifies atexit call from atexit handler. as well as the order of calls
   ASSERT_EQ("Humpty Dumpty sat on a wall", atexit_call_sequence);
   ASSERT_TRUE(valid_this_in_static_dtor);
   ASSERT_TRUE(attr_dtor_called);
@@ -94,7 +93,6 @@ static void atexit_func1() {
 }
 
 static void atexit_main() {
-  // This should result in "123456" output to stderr
   static TestMainStaticDtorClass static_obj;
   atexit(atexit_func5);
   atexit(atexit_func3);

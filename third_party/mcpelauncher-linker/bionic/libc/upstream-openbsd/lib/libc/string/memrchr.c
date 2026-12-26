@@ -1,4 +1,3 @@
-/*	$OpenBSD: memrchr.c,v 1.4 2019/01/25 00:19:25 millert Exp $	*/
 
 /*
  * Copyright (c) 2007 Todd C. Miller <millert@openbsd.org>
@@ -18,10 +17,6 @@
 
 #include <string.h>
 
-/*
- * Reverse memchr()
- * Find the last occurrence of 'c' in the buffer 's' of size 'n'.
- */
 void *
 memrchr(const void *s, int c, size_t n)
 {

@@ -32,10 +32,6 @@
 
 __BEGIN_DECLS
 
-/*
- * To preserve binary compatibility with FreeBSD 5.3, we pack the
- * mxcsr into some reserved fields, rather than changing sizeof(fenv_t).
- */
 typedef struct {
   __uint16_t __control;
   __uint16_t __mxcsr_hi;
@@ -47,7 +43,6 @@ typedef struct {
 
 typedef __uint16_t fexcept_t;
 
-/* Exception flags */
 #define FE_INVALID    0x01
 #define FE_DENORMAL   0x02
 #define FE_DIVBYZERO  0x04
@@ -57,7 +52,6 @@ typedef __uint16_t fexcept_t;
 #define FE_ALL_EXCEPT (FE_DIVBYZERO | FE_DENORMAL | FE_INEXACT | \
                        FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW)
 
-/* Rounding modes */
 #define FE_TONEAREST  0x0000
 #define FE_DOWNWARD   0x0400
 #define FE_UPWARD     0x0800

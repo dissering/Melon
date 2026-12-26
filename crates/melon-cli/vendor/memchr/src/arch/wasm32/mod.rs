@@ -1,6 +1,3 @@
-/*!
-Vector algorithms for the `wasm32` target.
-*/
 
 pub mod simd128;
 

@@ -29,12 +29,6 @@ def GetFromTxt(txt_file):
 
 
 def GetFromElf(elf_file, sym_type='--dyn-syms'):
-    # pylint: disable=line-too-long
-    # Example readelf output:
-    #     264: 0001623c         4 FUNC        GLOBAL DEFAULT        8 cabsf
-    #     266: 00016244         4 FUNC        GLOBAL DEFAULT        8 dremf
-    #     267: 00019018         4 OBJECT    GLOBAL DEFAULT     11 __fe_dfl_env
-    #     268: 00000000         0 FUNC        GLOBAL DEFAULT    UND __aeabi_dcmplt
 
     r = re.compile(
         r' +\d+: [0-9a-f]+ +\d+ (I?FUNC|OBJECT) +\S+ +\S+ +\d+ (\S+)')

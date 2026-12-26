@@ -28,10 +28,6 @@
 
 #pragma once
 
-/**
- * @file ctype.h
- * @brief ASCII character classification.
- */
 
 #include <sys/cdefs.h>
 

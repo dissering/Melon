@@ -47,7 +47,6 @@ std::optional<std::string_view> Parameter(std::string_view query,
   return std::nullopt;
 }
 
-// Empty when `key` is missing or not a string; json::value would throw.
 std::string StringField(const nlohmann::json& object, const char* key) {
   const auto found = object.find(key);
   return found != object.end() && found->is_string() ? found->get<std::string>()
@@ -58,7 +57,7 @@ Status Fail(std::string message) {
   return Status::Error(StatusCode::kUnavailable, std::move(message));
 }
 
-}  // namespace
+}
 
 std::optional<std::string> ServerShareLinkCode(std::string_view uri) {
   if (uri.size() <= kSharePath.size() ||
@@ -78,7 +77,6 @@ Status ResolveServerShareLink(std::string_view code, const PostSignedIn& post,
   const std::string body =
       nlohmann::json{{"linkId", std::string(code)}, {"linkType", "Server"}}.dump();
   std::optional<HttpsReply> reply = post(kResolveUrl, body, "");
-  // Roblox answers a POST without a CSRF token with 403 and the token to use.
   if (reply && reply->status == 403 && !reply->csrf_token.empty()) {
     reply = post(kResolveUrl, body, reply->csrf_token);
   }
@@ -143,4 +141,4 @@ Status ResolveServerShareLink(std::string_view code, std::string* link) {
   return status;
 }
 
-}  // namespace melon::share_links
+}

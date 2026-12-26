@@ -28,8 +28,6 @@ bool Declares(GAppInfo* app, std::string_view type) {
   return false;
 }
 
-// Not g_app_info_get_all_for_type: that needs a mimeinfo.cache, which a new
-// AppImage entry may not have yet.
 GAppInfo* FindEntry(std::string_view desktop_entry) {
   GList* apps = g_app_info_get_all();
   GAppInfo* found = nullptr;
@@ -45,7 +43,7 @@ GAppInfo* FindEntry(std::string_view desktop_entry) {
   return found;
 }
 
-}  // namespace
+}
 
 bool CanChangeLinkHandler() {
   const char* flatpak_id = std::getenv("FLATPAK_ID");
@@ -124,4 +122,4 @@ bool RememberLinksAsked(const std::filesystem::path& marker) {
   return std::ofstream(marker).good();
 }
 
-}  // namespace melon::ui
+}

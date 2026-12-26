@@ -1,12 +1,6 @@
 // Modified by vii. See README credits.
 // SPDX-License-Identifier: Apache-2.0
 
-// The performance policy (parsing, core detection, client-settings
-// merges) lives in the Rust performance-policy crate
-// (crates/performance-policy); this file is the thin C++ wrapper behind
-// the unchanged header API. MergeRuntimeClientSettingsOverrides still
-// orchestrates the chain here because the HTTP/texture/crash merges
-// remain C++.
 #include "runtime/performance_policy.h"
 
 #include <cstdint>
@@ -71,7 +65,7 @@ bool TakeError(char* error_message, std::string* error) {
   return true;
 }
 
-}  // namespace
+}
 
 bool ParsePhysicsWorkerMode(std::string_view value, PhysicsWorkerMode* mode) {
   if (mode == nullptr) {
@@ -264,5 +258,5 @@ bool MergeAudioCaptureClientSettingsOverrides(bool microphone_enabled,
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

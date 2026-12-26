@@ -1,91 +1,3 @@
-/// Define a type that supports parsing and printing a given identifier as if it
-/// were a keyword.
-///
-/// # Usage
-///
-/// As a convention, it is recommended that this macro be invoked within a
-/// module called `kw` or `keyword` and that the resulting parser be invoked
-/// with a `kw::` or `keyword::` prefix.
-///
-/// ```
-/// mod kw {
-///     syn::custom_keyword!(whatever);
-/// }
-/// ```
-///
-/// The generated syntax tree node supports the following operations just like
-/// any built-in keyword token.
-///
-/// - [Peeking] — `input.peek(kw::whatever)`
-///
-/// - [Parsing] — `input.parse::<kw::whatever>()?`
-///
-/// - [Printing] — `quote!( ... #whatever_token ... )`
-///
-/// - Construction from a [`Span`] — `let whatever_token = kw::whatever(sp)`
-///
-/// - Field access to its span — `let sp = whatever_token.span`
-///
-/// [Peeking]: crate::parse::ParseBuffer::peek
-/// [Parsing]: crate::parse::ParseBuffer::parse
-/// [Printing]: quote::ToTokens
-/// [`Span`]: proc_macro2::Span
-///
-/// # Example
-///
-/// This example parses input that looks like `bool = true` or `str = "value"`.
-/// The key must be either the identifier `bool` or the identifier `str`. If
-/// `bool`, the value may be either `true` or `false`. If `str`, the value may
-/// be any string literal.
-///
-/// The symbols `bool` and `str` are not reserved keywords in Rust so these are
-/// not considered keywords in the `syn::token` module. Like any other
-/// identifier that is not a keyword, these can be declared as custom keywords
-/// by crates that need to use them as such.
-///
-/// ```
-/// use syn::{LitBool, LitStr, Result, Token};
-/// use syn::parse::{Parse, ParseStream};
-///
-/// mod kw {
-///     syn::custom_keyword!(bool);
-///     syn::custom_keyword!(str);
-/// }
-///
-/// enum Argument {
-///     Bool {
-///         bool_token: kw::bool,
-///         eq_token: Token![=],
-///         value: LitBool,
-///     },
-///     Str {
-///         str_token: kw::str,
-///         eq_token: Token![=],
-///         value: LitStr,
-///     },
-/// }
-///
-/// impl Parse for Argument {
-///     fn parse(input: ParseStream) -> Result<Self> {
-///         let lookahead = input.lookahead1();
-///         if lookahead.peek(kw::bool) {
-///             Ok(Argument::Bool {
-///                 bool_token: input.parse::<kw::bool>()?,
-///                 eq_token: input.parse()?,
-///                 value: input.parse()?,
-///             })
-///         } else if lookahead.peek(kw::str) {
-///             Ok(Argument::Str {
-///                 str_token: input.parse::<kw::str>()?,
-///                 eq_token: input.parse()?,
-///                 value: input.parse()?,
-///             })
-///         } else {
-///             Err(lookahead.error())
-///         }
-///     }
-/// }
-/// ```
 #[macro_export]
 macro_rules! custom_keyword {
     ($ident:ident) => {
@@ -122,13 +34,11 @@ macro_rules! custom_keyword {
     };
 }
 
-// Not public API.
 #[cfg(feature = "parsing")]
 #[doc(hidden)]
 #[macro_export]
 macro_rules! impl_parse_for_custom_keyword {
     ($ident:ident) => {
-        // For peek.
         impl $crate::__private::CustomToken for $ident {
             fn peek(cursor: $crate::buffer::Cursor) -> $crate::__private::bool {
                 if let $crate::__private::Some((ident, _rest)) = cursor.ident() {
@@ -162,7 +72,6 @@ macro_rules! impl_parse_for_custom_keyword {
     };
 }
 
-// Not public API.
 #[cfg(not(feature = "parsing"))]
 #[doc(hidden)]
 #[macro_export]
@@ -170,7 +79,6 @@ macro_rules! impl_parse_for_custom_keyword {
     ($ident:ident) => {};
 }
 
-// Not public API.
 #[cfg(feature = "printing")]
 #[doc(hidden)]
 #[macro_export]
@@ -185,7 +93,6 @@ macro_rules! impl_to_tokens_for_custom_keyword {
     };
 }
 
-// Not public API.
 #[cfg(not(feature = "printing"))]
 #[doc(hidden)]
 #[macro_export]
@@ -193,7 +100,6 @@ macro_rules! impl_to_tokens_for_custom_keyword {
     ($ident:ident) => {};
 }
 
-// Not public API.
 #[cfg(feature = "clone-impls")]
 #[doc(hidden)]
 #[macro_export]
@@ -210,7 +116,6 @@ macro_rules! impl_clone_for_custom_keyword {
     };
 }
 
-// Not public API.
 #[cfg(not(feature = "clone-impls"))]
 #[doc(hidden)]
 #[macro_export]
@@ -218,7 +123,6 @@ macro_rules! impl_clone_for_custom_keyword {
     ($ident:ident) => {};
 }
 
-// Not public API.
 #[cfg(feature = "extra-traits")]
 #[doc(hidden)]
 #[macro_export]
@@ -251,7 +155,6 @@ macro_rules! impl_extra_traits_for_custom_keyword {
     };
 }
 
-// Not public API.
 #[cfg(not(feature = "extra-traits"))]
 #[doc(hidden)]
 #[macro_export]

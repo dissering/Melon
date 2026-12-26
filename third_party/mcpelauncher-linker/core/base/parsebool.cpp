@@ -30,5 +30,5 @@ ParseBoolResult ParseBool(std::string_view s) {
   return ParseBoolResult::kError;
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

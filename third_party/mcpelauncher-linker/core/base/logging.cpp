@@ -25,7 +25,6 @@
 #include <libgen.h>
 #include <time.h>
 
-// For getprogname(3) or program_invocation_short_name.
 #if defined(__ANDROID__) || defined(__APPLE__)
 #include <stdlib.h>
 #elif defined(__GLIBC__)
@@ -66,7 +65,6 @@
 namespace android {
 namespace base {
 
-// BSD-based systems like Android/macOS have getprogname(). Others need us to provide one.
 #if defined(__GLIBC__) || defined(_WIN32)
 static const char* getprogname() {
 #if defined(__GLIBC__)
@@ -87,8 +85,6 @@ static const char* getprogname() {
 #endif
 
 static const char* GetFileBasename(const char* file) {
-  // We can't use basename(3) even on Unix because the Mac doesn't
-  // have a non-modifying basename.
   const char* last_slash = strrchr(file, '/');
   if (last_slash != nullptr) {
     return last_slash + 1;
@@ -105,7 +101,6 @@ static const char* GetFileBasename(const char* file) {
 #if defined(__linux__)
 static int OpenKmsg() {
 #if defined(__ANDROID__)
-  // pick up 'file w /dev/kmsg' environment from daemon's init rc file
   const auto val = getenv("ANDROID_FILE__dev_kmsg");
   if (val != nullptr) {
     int fd;
@@ -205,12 +200,10 @@ static AbortFunction& Aborter() {
   return aborter;
 }
 
-// Only used for Q fallback.
 static std::recursive_mutex& TagLock() {
   static auto& tag_lock = *new std::recursive_mutex();
   return tag_lock;
 }
-// Only used for Q fallback.
 static std::string* gDefaultTag;
 
 void SetDefaultTag(const std::string& tag) {
@@ -231,24 +224,20 @@ void SetDefaultTag(const std::string& tag) {
 
 static bool gInitialized = false;
 
-// Only used for Q fallback.
 static LogSeverity gMinimumLogSeverity = INFO;
 
 #if defined(__linux__)
 static void KernelLogLine(const char* msg, int length, android::base::LogSeverity severity,
                           const char* tag) {
-  // clang-format off
   static constexpr int kLogSeverityToKernelLogLevel[] = {
-      [android::base::VERBOSE] = 7,              // KERN_DEBUG (there is no verbose kernel log
-                                                 //             level)
-      [android::base::DEBUG] = 7,                // KERN_DEBUG
-      [android::base::INFO] = 6,                 // KERN_INFO
-      [android::base::WARNING] = 4,              // KERN_WARNING
-      [android::base::ERROR] = 3,                // KERN_ERROR
-      [android::base::FATAL_WITHOUT_ABORT] = 2,  // KERN_CRIT
-      [android::base::FATAL] = 2,                // KERN_CRIT
+      [android::base::VERBOSE] = 7,
+      [android::base::DEBUG] = 7,
+      [android::base::INFO] = 6,
+      [android::base::WARNING] = 4,
+      [android::base::ERROR] = 3,
+      [android::base::FATAL_WITHOUT_ABORT] = 2,
+      [android::base::FATAL] = 2,
   };
-  // clang-format on
   static_assert(arraysize(kLogSeverityToKernelLogLevel) == android::base::FATAL + 1,
                 "Mismatch in size of kLogSeverityToKernelLogLevel and values in LogSeverity");
 
@@ -257,9 +246,6 @@ static void KernelLogLine(const char* msg, int length, android::base::LogSeverit
 
   int level = kLogSeverityToKernelLogLevel[severity];
 
-  // The kernel's printk buffer is only 1024 bytes.
-  // TODO: should we automatically break up long lines into multiple lines?
-  // Or we could log but with something like "..." at the end?
   char buf[1024] __attribute__((__uninitialized__));
   size_t size = snprintf(buf, sizeof(buf), "<%d>%s: %.*s\n", level, tag, length, msg);
   if (size > sizeof(buf)) {
@@ -295,8 +281,8 @@ void StderrLogger(LogId, LogSeverity severity, const char* tag, const char* file
   fputs(output_string.c_str(), stderr);
 }
 
-void StdioLogger(LogId, LogSeverity severity, const char* /*tag*/, const char* /*file*/,
-                 unsigned int /*line*/, const char* message) {
+void StdioLogger(LogId, LogSeverity severity, const char*  , const char*  ,
+                 unsigned int  , const char* message) {
   if (severity >= WARNING) {
     fflush(stdout);
     fprintf(stderr, "%s: %s\n", GetFileBasename(getprogname()), message);
@@ -349,9 +335,6 @@ void InitLogging(char* argv[], LogFunction&& logger, AbortFunction&& aborter) {
 
   gInitialized = true;
 
-  // Stash the command line for later use. We can use /proc/self/cmdline on
-  // Linux to recover this, but we don't have that luxury on the Mac/Windows,
-  // and there are a couple of argv[0] variants that are commonly used.
   if (argv != nullptr) {
     SetDefaultTag(basename(argv[0]));
   }
@@ -363,7 +346,6 @@ void InitLogging(char* argv[], LogFunction&& logger, AbortFunction&& aborter) {
 
   std::vector<std::string> specs = Split(tags, " ");
   for (size_t i = 0; i < specs.size(); ++i) {
-    // "tag-pattern:[vdiwefs]"
     std::string spec(specs[i]);
     if (spec.size() == 3 && StartsWith(spec, "*:")) {
       switch (spec[2]) {
@@ -385,8 +367,6 @@ void InitLogging(char* argv[], LogFunction&& logger, AbortFunction&& aborter) {
         case 'f':
           SetMinimumLogSeverity(FATAL_WITHOUT_ABORT);
           continue;
-        // liblog will even suppress FATAL if you say 's' for silent, but that's
-        // crazy!
         case 's':
           SetMinimumLogSeverity(FATAL_WITHOUT_ABORT);
           continue;
@@ -422,8 +402,6 @@ void SetAborter(AbortFunction&& aborter) {
   }
 }
 
-// This indirection greatly reduces the stack impact of having lots of
-// checks/logging in a function.
 class LogMessageData {
  public:
   LogMessageData(const char* file, unsigned int line, LogSeverity severity, const char* tag,
@@ -480,12 +458,10 @@ LogMessage::LogMessage(const char* file, unsigned int line, LogSeverity severity
     : data_(new LogMessageData(file, line, severity, tag, error)) {}
 
 LogMessage::~LogMessage() {
-  // Check severity again. This is duplicate work wrt/ LOG macros, but not LOG_STREAM.
   if (!WOULD_LOG(data_->GetSeverity())) {
     return;
   }
 
-  // Finish constructing the message.
   if (data_->GetError() != -1) {
     data_->GetBuffer() << ": " << strerror(data_->GetError());
   }
@@ -493,8 +469,6 @@ LogMessage::~LogMessage() {
 
   if (data_->GetSeverity() == FATAL) {
 #ifdef __ANDROID__
-    // Set the bionic abort message early to avoid liblog doing it
-    // with the individual lines, so that we get the whole message.
     android_set_abort_message(msg.c_str());
 #endif
   }
@@ -502,7 +476,6 @@ LogMessage::~LogMessage() {
   LogLine(data_->GetFile(), data_->GetLineNumber(), data_->GetSeverity(), data_->GetTag(),
           msg.c_str());
 
-  // Abort if necessary.
   if (data_->GetSeverity() == FATAL) {
     static auto& liblog_functions = GetLibLogFunctions();
     if (liblog_functions) {
@@ -550,9 +523,6 @@ LogSeverity GetMinimumLogSeverity() {
 
 bool ShouldLog(LogSeverity severity, const char* tag) {
   static auto& liblog_functions = GetLibLogFunctions();
-  // Even though we're not using the R liblog functions in this function, if we're running on Q,
-  // we need to fall back to using gMinimumLogSeverity, since __android_log_is_loggable() will not
-  // take into consideration the value from SetMinimumLogSeverity().
   if (liblog_functions) {
     int32_t priority = LogSeverityToPriority(severity);
     return __android_log_is_loggable(priority, tag, ANDROID_LOG_INFO);
@@ -581,5 +551,5 @@ ScopedLogSeverity::~ScopedLogSeverity() {
   SetMinimumLogSeverity(old_);
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

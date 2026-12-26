@@ -14,9 +14,6 @@ struct VulkanSurfaceRecoveryRequest {
   bool retry = false;
 };
 
-// Transfers out-of-date WSI evidence from a Vulkan render thread to the SDL
-// main thread. A burst is coalesced into one rebind, while a swapchain that
-// remains invalid can request another rebind after a bounded retry interval.
 class VulkanSurfaceRecoveryGate final {
  public:
   static constexpr uint64_t kRetryIntervalNs = 1000000000ULL;
@@ -108,7 +105,7 @@ class VulkanSurfaceRecoveryGate final {
   uint64_t last_rebind_ticks_ns_ = 0;
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_VULKAN_SURFACE_RECOVERY_GATE_H_
+#endif

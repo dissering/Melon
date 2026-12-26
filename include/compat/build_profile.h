@@ -25,10 +25,8 @@ struct FmodOutputDeviceBridgeProfile {
   std::uintptr_t info_method_rva = 0;
   std::uintptr_t current_method_rva = 0;
   std::uintptr_t select_method_rva = 0;
-  // Roblox 2.738 inserted device-list methods before the current/select slots.
   int vtable_layout_version = 1;
 
-  // Optional exact-build input count/info/current/select methods.
   std::array<std::uintptr_t, 4> input_method_rvas{};
   bool has_input_devices() const { return input_method_rvas[0] != 0; }
   std::array<std::size_t, 4> input_vtable_indexes() const {
@@ -62,13 +60,7 @@ struct BuildProfile {
   bool allow_legacy_binary_patches = false;
   bool allow_host_abi_bridges = false;
   bool allow_host_constructor_replay = false;
-  // Optional, exact-build native capability. This is an invoked entrypoint,
-  // never a writable binary patch; the adapter validates its code contract
-  // before the first call.
   std::optional<std::uintptr_t> user_game_settings_fullscreen_setter_rva;
-  // Optional exact-build host ABI bridge. It temporarily interposes only the
-  // output-device virtual slots and restores them during controlled teardown;
-  // executable guest code is never modified.
   std::optional<FmodOutputDeviceBridgeProfile> fmod_output_device_bridge;
   std::string reason;
 };
@@ -85,6 +77,6 @@ ProfileLookupResult FindBuildProfile(const std::string& manifest_path,
 
 std::string_view BuildStatusName(BuildStatus status) noexcept;
 
-}  // namespace melon::compat
+}
 
-#endif  // MELON_COMPAT_BUILD_PROFILE_H_
+#endif

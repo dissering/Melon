@@ -223,7 +223,6 @@ static void BM_stdio_scanf_d(benchmark::State& state) {
 }
 BIONIC_BENCHMARK(BM_stdio_scanf_d);
 
-// Parsing maps is a common use of sscanf with a relatively complex format string.
 static void BM_stdio_scanf_maps(benchmark::State& state) {
   while (state.KeepRunning()) {
     uintptr_t start;
@@ -238,23 +237,19 @@ static void BM_stdio_scanf_maps(benchmark::State& state) {
 }
 BIONIC_BENCHMARK(BM_stdio_scanf_maps);
 
-// Hard-coded equivalent of the maps sscanf from libunwindstack/Maps.cpp for a baseline.
-static int ParseMap(const char* line, const char* /*fmt*/, uintptr_t* start, uintptr_t* end,
+static int ParseMap(const char* line, const char*  , uintptr_t* start, uintptr_t* end,
                     char* permissions, uintptr_t* offset, int* name_pos) __attribute__((noinline)) {
   char* str;
   const char* old_str = line;
 
-  // "%" PRIxPTR "-"
   *start = strtoul(old_str, &str, 16);
   if (old_str == str || *str++ != '-') return 0;
 
-  // "%" PRIxPTR " "
   old_str = str;
   *end = strtoul(old_str, &str, 16);
   if (old_str == str || !std::isspace(*str++)) return 0;
   while (std::isspace(*str)) str++;
 
-  // "%4s "
   if (*str == '\0') return 0;
   permissions[0] = *str;
   str++;
@@ -267,12 +262,10 @@ static int ParseMap(const char* line, const char* /*fmt*/, uintptr_t* start, uin
   permissions[4] = 0;
   if (!std::isspace(*str++)) return 0;
 
-  // "%" PRIxPTR " "
   old_str = str;
   *offset = strtoul(old_str, &str, 16);
   if (old_str == str || !std::isspace(*str)) return 0;
 
-  // "%*x:%*x "
   old_str = str;
   (void)strtoul(old_str, &str, 16);
   if (old_str == str || *str++ != ':') return 0;
@@ -281,13 +274,11 @@ static int ParseMap(const char* line, const char* /*fmt*/, uintptr_t* start, uin
   (void)strtoul(str, &str, 16);
   if (old_str == str || !std::isspace(*str++)) return 0;
 
-  // "%*d "
   old_str = str;
   (void)strtoul(old_str, &str, 10);
   if (old_str == str || (!std::isspace(*str) && *str != '\0')) return 0;
   while (std::isspace(*str)) str++;
 
-  // "%n"
   *name_pos = (str - line);
   return 4;
 }

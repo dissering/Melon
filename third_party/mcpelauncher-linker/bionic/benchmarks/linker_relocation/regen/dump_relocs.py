@@ -26,11 +26,6 @@
 # OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 
-# Scan an ELF file and its tree of DT_NEEDED ELF files, and dump out a JSON file listing:
-#  - each ELF file
-#  - its DT_NEEDED entries
-#  - its defined symbols
-#  - its relocations
 
 import argparse
 import json
@@ -116,8 +111,6 @@ def get_dyn_symbols(path: Path) -> DynSymbols:
     for line in out:
         m = kSymbolMatcher.match(line)
         if not m:
-            # gLinux currently has a version of llvm-readelf whose output is very different from
-            # the current versions of llvm-readelf (or GNU readelf).
             if 'Symbol table of .gnu.hash for image:' in line:
                 sys.exit(f'error: obsolete version of llvm-readelf')
             continue
@@ -125,9 +118,6 @@ def get_dyn_symbols(path: Path) -> DynSymbols:
         num, kind, bind, ndx, name, ver_type, ver_name = m.groups()
 
         if name == '__cfi_check':
-            # The linker gives an error like:
-            #    CANNOT LINK EXECUTABLE "/data/local/tmp/out-linker-bench/b_libandroid_servers": unaligned __cfi_check in the library "(null)"
-            # I am probably breaking some kind of CFI invariant, so strip these out for now.
             continue
 
         result[int(num)] = DynSymbol(name, kind_lookup[kind], bind_lookup[bind], ndx != 'UND',
@@ -167,7 +157,6 @@ def scan_relocations(path: Path, syms: DynSymbols) -> Relocations:
         else:
             sys.exit(f'error: invalid offset length: {repr(offset_str)}')
 
-        # TODO: R_ARM_IRELATIVE doesn't work, so skip it.
         if reloc_name == 'R_ARM_IRELATIVE': continue
 
         if reloc_name in ['R_ARM_RELATIVE', 'R_AARCH64_RELATIVE']:

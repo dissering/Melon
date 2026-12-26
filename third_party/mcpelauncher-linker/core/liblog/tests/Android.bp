@@ -14,12 +14,7 @@
 // limitations under the License.
 //
 
-// -----------------------------------------------------------------------------
-// Benchmarks.
-// -----------------------------------------------------------------------------
 
-// Build benchmarks for the device. Run with:
-//   adb shell liblog-benchmarks
 cc_benchmark {
     name: "liblog-benchmarks",
     cflags: [
@@ -37,9 +32,6 @@ cc_benchmark {
     srcs: ["liblog_benchmark.cpp"],
 }
 
-// -----------------------------------------------------------------------------
-// Unit tests.
-// -----------------------------------------------------------------------------
 
 cc_defaults {
     name: "liblog-tests-defaults",
@@ -74,8 +66,6 @@ cc_defaults {
     isolated: true,
 }
 
-// Build tests for the device (with .so). Run with:
-//   adb shell /data/nativetest/liblog-unit-tests/liblog-unit-tests
 cc_test {
     name: "liblog-unit-tests",
     defaults: ["liblog-tests-defaults"],

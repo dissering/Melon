@@ -1,4 +1,3 @@
-/*	$OpenBSD: open_wmemstream.c,v 1.8 2015/09/12 16:23:14 guenther Exp $	*/
 
 /*
  * Copyright (c) 2011 Martin Pieuchot <mpi@openbsd.org>
@@ -28,13 +27,13 @@
 #define	MINIMUM(a, b)	(((a) < (b)) ? (a) : (b))
 
 struct state {
-	wchar_t		 *string;	/* actual stream */
-	wchar_t		**pbuf;		/* point to the stream */
-	size_t		 *psize;	/* point to min(pos, len) */
-	size_t		  pos;		/* current position */
-	size_t		  size;		/* number of allocated wchar_t */
-	size_t		  len;		/* length of the data */
-	mbstate_t	  mbs;		/* conversion state of the stream */
+	wchar_t		 *string;
+	wchar_t		**pbuf;
+	size_t		 *psize;
+	size_t		  pos;
+	size_t		  size;
+	size_t		  len;
+	mbstate_t	  mbs;
 };
 
 static int
@@ -47,7 +46,6 @@ wmemstream_write(void *v, const char *b, int l)
 	end = (st->pos + l);
 
 	if (end >= st->size) {
-		/* 1.6 is (very) close to the golden ratio. */
 		size_t	sz = st->size * 8 / 5;
 
 		if (sz < end + 1)
@@ -98,10 +96,6 @@ wmemstream_seek(void *v, fpos_t off, int whence)
 		return (-1);
 	}
 
-	/*
-	 * XXX Clearing mbs here invalidates shift state for state-
-	 * dependent encodings, but they are not (yet) supported.
-	 */
 	bzero(&st->mbs, sizeof(st->mbs));
 
 	st->pos = base + off;

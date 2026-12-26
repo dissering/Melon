@@ -64,8 +64,6 @@
     .thumb
     .thumb_func
 
-    // To avoid warning about deprecated instructions, add an explicit
-    // arch. The code generated is exactly the same.
     .arch armv7-a
 
 #if defined(STPCPY)
@@ -75,7 +73,7 @@
     .cfi_rel_offset r4, 0
     .cfi_rel_offset r5, 4
     .cfi_rel_offset lr, 8
-    .endm // m_push
+    .endm
 #else
     .macro m_push
     push    {r0, r4, r5, lr}
@@ -84,31 +82,30 @@
     .cfi_rel_offset r4, 4
     .cfi_rel_offset r5, 8
     .cfi_rel_offset lr, 12
-    .endm // m_push
+    .endm
 #endif
 
 #if defined(STPCPY)
     .macro m_ret inst
     \inst   {r4, r5, pc}
-    .endm // m_ret
+    .endm
 #else
     .macro m_ret inst
     \inst   {r0, r4, r5, pc}
-    .endm // m_ret
+    .endm
 #endif
 
     .macro m_copy_byte reg, cmd, label
     ldrb    \reg, [r1], #1
     strb    \reg, [r0], #1
     \cmd    \reg, \label
-    .endm // m_copy_byte
+    .endm
 
 #if defined(STPCPY)
 ENTRY(stpcpy_a9)
 #else
 ENTRY(strcpy_a9)
 #endif
-    // Unroll the first 8 bytes that will be copied.
     m_push
     m_copy_byte reg=r2, cmd=cbz, label=.Lstringcopy_finish
     m_copy_byte reg=r3, cmd=cbz, label=.Lstringcopy_finish
@@ -131,8 +128,6 @@ ENTRY(strcpy_a9)
     bne     .Lstringcopy_align_dst
 
 .Lstringcopy_check_src_align:
-    // At this point dst is aligned to a double word, check if src
-    // is also aligned to a double word.
     ands    r3, r1, #7
     bne     .Lstringcopy_unaligned_copy
 
@@ -212,7 +207,6 @@ ENTRY(strcpy_a9)
     m_ret   inst=pop
 
 .Lstringcopy_align_dst:
-    // Align to a double word (64 bits).
     rsb     r3, r3, #8
     lsls    ip, r3, #31
     beq     .Lstringcopy_align_to_32
@@ -248,8 +242,6 @@ ENTRY(strcpy_a9)
 .Lstringcopy_align_to_64:
     tst     r3, #4
     beq     .Lstringcopy_check_src_align
-    // Read one byte at a time since we don't have any idea about the alignment
-    // of the source and we don't want to read into a different page.
     ldrb    r2, [r1], #1
     strb    r2, [r0], #1
     cbz     r2, .Lstringcopy_complete
@@ -271,11 +263,6 @@ ENTRY(strcpy_a9)
     m_ret   inst=pop
 
 .Lstringcopy_unaligned_copy:
-    // Dst is aligned to a double word, while src is at an unknown alignment.
-    // There are 7 different versions of the unaligned copy code
-    // to prevent overreading the src. The mainloop of every single version
-    // will store 64 bits per loop. The difference is how much of src can
-    // be read without potentially crossing a page boundary.
     tbb     [pc, r3]
 .Lstringcopy_unaligned_branchtable:
     .byte 0
@@ -288,7 +275,6 @@ ENTRY(strcpy_a9)
     .byte ((.Lstringcopy_unalign1 - .Lstringcopy_unaligned_branchtable)/2)
 
     .p2align 2
-    // Can read 7 bytes before possibly crossing a page.
 .Lstringcopy_unalign7:
     ldr     r2, [r1], #4
 
@@ -336,7 +322,6 @@ ENTRY(strcpy_a9)
     m_ret   inst=pop
 
     .p2align 2
-    // Can read 6 bytes before possibly crossing a page.
 .Lstringcopy_unalign6:
     ldr     r2, [r1], #4
 
@@ -372,7 +357,6 @@ ENTRY(strcpy_a9)
     m_ret   inst=pop
 
     .p2align 2
-    // Can read 5 bytes before possibly crossing a page.
 .Lstringcopy_unalign5:
     ldr     r2, [r1], #4
 
@@ -408,7 +392,6 @@ ENTRY(strcpy_a9)
     m_ret   inst=pop
 
     .p2align 2
-    // Can read 4 bytes before possibly crossing a page.
 .Lstringcopy_unalign4:
     ldmia   r1!, {r2}
 
@@ -429,7 +412,6 @@ ENTRY(strcpy_a9)
     b       .Lstringcopy_unalign4
 
     .p2align 2
-    // Can read 3 bytes before possibly crossing a page.
 .Lstringcopy_unalign3:
     ldrb    r2, [r1]
     cbz     r2, .Lstringcopy_unalign3_copy1byte
@@ -470,7 +452,6 @@ ENTRY(strcpy_a9)
     m_ret   inst=pop
 
     .p2align 2
-    // Can read 2 bytes before possibly crossing a page.
 .Lstringcopy_unalign2:
     ldrb    r2, [r1]
     cbz     r2, .Lstringcopy_unalign_copy1byte
@@ -495,7 +476,6 @@ ENTRY(strcpy_a9)
     b       .Lstringcopy_unalign2
 
     .p2align 2
-    // Can read 1 byte before possibly crossing a page.
 .Lstringcopy_unalign1:
     ldrb    r2, [r1]
     cbz     r2, .Lstringcopy_unalign_copy1byte

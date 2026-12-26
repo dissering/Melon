@@ -18,7 +18,6 @@
 
 #define LOG_TAG "cutils"
 
-/* These defines are only needed because prebuilt headers are out of date */
 #define __USE_XOPEN2K8 1
 #define _ATFILE_SOURCE 1
 #define _GNU_SOURCE 1
@@ -41,12 +40,10 @@
 
 static int fs_prepare_path_impl(const char* path, mode_t mode, uid_t uid, gid_t gid,
         int allow_fixup, int prepare_as_dir) {
-    // TODO: fix the goto hell below.
     int type_ok;
     int owner_match;
     int mode_match;
 
-    // Check if path needs to be created
     struct stat sb;
     int create_result = -1;
     if (TEMP_FAILURE_RETRY(lstat(path, &sb)) == -1) {
@@ -58,7 +55,6 @@ static int fs_prepare_path_impl(const char* path, mode_t mode, uid_t uid, gid_t 
         }
     }
 
-    // Exists, verify status
     type_ok = prepare_as_dir ? S_ISDIR(sb.st_mode) : S_ISREG(sb.st_mode);
     if (!type_ok) {
         ALOGE("Not a %s: %s", (prepare_as_dir ? "directory" : "regular file"), path);
@@ -94,7 +90,6 @@ create:
             return -1;
         }
     } else if (!prepare_as_dir) {
-        // For regular files we need to make sure we close the descriptor
         if (close(create_result) == -1) {
             ALOGW("Failed to close file after create %s: %s", path, strerror(errno));
         }
@@ -113,15 +108,15 @@ fixup:
 }
 
 int fs_prepare_dir(const char* path, mode_t mode, uid_t uid, gid_t gid) {
-    return fs_prepare_path_impl(path, mode, uid, gid, /*allow_fixup*/ 1, /*prepare_as_dir*/ 1);
+    return fs_prepare_path_impl(path, mode, uid, gid,   1,   1);
 }
 
 int fs_prepare_dir_strict(const char* path, mode_t mode, uid_t uid, gid_t gid) {
-    return fs_prepare_path_impl(path, mode, uid, gid, /*allow_fixup*/ 0, /*prepare_as_dir*/ 1);
+    return fs_prepare_path_impl(path, mode, uid, gid,   0,   1);
 }
 
 int fs_prepare_file_strict(const char* path, mode_t mode, uid_t uid, gid_t gid) {
-    return fs_prepare_path_impl(path, mode, uid, gid, /*allow_fixup*/ 0, /*prepare_as_dir*/ 0);
+    return fs_prepare_path_impl(path, mode, uid, gid,   0,   0);
 }
 
 int fs_read_atomic_int(const char* path, int* out_value) {
@@ -222,10 +217,8 @@ int fs_mkdirs(const char* path, mode_t mode) {
 
             if (fstatat(fd, segment, &sb, AT_SYMLINK_NOFOLLOW) != 0) {
                 if (errno == ENOENT) {
-                    /* Nothing there yet; let's create it! */
                     if (mkdirat(fd, segment, mode) != 0) {
                         if (errno == EEXIST) {
-                            /* We raced with someone; ignore */
                         } else {
                             ALOGE("Failed to mkdirat(%s): %s", buf, strerror(errno));
                             res = -errno;
@@ -250,7 +243,6 @@ int fs_mkdirs(const char* path, mode_t mode) {
                 }
             }
 
-            /* Yay, segment is ready for us to step into */
             int next_fd;
             if ((next_fd = openat(fd, segment, O_NOFOLLOW | O_CLOEXEC)) == -1) {
                 ALOGE("Failed to openat(%s): %s", buf, strerror(errno));

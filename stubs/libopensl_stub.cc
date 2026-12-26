@@ -1,5 +1,3 @@
-// Test fixture for libOpenSLES.so and libOpenMAXAL.so. Engine creation requires
-// MELON_ENABLE_TEST_AUDIO_STUBS=1; audio capture is not implemented.
 
 #include <cstdint>
 #include <cstdlib>
@@ -686,7 +684,7 @@ SLObjectItf GenericObject() {
   return reinterpret_cast<SLObjectItf>(&g_generic_object);
 }
 
-}  // namespace
+}
 
 extern "C" {
 
@@ -698,7 +696,7 @@ void* SL_IID_PLAY = reinterpret_cast<void*>(0x1005);
 void* SL_IID_RECORD = reinterpret_cast<void*>(0x1006);
 void* SL_IID_VOLUME = reinterpret_cast<void*>(0x1007);
 
-}  // extern "C"
+}
 
 namespace {
 
@@ -861,7 +859,7 @@ SLresult IsExtensionSupported(SLEngineItf, const char*,
   return SL_RESULT_SUCCESS;
 }
 
-}  // namespace
+}
 
 extern "C" {
 
@@ -899,4 +897,4 @@ SLresult alCreateEngine(void** pEngine, uint32_t,
   return SL_RESULT_SUCCESS;
 }
 
-}  // extern "C"
+}

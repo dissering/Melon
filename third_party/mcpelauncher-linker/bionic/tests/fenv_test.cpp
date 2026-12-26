@@ -22,7 +22,6 @@
 #include <stdint.h>
 
 static void TestRounding(float expectation1, float expectation2) {
-  // volatile to prevent compiler optimizations.
   volatile float f = 1.968750f;
   volatile float m = 0x1.0p23f;
   volatile float x = f + m;
@@ -32,7 +31,6 @@ static void TestRounding(float expectation1, float expectation2) {
 }
 
 static void DivideByZero() {
-  // volatile to prevent compiler optimizations.
   volatile float zero = 0.0f;
   volatile float result __attribute__((unused)) = 123.0f / zero;
 }
@@ -62,22 +60,18 @@ TEST(fenv, fesetround_fegetround_FE_DOWNWARD) {
 }
 
 TEST(fenv, feclearexcept_fetestexcept) {
-  // Clearing clears.
   feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(0, fetestexcept(FE_ALL_EXCEPT));
 
-  // Dividing by zero sets FE_DIVBYZERO.
   DivideByZero();
   int raised = fetestexcept(FE_DIVBYZERO | FE_OVERFLOW);
   ASSERT_TRUE((raised & FE_OVERFLOW) == 0);
   ASSERT_TRUE((raised & FE_DIVBYZERO) != 0);
 
-  // Clearing an unset bit is a no-op.
   feclearexcept(FE_OVERFLOW);
   ASSERT_TRUE((raised & FE_OVERFLOW) == 0);
   ASSERT_TRUE((raised & FE_DIVBYZERO) != 0);
 
-  // Clearing a set bit works.
   feclearexcept(FE_DIVBYZERO);
   ASSERT_EQ(0, fetestexcept(FE_ALL_EXCEPT));
 }
@@ -95,74 +89,59 @@ TEST(fenv, feraiseexcept) {
 }
 
 TEST(fenv, fegetenv_fesetenv) {
-  // Set FE_OVERFLOW only.
   feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(0, fetestexcept(FE_ALL_EXCEPT));
   ASSERT_EQ(0, feraiseexcept(FE_OVERFLOW));
 
-  // fegetenv (unlike feholdexcept) leaves the current state untouched...
   fenv_t state;
   ASSERT_EQ(0, fegetenv(&state));
   ASSERT_EQ(FE_OVERFLOW, fetestexcept(FE_ALL_EXCEPT));
 
-  // Dividing by zero sets the appropriate flag...
   DivideByZero();
   ASSERT_EQ(FE_DIVBYZERO | FE_OVERFLOW, fetestexcept(FE_ALL_EXCEPT));
 
-  // And fesetenv (unlike feupdateenv) clobbers that to return to where
-  // we started.
   ASSERT_EQ(0, fesetenv(&state));
   ASSERT_EQ(FE_OVERFLOW, fetestexcept(FE_ALL_EXCEPT));
 }
 
 TEST(fenv, feholdexcept_feupdateenv) {
-  // Set FE_OVERFLOW only.
   feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(0, fetestexcept(FE_ALL_EXCEPT));
   ASSERT_EQ(0, feraiseexcept(FE_OVERFLOW));
 
-  // feholdexcept (unlike fegetenv) clears everything...
   fenv_t state;
   ASSERT_EQ(0, feholdexcept(&state));
   ASSERT_EQ(0, fetestexcept(FE_ALL_EXCEPT));
 
-  // Dividing by zero sets the appropriate flag...
   DivideByZero();
   ASSERT_EQ(FE_DIVBYZERO, fetestexcept(FE_ALL_EXCEPT));
 
-  // And feupdateenv (unlike fesetenv) merges what we started with
-  // (FE_OVERFLOW) with what we now have (FE_DIVBYZERO).
   ASSERT_EQ(0, feupdateenv(&state));
   ASSERT_EQ(FE_DIVBYZERO | FE_OVERFLOW, fetestexcept(FE_ALL_EXCEPT));
 }
 
 TEST(fenv, fegetexceptflag_fesetexceptflag) {
-  // Set three flags.
   feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(0, feraiseexcept(FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW));
   ASSERT_EQ(FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW, fetestexcept(FE_ALL_EXCEPT));
 
-  fexcept_t all; // FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW
-  fexcept_t two; // FE_OVERFLOW | FE_UNDERFLOW
+  fexcept_t all;
+  fexcept_t two;
   ASSERT_EQ(0, fegetexceptflag(&all, FE_ALL_EXCEPT));
   ASSERT_EQ(0, fegetexceptflag(&two, FE_OVERFLOW | FE_UNDERFLOW));
 
-  // Check we can restore all.
   feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(0, fesetexceptflag(&all, FE_ALL_EXCEPT));
   ASSERT_EQ(FE_DIVBYZERO | FE_OVERFLOW | FE_UNDERFLOW, fetestexcept(FE_ALL_EXCEPT));
 
-  // Check that `two` only stored a subset.
   feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(0, fesetexceptflag(&two, FE_ALL_EXCEPT));
   ASSERT_EQ(FE_OVERFLOW | FE_UNDERFLOW, fetestexcept(FE_ALL_EXCEPT));
 
-  // Check that we can restore a single flag.
   feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(0, fesetexceptflag(&all, FE_DIVBYZERO));
   ASSERT_EQ(FE_DIVBYZERO, fetestexcept(FE_ALL_EXCEPT));
 
-  // Check that we can restore a subset of flags.
   feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(0, fesetexceptflag(&all, FE_OVERFLOW | FE_UNDERFLOW));
   ASSERT_EQ(FE_OVERFLOW | FE_UNDERFLOW, fetestexcept(FE_ALL_EXCEPT));
@@ -172,7 +151,6 @@ TEST(fenv, fedisableexcept_fegetexcept) {
   feclearexcept(FE_ALL_EXCEPT);
   ASSERT_EQ(0, fetestexcept(FE_ALL_EXCEPT));
 
-  // No SIGFPE please...
   ASSERT_EQ(0, fedisableexcept(FE_ALL_EXCEPT));
   ASSERT_EQ(0, fegetexcept());
   ASSERT_EQ(0, feraiseexcept(FE_INVALID));
@@ -181,8 +159,6 @@ TEST(fenv, fedisableexcept_fegetexcept) {
 
 TEST(fenv, feenableexcept_fegetexcept) {
 #if defined(__aarch64__) || defined(__arm__)
-  // ARM doesn't support this. They used to if you go back far enough, but it was removed in
-  // the Cortex-A8 between r3p1 and r3p2.
   ASSERT_EQ(-1, feenableexcept(FE_INVALID));
   ASSERT_EQ(0, fegetexcept());
   ASSERT_EQ(-1, feenableexcept(FE_DIVBYZERO));
@@ -196,7 +172,6 @@ TEST(fenv, feenableexcept_fegetexcept) {
   ASSERT_EQ(-1, feenableexcept(FE_DENORMAL));
   ASSERT_EQ(0, fegetexcept());
 #else
-  // We can't recover from SIGFPE, so sacrifice a child...
   pid_t pid = fork();
   ASSERT_NE(-1, pid) << strerror(errno);
 

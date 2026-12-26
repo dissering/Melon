@@ -12,8 +12,6 @@
 namespace melon::vr {
 namespace {
 
-// Unicode emoji components: they build other emoji and are not offered on
-// their own.
 constexpr char32_t kZwj = 0x200D;
 constexpr char32_t kVariationSelector16 = 0xFE0F;
 constexpr char32_t kKeycap = 0x20E3;
@@ -27,8 +25,6 @@ bool IsComponent(char32_t c) {
          IsHairComponent(c) || (c >= 0xE000 && c <= 0xF8FF);
 }
 
-// Bounds-checked big-endian reads; out of range reads give 0, which every
-// caller treats as an empty table.
 class Reader {
  public:
   explicit Reader(const std::vector<std::uint8_t>& data) : data_(data) {}
@@ -64,7 +60,6 @@ std::size_t FindTable(const Reader& font, const char (&tag)[5]) {
   return 0;
 }
 
-// Code point -> glyph from the best Unicode cmap subtable (format 12, else 4).
 std::map<char32_t, std::uint16_t> ReadCmap(const Reader& font) {
   std::map<char32_t, std::uint16_t> map;
   const std::size_t cmap = FindTable(font, "cmap");
@@ -119,7 +114,6 @@ std::map<char32_t, std::uint16_t> ReadCmap(const Reader& font) {
   return map;
 }
 
-// Glyphs with colour layers (COLR v0 base records, or a v1 base glyph list).
 std::unordered_set<std::uint16_t> ReadColourGlyphs(const Reader& font) {
   std::unordered_set<std::uint16_t> glyphs;
   const std::size_t colr = FindTable(font, "COLR");
@@ -166,7 +160,6 @@ struct Ligature {
   std::uint16_t output = 0;
 };
 
-// Every GSUB ligature substitution (lookup type 4, also inside extensions).
 std::vector<Ligature> ReadLigatures(const Reader& font) {
   std::vector<Ligature> ligatures;
   const std::size_t gsub = FindTable(font, "GSUB");
@@ -238,8 +231,6 @@ std::u32string Without(const std::u32string& sequence, bool (*drop)(char32_t)) {
 
 bool IsVariationSelector(char32_t c) { return c == kVariationSelector16; }
 
-// Tab order: faces first, then people and more faces, nature and objects,
-// travel, newer pictographs, older symbols, flags, and anything else.
 int GroupOf(const std::u32string& sequence) {
   for (const char32_t c : sequence)
     if (IsRegionalIndicator(c) || IsTag(c)) return 6;
@@ -253,7 +244,7 @@ int GroupOf(const std::u32string& sequence) {
   return 7;
 }
 
-}  // namespace
+}
 
 std::size_t EmojiCatalog::size() const {
   std::size_t count = 0;
@@ -262,8 +253,6 @@ std::size_t EmojiCatalog::size() const {
 }
 
 EmojiCatalog BuildEmojiCatalog(std::vector<std::u32string> sequences) {
-  // One entry per emoji: a sequence with and without U+FE0F is the same one;
-  // keep the fully qualified (longer) spelling.
   std::map<std::u32string, std::u32string> unique;
   for (std::u32string& sequence : sequences) {
     if (sequence.empty()) continue;
@@ -272,8 +261,6 @@ EmojiCatalog BuildEmojiCatalog(std::vector<std::u32string> sequences) {
     auto [it, inserted] = unique.emplace(key, sequence);
     if (!inserted && sequence.size() > it->second.size()) it->second = sequence;
   }
-  // Skin-tone sequences become variants of their toneless base when it
-  // exists; otherwise they stand alone.
   std::map<std::u32string, std::vector<std::u32string>> variants;
   std::vector<std::u32string> bases;
   for (const auto& [key, sequence] : unique) {
@@ -311,7 +298,6 @@ std::vector<std::uint8_t> ReadFile(const std::filesystem::path& path) {
                                    std::istreambuf_iterator<char>());
 }
 
-// Adds the colour glyph sequences of one font.
 void CollectSequences(const std::vector<std::uint8_t>& data,
                       std::vector<std::u32string>* sequences_out) {
   std::vector<std::u32string>& sequences = *sequences_out;
@@ -319,7 +305,6 @@ void CollectSequences(const std::vector<std::uint8_t>& data,
   const std::map<char32_t, std::uint16_t> cmap = ReadCmap(font);
   const std::unordered_set<std::uint16_t> colour = ReadColourGlyphs(font);
   if (cmap.empty() || colour.empty()) return;
-  // Glyph -> code point, preferring the lowest code point of a shared glyph.
   std::unordered_map<std::uint16_t, char32_t> reverse;
   for (const auto& [code_point, glyph] : cmap) reverse.emplace(glyph, code_point);
 
@@ -341,7 +326,7 @@ void CollectSequences(const std::vector<std::uint8_t>& data,
   }
 }
 
-}  // namespace
+}
 
 EmojiCatalog LoadEmojiCatalog(const std::vector<std::filesystem::path>& fonts) {
   std::vector<std::u32string> sequences;
@@ -373,4 +358,4 @@ std::vector<std::filesystem::path> PayloadEmojiFonts() {
   return fonts;
 }
 
-}  // namespace melon::vr
+}

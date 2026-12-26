@@ -29,10 +29,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/src/s_cosl.c 326219 2017-11-26 02:00:33Z pfg $");
 
-/*
- * Limited testing on pseudorandom numbers drawn within [-2e8:4e8] shows
- * an accuracy of <= 0.7412 ULP.
- */
 
 #include <float.h>
 #ifdef __i386__
@@ -60,17 +56,14 @@ cosl(long double x)
 	z.e = x;
 	z.bits.sign = 0;
 
-	/* If x = +-0 or x is a subnormal number, then cos(x) = 1 */
 	if (z.bits.exp == 0)
 		return (1.0);
 
-	/* If x = NaN or Inf, then cos(x) = NaN. */
 	if (z.bits.exp == 32767)
 		return ((x - x) / (x - x));
 
 	ENTERI();
 
-	/* Optimize the case where x is already within range. */
 	if (z.e < M_PI_4)
 		RETURNI(__kernel_cosl(z.e, 0));
 

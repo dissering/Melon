@@ -26,17 +26,6 @@
  * SUCH DAMAGE.
  */
 
-/*
- * Generic syscall call.
- * Upon entry:
- *   %rax: system call number
- *   %rdi: arg0 to system call
- *   %rsi: arg1
- *   %rdx: arg2
- *   %rcx: arg3 - syscall expects it at %r10
- *   %r8: arg4
- *   %r9: arg5
- */
 
 #include <private/bionic_asm.h>
 

@@ -217,8 +217,6 @@ fn test_type_param_bound() {
 
 #[test]
 fn test_fn_precedence_in_where_clause() {
-    // This should parse as two separate bounds, `FnOnce() -> i32` and `Send` - not
-    // `FnOnce() -> (i32 + Send)`.
     let input = quote! {
         fn f<G>()
         where
@@ -331,7 +329,6 @@ fn test_where_clause_at_end_of_input() {
     assert_eq!(input.predicates.len(), 0);
 }
 
-// Regression test for https://github.com/dtolnay/syn/issues/1718
 #[test]
 #[allow(clippy::map_unwrap_or)]
 fn no_opaque_drop() {

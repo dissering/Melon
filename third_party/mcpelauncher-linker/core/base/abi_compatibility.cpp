@@ -24,10 +24,6 @@
 namespace android {
 namespace base {
 
-// These ABI-compatibility shims are in a separate file for two reasons:
-//   1. If they were in the file with the actual functions, it prevents calls to
-//      those functions by other functions in the file, due to ambiguity.
-//   2. We will hopefully be able to delete these quickly.
 
 #if !defined(_WIN32)
 ssize_t SendFileDescriptorVector(int sockfd, const void* data, size_t len,
@@ -73,5 +69,5 @@ extern "C" std::unique_ptr<MappedFile> MAPPEDFILE_FROMFD(int fd, off64_t offset,
   return MappedFile::FromFd(fd, offset, length, prot);
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

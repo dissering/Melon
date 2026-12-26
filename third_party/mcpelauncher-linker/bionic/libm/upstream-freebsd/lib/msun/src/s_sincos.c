@@ -29,14 +29,12 @@ sincos(double x, double *sn, double *cs)
 	double y[2];
 	int32_t n, ix;
 
-	/* High word of x. */
 	GET_HIGH_WORD(ix, x);
 
-	/* |x| ~< pi/4 */
 	ix &= 0x7fffffff;
 	if (ix <= 0x3fe921fb) {
-		if (ix < 0x3e400000) {		/* |x| < 2**-27 */
-			if ((int)x == 0) {	/* Generate inexact. */
+		if (ix < 0x3e400000) {
+			if ((int)x == 0) {
 				*sn = x;
 				*cs = 1;
 				return;
@@ -46,14 +44,12 @@ sincos(double x, double *sn, double *cs)
 		return;
 	}
 
-	/* If x = Inf or NaN, then sin(x) = NaN and cos(x) = NaN. */
 	if (ix >= 0x7ff00000) {
 		*sn = x - x;
 		*cs = x - x;
 		return;
 	}
 
-	/* Argument reduction. */
 	n = __ieee754_rem_pio2(x, y);
 
 	switch(n & 3) {

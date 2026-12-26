@@ -1,4 +1,3 @@
-//! Serialize a Rust data structure into JSON data.
 
 use crate::error::{Error, ErrorCode, Result};
 use crate::io;
@@ -12,7 +11,6 @@ use core::num::FpCategory;
 use core::str;
 use serde::ser::{self, Impossible, Serialize};
 
-/// A structure for serializing Rust values into JSON.
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
 pub struct Serializer<W, F = CompactFormatter> {
     writer: W,
@@ -23,7 +21,6 @@ impl<W> Serializer<W>
 where
     W: io::Write,
 {
-    /// Creates a new JSON serializer.
     #[inline]
     pub fn new(writer: W) -> Self {
         Serializer::with_formatter(writer, CompactFormatter)
@@ -34,7 +31,6 @@ impl<'a, W> Serializer<W, PrettyFormatter<'a>>
 where
     W: io::Write,
 {
-    /// Creates a new JSON pretty print serializer.
     #[inline]
     pub fn pretty(writer: W) -> Self {
         Serializer::with_formatter(writer, PrettyFormatter::new())
@@ -46,14 +42,11 @@ where
     W: io::Write,
     F: Formatter,
 {
-    /// Creates a new JSON visitor whose output will be written to the writer
-    /// specified.
     #[inline]
     pub fn with_formatter(writer: W, formatter: F) -> Self {
         Serializer { writer, formatter }
     }
 
-    /// Unwrap the `Writer` from the `Serializer`.
     #[inline]
     pub fn into_inner(self) -> W {
         self.writer
@@ -181,7 +174,6 @@ where
 
     #[inline]
     fn serialize_char(self, value: char) -> Result<()> {
-        // A char encoded as UTF-8 takes 4 bytes at most.
         let mut buf = [0; 4];
         self.serialize_str(value.encode_utf8(&mut buf))
     }
@@ -220,7 +212,6 @@ where
         self.serialize_str(variant)
     }
 
-    /// Serialize newtypes without an object wrapper.
     #[inline]
     fn serialize_newtype_struct<T>(self, _name: &'static str, value: &T) -> Result<()>
     where
@@ -457,7 +448,6 @@ where
     }
 }
 
-// Not public API. Should be pub(crate).
 #[doc(hidden)]
 #[derive(Eq, PartialEq)]
 pub enum State {
@@ -466,7 +456,6 @@ pub enum State {
     Rest,
 }
 
-// Not public API. Should be pub(crate).
 #[doc(hidden)]
 pub enum Compound<'a, W: 'a, F: 'a> {
     Map {
@@ -1513,33 +1502,19 @@ impl<'a, W: io::Write, F: Formatter> ser::Serializer for RawValueStrEmitter<'a, 
     }
 }
 
-/// Represents a character escape code in a type-safe manner.
 pub enum CharEscape {
-    /// An escaped quote `"`
     Quote,
-    /// An escaped reverse solidus `\`
     ReverseSolidus,
-    /// An escaped solidus `/`
     Solidus,
-    /// An escaped backspace character (usually escaped as `\b`)
     Backspace,
-    /// An escaped form feed character (usually escaped as `\f`)
     FormFeed,
-    /// An escaped line feed character (usually escaped as `\n`)
     LineFeed,
-    /// An escaped carriage return character (usually escaped as `\r`)
     CarriageReturn,
-    /// An escaped tab character (usually escaped as `\t`)
     Tab,
-    /// An escaped ASCII plane control character (usually escaped as
-    /// `\u00XX` where `XX` are two hex characters)
     AsciiControl(u8),
 }
 
-/// This trait abstracts away serializing the JSON control characters, which allows the user to
-/// optionally pretty print the JSON output.
 pub trait Formatter {
-    /// Writes a `null` value to the specified writer.
     #[inline]
     fn write_null<W>(&mut self, writer: &mut W) -> io::Result<()>
     where
@@ -1548,7 +1523,6 @@ pub trait Formatter {
         writer.write_all(b"null")
     }
 
-    /// Writes a `true` or `false` value to the specified writer.
     #[inline]
     fn write_bool<W>(&mut self, writer: &mut W, value: bool) -> io::Result<()>
     where
@@ -1562,7 +1536,6 @@ pub trait Formatter {
         writer.write_all(s)
     }
 
-    /// Writes an integer value like `-123` to the specified writer.
     #[inline]
     fn write_i8<W>(&mut self, writer: &mut W, value: i8) -> io::Result<()>
     where
@@ -1573,7 +1546,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes an integer value like `-123` to the specified writer.
     #[inline]
     fn write_i16<W>(&mut self, writer: &mut W, value: i16) -> io::Result<()>
     where
@@ -1584,7 +1556,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes an integer value like `-123` to the specified writer.
     #[inline]
     fn write_i32<W>(&mut self, writer: &mut W, value: i32) -> io::Result<()>
     where
@@ -1595,7 +1566,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes an integer value like `-123` to the specified writer.
     #[inline]
     fn write_i64<W>(&mut self, writer: &mut W, value: i64) -> io::Result<()>
     where
@@ -1606,7 +1576,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes an integer value like `-123` to the specified writer.
     #[inline]
     fn write_i128<W>(&mut self, writer: &mut W, value: i128) -> io::Result<()>
     where
@@ -1617,7 +1586,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes an integer value like `123` to the specified writer.
     #[inline]
     fn write_u8<W>(&mut self, writer: &mut W, value: u8) -> io::Result<()>
     where
@@ -1628,7 +1596,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes an integer value like `123` to the specified writer.
     #[inline]
     fn write_u16<W>(&mut self, writer: &mut W, value: u16) -> io::Result<()>
     where
@@ -1639,7 +1606,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes an integer value like `123` to the specified writer.
     #[inline]
     fn write_u32<W>(&mut self, writer: &mut W, value: u32) -> io::Result<()>
     where
@@ -1650,7 +1616,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes an integer value like `123` to the specified writer.
     #[inline]
     fn write_u64<W>(&mut self, writer: &mut W, value: u64) -> io::Result<()>
     where
@@ -1661,7 +1626,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes an integer value like `123` to the specified writer.
     #[inline]
     fn write_u128<W>(&mut self, writer: &mut W, value: u128) -> io::Result<()>
     where
@@ -1672,21 +1636,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes a floating point value like `-31.26e+12` to the specified writer.
-    ///
-    /// # Special cases
-    ///
-    /// This function **does not** check for NaN or infinity. If the input
-    /// number is not a finite float, the printed representation will be some
-    /// correctly formatted but unspecified numerical value.
-    ///
-    /// Please check [`is_finite`] yourself before calling this function, or
-    /// check [`is_nan`] and [`is_infinite`] and handle those cases yourself
-    /// with a different `Formatter` method.
-    ///
-    /// [`is_finite`]: f32::is_finite
-    /// [`is_nan`]: f32::is_nan
-    /// [`is_infinite`]: f32::is_infinite
     #[inline]
     fn write_f32<W>(&mut self, writer: &mut W, value: f32) -> io::Result<()>
     where
@@ -1697,21 +1646,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes a floating point value like `-31.26e+12` to the specified writer.
-    ///
-    /// # Special cases
-    ///
-    /// This function **does not** check for NaN or infinity. If the input
-    /// number is not a finite float, the printed representation will be some
-    /// correctly formatted but unspecified numerical value.
-    ///
-    /// Please check [`is_finite`] yourself before calling this function, or
-    /// check [`is_nan`] and [`is_infinite`] and handle those cases yourself
-    /// with a different `Formatter` method.
-    ///
-    /// [`is_finite`]: f64::is_finite
-    /// [`is_nan`]: f64::is_nan
-    /// [`is_infinite`]: f64::is_infinite
     #[inline]
     fn write_f64<W>(&mut self, writer: &mut W, value: f64) -> io::Result<()>
     where
@@ -1722,7 +1656,6 @@ pub trait Formatter {
         writer.write_all(s.as_bytes())
     }
 
-    /// Writes a number that has already been rendered to a string.
     #[inline]
     fn write_number_str<W>(&mut self, writer: &mut W, value: &str) -> io::Result<()>
     where
@@ -1731,8 +1664,6 @@ pub trait Formatter {
         writer.write_all(value.as_bytes())
     }
 
-    /// Called before each series of `write_string_fragment` and
-    /// `write_char_escape`.  Writes a `"` to the specified writer.
     #[inline]
     fn begin_string<W>(&mut self, writer: &mut W) -> io::Result<()>
     where
@@ -1741,8 +1672,6 @@ pub trait Formatter {
         writer.write_all(b"\"")
     }
 
-    /// Called after each series of `write_string_fragment` and
-    /// `write_char_escape`.  Writes a `"` to the specified writer.
     #[inline]
     fn end_string<W>(&mut self, writer: &mut W) -> io::Result<()>
     where
@@ -1751,8 +1680,6 @@ pub trait Formatter {
         writer.write_all(b"\"")
     }
 
-    /// Writes a string fragment that doesn't need any escaping to the
-    /// specified writer.
     #[inline]
     fn write_string_fragment<W>(&mut self, writer: &mut W, fragment: &str) -> io::Result<()>
     where
@@ -1761,7 +1688,6 @@ pub trait Formatter {
         writer.write_all(fragment.as_bytes())
     }
 
-    /// Writes a character escape code to the specified writer.
     #[inline]
     fn write_char_escape<W>(&mut self, writer: &mut W, char_escape: CharEscape) -> io::Result<()>
     where
@@ -1798,9 +1724,6 @@ pub trait Formatter {
         }
     }
 
-    /// Writes the representation of a byte array. Formatters can choose whether
-    /// to represent bytes as a JSON array of integers (the default), or some
-    /// JSON string encoding like hex or base64.
     fn write_byte_array<W>(&mut self, writer: &mut W, value: &[u8]) -> io::Result<()>
     where
         W: ?Sized + io::Write,
@@ -1816,8 +1739,6 @@ pub trait Formatter {
         self.end_array(writer)
     }
 
-    /// Called before every array.  Writes a `[` to the specified
-    /// writer.
     #[inline]
     fn begin_array<W>(&mut self, writer: &mut W) -> io::Result<()>
     where
@@ -1826,8 +1747,6 @@ pub trait Formatter {
         writer.write_all(b"[")
     }
 
-    /// Called after every array.  Writes a `]` to the specified
-    /// writer.
     #[inline]
     fn end_array<W>(&mut self, writer: &mut W) -> io::Result<()>
     where
@@ -1836,8 +1755,6 @@ pub trait Formatter {
         writer.write_all(b"]")
     }
 
-    /// Called before every array value.  Writes a `,` if needed to
-    /// the specified writer.
     #[inline]
     fn begin_array_value<W>(&mut self, writer: &mut W, first: bool) -> io::Result<()>
     where
@@ -1850,7 +1767,6 @@ pub trait Formatter {
         }
     }
 
-    /// Called after every array value.
     #[inline]
     fn end_array_value<W>(&mut self, _writer: &mut W) -> io::Result<()>
     where
@@ -1859,8 +1775,6 @@ pub trait Formatter {
         Ok(())
     }
 
-    /// Called before every object.  Writes a `{` to the specified
-    /// writer.
     #[inline]
     fn begin_object<W>(&mut self, writer: &mut W) -> io::Result<()>
     where
@@ -1869,8 +1783,6 @@ pub trait Formatter {
         writer.write_all(b"{")
     }
 
-    /// Called after every object.  Writes a `}` to the specified
-    /// writer.
     #[inline]
     fn end_object<W>(&mut self, writer: &mut W) -> io::Result<()>
     where
@@ -1879,7 +1791,6 @@ pub trait Formatter {
         writer.write_all(b"}")
     }
 
-    /// Called before every object key.
     #[inline]
     fn begin_object_key<W>(&mut self, writer: &mut W, first: bool) -> io::Result<()>
     where
@@ -1892,9 +1803,6 @@ pub trait Formatter {
         }
     }
 
-    /// Called after every object key.  A `:` should be written to the
-    /// specified writer by either this method or
-    /// `begin_object_value`.
     #[inline]
     fn end_object_key<W>(&mut self, _writer: &mut W) -> io::Result<()>
     where
@@ -1903,9 +1811,6 @@ pub trait Formatter {
         Ok(())
     }
 
-    /// Called before every object value.  A `:` should be written to
-    /// the specified writer by either this method or
-    /// `end_object_key`.
     #[inline]
     fn begin_object_value<W>(&mut self, writer: &mut W) -> io::Result<()>
     where
@@ -1914,7 +1819,6 @@ pub trait Formatter {
         writer.write_all(b":")
     }
 
-    /// Called after every object value.
     #[inline]
     fn end_object_value<W>(&mut self, _writer: &mut W) -> io::Result<()>
     where
@@ -1923,8 +1827,6 @@ pub trait Formatter {
         Ok(())
     }
 
-    /// Writes a raw JSON fragment that doesn't need any escaping to the
-    /// specified writer.
     #[inline]
     fn write_raw_fragment<W>(&mut self, writer: &mut W, fragment: &str) -> io::Result<()>
     where
@@ -1934,13 +1836,11 @@ pub trait Formatter {
     }
 }
 
-/// This structure compacts a JSON value with no extra whitespace.
 #[derive(Clone, Debug, Default)]
 pub struct CompactFormatter;
 
 impl Formatter for CompactFormatter {}
 
-/// This structure pretty prints a JSON value to make it human readable.
 #[derive(Clone, Debug)]
 pub struct PrettyFormatter<'a> {
     current_indent: usize,
@@ -1949,12 +1849,10 @@ pub struct PrettyFormatter<'a> {
 }
 
 impl<'a> PrettyFormatter<'a> {
-    /// Construct a pretty printer formatter that defaults to using two spaces for indentation.
     pub fn new() -> Self {
         PrettyFormatter::with_indent(b"  ")
     }
 
-    /// Construct a pretty printer formatter that uses the `indent` string for indentation.
     pub fn with_indent(indent: &'a [u8]) -> Self {
         PrettyFormatter {
             current_indent: 0,
@@ -2102,7 +2000,6 @@ where
         bytes = rest;
         i = 0;
 
-        // Safety: string_run is a valid utf8 string, since we only split on ascii sequences
         let string_run = unsafe { str::from_utf8_unchecked(string_run) };
         if !string_run.is_empty() {
             tri!(formatter.write_string_fragment(writer, string_run));
@@ -2117,13 +2014,11 @@ where
             self::QU => CharEscape::Quote,
             self::BS => CharEscape::ReverseSolidus,
             self::UU => CharEscape::AsciiControl(byte),
-            // Safety: the escape table does not contain any other type of character.
             _ => unsafe { hint::unreachable_unchecked() },
         };
         tri!(formatter.write_char_escape(writer, char_escape));
     }
 
-    // Safety: bytes is a valid utf8 string, since we only split on ascii sequences
     let string_run = unsafe { str::from_utf8_unchecked(bytes) };
     if string_run.is_empty() {
         return Ok(());
@@ -2132,46 +2027,35 @@ where
     formatter.write_string_fragment(writer, string_run)
 }
 
-const BB: u8 = b'b'; // \x08
-const TT: u8 = b't'; // \x09
-const NN: u8 = b'n'; // \x0A
-const FF: u8 = b'f'; // \x0C
-const RR: u8 = b'r'; // \x0D
-const QU: u8 = b'"'; // \x22
-const BS: u8 = b'\\'; // \x5C
-const UU: u8 = b'u'; // \x00...\x1F except the ones above
+const BB: u8 = b'b';
+const TT: u8 = b't';
+const NN: u8 = b'n';
+const FF: u8 = b'f';
+const RR: u8 = b'r';
+const QU: u8 = b'"';
+const BS: u8 = b'\\';
+const UU: u8 = b'u';
 const __: u8 = 0;
 
-// Lookup table of escape sequences. A value of b'x' at index i means that byte
-// i is escaped as "\x" in JSON. A value of 0 means that byte i is not escaped.
 static ESCAPE: [u8; 256] = [
-    //   1   2   3   4   5   6   7   8   9   A   B   C   D   E   F
-    UU, UU, UU, UU, UU, UU, UU, UU, BB, TT, NN, UU, FF, RR, UU, UU, // 0
-    UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, // 1
-    __, __, QU, __, __, __, __, __, __, __, __, __, __, __, __, __, // 2
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 3
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 4
-    __, __, __, __, __, __, __, __, __, __, __, __, BS, __, __, __, // 5
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 6
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 7
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 8
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // 9
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // A
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // B
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // C
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // D
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // E
-    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, // F
+    UU, UU, UU, UU, UU, UU, UU, UU, BB, TT, NN, UU, FF, RR, UU, UU,
+    UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU, UU,
+    __, __, QU, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, BS, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
+    __, __, __, __, __, __, __, __, __, __, __, __, __, __, __, __,
 ];
 
-/// Serialize the given data structure as JSON into the I/O stream.
-///
-/// Serialization guarantees it only feeds valid UTF-8 sequences to the writer.
-///
-/// # Errors
-///
-/// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
 #[inline]
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
 pub fn to_writer<W, T>(writer: W, value: &T) -> Result<()>
@@ -2183,15 +2067,6 @@ where
     value.serialize(&mut ser)
 }
 
-/// Serialize the given data structure as pretty-printed JSON into the I/O
-/// stream.
-///
-/// Serialization guarantees it only feeds valid UTF-8 sequences to the writer.
-///
-/// # Errors
-///
-/// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
 #[inline]
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
 pub fn to_writer_pretty<W, T>(writer: W, value: &T) -> Result<()>
@@ -2203,12 +2078,6 @@ where
     value.serialize(&mut ser)
 }
 
-/// Serialize the given data structure as a JSON byte vector.
-///
-/// # Errors
-///
-/// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
 #[inline]
 pub fn to_vec<T>(value: &T) -> Result<Vec<u8>>
 where
@@ -2219,12 +2088,6 @@ where
     Ok(writer)
 }
 
-/// Serialize the given data structure as a pretty-printed JSON byte vector.
-///
-/// # Errors
-///
-/// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
 #[inline]
 pub fn to_vec_pretty<T>(value: &T) -> Result<Vec<u8>>
 where
@@ -2235,12 +2098,6 @@ where
     Ok(writer)
 }
 
-/// Serialize the given data structure as a String of JSON.
-///
-/// # Errors
-///
-/// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
 #[inline]
 pub fn to_string<T>(value: &T) -> Result<String>
 where
@@ -2248,18 +2105,11 @@ where
 {
     let vec = tri!(to_vec(value));
     let string = unsafe {
-        // We do not emit invalid UTF-8.
         String::from_utf8_unchecked(vec)
     };
     Ok(string)
 }
 
-/// Serialize the given data structure as a pretty-printed String of JSON.
-///
-/// # Errors
-///
-/// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
 #[inline]
 pub fn to_string_pretty<T>(value: &T) -> Result<String>
 where
@@ -2267,7 +2117,6 @@ where
 {
     let vec = tri!(to_vec_pretty(value));
     let string = unsafe {
-        // We do not emit invalid UTF-8.
         String::from_utf8_unchecked(vec)
     };
     Ok(string)

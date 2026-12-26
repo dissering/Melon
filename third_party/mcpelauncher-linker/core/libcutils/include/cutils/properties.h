@@ -26,85 +26,17 @@
 extern "C" {
 #endif
 
-/* System properties are *small* name value pairs managed by the
-** property service.  If your data doesn't fit in the provided
-** space it is not appropriate for a system property.
-**
-** WARNING: system/bionic/include/sys/system_properties.h also defines
-**          these, but with different names.  (TODO: fix that)
-*/
 #define PROPERTY_KEY_MAX   PROP_NAME_MAX
 #define PROPERTY_VALUE_MAX  PROP_VALUE_MAX
 
-/* property_get: returns the length of the value which will never be
-** greater than PROPERTY_VALUE_MAX - 1 and will always be zero terminated.
-** (the length does not include the terminating zero).
-**
-** If the property read fails or returns an empty value, the default
-** value is used (if nonnull).
-*/
 int property_get(const char* key, char* value, const char* default_value);
 
-/* property_get_bool: returns the value of key coerced into a
-** boolean. If the property is not set, then the default value is returned.
-**
-* The following is considered to be true (1):
-**   "1", "true", "y", "yes", "on"
-**
-** The following is considered to be false (0):
-**   "0", "false", "n", "no", "off"
-**
-** The conversion is whitespace-sensitive (e.g. " off" will not be false).
-**
-** If no property with this key is set (or the key is NULL) or the boolean
-** conversion fails, the default value is returned.
-**/
 int8_t property_get_bool(const char *key, int8_t default_value);
 
-/* property_get_int64: returns the value of key truncated and coerced into a
-** int64_t. If the property is not set, then the default value is used.
-**
-** The numeric conversion is identical to strtoimax with the base inferred:
-** - All digits up to the first non-digit characters are read
-** - The longest consecutive prefix of digits is converted to a long
-**
-** Valid strings of digits are:
-** - An optional sign character + or -
-** - An optional prefix indicating the base (otherwise base 10 is assumed)
-**   -- 0 prefix is octal
-**   -- 0x / 0X prefix is hex
-**
-** Leading/trailing whitespace is ignored. Overflow/underflow will cause
-** numeric conversion to fail.
-**
-** If no property with this key is set (or the key is NULL) or the numeric
-** conversion fails, the default value is returned.
-**/
 int64_t property_get_int64(const char *key, int64_t default_value);
 
-/* property_get_int32: returns the value of key truncated and coerced into an
-** int32_t. If the property is not set, then the default value is used.
-**
-** The numeric conversion is identical to strtoimax with the base inferred:
-** - All digits up to the first non-digit characters are read
-** - The longest consecutive prefix of digits is converted to a long
-**
-** Valid strings of digits are:
-** - An optional sign character + or -
-** - An optional prefix indicating the base (otherwise base 10 is assumed)
-**   -- 0 prefix is octal
-**   -- 0x / 0X prefix is hex
-**
-** Leading/trailing whitespace is ignored. Overflow/underflow will cause
-** numeric conversion to fail.
-**
-** If no property with this key is set (or the key is NULL) or the numeric
-** conversion fails, the default value is returned.
-**/
 int32_t property_get_int32(const char *key, int32_t default_value);
 
-/* property_set: returns 0 on success, < 0 on failure
-*/
 int property_set(const char *key, const char *value);
 
 int property_list(void (*propfn)(const char *key, const char *value, void *cookie), void *cookie);
@@ -114,7 +46,6 @@ int property_list(void (*propfn)(const char *key, const char *value, void *cooki
 
 #if defined(__clang__)
 
-/* Some projects use -Weverything; diagnose_if is clang-specific. */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wgcc-compat"
 int property_get(const char* key, char* value, const char* default_value)
@@ -123,7 +54,7 @@ int property_get(const char* key, char* value, const char* default_value)
                      __property_get_err_str);
 #pragma clang diagnostic pop
 
-#else /* defined(__clang__) */
+#else
 
 extern int __property_get_real(const char *, char *, const char *)
     __asm__(__USER_LABEL_PREFIX__ "property_get");
@@ -138,10 +69,10 @@ int property_get(const char *key, char *value, const char *default_value) {
     return __property_get_real(key, value, default_value);
 }
 
-#endif /* defined(__clang__) */
+#endif
 
 #undef __property_get_err_str
-#endif /* defined(__BIONIC_FORTIFY) */
+#endif
 
 #ifdef __cplusplus
 }

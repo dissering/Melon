@@ -14,9 +14,6 @@
  * limitations under the License.
  */
 
-/*
- * Read-only access to Zip archives, with minimal heap allocation.
- */
 
 #define LOG_TAG "ziparchive"
 
@@ -44,7 +41,7 @@
 
 #include <android-base/file.h>
 #include <android-base/logging.h>
-#include <android-base/macros.h>  // TEMP_FAILURE_RETRY may or may not be in unistd
+#include <android-base/macros.h>
 #include <android-base/mapped_file.h>
 #include <android-base/memory.h>
 #include <android-base/strings.h>
@@ -58,38 +55,11 @@
 
 using android::base::get_unaligned;
 
-// Used to turn on crc checks - verify that the content CRC matches the values
-// specified in the local file header and the central directory.
 static constexpr bool kCrcChecksEnabled = false;
 
-// The maximum number of bytes to scan backwards for the EOCD start.
 static const uint32_t kMaxEOCDSearch = kMaxCommentLen + sizeof(EocdRecord);
 
-/*
- * A Read-only Zip archive.
- *
- * We want "open" and "find entry by name" to be fast operations, and
- * we want to use as little memory as possible.  We memory-map the zip
- * central directory, and load a hash table with pointers to the filenames
- * (which aren't null-terminated).  The other fields are at a fixed offset
- * from the filename, so we don't need to extract those (but we do need
- * to byte-read and endian-swap them every time we want them).
- *
- * It's possible that somebody has handed us a massive (~1GB) zip archive,
- * so we can't expect to mmap the entire file.
- *
- * To speed comparisons when doing a lookup by name, we could make the mapping
- * "private" (copy-on-write) and null-terminate the filenames after verifying
- * the record structure.  However, this requires a private mapping of
- * every page that the Central Directory touches.  Easier to tuck a copy
- * of the string length into the hash table entry.
- */
 
-/*
- * Round up to the next highest power of 2.
- *
- * Found on http://graphics.stanford.edu/~seander/bithacks.html.
- */
 static uint32_t RoundUpPower2(uint32_t val) {
   val--;
   val |= val >> 1;
@@ -106,15 +76,10 @@ static uint32_t ComputeHash(std::string_view name) {
   return static_cast<uint32_t>(std::hash<std::string_view>{}(name));
 }
 
-/*
- * Convert a ZipEntry to a hash table index, verifying that it's in a
- * valid range.
- */
 static int64_t EntryToIndex(const ZipStringOffset* hash_table, const uint32_t hash_table_size,
                             std::string_view name, const uint8_t* start) {
   const uint32_t hash = ComputeHash(name);
 
-  // NOTE: (hash_table_size - 1) is guaranteed to be non-negative.
   uint32_t ent = hash & (hash_table_size - 1);
   while (hash_table[ent].name_offset != 0) {
     if (hash_table[ent].ToStringView(start) == name) {
@@ -127,28 +92,19 @@ static int64_t EntryToIndex(const ZipStringOffset* hash_table, const uint32_t ha
   return kEntryNotFound;
 }
 
-/*
- * Add a new entry to the hash table.
- */
 static int32_t AddToHash(ZipStringOffset* hash_table, const uint32_t hash_table_size,
                          std::string_view name, const uint8_t* start) {
   const uint64_t hash = ComputeHash(name);
   uint32_t ent = hash & (hash_table_size - 1);
 
-  /*
-   * We over-allocated the table, so we're guaranteed to find an empty slot.
-   * Further, we guarantee that the hashtable size is not 0.
-   */
   while (hash_table[ent].name_offset != 0) {
     if (hash_table[ent].ToStringView(start) == name) {
-      // We've found a duplicate entry. We don't accept duplicates.
       ALOGW("Zip: Found duplicate entry %.*s", static_cast<int>(name.size()), name.data());
       return kDuplicateEntry;
     }
     ent = (ent + 1) & (hash_table_size - 1);
   }
 
-  // `name` has already been validated before entry.
   const char* start_char = reinterpret_cast<const char*>(start);
   hash_table[ent].name_offset = static_cast<uint32_t>(name.data() - start_char);
   hash_table[ent].name_length = static_cast<uint16_t>(name.size());
@@ -212,12 +168,6 @@ static int32_t MapCentralDirectory0(const char* debug_file_name, ZipArchive* arc
     return kIoError;
   }
 
-  /*
-   * Scan backward for the EOCD magic.  In an archive without a trailing
-   * comment, we'll find it on the first try.  (We may want to consider
-   * doing an initial minimal read; if we don't find it, retry with a
-   * second read as above.)
-   */
   CHECK_LE(read_amount, std::numeric_limits<int32_t>::max());
   int32_t i = read_amount - sizeof(EocdRecord);
   for (; i >= 0; i--) {
@@ -236,10 +186,6 @@ static int32_t MapCentralDirectory0(const char* debug_file_name, ZipArchive* arc
 
   const off64_t eocd_offset = search_start + i;
   const EocdRecord* eocd = reinterpret_cast<const EocdRecord*>(scan_buffer + i);
-  /*
-   * Verify that there's no trailing space at the end of the central directory
-   * and its comment.
-   */
   const off64_t calculated_length = eocd_offset + sizeof(EocdRecord) + eocd->comment_length;
   if (calculated_length != file_length) {
     ALOGW("Zip: %" PRId64 " extraneous bytes at the end of the central directory",
@@ -247,10 +193,6 @@ static int32_t MapCentralDirectory0(const char* debug_file_name, ZipArchive* arc
     return kInvalidFile;
   }
 
-  /*
-   * Grab the CD offset and size, and the number of entries in the
-   * archive and verify that they look reasonable.
-   */
   if (static_cast<off64_t>(eocd->cd_start_offset) + eocd->cd_size > eocd_offset) {
     ALOGW("Zip: bad offsets (dir %" PRIu32 ", size %" PRIu32 ", eocd %" PRId64 ")",
           eocd->cd_start_offset, eocd->cd_size, static_cast<int64_t>(eocd_offset));
@@ -266,8 +208,6 @@ static int32_t MapCentralDirectory0(const char* debug_file_name, ZipArchive* arc
   ALOGV("+++ num_entries=%" PRIu32 " dir_size=%" PRIu32 " dir_offset=%" PRIu32, eocd->num_records,
         eocd->cd_size, eocd->cd_start_offset);
 
-  // It all looks good.  Create a mapping for the CD, and set the fields
-  // in archive.
   if (!archive->InitializeCentralDirectory(static_cast<off64_t>(eocd->cd_start_offset),
                                            static_cast<size_t>(eocd->cd_size))) {
     return kMmapFailed;
@@ -279,18 +219,7 @@ static int32_t MapCentralDirectory0(const char* debug_file_name, ZipArchive* arc
   return 0;
 }
 
-/*
- * Find the zip Central Directory and memory-map it.
- *
- * On success, returns 0 after populating fields from the EOCD area:
- *   directory_offset
- *   directory_ptr
- *   num_entries
- */
 static int32_t MapCentralDirectory(const char* debug_file_name, ZipArchive* archive) {
-  // Test file length. We use lseek64 to make sure the file
-  // is small enough to be a zip file (Its size must be less than
-  // 0xffffffff bytes).
   off64_t file_length = archive->mapped_zip.GetFileLength();
   if (file_length == -1) {
     return kInvalidFile;
@@ -306,18 +235,6 @@ static int32_t MapCentralDirectory(const char* debug_file_name, ZipArchive* arch
     return kInvalidFile;
   }
 
-  /*
-   * Perform the traditional EOCD snipe hunt.
-   *
-   * We're searching for the End of Central Directory magic number,
-   * which appears at the start of the EOCD block.  It's followed by
-   * 18 bytes of EOCD stuff and up to 64KB of archive comment.  We
-   * need to read the last part of the file into a buffer, dig through
-   * it to find the magic number, parse some values out, and use those
-   * to determine the extent of the CD.
-   *
-   * We start by pulling in the last part of the file.
-   */
   uint32_t read_amount = kMaxEOCDSearch;
   if (file_length < read_amount) {
     read_amount = static_cast<uint32_t>(file_length);
@@ -329,22 +246,11 @@ static int32_t MapCentralDirectory(const char* debug_file_name, ZipArchive* arch
   return result;
 }
 
-/*
- * Parses the Zip archive's Central Directory.  Allocates and populates the
- * hash table.
- *
- * Returns 0 on success.
- */
 static int32_t ParseZipArchive(ZipArchive* archive) {
   const uint8_t* const cd_ptr = archive->central_directory.GetBasePtr();
   const size_t cd_length = archive->central_directory.GetMapLength();
   const uint16_t num_entries = archive->num_entries;
 
-  /*
-   * Create hash table.  We have a minimum 75% load factor, possibly as
-   * low as 50% after we round off to a power of 2.  There must be at
-   * least one unused entry to avoid an infinite loop during creation.
-   */
   archive->hash_table_size = RoundUpPower2(1 + (num_entries * 4) / 3);
   archive->hash_table =
       reinterpret_cast<ZipStringOffset*>(calloc(archive->hash_table_size, sizeof(ZipStringOffset)));
@@ -354,10 +260,6 @@ static int32_t ParseZipArchive(ZipArchive* archive) {
     return kAllocationFailed;
   }
 
-  /*
-   * Walk through the central directory, adding entries to the hash
-   * table and verifying values.
-   */
   const uint8_t* const cd_end = cd_ptr + cd_length;
   const uint8_t* ptr = cd_ptr;
   for (uint16_t i = 0; i < num_entries; i++) {
@@ -394,13 +296,11 @@ static int32_t ParseZipArchive(ZipArchive* archive) {
             i, file_name_length, cd_length);
       return kInvalidEntryName;
     }
-    // Check that file name is valid UTF-8 and doesn't contain NUL (U+0000) characters.
     if (!IsValidEntryName(file_name, file_name_length)) {
       ALOGW("Zip: invalid file name at entry %" PRIu16, i);
       return kInvalidEntryName;
     }
 
-    // Add the CDE filename to the hash table.
     std::string_view entry_name{reinterpret_cast<const char*>(file_name), file_name_length};
     const int add_result = AddToHash(archive->hash_table, archive->hash_table_size, entry_name,
                                      archive->central_directory.GetBasePtr());
@@ -493,9 +393,6 @@ ZipArchiveInfo GetArchiveInfo(ZipArchiveHandle archive) {
   return result;
 }
 
-/*
- * Close a ZipArchive, closing the file and freeing the contents.
- */
 void CloseArchive(ZipArchiveHandle archive) {
   ALOGV("Closing archive %p", archive);
   delete archive;
@@ -518,8 +415,6 @@ static int32_t ValidateDataDescriptor(MappedZipFile& mapped_zip, ZipEntry* entry
   const uint16_t ddOffset = (ddSignature == DataDescriptor::kOptSignature) ? 4 : 0;
   const DataDescriptor* descriptor = reinterpret_cast<const DataDescriptor*>(ddBuf + ddOffset);
 
-  // Validate that the values in the data descriptor match those in the central
-  // directory.
   if (entry->compressed_length != descriptor->compressed_size ||
       entry->uncompressed_length != descriptor->uncompressed_size ||
       entry->crc32 != descriptor->crc32) {
@@ -536,16 +431,10 @@ static int32_t ValidateDataDescriptor(MappedZipFile& mapped_zip, ZipEntry* entry
 static int32_t FindEntry(const ZipArchive* archive, const int32_t ent, ZipEntry* data) {
   const uint16_t nameLen = archive->hash_table[ent].name_length;
 
-  // Recover the start of the central directory entry from the filename
-  // pointer.  The filename is the first entry past the fixed-size data,
-  // so we can just subtract back from that.
   const uint8_t* base_ptr = archive->central_directory.GetBasePtr();
   const uint8_t* ptr = base_ptr + archive->hash_table[ent].name_offset;
   ptr -= sizeof(CentralDirectoryRecord);
 
-  // This is the base of our mmapped region, we have to sanity check that
-  // the name that's in the hash table is a pointer to a location within
-  // this mapped region.
   if (ptr < base_ptr || ptr > base_ptr + archive->central_directory.GetMapLength()) {
     ALOGW("Zip: Invalid entry pointer");
     return kInvalidOffset;
@@ -553,23 +442,14 @@ static int32_t FindEntry(const ZipArchive* archive, const int32_t ent, ZipEntry*
 
   const CentralDirectoryRecord* cdr = reinterpret_cast<const CentralDirectoryRecord*>(ptr);
 
-  // The offset of the start of the central directory in the zipfile.
-  // We keep this lying around so that we can sanity check all our lengths
-  // and our per-file structures.
   const off64_t cd_offset = archive->directory_offset;
 
-  // Fill out the compression method, modification time, crc32
-  // and other interesting attributes from the central directory. These
-  // will later be compared against values from the local file header.
   data->method = cdr->compression_method;
   data->mod_time = cdr->last_mod_date << 16 | cdr->last_mod_time;
   data->crc32 = cdr->crc32;
   data->compressed_length = cdr->compressed_size;
   data->uncompressed_length = cdr->uncompressed_size;
 
-  // Figure out the local header offset from the central directory. The
-  // actual file data will begin after the local header and the name /
-  // extra comments.
   const off64_t local_header_offset = cdr->local_file_header_offset;
   if (local_header_offset + static_cast<off64_t>(sizeof(LocalFileHeader)) >= cd_offset) {
     ALOGW("Zip: bad local hdr offset in zip");
@@ -591,29 +471,12 @@ static int32_t FindEntry(const ZipArchive* archive, const int32_t ent, ZipEntry*
     return kInvalidOffset;
   }
 
-  // Paranoia: Match the values specified in the local file header
-  // to those specified in the central directory.
 
-  // Warn if central directory and local file header don't agree on the use
-  // of a trailing Data Descriptor. The reference implementation is inconsistent
-  // and appears to use the LFH value during extraction (unzip) but the CD value
-  // while displayng information about archives (zipinfo). The spec remains
-  // silent on this inconsistency as well.
-  //
-  // For now, always use the version from the LFH but make sure that the values
-  // specified in the central directory match those in the data descriptor.
-  //
-  // NOTE: It's also worth noting that unzip *does* warn about inconsistencies in
-  // bit 11 (EFS: The language encoding flag, marking that filename and comment are
-  // encoded using UTF-8). This implementation does not check for the presence of
-  // that flag and always enforces that entry names are valid UTF-8.
   if ((lfh->gpb_flags & kGPBDDFlagMask) != (cdr->gpb_flags & kGPBDDFlagMask)) {
     ALOGW("Zip: gpb flag mismatch at bit 3. expected {%04" PRIx16 "}, was {%04" PRIx16 "}",
           cdr->gpb_flags, lfh->gpb_flags);
   }
 
-  // If there is no trailing data descriptor, verify that the central directory and local file
-  // header agree on the crc, compressed, and uncompressed sizes of the entry.
   if ((lfh->gpb_flags & kGPBDDFlagMask) == 0) {
     data->has_data_descriptor = 0;
     if (data->compressed_length != lfh->compressed_size ||
@@ -628,7 +491,6 @@ static int32_t FindEntry(const ZipArchive* archive, const int32_t ent, ZipEntry*
     data->has_data_descriptor = 1;
   }
 
-  // 4.4.2.1: the upper byte of `version_made_by` gives the source OS. Unix is 3.
   data->version_made_by = cdr->version_made_by;
   data->external_file_attributes = cdr->external_file_attributes;
   if ((data->version_made_by >> 8) == 3) {
@@ -637,15 +499,10 @@ static int32_t FindEntry(const ZipArchive* archive, const int32_t ent, ZipEntry*
     data->unix_mode = 0777;
   }
 
-  // 4.4.4: general purpose bit flags.
   data->gpbf = lfh->gpb_flags;
 
-  // 4.4.14: the lowest bit of the internal file attributes field indicates text.
-  // Currently only needed to implement zipinfo.
   data->is_text = (cdr->internal_file_attributes & 1);
 
-  // Check that the local file header name matches the declared
-  // name in the central directory.
   if (lfh->file_name_length != nameLen) {
     ALOGW("Zip: lfh name length did not match central directory");
     return kInconsistentInformation;
@@ -738,9 +595,8 @@ int32_t FindEntry(const ZipArchiveHandle archive, const std::string_view entryNa
                                    archive->central_directory.GetBasePtr());
   if (ent < 0) {
     ALOGV("Zip: Could not find entry %.*s", static_cast<int>(entryName.size()), entryName.data());
-    return static_cast<int32_t>(ent);  // kEntryNotFound is safe to truncate.
+    return static_cast<int32_t>(ent);
   }
-  // We know there are at most hash_table_size entries, safe to truncate.
   return FindEntry(archive, static_cast<uint32_t>(ent), data);
 }
 
@@ -787,9 +643,6 @@ int32_t Next(void* cookie, ZipEntry* data, std::string_view* name) {
   return kIterationEnd;
 }
 
-// A Writer that writes data to a fixed size memory region.
-// The size of the memory region must be equal to the total size of
-// the data appended to it.
 class MemoryWriter : public zip_archive::Writer {
  public:
   MemoryWriter(uint8_t* buf, size_t size) : Writer(), buf_(buf), size_(size), bytes_written_(0) {}
@@ -812,17 +665,8 @@ class MemoryWriter : public zip_archive::Writer {
   size_t bytes_written_;
 };
 
-// A Writer that appends data to a file |fd| at its current position.
-// The file will be truncated to the end of the written data.
 class FileWriter : public zip_archive::Writer {
  public:
-  // Creates a FileWriter for |fd| and prepare to write |entry| to it,
-  // guaranteeing that the file descriptor is valid and that there's enough
-  // space on the volume to write out the entry completely and that the file
-  // is truncated to the correct length (no truncation if |fd| references a
-  // block device).
-  //
-  // Returns a valid FileWriter on success, |nullptr| if an error occurred.
   static FileWriter Create(int fd, const ZipEntry* entry) {
     const uint32_t declared_length = entry->uncompressed_length;
     const off64_t current_offset = lseek64(fd, 0, SEEK_CUR);
@@ -833,15 +677,6 @@ class FileWriter : public zip_archive::Writer {
 
 #if defined(__linux__)
     if (declared_length > 0) {
-      // Make sure we have enough space on the volume to extract the compressed
-      // entry. Note that the call to ftruncate below will change the file size but
-      // will not allocate space on disk and this call to fallocate will not
-      // change the file size.
-      // Note: fallocate is only supported by the following filesystems -
-      // btrfs, ext4, ocfs2, and xfs. Therefore fallocate might fail with
-      // EOPNOTSUPP error when issued in other filesystems.
-      // Hence, check for the return error code before concluding that the
-      // disk does not have enough space.
       long result = TEMP_FAILURE_RETRY(fallocate(fd, 0, current_offset, declared_length));
       if (result == -1 && errno == ENOSPC) {
         ALOGW("Zip: unable to allocate %" PRId64 " bytes at offset %" PRId64 ": %s",
@@ -850,7 +685,7 @@ class FileWriter : public zip_archive::Writer {
         return FileWriter{};
       }
     }
-#endif  // __linux__
+#endif
 
     struct stat sb;
     if (fstat(fd, &sb) == -1) {
@@ -858,7 +693,6 @@ class FileWriter : public zip_archive::Writer {
       return FileWriter{};
     }
 
-    // Block device doesn't support ftruncate(2).
     if (!S_ISBLK(sb.st_mode)) {
       long result = TEMP_FAILURE_RETRY(ftruncate(fd, declared_length + current_offset));
       if (result == -1) {
@@ -922,7 +756,6 @@ class EntryReader : public zip_archive::Reader {
   const ZipEntry* entry_;
 };
 
-// This method is using libz macros with old-style-casts
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wold-style-cast"
 static inline int zlib_inflateInit2(z_stream* stream, int window_bits) {
@@ -932,7 +765,6 @@ static inline int zlib_inflateInit2(z_stream* stream, int window_bits) {
 
 namespace zip_archive {
 
-// Moved out of line to avoid -Wweak-vtables.
 Reader::~Reader() {}
 Writer::~Writer() {}
 
@@ -944,9 +776,6 @@ int32_t Inflate(const Reader& reader, const uint32_t compressed_length,
   z_stream zstream;
   int zerr;
 
-  /*
-   * Initialize the zlib stream struct.
-   */
   memset(&zstream, 0, sizeof(zstream));
   zstream.zalloc = Z_NULL;
   zstream.zfree = Z_NULL;
@@ -957,10 +786,6 @@ int32_t Inflate(const Reader& reader, const uint32_t compressed_length,
   zstream.avail_out = kBufSize;
   zstream.data_type = Z_UNKNOWN;
 
-  /*
-   * Use the undocumented "negative window bits" feature to tell zlib
-   * that there's no zlib header waiting for it.
-   */
   zerr = zlib_inflateInit2(&zstream, -MAX_WBITS);
   if (zerr != Z_OK) {
     if (zerr == Z_VERSION_ERROR) {
@@ -973,7 +798,7 @@ int32_t Inflate(const Reader& reader, const uint32_t compressed_length,
   }
 
   auto zstream_deleter = [](z_stream* stream) {
-    inflateEnd(stream); /* free up any allocated structures */
+    inflateEnd(stream);
   };
 
   std::unique_ptr<z_stream, decltype(zstream_deleter)> zstream_guard(&zstream, zstream_deleter);
@@ -982,11 +807,9 @@ int32_t Inflate(const Reader& reader, const uint32_t compressed_length,
   uLong crc = 0;
   uint32_t remaining_bytes = compressed_length;
   do {
-    /* read as much as we can */
     if (zstream.avail_in == 0) {
       const uint32_t read_size = (remaining_bytes > kBufSize) ? kBufSize : remaining_bytes;
       const uint32_t offset = (compressed_length - remaining_bytes);
-      // Make sure to read at offset to ensure concurrent access to the fd.
       if (!reader.ReadAtOffset(read_buf.data(), read_size, offset)) {
         ALOGW("Zip: inflate read failed, getSize = %u: %s", read_size, strerror(errno));
         return kIoError;
@@ -998,7 +821,6 @@ int32_t Inflate(const Reader& reader, const uint32_t compressed_length,
       zstream.avail_in = read_size;
     }
 
-    /* uncompress the data */
     zerr = inflate(&zstream, Z_NO_FLUSH);
     if (zerr != Z_OK && zerr != Z_STREAM_END) {
       ALOGW("Zip: inflate zerr=%d (nIn=%p aIn=%u nOut=%p aOut=%u)", zerr, zstream.next_in,
@@ -1006,7 +828,6 @@ int32_t Inflate(const Reader& reader, const uint32_t compressed_length,
       return kZlibError;
     }
 
-    /* write when we're full or when we're done */
     if (zstream.avail_out == 0 || (zerr == Z_STREAM_END && zstream.avail_out != kBufSize)) {
       const size_t write_size = zstream.next_out - &write_buf[0];
       if (!writer->Append(&write_buf[0], write_size)) {
@@ -1021,14 +842,8 @@ int32_t Inflate(const Reader& reader, const uint32_t compressed_length,
     }
   } while (zerr == Z_OK);
 
-  CHECK_EQ(zerr, Z_STREAM_END); /* other errors should've been caught */
+  CHECK_EQ(zerr, Z_STREAM_END);
 
-  // NOTE: zstream.adler is always set to 0, because we're using the -MAX_WBITS
-  // "feature" of zlib to tell it there won't be a zlib file header. zlib
-  // doesn't bother calculating the checksum in that scenario. We just do
-  // it ourselves above because there are no additional gains to be made by
-  // having zlib calculate it for us, since they do it by calling crc32 in
-  // the same manner that we have above.
   if (compute_crc) {
     *crc_out = crc;
   }
@@ -1041,7 +856,7 @@ int32_t Inflate(const Reader& reader, const uint32_t compressed_length,
 
   return 0;
 }
-}  // namespace zip_archive
+}
 
 static int32_t InflateEntryToWriter(MappedZipFile& mapped_zip, const ZipEntry* entry,
                                     zip_archive::Writer* writer, uint64_t* crc_out) {
@@ -1063,10 +878,8 @@ static int32_t CopyEntryToWriter(MappedZipFile& mapped_zip, const ZipEntry* entr
     uint32_t remaining = length - count;
     off64_t offset = entry->offset + count;
 
-    // Safe conversion because kBufSize is narrow enough for a 32 bit signed value.
     const uint32_t block_size = (remaining > kBufSize) ? kBufSize : remaining;
 
-    // Make sure to read at offset to ensure concurrent access to the fd.
     if (!mapped_zip.ReadAtOffset(buf.data(), block_size, offset)) {
       ALOGW("CopyFileToFile: copy read failed, block_size = %u, offset = %" PRId64 ": %s",
             block_size, static_cast<int64_t>(offset), strerror(errno));
@@ -1092,7 +905,6 @@ static int32_t CopyEntryToWriter(MappedZipFile& mapped_zip, const ZipEntry* entr
 int32_t ExtractToWriter(ZipArchiveHandle archive, ZipEntry* entry, zip_archive::Writer* writer) {
   const uint16_t method = entry->method;
 
-  // this should default to kUnknownCompressionMethod.
   int32_t return_value = -1;
   uint64_t crc = 0;
   if (method == kCompressStored) {
@@ -1110,7 +922,6 @@ int32_t ExtractToWriter(ZipArchiveHandle archive, ZipEntry* entry, zip_archive::
     }
   }
 
-  // Validate that the CRC matches the calculated value.
   if (kCrcChecksEnabled && (entry->crc32 != static_cast<uint32_t>(crc))) {
     ALOGW("Zip: crc mismatch: expected %" PRIu32 ", was %" PRIu64, entry->crc32, crc);
     return kInconsistentInformation;
@@ -1134,8 +945,6 @@ int32_t ExtractEntryToFile(ZipArchiveHandle archive, ZipEntry* entry, int fd) {
 }
 
 const char* ErrorCodeString(int32_t error_code) {
-  // Make sure that the number of entries in kErrorMessages and ErrorCodes
-  // match.
   static_assert((-kLastErrorCode + 1) == arraysize(kErrorMessages),
                 "(-kLastErrorCode + 1) != arraysize(kErrorMessages)");
 
@@ -1176,7 +985,7 @@ int32_t ProcessZipEntryContents(ZipArchiveHandle archive, ZipEntry* entry,
   return ExtractToWriter(archive, entry, &writer);
 }
 
-#endif  //! defined(_WIN32)
+#endif
 
 int MappedZipFile::GetFileDescriptor() const {
   if (!has_fd_) {
@@ -1217,7 +1026,6 @@ off64_t MappedZipFile::GetFileLength() const {
   }
 }
 
-// Attempts to read |len| bytes into |buf| at offset |off|.
 bool MappedZipFile::ReadAtOffset(uint8_t* buf, size_t len, off64_t off) const {
   if (has_fd_) {
     if (off < 0) {
@@ -1279,7 +1087,7 @@ bool ZipArchive::InitializeCentralDirectory(off64_t cd_start_offset, size_t cd_s
     }
 
     CHECK_EQ(directory_map->size(), cd_size);
-    central_directory.Initialize(directory_map->data(), 0 /*offset*/, cd_size);
+    central_directory.Initialize(directory_map->data(), 0  , cd_size);
   } else {
     if (mapped_zip.GetBasePtr() == nullptr) {
       ALOGE("Zip: Failed to map central directory, bad mapped_zip base pointer");
@@ -1299,7 +1107,6 @@ bool ZipArchive::InitializeCentralDirectory(off64_t cd_start_offset, size_t cd_s
   return true;
 }
 
-// This function returns the embedded timestamp as is; and doesn't perform validations.
 tm ZipEntry::GetModificationTime() const {
   tm t = {};
 

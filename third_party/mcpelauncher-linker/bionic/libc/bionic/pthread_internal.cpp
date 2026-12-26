@@ -45,7 +45,6 @@ static pthread_rwlock_t g_thread_list_lock = PTHREAD_RWLOCK_INITIALIZER;
 pthread_t __pthread_internal_add(pthread_internal_t* thread) {
   ScopedWriteLock locker(&g_thread_list_lock);
 
-  // We insert at the head.
   thread->next = g_thread_list;
   thread->prev = nullptr;
   if (thread->next != nullptr) {
@@ -70,7 +69,6 @@ void __pthread_internal_remove(pthread_internal_t* thread) {
 
 static void __pthread_internal_free(pthread_internal_t* thread) {
   if (thread->mmap_size != 0) {
-    // Free mapped space, including thread stack and pthread_internal_t.
     munmap(thread->mmap_base, thread->mmap_size);
   }
 }
@@ -88,26 +86,17 @@ pid_t __pthread_internal_gettid(pthread_t thread_id, const char* caller) {
 pthread_internal_t* __pthread_internal_find(pthread_t thread_id, const char* caller) {
   pthread_internal_t* thread = reinterpret_cast<pthread_internal_t*>(thread_id);
 
-  // Check if we're looking for ourselves before acquiring the lock.
   if (thread == __get_thread()) return thread;
 
   {
-    // Make sure to release the lock before the abort below. Otherwise,
-    // some apps might deadlock in their own crash handlers (see b/6565627).
     ScopedReadLock locker(&g_thread_list_lock);
     for (pthread_internal_t* t = g_thread_list; t != nullptr; t = t->next) {
       if (t == thread) return thread;
     }
   }
 
-  // Historically we'd return null, but from API level 26 we catch this error.
   if (android_get_application_target_sdk_version() >= 26) {
     if (thread == nullptr) {
-      // This seems to be a common mistake, and it's relatively harmless because
-      // there will never be a valid thread at address 0, whereas other invalid
-      // addresses might sometimes contain threads or things that look enough like
-      // threads for us to do some real damage by continuing.
-      // TODO: try getting rid of this when Treble lets us keep vendor blobs on an old API level.
       async_safe_format_log(ANDROID_LOG_WARN, "libc", "invalid pthread_t (0) passed to %s", caller);
     } else {
       async_safe_fatal("invalid pthread_t %p passed to %s", thread, caller);

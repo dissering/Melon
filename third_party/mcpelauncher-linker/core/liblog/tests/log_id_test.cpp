@@ -20,12 +20,8 @@
 #include <unistd.h>
 
 #include <gtest/gtest.h>
-// Test the APIs in this standalone include file
 #include <log/log_id.h>
 
-// We do not want to include <android/log.h> to acquire ANDROID_LOG_INFO for
-// include file API purity.  We do however want to allow the _option_ that
-// log/log_id.h could include this file, or related content, in the future.
 #ifndef __android_LogPriority_defined
 #define ANDROID_LOG_INFO 4
 #endif

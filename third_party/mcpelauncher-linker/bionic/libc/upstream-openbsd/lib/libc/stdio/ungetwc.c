@@ -1,5 +1,3 @@
-/*	$OpenBSD: ungetwc.c,v 1.6 2015/08/31 02:53:57 guenther Exp $	*/
-/* $NetBSD: ungetwc.c,v 1.2 2003/01/18 11:29:59 thorpej Exp $ */
 
 /*-
  * Copyright (c)2001 Citrus Project,
@@ -43,15 +41,10 @@ __ungetwc(wint_t wc, FILE *fp)
 		return WEOF;
 
 	_SET_ORIENTATION(fp, 1);
-	/*
-	 * XXX since we have no way to transform a wchar string to
-	 * a char string in reverse order, we can't use ungetc.
-	 */
-	/* XXX should we flush ungetc buffer? */
 
 	wcio = WCIO_GET(fp);
 	if (wcio == 0) {
-		errno = ENOMEM; /* XXX */
+		errno = ENOMEM;
 		return WEOF;
 	}
 

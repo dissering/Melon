@@ -12,9 +12,6 @@ inline constexpr uint64_t kProductionInputPumpHz = 240;
 inline constexpr uint64_t kProductionInputPumpIntervalNs =
     1000000000ULL / kProductionInputPumpHz;
 
-// Keeps SDL input polling aligned to Roblox's maximum supported render
-// cadence. A missed deadline is rebased instead of issuing catch-up pumps,
-// which prevents motion events from being delivered in artificial bursts.
 class InputPumpPacer final {
  public:
   explicit InputPumpPacer(
@@ -25,10 +22,6 @@ class InputPumpPacer final {
     if (interval_ns_ == 0) {
       return 0;
     }
-    // A tick that already missed (or met) the deadline must not sleep. Sleeping
-    // a full interval after a late engine/present frame adds 4ms on top of
-    // vsync and caps gameplay below refresh. Rebase so the next idle spin is
-    // still limited to 240 Hz.
     if (next_deadline_ns_ == 0 || now_ns >= next_deadline_ns_) {
       next_deadline_ns_ = AddSaturating(now_ns, interval_ns_);
       return 0;
@@ -50,8 +43,6 @@ class InputPumpPacer final {
   uint64_t next_deadline_ns_ = 0;
 };
 
-// Tells a window that is drawing from a covered or minimised one, which still
-// presents about once a second. Presents and polls come from different threads.
 class MelonDrawingGate final {
  public:
   static constexpr uint64_t kMaxFrameGapNs = 100000000ULL;
@@ -74,7 +65,7 @@ class MelonDrawingGate final {
   std::atomic<uint64_t> drawing_until_ns_{0};
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_INPUT_PUMP_PACER_H_
+#endif

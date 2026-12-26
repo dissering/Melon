@@ -1,13 +1,7 @@
 
-// Ancient NDKs' <ctype.h> contained inline references to these tables.
 
 #if !defined(__LP64__)
 
-/*	$OpenBSD: tolower_.c,v 1.11 2015/09/19 04:02:21 guenther Exp $ */
-/*
- * Written by J.T. Conklin <jtc@netbsd.org>.
- * Public domain.
- */
 
 static const short _C_tolower_[] = {
 	-1,
@@ -47,11 +41,6 @@ static const short _C_tolower_[] = {
 
 const short *_tolower_tab_ = _C_tolower_;
 
-/*	$OpenBSD: toupper_.c,v 1.12 2015/09/19 04:02:21 guenther Exp $ */
-/*
- * Written by J.T. Conklin <jtc@netbsd.org>.
- * Public domain.
- */
 
 static const short _C_toupper_[] = {
 	-1,

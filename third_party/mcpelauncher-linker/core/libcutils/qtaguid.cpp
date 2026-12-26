@@ -16,7 +16,6 @@
 
 #include <cutils/qtaguid.h>
 
-// #define LOG_NDEBUG 0
 
 #define LOG_TAG "qtaguid"
 
@@ -85,18 +84,12 @@ netdHandler initHandler(void) {
     return handler;
 }
 
-// The language guarantees that this object will be initialized in a thread-safe way.
 static netdHandler& getHandler() {
     static netdHandler instance = initHandler();
     return instance;
 }
 
 int qtaguid_tagSocket(int sockfd, int tag, uid_t uid) {
-    // Check the socket fd passed to us is still valid before we load the netd
-    // client. Pass a already closed socket fd to netd client may let netd open
-    // the unix socket with the same fd number and pass it to server for
-    // tagging.
-    // TODO: move the check into netdTagSocket.
     int res = fcntl(sockfd, F_GETFD);
     if (res < 0) return res;
 
@@ -105,9 +98,6 @@ int qtaguid_tagSocket(int sockfd, int tag, uid_t uid) {
 }
 
 int qtaguid_untagSocket(int sockfd) {
-    // Similiar to tag socket. We need a check before untag to make sure untag a closed socket fail
-    // as expected.
-    // TODO: move the check into netdTagSocket.
     int res = fcntl(sockfd, F_GETFD);
     if (res < 0) return res;
 

@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The readiness canary (log validation, isolated launch, timeout and
-// teardown-crash handling) lives in the Rust readiness-canary crate
-// (crates/readiness-canary); this file is the thin C++ wrapper behind
-// the unchanged header API. A caller-supplied spawn hook is forwarded
-// through a trampoline with posix_spawn semantics preserved.
 #include "update/readiness_canary.h"
 
 #include <spawn.h>
@@ -106,7 +101,7 @@ size_t SpawnAddress() {
   return address;
 }
 
-}  // namespace
+}
 
 std::string_view CanaryGraphicsBackendName(CanaryGraphicsBackend backend) {
   return melon_rc_name(static_cast<int>(backend));
@@ -171,4 +166,4 @@ CanaryResult RunReadinessCanary(const CanaryOptions& options) {
   return result;
 }
 
-}  // namespace melon::update
+}

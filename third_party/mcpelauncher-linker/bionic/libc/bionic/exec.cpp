@@ -47,7 +47,6 @@ extern "C" char** environ;
 enum ExecVariant { kIsExecL, kIsExecLE, kIsExecLP };
 
 static int __execl(const char* name, const char* argv0, ExecVariant variant, va_list ap) {
-  // Count the arguments.
   va_list count_ap;
   va_copy(count_ap, ap);
   size_t n = 1;
@@ -56,7 +55,6 @@ static int __execl(const char* name, const char* argv0, ExecVariant variant, va_
   }
   va_end(count_ap);
 
-  // Construct the new argv.
   char* argv[n + 1];
   argv[0] = const_cast<char*>(argv0);
   n = 1;
@@ -64,7 +62,6 @@ static int __execl(const char* name, const char* argv0, ExecVariant variant, va_
     ++n;
   }
 
-  // Collect the argp too.
   char** argp = (variant == kIsExecLE) ? va_arg(ap, char**) : environ;
 
   va_end(ap);
@@ -116,35 +113,28 @@ static int __exec_as_script(const char* buf, char* const* argv, char* const* env
 }
 
 int execvpe(const char* name, char* const* argv, char* const* envp) {
-  // Do not allow null name.
   if (name == nullptr || *name == '\0') {
     errno = ENOENT;
     return -1;
   }
 
-  // If it's an absolute or relative path name, it's easy.
   if (strchr(name, '/') && execve(name, argv, envp) == -1) {
     if (errno == ENOEXEC) return __exec_as_script(name, argv, envp);
     return -1;
   }
 
-  // Get the path we're searching.
   const char* path = getenv("PATH");
   if (path == nullptr) path = _PATH_DEFPATH;
 
-  // Make a writable copy.
   size_t len = strlen(path) + 1;
   char writable_path[len];
   memcpy(writable_path, path, len);
 
   bool saw_EACCES = false;
 
-  // Try each element of $PATH in turn...
   char* strsep_buf = writable_path;
   const char* dir;
   while ((dir = strsep(&strsep_buf, ":"))) {
-    // It's a shell path: double, leading and trailing colons
-    // mean the current directory.
     if (*dir == '\0') dir = const_cast<char*>(".");
 
     size_t dir_len = strlen(dir);
@@ -175,7 +165,6 @@ int execvpe(const char* name, char* const* argv, char* const* envp) {
 }
 
 int fexecve(int fd, char* const* argv, char* const* envp) {
-  // execveat with AT_EMPTY_PATH (>= 3.19) seems to offer no advantages.
   execve(FdPath(fd).c_str(), argv, envp);
   if (errno == ENOENT) errno = EBADF;
   return -1;

@@ -83,7 +83,7 @@ ENTRY (STRCPY)
 # endif
 	mov	%rsi, %rcx
 # ifndef USE_AS_STPCPY
-	mov	%rdi, %rax      /* save result */
+	mov	%rdi, %rax
 # endif
 
 #endif
@@ -124,10 +124,9 @@ ENTRY (STRCPY)
 	test	%rdx, %rdx
 	jnz	L(CopyFrom1To32Bytes)
 
-	movdqu	(%rsi, %rcx), %xmm1   /* copy 16 bytes */
+	movdqu	(%rsi, %rcx), %xmm1
 	movdqu	%xmm1, (%rdi)
 
-/* If source adress alignment != destination adress alignment */
 	.p2align 4
 L(Unalign16Both):
 	sub	%rcx, %rdi
@@ -323,7 +322,6 @@ L(Unaligned64Leave):
 	BRANCH_TO_JMPTBL_ENTRY (L(ExitTable), %rdx, 4)
 #endif
 
-/* If source adress alignment == destination adress alignment */
 
 L(SourceStringAlignmentLess32):
 	pxor	%xmm0, %xmm0
@@ -363,9 +361,7 @@ L(SourceStringAlignmentLess32):
 
 	jmp	L(Unalign16Both)
 
-/*------End of main part with loops---------------------*/
 
-/* Case1 */
 
 #if (!defined USE_AS_STRNCPY) || (defined USE_AS_STRCAT)
 	.p2align 4
@@ -487,7 +483,6 @@ L(CopyFrom1To16BytesUnalignedXmm1):
 L(CopyFrom1To16BytesExit):
 	BRANCH_TO_JMPTBL_ENTRY (L(ExitTable), %rdx, 4)
 
-/* Case2 */
 
 	.p2align 4
 L(CopyFrom1To16BytesCase2):
@@ -522,7 +517,6 @@ L(CopyFrom1To16BytesTail1Case2):
 	jb	L(CopyFrom1To16BytesExit)
 	BRANCH_TO_JMPTBL_ENTRY (L(ExitStrncpyTable), %r8, 4)
 
-/* Case2 or Case3,  Case3 */
 
 	.p2align 4
 L(CopyFrom1To16BytesCase2OrCase3):
@@ -560,7 +554,6 @@ L(CopyFrom1To16BytesTail1Case2OrCase3):
 
 #endif
 
-/*------------End labels regarding with copying 1-16 bytes--and 1-32 bytes----*/
 
 	.p2align 4
 L(Exit1):
@@ -1732,7 +1725,6 @@ L(StrncpyFillExit):
 	add	$16, %r8
 	BRANCH_TO_JMPTBL_ENTRY (L(FillTable), %r8, 4)
 
-/* end of ifndef USE_AS_STRCAT */
 #endif
 
 	.p2align 4

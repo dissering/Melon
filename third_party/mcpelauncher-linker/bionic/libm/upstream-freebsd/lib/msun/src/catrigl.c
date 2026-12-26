@@ -25,19 +25,6 @@
  * SUCH DAMAGE.
  */
 
-/*
- * The algorithm is very close to that in "Implementing the complex arcsine
- * and arccosine functions using exception handling" by T. E. Hull, Thomas F.
- * Fairgrieve, and Ping Tak Peter Tang, published in ACM Transactions on
- * Mathematical Software, Volume 23 Issue 3, 1997, Pages 299-335,
- * http://dl.acm.org/citation.cfm?id=275324.
- *
- * See catrig.c for complete comments.
- *
- * XXX comments were removed automatically, and even short ones on the right
- * of statements were removed (all of them), contrary to normal style.  Only
- * a few comments on the right of declarations remain.
- */
 
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/src/catrigl.c 336362 2018-07-17 07:42:14Z bde $");
@@ -77,15 +64,14 @@ um_ln2 =	LD80C(0xb17217f7d1cf79ac, -1, 6.93147180559945309417e-1L);
 #define		m_e	um_e.e
 #define		m_ln2	um_ln2.e
 static const long double
-/* The next 2 literals for non-i386.  Misrounding them on i386 is harmless. */
-SQRT_3_EPSILON = 5.70316273435758915310e-10,	/*  0x9cc470a0490973e8.0p-94 */
-SQRT_6_EPSILON = 8.06549008734932771664e-10;	/*  0xddb3d742c265539e.0p-94 */
+SQRT_3_EPSILON = 5.70316273435758915310e-10,
+SQRT_6_EPSILON = 8.06549008734932771664e-10;
 #elif LDBL_MANT_DIG == 113
 static const long double
-m_e =		2.71828182845904523536028747135266250e0L,	/* 0x15bf0a8b1457695355fb8ac404e7a.0p-111 */
-m_ln2 =		6.93147180559945309417232121458176568e-1L,	/* 0x162e42fefa39ef35793c7673007e6.0p-113 */
-SQRT_3_EPSILON = 2.40370335797945490975336727199878124e-17,	/*  0x1bb67ae8584caa73b25742d7078b8.0p-168 */
-SQRT_6_EPSILON = 3.39934988877629587239082586223300391e-17;	/*  0x13988e1409212e7d0321914321a55.0p-167 */
+m_e =		2.71828182845904523536028747135266250e0L,
+m_ln2 =		6.93147180559945309417232121458176568e-1L,
+SQRT_3_EPSILON = 2.40370335797945490975336727199878124e-17,
+SQRT_6_EPSILON = 3.39934988877629587239082586223300391e-17;
 #else
 #error "Unsupported long double format"
 #endif

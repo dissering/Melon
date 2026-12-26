@@ -1,4 +1,3 @@
-/*	$OpenBSD: imaxdiv.c,v 1.1 2006/01/13 17:58:09 millert Exp $	*/
 /*
  * Copyright (c) 1990 Regents of the University of California.
  * All rights reserved.
@@ -31,14 +30,13 @@
  * SUCH DAMAGE.
  */
 
-#include <inttypes.h>		/* imaxdiv_t */
+#include <inttypes.h>
 
 imaxdiv_t
 imaxdiv(intmax_t num, intmax_t denom)
 {
 	imaxdiv_t r;
 
-	/* see div.c for comments */
 
 	r.quot = num / denom;
 	r.rem = num % denom;

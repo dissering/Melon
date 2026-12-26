@@ -1,8 +1,5 @@
 macro_rules! crate_root {
     () => {
-        /// A facade around all the types we need from the `std`, `core`, and `alloc`
-        /// crates. This avoids elaborate import wrangling having to happen in every
-        /// module.
         mod lib {
             mod core {
                 #[cfg(not(feature = "std"))]
@@ -107,10 +104,6 @@ macro_rules! crate_root {
             pub use self::core::num::Saturating;
         }
 
-        // None of this crate's error handling needs the `From::from` error conversion
-        // performed implicitly by the `?` operator or the standard library's `try!`
-        // macro. This simplified macro gives a 5.5% improvement in compile time
-        // compared to standard `try!`, and 9% improvement compared to `?`.
         macro_rules! tri {
             ($expr:expr) => {
                 match $expr {
@@ -133,7 +126,6 @@ macro_rules! crate_root {
         #[doc(inline)]
         pub use crate::ser::{Serialize, Serializer};
 
-        // Used by generated code. Not public API.
         #[doc(hidden)]
         #[cfg_attr(
             all(docsrs, if_docsrs_then_no_serde_core),
@@ -141,7 +133,6 @@ macro_rules! crate_root {
         )]
         mod private;
 
-        // Used by declarative macro generated code. Not public API.
         #[doc(hidden)]
         pub mod __private {
             #[doc(hidden)]

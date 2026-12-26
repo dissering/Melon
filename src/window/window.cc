@@ -53,7 +53,6 @@ namespace {
 bool AttachVrEgl();
 }
 
-// Local EGL declarations avoid conflicts with the stub headers.
 
 using EGLDisplay = void*;
 using EGLConfig = void*;
@@ -146,8 +145,6 @@ struct WindowState {
   bool initialised = false;
   bool quit_requested = false;
   std::string quit_failure;
-  // Written on the main thread. The render thread reads it to decide whether
-  // to ask for the window to be shown.
   std::atomic<bool> visible{false};
   bool direct_vulkan = false;
   bool input_test_sequence_queued = false;
@@ -174,16 +171,12 @@ static void QuitBecause(std::string reason) {
   g_state.quit_requested = true;
 }
 static std::atomic<int> g_real_swap_count{0};
-// Set by the render thread at its first frame; the main thread shows the
-// window, because SDL window calls belong to the main thread.
 static std::atomic<bool> g_show_window_requested{false};
 static std::atomic<uint64_t> g_first_present_ticks_ns{0};
-// Event-pump thread only.
 static bool g_first_present_announced = false;
 static std::mutex g_first_present_listener_mutex;
 static FirstPresentListener g_first_present_listener = nullptr;
 static void* g_first_present_listener_context = nullptr;
-// Main thread only.
 static void (*g_shown_listener)(void*) = nullptr;
 static void* g_shown_listener_context = nullptr;
 static InputPumpPacer g_input_pump_pacer;
@@ -200,36 +193,27 @@ static WindowFullscreenStateSync g_fullscreen_state_sync;
 static std::unique_ptr<WindowResizeReadinessGate> g_resize_readiness_gate;
 static std::unique_ptr<SdlTextInputBackend> g_text_input_backend;
 static std::unique_ptr<WindowTextInputOwner> g_text_input_owner;
-// Generation of the showKeyboard request still awaiting its hideKeyboard;
-// 0 when Roblox wants no keyboard.
 static std::atomic<uint64_t> g_text_input_requested_generation{0};
 struct VirtualInput {
-  std::string text;      // committed text when non-empty
-  uint32_t scancode = 0; // otherwise one key press
-  bool ctrl = false;     // with Ctrl held, for Ctrl+A and Ctrl+V
+  std::string text;
+  uint32_t scancode = 0;
+  bool ctrl = false;
 };
 static std::mutex g_virtual_input_mutex;
 static std::deque<VirtualInput> g_virtual_input;
-// Set while the queue may hold input, so a pump with none takes no lock.
 static std::atomic<bool> g_virtual_input_pending{false};
 static std::unique_ptr<SdlPointerCaptureBackend> g_pointer_capture_backend;
-// The owner is created and destroyed on the SDL thread, but the experience
-// composition reaches it from its own thread. The mutex guards the pointer
-// only; a caller off the SDL thread holds a strong reference for its call.
 static std::mutex g_pointer_capture_owner_mutex;
 static std::shared_ptr<WindowPointerCaptureOwner> g_pointer_capture_owner;
 static std::unique_ptr<graphics::GlesTextOverlayCompositor> g_gles_text_overlay;
 static bool g_auto_angle_retry_attempted = false;
 static std::filesystem::path g_window_state_path;
 
-// Keeps the owner alive past a concurrent Shutdown on the SDL thread.
 static std::shared_ptr<WindowPointerCaptureOwner> SharedPointerCaptureOwner() {
   std::lock_guard<std::mutex> lock(g_pointer_capture_owner_mutex);
   return g_pointer_capture_owner;
 }
 
-// Drops the reference under the lock and destroys the owner outside it, so a
-// concurrent caller finishing its call cannot block the lock.
 static void ResetPointerCaptureOwner() {
   std::shared_ptr<WindowPointerCaptureOwner> owner;
   {
@@ -245,7 +229,6 @@ WindowStartupPresentationPlan RestoredWindowPresentationPlan() {
   return PlanWindowStartupPresentation(g_state.persisted_window);
 }
 
-// Floors the live window at the size a restored geometry already has to clear.
 void ApplyMinimumWindowSize(SDL_Window* window) {
   if (window == nullptr) {
     return;
@@ -665,7 +648,7 @@ bool HasInstalledAnglePair() {
   return !FindInstalledAngleLibraries().egl_path.empty();
 }
 
-SDL_EGLAttrib* SDLCALL AnglePlatformAttributes(void* /*userdata*/) {
+SDL_EGLAttrib* SDLCALL AnglePlatformAttributes(void*  ) {
   SDL_EGLAttrib* attrs =
       static_cast<SDL_EGLAttrib*>(SDL_malloc(sizeof(SDL_EGLAttrib) * 9));
   if (attrs == nullptr) {
@@ -702,8 +685,6 @@ bool ConfigureGraphicsBackendBeforeSDL() {
     setenv("DISABLE_LAYER_MESA_ANTI_LAG", "1", 0);
   }
   if (ShouldUseAngleVulkanBackend()) {
-    // Mesa's implicit device selector can crash in the Android Vulkan path;
-    // its supported opt-out is NODEVICE_SELECT=1.
     setenv("NODEVICE_SELECT", "1", 0);
   }
 
@@ -711,7 +692,6 @@ bool ConfigureGraphicsBackendBeforeSDL() {
       ResolveConfiguredVideoDriverChoice();
   const char* video_driver = VideoDriverChoiceName(video_driver_choice);
   if (video_driver != nullptr) {
-    // Preserve any non-empty user override.
     setenv("SDL_VIDEODRIVER", video_driver, 1);
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, video_driver);
   }
@@ -780,8 +760,8 @@ bool ConfigureGraphicsBackendBeforeSDL() {
   return true;
 }
 
-void LogEglError(EGLenum error, const char* command, EGLint /*message_type*/,
-                 void* /*thread_label*/, void* /*object_label*/,
+void LogEglError(EGLenum error, const char* command, EGLint  ,
+                 void*  , void*  ,
                  const char* message) {
   fprintf(stderr, "  [window][EGL] %s: error=0x%04x %s\n",
           command != nullptr ? command : "(unknown call)", error,
@@ -880,7 +860,6 @@ void* QueryNativeWindowHandle() {
     return wl_egl_win;
   }
 
-  // Direct Vulkan uses SDL_Window as its stable native identity.
   return g_state.direct_vulkan ? g_state.sdl_window : nullptr;
 }
 
@@ -1023,9 +1002,7 @@ bool ActivateWindowEventLifecycles() {
           return static_cast<std::uint64_t>(
               g_real_swap_count.load(std::memory_order_relaxed));
         },
-        // SDL's clock, so releases compare with event timestamps.
         [] { return static_cast<std::uint64_t>(SDL_GetTicks()); });
-    // main() exports the resolved VR state before the window exists.
     const char* vr = GetEnvNonEmpty("MELON_VR_ENABLED");
     g_pointer_capture_owner->SetVrActive(StringEquals(vr, "1"));
   }
@@ -1139,7 +1116,6 @@ bool Init(int width, int height, const char* title) {
     return false;
   }
 
-  // The Vulkan overlay renders preedit text; the platform IME owns candidates.
   SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
 
   g_state.state_persistence_active =
@@ -1233,16 +1209,9 @@ bool Init(int width, int height, const char* title) {
     g_state.direct_vulkan = true;
     g_state.initialised = true;
     ResolveNativeWindowHandle();
-    // Direct Vulkan needs a non-null opaque Android handle even without an
-    // EGL-specific Wayland handle.
     if (g_state.native_window == nullptr) {
       g_state.native_window = g_state.sdl_window;
     }
-    // Wayland reports undefined currentExtent until the window is mapped and
-    // receives its initial configure. X11 has no equivalent requirement, and
-    // SDL_SyncWindow can time out there while waiting for an unrelated WM
-    // state request (notably restored maximization) even though the native
-    // window is already valid for Vulkan WSI.
     const auto destroy_window = [] {
       SDL_DestroyWindow(g_state.sdl_window);
       g_state.sdl_window = nullptr;
@@ -1259,9 +1228,6 @@ bool Init(int width, int height, const char* title) {
     const char* active_video_driver = SDL_GetCurrentVideoDriver();
     if (DirectVulkanWindowRequiresInitialSync(
             active_video_driver != nullptr ? active_video_driver : "")) {
-      // A busy compositor or a workspace rule (Sway, Hyprland) can delay the
-      // first configure past one sync; a late configure still reaches the
-      // surface lifecycle, so keep going rather than abort the launch.
       constexpr int kInitialSyncAttempts = 3;
       bool synced = false;
       for (int attempt = 0; attempt < kInitialSyncAttempts && !synced;
@@ -1331,7 +1297,6 @@ bool Init(int width, int height, const char* title) {
             SDL_GetCurrentVideoDriver());
   }
 
-  // SDL may recheck this hint during context creation.
   SDL_SetHint(SDL_HINT_VIDEO_FORCE_EGL, "1");
 
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
@@ -1362,7 +1327,6 @@ bool Init(int width, int height, const char* title) {
     window_flags |= SDL_WINDOW_HIDDEN;
   }
 
-  // Called with no window or context left.
   const auto fall_back = [&](const char* failed_step) {
     if (RetryWithAutoAngleFallback(requested_width, requested_height, title,
                                    failed_step)) {
@@ -1390,7 +1354,6 @@ bool Init(int width, int height, const char* title) {
 
   SDL_GLContext sdl_context = SDL_GL_CreateContext(g_state.sdl_window);
   if (!sdl_context && IsEnabledEnv("MELON_ALLOW_GLES2_RESEARCH")) {
-    // Current Roblox clients reject GLES2; this path supports older payloads.
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     sdl_context = SDL_GL_CreateContext(g_state.sdl_window);
   }
@@ -1508,7 +1471,6 @@ bool Init(int width, int height, const char* title) {
 
   ResolveNativeWindowHandle();
 
-  // The render thread binds the context after the main thread releases it.
   SDL_GL_MakeCurrent(g_state.sdl_window, nullptr);
   if (WindowTraceEnabled()) {
     fprintf(stderr, "  [window] SDL_GL_MakeCurrent(nullptr) on main thread\n");
@@ -1545,7 +1507,7 @@ bool AttachVrEgl() {
         return reinterpret_cast<void *>(SDL_GL_GetProcAddress(name));
       });
 }
-} // namespace
+}
 
 bool MakeCurrentOnThread() {
   if (!g_state.initialised || !g_state.egl_context) {
@@ -1606,7 +1568,6 @@ std::uint64_t PresentedFrameCount() {
 
 namespace {
 
-// Once a minute, so a log from a long session shows what grows over hours.
 constexpr std::uint64_t kProcessSampleIntervalNs = 60'000'000'000ULL;
 std::atomic<std::uint64_t> g_next_process_sample_ns{0};
 
@@ -1617,7 +1578,6 @@ void MaybeLogProcessSample(std::uint64_t now_ns) {
           due, now_ns + kProcessSampleIntervalNs, std::memory_order_relaxed)) {
     return;
   }
-  // Skipped, not retried, when the thread can't start; the next one is 60 s out.
   (void)runtime::StartDetachedThread([] {
     const runtime::ProcessMemoryUsage usage =
         runtime::ReadCurrentProcessMemory();
@@ -1633,16 +1593,12 @@ void MaybeLogProcessSample(std::uint64_t now_ns) {
   });
 }
 
-// By time, not frame count, so an uncapped session doesn't log several lines
-// a second. Frame 1 always logs so the first interval has a start.
 constexpr std::uint64_t kMelonPresentSampleIntervalNs = 5'000'000'000ULL;
 std::atomic<std::uint64_t> g_next_present_sample_ns{0};
 std::atomic<std::uint64_t> g_melon_last_present_ns{0};
 std::atomic<std::uint64_t> g_melon_worst_frame_ns{0};
 MelonDrawingGate g_melon_drawing_gate;
 
-// worst_ms is the longest gap between two presents since the last sample, so
-// an ordinary log shows hitches that the average hides.
 void MaybeLogPresentSample(int frame, std::uint64_t now_ns) {
   const std::uint64_t last_ns =
       g_melon_last_present_ns.exchange(now_ns, std::memory_order_relaxed);
@@ -1673,13 +1629,12 @@ void MaybeLogPresentSample(int frame, std::uint64_t now_ns) {
   MaybeLogProcessSample(now_ns);
 }
 
-// The fast engine poll takes a whole core, so only a drawing window gets it.
 bool EngineNeedsFastPump(std::uint64_t now_ns) {
   return UnthrottledPresentationRequested() &&
          g_melon_drawing_gate.IsDrawing(now_ns);
 }
 
-}  // namespace
+}
 
 void SetFirstPresentListener(FirstPresentListener listener, void* context) {
   std::lock_guard<std::mutex> lock(g_first_present_listener_mutex);
@@ -1922,7 +1877,6 @@ void HideForShutdown() {
       g_state.hidden_for_shutdown) {
     return;
   }
-  // Hiding can change the window flags, so save the state first.
   (void)PersistWindowState();
   g_state.state_persistence_active = false;
   g_state.hidden_for_shutdown = true;
@@ -1946,11 +1900,10 @@ void ShowIfHidden() {
   g_show_window_requested.store(true, std::memory_order_release);
 }
 
-// Main thread only. Shows the window once a frame has asked for it.
 void ApplyShowWindowRequest() {
   if (!g_show_window_requested.load(std::memory_order_acquire) ||
       g_state.sdl_window == nullptr) {
-    return;  // Without a window the request stays for the next pump.
+    return;
   }
   g_show_window_requested.store(false, std::memory_order_relaxed);
   if (g_state.visible) {
@@ -2047,7 +2000,7 @@ void RecordResizePresent(const char* backend, int frame) {
   }
 }
 
-}  // namespace
+}
 
 bool SwapBuffers() {
   auto present_scope = g_present_lifecycle.EnterPresent();
@@ -2198,7 +2151,7 @@ extern "C" void melon_window_note_vulkan_host_present_begin() {
 }
 
 extern "C" void melon_window_note_vulkan_host_present_end(
-    std::int32_t /*result*/) {
+    std::int32_t  ) {
   g_vulkan_present_progress_gate.NotifyHostPresentEnd(
       g_vulkan_host_present_sequence);
   g_vulkan_host_present_sequence = 0;
@@ -2248,7 +2201,6 @@ void MaybeQueueInputReadinessSequence() {
   SDL_Event focus{};
   focus.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
   focus.window.windowID = window_id;
-  // An opt-in readiness click may need a synthetic focus event.
   const bool needs_focus =
       (SDL_GetWindowFlags(g_state.sdl_window) & SDL_WINDOW_INPUT_FOCUS) == 0;
 
@@ -2338,7 +2290,6 @@ bool RequestFullscreenState(bool fullscreen, const char* reason) {
   const bool current_fullscreen =
       (SDL_GetWindowFlags(g_state.sdl_window) & SDL_WINDOW_FULLSCREEN) != 0;
   if (current_fullscreen != fullscreen) {
-    // Save the restore rectangle before SDL replaces it with monitor bounds.
     CaptureWindowState();
     HostSurfaceCommitGate::MainThreadScope commit_scope(
         ProcessHostSurfaceCommitGate());
@@ -2409,8 +2360,6 @@ bool HandleFullscreenShortcut(const SDL_Event& event) {
   if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
     (void)RequestFullscreenToggle("F11");
   }
-  // The host owns both halves of this shortcut. Forwarding only the release
-  // would leave Roblox's Android key state inconsistent.
   return true;
 }
 
@@ -2562,7 +2511,6 @@ void NotifyPointerRecenter() {
   g_platform_event_observer.Notify(event);
 }
 
-// The render thread only records the time; listeners run here, off it.
 void MaybeAnnounceFirstPresent() {
   if (g_first_present_announced ||
       g_first_present_ticks_ns.load(std::memory_order_acquire) == 0) {
@@ -2634,9 +2582,6 @@ bool PumpEvents() {
     }
   };
 
-  // Unthrottled, the main loop polls the engine about every 100 us. Input
-  // doesn't need that, and reading the display connection each pass contends
-  // with the render thread.
   static uint64_t last_os_pump_ns = 0;
   const uint64_t now_ns = SDL_GetTicksNS();
   if (!EngineNeedsFastPump(now_ns) || last_os_pump_ns == 0 ||
@@ -2756,8 +2701,6 @@ bool PumpEvents() {
     }
     if (converted && !fullscreen_shortcut) {
       if (event.type == SDL_EVENT_MOUSE_MOTION) {
-        // Before coalescing, so each SDL event is traced as it arrived, and
-        // before the release delta is dropped, so the trace shows it.
         static RightDragMotionTrace drag_trace;
         if (auto* motion = std::get_if<platform::MouseMotionEvent>(
                 &platform_event.payload)) {
@@ -2852,8 +2795,6 @@ bool UnthrottledPresentationRequested() {
 }
 
 uint64_t PaceInputPump() {
-  // While drawing unthrottled, RestAfterEnginePump() sets the pace; 240 Hz is
-  // too coarse.
   if (!g_state.initialised || EngineNeedsFastPump(SDL_GetTicksNS())) {
     return 0;
   }
@@ -2863,8 +2804,6 @@ uint64_t PaceInputPump() {
   const uint64_t delay_ns =
       g_input_pump_pacer.DelayBeforeNextPump(SDL_GetTicksNS());
   if (delay_ns != 0) {
-    // Not SDL_DelayPrecise: it spins the last millisecond, up to a quarter
-    // of a core at 240 Hz. Input polling does not need that precision.
     SDL_DelayNS(delay_ns);
   }
   return delay_ns;
@@ -2904,12 +2843,8 @@ void Shutdown() {
   g_pointer_capture_backend.reset();
   g_text_input_owner.reset();
   g_text_input_backend.reset();
-  // PresentLifecycleGate has drained every compositor call. If the render
-  // context is on another thread, destroying that context releases its GL
-  // resources below.
   g_gles_text_overlay.reset();
   if (!g_state.direct_vulkan && g_state.egl_context != nullptr) {
-    // Drain the XR session while its EGL context still exists and is current.
     SDL_GL_MakeCurrent(g_state.sdl_window,
                        static_cast<SDL_GLContext>(g_state.egl_context));
     using Detach = void (*)(void *);
@@ -2971,5 +2906,5 @@ bool SetFullscreenStateSyncCallback(FullscreenStateSyncCallback callback,
 
 void ClearFullscreenStateSyncCallback() { g_fullscreen_state_sync.Clear(); }
 
-}  // namespace window
-}  // namespace melon
+}
+}

@@ -35,7 +35,6 @@ __FBSDID("$FreeBSD: head/lib/msun/src/s_rintl.c 326219 2017-11-26 02:00:33Z pfg 
 #include "fpmath.h"
 
 #if LDBL_MAX_EXP != 0x4000
-/* We also require the usual bias, min exp and expsign packing. */
 #error "Unsupported long double format"
 #endif
 
@@ -66,25 +65,14 @@ rintl(long double x)
 
 	if (ex >= BIAS + LDBL_MANT_DIG - 1) {
 		if (ex == BIAS + LDBL_MAX_EXP)
-			return (x + x);	/* Inf, NaN, or unsupported format */
-		return (x);		/* finite and already an integer */
+			return (x + x);
+		return (x);
 	}
 	sign = expsign >> 15;
 
-	/*
-	 * The following code assumes that intermediate results are
-	 * evaluated in long double precision. If they are evaluated in
-	 * greater precision, double rounding may occur, and if they are
-	 * evaluated in less precision (as on i386), results will be
-	 * wildly incorrect.
-	 */
 	x += shift[sign];
 	x -= shift[sign];
 
-	/*
-	 * If the result is +-0, then it must have the same sign as x, but
-	 * the above calculation doesn't always give this.  Fix up the sign.
-	 */
 	if (ex < BIAS && x == 0.0L)
 		return (zero[sign]);
 

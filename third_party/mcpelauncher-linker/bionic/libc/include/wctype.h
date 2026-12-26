@@ -52,7 +52,6 @@ int iswxdigit_l(wint_t __wc, locale_t __l) __INTRODUCED_IN(21);
 wint_t towlower_l(wint_t __wc, locale_t __l) __INTRODUCED_IN(21);
 wint_t towupper_l(wint_t __wc, locale_t __l) __INTRODUCED_IN(21);
 #else
-// Implemented as static inlines before 21.
 #endif
 
 wint_t towctrans_l(wint_t __wc, wctrans_t __transform, locale_t __l) __INTRODUCED_IN(26);

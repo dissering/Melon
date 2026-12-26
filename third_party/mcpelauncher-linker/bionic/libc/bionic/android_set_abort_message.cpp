@@ -58,11 +58,6 @@ static_assert(offsetof(magic_abort_msg_t, msg) == 2 * sizeof(uint64_t),
 
 [[clang::optnone]]
 static void fill_abort_message_magic(magic_abort_msg_t* new_magic_abort_message) {
-  // 128-bit magic for the abort message. Chosen by fair dice roll.
-  // This function is intentionally deoptimized to avoid the magic to be present
-  // in the final binary. This causes clang to only use instructions where parts
-  // of the magic are encoded into immediate arguments for the instructions in
-  // all supported architectures.
   new_magic_abort_message->magic1 = 0xb18e40886ac388f0ULL;
   new_magic_abort_message->magic2 = 0xc6dfba755a1de0b5ULL;
 }
@@ -72,8 +67,6 @@ void android_set_abort_message(const char* msg) {
   ScopedPthreadMutexLocker locker(&__libc_shared_globals()->abort_msg_lock);
 
   if (__libc_shared_globals()->abort_msg != nullptr) {
-    // We already have an abort message.
-    // Assume that the first crash is the one most worth reporting.
     return;
   }
 
@@ -83,8 +76,6 @@ void android_set_abort_message(const char* msg) {
     return;
   }
 
-  // Name the abort message mapping to make it easier for tools to find the
-  // mapping.
   
 
   magic_abort_msg_t* new_magic_abort_message = reinterpret_cast<magic_abort_msg_t*>(map);

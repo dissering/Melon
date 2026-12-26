@@ -43,7 +43,6 @@ TEST(wchar, mbrlen) {
 }
 
 TEST(wchar, wctomb_wcrtomb) {
-  // wctomb and wcrtomb behave differently when s == NULL.
   EXPECT_EQ(0, wctomb(nullptr, L'h'));
   EXPECT_EQ(0, wctomb(nullptr, L'\0'));
   EXPECT_EQ(1U, wcrtomb(nullptr, L'\0', nullptr));
@@ -51,11 +50,9 @@ TEST(wchar, wctomb_wcrtomb) {
 
   char bytes[MB_LEN_MAX];
 
-  // wctomb and wcrtomb behave similarly for the null wide character.
   EXPECT_EQ(1, wctomb(bytes, L'\0'));
   EXPECT_EQ(1U, wcrtomb(bytes, L'\0', nullptr));
 
-  // ...and for regular characters.
   memset(bytes, 0, sizeof(bytes));
   EXPECT_EQ(1, wctomb(bytes, L'h'));
   EXPECT_EQ('h', bytes[0]);
@@ -66,29 +63,24 @@ TEST(wchar, wctomb_wcrtomb) {
   ASSERT_STREQ("C.UTF-8", setlocale(LC_CTYPE, "C.UTF-8"));
   uselocale(LC_GLOBAL_LOCALE);
 
-  // 1-byte UTF-8.
   memset(bytes, 0, sizeof(bytes));
   EXPECT_EQ(1U, wcrtomb(bytes, L'h', nullptr));
   EXPECT_EQ('h', bytes[0]);
-  // 2-byte UTF-8.
   memset(bytes, 0, sizeof(bytes));
   EXPECT_EQ(2U, wcrtomb(bytes, 0x00a2, nullptr));
   EXPECT_EQ('\xc2', bytes[0]);
   EXPECT_EQ('\xa2', bytes[1]);
-  // 3-byte UTF-8.
   memset(bytes, 0, sizeof(bytes));
   EXPECT_EQ(3U, wcrtomb(bytes, 0x20ac, nullptr));
   EXPECT_EQ('\xe2', bytes[0]);
   EXPECT_EQ('\x82', bytes[1]);
   EXPECT_EQ('\xac', bytes[2]);
-  // 4-byte UTF-8.
   memset(bytes, 0, sizeof(bytes));
   EXPECT_EQ(4U, wcrtomb(bytes, 0x24b62, nullptr));
   EXPECT_EQ('\xf0', bytes[0]);
   EXPECT_EQ('\xa4', bytes[1]);
   EXPECT_EQ('\xad', bytes[2]);
   EXPECT_EQ('\xa2', bytes[3]);
-  // Invalid code point.
   EXPECT_EQ(static_cast<size_t>(-1), wcrtomb(bytes, 0xffffffff, nullptr));
   EXPECT_EQ(EILSEQ, errno);
 }
@@ -97,14 +89,11 @@ TEST(wchar, wcrtomb_start_state) {
   char out[MB_LEN_MAX];
   mbstate_t ps;
 
-  // Any non-initial state is invalid when calling wcrtomb.
   memset(&ps, 0, sizeof(ps));
   EXPECT_EQ(static_cast<size_t>(-2), mbrtowc(nullptr, "\xc2", 1, &ps));
   EXPECT_EQ(static_cast<size_t>(-1), wcrtomb(out, 0x00a2, &ps));
   EXPECT_EQ(EILSEQ, errno);
 
-  // If the first argument to wcrtomb is NULL or the second is L'\0' the shift
-  // state should be reset.
   memset(&ps, 0, sizeof(ps));
   EXPECT_EQ(static_cast<size_t>(-2), mbrtowc(nullptr, "\xc2", 1, &ps));
   EXPECT_EQ(1U, wcrtomb(nullptr, 0x00a2, &ps));
@@ -122,7 +111,6 @@ TEST(wchar, wcstombs_wcrtombs) {
   const wchar_t* src;
   char bytes[BUFSIZ];
 
-  // Given a NULL destination, these functions count valid characters.
   EXPECT_EQ(5U, wcstombs(nullptr, chars, 0));
   EXPECT_EQ(5U, wcstombs(nullptr, chars, 4));
   EXPECT_EQ(5U, wcstombs(nullptr, chars, 256));
@@ -136,7 +124,6 @@ TEST(wchar, wcstombs_wcrtombs) {
   EXPECT_EQ(5U, wcsrtombs(nullptr, &src, 256, nullptr));
   EXPECT_EQ(&chars[0], src);
 
-  // An unrepresentable char just returns an error from wcstombs...
   errno = 0;
   EXPECT_EQ(static_cast<size_t>(-1), wcstombs(nullptr, bad_chars, 0));
   EXPECT_EQ(EILSEQ, errno);
@@ -144,8 +131,6 @@ TEST(wchar, wcstombs_wcrtombs) {
   EXPECT_EQ(static_cast<size_t>(-1), wcstombs(nullptr, bad_chars, 256));
   EXPECT_EQ(EILSEQ, errno);
 
-  // And wcsrtombs doesn't tell us where it got stuck because we didn't ask it
-  // to actually convert anything...
   errno = 0;
   src = bad_chars;
   EXPECT_EQ(static_cast<size_t>(-1), wcsrtombs(nullptr, &src, 0, nullptr));
@@ -157,7 +142,6 @@ TEST(wchar, wcstombs_wcrtombs) {
   EXPECT_EQ(&bad_chars[0], src);
   EXPECT_EQ(EILSEQ, errno);
 
-  // Okay, now let's test actually converting something...
   memset(bytes, 'x', sizeof(bytes));
   EXPECT_EQ(0U, wcstombs(bytes, chars, 0));
   memset(bytes, 'x', sizeof(bytes));
@@ -177,17 +161,16 @@ TEST(wchar, wcstombs_wcrtombs) {
   bytes[3] = 0;
   EXPECT_STREQ("hix", bytes);
 
-  // wcsrtombs is a bit more informative...
   memset(bytes, 'x', sizeof(bytes));
   src = chars;
   EXPECT_EQ(0U, wcsrtombs(bytes, &src, 0, nullptr));
-  EXPECT_EQ(&chars[0], src); // No input consumed.
+  EXPECT_EQ(&chars[0], src);
   EXPECT_EQ(EILSEQ, errno);
 
   memset(bytes, 'x', sizeof(bytes));
   src = chars;
   EXPECT_EQ(4U, wcsrtombs(bytes, &src, 4, nullptr));
-  EXPECT_EQ(&chars[4], src); // Some input consumed.
+  EXPECT_EQ(&chars[4], src);
   EXPECT_EQ(EILSEQ, errno);
   bytes[5] = 0;
   EXPECT_STREQ("hellx", bytes);
@@ -195,14 +178,14 @@ TEST(wchar, wcstombs_wcrtombs) {
   memset(bytes, 'x', sizeof(bytes));
   src = chars;
   EXPECT_EQ(5U, wcsrtombs(bytes, &src, 256, nullptr));
-  EXPECT_EQ(nullptr, src); // All input consumed!
+  EXPECT_EQ(nullptr, src);
   EXPECT_EQ(EILSEQ, errno);
   EXPECT_STREQ("hello", bytes);
 
   memset(bytes, 'x', sizeof(bytes));
   src = chars;
   EXPECT_EQ(5U, wcsrtombs(bytes, &src, 6, nullptr));
-  EXPECT_EQ(nullptr, src); // All input consumed.
+  EXPECT_EQ(nullptr, src);
   EXPECT_EQ(EILSEQ, errno);
   EXPECT_STREQ("hello", bytes);
 
@@ -214,7 +197,6 @@ TEST(wchar, wcstombs_wcrtombs) {
   bytes[3] = 0;
   EXPECT_STREQ("hix", bytes);
 
-  // Any non-initial state is invalid when calling wcsrtombs.
   mbstate_t ps;
   src = chars;
   memset(&ps, 0, sizeof(ps));
@@ -239,7 +221,6 @@ TEST(wchar, wcsstr) {
 }
 
 TEST(wchar, wcsstr_80199) {
-  // https://code.google.com/p/android/issues/detail?id=80199
   ASSERT_TRUE(wcsstr(L"romrom", L"rom") != nullptr);
 }
 
@@ -283,24 +264,18 @@ TEST(wchar, mbrtowc) {
   ASSERT_STREQ("C.UTF-8", setlocale(LC_CTYPE, "C.UTF-8"));
   uselocale(LC_GLOBAL_LOCALE);
 
-  // 1-byte UTF-8.
   ASSERT_EQ(1U, mbrtowc(out, "abcdef", 6, nullptr));
   ASSERT_EQ(L'a', out[0]);
-  // 2-byte UTF-8.
   ASSERT_EQ(2U, mbrtowc(out, "\xc2\xa2" "cdef", 6, nullptr));
   ASSERT_EQ(static_cast<wchar_t>(0x00a2), out[0]);
-  // 3-byte UTF-8.
   ASSERT_EQ(3U, mbrtowc(out, "\xe2\x82\xac" "def", 6, nullptr));
   ASSERT_EQ(static_cast<wchar_t>(0x20ac), out[0]);
-  // 4-byte UTF-8.
   ASSERT_EQ(4U, mbrtowc(out, "\xf0\xa4\xad\xa2" "ef", 6, nullptr));
   ASSERT_EQ(static_cast<wchar_t>(0x24b62), out[0]);
-#if defined(__BIONIC__) // glibc allows this.
-  // Illegal 5-byte UTF-8.
+#if defined(__BIONIC__)
   ASSERT_EQ(static_cast<size_t>(-1), mbrtowc(out, "\xf8\xa1\xa2\xa3\xa4" "f", 6, nullptr));
   ASSERT_EQ(EILSEQ, errno);
 #endif
-  // Illegal over-long sequence.
   ASSERT_EQ(static_cast<size_t>(-1), mbrtowc(out, "\xf0\x82\x82\xac" "ef", 6, nullptr));
   ASSERT_EQ(EILSEQ, errno);
 }
@@ -332,25 +307,21 @@ static void test_mbrtowc_incomplete(mbstate_t* ps) {
   uselocale(LC_GLOBAL_LOCALE);
 
   wchar_t out;
-  // 2-byte UTF-8.
   ASSERT_EQ(static_cast<size_t>(-2), mbrtowc(&out, "\xc2", 1, ps));
   ASSERT_EQ(1U, mbrtowc(&out, "\xa2" "cdef", 5, ps));
   ASSERT_EQ(static_cast<wchar_t>(0x00a2), out);
   ASSERT_TRUE(mbsinit(ps));
-  // 3-byte UTF-8.
   ASSERT_EQ(static_cast<size_t>(-2), mbrtowc(&out, "\xe2", 1, ps));
   ASSERT_EQ(static_cast<size_t>(-2), mbrtowc(&out, "\x82", 1, ps));
   ASSERT_EQ(1U, mbrtowc(&out, "\xac" "def", 4, ps));
   ASSERT_EQ(static_cast<wchar_t>(0x20ac), out);
   ASSERT_TRUE(mbsinit(ps));
-  // 4-byte UTF-8.
   ASSERT_EQ(static_cast<size_t>(-2), mbrtowc(&out, "\xf0", 1, ps));
   ASSERT_EQ(static_cast<size_t>(-2), mbrtowc(&out, "\xa4\xad", 2, ps));
   ASSERT_EQ(1U, mbrtowc(&out, "\xa2" "ef", 3, ps));
   ASSERT_EQ(static_cast<wchar_t>(0x24b62), out);
   ASSERT_TRUE(mbsinit(ps));
 
-  // Invalid 2-byte
   ASSERT_EQ(static_cast<size_t>(-2), mbrtowc(&out, "\xc2", 1, ps));
   ASSERT_EQ(static_cast<size_t>(-1), mbrtowc(&out, "\x20" "cdef", 5, ps));
   ASSERT_EQ(EILSEQ, errno);
@@ -376,7 +347,6 @@ static void test_mbsrtowcs(mbstate_t* ps) {
   ASSERT_EQ(static_cast<wchar_t>(0x00a2), out[1]);
   ASSERT_EQ(static_cast<wchar_t>(0x20ac), out[2]);
   ASSERT_EQ(static_cast<wchar_t>(0x24b62), out[3]);
-  // Check that valid has advanced to the next unread character.
   ASSERT_EQ('e', *valid);
 
   wmemset(out, L'x', NUM_WCHARS(sizeof(out)));
@@ -384,9 +354,7 @@ static void test_mbsrtowcs(mbstate_t* ps) {
   ASSERT_EQ(L'e', out[0]);
   ASSERT_EQ(L'f', out[1]);
   ASSERT_EQ(L'\0', out[2]);
-  // Check that we didn't clobber the rest of out.
   ASSERT_EQ(L'x', out[3]);
-  // Check that valid has advanced to the end of the string.
   ASSERT_EQ(nullptr, valid);
 
   const char* invalid = INVALID;
@@ -399,8 +367,6 @@ static void test_mbsrtowcs(mbstate_t* ps) {
   EXPECT_EQ(EILSEQ, errno);
   ASSERT_EQ('\xc2', *incomplete);
 
-  // If dst is null, *src shouldn't be updated.
-  // https://code.google.com/p/android/issues/detail?id=166381
   const char* mbs = VALID;
   EXPECT_EQ(6U, mbsrtowcs(nullptr, &mbs, 0, ps));
   EXPECT_EQ(VALID, mbs);
@@ -421,7 +387,6 @@ TEST(wchar, mbsrtowcs) {
   test_mbsrtowcs(&ps);
   test_mbsrtowcs(nullptr);
 
-  // Invalid multi byte continuation.
   const char* invalid = "\x20";
   wchar_t out;
   ASSERT_EQ(static_cast<size_t>(-2), mbrtowc(&out, "\xc2", 1, &ps));
@@ -459,9 +424,6 @@ void TestWcsToIntLimits(WcsToIntFn<T> fn, const wchar_t* min_str,
   if (std::is_signed<T>::value) {
     ASSERT_EQ(std::numeric_limits<T>::min(), fn(min_str, nullptr, 0)) << min_str;
   } else {
-    // If the subject sequence begins with a <hyphen-minus>, the value resulting
-    // from the conversion shall be negated.
-    // http://pubs.opengroup.org/onlinepubs/9699919799/functions/strtoul.html
     ASSERT_EQ(std::numeric_limits<T>::max(), fn(min_str, nullptr, 0)) << min_str;
   }
   ASSERT_EQ(std::numeric_limits<T>::max(), fn(max_str, nullptr, 0)) << max_str;
@@ -535,7 +497,7 @@ TEST(wchar, mbsnrtowcs) {
 
   memset(dst, 0, sizeof(dst));
   src = s;
-  ASSERT_EQ(2U, mbsnrtowcs(dst, &src, 2, 123, nullptr)); // glibc chokes on SIZE_MAX here.
+  ASSERT_EQ(2U, mbsnrtowcs(dst, &src, 2, 123, nullptr));
   ASSERT_EQ(L'h', dst[0]);
   ASSERT_EQ(L'e', dst[1]);
   ASSERT_EQ(&s[2], src);
@@ -549,7 +511,7 @@ TEST(wchar, mbsnrtowcs) {
   ASSERT_EQ(&s[3], src);
 
   memset(dst, 0, sizeof(dst));
-  const char* incomplete = "\xc2"; // Incomplete UTF-8 sequence.
+  const char* incomplete = "\xc2";
   src = incomplete;
   errno = 0;
   ASSERT_EQ(static_cast<size_t>(-1), mbsnrtowcs(dst, &src, SIZE_MAX, 3, nullptr));
@@ -658,7 +620,6 @@ TEST(wchar, wcsncpy_smoke) {
 }
 
 TEST(wchar, mbrtowc_15439554) {
-  // http://b/15439554
   ASSERT_STREQ("C.UTF-8", setlocale(LC_CTYPE, "C.UTF-8"));
   uselocale(LC_GLOBAL_LOCALE);
 
@@ -668,19 +629,15 @@ TEST(wchar, mbrtowc_15439554) {
   wchar_t wc;
   size_t n;
 
-  // 1-byte character.
   n = mbrtowc(&wc, "x", MB_CUR_MAX, nullptr);
   EXPECT_EQ(1U, n);
   EXPECT_EQ(L'x', wc);
-  // 2-byte character.
   n = mbrtowc(&wc, "\xc2\xa2", MB_CUR_MAX, nullptr);
   EXPECT_EQ(2U, n);
   EXPECT_EQ(L'¢', wc);
-  // 3-byte character.
   n = mbrtowc(&wc, "\xe2\x82\xac", MB_CUR_MAX, nullptr);
   EXPECT_EQ(3U, n);
   EXPECT_EQ(L'€', wc);
-  // 4-byte character.
   n = mbrtowc(&wc, "\xf0\xa4\xad\xa2", MB_CUR_MAX, nullptr);
   EXPECT_EQ(4U, n);
   EXPECT_EQ(L'𤭢', wc);
@@ -703,12 +660,10 @@ TEST(stdio, open_wmemstream_EINVAL) {
   wchar_t* p;
   size_t size;
 
-  // Invalid buffer.
   errno = 0;
   ASSERT_EQ(nullptr, open_wmemstream(nullptr, &size));
   ASSERT_EQ(EINVAL, errno);
 
-  // Invalid size.
   errno = 0;
   ASSERT_EQ(nullptr, open_wmemstream(&p, nullptr));
   ASSERT_EQ(EINVAL, errno);
@@ -861,7 +816,6 @@ void TestWcsToFloatInfNan(WcsToFloatFn<T> fn) {
   ASSERT_EQ(-std::numeric_limits<T>::infinity(), fn(L"-infinitude", &p));
   ASSERT_STREQ(L"initude", p);
 
-  // Check case-insensitivity.
   ASSERT_EQ(std::numeric_limits<T>::infinity(), fn(L"InFiNiTy", nullptr));
   ASSERT_TRUE(isnan(fn(L"NaN", nullptr)));
 }
@@ -937,90 +891,83 @@ static void AssertWcwidthRange(wchar_t begin, wchar_t end, int expected) {
 }
 
 TEST(wchar, wcwidth_NUL) {
-  // NUL is defined to return 0 rather than -1, despite being a C0 control.
   EXPECT_EQ(0, wcwidth(0));
 }
 
 TEST(wchar, wcwidth_ascii) {
-  AssertWcwidthRange(0x20, 0x7f, 1); // Non-C0 non-DEL ASCII.
+  AssertWcwidthRange(0x20, 0x7f, 1);
 }
 
 TEST(wchar, wcwidth_controls) {
-  AssertWcwidthRange(0x01, 0x20, -1); // C0 controls.
-  EXPECT_EQ(-1, wcwidth(0x7f)); // DEL.
-  AssertWcwidthRange(0x80, 0xa0, -1); // C1 controls.
+  AssertWcwidthRange(0x01, 0x20, -1);
+  EXPECT_EQ(-1, wcwidth(0x7f));
+  AssertWcwidthRange(0x80, 0xa0, -1);
 }
 
 TEST(wchar, wcwidth_non_spacing_and_enclosing_marks_and_format) {
   if (!have_dl()) return;
 
-  EXPECT_EQ(0, wcwidth(0x0300)); // Combining grave.
-  EXPECT_EQ(0, wcwidth(0x20dd)); // Combining enclosing circle.
-  EXPECT_EQ(0, wcwidth(0x00ad)); // Soft hyphen (SHY).
-  EXPECT_EQ(0, wcwidth(0x200b)); // Zero width space.
+  EXPECT_EQ(0, wcwidth(0x0300));
+  EXPECT_EQ(0, wcwidth(0x20dd));
+  EXPECT_EQ(0, wcwidth(0x00ad));
+  EXPECT_EQ(0, wcwidth(0x200b));
 }
 
 TEST(wchar, wcwidth_cjk) {
   if (!have_dl()) return;
 
-  EXPECT_EQ(2, wcwidth(0x4e00)); // Start of CJK unified block.
-  EXPECT_EQ(2, wcwidth(0x9fff)); // End of CJK unified block.
-  EXPECT_EQ(2, wcwidth(0x3400)); // Start of CJK extension A block.
-  EXPECT_EQ(2, wcwidth(0x4dbf)); // End of CJK extension A block.
-  EXPECT_EQ(2, wcwidth(0x20000)); // Start of CJK extension B block.
-  EXPECT_EQ(2, wcwidth(0x2a6df)); // End of CJK extension B block.
+  EXPECT_EQ(2, wcwidth(0x4e00));
+  EXPECT_EQ(2, wcwidth(0x9fff));
+  EXPECT_EQ(2, wcwidth(0x3400));
+  EXPECT_EQ(2, wcwidth(0x4dbf));
+  EXPECT_EQ(2, wcwidth(0x20000));
+  EXPECT_EQ(2, wcwidth(0x2a6df));
 }
 
 TEST(wchar, wcwidth_korean_combining_jamo) {
   if (!have_dl()) return;
 
-  AssertWcwidthRange(0x1160, 0x1200, 0); // Original range.
-  EXPECT_EQ(0, wcwidth(0xd7b0)); // Newer.
+  AssertWcwidthRange(0x1160, 0x1200, 0);
+  EXPECT_EQ(0, wcwidth(0xd7b0));
   EXPECT_EQ(0, wcwidth(0xd7cb));
 }
 
 TEST(wchar, wcwidth_korean_jeongeul_syllables) {
   if (!have_dl()) return;
 
-  EXPECT_EQ(2, wcwidth(0xac00)); // Start of block.
-  EXPECT_EQ(2, wcwidth(0xd7a3)); // End of defined code points in Unicode 7.
-  // Undefined characters at the end of the block have width 1.
+  EXPECT_EQ(2, wcwidth(0xac00));
+  EXPECT_EQ(2, wcwidth(0xd7a3));
 }
 
 TEST(wchar, wcwidth_kana) {
   if (!have_dl()) return;
 
-  // Hiragana (most, not undefined).
   AssertWcwidthRange(0x3041, 0x3097, 2);
-  // Katakana.
   AssertWcwidthRange(0x30a0, 0x3100, 2);
 }
 
 TEST(wchar, wcwidth_circled_two_digit_cjk) {
   if (!have_dl()) return;
 
-  // Circled two-digit CJK "speed sign" numbers are wide,
-  // though EastAsianWidth is ambiguous.
   AssertWcwidthRange(0x3248, 0x3250, 2);
 }
 
 TEST(wchar, wcwidth_hexagrams) {
   if (!have_dl()) return;
 
-  // Hexagrams are wide, though EastAsianWidth is neutral.
   AssertWcwidthRange(0x4dc0, 0x4e00, 2);
 }
 
 TEST(wchar, wcwidth_default_ignorables) {
   if (!have_dl()) return;
 
-  AssertWcwidthRange(0xfff0, 0xfff8, 0); // Unassigned by default ignorable.
-  EXPECT_EQ(0, wcwidth(0xe0000)); // ...through 0xe0fff.
+  AssertWcwidthRange(0xfff0, 0xfff8, 0);
+  EXPECT_EQ(0, wcwidth(0xe0000));
 }
 
 TEST(wchar, wcwidth_korean_common_non_syllables) {
   if (!have_dl()) return;
 
-  EXPECT_EQ(2, wcwidth(L'ㅜ')); // Korean "crying" emoticon.
-  EXPECT_EQ(2, wcwidth(L'ㅋ')); // Korean "laughing" emoticon.
+  EXPECT_EQ(2, wcwidth(L'ㅜ'));
+  EXPECT_EQ(2, wcwidth(L'ㅋ'));
 }

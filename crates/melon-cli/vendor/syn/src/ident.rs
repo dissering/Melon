@@ -60,7 +60,6 @@ pub(crate) mod parsing {
     pub(crate) fn accept_as_ident(repr: &str) -> bool {
         match repr {
             "_" |
-            // Based on https://doc.rust-lang.org/1.65.0/reference/keywords.html
             "abstract" | "as" | "async" | "await" | "become" | "box" | "break" |
             "const" | "continue" | "crate" | "do" | "dyn" | "else" | "enum" |
             "extern" | "false" | "final" | "fn" | "for" | "if" | "impl" | "in" |

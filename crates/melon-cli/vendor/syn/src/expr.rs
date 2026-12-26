@@ -35,279 +35,117 @@ use proc_macro2::{Span, TokenStream};
 use quote::IdentFragment;
 
 ast_enum_of_structs! {
-    /// A Rust expression.
-    ///
-    /// *This type is available only if Syn is built with the `"derive"` or `"full"`
-    /// feature, but most of the variants are not available unless "full" is enabled.*
-    ///
-    /// # Syntax tree enums
-    ///
-    /// This type is a syntax tree enum. In Syn this and other syntax tree enums
-    /// are designed to be traversed using the following rebinding idiom.
-    ///
-    /// ```
-    /// # use syn::Expr;
-    /// #
-    /// # fn example(expr: Expr) {
-    /// # const IGNORE: &str = stringify! {
-    /// let expr: Expr = /* ... */;
-    /// # };
-    /// match expr {
-    ///     Expr::MethodCall(expr) => {
-    ///         /* ... */
-    ///     }
-    ///     Expr::Cast(expr) => {
-    ///         /* ... */
-    ///     }
-    ///     Expr::If(expr) => {
-    ///         /* ... */
-    ///     }
-    ///
-    ///     /* ... */
-    ///     # _ => {}
-    /// # }
-    /// # }
-    /// ```
-    ///
-    /// We begin with a variable `expr` of type `Expr` that has no fields
-    /// (because it is an enum), and by matching on it and rebinding a variable
-    /// with the same name `expr` we effectively imbue our variable with all of
-    /// the data fields provided by the variant that it turned out to be. So for
-    /// example above if we ended up in the `MethodCall` case then we get to use
-    /// `expr.receiver`, `expr.args` etc; if we ended up in the `If` case we get
-    /// to use `expr.cond`, `expr.then_branch`, `expr.else_branch`.
-    ///
-    /// This approach avoids repeating the variant names twice on every line.
-    ///
-    /// ```
-    /// # use syn::{Expr, ExprMethodCall};
-    /// #
-    /// # fn example(expr: Expr) {
-    /// // Repetitive; recommend not doing this.
-    /// match expr {
-    ///     Expr::MethodCall(ExprMethodCall { method, args, .. }) => {
-    /// # }
-    /// # _ => {}
-    /// # }
-    /// # }
-    /// ```
-    ///
-    /// In general, the name to which a syntax tree enum variant is bound should
-    /// be a suitable name for the complete syntax tree enum type.
-    ///
-    /// ```
-    /// # use syn::{Expr, ExprField};
-    /// #
-    /// # fn example(discriminant: ExprField) {
-    /// // Binding is called `base` which is the name I would use if I were
-    /// // assigning `*discriminant.base` without an `if let`.
-    /// if let Expr::Tuple(base) = *discriminant.base {
-    /// # }
-    /// # }
-    /// ```
-    ///
-    /// A sign that you may not be choosing the right variable names is if you
-    /// see names getting repeated in your code, like accessing
-    /// `receiver.receiver` or `pat.pat` or `cond.cond`.
-    ///
-    /// # Exhaustive matching
-    ///
-    /// For testing exhaustiveness in downstream code, use the following idiom:
-    ///
-    /// ```
-    /// # use syn::Expr;
-    /// #
-    /// # fn example(expr: Expr) {
-    /// match expr {
-    ///     #![cfg_attr(test, deny(non_exhaustive_omitted_patterns))]
-    ///
-    ///     Expr::Array(expr) => { /*...*/ }
-    ///     Expr::Assign(expr) => { /*...*/ }
     #[cfg_attr(not(doctest), doc = "     ...")]
-    ///     Expr::Yield(expr) => { /*...*/ }
-    ///
-    ///     _ => { /* some sane fallback */ }
-    /// }
-    /// # }
-    /// ```
-    ///
-    /// This way we fail your tests but don't break your library when adding a
-    /// variant. You will be notified by a test failure when a variant is added,
-    /// so that you can add code to handle it, but your library will continue to
-    /// compile and work for downstream users in the interim.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     #[non_exhaustive]
     pub enum Expr {
-        /// A slice literal expression: `[a, b, c, d]`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Array(ExprArray),
 
-        /// An assignment expression: `a = compute()`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Assign(ExprAssign),
 
-        /// An async block: `async { ... }`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Async(ExprAsync),
 
-        /// An await expression: `fut.await`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Await(ExprAwait),
 
-        /// A binary operation: `a + b`, `a += b`.
         Binary(ExprBinary),
 
-        /// A braced block: `{ ... }`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Block(ExprBlock),
 
-        /// A `break`, with an optional label to break and an optional
-        /// expression.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Break(ExprBreak),
 
-        /// A function call expression: `invoke(a, b)`.
         Call(ExprCall),
 
-        /// A cast expression: `foo as f64`.
         Cast(ExprCast),
 
-        /// A closure expression: `|a, b| a + b`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Closure(ExprClosure),
 
-        /// A const block: `const { ... }`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Const(ExprConst),
 
-        /// A `continue`, with an optional label.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Continue(ExprContinue),
 
-        /// Access of a named struct field (`obj.k`) or unnamed tuple struct
-        /// field (`obj.0`).
         Field(ExprField),
 
-        /// A for loop: `for pat in expr { ... }`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         ForLoop(ExprForLoop),
 
-        /// An expression contained within invisible delimiters.
-        ///
-        /// This variant is important for faithfully representing the precedence
-        /// of expressions and is related to `None`-delimited spans in a
-        /// `TokenStream`.
         Group(ExprGroup),
 
-        /// An `if` expression with an optional `else` block: `if expr { ... }
-        /// else { ... }`.
-        ///
-        /// The `else` branch expression may only be an `If` or `Block`
-        /// expression, not any of the other types of expression.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         If(ExprIf),
 
-        /// A square bracketed indexing expression: `vector[2]`.
         Index(ExprIndex),
 
-        /// The inferred value of a const generic argument, denoted `_`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Infer(ExprInfer),
 
-        /// A pattern application: `let Some(x) = opt`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Let(ExprLet),
 
-        /// A literal in place of an expression: `1`, `"foo"`.
         Lit(ExprLit),
 
-        /// Conditionless loop: `loop { ... }`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Loop(ExprLoop),
 
-        /// A macro invocation expression: `format!("{}", q)`.
         Macro(ExprMacro),
 
-        /// A `match` expression: `match n { Some(n) => {}, None => {} }`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Match(ExprMatch),
 
-        /// A method call expression: `x.foo::<T>(a, b)`.
         MethodCall(ExprMethodCall),
 
-        /// A parenthesized expression: `(a + b)`.
         Paren(ExprParen),
 
-        /// A path like `core::mem::replace` possibly containing generic
-        /// parameters and a qualified self-type.
-        ///
-        /// A plain identifier like `x` is a path of length 1.
         Path(ExprPath),
 
-        /// A range expression: `1..2`, `1..`, `..2`, `1..=2`, `..=2`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Range(ExprRange),
 
-        /// Address-of operation: `&raw const place` or `&raw mut place`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         RawAddr(ExprRawAddr),
 
-        /// A referencing operation: `&a` or `&mut a`.
         Reference(ExprReference),
 
-        /// An array literal constructed from one repeated element: `[0u8; N]`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Repeat(ExprRepeat),
 
-        /// A `return`, with an optional value to be returned.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Return(ExprReturn),
 
-        /// A struct literal expression: `Point { x: 1, y: 1 }`.
-        ///
-        /// The `rest` provides the value of the remaining fields as in `S { a:
-        /// 1, b: 1, ..rest }`.
         Struct(ExprStruct),
 
-        /// A try-expression: `expr?`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Try(ExprTry),
 
-        /// A try block: `try { ... }`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         TryBlock(ExprTryBlock),
 
-        /// A tuple expression: `(a, b, c, d)`.
         Tuple(ExprTuple),
 
-        /// A unary operation: `!x`, `*x`, `-x`.
         Unary(ExprUnary),
 
-        /// An unsafe block: `unsafe { ... }`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Unsafe(ExprUnsafe),
 
-        /// Tokens in expression position not interpreted by Syn.
-        ///
-        /// <div class="warning">
-        ///
-        /// Important: see [Compatibility notes][crate#verbatim-variants].
-        ///
-        /// </div>
         Verbatim(TokenStream),
 
-        /// A while loop: `while expr { ... }`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         While(ExprWhile),
 
-        /// A yield expression: `yield expr`.
         #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
         Yield(ExprYield),
     }
 }
 
 ast_struct! {
-    /// A slice literal expression: `[a, b, c, d]`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprArray #full {
         pub attrs: Vec<Attribute>,
@@ -317,7 +155,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An assignment expression: `a = compute()`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprAssign #full {
         pub attrs: Vec<Attribute>,
@@ -328,20 +165,17 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An async block: `async { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprAsync #full {
         pub attrs: Vec<Attribute>,
         pub async_token: Token![async],
         pub capture: Option<Token![move]>,
-        /// (Non-exhaustive) Additional optional information about a block.
         pub modifiers: BlockModifiers,
         pub block: Block,
     }
 }
 
 ast_struct! {
-    /// An await expression: `fut.await`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprAwait #full {
         pub attrs: Vec<Attribute>,
@@ -352,7 +186,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A binary operation: `a + b`, `a += b`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprBinary {
         pub attrs: Vec<Attribute>,
@@ -363,7 +196,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A braced block: `{ ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprBlock #full {
         pub attrs: Vec<Attribute>,
@@ -373,8 +205,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A `break`, with an optional label to break and an optional
-    /// expression.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprBreak #full {
         pub attrs: Vec<Attribute>,
@@ -385,7 +215,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A function call expression: `invoke(a, b)`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprCall {
         pub attrs: Vec<Attribute>,
@@ -396,7 +225,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A cast expression: `foo as f64`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprCast {
         pub attrs: Vec<Attribute>,
@@ -407,12 +235,10 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A closure expression: `|a, b| a + b`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprClosure #full {
         pub attrs: Vec<Attribute>,
         pub lifetimes: Option<BoundLifetimes>,
-        /// (Non-exhaustive) Additional optional information about a closure.
         pub modifiers: ClosureModifiers,
         pub constness: Option<Token![const]>,
         pub asyncness: Option<Token![async]>,
@@ -427,16 +253,6 @@ ast_struct! {
 
 #[cfg(feature = "full")]
 ast_struct! {
-    /// Additional optional information about a closure.
-    ///
-    /// This data structure may grow to accommodate future Rust language
-    /// changes, including the following in-progress RFCs:
-    ///
-    /// - [RFC 2033] "Coroutines" (`static || ...`)
-    /// - [RFC 3680] "Simplify lightweight clones" (`use || ...`)
-    ///
-    /// [RFC 2033]: https://github.com/rust-lang/rust/issues/43122
-    /// [RFC 3680]: https://github.com/rust-lang/rust/issues/132290
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub struct ClosureModifiers {}
@@ -459,19 +275,16 @@ impl ClosureModifiers {
 }
 
 ast_struct! {
-    /// A const block: `const { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprConst #full {
         pub attrs: Vec<Attribute>,
         pub const_token: Token![const],
-        /// (Non-exhaustive) Additional optional information about a block.
         pub modifiers: BlockModifiers,
         pub block: Block,
     }
 }
 
 ast_struct! {
-    /// A `continue`, with an optional label.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprContinue #full {
         pub attrs: Vec<Attribute>,
@@ -481,8 +294,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Access of a named struct field (`obj.k`) or unnamed tuple struct
-    /// field (`obj.0`).
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprField {
         pub attrs: Vec<Attribute>,
@@ -493,7 +304,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A for loop: `for pat in expr { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprForLoop #full {
         pub attrs: Vec<Attribute>,
@@ -507,11 +317,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An expression contained within invisible delimiters.
-    ///
-    /// This variant is important for faithfully representing the precedence
-    /// of expressions and is related to `None`-delimited spans in a
-    /// `TokenStream`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprGroup {
         pub attrs: Vec<Attribute>,
@@ -521,11 +326,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An `if` expression with an optional `else` block: `if expr { ... }
-    /// else { ... }`.
-    ///
-    /// The `else` branch expression may only be an `If` or `Block`
-    /// expression, not any of the other types of expression.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprIf #full {
         pub attrs: Vec<Attribute>,
@@ -537,7 +337,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A square bracketed indexing expression: `vector[2]`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprIndex {
         pub attrs: Vec<Attribute>,
@@ -548,7 +347,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// The inferred value of a const generic argument, denoted `_`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprInfer #full {
         pub attrs: Vec<Attribute>,
@@ -557,7 +355,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A pattern application: `let Some(x) = opt`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprLet #full {
         pub attrs: Vec<Attribute>,
@@ -569,7 +366,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A literal in place of an expression: `1`, `"foo"`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprLit {
         pub attrs: Vec<Attribute>,
@@ -578,7 +374,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Conditionless loop: `loop { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprLoop #full {
         pub attrs: Vec<Attribute>,
@@ -589,7 +384,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A macro invocation expression: `format!("{}", q)`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprMacro {
         pub attrs: Vec<Attribute>,
@@ -598,7 +392,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A `match` expression: `match n { Some(n) => {}, None => {} }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprMatch #full {
         pub attrs: Vec<Attribute>,
@@ -610,7 +403,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A method call expression: `x.foo::<T>(a, b)`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprMethodCall {
         pub attrs: Vec<Attribute>,
@@ -624,7 +416,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A parenthesized expression: `(a + b)`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprParen {
         pub attrs: Vec<Attribute>,
@@ -634,10 +425,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A path like `core::mem::replace` possibly containing generic
-    /// parameters and a qualified self-type.
-    ///
-    /// A plain identifier like `x` is a path of length 1.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprPath {
         pub attrs: Vec<Attribute>,
@@ -647,7 +434,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A range expression: `1..2`, `1..`, `..2`, `1..=2`, `..=2`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprRange #full {
         pub attrs: Vec<Attribute>,
@@ -658,7 +444,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Address-of operation: `&raw const place` or `&raw mut place`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprRawAddr #full {
         pub attrs: Vec<Attribute>,
@@ -670,7 +455,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A referencing operation: `&a` or `&mut a`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprReference {
         pub attrs: Vec<Attribute>,
@@ -681,7 +465,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An array literal constructed from one repeated element: `[0u8; N]`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprRepeat #full {
         pub attrs: Vec<Attribute>,
@@ -693,7 +476,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A `return`, with an optional value to be returned.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprReturn #full {
         pub attrs: Vec<Attribute>,
@@ -703,10 +485,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A struct literal expression: `Point { x: 1, y: 1 }`.
-    ///
-    /// The `rest` provides the value of the remaining fields as in `S { a:
-    /// 1, b: 1, ..rest }`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprStruct {
         pub attrs: Vec<Attribute>,
@@ -720,7 +498,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A try-expression: `expr?`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprTry #full {
         pub attrs: Vec<Attribute>,
@@ -730,19 +507,16 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A try block: `try { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprTryBlock #full {
         pub attrs: Vec<Attribute>,
         pub try_token: Token![try],
-        /// (Non-exhaustive) Additional optional information about a block.
         pub modifiers: BlockModifiers,
         pub block: Block,
     }
 }
 
 ast_struct! {
-    /// A tuple expression: `(a, b, c, d)`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprTuple {
         pub attrs: Vec<Attribute>,
@@ -752,7 +526,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A unary operation: `!x`, `*x`, `-x`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ExprUnary {
         pub attrs: Vec<Attribute>,
@@ -762,7 +535,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An unsafe block: `unsafe { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprUnsafe #full {
         pub attrs: Vec<Attribute>,
@@ -772,7 +544,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A while loop: `while expr { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprWhile #full {
         pub attrs: Vec<Attribute>,
@@ -784,7 +555,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A yield expression: `yield expr`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ExprYield #full {
         pub attrs: Vec<Attribute>,
@@ -794,25 +564,6 @@ ast_struct! {
 }
 
 impl Expr {
-    /// An unspecified invalid expression.
-    ///
-    /// ```
-    /// use core::mem;
-    /// use quote::ToTokens;
-    /// use syn::{parse_quote, Expr};
-    ///
-    /// fn unparenthesize(e: &mut Expr) {
-    ///     while let Expr::Paren(paren) = e {
-    ///         *e = mem::replace(&mut *paren.expr, Expr::PLACEHOLDER);
-    ///     }
-    /// }
-    ///
-    /// fn main() {
-    ///     let mut e: Expr = parse_quote! { ((1 + 1)) };
-    ///     unparenthesize(&mut e);
-    ///     assert_eq!("1 + 1", e.to_token_stream().to_string());
-    /// }
-    /// ```
     pub const PLACEHOLDER: Self = Expr::Path(ExprPath {
         attrs: Vec::new(),
         qself: None,
@@ -822,183 +573,36 @@ impl Expr {
         },
     });
 
-    /// An alternative to the primary `Expr::parse` parser (from the [`Parse`]
-    /// trait) for ambiguous syntactic positions in which a trailing brace
-    /// should not be taken as part of the expression.
-    ///
-    /// [`Parse`]: crate::parse::Parse
-    ///
-    /// Rust grammar has an ambiguity where braces sometimes turn a path
-    /// expression into a struct initialization and sometimes do not. In the
-    /// following code, the expression `S {}` is one expression. Presumably
-    /// there is an empty struct `struct S {}` defined somewhere which it is
-    /// instantiating.
-    ///
-    /// ```
-    /// # struct S;
-    /// # impl core::ops::Deref for S {
-    /// #     type Target = bool;
-    /// #     fn deref(&self) -> &Self::Target {
-    /// #         &true
-    /// #     }
-    /// # }
-    /// let _ = *S {};
-    ///
-    /// // parsed by rustc as: `*(S {})`
-    /// ```
-    ///
-    /// We would want to parse the above using `Expr::parse` after the `=`
-    /// token.
-    ///
-    /// But in the following, `S {}` is *not* a struct init expression.
-    ///
-    /// ```
-    /// # const S: &bool = &true;
-    /// if *S {} {}
-    ///
-    /// // parsed by rustc as:
-    /// //
-    /// //    if (*S) {
-    /// //        /* empty block */
-    /// //    }
-    /// //    {
-    /// //        /* another empty block */
-    /// //    }
-    /// ```
-    ///
-    /// For that reason we would want to parse if-conditions using
-    /// `Expr::parse_without_eager_brace` after the `if` token. Same for similar
-    /// syntactic positions such as the condition expr after a `while` token or
-    /// the expr at the top of a `match`.
-    ///
-    /// The Rust grammar's choices around which way this ambiguity is resolved
-    /// at various syntactic positions is fairly arbitrary. Really either parse
-    /// behavior could work in most positions, and language designers just
-    /// decide each case based on which is more likely to be what the programmer
-    /// had in mind most of the time.
-    ///
-    /// ```
-    /// # struct S;
-    /// # fn doc() -> S {
-    /// if return S {} {}
-    /// # unreachable!()
-    /// # }
-    ///
-    /// // parsed by rustc as:
-    /// //
-    /// //    if (return (S {})) {
-    /// //    }
-    /// //
-    /// // but could equally well have been this other arbitrary choice:
-    /// //
-    /// //    if (return S) {
-    /// //    }
-    /// //    {}
-    /// ```
-    ///
-    /// Note the grammar ambiguity on trailing braces is distinct from
-    /// precedence and is not captured by assigning a precedence level to the
-    /// braced struct init expr in relation to other operators. This can be
-    /// illustrated by `return 0..S {}` vs `match 0..S {}`. The former parses as
-    /// `return (0..(S {}))` implying tighter precedence for struct init than
-    /// `..`, while the latter parses as `match (0..S) {}` implying tighter
-    /// precedence for `..` than struct init, a contradiction.
     #[cfg(all(feature = "full", feature = "parsing"))]
     #[cfg_attr(docsrs, doc(cfg(all(feature = "full", feature = "parsing"))))]
     pub fn parse_without_eager_brace(input: ParseStream) -> Result<Expr> {
         parsing::ambiguous_expr(input, parsing::AllowStruct(false))
     }
 
-    /// An alternative to the primary `Expr::parse` parser (from the [`Parse`]
-    /// trait) for syntactic positions in which expression boundaries are placed
-    /// more eagerly than done by the typical expression grammar. This includes
-    /// expressions at the head of a statement or in the right-hand side of a
-    /// `match` arm.
-    ///
-    /// [`Parse`]: crate::parse::Parse
-    ///
-    /// Compare the following cases:
-    ///
-    /// 1.
-    ///   ```
-    ///   # let result = ();
-    ///   # let guard = false;
-    ///   # let cond = true;
-    ///   # let f = true;
-    ///   # let g = f;
-    ///   #
-    ///   let _ = match result {
-    ///       () if guard => if cond { f } else { g }
-    ///       () => false,
-    ///   };
-    ///   ```
-    ///
-    /// 2.
-    ///   ```
-    ///   # let cond = true;
-    ///   # let f = ();
-    ///   # let g = f;
-    ///   #
-    ///   let _ = || {
-    ///       if cond { f } else { g }
-    ///       ()
-    ///   };
-    ///   ```
-    ///
-    /// 3.
-    ///   ```
-    ///   # let cond = true;
-    ///   # let f = || ();
-    ///   # let g = f;
-    ///   #
-    ///   let _ = [if cond { f } else { g } ()];
-    ///   ```
-    ///
-    /// The same sequence of tokens `if cond { f } else { g } ()` appears in
-    /// expression position 3 times. The first two syntactic positions use eager
-    /// placement of expression boundaries, and parse as `Expr::If`, with the
-    /// adjacent `()` becoming `Pat::Tuple` or `Expr::Tuple`. In contrast, the
-    /// third case uses standard expression boundaries and parses as
-    /// `Expr::Call`.
-    ///
-    /// As with [`parse_without_eager_brace`], this ambiguity in the Rust
-    /// grammar is independent of precedence.
-    ///
-    /// [`parse_without_eager_brace`]: Self::parse_without_eager_brace
     #[cfg(all(feature = "full", feature = "parsing"))]
     #[cfg_attr(docsrs, doc(cfg(all(feature = "full", feature = "parsing"))))]
     pub fn parse_with_earlier_boundary_rule(input: ParseStream) -> Result<Expr> {
         parsing::parse_with_earlier_boundary_rule(input)
     }
 
-    /// Returns whether the next token in the parse stream is one that might
-    /// possibly form the beginning of an expr.
-    ///
-    /// This classification is a load-bearing part of the grammar of some Rust
-    /// expressions, notably `return` and `break`. For example `return < …` will
-    /// never parse `<` as a binary operator regardless of what comes after,
-    /// because `<` is a legal starting token for an expression and so it's
-    /// required to be continued as a return value, such as `return <Struct as
-    /// Trait>::CONST`. Meanwhile `return > …` treats the `>` as a binary
-    /// operator because it cannot be a starting token for any Rust expression.
     #[cfg(feature = "parsing")]
     #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
     pub fn peek(input: ParseStream) -> bool {
-        input.peek(Ident::peek_any) && !input.peek(Token![as]) // value name or keyword
-            || input.peek(token::Paren) // tuple
-            || input.peek(token::Bracket) // array
-            || input.peek(token::Brace) // block
-            || input.peek(Lit) // literal
-            || input.peek(Token![!]) && !input.peek(Token![!=]) // operator not
-            || input.peek(Token![-]) && !input.peek(Token![-=]) && !input.peek(Token![->]) // unary minus
-            || input.peek(Token![*]) && !input.peek(Token![*=]) // dereference
-            || input.peek(Token![|]) && !input.peek(Token![|=]) // closure
-            || input.peek(Token![&]) && !input.peek(Token![&=]) // reference
-            || input.peek(Token![..]) // range
-            || input.peek(Token![<]) && !input.peek(Token![<=]) && !input.peek(Token![<<=]) // associated path
-            || input.peek(Token![::]) // absolute path
-            || input.peek(Lifetime) // labeled loop
-            || input.peek(Token![#]) // expression attributes
+        input.peek(Ident::peek_any) && !input.peek(Token![as])
+            || input.peek(token::Paren)
+            || input.peek(token::Bracket)
+            || input.peek(token::Brace)
+            || input.peek(Lit)
+            || input.peek(Token![!]) && !input.peek(Token![!=])
+            || input.peek(Token![-]) && !input.peek(Token![-=]) && !input.peek(Token![->])
+            || input.peek(Token![*]) && !input.peek(Token![*=])
+            || input.peek(Token![|]) && !input.peek(Token![|=])
+            || input.peek(Token![&]) && !input.peek(Token![&=])
+            || input.peek(Token![..])
+            || input.peek(Token![<]) && !input.peek(Token![<=]) && !input.peek(Token![<<=])
+            || input.peek(Token![::])
+            || input.peek(Lifetime)
+            || input.peek(Token![#])
     }
 
     #[cfg(all(feature = "parsing", feature = "full"))]
@@ -1049,13 +653,9 @@ impl Expr {
 }
 
 ast_enum! {
-    /// A struct or tuple struct field accessed in a struct literal or field
-    /// expression.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub enum Member {
-        /// A named field like `self.x`.
         Named(Ident),
-        /// An unnamed field like `self.0`.
         Unnamed(Index),
     }
 }
@@ -1127,7 +727,6 @@ impl Member {
 }
 
 ast_struct! {
-    /// The index of an unnamed tuple struct field.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct Index {
         pub index: u32,
@@ -1171,14 +770,11 @@ impl IdentFragment for Index {
 }
 
 ast_struct! {
-    /// A field-value pair in a struct literal.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct FieldValue {
         pub attrs: Vec<Attribute>,
         pub member: Member,
 
-        /// The colon in `Struct { x: x }`. If written in shorthand like
-        /// `Struct { x }`, there is no colon.
         pub colon_token: Option<Token![:]>,
 
         pub expr: Expr,
@@ -1187,7 +783,6 @@ ast_struct! {
 
 #[cfg(feature = "full")]
 ast_struct! {
-    /// A lifetime labeling a `for`, `while`, or `loop`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct Label {
         pub name: Lifetime,
@@ -1197,23 +792,6 @@ ast_struct! {
 
 #[cfg(feature = "full")]
 ast_struct! {
-    /// One arm of a `match` expression: `0..=10 => { return true; }`.
-    ///
-    /// As in:
-    ///
-    /// ```
-    /// # fn f() -> bool {
-    /// #     let n = 0;
-    /// match n {
-    ///     0..=10 => {
-    ///         return true;
-    ///     }
-    ///     // ...
-    ///     # _ => {}
-    /// }
-    /// #   false
-    /// # }
-    /// ```
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct Arm {
         pub attrs: Vec<Attribute>,
@@ -1226,16 +804,6 @@ ast_struct! {
 
 #[cfg(feature = "full")]
 ast_struct! {
-    /// Additional optional information about a block.
-    ///
-    /// This data structure may grow to accommodate future Rust language
-    /// changes, including the following in-progress RFCs:
-    ///
-    /// - [RFC 3680] "Simplify lightweight clones" (`async use { ... }`)
-    /// - [#149488] "Heterogeneous try blocks" (`try bikeshed Option<_> { ... }`)
-    ///
-    /// [RFC 3680]: https://github.com/rust-lang/rust/issues/132290
-    /// [#149488]: https://github.com/rust-lang/rust/issues/149488
     #[non_exhaustive]
     pub struct BlockModifiers {}
 }
@@ -1258,12 +826,9 @@ impl BlockModifiers {
 
 #[cfg(feature = "full")]
 ast_enum! {
-    /// Limit types of a range, inclusive or exclusive.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub enum RangeLimits {
-        /// Inclusive at the beginning, exclusive at the end.
         HalfOpen(Token![..]),
-        /// Inclusive at the beginning and end.
         Closed(Token![..=]),
     }
 }
@@ -1319,11 +884,6 @@ pub(crate) mod parsing {
     #[cfg(feature = "full")]
     use proc_macro2::{Span, TokenStream};
 
-    // When we're parsing expressions which occur before blocks, like in an if
-    // statement's condition, we cannot parse a struct literal.
-    //
-    // Struct literals are ambiguous in certain positions
-    // https://github.com/rust-lang/rfcs/pull/92
     #[cfg(feature = "full")]
     pub(super) struct AllowStruct(pub bool);
 
@@ -1422,7 +982,6 @@ pub(crate) mod parsing {
         loop {
             let ahead = input.fork();
             if let Expr::Range(_) = lhs {
-                // A range cannot be the left-hand side of another binary operator.
                 break;
             } else if let Ok(op) = ahead.parse::<BinOp>() {
                 let precedence = Precedence::of_binop(&op);
@@ -1562,10 +1121,6 @@ pub(crate) mod parsing {
                     next,
                 )?;
                 if cursor == input.cursor() {
-                    // Bespoke grammar restrictions separate from precedence can
-                    // cause parsing to not advance, such as `..a` being
-                    // disallowed in the left-hand side of binary operators,
-                    // even ones that have lower precedence than `..`.
                     break;
                 }
             } else {
@@ -1589,7 +1144,6 @@ pub(crate) mod parsing {
         }
     }
 
-    // Parse an arbitrary expression.
     pub(super) fn ambiguous_expr(
         input: ParseStream,
         #[cfg(feature = "full")] allow_struct: AllowStruct,
@@ -1617,10 +1171,6 @@ pub(crate) mod parsing {
         Ok(attrs)
     }
 
-    // <UnOp> <trailer>
-    // & <trailer>
-    // &mut <trailer>
-    // box <trailer>
     #[cfg(feature = "full")]
     fn unary_expr(input: ParseStream, allow_struct: AllowStruct) -> Result<Expr> {
         let begin = input.cursor();
@@ -1691,12 +1241,6 @@ pub(crate) mod parsing {
         }
     }
 
-    // <atom> (..<args>) ...
-    // <atom> . <ident> (..<args>) ...
-    // <atom> . <ident> ...
-    // <atom> . <lit> ...
-    // <atom> [ <expr> ] ...
-    // <atom> ? ...
     #[cfg(feature = "full")]
     fn trailer_expr(
         begin: Cursor,
@@ -1896,8 +1440,6 @@ pub(crate) mod parsing {
         Ok(e)
     }
 
-    // Parse all atomic expressions which don't have to worry about precedence
-    // interactions, as they are fully contained.
     #[cfg(feature = "full")]
     fn atom_expr(input: ParseStream, allow_struct: AllowStruct) -> Result<Expr> {
         if input.peek(token::Group) && {
@@ -2838,8 +2380,6 @@ pub(crate) mod parsing {
         let label_begin = ahead.cursor();
         let label = Lifetime::parse_optional_any(&ahead);
         if label.is_some() && ahead.peek(Token![:]) && !ahead.peek(Token![::]) {
-            // Not allowed: `break 'label: loop {...}`
-            // Parentheses are required. `break ('label: loop {...})`
             let _: Expr = input.parse()?;
             return Err(Error::new_range(
                 label_begin..input.cursor(),
@@ -3259,17 +2799,6 @@ pub(crate) mod printing {
         mut fixup: FixupContext,
     ) {
         if needs_group {
-            // If we are surrounding the whole cond in parentheses, such as:
-            //
-            //     if (return Struct {}) {}
-            //
-            // then there is no need for parenthesizing the individual struct
-            // expressions within. On the other hand if the whole cond is not
-            // parenthesized, then print_expr must parenthesize exterior struct
-            // literals.
-            //
-            //     if x == (Struct {}) {}
-            //
             fixup = FixupContext::NONE;
         }
 
@@ -3549,8 +3078,6 @@ pub(crate) mod printing {
         if let Some(value) = &e.expr {
             print_subexpression(
                 value,
-                // Parenthesize `break 'inner: loop { break 'inner 1 } + 1`
-                //                     ^---------------------------------^
                 e.label.is_none() && classify::expr_leading_label(value),
                 tokens,
                 fixup.rightmost_subexpression_fixup(true, true, Precedence::Jump),
@@ -3754,8 +3281,6 @@ pub(crate) mod printing {
                         last.to_tokens(tokens);
                         break;
                     }
-                    // If this is not one of the valid expressions to exist in
-                    // an else clause, wrap it in a block.
                     other => {
                         token::Brace::default().surround(tokens, |tokens| {
                             print_expr(other, tokens, FixupContext::new_stmt());
@@ -3863,8 +3388,6 @@ pub(crate) mod printing {
                 inner_attrs_to_tokens(&self.attrs, tokens);
                 for (i, arm) in self.arms.iter().enumerate() {
                     arm.to_tokens(tokens);
-                    // Ensure that we have a comma after a non-block arm, except
-                    // for the last one.
                     let is_last = i == self.arms.len() - 1;
                     if !is_last
                         && classify::requires_comma_to_be_match_arm(&arm.body)
@@ -4103,8 +3626,6 @@ pub(crate) mod printing {
             outer_attrs_to_tokens(&self.attrs, tokens);
             self.paren_token.surround(tokens, |tokens| {
                 self.elems.to_tokens(tokens);
-                // If we only have one argument, we need a trailing comma to
-                // distinguish ExprTuple from ExprParen.
                 if self.elems.len() == 1 && !self.elems.trailing_punct() {
                     <Token![,]>::default().to_tokens(tokens);
                 }

@@ -38,8 +38,6 @@ int sched_getaffinity(pid_t pid, size_t set_size, cpu_set_t* set) {
     return -1;
   }
 
-  // Clear any bytes the kernel didn't touch.
-  // (The kernel returns the number of bytes written on success.)
   memset(reinterpret_cast<char*>(set) + rc, 0, set_size - rc);
   return 0;
 }

@@ -84,7 +84,7 @@ static void BM_string_memmove_overlap_dst_before_src(benchmark::State& state) {
   char* buf_aligned = GetAlignedPtrFilled(&buf, alignment, nbytes + 1, 'x');
 
   while (state.KeepRunning()) {
-    memmove(buf_aligned, buf_aligned + 1, nbytes);  // Worst-case overlap.
+    memmove(buf_aligned, buf_aligned + 1, nbytes);
   }
 
   state.SetBytesProcessed(uint64_t(state.iterations()) * uint64_t(nbytes));
@@ -99,7 +99,7 @@ static void BM_string_memmove_overlap_src_before_dst(benchmark::State& state) {
   char* buf_aligned = GetAlignedPtrFilled(&buf, alignment, nbytes + 1, 'x');
 
   while (state.KeepRunning()) {
-    memmove(buf_aligned + 1, buf_aligned, nbytes);  // Worst-case overlap.
+    memmove(buf_aligned + 1, buf_aligned, nbytes);
   }
 
   state.SetBytesProcessed(uint64_t(state.iterations()) * uint64_t(nbytes));
@@ -187,7 +187,6 @@ static void BM_string_strcat_half_copy_half_seek(benchmark::State& state) {
   const size_t src_alignment = state.range(1);
   const size_t dst_alignment = state.range(2);
 
-  // Skip sizes that don't make sense.
   if ((nbytes / 2) == 0) {
     return;
   }

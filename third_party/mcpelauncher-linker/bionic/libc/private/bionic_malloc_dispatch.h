@@ -34,7 +34,6 @@
 #include <stdio.h>
 #include <private/bionic_config.h>
 
-// Entry in malloc dispatch table.
 typedef void* (*MallocCalloc)(size_t, size_t);
 typedef void (*MallocFree)(void*);
 typedef struct mallinfo (*MallocMallinfo)();

@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// melon_updater command dispatch (path resolution and the command
-// table) lives in the Rust updater-cli crate (crates/updater-cli);
-// this file is the thin C++ wrapper/main behind the unchanged binary.
-// Subsystem operations are forwarded through one op-dispatch
-// trampoline to the existing Rust-backed C++ implementations.
 #include <cstring>
 #include <iostream>
 #include <string>
@@ -126,7 +121,7 @@ melon::update::MelonUpdaterEnvironment CliMelonEnv(
 }
 
 extern "C" char* CliOpTrampoline(const char* op, const char* input_json,
-                                 void* /*ctx*/) {
+                                 void*  ) {
   const std::string operation = op != nullptr ? op : "";
   const auto input =
       nlohmann::json::parse(input_json != nullptr ? input_json : "",
@@ -297,7 +292,7 @@ extern "C" char* CliOpTrampoline(const char* op, const char* input_json,
   return strdup(doc.dump().c_str());
 }
 
-}  // namespace
+}
 
 int main(int argc, char** argv) {
   std::vector<std::string> args;

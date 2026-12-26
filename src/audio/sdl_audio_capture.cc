@@ -91,13 +91,8 @@ SDL_AudioStream* OpenRecordingStream(SDL_AudioDeviceID device,
   return stream;
 }
 
-// Hands captured frames from SDL's audio thread to a thread of its own, which
-// runs the data callback. The callback calls into the game over JNI, and a
-// slow or re-entrant call there must not hold up SDL's thread, which
-// Shutdown waits on while holding the capture locks.
 class CaptureDelivery final {
  public:
-  // 8 frames is 80 ms of 10 ms frames; older frames are dropped past that.
   static constexpr std::size_t kSlots = 8;
 
   CaptureDelivery(std::size_t frame_bytes, AudioCaptureDataCallback callback,
@@ -111,7 +106,6 @@ class CaptureDelivery final {
 
   std::size_t frame_bytes() const { return frame_bytes_; }
   std::uint8_t* buffer() { return buffer_.data(); }
-  // Only SDL's audio thread reads into it.
   std::uint8_t* scratch() { return scratch_.data(); }
 
   void Push() {
@@ -146,8 +140,6 @@ class CaptureDelivery final {
 
   bool OnDeliveryThread() const { return t_running_delivery == this; }
 
-  // Waits out a callback already running, so none arrives after Stop()
-  // returns. A callback that stops its own capture does not wait on itself.
   void WaitIdle() {
     if (OnDeliveryThread()) {
       return;
@@ -181,8 +173,6 @@ class CaptureDelivery final {
     }
   }
 
-  // Started with pthread_create so a failure is an error, not an abort:
-  // this target builds without exceptions.
   static bool StartThread(const std::shared_ptr<CaptureDelivery>& delivery,
                           pthread_t* thread) {
     auto* owner = new (std::nothrow) std::shared_ptr<CaptureDelivery>(delivery);
@@ -215,8 +205,6 @@ class CaptureDelivery final {
   static thread_local const CaptureDelivery* t_running_delivery;
 
   static void* ThreadMain(void* argument) {
-    // The thread owns a reference, so a callback that destroys its capture
-    // does not pull the delivery state out from under it.
     std::unique_ptr<std::shared_ptr<CaptureDelivery>> owner(
         static_cast<std::shared_ptr<CaptureDelivery>*>(argument));
     (*owner)->Run();
@@ -262,7 +250,6 @@ class SdlAudioCapture final : public AudioCapture {
     device_id_ = device_id;
   }
 
-  // Under operation_mutex(). 0 is the default device.
   std::uint32_t device_id() const { return device_id_; }
 
   void MarkRegistered() { registered_ = true; }
@@ -286,7 +273,6 @@ class SdlAudioCapture final : public AudioCapture {
 
   Status Stop() override {
     Status status = StopLocked();
-    // Outside operation_mutex_: the callback being waited on may need it.
     delivery_->WaitIdle();
     return status;
   }
@@ -326,7 +312,6 @@ class SdlAudioCapture final : public AudioCapture {
         }
       }
     }
-    // Joined without the locks: a callback in flight may be waiting on them.
     delivery_->Stop();
     if (delivery_started_) {
       delivery_started_ = false;
@@ -340,7 +325,6 @@ class SdlAudioCapture final : public AudioCapture {
 
   std::mutex &operation_mutex() { return operation_mutex_; }
 
-  // The registry and operation mutexes are held throughout a migration.
   Status PrepareSwitch(std::uint32_t id) {
     SDL_AudioSpec spec{};
     spec.format = ToSdlFormat(output_spec_.format);
@@ -357,7 +341,6 @@ class SdlAudioCapture final : public AudioCapture {
   Status PauseForSwitch() {
     if (!SDL_PauseAudioStreamDevice(stream_))
       return SdlError("pause old microphone");
-    // Wait for an in-flight callback before the replacement can use scratch.
     if (!SDL_LockAudioStream(stream_))
       return SdlError("lock old microphone");
     SDL_UnlockAudioStream(stream_);
@@ -393,8 +376,8 @@ class SdlAudioCapture final : public AudioCapture {
 
   static void SDLCALL OnAudioAvailable(void* userdata,
                                        SDL_AudioStream* stream,
-                                       int /*additional_amount*/,
-                                       int /*total_amount*/) {
+                                       int  ,
+                                       int  ) {
     auto* capture = static_cast<SdlAudioCapture*>(userdata);
     if (capture == nullptr || stream == nullptr ||
         capture->stopping_.load(std::memory_order_acquire) ||
@@ -435,7 +418,7 @@ class SdlAudioCapture final : public AudioCapture {
   bool registered_ = false;
 };
 
-}  // namespace
+}
 
 Status ListSdlRecordingDevices(std::vector<SdlRecordingDevice>* devices) {
   if (devices == nullptr) {
@@ -552,7 +535,6 @@ Status ConfigureSdlRecordingDevice(
   std::uint32_t recording_device_id = 0;
   status = ResolveSdlRecordingDevice(requested, *available_devices,
                                      &recording_device_id, resolved_name);
-  // An unplugged or renamed mic must not stop the game from starting.
   if (status.code() == StatusCode::kUnavailable) {
     std::fprintf(stderr, "[melon][audio] %s; using the default input\n",
                  status.message().c_str());
@@ -697,7 +679,6 @@ Status SwitchSdlRecordingDevice(std::uint32_t recording_device_id,
   locks.reserve(state.live_captures.size());
   for (auto *capture : state.live_captures)
     locks.emplace_back(capture->operation_mutex());
-  // Roblox's menu switches directly and again through the config it writes.
   if (state.configured_device_id == resolved_id &&
       std::all_of(state.live_captures.begin(), state.live_captures.end(),
                   [resolved_id](SdlAudioCapture *capture) {
@@ -707,7 +688,6 @@ Status SwitchSdlRecordingDevice(std::uint32_t recording_device_id,
     *resolved_name = name;
     return Status::Ok();
   }
-  // Keep the old streams alive until every replacement is ready and running.
   for (auto *capture : state.live_captures) {
     status = capture->PrepareSwitch(resolved_id);
     if (!status.ok())
@@ -762,4 +742,4 @@ std::mutex& SdlAudioDeviceOpenMutex() {
   return mutex;
 }
 
-}  // namespace melon::audio
+}

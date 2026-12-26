@@ -43,16 +43,10 @@ struct test_struct_nominal {
   ssize_t value;
 };
 
-/*
- * this one has size below allocator cap which is 2*sizeof(void*)
- */
 struct test_struct_small {
   char dummy_str[5];
 };
 
-/*
- * 1009 byte struct (1009 is prime)
- */
 struct test_struct_larger {
   char dummy_str[1009];
 };
@@ -69,7 +63,6 @@ TEST(linker_allocator, test_nominal) {
   test_struct_nominal* ptr2 = allocator.alloc();
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(ptr2) % 16);
   ASSERT_TRUE(ptr2 != nullptr);
-  // they should be next to each other.
   ASSERT_EQ(reinterpret_cast<uint8_t*>(ptr1)+16, reinterpret_cast<uint8_t*>(ptr2));
 
   ptr1->value = 42;
@@ -88,7 +81,7 @@ TEST(linker_allocator, test_small) {
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(ptr1) % 16);
   ASSERT_TRUE(ptr2 != nullptr);
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(ptr2) % 16);
-  ASSERT_EQ(ptr1+16, ptr2); // aligned to 16
+  ASSERT_EQ(ptr1+16, ptr2);
 }
 
 TEST(linker_allocator, test_larger) {
@@ -104,7 +97,6 @@ TEST(linker_allocator, test_larger) {
 
   ASSERT_EQ(reinterpret_cast<uint8_t*>(ptr1) + 1024, reinterpret_cast<uint8_t*>(ptr2));
 
-  // lets allocate until we reach next page.
   size_t n = kPageSize/sizeof(test_struct_larger) + 1 - 2;
 
   for (size_t i=0; i<n; ++i) {
@@ -119,7 +111,6 @@ TEST(linker_allocator, test_larger) {
 static void protect_all() {
   LinkerTypeAllocator<test_struct_larger> allocator;
 
-  // number of allocs to reach the end of first page
   size_t n = kPageSize/sizeof(test_struct_larger) - 1;
   test_struct_larger* page1_ptr = allocator.alloc();
 
@@ -130,14 +121,12 @@ static void protect_all() {
   test_struct_larger* page2_ptr = allocator.alloc();
   allocator.protect_all(PROT_READ);
   allocator.protect_all(PROT_READ | PROT_WRITE);
-  // check access
   page2_ptr->dummy_str[23] = 27;
   page1_ptr->dummy_str[13] = 11;
 
   allocator.protect_all(PROT_READ);
   fprintf(stderr, "trying to access protected page");
 
-  // this should result in segmentation fault
   page1_ptr->dummy_str[11] = 7;
 }
 

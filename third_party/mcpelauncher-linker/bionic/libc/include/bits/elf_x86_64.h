@@ -1,9 +1,7 @@
-/*	$NetBSD: elf_machdep.h,v 1.5 2016/02/02 20:13:59 christos Exp $	*/
 
 #ifndef _X86_64_ELF_MACHDEP_H_
 #define _X86_64_ELF_MACHDEP_H_
 
-/* x86-64 relocations */
 
 #define R_X86_64_NONE		0
 #define R_X86_64_64		1
@@ -22,7 +20,6 @@
 #define R_X86_64_8		14
 #define R_X86_64_PC8		15
 
-/* TLS relocations */
 #define R_X86_64_DTPMOD64	16
 #define R_X86_64_DTPOFF64	17
 #define R_X86_64_TPOFF64	18

@@ -30,9 +30,6 @@
 
 #include <async_safe/log.h>
 
-// =============================================================================
-// log functions
-// =============================================================================
 #define debug_log(format, ...) \
   async_safe_format_log(ANDROID_LOG_DEBUG, "malloc_debug", (format), ##__VA_ARGS__)
 #define error_log(format, ...) \

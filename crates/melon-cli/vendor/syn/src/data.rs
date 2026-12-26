@@ -10,47 +10,30 @@ use crate::ty::Type;
 use alloc::vec::Vec;
 
 ast_struct! {
-    /// An enum variant.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct Variant {
         pub attrs: Vec<Attribute>,
 
-        /// Name of the variant.
         pub ident: Ident,
 
-        /// Content stored in the variant.
         pub fields: Fields,
 
-        /// Explicit discriminant: `Variant = 1`
         pub discriminant: Option<(Token![=], Expr)>,
     }
 }
 
 ast_enum_of_structs! {
-    /// Data stored within an enum variant or struct.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub enum Fields {
-        /// Named fields of a struct or struct variant such as `Point { x: f64,
-        /// y: f64 }`.
         Named(FieldsNamed),
 
-        /// Unnamed fields of a tuple struct or tuple variant such as `Some(T)`.
         Unnamed(FieldsUnnamed),
 
-        /// Unit struct or unit variant such as `None`.
         Unit,
     }
 }
 
 ast_struct! {
-    /// Named fields of a struct or struct variant such as `Point { x: f64,
-    /// y: f64 }`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct FieldsNamed {
         pub brace_token: token::Brace,
@@ -59,7 +42,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Unnamed fields of a tuple struct or tuple variant such as `Some(T)`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct FieldsUnnamed {
         pub paren_token: token::Paren,
@@ -68,9 +50,6 @@ ast_struct! {
 }
 
 impl Fields {
-    /// Get an iterator over the borrowed [`Field`] items in this object. This
-    /// iterator can be used to iterate over a named or unnamed struct or
-    /// variant's fields uniformly.
     pub fn iter(&self) -> punctuated::Iter<Field> {
         match self {
             Fields::Unit => crate::punctuated::empty_punctuated_iter(),
@@ -79,9 +58,6 @@ impl Fields {
         }
     }
 
-    /// Get an iterator over the mutably borrowed [`Field`] items in this
-    /// object. This iterator can be used to iterate over a named or unnamed
-    /// struct or variant's fields uniformly.
     pub fn iter_mut(&mut self) -> punctuated::IterMut<Field> {
         match self {
             Fields::Unit => crate::punctuated::empty_punctuated_iter_mut(),
@@ -90,7 +66,6 @@ impl Fields {
         }
     }
 
-    /// Returns the number of fields.
     pub fn len(&self) -> usize {
         match self {
             Fields::Unit => 0,
@@ -99,7 +74,6 @@ impl Fields {
         }
     }
 
-    /// Returns `true` if there are zero fields.
     pub fn is_empty(&self) -> bool {
         match self {
             Fields::Unit => true,
@@ -109,38 +83,6 @@ impl Fields {
     }
 
     return_impl_trait! {
-        /// Get an iterator over the fields of a struct or variant as [`Member`]s.
-        /// This iterator can be used to iterate over a named or unnamed struct or
-        /// variant's fields uniformly.
-        ///
-        /// # Example
-        ///
-        /// The following is a simplistic [`Clone`] derive for structs. (A more
-        /// complete implementation would additionally want to infer trait bounds on
-        /// the generic type parameters.)
-        ///
-        /// ```
-        /// # use quote::quote;
-        /// #
-        /// fn derive_clone(input: &syn::ItemStruct) -> proc_macro2::TokenStream {
-        ///     let ident = &input.ident;
-        ///     let members = input.fields.members();
-        ///     let (impl_generics, ty_generics, where_clause) = input.generics.split_for_impl();
-        ///     quote! {
-        ///         impl #impl_generics Clone for #ident #ty_generics #where_clause {
-        ///             fn clone(&self) -> Self {
-        ///                 Self {
-        ///                     #(#members: self.#members.clone()),*
-        ///                 }
-        ///             }
-        ///         }
-        ///     }
-        /// }
-        /// ```
-        ///
-        /// For structs with named fields, it produces an expression like `Self { a:
-        /// self.a.clone() }`. For structs with unnamed fields, `Self { 0:
-        /// self.0.clone() }`. And for unit structs, `Self {}`.
         pub fn members(&self) -> impl Iterator<Item = Member> + Clone + '_ [Members] {
             Members {
                 fields: self.iter(),
@@ -182,19 +124,14 @@ impl<'a> IntoIterator for &'a mut Fields {
 }
 
 ast_struct! {
-    /// A field of a struct or enum variant.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct Field {
         pub attrs: Vec<Attribute>,
 
         pub vis: Visibility,
 
-        /// (Non-exhaustive) Additional optional information about a field.
         pub modifiers: FieldModifiers,
 
-        /// Name of the field, if any.
-        ///
-        /// Fields of tuple structs have no names.
         pub ident: Option<Ident>,
 
         pub colon_token: Option<Token![:]>,
@@ -206,16 +143,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Additional optional information about a field.
-    ///
-    /// This data structure may grow to accommodate future Rust language
-    /// changes, including the following in-progress RFCs:
-    ///
-    /// - [RFC 3323] "Restrictions", such as `mut(crate)`
-    /// - [RFC 3458] "Unsafe fields"
-    ///
-    /// [RFC 3323]: https://rust-lang.github.io/rfcs/3323-restrictions.html
-    /// [RFC 3458]: https://github.com/rust-lang/rfcs/pull/3458
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     #[non_exhaustive]
     pub struct FieldModifiers {}
@@ -355,7 +282,6 @@ pub(crate) mod parsing {
     }
 
     impl Field {
-        /// Parses a named (braced struct) field.
         #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
         pub fn parse_named(input: ParseStream) -> Result<Self> {
             let attrs = input.call(Attribute::parse_outer)?;
@@ -401,7 +327,6 @@ pub(crate) mod parsing {
             })
         }
 
-        /// Parses an unnamed (tuple struct) field.
         #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
         pub fn parse_unnamed(input: ParseStream) -> Result<Self> {
             let attrs = input.call(Attribute::parse_outer)?;

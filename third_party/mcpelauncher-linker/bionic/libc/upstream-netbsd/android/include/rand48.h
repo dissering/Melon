@@ -1,4 +1,3 @@
-/*	$NetBSD: rand48.h,v 1.6 2011/05/18 19:36:36 dsl Exp $	*/
 
 /*
  * Copyright (c) 1993 Martin Birgmeier
@@ -31,4 +30,4 @@ __LIBC_HIDDEN__ unsigned short	__rand48_add;
 #define	RAND48_MULT_2	(0x0005)
 #define	RAND48_ADD	(0x000b)
 
-#endif /* _RAND48_H_ */
+#endif

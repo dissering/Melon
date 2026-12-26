@@ -1,7 +1,3 @@
-// Inert XrActions implementation for non-VR builds. The public header is
-// OpenXR-free (opaque Impl pointer), so these definitions let OpenXrBackend
-// hold an XrActions member and link without the OpenXR SDK. Every entry point
-// is a no-op: a non-VR build has no session, no runtime and no controllers.
 #include "melon/vr/xr_actions.h"
 
 namespace melon::vr {
@@ -50,4 +46,4 @@ void XrActions::NoteProfileChanged() {}
 
 std::string XrActions::ActiveProfile(int) const { return {}; }
 
-} // namespace melon::vr
+}

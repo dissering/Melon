@@ -1,4 +1,3 @@
-/*	$NetBSD: assertions.h,v 1.5 2009/04/12 17:07:16 christos Exp $	*/
 
 /*
  * Copyright (C) 2004, 2005, 2008  Internet Systems Consortium, Inc. ("ISC")
@@ -17,9 +16,6 @@
  * PERFORMANCE OF THIS SOFTWARE.
  */
 
-/*
- * Id: assertions.h,v 1.5 2008/11/14 02:36:51 marka Exp
- */
 
 #ifndef ASSERTIONS_H
 #define ASSERTIONS_H		1
@@ -31,7 +27,6 @@ typedef enum {
 typedef void (*assertion_failure_callback)(const char *, int, assertion_type,
 					   const char *, int);
 
-/* coverity[+kill] */
 extern assertion_failure_callback __assertion_failed;
 void set_assertion_failure_callback(assertion_failure_callback f);
 const char *assertion_type_to_text(assertion_type type);
@@ -66,7 +61,7 @@ const char *assertion_type_to_text(assertion_type type);
 #ifndef CHECK_INVARIANT
 #define CHECK_INVARIANT		1
 #endif
-#endif	/* _DIAGNOSTIC */
+#endif
 
 #if CHECK_REQUIRE != 0
 #define REQUIRE(cond) \
@@ -80,7 +75,7 @@ const char *assertion_type_to_text(assertion_type type);
 #else
 #define REQUIRE(cond)		((void) (cond))
 #define REQUIRE_ERR(cond)	((void) (cond))
-#endif /* CHECK_REQUIRE */
+#endif
 
 #if CHECK_ENSURE != 0
 #define ENSURE(cond) \
@@ -94,7 +89,7 @@ const char *assertion_type_to_text(assertion_type type);
 #else
 #define ENSURE(cond)		((void) (cond))
 #define ENSURE_ERR(cond)	((void) (cond))
-#endif /* CHECK_ENSURE */
+#endif
 
 #if CHECK_INSIST != 0
 #define INSIST(cond) \
@@ -109,11 +104,11 @@ const char *assertion_type_to_text(assertion_type type);
 #if !defined(__lint__)
 #define INSIST(cond)		((void) (cond))
 #define INSIST_ERR(cond)	((void) (cond))
-#else /* !__lint__ */
+#else
 #define INSIST(cond)
 #define INSIST_ERR(cond)
-#endif /* !__lint__ */
-#endif /* CHECK_INSIST */
+#endif
+#endif
 
 #if CHECK_INVARIANT != 0
 #define INVARIANT(cond) \
@@ -127,6 +122,5 @@ const char *assertion_type_to_text(assertion_type type);
 #else
 #define INVARIANT(cond)		((void) (cond))
 #define INVARIANT_ERR(cond)	((void) (cond))
-#endif /* CHECK_INVARIANT */
-#endif /* ASSERTIONS_H */
-/*! \file */
+#endif
+#endif

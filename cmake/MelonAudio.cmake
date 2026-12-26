@@ -7,7 +7,6 @@ get_filename_component(MELON_AUDIO_ROOT
   "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE
 )
 
-# SDL 3.4 provides the callback needed for OpenSL buffer completion.
 find_package(SDL3 3.4 REQUIRED CONFIG)
 find_package(Threads REQUIRED)
 
@@ -105,7 +104,6 @@ target_link_libraries(melon_audio INTERFACE
 )
 add_library(Melon::Audio ALIAS melon_audio)
 
-# Desktop builds use opensl_abi.h when NDK headers are unavailable.
 find_path(MELON_OPENSL_CORE_INCLUDE_DIR SLES/OpenSLES.h)
 find_path(MELON_OPENSL_ANDROID_INCLUDE_DIR SLES/OpenSLES_Android.h)
 if(MELON_OPENSL_CORE_INCLUDE_DIR AND MELON_OPENSL_ANDROID_INCLUDE_DIR)

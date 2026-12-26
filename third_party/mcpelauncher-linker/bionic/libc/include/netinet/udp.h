@@ -36,13 +36,13 @@
 
 struct udphdr {
     __extension__ union {
-        struct /* BSD names */ {
+        struct   {
             u_int16_t uh_sport;
             u_int16_t uh_dport;
             u_int16_t uh_ulen;
             u_int16_t uh_sum;
         };
-        struct /* Linux names */ {
+        struct   {
             u_int16_t source;
             u_int16_t dest;
             u_int16_t len;
@@ -51,4 +51,4 @@ struct udphdr {
     };
 };
 
-#endif /* _NETINET_UDP_H */
+#endif

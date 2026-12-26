@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The timed exclusive lock lives in the Rust update-state crate
-// (crates/update-state); this file is the thin C++ wrapper behind the
-// unchanged header API.
 #include "update/file_lock.h"
 
 #include <string>
@@ -32,4 +29,4 @@ bool LockExclusiveWithin(int descriptor, std::chrono::milliseconds wait,
   return false;
 }
 
-}  // namespace melon::update
+}

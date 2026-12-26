@@ -48,9 +48,6 @@ strtok_r(char *s, const char *delim, char **last)
 	if (s == NULL && (s = *last) == NULL)
 		return (NULL);
 
-	/*
-	 * Skip (span) leading delimiters (s += strspn(s, delim), sort of).
-	 */
 cont:
 	c = *s++;
 	for (spanp = delim; (sc = *spanp++) != 0;) {
@@ -58,16 +55,12 @@ cont:
 			goto cont;
 	}
 
-	if (c == 0) {		/* no non-delimiter characters */
+	if (c == 0) {
 		*last = NULL;
 		return (NULL);
 	}
 	tok = s - 1;
 
-	/*
-	 * Scan token (scan for delimiters: s += strcspn(s, delim), sort of).
-	 * Note that delim must have one NUL; we stop if we see that, too.
-	 */
 	for (;;) {
 		c = *s++;
 		spanp = delim;
@@ -82,6 +75,5 @@ cont:
 			}
 		} while (sc != 0);
 	}
-	/* NOTREACHED */
 }
 DEF_WEAK(strtok_r);

@@ -1,6 +1,3 @@
-// The servers you played on, newest first, in <state>/servers.json (0600). The
-// game adds one when it joins a server. Writers take a lock and replace the
-// file whole.
 
 #ifndef MELON_RUNTIME_SERVER_HISTORY_H_
 #define MELON_RUNTIME_SERVER_HISTORY_H_
@@ -24,7 +21,6 @@ struct PastServer {
   std::string place_name;
   std::string icon_url;
   std::string region;
-  // The file is 0600 because of these codes.
   std::string join_type;
   std::string access_code;
   std::string link_code;
@@ -45,14 +41,8 @@ std::optional<int> ParseServerHistoryLimit(std::string_view value);
 std::filesystem::path ServerHistoryFile(const std::filesystem::path& state_root);
 ServerList ReadServerHistory(const std::filesystem::path& file);
 
-// Replaces the entry with the same place and job id, keeping its name, icon and
-// region when `server` has none, and its join and codes when `server` is
-// neither public nor has a code; the list is cut to `keep`, oldest servers
-// that cannot be rejoined first.
 void AddServer(ServerList& list, PastServer server, std::size_t keep);
 
-// Leaves a file it cannot read alone and returns false; one that doesn't parse
-// is kept beside it as <file>.bad.
 bool UpdateServerHistory(const std::filesystem::path& file,
                          const std::function<void(ServerList&)>& change,
                          std::string* error);
@@ -60,16 +50,14 @@ bool UpdateServerHistory(const std::filesystem::path& file,
 std::string RejoinLink(const PastServer& server);
 bool CanRejoin(const PastServer& server);
 
-// A web link others can join `server` with, or empty when there is none.
 std::string InviteLink(const PastServer& server);
 
-// Roblox's "! Joining game '<job>' place <id> at <address>" line.
 struct GameJoinLine {
   std::string job_id;
   std::int64_t place_id = 0;
 };
 std::optional<GameJoinLine> ParseGameJoinLog(std::string_view message);
 
-}  // namespace melon::session
+}
 
-#endif  // MELON_RUNTIME_SERVER_HISTORY_H_
+#endif

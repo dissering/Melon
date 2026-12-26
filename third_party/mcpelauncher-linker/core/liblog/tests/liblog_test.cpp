@@ -34,7 +34,7 @@
 #include <android-base/macros.h>
 #include <android-base/scopeguard.h>
 #include <android-base/stringprintf.h>
-#ifdef __ANDROID__  // includes sys/properties.h which does not exist outside
+#ifdef __ANDROID__
 #include <cutils/properties.h>
 #endif
 #include <gtest/gtest.h>
@@ -46,12 +46,7 @@
 
 using android::base::make_scope_guard;
 
-// #define ENABLE_FLAKY_TESTS
 
-// enhanced version of LOG_FAILURE_RETRY to add support for EAGAIN and
-// non-syscall libs. Since we are only using this in the emergency of
-// a signal to stuff a terminating code into the logs, we will spin rather
-// than try a usleep.
 #define LOG_FAILURE_RETRY(exp)                                           \
   ({                                                                     \
     typeof(exp) _rc;                                                     \
@@ -62,21 +57,10 @@ using android::base::make_scope_guard;
     _rc;                                                                 \
   })
 
-// std::unique_ptr doesn't let you provide a pointer to a deleter (android_logger_list_close()) if
-// the type (struct logger_list) is an incomplete type, so we create ListCloser instead.
 struct ListCloser {
   void operator()(struct logger_list* list) { android_logger_list_close(list); }
 };
 
-// This function is meant to be used for most log tests, it does the following:
-// 1) Open the log_buffer with a blocking reader
-// 2) Write the messages via write_messages
-// 3) Set an alarm for 2 seconds as a timeout
-// 4) Read until check_message returns true, which should be used to indicate the target message
-//    is found
-// 5) Open log_buffer with a non_blocking reader and dump all messages
-// 6) Count the number of times check_messages returns true for these messages and assert it's
-//    only 1.
 template <typename FWrite, typename FCheck>
 static void RunLogTests(log_id_t log_buffer, FWrite write_messages, FCheck check_message) {
   pid_t pid = getpid();
@@ -97,7 +81,6 @@ static void RunLogTests(log_id_t log_buffer, FWrite write_messages, FCheck check
     ASSERT_EQ(log_buffer, log_msg.id());
     ASSERT_EQ(pid, log_msg.entry.pid);
 
-    // TODO: Should this be an assert?
     if (log_msg.msg() == nullptr) {
       continue;
     }
@@ -121,7 +104,6 @@ static void RunLogTests(log_id_t log_buffer, FWrite write_messages, FCheck check
     ASSERT_EQ(log_buffer, log_msg.id());
     ASSERT_EQ(pid, log_msg.entry.pid);
 
-    // TODO: Should this be an assert?
     if (log_msg.msg() == nullptr) {
       continue;
     }
@@ -166,11 +148,11 @@ static bool isPmsgActive() {
 
   std::string myPidFds =
       popenToString(android::base::StringPrintf("ls -l /proc/%d/fd", pid));
-  if (myPidFds.length() == 0) return true;  // guess it is?
+  if (myPidFds.length() == 0) return true;
 
   return std::string::npos != myPidFds.find(" -> /dev/pmsg0");
 }
-#endif /* NO_PSTORE */
+#endif
 
 static bool isLogdwActive() {
   std::string logdwSignature =
@@ -193,9 +175,6 @@ static bool isLogdwActive() {
       "sed -n 's/.* \\([0-9][0-9]*\\)$/ -> socket:[\\1]/p'");
   if (allLogdwEndpoints.length() == 0) return true;
 
-  // NB: allLogdwEndpoints has some false positives in it, but those
-  // strangers do not overlap with the simplistic activities inside this
-  // test suite.
 
   pid_t pid = getpid();
 
@@ -203,7 +182,6 @@ static bool isLogdwActive() {
       popenToString(android::base::StringPrintf("ls -l /proc/%d/fd", pid));
   if (myPidFds.length() == 0) return true;
 
-  // NB: fgrep with multiple strings is broken in Android
   for (beginning = 0;
        (end = allLogdwEndpoints.find('\n', beginning)) != std::string::npos;
        beginning = end + 1) {
@@ -224,14 +202,13 @@ TEST(liblog, __android_log_btwrite__android_logger_list_read) {
 
   auto write_function = [&] {
     EXPECT_LT(0, __android_log_btwrite(0, EVENT_TYPE_LONG, &ts, sizeof(ts)));
-    // Check that we can close and reopen the logger
     bool logdwActiveAfter__android_log_btwrite;
     if (getuid() == AID_ROOT) {
       tested__android_log_close = true;
 #ifndef NO_PSTORE
       bool pmsgActiveAfter__android_log_btwrite = isPmsgActive();
       EXPECT_TRUE(pmsgActiveAfter__android_log_btwrite);
-#endif /* NO_PSTORE */
+#endif
       logdwActiveAfter__android_log_btwrite = isLogdwActive();
       EXPECT_TRUE(logdwActiveAfter__android_log_btwrite);
     } else if (!tested__android_log_close) {
@@ -242,7 +219,7 @@ TEST(liblog, __android_log_btwrite__android_logger_list_read) {
 #ifndef NO_PSTORE
       bool pmsgActiveAfter__android_log_close = isPmsgActive();
       EXPECT_FALSE(pmsgActiveAfter__android_log_close);
-#endif /* NO_PSTORE */
+#endif
       bool logdwActiveAfter__android_log_close = isLogdwActive();
       EXPECT_FALSE(logdwActiveAfter__android_log_close);
     }
@@ -253,7 +230,7 @@ TEST(liblog, __android_log_btwrite__android_logger_list_read) {
 #ifndef NO_PSTORE
       bool pmsgActiveAfter__android_log_btwrite = isPmsgActive();
       EXPECT_TRUE(pmsgActiveAfter__android_log_btwrite);
-#endif /* NO_PSTORE */
+#endif
       logdwActiveAfter__android_log_btwrite = isLogdwActive();
       EXPECT_TRUE(logdwActiveAfter__android_log_btwrite);
     }
@@ -507,13 +484,7 @@ TEST(liblog, __android_log_buf_write_and_print__newline_space_prefix) {
 static unsigned signaled;
 static log_time signal_time;
 
-/*
- *  Strictly, we are not allowed to log messages in a signal context, but we
- * do make an effort to keep the failure surface minimized, and this in-effect
- * should catch any regressions in that effort. The odds of a logged message
- * in a signal handler causing a lockup problem should be _very_ small.
- */
-static void caught_blocking_signal(int /*signum*/) {
+static void caught_blocking_signal(int  ) {
   unsigned long long v = 0xDEADBEEFA55A0000ULL;
 
   v += getpid() & 0xFFFF;
@@ -527,7 +498,6 @@ static void caught_blocking_signal(int /*signum*/) {
   LOG_FAILURE_RETRY(__android_log_btwrite(0, EVENT_TYPE_LONG, &v, sizeof(v)));
 }
 
-// Fill in current process user and system time in 10ms increments
 static void get_ticks(unsigned long long* uticks, unsigned long long* sticks) {
   *uticks = *sticks = 0;
 
@@ -644,7 +614,6 @@ TEST(liblog, android_logger_list_read__cpu_signal) {
   unsigned long long sticks_end;
   get_ticks(&uticks_end, &sticks_end);
 
-  // Less than 1% in either user or system time, or both
   const unsigned long long one_percent_ticks = alarm_time;
   unsigned long long user_ticks = uticks_end - uticks_start;
   unsigned long long system_ticks = sticks_end - sticks_start;
@@ -657,14 +626,9 @@ TEST(liblog, android_logger_list_read__cpu_signal) {
 }
 
 #ifdef __ANDROID__
-/*
- *  Strictly, we are not allowed to log messages in a signal context, the
- * correct way to handle this is to ensure the messages are constructed in
- * a thread; the signal handler should only unblock the thread.
- */
 static sem_t thread_trigger;
 
-static void caught_blocking_thread(int /*signum*/) {
+static void caught_blocking_thread(int  ) {
   sem_post(&thread_trigger);
 }
 
@@ -801,7 +765,6 @@ TEST(liblog, android_logger_list_read__cpu_thread) {
   unsigned long long sticks_end;
   get_ticks(&uticks_end, &sticks_end);
 
-  // Less than 1% in either user or system time, or both
   const unsigned long long one_percent_ticks = alarm_time;
   unsigned long long user_ticks = uticks_end - uticks_start;
   unsigned long long system_ticks = sticks_end - sticks_start;
@@ -812,7 +775,7 @@ TEST(liblog, android_logger_list_read__cpu_thread) {
   GTEST_LOG_(INFO) << "This test does nothing.\n";
 #endif
 }
-#endif  // ENABLE_FLAKY_TESTS
+#endif
 
 static const char max_payload_buf[] =
     "LEONATO\n\
@@ -1018,9 +981,7 @@ TEST(liblog, __android_log_buf_print__maxtag) {
       fflush(stderr);
       int printLogLine =
           android_log_printLogLine(logformat, fileno(stderr), &entry);
-      // Legacy tag truncation
       EXPECT_LE(128, printLogLine);
-      // Measured maximum if we try to print part of the tag as message
       EXPECT_GT(LOGGER_ENTRY_MAX_PAYLOAD * 13 / 8, printLogLine);
     }
     android_log_format_free(logformat);
@@ -1033,9 +994,6 @@ TEST(liblog, __android_log_buf_print__maxtag) {
 #endif
 }
 
-// TODO: This test is tautological. android_logger_list_read() calls recv() with
-// LOGGER_ENTRY_MAX_PAYLOAD as its size argument, so it's not possible for this test to read a
-// payload larger than that size.
 TEST(liblog, too_big_payload) {
 #ifdef __ANDROID__
   pid_t pid = getpid();
@@ -1069,10 +1027,8 @@ TEST(liblog, too_big_payload) {
     }
 
     ssize_t len = left - data + 1;
-    // Check that we don't see any entries larger than the max payload.
     EXPECT_LE(static_cast<size_t>(len), LOGGER_ENTRY_MAX_PAYLOAD - sizeof(big_payload_tag));
 
-    // Once we've found our expected entry, break.
     if (len == LOGGER_ENTRY_MAX_PAYLOAD - sizeof(big_payload_tag)) {
       *found = true;
     }
@@ -1111,7 +1067,6 @@ TEST(liblog, dual_reader) {
   alarm(2);
   auto alarm_guard = android::base::make_scope_guard([] { alarm(0); });
 
-  // Wait until we see all messages with the blocking reader.
   int count1 = 0;
   int count2 = 0;
 
@@ -1127,7 +1082,6 @@ TEST(liblog, dual_reader) {
     }
   }
 
-  // Test again with the nonblocking reader.
   auto logger_list_non_block1 =
       std::unique_ptr<struct logger_list, ListCloser>{android_logger_list_open(
           LOG_ID_MAIN, ANDROID_LOG_RDONLY | ANDROID_LOG_NONBLOCK, expected_count1, pid)};
@@ -1216,23 +1170,20 @@ TEST(liblog, filterRule) {
   EXPECT_TRUE(
       android_log_shouldPrintLine(p_format, "crap", ANDROID_LOG_VERBOSE) > 0);
 
-  // invalid expression
   EXPECT_TRUE(android_log_addFilterRule(p_format, "random:z") < 0);
   EXPECT_TRUE(checkPriForTag(p_format, tag, ANDROID_LOG_WARN));
   EXPECT_TRUE(android_log_shouldPrintLine(p_format, tag, ANDROID_LOG_DEBUG) ==
               0);
 
-  // Issue #550946
   EXPECT_TRUE(android_log_addFilterString(p_format, " ") == 0);
   EXPECT_TRUE(checkPriForTag(p_format, tag, ANDROID_LOG_WARN));
 
-  // note trailing space
   EXPECT_TRUE(android_log_addFilterString(p_format, "*:s random:d ") == 0);
   EXPECT_TRUE(checkPriForTag(p_format, tag, ANDROID_LOG_DEBUG));
 
   EXPECT_TRUE(android_log_addFilterString(p_format, "*:s random:z") < 0);
 
-#if 0  // bitrot, seek update
+#if 0
     char defaultBuffer[512];
 
     android_log_formatLogLine(p_format,
@@ -1250,8 +1201,7 @@ TEST(liblog, is_loggable) {
 #ifdef __ANDROID__
   static const char tag[] = "is_loggable";
   static const char log_namespace[] = "persist.log.tag.";
-  static const size_t base_offset = 8; /* skip "persist." */
-  // sizeof("string") = strlen("string") + 1
+  static const size_t base_offset = 8;
   char key[sizeof(log_namespace) + sizeof(tag) - 1];
   char hold[4][PROP_VALUE_MAX];
   static const struct {
@@ -1261,10 +1211,9 @@ TEST(liblog, is_loggable) {
       {ANDROID_LOG_VERBOSE, 'v'}, {ANDROID_LOG_DEBUG, 'd'},
       {ANDROID_LOG_INFO, 'i'},    {ANDROID_LOG_WARN, 'w'},
       {ANDROID_LOG_ERROR, 'e'},   {ANDROID_LOG_FATAL, 'a'},
-      {ANDROID_LOG_SILENT, 's'},  {-2, 'g'},  // Illegal value, resort to default
+      {ANDROID_LOG_SILENT, 's'},  {-2, 'g'},
   };
 
-  // Set up initial test condition
   memset(hold, 0, sizeof(hold));
   snprintf(key, sizeof(key), "%s%s", log_namespace, tag);
   property_get(key, hold[0], "");
@@ -1278,7 +1227,6 @@ TEST(liblog, is_loggable) {
   property_get(key, hold[3], "");
   property_set(key + base_offset, "");
 
-  // All combinations of level and defaults
   for (size_t i = 0; i < (sizeof(levels) / sizeof(levels[0])); ++i) {
     if (levels[i].level == -2) {
       continue;
@@ -1312,7 +1260,6 @@ TEST(liblog, is_loggable) {
     }
   }
 
-  // All combinations of level and tag and global properties
   for (size_t i = 0; i < (sizeof(levels) / sizeof(levels[0])); ++i) {
     if (levels[i].level == -2) {
       continue;
@@ -1440,7 +1387,6 @@ TEST(liblog, is_loggable) {
     }
   }
 
-  // All combinations of level and tag properties, but with global set to INFO
   strcpy(key, log_namespace);
   key[sizeof(log_namespace) - 2] = '\0';
   usleep(20000);
@@ -1462,7 +1408,7 @@ TEST(liblog, is_loggable) {
       bool android_log_is_loggable = __android_log_is_loggable_len(
           levels[i].level, tag, strlen(tag), ANDROID_LOG_DEBUG);
       if ((levels[i].level < levels[j].level) || (levels[j].level == -1) ||
-          ((levels[i].level < ANDROID_LOG_INFO)  // Yes INFO
+          ((levels[i].level < ANDROID_LOG_INFO)
            && (levels[j].level == -2))) {
         if (android_log_is_loggable) {
           fprintf(stderr, "\n");
@@ -1491,7 +1437,7 @@ TEST(liblog, is_loggable) {
       android_log_is_loggable = __android_log_is_loggable_len(
           levels[i].level, tag, strlen(tag), ANDROID_LOG_DEBUG);
       if ((levels[i].level < levels[j].level) || (levels[j].level == -1) ||
-          ((levels[i].level < ANDROID_LOG_INFO)  // Yes INFO
+          ((levels[i].level < ANDROID_LOG_INFO)
            && (levels[j].level == -2))) {
         if (android_log_is_loggable) {
           fprintf(stderr, "\n");
@@ -1516,7 +1462,6 @@ TEST(liblog, is_loggable) {
     }
   }
 
-  // reset parms
   snprintf(key, sizeof(key), "%s%s", log_namespace, tag);
   usleep(20000);
   property_set(key, hold[0]);
@@ -1529,14 +1474,10 @@ TEST(liblog, is_loggable) {
   GTEST_LOG_(INFO) << "This test does nothing.\n";
 #endif
 }
-#endif  // ENABLE_FLAKY_TESTS
+#endif
 
 #ifdef ENABLE_FLAKY_TESTS
-// Following tests the specific issues surrounding error handling wrt logd.
-// Kills logd and toss all collected data, equivalent to logcat -b all -c,
-// except we also return errors to the logging callers.
 #ifdef __ANDROID__
-// helper to liblog.enoent to count end-to-end matching logging messages.
 static int count_matching_ts(log_time ts) {
   usleep(1000000);
 
@@ -1563,7 +1504,6 @@ static int count_matching_ts(log_time ts) {
     log_time tx(reinterpret_cast<char*>(&eventData->payload.data));
     if (ts != tx) continue;
 
-    // found event message with matching timestamp signature in payload
     ++count;
   }
   android_logger_list_close(logger_list);
@@ -1582,25 +1522,9 @@ TEST(liblog, enoent) {
   EXPECT_LT(0, __android_log_btwrite(0, EVENT_TYPE_LONG, &ts, sizeof(ts)));
   EXPECT_EQ(1, count_matching_ts(ts));
 
-  // This call will fail unless we are root, beware of any
-  // test prior to this one playing with setuid and causing interference.
-  // We need to run before these tests so that they do not interfere with
-  // this test.
-  //
-  // Stopping the logger can affect some other test's expectations as they
-  // count on the log buffers filled with existing content, and this
-  // effectively does a logcat -c emptying it.  So we want this test to be
-  // as near as possible to the bottom of the file.  For example
-  // liblog.android_logger_get_ is one of those tests that has no recourse
-  // and that would be adversely affected by emptying the log if it was run
-  // right after this test.
   system("stop logd");
   usleep(1000000);
 
-  // A clean stop like we are testing returns -ENOENT, but in the _real_
-  // world we could get -ENOTCONN or -ECONNREFUSED depending on timing.
-  // Alas we can not test these other return values; accept that they
-  // are treated equally within the open-retry logic in liblog.
   ts = log_time(CLOCK_MONOTONIC);
   int ret = __android_log_btwrite(0, EVENT_TYPE_LONG, &ts, sizeof(ts));
   std::string content = android::base::StringPrintf(
@@ -1627,27 +1551,20 @@ TEST(liblog, enoent) {
   GTEST_LOG_(INFO) << "This test does nothing.\n";
 #endif
 }
-#endif  // __ANDROID__
-#endif  // ENABLE_FLAKY_TESTS
+#endif
+#endif
 
-// Below this point we run risks of setuid(AID_SYSTEM) which may affect others.
 
 #ifdef ENABLE_FLAKY_TESTS
-// Do not retest properties, and cannot log into LOG_ID_SECURITY
 TEST(liblog, __security) {
 #ifdef __ANDROID__
   static const char persist_key[] = "persist.logd.security";
   static const char readonly_key[] = "ro.organization_owned";
-  // A silly default value that can never be in readonly_key so
-  // that it can be determined the property is not set.
   static const char nothing_val[] = "_NOTHING_TO_SEE_HERE_";
   char persist[PROP_VALUE_MAX];
   char persist_hold[PROP_VALUE_MAX];
   char readonly[PROP_VALUE_MAX];
 
-  // First part of this test requires the test itself to have the appropriate
-  // permissions. If we do not have them, we can not override them, so we
-  // bail rather than give a failing grade.
   property_get(persist_key, persist, "");
   fprintf(stderr, "INFO: getprop %s -> %s\n", persist_key, persist);
   strncpy(persist_hold, persist, PROP_VALUE_MAX);
@@ -1655,17 +1572,16 @@ TEST(liblog, __security) {
   fprintf(stderr, "INFO: getprop %s -> %s\n", readonly_key, readonly);
 
   if (!strcmp(readonly, nothing_val)) {
-    // Lets check if we can set the value (we should not be allowed to do so)
     EXPECT_FALSE(__android_log_security());
     fprintf(stderr, "WARNING: setting ro.organization_owned to a domain\n");
     static const char domain[] = "com.google.android.SecOps.DeviceOwner";
     EXPECT_NE(0, property_set(readonly_key, domain));
     useconds_t total_time = 0;
     static const useconds_t seconds = 1000000;
-    static const useconds_t max_time = 5 * seconds;  // not going to happen
+    static const useconds_t max_time = 5 * seconds;
     static const useconds_t rest = 20 * 1000;
     for (; total_time < max_time; total_time += rest) {
-      usleep(rest);  // property system does not guarantee performance.
+      usleep(rest);
       property_get(readonly_key, readonly, nothing_val);
       if (!strcmp(readonly, domain)) {
         if (total_time > rest) {
@@ -1681,7 +1597,6 @@ TEST(liblog, __security) {
 
   if (!strcasecmp(readonly, "false") || !readonly[0] ||
       !strcmp(readonly, nothing_val)) {
-    // not enough permissions to run tests surrounding persist.logd.security
     EXPECT_FALSE(__android_log_security());
     return;
   }
@@ -1777,13 +1692,11 @@ TEST(liblog, __security_buffer) {
     buffer.type = EVENT_TYPE_LONG;
     buffer.data = *(static_cast<uint64_t*>((void*)&ts));
 
-    // expect failure!
     ASSERT_GE(0, __android_log_security_bwrite(0, &buffer, sizeof(buffer)));
 
     return;
   }
 
-  /* Matches clientHasLogCredentials() in logd */
   uid_t uid = getuid();
   gid_t gid = getgid();
   bool clientHasLogCredentials = true;
@@ -1820,13 +1733,12 @@ TEST(liblog, __security_buffer) {
     buffer.type = EVENT_TYPE_LONG;
     buffer.data = *(static_cast<uint64_t*>((void*)&ts));
 
-    // expect failure!
     ASSERT_GE(0, __android_log_security_bwrite(0, &buffer, sizeof(buffer)));
 
     return;
   }
 
-  EXPECT_EQ(0, setuid(AID_SYSTEM));  // only one that can read security buffer
+  EXPECT_EQ(0, setuid(AID_SYSTEM));
 
   uid = getuid();
   gid = getgid();
@@ -1890,7 +1802,7 @@ TEST(liblog, __security_buffer) {
   GTEST_LOG_(INFO) << "This test does nothing.\n";
 #endif
 }
-#endif  // ENABLE_FLAKY_TESTS
+#endif
 
 #ifdef __ANDROID__
 static void android_errorWriteWithInfoLog_helper(int tag, const char* subtag, int uid,
@@ -1904,20 +1816,17 @@ static void android_errorWriteWithInfoLog_helper(int tag, const char* subtag, in
     char* event_data = log_msg.msg();
     char* original = event_data;
 
-    // Tag
     auto* event_header = reinterpret_cast<android_event_header_t*>(event_data);
     event_data += sizeof(android_event_header_t);
     if (event_header->tag != tag) {
       return;
     }
 
-    // List type
     auto* event_list = reinterpret_cast<android_event_list_t*>(event_data);
     ASSERT_EQ(EVENT_TYPE_LIST, event_list->type);
     ASSERT_EQ(3, event_list->element_count);
     event_data += sizeof(android_event_list_t);
 
-    // Element #1: string type for subtag
     auto* event_string_subtag = reinterpret_cast<android_event_string_t*>(event_data);
     ASSERT_EQ(EVENT_TYPE_STRING, event_string_subtag->type);
     int32_t subtag_len = strlen(subtag);
@@ -1930,13 +1839,11 @@ static void android_errorWriteWithInfoLog_helper(int tag, const char* subtag, in
     }
     event_data += sizeof(android_event_string_t) + subtag_len;
 
-    // Element #2: int type for uid
     auto* event_int_uid = reinterpret_cast<android_event_int_t*>(event_data);
     ASSERT_EQ(EVENT_TYPE_INT, event_int_uid->type);
     ASSERT_EQ(uid, event_int_uid->data);
     event_data += sizeof(android_event_int_t);
 
-    // Element #3: string type for data
     auto* event_string_data = reinterpret_cast<android_event_string_t*>(event_data);
     ASSERT_EQ(EVENT_TYPE_STRING, event_string_data->type);
     int32_t message_data_len = event_string_data->length;
@@ -1950,9 +1857,8 @@ static void android_errorWriteWithInfoLog_helper(int tag, const char* subtag, in
 
     if (data_len >= 512) {
       event_data += message_data_len;
-      // 4 bytes for the tag, and max_payload_buf should be truncated.
-      ASSERT_LE(4 + 512, event_data - original);       // worst expectations
-      ASSERT_GT(4 + data_len, event_data - original);  // must be truncated
+      ASSERT_LE(4 + 512, event_data - original);
+      ASSERT_GT(4 + data_len, event_data - original);
     }
     *found = true;
   };
@@ -1961,7 +1867,6 @@ static void android_errorWriteWithInfoLog_helper(int tag, const char* subtag, in
 }
 #endif
 
-// Make multiple tests and re-tests orthogonal to prevent falsing.
 #ifdef TEST_LOGGER
 #define UNIQUE_TAG(X) \
   (0x12340000 + (((X) + sizeof(int) + sizeof(void*)) << 8) + TEST_LOGGER)
@@ -1988,7 +1893,6 @@ TEST(liblog,
 #endif
 }
 
-// TODO: Do we need to check that we didn't actually write anything if we return a failure here?
 TEST(liblog,
      android_errorWriteWithInfoLog__android_logger_list_read__null_data) {
 #ifdef __ANDROID__
@@ -2031,20 +1935,17 @@ TEST(liblog, android_errorWriteLog__android_logger_list_read__success) {
   auto check_function = [&](log_msg log_msg, bool* found) {
     char* event_data = log_msg.msg();
 
-    // Tag
     auto* event_header = reinterpret_cast<android_event_header_t*>(event_data);
     event_data += sizeof(android_event_header_t);
     if (event_header->tag != kTag) {
       return;
     }
 
-    // List type
     auto* event_list = reinterpret_cast<android_event_list_t*>(event_data);
     ASSERT_EQ(EVENT_TYPE_LIST, event_list->type);
     ASSERT_EQ(3, event_list->element_count);
     event_data += sizeof(android_event_list_t);
 
-    // Element #1: string type for subtag
     auto* event_string_subtag = reinterpret_cast<android_event_string_t*>(event_data);
     ASSERT_EQ(EVENT_TYPE_STRING, event_string_subtag->type);
     int32_t subtag_len = strlen(kSubTag);
@@ -2069,7 +1970,6 @@ TEST(liblog, android_errorWriteLog__android_logger_list_read__null_subtag) {
 #endif
 }
 
-// Do not retest logger list handling
 #ifdef __ANDROID__
 static int is_real_element(int type) {
   return ((type == EVENT_TYPE_INT) || (type == EVENT_TYPE_LONG) ||
@@ -2081,7 +1981,6 @@ static int android_log_buffer_to_string(const char* msg, size_t len,
   android_log_context context = create_android_log_parser(msg, len);
   android_log_list_element elem;
   bool overflow = false;
-  /* Reserve 1 byte for null terminator. */
   size_t origStrOutLen = strOutLen--;
 
   if (!context) {
@@ -2114,11 +2013,6 @@ static int android_log_buffer_to_string(const char* msg, size_t len,
         break;
 
       case EVENT_TYPE_INT:
-        /*
-         * snprintf also requires room for the null terminator, which
-         * we don't care about  but we have allocated enough room for
-         * that
-         */
         outCount = snprintf(strOut, strOutLen + 1, "%" PRId32, elem.data.int32);
         if (outCount <= strOutLen) {
           strOut += outCount;
@@ -2129,11 +2023,6 @@ static int android_log_buffer_to_string(const char* msg, size_t len,
         break;
 
       case EVENT_TYPE_LONG:
-        /*
-         * snprintf also requires room for the null terminator, which
-         * we don't care about but we have allocated enough room for
-         * that
-         */
         outCount = snprintf(strOut, strOutLen + 1, "%" PRId64, elem.data.int64);
         if (outCount <= strOutLen) {
           strOut += outCount;
@@ -2144,11 +2033,6 @@ static int android_log_buffer_to_string(const char* msg, size_t len,
         break;
 
       case EVENT_TYPE_FLOAT:
-        /*
-         * snprintf also requires room for the null terminator, which
-         * we don't care about but we have allocated enough room for
-         * that
-         */
         outCount = snprintf(strOut, strOutLen + 1, "%f", elem.data.float32);
         if (outCount <= strOutLen) {
           strOut += outCount;
@@ -2163,7 +2047,7 @@ static int android_log_buffer_to_string(const char* msg, size_t len,
         break;
 
       case EVENT_TYPE_UNKNOWN:
-#if 0  // Ideal purity in the test, we want to complain about UNKNOWN showing up
+#if 0
             if (elem.complete) {
                 break;
             }
@@ -2177,7 +2061,6 @@ static int android_log_buffer_to_string(const char* msg, size_t len,
           strOut += elem.len;
           strOutLen -= elem.len;
         } else if (strOutLen > 0) {
-          /* copy what we can */
           memcpy(strOut, elem.data.string, strOutLen);
           strOut += strOutLen;
           strOutLen = 0;
@@ -2189,7 +2072,6 @@ static int android_log_buffer_to_string(const char* msg, size_t len,
     if (elem.complete) {
       break;
     }
-    /* Determine whether to put a comma or not. */
     if (!overflow &&
         (is_real_element(elem.type) || (elem.type == EVENT_TYPE_LIST_STOP))) {
       android_log_list_element next = android_log_peek_next(context);
@@ -2209,10 +2091,8 @@ static int android_log_buffer_to_string(const char* msg, size_t len,
 
   if (overflow) {
     if (strOutLen < origStrOutLen) {
-      /* leave an indicator */
       *(strOut - 1) = '!';
     } else {
-      /* nothing was written at all */
       *strOut++ = '!';
     }
   }
@@ -2225,7 +2105,7 @@ static int android_log_buffer_to_string(const char* msg, size_t len,
 
   return 0;
 }
-#endif  // __ANDROID__
+#endif
 
 #ifdef __ANDROID__
 static const char* event_test_int32(uint32_t tag, size_t& expected_len) {
@@ -2290,8 +2170,6 @@ static const char* event_test_simple_automagic_list(uint32_t tag,
   if (!ctx) {
     return NULL;
   }
-  // The convenience API where we allow a simple list to be
-  // created without explicit begin or end calls.
   EXPECT_LE(0, android_log_write_int32(ctx, 0x40302010));
   EXPECT_LE(0, android_log_write_int64(ctx, 0x8070605040302010));
   EXPECT_LE(0, android_log_write_list(ctx, LOG_ID_EVENTS));
@@ -2332,26 +2210,19 @@ static const char* event_test_complex_nested_list(uint32_t tag,
     return NULL;
   }
 
-  EXPECT_LE(0, android_log_write_list_begin(ctx));  // [
+  EXPECT_LE(0, android_log_write_list_begin(ctx));
   EXPECT_LE(0, android_log_write_int32(ctx, 0x01020304));
   EXPECT_LE(0, android_log_write_int64(ctx, 0x0102030405060708));
   EXPECT_LE(0, android_log_write_string8(ctx, "Hello World"));
-  EXPECT_LE(0, android_log_write_list_begin(ctx));  // [
+  EXPECT_LE(0, android_log_write_list_begin(ctx));
   EXPECT_LE(0, android_log_write_int32(ctx, 1));
   EXPECT_LE(0, android_log_write_int32(ctx, 2));
   EXPECT_LE(0, android_log_write_int32(ctx, 3));
   EXPECT_LE(0, android_log_write_int32(ctx, 4));
-  EXPECT_LE(0, android_log_write_list_end(ctx));  // ]
+  EXPECT_LE(0, android_log_write_list_end(ctx));
   EXPECT_LE(0, android_log_write_float32(ctx, 1.0102030405060708));
-  EXPECT_LE(0, android_log_write_list_end(ctx));  // ]
+  EXPECT_LE(0, android_log_write_list_end(ctx));
 
-  //
-  // This one checks for the automagic list creation because a list
-  // begin and end was missing for it! This is actually an <oops> corner
-  // case, and not the behavior we morally support. The automagic API is to
-  // allow for a simple case of a series of objects in a single list. e.g.
-  //   int32,int32,int32,string -> [int32,int32,int32,string]
-  //
   EXPECT_LE(0, android_log_write_string8(ctx, "dlroW olleH"));
 
   EXPECT_LE(0, android_log_write_list(ctx, LOG_ID_EVENTS));
@@ -2471,12 +2342,11 @@ static const char* event_test_android_log_error_write_null(uint32_t tag,
   return "[Hello World,42,]";
 }
 
-// make sure all user buffers are flushed
 static void print_barrier() {
   std::cout.flush();
   fflush(stdout);
   std::cerr.flush();
-  fflush(stderr);  // everything else is paranoia ...
+  fflush(stderr);
 }
 
 static void create_android_logger(const char* (*fn)(uint32_t tag,
@@ -2515,7 +2385,6 @@ static void create_android_logger(const char* (*fn)(uint32_t tag,
     }
     android_log_format_free(logformat);
 
-    // test buffer reading API
     int buffer_to_string = -1;
     if (eventData) {
       auto* event_header = reinterpret_cast<android_event_header_t*>(eventData);
@@ -2627,7 +2496,6 @@ TEST(liblog, create_android_logger_overflow) {
       EXPECT_LE(0, android_log_write_list_begin(ctx));
     }
     EXPECT_GT(0, android_log_write_list_begin(ctx));
-    /* One more for good measure, must be permanently unhappy */
     EXPECT_GT(0, android_log_write_list_begin(ctx));
     EXPECT_LE(0, android_log_destroy(&ctx));
     EXPECT_TRUE(NULL == ctx);
@@ -2639,7 +2507,6 @@ TEST(liblog, create_android_logger_overflow) {
     EXPECT_LE(0, android_log_write_int32(ctx, i));
   }
   EXPECT_GT(0, android_log_write_list_begin(ctx));
-  /* One more for good measure, must be permanently unhappy */
   EXPECT_GT(0, android_log_write_list_begin(ctx));
   EXPECT_LE(0, android_log_destroy(&ctx));
   ASSERT_TRUE(NULL == ctx);
@@ -2650,7 +2517,7 @@ TEST(liblog, create_android_logger_overflow) {
 #ifndef NO_PSTORE
 static const char __pmsg_file[] =
     "/data/william-shakespeare/MuchAdoAboutNothing.txt";
-#endif /* NO_PSTORE */
+#endif
 #endif
 
 TEST(liblog, __android_log_pmsg_file_write) {
@@ -2706,9 +2573,9 @@ TEST(liblog, __android_log_pmsg_file_write) {
     EXPECT_TRUE(pmsgActiveAfter__android_pmsg_file_write);
     EXPECT_TRUE(logdwActiveAfter__android_pmsg_file_write);
   }
-#else  /* NO_PSTORE */
+#else
   GTEST_LOG_(INFO) << "This test does nothing because of NO_PSTORE.\n";
-#endif /* NO_PSTORE */
+#endif
 #else
   GTEST_LOG_(INFO) << "This test does nothing.\n";
 #endif
@@ -2736,7 +2603,7 @@ static ssize_t __pmsg_fn(log_id_t logId, char prio, const char* filename,
              ? -ENOEXEC
              : 1;
 }
-#endif /* NO_PSTORE */
+#endif
 #endif
 
 TEST(liblog, __android_log_pmsg_file_read) {
@@ -2775,14 +2642,14 @@ TEST(liblog, __android_log_pmsg_file_read) {
 
   EXPECT_LT(0, ret);
   EXPECT_EQ(1U, signaled);
-#else  /* NO_PSTORE */
+#else
   GTEST_LOG_(INFO) << "This test does nothing because of NO_PSTORE.\n";
-#endif /* NO_PSTORE */
+#endif
 #else
   GTEST_LOG_(INFO) << "This test does nothing.\n";
 #endif
 }
-#endif  // ENABLE_FLAKY_TESTS
+#endif
 
 TEST(liblog, android_lookupEventTagNum) {
 #ifdef __ANDROID__

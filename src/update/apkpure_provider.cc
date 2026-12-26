@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// APKPure metadata scraping (version markers, embedded download URLs,
-// ZIP magic) lives in the Rust apkpure-provider crate
-// (crates/apkpure-provider); this file keeps the HTTP fetch, the
-// libcurl-based trusted-URL check (passed to Rust as a callback), and
-// the download orchestration behind the unchanged header API.
 #include "update/apkpure_provider.h"
 
 #include <cctype>
@@ -83,7 +78,7 @@ HttpBytesResult FetchMetadata(std::string_view architecture) {
   return DownloadBytes(request);
 }
 
-}  // namespace
+}
 
 ProviderVersion ParseApkPureLatestMetadata(std::string_view metadata) {
   ProviderVersion result;
@@ -187,7 +182,6 @@ ProviderDownloadResult ApkPureProvider::DownloadVerified(
     result.error = parse_error;
     return result;
   }
-  // A rejected archive explains the failure better than a later transfer error.
   std::string rejection;
   for (std::size_t index = 0; index < urls.size(); ++index) {
     const bool xapk = urls[index].find(".xapk") != std::string::npos;
@@ -198,9 +192,6 @@ ProviderDownloadResult ApkPureProvider::DownloadVerified(
     request.url = urls[index];
     request.allowed_hosts = kDownloadHosts;
     request.maximum_bytes = kMaximumArchiveBytes;
-    // Several hundred MiB over a slow link is not a failed transfer; the
-    // quarter-hour cap failed those users outright. Stalls are caught by the
-    // low-speed guard instead.
     request.transfer_timeout_ms = 0;
     const auto accept = [&]() {
       result.archives = {destination};
@@ -227,4 +218,4 @@ ProviderDownloadResult ApkPureProvider::DownloadVerified(
   return result;
 }
 
-}  // namespace melon::update
+}

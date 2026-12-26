@@ -2,7 +2,6 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::ops::{AddAssign, MulAssign};
 
-// For implementing base10_digits() accessor on LitInt.
 pub(crate) struct BigInt {
     digits: Vec<u8>,
 }
@@ -39,7 +38,6 @@ impl BigInt {
 }
 
 impl AddAssign<u8> for BigInt {
-    // Assumes increment <16.
     fn add_assign(&mut self, mut increment: u8) {
         self.reserve_two_digits();
 
@@ -54,7 +52,6 @@ impl AddAssign<u8> for BigInt {
 }
 
 impl MulAssign<u8> for BigInt {
-    // Assumes base <=16.
     fn mul_assign(&mut self, base: u8) {
         self.reserve_two_digits();
 

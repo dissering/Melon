@@ -37,7 +37,6 @@ class ContextsPreSplit : public Contexts {
   virtual ~ContextsPreSplit() override {
   }
 
-  // We'll never initialize this legacy option as writable, so don't even check the arg.
   virtual bool Initialize(bool, const char* filename, bool*) override {
     pre_split_prop_area_ = prop_area::map_prop_area(filename);
     return pre_split_prop_area_ != nullptr;
@@ -55,8 +54,6 @@ class ContextsPreSplit : public Contexts {
     pre_split_prop_area_->foreach (propfn, cookie);
   }
 
-  // This is a no-op for pre-split properties as there is only one property file and it is
-  // accessible by all domains
   virtual void ResetAccess() override {
   }
 

@@ -28,10 +28,9 @@ namespace melon {
 namespace runtime {
 namespace {
 
-constexpr uint64_t kMinimumDurationNs = 50000000ULL;      // 50ms
-constexpr uint64_t kMaximumDurationNs = 5000000000ULL;    // 5 seconds
+constexpr uint64_t kMinimumDurationNs = 50000000ULL;
+constexpr uint64_t kMaximumDurationNs = 5000000000ULL;
 
-// 0 left, 1 right, -1 both (a motor that names neither hand).
 int HandForMotor(const std::string& motor_name) {
   std::string lower_name = motor_name;
   for (char& c : lower_name) {
@@ -48,8 +47,6 @@ int HandForMotor(const std::string& motor_name) {
   return -1;
 }
 
-// One message's demand on each controller: a hand vibrates at the strongest
-// motor that maps to it instead of at whichever one came last.
 struct HandDemand {
   bool present = false;
   float amplitude = 0.0f;
@@ -91,11 +88,8 @@ void DispatchHandDemands(const HandDemand (&hands)[2], const HapticSinkFn& sink,
   }
 }
 
-}  // namespace
+}
 
-// Plays SetMotorState buffers sample by sample. Roblox sends HapticEffect
-// output as look-ahead waveforms (e.g. 100 samples x 25 ms) and replaces them
-// as it mixes, so each hand follows its latest buffer in real time.
 class HapticWaveformPlayer {
  public:
   using Clock = std::chrono::steady_clock;
@@ -107,7 +101,6 @@ class HapticWaveformPlayer {
   HapticWaveformPlayer(const HapticWaveformPlayer&) = delete;
   HapticWaveformPlayer& operator=(const HapticWaveformPlayer&) = delete;
 
-  // Starts `samples` (already trimmed, at least one) on `hand` now.
   void Play(int hand, std::vector<float> samples, uint64_t ns_per_sample) {
     {
       std::lock_guard<std::mutex> lock(mutex_);
@@ -130,13 +123,11 @@ class HapticWaveformPlayer {
       stop_(hand);
   }
 
-  // Accepts buffers again after Halt.
   void Resume() {
     std::lock_guard<std::mutex> lock(mutex_);
     halted_ = false;
   }
 
-  // Ends playback, stopping any hand still vibrating.
   void Halt() {
     bool was_active[2] = {};
     {
@@ -187,7 +178,6 @@ class HapticWaveformPlayer {
           steps.push_back({hand, 0.0f, 0});
           continue;
         }
-        // A late wake skips to the current sample rather than replaying.
         if (index >= track.next) {
           steps.push_back({hand, track.samples[index], track.ns_per_sample});
           track.next = index + 1;
@@ -202,8 +192,6 @@ class HapticWaveformPlayer {
           if (stop_)
             stop_(step.hand);
         } else if (sink_) {
-          // The lease outlives one sample a little so steps join seamlessly;
-          // the next sample, or the final stop, replaces it.
           sink_(step.hand, step.amplitude,
                 std::clamp(step.duration_ns, kMinimumDurationNs,
                            kMaximumDurationNs),
@@ -231,8 +219,6 @@ class HapticWaveformPlayer {
 
 namespace {
 
-// One hand's share of a SetMotorState: the per-sample maximum of its motors,
-// on the period of the first motor that reached it.
 struct HandWaveform {
   bool present = false;
   uint64_t ns_per_sample = 0;
@@ -251,8 +237,6 @@ void AddMotorWaveform(HandWaveform (&hands)[2], const std::string& motor_name,
       wave.present = true;
       wave.ns_per_sample = ns_per_sample;
     }
-    // Resample by time onto the hand's period (Roblox uses one period for
-    // every motor, so this is normally index for index).
     const double ratio = static_cast<double>(wave.ns_per_sample) /
                          static_cast<double>(ns_per_sample);
     const auto length = static_cast<std::size_t>(
@@ -272,7 +256,6 @@ RobloxMessageBusReply Answer(JNIEnv* env, jstring message, std::size_t method,
                              const HapticStopFn& stop,
                              const HapticStateSyncFn& state_sync,
                              HapticWaveformPlayer& player) {
-  // Method 0: SupportsHaptics
   if (method == 0) {
     if (state_sync) {
       state_sync(env);
@@ -280,7 +263,6 @@ RobloxMessageBusReply Answer(JNIEnv* env, jstring message, std::size_t method,
     return RobloxMessageBusReply{R"({"supportsHaptics":true})", 0, "supported"};
   }
 
-  // Method 1: GetMotors
   if (method == 1) {
     if (state_sync) {
       state_sync(env);
@@ -289,7 +271,6 @@ RobloxMessageBusReply Answer(JNIEnv* env, jstring message, std::size_t method,
                                  "ok"};
   }
 
-  // Method 2: SetMotorState
   if (method == 2) {
     const auto parsed = ParseJsonMessage(env, message);
     if (!parsed.has_value()) {
@@ -329,7 +310,6 @@ RobloxMessageBusReply Answer(JNIEnv* env, jstring message, std::size_t method,
       HandWaveform& wave = hands[hand];
       if (!wave.present)
         continue;
-      // The buffer is padded with silence; play only up to its last bump.
       while (!wave.samples.empty() && wave.samples.back() <= 0.0f)
         wave.samples.pop_back();
       const std::size_t longest =
@@ -344,7 +324,6 @@ RobloxMessageBusReply Answer(JNIEnv* env, jstring message, std::size_t method,
     return RobloxMessageBusReply{"{}", 0, "ok"};
   }
 
-  // Method 3: UpdateSingletonVibration
   if (method == 3) {
     const auto parsed = ParseJsonMessage(env, message);
     if (!parsed.has_value()) {
@@ -363,7 +342,7 @@ RobloxMessageBusReply Answer(JNIEnv* env, jstring message, std::size_t method,
   return RobloxMessageBusReply{"{}", 13, "unknown_method"};
 }
 
-}  // namespace
+}
 
 bool RobloxHapticProtocolBridge::EnabledForThisSession() {
   const char* value = std::getenv("MELON_VR_ENABLED");
@@ -372,8 +351,6 @@ bool RobloxHapticProtocolBridge::EnabledForThisSession() {
 }
 
 std::string RobloxHapticProtocolBridge::GetMotorsJson() {
-  // Positional HapticEffects place hands at x = -1 (left) and +1 (right):
-  // VOXEL DESTRUCT 2 aims its per-hand effects there with a 0.5 radius.
   const nlohmann::json motors = {
       {"leftHand", {{"x", -1.0}, {"y", 0.0}, {"z", 0.0}}},
       {"rightHand", {{"x", 1.0}, {"y", 0.0}, {"z", 0.0}}},
@@ -435,8 +412,6 @@ RobloxHapticProtocolBridge::RobloxHapticProtocolBridge(
 }
 
 RobloxHapticProtocolBridge::~RobloxHapticProtocolBridge() {
-  // A handler may outlive the bridge inside the message bus; never let its
-  // player keep a controller vibrating.
   player_->Halt();
 }
 
@@ -451,5 +426,5 @@ Status RobloxHapticProtocolBridge::Shutdown() {
   return status;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

@@ -18,11 +18,6 @@
 
 #include <ctype.h>
 
-// We test from -1 (EOF) to 0xff, because that's the range for which behavior
-// is actually defined. (It's explicitly undefined below or above that.) Most
-// of our routines are no longer table-based and behave correctly for the
-// entire int range, but that's not true of other C libraries that we might
-// want to compare against, nor of our isalnum(3) and ispunt(3).
 static constexpr int kMin = -1;
 static constexpr int kMax = 256;
 
@@ -310,7 +305,6 @@ TEST(ctype, tolower_l) {
 }
 
 TEST(ctype, _tolower) {
-  // _tolower may mangle characters for which isupper is false.
   EXPECT_EQ('a', _tolower('A'));
 }
 
@@ -327,6 +321,5 @@ TEST(ctype, toupper_l) {
 }
 
 TEST(ctype, _toupper) {
-  // _toupper may mangle characters for which islower is false.
   EXPECT_EQ('A', _toupper('a'));
 }

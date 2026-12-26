@@ -39,11 +39,6 @@
 #include <sys/_system_properties.h>
 #endif
 
-/**
- * Maximum size of a message that can be logged to the trace buffer.
- * Note this message includes a tag, the pid, and the string given as the name.
- * Names should be kept short to get the most use of the trace buffer.
- */
 #define ATRACE_MESSAGE_LENGTH 1024
 
 constexpr uint32_t kSeqNoNotInit = static_cast<uint32_t>(-1);
@@ -55,31 +50,18 @@ static bool              atrace_is_debuggable = false;
 static atomic_bool       atrace_is_enabled    = ATOMIC_VAR_INIT(true);
 static pthread_mutex_t   atrace_tags_mutex    = PTHREAD_MUTEX_INITIALIZER;
 
-/**
- * Sequence number of debug.atrace.tags.enableflags the last time the enabled
- * tags were reloaded.
- **/
 static _Atomic(uint32_t) last_sequence_number = ATOMIC_VAR_INIT(kSeqNoNotInit);
 
 #if defined(__BIONIC__)
-// All zero prop_info that has a sequence number of 0. This is easier than
-// depending on implementation details of the property implementation.
-//
-// prop_info is static_assert-ed to be 96 bytes, which cannot change due to
-// ABI compatibility.
 alignas(uint64_t) static char empty_pi[96];
 static const prop_info* atrace_property_info = reinterpret_cast<const prop_info*>(empty_pi);
 #endif
 
-/**
- * This is called when the sequence number of debug.atrace.tags.enableflags
- * changes and we need to reload the enabled tags.
- **/
 static void atrace_seq_number_changed(uint32_t prev_seq_no, uint32_t seq_no);
 
 void atrace_init() {
 #if defined(__BIONIC__)
-    uint32_t seq_no = __system_property_serial(atrace_property_info);  // Acquire semantics.
+    uint32_t seq_no = __system_property_serial(atrace_property_info);
 #else
     uint32_t seq_no = 0;
 #endif
@@ -95,17 +77,12 @@ uint64_t atrace_get_enabled_tags()
     return atrace_enabled_tags;
 }
 
-// Set whether this process is debuggable, which determines whether
-// application-level tracing is allowed when the ro.debuggable system property
-// is not set to '1'.
 void atrace_set_debuggable(bool debuggable)
 {
     atrace_is_debuggable = debuggable;
     atrace_update_tags();
 }
 
-// Check whether the given command line matches one of the comma-separated
-// values listed in the app_cmdlines property.
 static bool atrace_is_cmdline_match(const char* cmdline)
 {
     int count = property_get_int32("debug.atrace.app_number", 0);
@@ -124,14 +101,12 @@ static bool atrace_is_cmdline_match(const char* cmdline)
     return false;
 }
 
-// Determine whether application-level tracing is enabled for this process.
 static bool atrace_is_app_tracing_enabled()
 {
     bool sys_debuggable = property_get_bool("ro.debuggable", 0);
     bool result = false;
 
     if (sys_debuggable || atrace_is_debuggable) {
-        // Check whether tracing is enabled for this process.
         FILE * file = fopen("/proc/self/cmdline", "re");
         if (file) {
             char cmdline[4096];
@@ -150,7 +125,6 @@ static bool atrace_is_app_tracing_enabled()
     return result;
 }
 
-// Read the sysprop and return the value tags should be set to
 static uint64_t atrace_get_property()
 {
     char value[PROPERTY_VALUE_MAX];
@@ -168,8 +142,6 @@ static uint64_t atrace_get_property()
         return 0;
     }
 
-    // Only set the "app" tag if this process was selected for app-level debug
-    // tracing.
     if (atrace_is_app_tracing_enabled()) {
         tags |= ATRACE_TAG_APP;
     } else {
@@ -179,7 +151,6 @@ static uint64_t atrace_get_property()
     return (tags | ATRACE_TAG_ALWAYS) & ATRACE_TAG_VALID_MASK;
 }
 
-// Update tags if tracing is ready. Useful as a sysprop change callback.
 void atrace_update_tags()
 {
     uint64_t tags;
@@ -189,8 +160,6 @@ void atrace_update_tags()
         atrace_enabled_tags = tags;
         pthread_mutex_unlock(&atrace_tags_mutex);
     } else {
-        // Tracing is disabled for this process, so we simply don't
-        // initialize the tags.
         pthread_mutex_lock(&atrace_tags_mutex);
         atrace_enabled_tags = ATRACE_TAG_NOT_READY;
         pthread_mutex_unlock(&atrace_tags_mutex);
@@ -203,10 +172,9 @@ void atrace_update_tags()
     int len = snprintf(buf, sizeof(buf), format_begin "%s" format_end, pid, \
         name, value); \
     if (len >= (int) sizeof(buf)) { \
-        /* Given the sizeof(buf), and all of the current format buffers, \
-         * it is impossible for name_len to be < 0 if len >= sizeof(buf). */ \
+ \
         int name_len = strlen(name) - (len - sizeof(buf)) - 1; \
-        /* Truncate the name to make the message fit. */ \
+         \
         ALOGW("Truncated name in %s: %s\n", __FUNCTION__, name); \
         len = snprintf(buf, sizeof(buf), format_begin "%.*s" format_end, pid, \
             name_len, name, value); \
@@ -214,4 +182,4 @@ void atrace_update_tags()
     write(atrace_marker_fd, buf, len); \
 }
 
-#endif  // __TRACE_DEV_INC
+#endif

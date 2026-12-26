@@ -36,7 +36,7 @@ bool ValidId(std::int64_t id) {
   return id > 0 && id <= std::numeric_limits<SDL_JoystickID>::max();
 }
 
-}  // namespace
+}
 
 SdlGamepadManager::~SdlGamepadManager() { Shutdown(); }
 
@@ -195,5 +195,5 @@ bool SdlGamepadManager::HandleEvent(const PlatformEvent& event) {
   return true;
 }
 
-}  // namespace platform
-}  // namespace melon
+}
+}

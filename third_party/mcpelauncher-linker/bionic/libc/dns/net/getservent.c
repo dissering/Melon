@@ -50,11 +50,10 @@ struct servent* getservent_r(res_static rs) {
     else if (p[0] == 0)
         return NULL;
 
-    /* first compute the total size */
     namelen = p[0];
     total  += namelen + 1;
-    q       = p + 1 + namelen + 3;  /* skip name + port + proto */
-    count   = q[0];   /* get aliascount */
+    q       = p + 1 + namelen + 3;
+    count   = q[0];
     q      += 1;
 
     total += (count+1)*sizeof(char*);
@@ -64,30 +63,26 @@ struct servent* getservent_r(res_static rs) {
         q     += 1 + len2;
     }
 
-    /* reallocate the thread-specific servent struct */
     p2 = realloc( (char*)rs->servent.s_aliases, total );
     if (p2 == NULL)
         return NULL;
 
-    /* now write to it */
     rs->servent.s_aliases = (char**) p2;
     p2                   += (count+1)*sizeof(char*);
     rs->servent.s_name    = p2;
     p2                   += namelen + 1;
     rs->servent.s_proto   = p2;
 
-    /* copy name + port + setup protocol */
     memcpy( rs->servent.s_name, p+1, namelen );
     rs->servent.s_name[namelen] = 0;
     p += 1 + namelen;
 
-    /* s_port must be in network byte order */
     port = ((((unsigned char*)p)[0] << 8) |
              ((unsigned char*)p)[1]);
 
     rs->servent.s_port  = htons(port);
     rs->servent.s_proto = p[2] == 't' ? "tcp" : "udp";
-    p += 4;  /* skip port(2) + proto(1) + aliascount(1) */
+    p += 4;
 
     for (nn = 0; nn < count; nn++) {
         int  len2 = p[0];

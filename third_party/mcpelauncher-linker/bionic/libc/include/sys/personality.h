@@ -28,22 +28,12 @@
 
 #pragma once
 
-/**
- * @file sys/personality.h
- * @brief The personality() function.
- */
 
 #include <sys/cdefs.h>
 #include <linux/personality.h>
 
 __BEGIN_DECLS
 
-/**
- * [personality(2)](http://man7.org/linux/man-pages/man2/personality.2.html) sets the calling
- * process' personality.
- *
- * Returns the previous persona on success, and returns -1 and sets `errno` on failure.
- */
 int personality(unsigned int __persona);
 
 __END_DECLS

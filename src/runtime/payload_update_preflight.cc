@@ -44,7 +44,6 @@ constexpr char kProgressFinishedPacket = 'S';
 constexpr std::chrono::milliseconds kFirstBackgroundUpdateDelay =
     std::chrono::minutes(2);
 constexpr int kBackgroundUpdateNice = 10;
-// ioprio_set(2) values; glibc ships no header for them.
 constexpr int kIoprioWhoProcess = 1;
 constexpr int kIoprioLowestBestEffort = (2 << 13) | 7;
 
@@ -221,10 +220,6 @@ class UpdateProgressMonitor final {
     (void)shutdown(socket_, SHUT_RDWR);
     close(socket_);
     socket_ = -1;
-    // The monitor is a GTK process; waiting for it here would hold the
-    // whole launch for its startup and teardown (~80 ms) even when it never
-    // showed anything. Closing our end and reaping it in the background lets
-    // it exit on its own while the game starts.
     if (process_ > 0) {
       const pid_t process = process_;
       std::thread([process] {
@@ -256,10 +251,6 @@ bool IsOverriddenEnvironmentEntry(
   return false;
 }
 
-// The updater runs as a separate process, so the reason it failed ("api.
-// pureapk.com request returned status 503") only ever reached the session log.
-// Relay its stderr verbatim and keep the last failure it reported, so the
-// launcher can tell the user what actually went wrong.
 class UpdaterStderrRelay final {
  public:
   UpdaterStderrRelay() {
@@ -282,8 +273,6 @@ class UpdaterStderrRelay final {
   void CloseWrite() { CloseDescriptor(&descriptors_[1]); }
   const std::string& failure() const { return failure_; }
 
-  // Must run before waitpid: a child that fills the pipe blocks until it is
-  // drained, and waiting first would deadlock the launcher.
   void Drain() {
     if (!active()) {
       return;
@@ -313,7 +302,6 @@ class UpdaterStderrRelay final {
   }
 
  private:
-  // An Adwaita alert dialog stays readable well below the packet limit.
   static constexpr std::size_t kMaximumFailureBytes = 400;
 
   static void CloseDescriptor(int* descriptor) {
@@ -338,8 +326,6 @@ class UpdaterStderrRelay final {
     }
   }
 
-  // A message cut mid-codepoint fails UTF-8 validation in the dialog helper
-  // and would be replaced by the generic text.
   static std::string_view TrimToCharacterBoundary(std::string_view text) {
     if (text.size() <= kMaximumFailureBytes) {
       return text;
@@ -413,13 +399,9 @@ std::string Sentence(std::string text) {
 struct UpdaterRun {
   std::string error;
   std::string details;
-  // It ran and exited unsuccessfully, as opposed to never running.
   bool failed = false;
 };
 
-// Runs `helper <command>`, relaying its stderr and keeping its last failure;
-// `output`, when given, receives its stdout. `extra` entries are added to the
-// child's environment.
 UpdaterRun RunUpdater(const Environment& environment, const RuntimePaths& paths,
                       const std::filesystem::path& helper,
                       const std::vector<std::string>& command,
@@ -427,7 +409,7 @@ UpdaterRun RunUpdater(const Environment& environment, const RuntimePaths& paths,
                       std::string* output,
                       const std::vector<std::string>& extra = {});
 
-}  // namespace
+}
 
 std::string DescribeUpdateFailure(std::string_view details) {
   constexpr std::string_view kNotPrepared = " could not be prepared: ";
@@ -512,8 +494,6 @@ PayloadUpdatePreflightResult RunRobloxUpdate(const Environment& environment,
     return result;
   }
   result.attempted = true;
-  // The launcher opens before the game exports its backend; the test launch
-  // needs the configured one.
   std::vector<std::string> extra;
   if (!environment.HasNonEmpty("MELON_GRAPHICS_BACKEND")) {
     const RuntimeConfigLoadResult config =
@@ -581,7 +561,6 @@ UpdaterRun RunUpdater(const Environment& environment, const RuntimePaths& paths,
     actions_initialized = action_status == 0;
   }
   if (action_status == 0 && progress.active()) {
-    // Same-descriptor spawn dup2 clears FD_CLOEXEC in the child.
     action_status = posix_spawn_file_actions_adddup2(
         &actions, progress.socket(), progress.socket());
   }
@@ -622,10 +601,8 @@ UpdaterRun RunUpdater(const Environment& environment, const RuntimePaths& paths,
     return result;
   }
 
-  // The child owns the write end now; the relay must observe end-of-file.
   stderr_relay.CloseWrite();
   stderr_relay.Drain();
-  // Read after stderr: the output is one short line, far below a pipe buffer.
   if (output_pipe[1] >= 0) {
     close(output_pipe[1]);
     output_pipe[1] = -1;
@@ -657,7 +634,6 @@ UpdaterRun RunUpdater(const Environment& environment, const RuntimePaths& paths,
       const std::string killed = "the updater was killed by signal " +
                                  std::to_string(signal_number) + " (" +
                                  strsignal(signal_number) + ")";
-      // A last progress message is not the reason it died.
       result.details = result.details.empty()
                            ? killed + " before it reported a reason"
                            : result.details + "; then " + killed;
@@ -670,7 +646,7 @@ UpdaterRun RunUpdater(const Environment& environment, const RuntimePaths& paths,
   return result;
 }
 
-}  // namespace
+}
 
 std::string ReadRobloxUpgradeAction(const nlohmann::json& reply) {
   if (!reply.is_object()) return {};
@@ -832,7 +808,6 @@ void BackgroundPayloadUpdate::Start(const Environment& environment,
         char update[] = "update";
         char download_only[] = "--download-only";
         char* arguments[] = {executable.data(), update, download_only, nullptr};
-        // Ignored signals and the mask survive exec; Stop() relies on SIGTERM.
         posix_spawnattr_t attributes;
         const bool attributes_ready = posix_spawnattr_init(&attributes) == 0;
         if (attributes_ready) {
@@ -845,8 +820,6 @@ void BackgroundPayloadUpdate::Start(const Environment& environment,
           posix_spawnattr_setflags(&attributes,
                                    POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK);
         }
-        // A thread's nice value and I/O priority pass to the children it
-        // spawns, so the download never competes with the game it started in.
         const auto thread = static_cast<int>(syscall(SYS_gettid));
         errno = 0;
         const int nice = getpriority(PRIO_PROCESS, thread);
@@ -856,7 +829,6 @@ void BackgroundPayloadUpdate::Start(const Environment& environment,
         }
         (void)syscall(SYS_ioprio_set, kIoprioWhoProcess, thread,
                       kIoprioLowestBestEffort);
-        // Past most game joins, so a release found then is ready to install.
         auto delay = std::min(interval, kFirstBackgroundUpdateDelay);
         bool roblox_urgent = false;
         if (!version_name.empty()) {
@@ -889,9 +861,6 @@ void BackgroundPayloadUpdate::Start(const Environment& environment,
         std::unique_lock<std::mutex> lock(mutex_);
         while (!wake_.wait_for(lock, delay, [this] { return stopped_; })) {
           delay = interval;
-          // Melon's own release, once per launch, next to the first
-          // Roblox check: after it when Roblox needs an update, so that
-          // download is not held up, and before it otherwise.
           char** run = arguments;
           const char* what = "background check";
           if (!melon_checked && roblox_urgent) {
@@ -956,5 +925,5 @@ void BackgroundPayloadUpdate::Stop() {
   if (worker_.joinable()) worker_.join();
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

@@ -43,5 +43,5 @@ bool ExecSettingsWindow(const Environment& environment, bool settings_page,
   return false;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

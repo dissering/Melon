@@ -46,7 +46,6 @@
 #include "private/android_filesystem_config.h"
 #include "platform/bionic/macros.h"
 
-// Generated android_ids array
 #include "generated_android_ids.h"
 #include "grp_pwd_file.h"
 
@@ -66,12 +65,6 @@ static GroupFile group_files[] = {
   { "/system_ext/etc/group", "system_ext_" },
 };
 
-// POSIX seems to envisage an implementation where the <pwd.h> functions are
-// implemented by brute-force searching with getpwent(3), and the <grp.h>
-// functions are implemented similarly with getgrent(3). This means that it's
-// okay for all the <grp.h> functions to share state, and all the <passwd.h>
-// functions to share state, but <grp.h> functions can't clobber <passwd.h>
-// functions' state and vice versa.
 #include "bionic/pthread_internal.h"
 
 static void init_group_state(group_state_t* state) {
@@ -139,9 +132,6 @@ static const android_id_info* find_android_id_info(const char* name) {
   return nullptr;
 }
 
-// These are a list of the reserved app ranges, and should never contain anything below
-// AID_APP_START.  They exist per user, so a given uid/gid modulo AID_USER_OFFSET will map
-// to these ranges.
 struct IdRange {
   id_t start;
   id_t end;
@@ -178,8 +168,6 @@ static constexpr bool verify_user_ranges_ascending(T (&ranges)[N]) {
 static_assert(verify_user_ranges_ascending(user_ranges), "user_ranges must have ascending ranges");
 static_assert(verify_user_ranges_ascending(group_ranges), "user_ranges must have ascending ranges");
 
-// This list comes from PackageManagerService.java, where platform AIDs are added to list of valid
-// AIDs for packages via addSharedUserLPw().
 static constexpr const id_t secondary_user_platform_ids[] = {
   AID_SYSTEM, AID_RADIO,          AID_LOG,           AID_NFC, AID_BLUETOOTH,
   AID_SHELL,  AID_SECURE_ELEMENT, AID_NETWORK_STACK,
@@ -197,8 +185,6 @@ static bool platform_id_secondary_user_allowed(id_t id) {
 static bool is_valid_app_id(id_t id, bool is_group) {
   id_t appid = id % AID_USER_OFFSET;
 
-  // AID_OVERFLOWUID is never a valid app id, so we explicitly return false to ensure this.
-  // This is true across all users, as there is no reason to ever map this id into any user range.
   if (appid == AID_OVERFLOWUID) {
     return false;
   }
@@ -206,18 +192,14 @@ static bool is_valid_app_id(id_t id, bool is_group) {
   auto ranges_size = is_group ? arraysize(group_ranges) : arraysize(user_ranges);
   auto ranges = is_group ? group_ranges : user_ranges;
 
-  // If we're checking an appid that resolves below the user range, then it's a platform AID for a
-  // seconary user. We only allow a reduced set of these, so we must check that it is allowed.
   if (appid < ranges[0].start && platform_id_secondary_user_allowed(appid)) {
     return true;
   }
 
-  // The shared GID range is only valid for the first user.
   if (appid >= AID_SHARED_GID_START && appid <= AID_SHARED_GID_END && appid != id) {
     return false;
   }
 
-  // Otherwise check that the appid is in one of the reserved ranges.
   for (size_t i = 0; i < ranges_size; ++i) {
     if (appid >= ranges[i].start && appid <= ranges[i].end) {
       return true;
@@ -227,46 +209,29 @@ static bool is_valid_app_id(id_t id, bool is_group) {
   return false;
 }
 
-// This provides an iterater for app_ids within the first user's app id's.
 static id_t get_next_app_id(id_t current_id, bool is_group) {
   auto ranges_size = is_group ? arraysize(group_ranges) : arraysize(user_ranges);
   auto ranges = is_group ? group_ranges : user_ranges;
 
-  // If current_id is below the first of the ranges, then we're uninitialized, and return the first
-  // valid id.
   if (current_id < ranges[0].start) {
     return ranges[0].start;
   }
 
   id_t incremented_id = current_id + 1;
 
-  // Check to see if our incremented_id is between two ranges, and if so, return the beginning of
-  // the next valid range.
   for (size_t i = 1; i < ranges_size; ++i) {
     if (incremented_id > ranges[i - 1].end && incremented_id < ranges[i].start) {
       return ranges[i].start;
     }
   }
 
-  // Check to see if our incremented_id is above final range, and return -1 to indicate that we've
-  // completed if so.
   if (incremented_id > ranges[ranges_size - 1].end) {
     return -1;
   }
 
-  // Otherwise the incremented_id is valid, so return it.
   return incremented_id;
 }
 
-// Translate a user/group name to the corresponding user/group id.
-// all_a1234 -> 0 * AID_USER_OFFSET + AID_SHARED_GID_START + 1234 (group name only)
-// u0_a1234_ext_cache -> 0 * AID_USER_OFFSET + AID_EXT_CACHE_GID_START + 1234 (group name only)
-// u0_a1234_ext -> 0 * AID_USER_OFFSET + AID_EXT_GID_START + 1234 (group name only)
-// u0_a1234_cache -> 0 * AID_USER_OFFSET + AID_CACHE_GID_START + 1234 (group name only)
-// u0_a1234 -> 0 * AID_USER_OFFSET + AID_APP_START + 1234
-// u2_i1000 -> 2 * AID_USER_OFFSET + AID_ISOLATED_START + 1000
-// u1_system -> 1 * AID_USER_OFFSET + android_ids['system']
-// returns 0 and sets errno to ENOENT in case of error.
 static id_t app_id_from_name(const char* name, bool is_group) {
   char* end;
   unsigned long userid;
@@ -291,14 +256,12 @@ static id_t app_id_from_name(const char* name, bool is_group) {
   unsigned long appid = 0;
   if (end[1] == 'a' && isdigit(end[2])) {
     if (is_shared_gid) {
-      // end will point to \0 if the strtoul below succeeds.
       appid = strtoul(end+2, &end, 10) + AID_SHARED_GID_START;
       if (appid > AID_SHARED_GID_END) {
         errno = ENOENT;
         return 0;
       }
     } else {
-      // end will point to \0 if the strtoul below succeeds.
       appid = strtoul(end+2, &end, 10);
       if (is_group) {
         if (!strcmp(end, "_ext_cache")) {
@@ -318,7 +281,6 @@ static id_t app_id_from_name(const char* name, bool is_group) {
       }
     }
   } else if (end[1] == 'i' && isdigit(end[2])) {
-    // end will point to \0 if the strtoul below succeeds.
     appid = strtoul(end+2, &end, 10) + AID_ISOLATED_START;
   } else if (auto* android_id_info = find_android_id_info(end + 1); android_id_info != nullptr) {
     appid = android_id_info->aid;
@@ -329,19 +291,16 @@ static id_t app_id_from_name(const char* name, bool is_group) {
     }
   }
 
-  // Check that the entire string was consumed by one of the 3 cases above.
   if (end[0] != 0) {
     errno = ENOENT;
     return 0;
   }
 
-  // Check that user id won't overflow.
   if (userid > 1000) {
     errno = ENOENT;
     return 0;
   }
 
-  // Check that app id is within range.
   if (appid >= AID_USER_OFFSET) {
     errno = ENOENT;
     return 0;
@@ -387,10 +346,6 @@ static void print_app_name_from_gid(const gid_t gid, char* buffer, const int buf
 }
 
 static bool device_launched_before_api_29() {
-  // Check if ro.product.first_api_level is set to a value > 0 and < 29, if so, this device was
-  // launched before API 29 (Q). Any other value is considered to be either in development or
-  // launched after.
-  // Cache the value as __system_property_get() is expensive and this may be called often.
   static bool result = [] {
     char value[PROP_VALUE_MAX] = { 0 };
     if (__system_property_get("ro.product.first_api_level", value) == 0) {
@@ -402,16 +357,7 @@ static bool device_launched_before_api_29() {
   return result;
 }
 
-// oem_XXXX -> uid
-//  Supported ranges:
-//   AID_OEM_RESERVED_START to AID_OEM_RESERVED_END (2900-2999)
-//   AID_OEM_RESERVED_2_START to AID_OEM_RESERVED_2_END (5000-5999)
-// Check OEM id is within range.
 static bool is_oem_id(id_t id) {
-  // Upgrading devices launched before API level 29 may not comply with the below check.
-  // Due to the difficulty in changing uids after launch, it is waived for these devices.
-  // The legacy range:
-  // AID_OEM_RESERVED_START to AID_EVERYBODY (2900-9996), excluding builtin AIDs.
   if (device_launched_before_api_29() && id >= AID_OEM_RESERVED_START && id < AID_EVERYBODY &&
       find_android_id_info(id) == nullptr) {
     return true;
@@ -421,7 +367,6 @@ static bool is_oem_id(id_t id) {
          (id >= AID_OEM_RESERVED_2_START && id <= AID_OEM_RESERVED_2_END);
 }
 
-// Translate an OEM name to the corresponding user/group id.
 static id_t oem_id_from_name(const char* name) {
   unsigned int id;
   if (sscanf(name, "oem_%u", &id) != 1) {
@@ -473,12 +418,6 @@ static group* oem_id_to_group(gid_t gid, group_state_t* state) {
   return gr;
 }
 
-// Translate a uid into the corresponding name.
-// 0 to AID_APP_START-1                    -> "system", "radio", etc.
-// AID_APP_START to AID_ISOLATED_START-1   -> u0_a1234
-// AID_ISOLATED_START to AID_USER_OFFSET-1 -> u0_i1234
-// AID_USER_OFFSET+                        -> u1_radio, u1_a1234, u2_i1234, etc.
-// returns a passwd structure (sets errno to ENOENT on failure).
 static passwd* app_id_to_passwd(uid_t uid, passwd_state_t* state) {
   if (uid < AID_APP_START || !is_valid_app_id(uid, false)) {
     errno = ENOENT;
@@ -502,8 +441,6 @@ static passwd* app_id_to_passwd(uid_t uid, passwd_state_t* state) {
   return pw;
 }
 
-// Translate a gid into the corresponding app_<gid>
-// group structure (sets errno to ENOENT on failure).
 static group* app_id_to_group(gid_t gid, group_state_t* state) {
   if (gid < AID_APP_START || !is_valid_app_id(gid, true)) {
     errno = ENOENT;
@@ -522,7 +459,6 @@ passwd* getpwuid_internal(uid_t uid, passwd_state_t* state) {
     return android_iinfo_to_passwd(state, android_id_info);
   }
 
-  // Handle OEM range.
   passwd* pw = oem_id_to_passwd(uid, state);
   if (pw != nullptr) {
     return pw;
@@ -530,7 +466,7 @@ passwd* getpwuid_internal(uid_t uid, passwd_state_t* state) {
   return app_id_to_passwd(uid, state);
 }
 
-passwd* getpwuid(uid_t uid) {  // NOLINT: implementing bad function.
+passwd* getpwuid(uid_t uid) {
   passwd_state_t* state = get_passwd_tls_buffer();
   return getpwuid_internal(uid, state);
 }
@@ -546,7 +482,6 @@ passwd* getpwnam_internal(const char* login, passwd_state_t* state) {
     }
   }
 
-  // Handle OEM range.
   passwd* pw = oem_id_to_passwd(oem_id_from_name(login), state);
   if (pw != nullptr) {
     return pw;
@@ -554,7 +489,7 @@ passwd* getpwnam_internal(const char* login, passwd_state_t* state) {
   return app_id_to_passwd(app_id_from_name(login, false), state);
 }
 
-passwd* getpwnam(const char* login) {  // NOLINT: implementing bad function.
+passwd* getpwnam(const char* login) {
   passwd_state_t* state = get_passwd_tls_buffer();
   return getpwnam_internal(login, state);
 }
@@ -587,8 +522,7 @@ int getpwuid_r(uid_t uid, passwd* pwd, char* buf, size_t byte_count, passwd** re
   return getpasswd_r(false, nullptr, uid, pwd, buf, byte_count, result);
 }
 
-// All users are in just one group, the one passed in.
-int getgrouplist(const char* /*user*/, gid_t group, gid_t* groups, int* ngroups) {
+int getgrouplist(const char*  , gid_t group, gid_t* groups, int* ngroups) {
   if (*ngroups < 1) {
     *ngroups = 1;
     return -1;
@@ -597,8 +531,8 @@ int getgrouplist(const char* /*user*/, gid_t group, gid_t* groups, int* ngroups)
   return (*ngroups = 1);
 }
 
-char* getlogin() { // NOLINT: implementing bad function.
-  passwd *pw = getpwuid(getuid()); // NOLINT: implementing bad function in terms of bad function.
+char* getlogin() {
+  passwd *pw = getpwuid(getuid());
   return pw ? pw->pw_name : nullptr;
 }
 
@@ -654,7 +588,6 @@ passwd* getpwent() {
   end += AID_SYSTEM_EXT_RESERVED_END - AID_SYSTEM_RESERVED_START + 1;
 
   if (state->getpwent_idx < end) {
-    // No one calls this enough to worry about how inefficient the below is.
     auto* oem_passwd =
         oem_id_to_passwd(state->getpwent_idx++ - start + AID_SYSTEM_RESERVED_START, state);
     while (oem_passwd == nullptr && state->getpwent_idx < end) {
@@ -672,7 +605,6 @@ passwd* getpwent() {
     return app_id_to_passwd(state->getpwent_idx, state);
   }
 
-  // We are not reporting u1_a* and higher or we will be here forever
   return nullptr;
 }
 
@@ -681,7 +613,6 @@ static group* getgrgid_internal(gid_t gid, group_state_t* state) {
     return android_iinfo_to_group(state, android_id_info);
   }
 
-  // Handle OEM range.
   group* grp = oem_id_to_group(gid, state);
   if (grp != nullptr) {
     return grp;
@@ -689,7 +620,7 @@ static group* getgrgid_internal(gid_t gid, group_state_t* state) {
   return app_id_to_group(gid, state);
 }
 
-group* getgrgid(gid_t gid) { // NOLINT: implementing bad function.
+group* getgrgid(gid_t gid) {
   group_state_t* state = get_group_tls_buffer();
   return getgrgid_internal(gid, state);
 }
@@ -705,7 +636,6 @@ static group* getgrnam_internal(const char* name, group_state_t* state) {
     }
   }
 
-  // Handle OEM range.
   group* grp = oem_id_to_group(oem_id_from_name(name), state);
   if (grp != nullptr) {
     return grp;
@@ -713,7 +643,7 @@ static group* getgrnam_internal(const char* name, group_state_t* state) {
   return app_id_to_group(app_id_from_name(name, true), state);
 }
 
-group* getgrnam(const char* name) { // NOLINT: implementing bad function.
+group* getgrnam(const char* name) {
   group_state_t* state = get_group_tls_buffer();
   return getgrnam_internal(name, state);
 }
@@ -790,7 +720,6 @@ group* getgrent() {
   end += AID_SYSTEM_EXT_RESERVED_END - AID_SYSTEM_RESERVED_START + 1;
 
   if (state->getgrent_idx < end) {
-    // No one calls this enough to worry about how inefficient the below is.
     init_group_state(state);
     auto* oem_group =
         oem_id_to_group(state->getgrent_idx++ - start + AID_SYSTEM_RESERVED_START, state);
@@ -803,7 +732,7 @@ group* getgrent() {
   }
 
   start = end;
-  end += AID_USER_OFFSET - AID_APP_START; // Do not expose higher groups
+  end += AID_USER_OFFSET - AID_APP_START;
 
   state->getgrent_idx = get_next_app_id(state->getgrent_idx, true);
 
@@ -811,6 +740,5 @@ group* getgrent() {
     return app_id_to_group(state->getgrent_idx, state);
   }
 
-  // We are not reporting u1_a* and higher or we will be here forever
   return nullptr;
 }

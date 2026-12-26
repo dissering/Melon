@@ -29,7 +29,7 @@
 
 namespace linker::libdl {
 std::unordered_map<std::string, void*> get_dl_symbols();
-}  // namespace linker::libdl
+}
 
 namespace linker {
 
@@ -37,13 +37,11 @@ namespace {
 
 std::unordered_map<std::string, LibraryHandle> g_symbol_table;
 
-// Synthetic exports retain ownership per Android SONAME.
 std::unordered_map<std::string, SymbolMap> g_synthetic_symbols;
 std::unordered_map<std::string, LibraryHandle> g_synthetic_libraries;
 
 SymbolMap g_legacy_bionic_symbols;
 
-// Keep string memory alive for Bionic linker sonames to avoid dangling pointers.
 std::list<std::string> g_persistent_names;
 std::mutex g_registry_mutex;
 AndroidLibraryLoadObserver g_library_load_observer = nullptr;
@@ -107,7 +105,6 @@ int BionicDlcloseBoundary(void* handle) {
 
 char* BionicDlerrorBoundary() { return ::linker::dlerror(); }
 
-// Numbers and dates Android always formats in the C locale.
 bool IsBionicCLocaleSymbol(std::string_view symbol) {
   static constexpr std::string_view kSymbols[] = {
       "__vsnprintf_chk", "__vsprintf_chk", "atof",     "localeconv",
@@ -119,8 +116,6 @@ bool IsBionicCLocaleSymbol(std::string_view symbol) {
          std::end(kSymbols);
 }
 
-// Host-incompatible Bionic APIs belong only to synthetic libc.so. Exporting
-// them from an earlier dependency could bind the guest to glibc instead.
 bool IsBionicLibcOnlySymbol(std::string_view symbol) {
   static constexpr std::string_view kStdioSymbols[] = {
       "__fread_chk", "__fwrite_chk", "__sF",   "clearerr",
@@ -185,7 +180,7 @@ void RemoveHandleFromRegistry(LibraryHandle handle) {
   }
 }
 
-}  // namespace
+}
 
 void RegisterSymbol(const std::string& name, void* addr) {
   std::lock_guard<std::mutex> lock(g_registry_mutex);
@@ -358,8 +353,6 @@ void RegisterBionicHostLibcRuntimeForLibc() {
   RegisterSyntheticSymbol(
       "libc.so", "getnameinfo",
       reinterpret_cast<void*>(melon_bionic_getnameinfo));
-  // Replace legacy DNS wrappers before libc.so snapshots the global map, so
-  // every payload crosses the upload deny boundary.
   RegisterSymbol("getaddrinfo",
                  reinterpret_cast<void*>(melon_bionic_getaddrinfo));
   RegisterSymbol("freeaddrinfo",
@@ -399,15 +392,12 @@ void RegisterBionicHostLibcRuntimeForLibc() {
   RegisterSymbol("geteuid", reinterpret_cast<void*>(melon_bionic_geteuid));
   RegisterSyntheticSymbol("libc.so", "strerror_r",
                           reinterpret_cast<void*>(melon_bionic_strerror_r));
-  // Publish this before relocation to prevent binding glibc's incompatible
-  // GNU char*-returning strerror_r.
   RegisterSymbol("strerror_r",
                  reinterpret_cast<void*>(melon_bionic_strerror_r));
   RegisterSyntheticSymbol("libc.so", "strtoll_l",
                           reinterpret_cast<void*>(melon_bionic_strtoll_l));
   RegisterSyntheticSymbol("libc.so", "strtoull_l",
                           reinterpret_cast<void*>(melon_bionic_strtoull_l));
-  // glibc reads decimals in the host locale; Bionic always uses a dot.
   RegisterSyntheticSymbol("libc.so", "strtod",
                           reinterpret_cast<void*>(melon_bionic_strtod));
   RegisterSyntheticSymbol("libc.so", "strtof",
@@ -666,7 +656,6 @@ LibraryHandle LoadLibrary(const std::string& real_path,
     return OpenAndroidLibrary(real_path, host_alias);
   }
 
-  // Register adapters here so libc.so owns the guest ABI per SONAME.
   if (real_path == "libc.so") {
     RegisterBionicAtForkRuntimeForLibc();
     RegisterBionicHostLibcRuntimeForLibc();
@@ -732,4 +721,4 @@ void* ResolveSymbol(LibraryHandle handle, const std::string& symbol_name) {
   return sym;
 }
 
-}  // namespace linker
+}

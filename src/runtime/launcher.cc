@@ -43,7 +43,6 @@ std::string_view NextSegment(std::string_view* path) {
   return segment;
 }
 
-// The value of `name` in a query string, or nullopt when it is absent.
 std::optional<std::string_view> QueryValue(std::string_view query,
                                            std::string_view name) {
   while (!query.empty()) {
@@ -74,7 +73,7 @@ bool LinkCodeSafe(std::string_view code) {
          });
 }
 
-}  // namespace
+}
 
 bool Launchable(std::string_view link) {
   melon::runtime::RobloxExperienceLaunchRequest request;
@@ -97,13 +96,11 @@ std::optional<std::string> JoinLinkFromInput(std::string_view input,
     return std::nullopt;
   }
   std::string lowered(input);
-  // Copied server links carry the server after the '#'.
   const std::string join_page = std::string(melon::runtime::kDiscordJoinPage) + "#";
   if (StartsWith(input, join_page)) {
     lowered = "https://www.roblox.com/games/start?" +
               std::string(input.substr(join_page.size()));
   }
-  // Scheme and host are case-insensitive; the path and query are not.
   const std::size_t scheme_end = lowered.find("://");
   const std::size_t host_end = lowered.find(
       '/', scheme_end == std::string::npos ? 0 : scheme_end + 3);
@@ -125,7 +122,6 @@ std::optional<std::string> JoinLinkFromInput(std::string_view input,
     return std::nullopt;
   }
   url.remove_prefix(std::string_view("roblox.com/").size());
-  // Game pages add tabs as #!/game-instances.
   url = url.substr(0, url.find('#'));
   const std::size_t query_at = url.find('?');
   std::string_view path = url.substr(0, query_at);
@@ -134,19 +130,16 @@ std::optional<std::string> JoinLinkFromInput(std::string_view input,
                                      : url.substr(query_at + 1);
   std::string_view segment = NextSegment(&path);
   if (segment == "share" || segment == "share-links") {
-    // The game looks the code up, signed in, when it opens the link.
     std::string link = "roblox://navigation/share_links?" + std::string(query);
     if (Launchable(link)) return link;
     *error = "Only private server share links open here. Open this one in your "
              "browser instead.";
     return std::nullopt;
   }
-  // Localized pages put the language first: /de/games/<id>.
   if (segment != "games" && segment.size() >= 2 && segment.size() <= 5) {
     segment = NextSegment(&path);
   }
   std::string_view place = NextSegment(&path);
-  // Server lists link /games/start?placeId=<id>&gameInstanceId=<server>.
   const bool start_link = segment == "games" && place == "start";
   if (start_link) place = QueryValue(query, "placeId").value_or("");
   if (segment != "games" || !AllDigits(place) ||
@@ -207,8 +200,6 @@ PlayCommand BuildPlayCommand(const std::string& program,
   PlayCommand command;
   command.arguments.push_back(program);
   command.arguments.insert(command.arguments.end(), options.begin(), options.end());
-  // Without --play a plain start would open the launcher again. A link is
-  // zeroed in argv once read, so the marker below lets restarts add it back.
   command.arguments.push_back(link.empty() ? std::string("--play") : link);
   const std::string window_only[] = {
       std::string(kPlayProgramVariable) + "=",
@@ -234,4 +225,4 @@ PlayCommand BuildPlayCommand(const std::string& program,
   return command;
 }
 
-}  // namespace melon::launcher
+}

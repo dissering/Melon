@@ -150,8 +150,6 @@ class OtaPatchRestartWatch final {
  public:
   ~OtaPatchRestartWatch() { Stop(); }
 
-  // `no_restart` runs on the watch's thread when it ends without asking for
-  // the restart.
   void Start(std::filesystem::path app_storage_file,
              std::vector<melon::runtime::OtaPatchSeed> patches,
              std::function<void()> no_restart) {
@@ -240,8 +238,6 @@ void RequestAccountSwitchRestart(void* vm, bool signed_in) {
   }
   g_account_switch_restart = true;
   g_signed_out_restart = true;
-  // Stops new saves and finishes a queued one first, so it cannot write the
-  // sign-in back after it is removed below.
   if (vm != nullptr) static_cast<jnivm::VM*>(vm)->ClearRobloxCredentialSink();
   std::error_code error;
   std::filesystem::remove(g_account_cookie_file, error);
@@ -250,7 +246,6 @@ void RequestAccountSwitchRestart(void* vm, bool signed_in) {
                  "removed: "
               << error.message() << '\n';
   }
-  // With auth.use_libsecret the sign-in lives in the keyring, not the file.
   const auto secrets = melon::runtime::OpenRobloxSecretStore();
   if (secrets->enabled()) {
     (void)secrets->Clear(g_account_cookie_file);
@@ -277,16 +272,12 @@ void LogStartupStep(const char* step,
             << '\n';
 }
 
-// A link the launcher started this run with. The argv copy is zeroed after
-// parsing, so restarts before the join add it back from here.
 std::string g_launcher_link;
 
 void AddLauncherLink(melon::runtime::LaunchCommand* command) {
   if (!g_launcher_link.empty()) command->arguments.push_back(g_launcher_link);
 }
 
-// A private server's link holds its code, so it is kept only while a restart
-// could still need it.
 void ForgetLauncherLink() {
   SecureErase(g_launcher_link.data(), g_launcher_link.size());
   g_launcher_link.clear();
@@ -445,16 +436,12 @@ void ConfigureHostDriverEnvironment() {
       setenv(name, value, 1);
     }
   };
-  // Bypass X11 compositor redirection to eliminate presentation latency on X11/XWayland.
   set_if_unset("SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR",
                melon::runtime::X11CompositorBypassDefault(
                    melon::runtime::ReadProcVersion()));
-  // Allow Adaptive Sync / Variable Refresh Rate (G-Sync/FreeSync) where supported.
   set_if_unset("__GL_VRR_ALLOWED", "1");
-  // Expand shader disk cache to 2GB so compiled Vulkan/GL shaders are preserved across runs.
   set_if_unset("__GL_SHADER_DISK_CACHE", "1");
   set_if_unset("__GL_SHADER_DISK_CACHE_SIZE", "2147483648");
-  // Avoid busy-spin vblank waits on NVIDIA Linux driver.
   set_if_unset("__GL_YIELD", "USLEEP");
   set_if_unset("__GL_THREADED_OPTIMIZATIONS", "1");
 }
@@ -547,18 +534,14 @@ enum class MelonGate { kPlay, kExit, kFailed };
 
 melon::compat::BuildIdResult RuntimeBuildId(
     const melon::runtime::Environment& environment) {
-  // The updater records rejections against this binary; under the AppImage's
-  // sharun loader /proc/self/exe is the ELF interpreter instead.
   const auto runtime_binary = environment.Get("MELON_UPDATE_RUNTIME_BINARY");
   return melon::compat::ReadElfBuildId(
       runtime_binary && !runtime_binary->empty() ? *runtime_binary
                                                  : "/proc/self/exe");
 }
 
-// Only a newer build waiting costs a question to Roblox (3.5 s at most).
 bool InstalledRobloxIsRefused(const melon::runtime::Environment& environment,
                               const melon::runtime::RuntimePaths& paths) {
-  // The preflight runs nothing then, so the answer is never used.
   const auto skip = environment.Get("MELON_SKIP_UPDATE_CHECK");
   if ((skip && !skip->empty() && *skip != "0") ||
       environment.HasNonEmpty("ROBLOX_LIB_PATH")) {
@@ -582,8 +565,6 @@ bool InstalledRobloxIsRefused(const melon::runtime::Environment& environment,
   return refused;
 }
 
-// Roblox stops old builds from joining. When the newest one also failed its
-// test launch with this Melon, only a Melon update lets the user play.
 MelonGate RequireMelonThatCanJoin(
     const melon::runtime::Environment& environment,
     const melon::runtime::RuntimePaths& paths,
@@ -603,7 +584,6 @@ MelonGate RequireMelonThatCanJoin(
   melon::runtime::MelonUpdaterStatus status =
       melon::runtime::ReadMelonUpdaterStatus(
           environment, paths, melon::runtime::MelonCheck::kCached);
-  // The last check can be 6 hours old, older than the release that fixes this.
   if (status.error.empty() && !status.newer &&
       status.installed_pending.empty()) {
     status = melon::runtime::ReadMelonUpdaterStatus(
@@ -632,7 +612,7 @@ MelonGate RequireMelonThatCanJoin(
     body += "\n\nMelon " + status.latest + " is out. ";
     body += status.command.empty() ? status.note : "Update it with:";
     (void)melon::runtime::ShowWarningDialog(environment, body, heading,
-                                               status.command, /*quits=*/true);
+                                               status.command,  true);
     return MelonGate::kExit;
   }
   const std::optional<bool> update = melon::runtime::AskYesNo(
@@ -653,15 +633,12 @@ MelonGate RequireMelonThatCanJoin(
                                                     : installed.details));
     return MelonGate::kFailed;
   }
-  // Same path, new file. The launch as it was started, read from /proc, so
-  // this session's own setenv choices do not carry over.
   const auto appimage = environment.Get("APPIMAGE");
   const std::optional<melon::runtime::LaunchCommand> launch =
       melon::runtime::ReadLaunchCommand(getpid());
   if (status.kind == "appimage" && appimage && !appimage->empty() && launch &&
       !launch->environment.empty()) {
     std::cerr << "  [update] starting Melon " << status.latest << '\n';
-    // exec drops whatever stdio still buffers.
     std::cout.flush();
     std::fflush(nullptr);
     std::string error;
@@ -679,16 +656,13 @@ MelonGate RequireMelonThatCanJoin(
   (void)melon::runtime::ShowWarningDialog(
       environment,
       "Melon " + status.latest + " is installed. Start Melon again to play.",
-      "Melon updated", {}, /*quits=*/true);
+      "Melon updated", {},  true);
   return MelonGate::kExit;
 }
 
-// Replaces this process with the launcher window, on Home or on its
-// settings. Its Play and joins start Melon again. Returns only on failure.
 std::string OpenLauncher(const melon::runtime::ProcessEnvironment& environment,
                          bool settings_page,
                          const std::vector<std::string>& game_arguments) {
-  // The window finds and restarts a running Melon through these.
   setenv(melon::runtime::kInstanceLockVariable,
          melon::runtime::CurrentUserInstanceLockPath().c_str(), 1);
   if (melon::runtime::CanRestartFromSettings(environment)) {
@@ -705,7 +679,6 @@ std::string OpenLauncher(const melon::runtime::ProcessEnvironment& environment,
   return error;
 }
 
-// Opens the launcher instead of the game when nothing asked for the game.
 void RunLauncher(const melon::runtime::CommandLineOptions& options, int argc,
                  char* argv[]) {
   const melon::runtime::ProcessEnvironment environment;
@@ -726,8 +699,6 @@ void RunLauncher(const melon::runtime::CommandLineOptions& options, int argc,
           environment,
           melon::runtime::RuntimePaths::FromEnvironment(environment)
               .config_file());
-  // A broken file is reported by the normal start below. --windowed
-  // overrides the file's headless.
   if (!saved || (saved.config.headless() &&
                  options.window_mode !=
                      melon::runtime::WindowMode::kWindowed)) {
@@ -735,28 +706,23 @@ void RunLauncher(const melon::runtime::CommandLineOptions& options, int argc,
   }
   gate.open_game_directly = saved.config.open_game_directly();
   if (!melon::launcher::ShouldShowLauncher(gate)) return;
-  // A second start only reaches the "already running" message below.
   if (melon::runtime::FindRunningInstance(
           melon::runtime::CurrentUserInstanceLockPath())
           .running) {
     return;
   }
-  // Without a link these are all options, such as --windowed, that the game
-  // started from the window must keep.
   const std::string error = OpenLauncher(
       environment, false, std::vector<std::string>(argv + 1, argv + argc));
-  // The game must not inherit what only the window uses.
   unsetenv(melon::launcher::kPlayProgramVariable);
   unsetenv(melon::runtime::kInstanceLockVariable);
   unsetenv(melon::runtime::kRestartProgramVariable);
   std::cerr << "  [launcher] " << error << "; starting the game\n";
 }
 
-}  // namespace
+}
 
 int main(int argc, char* argv[]) {
   ConfigureHostDriverEnvironment();
-  // vr.mode: auto asks SteamVR for a headset from a copy of this process.
   if (const char* probe = std::getenv(melon::vr::kHeadsetProbeEnvironment);
       probe != nullptr && std::string_view(probe) == "1") {
     return melon::vr::RunHeadsetProbeChild();
@@ -768,9 +734,7 @@ int main(int argc, char* argv[]) {
     std::cerr << command_line.error << "\n\n"
               << melon::runtime::CommandLineUsage(
                      command_line.options.program_name);
-    // A browser or chat app starts Melon with no terminal to show this.
     if (command_line.launch_link_rejected) {
-      // The launcher waits for this start: a lock left closed ends its wait.
       std::optional<melon::runtime::SingleInstanceLock> instance_lock;
       if (std::getenv(melon::launcher::kFromLauncherVariable) != nullptr) {
         instance_lock.emplace(
@@ -796,24 +760,18 @@ int main(int argc, char* argv[]) {
     return EXIT_SUCCESS;
   }
   if (command_line.options.mode == melon::runtime::CommandMode::kSettings) {
-    // The window reports a broken config itself, so it starts before the
-    // config is loaded.
     const melon::runtime::ProcessEnvironment settings_environment;
     const std::string settings_error =
         OpenLauncher(settings_environment, true, {});
     std::cerr << settings_error << '\n';
-    // Started from the app menu there is no terminal to read that on.
     melon::runtime::ShowFailureDialog(settings_environment, settings_error);
     return EXIT_FAILURE;
   }
-  // A --launch-request-json document is not a link a restart can pass back.
   if (std::getenv(melon::launcher::kFromLauncherVariable) != nullptr &&
       melon::launcher::Launchable(command_line.options.raw_launch_argument)) {
     g_launcher_link = command_line.options.raw_launch_argument;
   }
   RunLauncher(command_line.options, argc, argv);
-  // Normalize inherited process state before bootstrap or helpers can create
-  // threads. Keep research/canary resource limits under their caller's control.
   const std::string process_launch_diagnostics =
       melon::runtime::ApplyInteractiveProcessLaunchPolicy();
   std::string command_line_error;
@@ -872,8 +830,6 @@ int main(int argc, char* argv[]) {
   melon::runtime::ScrubCommandLineLaunchArguments(&command_line.options,
                                                      argc, argv);
 
-  // Reject --vr in a build without OpenXR before touching any data or state
-  // directories. A vr.enabled config is checked once the config is loaded.
   const std::string vr_request = environment.GetOr("MELON_VR_ENABLED", "");
   if ((vr_request == "1" || vr_request == "true" || vr_request == "on") &&
       !melon::vr::IsOpenXrSupportCompiled()) {
@@ -917,10 +873,6 @@ int main(int argc, char* argv[]) {
             "Melon is already running, but the requested experience "
             "could not be sent to it.");
       } else if (instance_lock->already_running()) {
-        // Multi-instance: relaunch self as the next free isolated instance
-        // (2, 3, ...) under state/instances/<n>, mirroring the CLI, instead
-        // of refusing. The probe lock is released on exec (O_CLOEXEC) and
-        // the child re-acquires its own per-data-root lock.
         for (int n = 2; n < 100; ++n) {
           const std::filesystem::path base =
               paths.state_root() / "instances" / std::to_string(n);
@@ -928,8 +880,6 @@ int main(int argc, char* argv[]) {
           std::error_code mkdir_error;
           std::filesystem::create_directories(child_data_root, mkdir_error);
           if (mkdir_error) continue;
-          // Share the parent instance's downloaded payloads instead of
-          // re-downloading Roblox for every instance.
           const std::filesystem::path child_payloads =
               child_data_root / "payloads";
           if (std::filesystem::is_directory(child_payloads, mkdir_error) &&
@@ -1053,8 +1003,6 @@ int main(int argc, char* argv[]) {
               << (detection.headset ? "; starting in VR\n"
                                     : "; starting on the desktop\n");
     if (detection.headset) {
-      // A detected headset is not an explicit --vr: a Roblox build without
-      // VR support still starts on the desktop.
       if (setenv("MELON_VR_ENABLED", "1", 1) != 0) {
         std::cerr << "[FATAL] Cannot enable VR for the detected headset\n";
         return EXIT_FAILURE;
@@ -1160,13 +1108,10 @@ int main(int argc, char* argv[]) {
     melon::runtime::InstallCpuLimitDiagnostics();
     melon::runtime::LogProcessDiagnostics(
         melon::runtime::ProcessDiagnosticStage::kStartup);
-    // After the session log, whose writer forks without exec and would
-    // otherwise keep the launch program's pipe open.
     if (!isolated_canary) {
       (void)melon::runtime::StartLaunchProgram(environment);
     }
   }
-  // Before the CA bundle adds its own: what is here is the user's.
   const std::string user_env_fflags =
       environment.GetOr("MELON_CLIENT_SETTINGS_OVERRIDES_JSON", "{}");
   if (runtime_config.config.ca_bundle()) {
@@ -1246,9 +1191,6 @@ int main(int argc, char* argv[]) {
   ConfigureLinuxulatorAudio(paths);
   WarnAboutLinuxulatorShadowHome(environment);
 
-  // Register before starting helper processes or loading the Android payload.
-  // libgamemode caches its shared
-  // D-Bus connection, so the first use must happen in the final game process.
   const melon::runtime::GameModePolicy game_mode_policy =
       runtime_config.config.performance().game_mode;
   melon::runtime::GameModeSession game_mode_session =
@@ -1349,7 +1291,6 @@ int main(int argc, char* argv[]) {
       const MelonGate gate =
           RequireMelonThatCanJoin(environment, paths, instance_lock);
       if (gate != MelonGate::kPlay) {
-        // The gate showed its own dialog.
         failure_dialog.MarkSuccessful();
         if (gate == MelonGate::kExit) {
           support_bundle_guard.Disarm();
@@ -1442,8 +1383,6 @@ int main(int argc, char* argv[]) {
                       << active_build_id.error << '\n';
             return EXIT_FAILURE;
           }
-          // Built-in profiles supersede stale probation receipts and never
-          // use external overrides. A retired build gets neither.
           use_external_profile =
               melon::compat::FindHostAbiProfile(active_build_id.build_id) ==
                   nullptr &&
@@ -1516,8 +1455,6 @@ int main(int argc, char* argv[]) {
             : melon::Status::Ok();
     if (runtime_config.config.vr_enabled() && vr_requested &&
         !vr_support.ok()) {
-      // An explicit --vr that cannot work is a user error, not something to
-      // silently ignore.
       std::cerr << "[FATAL] VR is not available for Roblox "
                 << compatibility.profile.version_name << " (version "
                 << compatibility.profile.version_code << ", Build ID "
@@ -1577,8 +1514,6 @@ int main(int argc, char* argv[]) {
       std::cout << "  [runtime] loaded " << fflags.count
                 << " FFlag overrides from " << fflags_path << '\n';
     }
-    // Only what the CA bundle added: nothing may change that. The
-    // user's flags go under it, and the sources map records both.
     const nlohmann::json env_before =
         nlohmann::json::parse(user_env_fflags, nullptr, false, true);
     const nlohmann::json env_after =
@@ -1717,10 +1652,7 @@ int main(int argc, char* argv[]) {
 
   melon::runtime::RobloxFullscreenRuntimeBridge fullscreen_bridge;
   melon::audio::RobloxOutputDeviceBridge output_device_bridge;
-  // Never destroyed: Shutdown() stops waiting after 2 s, and a guest thread
-  // still inside a hook then keeps using this object until the process ends.
   static auto& vr_device_bridge = *new melon::vr::RobloxVrDeviceBridge;
-  // Never destroyed, for the same reason: the hooks call into the backend.
   static auto& xr_backend = *new melon::vr::OpenXrBackend;
   struct DisarmOnExit {
     ~DisarmOnExit() { xr_backend.Disarm(); }
@@ -1766,8 +1698,6 @@ int main(int argc, char* argv[]) {
       }
       if (melon::vr::ResolveVrBackendMode(true) ==
           melon::vr::VrBackendMode::kXrOutput) {
-        // Fail closed and loudly when no OpenXR runtime is reachable; the
-        // native-stereo diagnostic mode must be requested explicitly.
         const melon::Status xr_status =
             xr_backend.Arm(runtime_config.config.graphics_backend() ==
                                    melon::runtime::GraphicsBackend::kVulkan
@@ -1784,8 +1714,6 @@ int main(int argc, char* argv[]) {
                  "native-stereo diagnostic mode without a runtime.\n";
           return EXIT_FAILURE;
         }
-        // The in-headset keyboard follows Roblox's TextBox keyboard requests
-        // and types through the same events as the desktop keyboard.
         melon::vr::VirtualKeyboardHost keyboard_host;
         keyboard_host.input_requested = [](void*) {
           return melon::window::TextInputRequested();
@@ -1798,11 +1726,8 @@ int main(int argc, char* argv[]) {
           melon::window::QueueVirtualKeyPress(scancode, ctrl);
         };
         melon::vr::SetVirtualKeyboardHost(&keyboard_host);
-        // The keyboard comes back where the player last dragged it.
         melon::vr::SetVirtualKeyboardStateFile(paths.state_root() /
                                                   "vr_keyboard.json");
-        // TextBox text is drawn as a desktop window overlay that never reaches
-        // the eye images; mirror it into the keyboard's text field.
         melon::runtime::SetRobloxTextDisplayMirror(
             {nullptr, [](void*,
                          const melon::runtime::RobloxTextDisplayUpdate&
@@ -1868,7 +1793,6 @@ int main(int argc, char* argv[]) {
     LogStartupStep("sign_in", sign_in_started);
     std::optional<melon::services::ClientSettingsResult> client_settings;
     if (flags.valid()) {
-      // curl reads the environment, so the thread must end before any setenv.
       const auto flag_wait_started = std::chrono::steady_clock::now();
       client_settings = flags.get();
       LogStartupStep("flag_wait_after_sign_in", flag_wait_started);
@@ -2047,8 +1971,6 @@ int main(int argc, char* argv[]) {
   }
   const bool launched_for_join = external_launch_request.has_value();
   if (!isolated_canary) {
-    // Listen only after re-exec, preflight, and bridge setup, so an ACK cannot
-    // precede a known startup failure. Isolated canaries expose no endpoint.
     melon::Status broker_status =
         melon::runtime::ExternalLaunchBroker::StartOwnerAfterLockAcquired(
             broker_options, &external_launch_broker.broker(),
@@ -2128,8 +2050,6 @@ int main(int argc, char* argv[]) {
       session_log = melon::runtime::SessionLog();
       RestartMelon(ota_restart_watch.restart_requested());
     }
-    // Guest atexit handlers target workers that cannot be joined. Host
-    // shutdown is already complete here, so do not re-enter guest teardown.
     std::cout.flush();
     std::cerr.flush();
     std::_Exit(EXIT_SUCCESS);

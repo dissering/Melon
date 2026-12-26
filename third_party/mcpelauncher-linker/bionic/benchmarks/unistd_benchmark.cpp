@@ -30,20 +30,15 @@
 BIONIC_TRIVIAL_BENCHMARK(BM_unistd_getpid, getpid());
 BIONIC_TRIVIAL_BENCHMARK(BM_unistd_getpid_syscall, syscall(__NR_getpid));
 
-// TODO: glibc 2.30 added gettid() too.
 #if defined(__BIONIC__)
 BIONIC_TRIVIAL_BENCHMARK(BM_unistd_gettid, gettid());
 #endif
 BIONIC_TRIVIAL_BENCHMARK(BM_unistd_gettid_syscall, syscall(__NR_gettid));
 
-// Many native allocators have custom prefork and postfork functions.
-// Measure the fork call to make sure nothing takes too long.
 void BM_unistd_fork_call(benchmark::State& state) {
   for (auto _ : state) {
     pid_t pid;
     if ((pid = fork()) == 0) {
-      // Sleep for a little while so that the parent is not interrupted
-      // right away when the process exits.
       usleep(100);
       _exit(1);
     }

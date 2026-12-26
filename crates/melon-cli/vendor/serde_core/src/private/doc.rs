@@ -1,4 +1,3 @@
-// Used only by Serde doc tests. Not public API.
 
 use crate::lib::*;
 

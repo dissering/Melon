@@ -21,7 +21,7 @@ size_t WriteToString(char* data, size_t size, size_t nmemb, void* userdata) {
   return size * nmemb;
 }
 
-}  // namespace
+}
 
 std::string ReadStoredRoblosecurityCookie(
     std::shared_ptr<RobloxSecretStore> secrets) {
@@ -113,7 +113,7 @@ Status ResolveFollowUserPlace(int64_t user_id, const std::string& auth_cookie,
   }
 
   const nlohmann::json parsed = nlohmann::json::parse(
-      response, /*cb=*/nullptr, /*allow_exceptions=*/false);
+      response,  nullptr,  false);
   if (parsed.is_discarded()) {
     return Invalid("Roblox presence lookup returned malformed JSON");
   }
@@ -125,7 +125,6 @@ Status ResolveFollowUserPlace(int64_t user_id, const std::string& auth_cookie,
   }
 
   const auto& presence = parsed["userPresences"][0];
-  // userPresenceType: 0 offline, 1 online, 2 in-game, 3 in-studio.
   const int presence_type = presence.value("userPresenceType", 0);
   if (presence_type != 2) {
     return Invalid("User is not currently in a joinable Roblox experience");
@@ -144,5 +143,5 @@ Status ResolveFollowUserPlace(int64_t user_id, const std::string& auth_cookie,
   return Status::Ok();
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

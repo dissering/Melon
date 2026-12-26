@@ -32,7 +32,6 @@ static void preinit_ctor() {
 __attribute__((section(".preinit_array"), used)) void (*preinit_ctor_p)(void) = preinit_ctor;
 
 int main() {
-  // Did getauxval during preinit get the same results as getauxval now?
   CHECK(getauxval(AT_RANDOM) == g_AT_RANDOM);
   CHECK(getauxval(AT_PAGESZ) == g_AT_PAGESZ);
   return 0;

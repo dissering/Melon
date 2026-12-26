@@ -1,9 +1,3 @@
-//! Deserialization for untagged enums:
-//!
-//! ```ignore
-//! #[serde(untagged)]
-//! enum Enum {}
-//! ```
 
 use crate::de::struct_;
 use crate::de::tuple;
@@ -18,7 +12,6 @@ use proc_macro2::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 
-/// Generates `Deserialize::deserialize` body for an `enum Enum {...}` with `#[serde(untagged)]` attribute
 pub(super) fn deserialize(
     params: &Parameters,
     variants: &[Variant],
@@ -29,12 +22,6 @@ pub(super) fn deserialize(
         .iter()
         .filter(|variant| !variant.attrs.skip_deserializing())
         .map(|variant| Expr(deserialize_variant(params, variant, cattrs)));
-    // TODO this message could be better by saving the errors from the failed
-    // attempts. The heuristic used by TOML was to count the number of fields
-    // processed before an error, and use the error that happened after the
-    // largest number of fields. I'm not sure I like that. Maybe it would be
-    // better to save all the errors and combine them into one message that
-    // explains why none of the variants matched.
     let fallthrough_msg = format!(
         "data did not match any variant of untagged enum {}",
         params.type_name()
@@ -58,7 +45,6 @@ pub(super) fn deserialize(
     }
 }
 
-// Also used by adjacently tagged enums
 pub(super) fn deserialize_variant(
     params: &Parameters,
     variant: &Variant,
@@ -108,8 +94,6 @@ pub(super) fn deserialize_variant(
     }
 }
 
-// Also used by internally tagged enums
-// Implicitly (via `generate_variant`) used by adjacently tagged enums
 pub(super) fn deserialize_newtype_variant(
     variant_ident: &syn::Ident,
     params: &Parameters,

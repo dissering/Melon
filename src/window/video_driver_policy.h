@@ -22,20 +22,15 @@ struct VideoDriverPolicyInput {
   bool has_x11_display = false;
 };
 
-// Resolves the SDL video backend before SDL_Init. An explicit SDL driver is
-// always authoritative. A Wayland session uses native Wayland unless X11 is
-// forced or the Wayland preference is disabled.
 VideoDriverChoice ResolveVideoDriverChoice(const VideoDriverPolicyInput& input);
 
 const char* VideoDriverChoiceName(VideoDriverChoice choice);
 
-// SDL accepts a comma-separated priority list. An inherited override is only
-// useful when at least one requested driver exists in the linked SDL build.
 bool HasAvailableVideoDriverCandidate(
     std::string_view requested,
     const std::vector<std::string_view>& available_drivers);
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_VIDEO_DRIVER_POLICY_H_
+#endif

@@ -9,8 +9,6 @@
 namespace melon {
 namespace runtime {
 
-// Composes the Android CoreScript fullscreen intent with SDL and the exact
-// UserGameSettings state setter allowed by the active Build-ID profile.
 class RobloxFullscreenRuntimeBridge final {
  public:
   RobloxFullscreenRuntimeBridge() = default;
@@ -37,7 +35,7 @@ class RobloxFullscreenRuntimeBridge final {
   bool installed_ = false;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_FULLSCREEN_RUNTIME_BRIDGE_H_
+#endif

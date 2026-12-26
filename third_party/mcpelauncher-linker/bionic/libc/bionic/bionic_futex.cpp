@@ -36,16 +36,6 @@ static inline __always_inline int FutexWithTimeout(volatile void* ftx, int op, i
                                                    bool use_realtime_clock,
                                                    const timespec* abs_timeout, int bitset) {
   const timespec* futex_abs_timeout = abs_timeout;
-  // pthread's and semaphore's default behavior is to use CLOCK_REALTIME, however this behavior is
-  // essentially never intended, as that clock is prone to change discontinuously.
-  //
-  // What users really intend is to use CLOCK_MONOTONIC, however only pthread_cond_timedwait()
-  // provides this as an option and even there, a large amount of existing code does not opt into
-  // CLOCK_MONOTONIC.
-  //
-  // We have seen numerous bugs directly attributable to this difference.  Therefore, we provide
-  // this general workaround to always use CLOCK_MONOTONIC for waiting, regardless of what the input
-  // timespec is.
   timespec converted_monotonic_abs_timeout;
   if (abs_timeout && use_realtime_clock) {
     monotonic_time_from_realtime_time(converted_monotonic_abs_timeout, *abs_timeout);

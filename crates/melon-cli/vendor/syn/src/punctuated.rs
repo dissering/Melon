@@ -1,24 +1,3 @@
-//! A punctuated sequence of syntax tree nodes separated by punctuation.
-//!
-//! Lots of things in Rust are punctuated sequences.
-//!
-//! - The fields of a struct are `Punctuated<Field, Token![,]>`.
-//! - The segments of a path are `Punctuated<PathSegment, Token![::]>`.
-//! - The bounds on a generic parameter are `Punctuated<TypeParamBound,
-//!   Token![+]>`.
-//! - The arguments to a function call are `Punctuated<Expr, Token![,]>`.
-//!
-//! This module provides a common representation for these punctuated sequences
-//! in the form of the [`Punctuated<T, P>`] type. We store a vector of pairs of
-//! syntax tree node + punctuation, where every node in the sequence is followed
-//! by punctuation except for possibly the final one.
-//!
-//! [`Punctuated<T, P>`]: Punctuated
-//!
-//! ```text
-//! a_function_call(arg1, arg2, arg3);
-//!                 ~~~~^ ~~~~^ ~~~~
-//! ```
 
 use crate::drops::{NoDrop, TrivialDrop};
 #[cfg(feature = "parsing")]
@@ -41,19 +20,12 @@ use core::ops::{Index, IndexMut};
 use core::option;
 use core::slice;
 
-/// **A punctuated sequence of syntax tree nodes of type `T` separated by
-/// punctuation of type `P`.**
-///
-/// Refer to the [module documentation] for details about punctuated sequences.
-///
-/// [module documentation]: self
 pub struct Punctuated<T, P> {
     inner: Vec<(T, P)>,
     last: Option<Box<T>>,
 }
 
 impl<T, P> Punctuated<T, P> {
-    /// Creates an empty punctuated sequence.
     pub const fn new() -> Self {
         Punctuated {
             inner: Vec::new(),
@@ -61,41 +33,30 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Determines whether this punctuated sequence is empty, meaning it
-    /// contains no syntax tree nodes or punctuation.
     pub fn is_empty(&self) -> bool {
         self.inner.len() == 0 && self.last.is_none()
     }
 
-    /// Returns the number of syntax tree nodes in this punctuated sequence.
-    ///
-    /// This is the number of nodes of type `T`, not counting the punctuation of
-    /// type `P`.
     pub fn len(&self) -> usize {
         self.inner.len() + if self.last.is_some() { 1 } else { 0 }
     }
 
-    /// Borrows the first element in this sequence.
     pub fn first(&self) -> Option<&T> {
         self.iter().next()
     }
 
-    /// Mutably borrows the first element in this sequence.
     pub fn first_mut(&mut self) -> Option<&mut T> {
         self.iter_mut().next()
     }
 
-    /// Borrows the last element in this sequence.
     pub fn last(&self) -> Option<&T> {
         self.iter().next_back()
     }
 
-    /// Mutably borrows the last element in this sequence.
     pub fn last_mut(&mut self) -> Option<&mut T> {
         self.iter_mut().next_back()
     }
 
-    /// Borrows the element at the given index.
     pub fn get(&self, index: usize) -> Option<&T> {
         if let Some((value, _punct)) = self.inner.get(index) {
             Some(value)
@@ -106,7 +67,6 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Mutably borrows the element at the given index.
     pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
         let inner_len = self.inner.len();
         if let Some((value, _punct)) = self.inner.get_mut(index) {
@@ -118,7 +78,6 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Returns an iterator over borrowed syntax tree nodes of type `&T`.
     pub fn iter(&self) -> Iter<T> {
         Iter {
             inner: Box::new(NoDrop::new(PrivateIter {
@@ -128,8 +87,6 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Returns an iterator over mutably borrowed syntax tree nodes of type
-    /// `&mut T`.
     pub fn iter_mut(&mut self) -> IterMut<T> {
         IterMut {
             inner: Box::new(NoDrop::new(PrivateIterMut {
@@ -139,8 +96,6 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Returns an iterator over the contents of this sequence as borrowed
-    /// punctuated pairs.
     pub fn pairs(&self) -> Pairs<T, P> {
         Pairs {
             inner: self.inner.iter(),
@@ -148,8 +103,6 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Returns an iterator over the contents of this sequence as mutably
-    /// borrowed punctuated pairs.
     pub fn pairs_mut(&mut self) -> PairsMut<T, P> {
         PairsMut {
             inner: self.inner.iter_mut(),
@@ -157,8 +110,6 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Returns an iterator over the contents of this sequence as owned
-    /// punctuated pairs.
     pub fn into_pairs(self) -> IntoPairs<T, P> {
         IntoPairs {
             inner: self.inner.into_iter(),
@@ -166,18 +117,6 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Appends a syntax tree node onto the end of this punctuated sequence. The
-    /// sequence must already have a trailing punctuation, or be empty.
-    ///
-    /// Use [`push`] instead if the punctuated sequence may or may not already
-    /// have trailing punctuation.
-    ///
-    /// [`push`]: Punctuated::push
-    ///
-    /// # Panics
-    ///
-    /// Panics if the sequence is nonempty and does not already have a trailing
-    /// punctuation.
     pub fn push_value(&mut self, value: T) {
         assert!(
             self.empty_or_trailing(),
@@ -187,13 +126,6 @@ impl<T, P> Punctuated<T, P> {
         self.last = Some(Box::new(value));
     }
 
-    /// Appends a trailing punctuation onto the end of this punctuated sequence.
-    /// The sequence must be non-empty and must not already have trailing
-    /// punctuation.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the sequence is empty or already has a trailing punctuation.
     pub fn push_punct(&mut self, punctuation: P) {
         assert!(
             self.last.is_some(),
@@ -204,8 +136,6 @@ impl<T, P> Punctuated<T, P> {
         self.inner.push((*last, punctuation));
     }
 
-    /// Removes the last element from this sequence, discarding the trailing
-    /// punctuation if any.
     pub fn pop(&mut self) -> Option<T> {
         if self.last.is_some() {
             self.last.take().map(|t| *t)
@@ -214,8 +144,6 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Removes the trailing punctuation from this punctuated sequence, or
-    /// `None` if there isn't any.
     pub fn pop_punct(&mut self) -> Option<P> {
         if self.last.is_some() {
             None
@@ -226,8 +154,6 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Removes the last punctuated pair from this sequence, or `None` if the
-    /// sequence is empty.
     pub fn pop_pair(&mut self) -> Option<Pair<T, P>> {
         if self.last.is_some() {
             self.last.take().map(|t| Pair::End(*t))
@@ -236,25 +162,14 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Determines whether this punctuated sequence ends with a trailing
-    /// punctuation.
     pub fn trailing_punct(&self) -> bool {
         self.last.is_none() && !self.is_empty()
     }
 
-    /// Returns true if either this `Punctuated` is empty, or it has a trailing
-    /// punctuation.
-    ///
-    /// Equivalent to `punctuated.is_empty() || punctuated.trailing_punct()`.
     pub fn empty_or_trailing(&self) -> bool {
         self.last.is_none()
     }
 
-    /// Appends a syntax tree node onto the end of this punctuated sequence.
-    ///
-    /// If there is not a trailing punctuation in this sequence when this method
-    /// is called, the default value of punctuation type `P` is inserted before
-    /// the given value of type `T`.
     pub fn push(&mut self, value: T)
     where
         P: Default,
@@ -265,12 +180,6 @@ impl<T, P> Punctuated<T, P> {
         self.push_value(value);
     }
 
-    /// Inserts an element at position `index`.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `index` is greater than the number of elements previously in
-    /// this punctuated sequence.
     pub fn insert(&mut self, index: usize, value: T)
     where
         P: Default,
@@ -287,16 +196,11 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Clears the sequence of all values and punctuation, making it empty.
     pub fn clear(&mut self) {
         self.inner.clear();
         self.last = None;
     }
 
-    /// Retains only the elements specified by the predicate.
-    ///
-    /// In other words, remove all elements `t` such that `f(&mut t)` returns
-    /// false.
     pub fn retain<F>(&mut self, mut f: F)
     where
         F: FnMut(&mut T) -> bool,
@@ -313,11 +217,6 @@ impl<T, P> Punctuated<T, P> {
         }
     }
 
-    /// Parses zero or more occurrences of `T` separated by punctuation of type
-    /// `P`, with optional trailing punctuation.
-    ///
-    /// Parsing continues until the end of this parse stream. The entire content
-    /// of this parse stream must consist of `T` and `P`.
     #[cfg(feature = "parsing")]
     #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
     pub fn parse_terminated(input: ParseStream) -> Result<Self>
@@ -328,14 +227,6 @@ impl<T, P> Punctuated<T, P> {
         Self::parse_terminated_with(input, T::parse)
     }
 
-    /// Parses zero or more occurrences of `T` using the given parse function,
-    /// separated by punctuation of type `P`, with optional trailing
-    /// punctuation.
-    ///
-    /// Like [`parse_terminated`], the entire content of this stream is expected
-    /// to be parsed.
-    ///
-    /// [`parse_terminated`]: Punctuated::parse_terminated
     #[cfg(feature = "parsing")]
     #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
     pub fn parse_terminated_with<'a>(
@@ -363,13 +254,6 @@ impl<T, P> Punctuated<T, P> {
         Ok(punctuated)
     }
 
-    /// Parses one or more occurrences of `T` separated by punctuation of type
-    /// `P`, not accepting trailing punctuation.
-    ///
-    /// Parsing continues as long as punctuation `P` is present at the head of
-    /// the stream. This method returns upon parsing a `T` and observing that it
-    /// is not followed by a `P`, even if there are remaining tokens in the
-    /// stream.
     #[cfg(feature = "parsing")]
     #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
     pub fn parse_separated_nonempty(input: ParseStream) -> Result<Self>
@@ -380,14 +264,6 @@ impl<T, P> Punctuated<T, P> {
         Self::parse_separated_nonempty_with(input, T::parse)
     }
 
-    /// Parses one or more occurrences of `T` using the given parse function,
-    /// separated by punctuation of type `P`, not accepting trailing
-    /// punctuation.
-    ///
-    /// Like [`parse_separated_nonempty`], may complete early without parsing
-    /// the entire content of this stream.
-    ///
-    /// [`parse_separated_nonempty`]: Punctuated::parse_separated_nonempty
     #[cfg(feature = "parsing")]
     #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
     pub fn parse_separated_nonempty_with<'a>(
@@ -590,11 +466,6 @@ impl<T, P> Default for Punctuated<T, P> {
     }
 }
 
-/// An iterator over borrowed pairs of type `Pair<&T, &P>`.
-///
-/// Refer to the [module documentation] for details about punctuated sequences.
-///
-/// [module documentation]: self
 pub struct Pairs<'a, T: 'a, P: 'a> {
     inner: slice::Iter<'a, (T, P)>,
     last: option::IntoIter<&'a T>,
@@ -630,7 +501,6 @@ impl<'a, T, P> ExactSizeIterator for Pairs<'a, T, P> {
     }
 }
 
-// No Clone bound on T or P.
 impl<'a, T, P> Clone for Pairs<'a, T, P> {
     fn clone(&self) -> Self {
         Pairs {
@@ -640,11 +510,6 @@ impl<'a, T, P> Clone for Pairs<'a, T, P> {
     }
 }
 
-/// An iterator over mutably borrowed pairs of type `Pair<&mut T, &mut P>`.
-///
-/// Refer to the [module documentation] for details about punctuated sequences.
-///
-/// [module documentation]: self
 pub struct PairsMut<'a, T: 'a, P: 'a> {
     inner: slice::IterMut<'a, (T, P)>,
     last: option::IntoIter<&'a mut T>,
@@ -680,11 +545,6 @@ impl<'a, T, P> ExactSizeIterator for PairsMut<'a, T, P> {
     }
 }
 
-/// An iterator over owned pairs of type `Pair<T, P>`.
-///
-/// Refer to the [module documentation] for details about punctuated sequences.
-///
-/// [module documentation]: self
 pub struct IntoPairs<T, P> {
     inner: vec::IntoIter<(T, P)>,
     last: option::IntoIter<T>,
@@ -733,11 +593,6 @@ where
     }
 }
 
-/// An iterator over owned values of type `T`.
-///
-/// Refer to the [module documentation] for details about punctuated sequences.
-///
-/// [module documentation]: self
 pub struct IntoIter<T> {
     inner: vec::IntoIter<T>,
 }
@@ -777,11 +632,6 @@ where
     }
 }
 
-/// An iterator over borrowed values of type `&T`.
-///
-/// Refer to the [module documentation] for details about punctuated sequences.
-///
-/// [module documentation]: self
 pub struct Iter<'a, T: 'a> {
     inner: Box<NoDrop<dyn IterTrait<'a, T> + 'a>>,
 }
@@ -809,7 +659,6 @@ pub(crate) fn empty_punctuated_iter<'a, T>() -> Iter<'a, T> {
     }
 }
 
-// No Clone bound on T.
 impl<'a, T> Clone for Iter<'a, T> {
     fn clone(&self) -> Self {
         Iter {
@@ -867,7 +716,6 @@ impl<'a, T, P> ExactSizeIterator for PrivateIter<'a, T, P> {
     }
 }
 
-// No Clone bound on T or P.
 impl<'a, T, P> Clone for PrivateIter<'a, T, P> {
     fn clone(&self) -> Self {
         PrivateIter {
@@ -891,11 +739,6 @@ where
     }
 }
 
-/// An iterator over mutably borrowed values of type `&mut T`.
-///
-/// Refer to the [module documentation] for details about punctuated sequences.
-///
-/// [module documentation]: self
 pub struct IterMut<'a, T: 'a> {
     inner: Box<NoDrop<dyn IterMutTrait<'a, T, Item = &'a mut T> + 'a>>,
 }
@@ -980,42 +823,30 @@ where
 {
 }
 
-/// A single syntax tree node of type `T` followed by its trailing punctuation
-/// of type `P` if any.
-///
-/// Refer to the [module documentation] for details about punctuated sequences.
-///
-/// [module documentation]: self
 pub enum Pair<T, P> {
     Punctuated(T, P),
     End(T),
 }
 
 impl<T, P> Pair<T, P> {
-    /// Extracts the syntax tree node from this punctuated pair, discarding the
-    /// following punctuation.
     pub fn into_value(self) -> T {
         match self {
             Pair::Punctuated(t, _) | Pair::End(t) => t,
         }
     }
 
-    /// Borrows the syntax tree node from this punctuated pair.
     pub fn value(&self) -> &T {
         match self {
             Pair::Punctuated(t, _) | Pair::End(t) => t,
         }
     }
 
-    /// Mutably borrows the syntax tree node from this punctuated pair.
     pub fn value_mut(&mut self) -> &mut T {
         match self {
             Pair::Punctuated(t, _) | Pair::End(t) => t,
         }
     }
 
-    /// Borrows the punctuation from this punctuated pair, unless this pair is
-    /// the final one and there is no trailing punctuation.
     pub fn punct(&self) -> Option<&P> {
         match self {
             Pair::Punctuated(_, p) => Some(p),
@@ -1023,24 +854,6 @@ impl<T, P> Pair<T, P> {
         }
     }
 
-    /// Mutably borrows the punctuation from this punctuated pair, unless the
-    /// pair is the final one and there is no trailing punctuation.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// # use proc_macro2::Span;
-    /// # use syn::punctuated::Punctuated;
-    /// # use syn::{parse_quote, Token, TypeParamBound};
-    /// #
-    /// # let mut punctuated = Punctuated::<TypeParamBound, Token![+]>::new();
-    /// # let span = Span::call_site();
-    /// #
-    /// punctuated.insert(0, parse_quote!('lifetime));
-    /// if let Some(punct) = punctuated.pairs_mut().next().unwrap().punct_mut() {
-    ///     punct.span = span;
-    /// }
-    /// ```
     pub fn punct_mut(&mut self) -> Option<&mut P> {
         match self {
             Pair::Punctuated(_, p) => Some(p),
@@ -1048,8 +861,6 @@ impl<T, P> Pair<T, P> {
         }
     }
 
-    /// Creates a punctuated pair out of a syntax tree node and an optional
-    /// following punctuation.
     pub fn new(t: T, p: Option<P>) -> Self {
         match p {
             Some(p) => Pair::Punctuated(t, p),
@@ -1057,8 +868,6 @@ impl<T, P> Pair<T, P> {
         }
     }
 
-    /// Produces this punctuated pair as a tuple of syntax tree node and
-    /// optional following punctuation.
     pub fn into_tuple(self) -> (T, Option<P>) {
         match self {
             Pair::Punctuated(t, p) => (t, Some(p)),
@@ -1146,8 +955,6 @@ where
 {
     let Punctuated { inner, last } = punctuated;
 
-    // Convert into VecDeque to prevent needing to allocate a new Vec<(T, P)>
-    // for the folded elements.
     let mut inner = VecDeque::from(inner);
     for _ in 0..inner.len() {
         if let Some((t, p)) = inner.pop_front() {

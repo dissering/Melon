@@ -20,8 +20,6 @@
 #define COMPLEX_TEST complex_h
 #endif
 
-// This file is compiled against both glibc and bionic, and our complex.h
-// depends on bionic-specific macros, so hack around that.
 #include <sys/cdefs.h>
 #if !defined(__INTRODUCED_IN)
 #define __INTRODUCED_IN(x)
@@ -30,17 +28,11 @@
 #define __RENAME_LDBL(a,b,c)
 #endif
 
-// libc++ actively gets in the way of including <complex.h> from C++, so we
-// have to be naughty.
 #include "../libc/include/complex.h"
 
-// (libc++ also seems to have really bad implementations of its own that ignore
-// the intricacies of floating point math.)
-// http://llvm.org/bugs/show_bug.cgi?id=21504
 
-#include <math.h> // For M_PI_2/M_PI_2l.
+#include <math.h>
 
-// Prettify gtest Complex printing.
 #include <iostream>
 namespace testing {
 namespace internal {
@@ -56,7 +48,6 @@ inline void PrintTo(const long double _Complex& c, std::ostream* os) {
 }
 }
 
-// Macro 'I' defined in complex.h conflicts with gtest.h.
 #pragma push_macro("I")
 #undef I
 #include <gtest/gtest.h>
@@ -319,17 +310,14 @@ TEST(COMPLEX_TEST, ctanh) {
 
   double complex z;
 
-  // If z is NaN+0i, the result is NaN+0i.
   z = ctanh(nan("") + 0i);
   ASSERT_TRUE(isnan(creal(z)));
   ASSERT_EQ(0.0, cimag(z));
 
-  // If z is NaN+yi, the result is NaN+NaNi.
   z = ctanh(nan("") + 2.0i);
   ASSERT_TRUE(isnan(creal(z)));
   ASSERT_TRUE(isnan(cimag(z)));
 
-  // If z is NaN+NaNi, the result is NaN+NaNi.
   z = ctanh(nan("") + nan("") * I);
   ASSERT_TRUE(isnan(creal(z)));
   ASSERT_TRUE(isnan(cimag(z)));
@@ -340,17 +328,14 @@ TEST(COMPLEX_TEST, ctanhf) {
 
   float complex z;
 
-  // If z is NaN+0i, the result is NaN+0i.
   z = ctanhf(nanf("") + 0.0fi);
   ASSERT_TRUE(isnan(crealf(z)));
   ASSERT_EQ(0.0f, cimagf(z));
 
-  // If z is NaN+yi, the result is NaN+NaNi.
   z = ctanhf(nanf("") + 2.0fi);
   ASSERT_TRUE(isnan(crealf(z)));
   ASSERT_TRUE(isnan(cimagf(z)));
 
-  // If z is NaN+NaNi, the result is NaN+NaNi.
   z = ctanhf(nanf("") + nanf("") * I);
   ASSERT_TRUE(isnan(crealf(z)));
   ASSERT_TRUE(isnan(cimagf(z)));
@@ -361,18 +346,13 @@ TEST(COMPLEX_TEST, ctanhl) {
 
   long double complex z;
 
-  // If z is NaN+0i, the result is NaN+0i.
   z = ctanhl(nanl("") + 0.0Li);
   ASSERT_TRUE(isnan(creall(z)));
-  // TODO: this case is currently broken in the netbsd ctanhl.
-  // ASSERT_EQ(0.0L, cimagl(z));
 
-  // If z is NaN+yi, the result is NaN+NaNi.
   z = ctanhl(nanl("") + 2.0Li);
   ASSERT_TRUE(isnan(creall(z)));
   ASSERT_TRUE(isnan(cimagl(z)));
 
-  // If z is NaN+NaNi, the result is NaN+NaNi.
   z = ctanhl(nanl("") + nanl("") * I);
   ASSERT_TRUE(isnan(creall(z)));
   ASSERT_TRUE(isnan(cimagl(z)));

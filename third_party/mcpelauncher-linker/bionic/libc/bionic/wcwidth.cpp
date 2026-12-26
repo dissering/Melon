@@ -31,22 +31,15 @@
 #include "private/icu.h"
 
 int wcwidth(wchar_t wc) {
-  // Fast-path ASCII.
   if (wc >= 0x20 && wc < 0x7f) return 1;
 
-  // ASCII NUL is a special case.
   if (wc == 0) return 0;
 
-  // C0.
   if (wc < ' ' || (wc >= 0x7f && wc <= 0xa0)) return -1;
 
-  // Now for the i18n part. This isn't defined or standardized, so a lot of the choices are
-  // pretty arbitrary. See https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c for more details.
 
-  // Fancy unicode control characters?
   switch (__icu_charType(wc)) {
    case -1:
-    // No icu4c available; give up.
     return -1;
    case U_CONTROL_CHAR:
     return -1;
@@ -57,7 +50,6 @@ int wcwidth(wchar_t wc) {
   }
   if (__icu_hasBinaryProperty(wc, UCHAR_DEFAULT_IGNORABLE_CODE_POINT, nullptr)) return 0;
 
-  // Medial and final jamo render as zero width when used correctly.
   switch (__icu_getIntPropertyValue(wc, UCHAR_HANGUL_SYLLABLE_TYPE)) {
    case U_HST_VOWEL_JAMO:
    case U_HST_TRAILING_JAMO:
@@ -69,14 +61,10 @@ int wcwidth(wchar_t wc) {
   }
 
   if (wc >= 0x3248 && wc <= 0x4dff) {
-    // Circled two-digit CJK "speed sign" numbers. EastAsianWidth is ambiguous,
-    // but wide makes more sense.
     if (wc <= 0x324f) return 2;
-    // Hexagrams. EastAsianWidth is neutral, but wide seems better.
     if (wc >= 0x4dc0) return 2;
   }
 
-  // The EastAsianWidth property is at least defined by the Unicode standard!
   switch (__icu_getIntPropertyValue(wc, UCHAR_EAST_ASIAN_WIDTH)) {
    case U_EA_AMBIGUOUS:
    case U_EA_HALFWIDTH:

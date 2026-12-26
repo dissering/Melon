@@ -12,18 +12,15 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/*
- * Float version of e_log2.c.  See the latter for most comments.
- */
 
 #include "math.h"
 #include "math_private.h"
 #include "k_logf.h"
 
 static const float
-two25      =  3.3554432000e+07, /* 0x4c000000 */
-ivln2hi    =  1.4428710938e+00, /* 0x3fb8b000 */
-ivln2lo    = -1.7605285393e-04; /* 0xb9389ad4 */
+two25      =  3.3554432000e+07,
+ivln2hi    =  1.4428710938e+00,
+ivln2lo    = -1.7605285393e-04;
 
 static const float zero   =  0.0;
 static volatile float vzero = 0.0;
@@ -37,40 +34,26 @@ __ieee754_log2f(float x)
 	GET_FLOAT_WORD(hx,x);
 
 	k=0;
-	if (hx < 0x00800000) {			/* x < 2**-126  */
+	if (hx < 0x00800000) {
 	    if ((hx&0x7fffffff)==0)
-		return -two25/vzero;		/* log(+-0)=-inf */
-	    if (hx<0) return (x-x)/zero;	/* log(-#) = NaN */
-	    k -= 25; x *= two25; /* subnormal number, scale up x */
+		return -two25/vzero;
+	    if (hx<0) return (x-x)/zero;
+	    k -= 25; x *= two25;
 	    GET_FLOAT_WORD(hx,x);
 	}
 	if (hx >= 0x7f800000) return x+x;
 	if (hx == 0x3f800000)
-	    return zero;			/* log(1) = +0 */
+	    return zero;
 	k += (hx>>23)-127;
 	hx &= 0x007fffff;
 	i = (hx+(0x4afb0d))&0x800000;
-	SET_FLOAT_WORD(x,hx|(i^0x3f800000));	/* normalize x or x/2 */
+	SET_FLOAT_WORD(x,hx|(i^0x3f800000));
 	k += (i>>23);
 	y = (float)k;
 	f = x - (float)1.0;
 	hfsq = (float)0.5*f*f;
 	r = k_log1pf(f);
 
-	/*
-	 * We no longer need to avoid falling into the multi-precision
-	 * calculations due to compiler bugs breaking Dekker's theorem.
-	 * Keep avoiding this as an optimization.  See e_log2.c for more
-	 * details (some details are here only because the optimization
-	 * is not yet available in double precision).
-	 *
-	 * Another compiler bug turned up.  With gcc on i386,
-	 * (ivln2lo + ivln2hi) would be evaluated in float precision
-	 * despite runtime evaluations using double precision.  So we
-	 * must cast one of its terms to float_t.  This makes the whole
-	 * expression have type float_t, so return is forced to waste
-	 * time clobbering its extra precision.
-	 */
 	if (sizeof(float_t) > sizeof(float))
 		return (r - hfsq + f) * ((float_t)ivln2lo + ivln2hi) + y;
 

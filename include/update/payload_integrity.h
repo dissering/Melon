@@ -39,7 +39,6 @@ struct PayloadMetadata {
   std::string library_sha256;
   std::string base_apk_sha256;
   std::string split_apk_sha256;
-  // librobloxwebrtc.so, which 2.749 and later ship; empty when absent.
   std::string webrtc_library_sha256;
   std::size_t asset_file_count = 0;
   std::string asset_tree_sha256;
@@ -60,19 +59,13 @@ std::string HashAssetTree(const std::filesystem::path& root,
                           std::size_t* file_count,
                           std::string* error = nullptr);
 
-// With `digest_record_directory`, archive digests are remembered there by
-// file identity and reused until an archive changes. The asset tree is
-// always hashed.
 PayloadIntegrityResult VerifyPreparedPayload(
     const std::filesystem::path& directory,
     const std::filesystem::path& digest_record_directory = {});
 
-// Reads and validates the immutable payload layout and metadata without
-// rehashing the archived APKs and complete asset tree. Callers that stage or
-// promote new bytes must use VerifyPreparedPayload instead.
 PayloadIntegrityResult InspectPreparedPayload(
     const std::filesystem::path& directory);
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_PAYLOAD_INTEGRITY_H_
+#endif

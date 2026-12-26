@@ -10,7 +10,6 @@
 namespace melon {
 namespace runtime {
 
-// A zero-length write fails without setting errno.
 inline bool WriteAll(int descriptor, std::string_view bytes) {
   std::size_t offset = 0;
   while (offset < bytes.size()) {
@@ -30,7 +29,7 @@ inline bool WriteAll(int descriptor, std::string_view bytes) {
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
 #endif

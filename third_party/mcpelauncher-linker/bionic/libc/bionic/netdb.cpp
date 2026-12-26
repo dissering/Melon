@@ -28,7 +28,6 @@
 
 #include <netdb.h>
 
-// We don't have an /etc/networks or /etc/protocols, so these are just dummies.
 
 void endnetent() {
 }
@@ -36,11 +35,11 @@ void endnetent() {
 void endprotoent() {
 }
 
-netent* getnetbyaddr(uint32_t /*net*/, int /*type*/) {
+netent* getnetbyaddr(uint32_t  , int  ) {
   return nullptr;
 }
 
-netent* getnetbyname(const char* /*name*/) {
+netent* getnetbyname(const char*  ) {
   return nullptr;
 }
 
@@ -48,11 +47,11 @@ netent* getnetent() {
   return nullptr;
 }
 
-protoent* getprotobyname(const char* /*name*/) {
+protoent* getprotobyname(const char*  ) {
   return nullptr;
 }
 
-protoent* getprotobynumber(int /*proto*/) {
+protoent* getprotobynumber(int  ) {
   return nullptr;
 }
 
@@ -60,8 +59,8 @@ protoent* getprotoent() {
   return nullptr;
 }
 
-void setnetent(int /*stayopen*/) {
+void setnetent(int  ) {
 }
 
-void setprotoent(int /*stayopen*/) {
+void setprotoent(int  ) {
 }

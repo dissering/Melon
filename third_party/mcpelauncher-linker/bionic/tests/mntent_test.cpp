@@ -40,8 +40,6 @@ TEST(mntent, mntent_smoke) {
 }
 
 TEST(mntent, hasmntopt) {
-  // indices                  1  1
-  // of keys:      0    5   9 1  4
   char mnt_opts[]{"aa=b,a=b,b,bb,c=d"};
   struct mntent ent;
   memset(&ent, 0, sizeof(ent));

@@ -47,14 +47,6 @@ static void ExitSignalAbortHandler(int) {
 
 static void SuppressAbortUI() {
 #if defined(_WIN32)
-  // We really just want to call _set_abort_behavior(0, _CALL_REPORTFAULT) to
-  // suppress the Windows Error Reporting dialog box, but that API is not
-  // available in the OS-supplied C Runtime, msvcrt.dll, that we currently
-  // use (it is available in the Visual Studio C runtime).
-  //
-  // Instead, we setup a SIGABRT handler, which is called in abort() right
-  // before calling Windows Error Reporting. In the handler, we exit the
-  // process just like abort() does.
   ASSERT_NE(SIG_ERR, signal(SIGABRT, ExitSignalAbortHandler));
 #endif
 }
@@ -70,7 +62,6 @@ TEST(logging, CHECK) {
                R"(Check failed: "foo" == "bar")");
   CHECK_STREQ("foo", "foo");
 
-  // Test whether CHECK() and CHECK_STREQ() have a dangling if with no else.
   bool flag = false;
   if (true)
     CHECK(true);
@@ -103,9 +94,6 @@ TEST(logging, DCHECK) {
   }
   DCHECK_STREQ("foo", "foo");
 
-  // No testing whether we have a dangling else, possibly. That's inherent to the if (constexpr)
-  // setup we intentionally chose to force type-checks of debug code even in release builds (so
-  // we don't get more bit-rot).
 }
 
 
@@ -206,9 +194,6 @@ static std::string make_log_pattern(android::base::LogSeverity severity,
 
 static void CheckMessage(const std::string& output, android::base::LogSeverity severity,
                          const char* expected, const char* expected_tag = nullptr) {
-  // We can't usefully check the output of any of these on Windows because we
-  // don't have std::regex, but we can at least make sure we printed at least as
-  // many characters are in the log message.
   ASSERT_GT(output.length(), strlen(expected));
   ASSERT_NE(nullptr, strstr(output.c_str(), expected)) << output;
   if (expected_tag != nullptr) {
@@ -439,11 +424,8 @@ TEST(logging, PLOG_does_not_clobber_errno) {
 }
 
 TEST(logging, LOG_does_not_have_dangling_if) {
-  CapturedStderr cap; // So the logging below has no side-effects.
+  CapturedStderr cap;
 
-  // Do the test two ways: once where we hypothesize that LOG()'s if
-  // will evaluate to true (when severity is high enough) and once when we
-  // expect it to evaluate to false (when severity is not high enough).
   bool flag = false;
   if (true)
     LOG(INFO) << "foobar";
@@ -614,9 +596,7 @@ TEST(logging, StdioLogger) {
   cap_err.Stop();
   cap_out.Stop();
 
-  // For INFO we expect just the literal "out\n".
   ASSERT_EQ("out\n", cap_out.str());
-  // Whereas ERROR logging includes the program name.
   ASSERT_EQ(android::base::Basename(android::base::GetExecutablePath()) + ": err\n", cap_err.str());
 }
 
@@ -644,13 +624,11 @@ TEST(logging, ForkSafe) {
   ASSERT_NE(-1, pid);
 
   if (pid == 0) {
-    // Reset the logger, so the next message doesn't sleep().
     SetLogger([](LogId, LogSeverity, const char*, const char*, unsigned int, const char*) {});
     LOG(ERROR) << "This should succeed in the child, only if libbase is forksafe.";
     _exit(EXIT_SUCCESS);
   }
 
-  // Wait for up to 3 seconds for the child to exit.
   int tries = 3;
   bool found_child = false;
   while (tries-- > 0) {
@@ -665,7 +643,6 @@ TEST(logging, ForkSafe) {
 
   EXPECT_TRUE(found_child);
 
-  // Kill the child if it did not exit.
   if (!found_child) {
     kill(pid, SIGKILL);
   }

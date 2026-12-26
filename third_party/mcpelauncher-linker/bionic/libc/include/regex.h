@@ -1,5 +1,3 @@
-/*	$OpenBSD: regex.h,v 1.6 2003/06/02 19:34:12 millert Exp $	*/
-/*	$NetBSD: regex.h,v 1.4.6.1 1996/06/10 18:57:07 explorer Exp $	*/
 
 /*-
  * Copyright (c) 1992 Henry Spencer.
@@ -42,23 +40,20 @@
 #include <sys/cdefs.h>
 #include <sys/types.h>
 
-/* POSIX says regoff_t is at least as large as the larger of ptrdiff_t and
- * ssize_t. BSD uses off_t, but that interacts badly with _FILE_OFFSET_BITS. */
 typedef ssize_t regoff_t;
 
 typedef struct {
 	int re_magic;
-	size_t re_nsub;		/* number of parenthesized subexpressions */
-	const char *re_endp;	/* end pointer for REG_PEND */
-	struct re_guts *re_g;	/* none of your business :-) */
+	size_t re_nsub;
+	const char *re_endp;
+	struct re_guts *re_g;
 } regex_t;
 
 typedef struct {
-	regoff_t rm_so;		/* start of match */
-	regoff_t rm_eo;		/* end of match */
+	regoff_t rm_so;
+	regoff_t rm_eo;
 } regmatch_t;
 
-/* regcomp() flags */
 #define	REG_BASIC	0000
 #define	REG_EXTENDED	0001
 #define	REG_ICASE	0002
@@ -68,7 +63,6 @@ typedef struct {
 #define	REG_PEND	0040
 #define	REG_DUMP	0200
 
-/* regerror() flags */
 #define	REG_NOMATCH	 1
 #define	REG_BADPAT	 2
 #define	REG_ECOLLATE	 3
@@ -85,16 +79,15 @@ typedef struct {
 #define	REG_EMPTY	14
 #define	REG_ASSERT	15
 #define	REG_INVARG	16
-#define	REG_ATOI	255	/* convert name to number (!) */
-#define	REG_ITOA	0400	/* convert number to name (!) */
+#define	REG_ATOI	255
+#define	REG_ITOA	0400
 
-/* regexec() flags */
 #define	REG_NOTBOL	00001
 #define	REG_NOTEOL	00002
 #define	REG_STARTEND	00004
-#define	REG_TRACE	00400	/* tracing of execution */
-#define	REG_LARGE	01000	/* force large representation */
-#define	REG_BACKR	02000	/* force use of backref code */
+#define	REG_TRACE	00400
+#define	REG_LARGE	01000
+#define	REG_BACKR	02000
 
 __BEGIN_DECLS
 int regcomp(regex_t* __re, const char* __regex, int __flags);

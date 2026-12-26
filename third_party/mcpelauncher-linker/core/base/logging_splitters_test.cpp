@@ -124,8 +124,6 @@ TEST(logging_splitters, LogdChunkSplitter_MultilineEmbeddedNewlines) {
       std::vector<std::string>{"normal string\n\n\nsecond string\n\nthirdstring\n"});
 }
 
-// This test should return the same string, the logd logger itself will truncate down to size.
-// This has historically been the behavior both in libbase and liblog.
 TEST(logging_splitters, LogdChunkSplitter_HugeLineNoNewline) {
   auto long_string = std::string(LOGGER_ENTRY_MAX_PAYLOAD, 'x');
   ASSERT_EQ(LOGGER_ENTRY_MAX_PAYLOAD, static_cast<int>(long_string.size()));
@@ -151,7 +149,6 @@ TEST(logging_splitters, LogdChunkSplitter_MultipleHugeLineNoNewline) {
   TestLogdChunkSplitter(tag, "", long_strings, expected);
 }
 
-// With a ~4k buffer, we should print 2 long strings per logger call.
 TEST(logging_splitters, LogdChunkSplitter_Multiple2kLines) {
   std::vector expected = {
       std::string(2000, 'a') + '\n' + std::string(2000, 'b'),
@@ -231,9 +228,6 @@ TEST(logging_splitters, LogdChunkSplitter_WithFile) {
   TestLogdChunkSplitter(tag, file, long_strings, expected);
 }
 
-// We set max_size based off of tag, so if it's too large, the buffer will be sized wrong.
-// We could recover from this, but it's certainly an error for someone to attempt to use a tag this
-// large, so we abort instead.
 TEST(logging_splitters, LogdChunkSplitter_TooLongTag) {
   auto long_tag = std::string(5000, 'x');
   auto logger_function = [](LogId, LogSeverity, const char*, const char*) {};
@@ -241,7 +235,6 @@ TEST(logging_splitters, LogdChunkSplitter_TooLongTag) {
       SplitByLogdChunks(MAIN, ERROR, long_tag.c_str(), nullptr, 0, "message", logger_function), "");
 }
 
-// We do handle excessively large file names correctly however.
 TEST(logging_splitters, LogdChunkSplitter_TooLongFile) {
   auto long_file = std::string(5000, 'x');
   std::string tag = "tag";
@@ -253,7 +246,6 @@ TEST(logging_splitters, LogdChunkSplitter_TooLongFile) {
 
 void TestStderrOutputGenerator(const char* tag, const char* file, int line, const char* message,
                                const std::string& expected) {
-  // All log messages will show "01-01 00:00:00"
   struct tm now = {
       .tm_sec = 0,
       .tm_min = 0,
@@ -263,8 +255,8 @@ void TestStderrOutputGenerator(const char* tag, const char* file, int line, cons
       .tm_year = 1970,
   };
 
-  int pid = 1234;       // All log messages will have 1234 for their PID.
-  uint64_t tid = 4321;  // All log messages will have 4321 for their TID.
+  int pid = 1234;
+  uint64_t tid = 4321;
 
   auto result = StderrOutputGenerator(now, pid, tid, ERROR, tag, file, line, message);
   EXPECT_EQ(expected, result);
@@ -321,5 +313,5 @@ TEST(logging_splitters, StderrOutputGenerator_MultiLineLong) {
   TestStderrOutputGenerator("tag", nullptr, 0, message.c_str(), expected_result);
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

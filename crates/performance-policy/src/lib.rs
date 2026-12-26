@@ -1,10 +1,3 @@
-//! Performance policy parsing and client-settings overrides.
-//! Port of src/runtime/performance_policy.cc with identical semantics.
-//! Built-in best performance is forced (multithreaded rendering on,
-//! physics throughput, GameMode auto, no memory cap); parsed values are
-//! validated but no longer honoured, matching the C++ behaviour through
-//! the file/env layers. JSON output keys are sorted (serde_json maps),
-//! where the C++ used ordered_json insertion order; content is equivalent.
 
 use std::collections::BTreeSet;
 use std::ffi::{CStr, CString};
@@ -126,8 +119,6 @@ pub fn parse_policy(
             policy.physics_valid = false;
         }
     }
-    // Memory limit validity is computed from the parsed text (full-string
-    // unsigned parse bounded like the C++ from_chars check).
     let parsed_memory: Option<u64> = {
         let t = memory_limit_mb;
         if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) {
@@ -140,8 +131,6 @@ pub fn parse_policy(
         Some(v) => v <= u64::MAX / (1024 * 1024),
         None => false,
     };
-    // Empty text fails the C++ from_chars check (invalid), as in the
-    // original: memory_limit_valid stays false for empty input.
     match GameMode::parse(game_mode) {
         Some(m) => {
             policy.game_mode = m;
@@ -151,8 +140,6 @@ pub fn parse_policy(
             policy.game_mode_valid = false;
         }
     }
-    // Built-in best performance (forced, as in the C++ since the
-    // Performance page was removed).
     policy.multithreaded_rendering = true;
     policy.physics_mode = PhysicsMode::Throughput;
     policy.physics_valid = true;
@@ -176,7 +163,6 @@ extern "C" {
 }
 
 pub fn detect_available_physical_core_count() -> i32 {
-    // 1024 bits = CPU_SETSIZE on Linux glibc.
     let mut set = vec![0u8; 128];
     let rc = unsafe { sched_getaffinity(0, set.len(), set.as_mut_ptr()) };
     if rc != 0 {
@@ -204,7 +190,6 @@ pub fn detect_available_physical_core_count() -> i32 {
     }
 }
 
-// ------------------------------------------------------------ merges --
 
 fn parse_object(base_json: &str, what: &str) -> Result<serde_json::Map<String, serde_json::Value>, String> {
     let parsed: serde_json::Value =
@@ -330,7 +315,6 @@ pub fn merge_audio_capture(base_json: &str) -> Result<String, String> {
     Ok(serde_json::Value::Object(overrides).to_string())
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() {
@@ -497,7 +481,6 @@ mod tests {
         assert_eq!(p.game_mode, GameMode::Auto);
         assert!(p.game_mode_valid);
         assert!(p.physical_core_count >= 1);
-        // Malformed memory text keeps the invalid flag (callers may error).
         let bad = parse_policy("0", "abc", "auto", "auto");
         assert!(!bad.memory_limit_valid);
         let bad_gm = parse_policy("0", "0", "bogus", "auto");
@@ -527,15 +510,13 @@ mod tests {
         let (merged, kept) = merge_performance(&policy, "{\"FIntTaskSchedulerAutoThreadLimit\":\"99\"}").unwrap();
         let v: serde_json::Value = serde_json::from_str(&merged).unwrap();
         assert_eq!(v["FFlagFRMUseSteppedFrameTimeTarget"], "True");
-        assert_eq!(v["FIntTaskSchedulerAutoThreadLimit"], "99"); // caller wins
+        assert_eq!(v["FIntTaskSchedulerAutoThreadLimit"], "99");
         assert!(kept.contains(&"FIntTaskSchedulerAutoThreadLimit".to_string()));
         assert_eq!(v["FIntTaskSchedulerAsyncTasksMinimumThreadCount"], "3");
         assert_eq!(v["FIntSmoothClusterTaskQueueMaxParallelTasks"], "8");
-        // Invalid physics mode is an error.
         let mut bad = policy;
         bad.physics_valid = false;
         assert_eq!(merge_performance(&bad, "{}").unwrap_err(), "physics worker mode is invalid");
-        // Non-object base rejected.
         assert!(merge_performance(&policy, "[1]").is_err());
     }
 

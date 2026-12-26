@@ -1,4 +1,3 @@
-/*	$OpenBSD: rget.c,v 1.8 2015/08/31 02:53:57 guenther Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -34,11 +33,6 @@
 #include <stdio.h>
 #include "local.h"
 
-/*
- * Handle getc() when the buffer ran out:
- * Refill, then return the first character
- * in the newly-filled buffer.
- */
 int
 __srget(FILE *fp)
 {

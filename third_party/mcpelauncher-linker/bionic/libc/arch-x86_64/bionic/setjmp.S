@@ -36,21 +36,6 @@
 #include <private/bionic_asm.h>
 
 
-// The internal structure of a jmp_buf is totally private.
-// Current layout (changes from release to release):
-//
-// word   name            description
-// 0      rbx             registers
-// 1      rbp
-// 2      r12
-// 3      r13
-// 4      r14
-// 5      r15
-// 6      rsp
-// 7      pc
-// 8      sigflag/cookie  setjmp cookie in top 31 bits, signal mask flag in low bit
-// 9      sigmask         signal mask (includes rt signals as well)
-// 10     checksum        checksum of the core registers, to give better error messages.
 
 #define _JB_RBX 0
 #define _JB_RBP 1
@@ -102,7 +87,6 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(_setjmp)
   jmp PIC_PLT(sigsetjmp)
 END(_setjmp)
 
-// int sigsetjmp(sigjmp_buf env, int save_signal_mask);
 ENTRY(sigsetjmp)
 __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(sigsetjmp)
   pushq %rdi
@@ -110,24 +94,19 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(sigsetjmp)
   call PIC_PLT(__bionic_setjmp_cookie_get)
   popq %rdi
 
-  // Record setjmp cookie and whether or not we're saving the signal mask.
   movq %rax,(_JB_SIGFLAG * 8)(%rdi)
   pushq %rax
 
-  // Do we need to save the signal mask?
   testq $1,%rax
   jz 2f
 
-  // Save current signal mask.
-  pushq %rdi // Push 'env'.
-  // The 'how' argument is ignored if new_mask is NULL.
-  xorq %rsi,%rsi // NULL.
-  leaq (_JB_SIGMASK * 8)(%rdi),%rdx // old_mask.
+  pushq %rdi
+  xorq %rsi,%rsi
+  leaq (_JB_SIGMASK * 8)(%rdi),%rdx
   call PIC_PLT(sigprocmask)
-  popq %rdi // Pop 'env'.
+  popq %rdi
 
 2:
-  // Save the callee-save registers.
   popq %rax
   andq $-2,%rax
   movq (%rsp),%r11
@@ -149,36 +128,31 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(sigsetjmp)
   ret
 END(sigsetjmp)
 
-// void siglongjmp(sigjmp_buf env, int value);
 ENTRY(siglongjmp)
 __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(siglongjmp)
   movq %rdi,%r12
-  pushq %rsi // Push 'value'.
+  pushq %rsi
 
   m_calculate_checksum %rax, %rdi
   xorq (_JB_CHECKSUM * 8)(%rdi), %rax
   jnz 3f
 
-  // Do we need to restore the signal mask?
   movq (_JB_SIGFLAG * 8)(%rdi), %rdi
-  pushq %rdi // Push cookie
+  pushq %rdi
   testq $1, %rdi
   jz 2f
 
-  // Restore the signal mask.
-  movq $2,%rdi // SIG_SETMASK.
-  leaq (_JB_SIGMASK * 8)(%r12),%rsi // new_mask.
-  xorq %rdx,%rdx // NULL.
+  movq $2,%rdi
+  leaq (_JB_SIGMASK * 8)(%r12),%rsi
+  xorq %rdx,%rdx
   call PIC_PLT(sigprocmask)
 
 2:
-  // Fetch the setjmp cookie and clear the signal flag bit.
   popq %rcx
   andq $-2, %rcx
 
-  popq %rax // Pop 'value'.
+  popq %rax
 
-  // Restore the callee-save registers.
   movq (_JB_RBX * 8)(%r12),%rbx
   movq (_JB_RBP * 8)(%r12),%rbp
   movq (_JB_R13 * 8)(%r12),%r13
@@ -189,7 +163,6 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(siglongjmp)
   movq (_JB_R12 * 8)(%r12),%r12
   m_unmangle_registers %rcx
 
-  // Check the cookie.
   pushq %rax
   pushq %r11
   movq %rcx, %rdi
@@ -197,7 +170,6 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(siglongjmp)
   popq %r11
   popq %rax
 
-  // Return 1 if value is 0.
   testl %eax,%eax
   jnz 1f
   incl %eax

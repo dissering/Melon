@@ -138,7 +138,6 @@ static inline auto SignAndMagnitudeToBiased(const T& value) -> decltype(fp_u<T>:
   }
 }
 
-// Based on the existing googletest implementation, which uses a fixed 4 ulp bound.
 template <typename T>
 size_t UlpDistance(T lhs, T rhs) {
   const auto biased1 = SignAndMagnitudeToBiased(lhs);
@@ -148,8 +147,8 @@ size_t UlpDistance(T lhs, T rhs) {
 
 template <size_t ULP, typename T>
 struct FpUlpEq {
-  ::testing::AssertionResult operator()(const char* /* expected_expression */,
-                                        const char* /* actual_expression */,
+  ::testing::AssertionResult operator()(const char*  ,
+                                        const char*  ,
                                         T expected,
                                         T actual) {
     if (!isnan(expected) && !isnan(actual) && UlpDistance(expected, actual) <= ULP) {
@@ -161,9 +160,6 @@ struct FpUlpEq {
   }
 };
 
-// Runs through the array 'data' applying 'f' to each of the input values
-// and asserting that the result is within ULP ulps of the expected value.
-// For testing a (double) -> double function like sin(3).
 template <size_t ULP, typename RT, typename T, size_t N>
 void DoMathDataTest(data_1_1_t<RT, T> (&data)[N], RT f(T)) {
   fesetenv(FE_DFL_ENV);
@@ -174,9 +170,6 @@ void DoMathDataTest(data_1_1_t<RT, T> (&data)[N], RT f(T)) {
   }
 }
 
-// Runs through the array 'data' applying 'f' to each of the input values
-// and asserting that the result is within ULP ulps of the expected value.
-// For testing a (double) -> int function like ilogb(3).
 template <size_t ULP, typename T, size_t N>
 void DoMathDataTest(data_int_1_t<T> (&data)[N], int f(T)) {
   fesetenv(FE_DFL_ENV);
@@ -185,9 +178,6 @@ void DoMathDataTest(data_int_1_t<T> (&data)[N], int f(T)) {
   }
 }
 
-// Runs through the array 'data' applying 'f' to each of the input values
-// and asserting that the result is within ULP ulps of the expected value.
-// For testing a (double) -> long int function like lrint(3).
 template <size_t ULP, typename T, size_t N>
 void DoMathDataTest(data_long_1_t<T> (&data)[N], long f(T)) {
   fesetenv(FE_DFL_ENV);
@@ -196,9 +186,6 @@ void DoMathDataTest(data_long_1_t<T> (&data)[N], long f(T)) {
   }
 }
 
-// Runs through the array 'data' applying 'f' to each of the input values
-// and asserting that the result is within ULP ulps of the expected value.
-// For testing a (double) -> long long int function like llrint(3).
 template <size_t ULP, typename T, size_t N>
 void DoMathDataTest(data_llong_1_t<T> (&data)[N], long long f(T)) {
   fesetenv(FE_DFL_ENV);
@@ -207,9 +194,6 @@ void DoMathDataTest(data_llong_1_t<T> (&data)[N], long long f(T)) {
   }
 }
 
-// Runs through the array 'data' applying 'f' to each of the pairs of input values
-// and asserting that the result is within ULP ulps of the expected value.
-// For testing a (double, double) -> double function like pow(3).
 template <size_t ULP, typename RT, typename T1, typename T2, size_t N>
 void DoMathDataTest(data_1_2_t<RT, T1, T2> (&data)[N], RT f(T1, T2)) {
   fesetenv(FE_DFL_ENV);
@@ -220,9 +204,6 @@ void DoMathDataTest(data_1_2_t<RT, T1, T2> (&data)[N], RT f(T1, T2)) {
   }
 }
 
-// Runs through the array 'data' applying 'f' to each of the input values
-// and asserting that the results are within ULP ulps of the expected values.
-// For testing a (double, double*, double*) -> void function like sincos(3).
 template <size_t ULP, typename RT1, typename RT2, typename T1, size_t N>
 void DoMathDataTest(data_2_1_t<RT1, RT2, T1> (&data)[N], void f(T1, RT1*, RT2*)) {
   fesetenv(FE_DFL_ENV);
@@ -237,9 +218,6 @@ void DoMathDataTest(data_2_1_t<RT1, RT2, T1> (&data)[N], void f(T1, RT1*, RT2*))
   }
 }
 
-// Runs through the array 'data' applying 'f' to each of the input values
-// and asserting that the results are within ULP ulps of the expected values.
-// For testing a (double, double*) -> double function like modf(3).
 template <size_t ULP, typename RT1, typename RT2, typename T1, size_t N>
 void DoMathDataTest(data_2_1_t<RT1, RT2, T1> (&data)[N], RT1 f(T1, RT2*)) {
   fesetenv(FE_DFL_ENV);
@@ -254,9 +232,6 @@ void DoMathDataTest(data_2_1_t<RT1, RT2, T1> (&data)[N], RT1 f(T1, RT2*)) {
   }
 }
 
-// Runs through the array 'data' applying 'f' to each of the input values
-// and asserting that the results are within ULP ulps of the expected values.
-// For testing a (double, int*) -> double function like frexp(3).
 template <size_t ULP, typename RT1, typename T1, size_t N>
 void DoMathDataTest(data_1_int_1_t<RT1, T1> (&data)[N], RT1 f(T1, int*)) {
   fesetenv(FE_DFL_ENV);
@@ -270,9 +245,6 @@ void DoMathDataTest(data_1_int_1_t<RT1, T1> (&data)[N], RT1 f(T1, int*)) {
   }
 }
 
-// Runs through the array 'data' applying 'f' to each of the input values
-// and asserting that the results are within ULP ulps of the expected values.
-// For testing a (double, double, int*) -> double function like remquo(3).
 template <size_t ULP, typename RT1, typename T1, typename T2, size_t N>
 void DoMathDataTest(data_1_int_2_t<RT1, T1, T2> (&data)[N], RT1 f(T1, T2, int*)) {
   fesetenv(FE_DFL_ENV);
@@ -286,9 +258,6 @@ void DoMathDataTest(data_1_int_2_t<RT1, T1, T2> (&data)[N], RT1 f(T1, T2, int*))
   }
 }
 
-// Runs through the array 'data' applying 'f' to each of the pairs of input values
-// and asserting that the result is within ULP ulps of the expected value.
-// For testing a (double, double, double) -> double function like fma(3).
 template <size_t ULP, typename RT, typename T1, typename T2, typename T3, size_t N>
 void DoMathDataTest(data_1_3_t<RT, T1, T2, T3> (&data)[N], RT f(T1, T2, T3)) {
   fesetenv(FE_DFL_ENV);

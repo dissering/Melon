@@ -36,7 +36,6 @@
 
 __BEGIN_DECLS
 
-/* Everyone except x86 had ffs since the beginning. */
 static __inline int ffs(int __n) { return __builtin_ffs(__n); }
 
 __END_DECLS

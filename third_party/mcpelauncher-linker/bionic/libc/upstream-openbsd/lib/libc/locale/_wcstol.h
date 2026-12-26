@@ -1,5 +1,3 @@
-/*	$OpenBSD: _wcstol.h,v 1.3 2015/10/01 02:32:07 guenther Exp $	*/
-/* $NetBSD: _wcstol.h,v 1.2 2003/08/07 16:43:03 agc Exp $ */
 
 /*-
  * Copyright (c) 1990, 1993
@@ -35,15 +33,6 @@
  * Citrus: xpg4dl/FreeBSD/lib/libc/locale/wcstol.c,v 1.2 2001/09/21 16:11:41 yamt Exp
  */
 
-/*
- * function template for wcstol, wcstoll and wcstoimax.
- *
- * parameters:
- *	FUNCNAME : function name
- *      int_type : return type
- *      MIN_VALUE : lower limit of the return type
- *      MAX_VALUE : upper limit of the return type
- */
 
 int_type
 FUNCNAME(const wchar_t *nptr, wchar_t **endptr, int base)
@@ -54,17 +43,11 @@ FUNCNAME(const wchar_t *nptr, wchar_t **endptr, int base)
 	int i;
 	int neg, any, cutlim;
 
-	/* check base value */
 	if (base && (base < 2 || base > 36)) {
 		errno = EINVAL;
 		return 0;
 	}
 
-	/*
-	 * Skip white space and pick up leading +/- sign if any.
-	 * If base is 0, allow 0x for hex and 0 for octal, else
-	 * assume decimal; if base is already 16, allow 0x.
-	 */
 	s = nptr;
 	do {
 		wc = (wchar_t) *s++;
@@ -86,9 +69,6 @@ FUNCNAME(const wchar_t *nptr, wchar_t **endptr, int base)
 	if (base == 0)
 		base = wc == L'0' ? 8 : 10;
 
-	/*
-	 * See strtol for comments as to the logic used.
-	 */
 	cutoff = neg ? MIN_VALUE : MAX_VALUE;
 	cutlim = (int)(cutoff % base);
 	cutoff /= base;

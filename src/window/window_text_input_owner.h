@@ -19,13 +19,10 @@ struct TextInputArea {
 };
 
 struct TextInputOptions {
-  // Roblox NativeTextBoxInfo.textInputType semantic enum (currently 1..10).
   int roblox_text_input_type = 0;
   bool multiline = false;
 };
 
-// Main-thread-only host boundary. Tests inject a deterministic implementation;
-// production delegates each call to the corresponding SDL3 API.
 class TextInputBackend {
  public:
   virtual ~TextInputBackend() = default;
@@ -37,9 +34,6 @@ class TextInputBackend {
   virtual void FlushTextEvents() = 0;
 };
 
-// Owns the cross-thread handoff from guest callbacks to SDL's main thread.
-// Only Request* may be called off the main thread. All other methods must be
-// called by the window event owner.
 class WindowTextInputOwner final {
  public:
   explicit WindowTextInputOwner(TextInputBackend* backend);
@@ -53,8 +47,6 @@ class WindowTextInputOwner final {
                             const TextInputOptions& options);
   bool RequestHideTextInput(uint64_t generation);
 
-  // Drains the latest guest command. Replaced commands are intentionally
-  // coalesced: SDL only needs the most recent desired text-input state.
   bool Pump();
   bool OnViewportChanged();
   void Shutdown();
@@ -81,13 +73,11 @@ class WindowTextInputOwner final {
   Command pending_command_;
   uint64_t accepted_generation_ = 0;
 
-  // Main-thread-owned state below this line.
   bool active_ = false;
   uint64_t active_generation_ = 0;
   TextInputArea active_area_;
 };
 
-// SDL3 implementation. The opaque window is an SDL_Window* in production.
 class SdlTextInputBackend final : public TextInputBackend {
  public:
   explicit SdlTextInputBackend(void* window) : window_(window) {}
@@ -102,7 +92,7 @@ class SdlTextInputBackend final : public TextInputBackend {
   void* window_ = nullptr;
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_WINDOW_TEXT_INPUT_OWNER_H_
+#endif

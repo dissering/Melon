@@ -38,7 +38,6 @@
 
 #include <bits/pthread_types.h>
 
-/* gids, uids, and pids are all 32-bit. */
 typedef __kernel_gid32_t __gid_t;
 typedef __gid_t gid_t;
 typedef __kernel_uid32_t __uid_t;
@@ -80,23 +79,18 @@ typedef __timer_t timer_t;
 typedef __kernel_suseconds_t __suseconds_t;
 typedef __suseconds_t suseconds_t;
 
-/* useconds_t is 32-bit on both LP32 and LP64. */
 typedef uint32_t __useconds_t;
 typedef __useconds_t useconds_t;
 
 #if !defined(__LP64__)
-/* This historical accident means that we had a 32-bit dev_t on 32-bit architectures. */
 typedef uint32_t dev_t;
 #else
 typedef uint64_t dev_t;
 #endif
 
-/* This historical accident means that we had a 32-bit time_t on 32-bit architectures. */
 typedef __kernel_time_t __time_t;
 typedef __time_t time_t;
 
-/* This historical accident means that we had a 32-bit off_t on 32-bit architectures. */
-/* See https://android.googlesource.com/platform/bionic/+/master/docs/32-bit-abi.md */
 #if defined(__USE_FILE_OFFSET64) || defined(__LP64__)
 typedef int64_t off_t;
 typedef off_t loff_t;
@@ -108,10 +102,8 @@ typedef loff_t off64_t;
 #endif
 
 #if !defined(__LP64__)
-/* This historical accident means that we had a signed socklen_t on 32-bit architectures. */
 typedef int32_t __socklen_t;
 #else
-/* LP64 still has a 32-bit socklen_t. */
 typedef uint32_t __socklen_t;
 #endif
 typedef __socklen_t socklen_t;
@@ -120,18 +112,13 @@ typedef __builtin_va_list __va_list;
 
 #ifndef _SSIZE_T_DEFINED_
 #define _SSIZE_T_DEFINED_
-/* Traditionally, bionic's ssize_t was "long int". This caused GCC to emit warnings when you
- * pass a ssize_t to a printf-style function. The correct type is __kernel_ssize_t, which is
- * "int", which isn't an ABI change for C code (because they're the same size) but is an ABI
- * change for C++ because "int" and "long int" mangle to "i" and "l" respectively. So until
- * we can fix the ABI, this change should not be propagated to the NDK. http://b/8253769. */
 typedef __kernel_ssize_t ssize_t;
 #endif
 
 typedef unsigned int        uint_t;
 typedef unsigned int        uint;
 
-#if defined(__USE_BSD) || defined(__BIONIC__) /* Historically bionic exposed these. */
+#if defined(__USE_BSD) || defined(__BIONIC__)
 typedef unsigned char  u_char;
 typedef unsigned short u_short;
 typedef unsigned int   u_int;

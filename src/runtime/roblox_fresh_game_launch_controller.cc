@@ -13,9 +13,6 @@ namespace melon {
 namespace runtime {
 namespace {
 
-// The APK builder returns this concrete AutoValue implementation. Native code
-// consumes the abstract StartGameParams accessors, which the pseudo-JVM maps to
-// these concrete backing fields.
 constexpr char kStartGameParamsClass[] =
     "com/roblox/engine/jni/autovalue/AutoValue_StartGameParams";
 constexpr std::size_t kMaximumLaunchFieldBytes = 16 * 1024;
@@ -213,7 +210,7 @@ GameSessionUpdateResult RejectSurfaceEvent(const char* message) {
           FailedPrecondition(message), message};
 }
 
-}  // namespace
+}
 
 bool RobloxFreshGameLaunchContext::complete() const {
   const bool principal_valid =
@@ -408,9 +405,6 @@ Status RobloxFreshGameLaunchController::Launch(
     observer_registered_ = false;
     (void)runtime_->Shutdown();
     last_snapshot_ = runtime_->Snapshot();
-    // Shutdown may have produced irreversible native side effects even when
-    // its status is rejected. Never reuse this app runtime after an attempted
-    // fail-closed cleanup.
     app_shutdown_ = true;
     runtime_.reset();
     return status;
@@ -445,9 +439,6 @@ Status RobloxFreshGameLaunchController::ObserveLuaAppReturn() {
     return Status::Ok();
   }
   if (observer_registered_) {
-    // Native has already completed the transition. Drain present callbacks
-    // before releasing the runtime they target, but do not replay any Roblox
-    // leave, stop, or destroy entrypoint.
     present_boundary_.clear_observer(present_boundary_.context);
     observer_registered_ = false;
   }
@@ -470,8 +461,6 @@ Status RobloxFreshGameLaunchController::Shutdown() {
   std::lock_guard<std::mutex> lock(mutex_);
   app_shutdown_ = true;
   if (observer_registered_) {
-    // The boundary contract drains in-flight callbacks before returning, so
-    // runtime_ remains alive for every accepted present.
     present_boundary_.clear_observer(present_boundary_.context);
     observer_registered_ = false;
   }
@@ -532,5 +521,5 @@ GameSessionSnapshot RobloxFreshGameLaunchController::Snapshot() const {
   return runtime_ != nullptr ? runtime_->Snapshot() : last_snapshot_;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

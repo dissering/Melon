@@ -57,20 +57,14 @@ void BenchmarkMalloc(MallocEntry entries[], size_t total_entries, size_t max_all
     switch (entries[i].type) {
     case MALLOC:
       ptrs[entries[i].idx] = malloc(entries[i].size);
-      // Touch at least one byte of the allocation to make sure that
-      // PSS for this allocation is counted.
       reinterpret_cast<uint8_t*>(ptrs[entries[i].idx])[0] = 10;
       break;
     case CALLOC:
       ptrs[entries[i].idx] = calloc(entries[i].arg2, entries[i].size);
-      // Touch at least one byte of the allocation to make sure that
-      // PSS for this allocation is counted.
       reinterpret_cast<uint8_t*>(ptrs[entries[i].idx])[0] = 20;
       break;
     case MEMALIGN:
       ptrs[entries[i].idx] = memalign(entries[i].arg2, entries[i].size);
-      // Touch at least one byte of the allocation to make sure that
-      // PSS for this allocation is counted.
       reinterpret_cast<uint8_t*>(ptrs[entries[i].idx])[0] = 30;
       break;
     case REALLOC:
@@ -79,8 +73,6 @@ void BenchmarkMalloc(MallocEntry entries[], size_t total_entries, size_t max_all
       } else {
         ptrs[entries[i].idx] = realloc(ptrs[entries[i].arg2 - 1], entries[i].size);
       }
-      // Touch at least one byte of the allocation to make sure that
-      // PSS for this allocation is counted.
       reinterpret_cast<uint8_t*>(ptrs[entries[i].idx])[0] = 40;
       break;
     case FREE:
@@ -90,21 +82,9 @@ void BenchmarkMalloc(MallocEntry entries[], size_t total_entries, size_t max_all
   }
 }
 
-// This codifies playing back a single threaded trace of the allocations
-// when running the SQLite BenchMark app.
-// Instructions for recreating:
-//   - Enable malloc debug
-//       setprop wrap.com.wtsang02.sqliteutil "LIBC_DEBUG_MALLOC_OPTIONS=record_allocs logwrapper"
-//   - Start the SQLite BenchMark app
-//   - Dump allocs using the signal to get rid of non sql allocs(kill -47 <SQLITE_PID>)
-//   - Run the benchmark.
-//   - Dump allocs using the signal again.
-//   - Find the thread that has the most allocs and run the helper script
-//       bionic/libc/malloc_debug/tools/gen_malloc.pl -i <THREAD_ID> g_sql_entries kMaxSqlAllocSlots < <ALLOC_FILE> > malloc_sql.h
 #include "malloc_sql.h"
 
 static void BM_malloc_sql_trace_default(benchmark::State& state) {
-  // The default is expected to be a zero decay time.
   mallopt(M_DECAY_TIME, 0);
 
   for (auto _ : state) {

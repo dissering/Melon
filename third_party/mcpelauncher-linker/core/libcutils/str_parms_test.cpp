@@ -48,8 +48,6 @@ TEST(str_parms, smoke) {
 }
 
 TEST(str_parms, put_ENOMEM) {
-    // hashmapPut reports errors by setting errno to ENOMEM.
-    // Test that we're not confused by running in an environment where this is already true.
     errno = ENOMEM;
     test_str_parms_str("foo=bar;baz=", "foo=bar;baz=");
     ASSERT_EQ(ENOMEM, errno);

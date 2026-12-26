@@ -85,5 +85,5 @@ bool Unwind(std::vector<uintptr_t>* frames, std::vector<unwindstack::LocalFrameD
   return true;
 }
 
-void UnwindLog(const std::vector<unwindstack::LocalFrameData>& /*frame_info*/) {
+void UnwindLog(const std::vector<unwindstack::LocalFrameData>&  ) {
 }

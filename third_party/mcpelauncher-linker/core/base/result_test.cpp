@@ -52,7 +52,7 @@ TEST(result, result_accessors_rvalue) {
 TEST(result, result_void) {
   Result<void> ok = {};
   EXPECT_RESULT_OK(ok);
-  ok.value();  // should not crash
+  ok.value();
   ASSERT_DEATH(ok.error(), "");
 
   Result<void> fail = Error() << "failure" << 1;
@@ -68,7 +68,7 @@ TEST(result, result_void) {
   };
   EXPECT_TRUE(test(true).ok());
   EXPECT_FALSE(test(false).ok());
-  test(true).value();  // should not crash
+  test(true).value();
   ASSERT_DEATH(test(true).error(), "");
   ASSERT_DEATH(test(false).value(), "");
   EXPECT_EQ("failure1", test(false).error().message());
@@ -93,11 +93,6 @@ TEST(result, result_error_empty) {
 }
 
 TEST(result, result_error_rvalue) {
-  // Error() and ErrnoError() aren't actually used to create a Result<T> object.
-  // Under the hood, they are an intermediate class that can be implicitly constructed into a
-  // Result<T>.  This is needed both to create the ostream and because Error() itself, by
-  // definition will not know what the type, T, of the underlying Result<T> object that it would
-  // create is.
 
   auto MakeRvalueErrorResult = []() -> Result<void> { return Error() << "failure" << 1; };
   ASSERT_FALSE(MakeRvalueErrorResult().ok());
@@ -244,14 +239,8 @@ Result<ConstructorTracker> ReturnConstructorTracker(const std::string& in) {
 };
 
 TEST(result, no_copy_on_return) {
-  // If returning parameters that may be used to implicitly construct the type T of Result<T>,
-  // then those parameters are forwarded to the construction of Result<T>.
 
-  // If returning an prvalue or xvalue, it will be move constructed during the construction of
-  // Result<T>.
 
-  // This check ensures that that is the case, and particularly that no copy constructors
-  // are called.
 
   auto result1 = ReturnConstructorTracker("");
   ASSERT_RESULT_OK(result1);
@@ -281,9 +270,6 @@ TEST(result, no_copy_on_return) {
   EXPECT_EQ(0U, ConstructorTracker::move_assignment_called);
 }
 
-// Below two tests require that we do not hide the move constructor with our forwarding reference
-// constructor.  This is done with by disabling the forwarding reference constructor if its first
-// and only type is Result<T>.
 TEST(result, result_result_with_success) {
   auto return_result_result_with_success = []() -> Result<Result<void>> { return Result<void>(); };
   auto result = return_result_result_with_success();
@@ -305,9 +291,6 @@ TEST(result, result_result_with_failure) {
   EXPECT_EQ(6, (*result).error().code());
 }
 
-// This test requires that we disable the forwarding reference constructor if Result<T> is the
-// *only* type that we are forwarding.  In otherwords, if we are forwarding Result<T>, int to
-// construct a Result<T>, then we still need the constructor.
 TEST(result, result_two_parameter_constructor_same_type) {
   struct TestStruct {
     TestStruct(int value) : value_(value) {}
@@ -385,14 +368,11 @@ TEST(result, error_with_fmt_carries_errno) {
   errno = 0;
   EXPECT_EQ(inner_errno, inner_result.error().code());
 
-  // outer_result is created with Errorf, but its error code is got from inner_result.
   Result<int> outer_result = Errorf("outer failure caused by {}", inner_result.error());
   EXPECT_EQ(inner_errno, outer_result.error().code());
   EXPECT_EQ("outer failure caused by inner failure: "s + strerror(inner_errno),
             outer_result.error().message());
 
-  // now both result objects are created with ErrnoErrorf. errno from the inner_result
-  // is not passed to outer_result.
   constexpr int outer_errno = 10;
   errno = outer_errno;
   outer_result = ErrnoErrorf("outer failure caused by {}", inner_result.error());
@@ -411,12 +391,11 @@ TEST(result, errno_chaining_multiple) {
   errno = errno2;
   Result<int> inner2 = ErrnoErrorf("error2");
 
-  // takes the error code of inner2 since its the last one.
   Result<int> outer = Errorf("two errors: {}, {}", inner1.error(), inner2.error());
   EXPECT_EQ(errno2, outer.error().code());
   EXPECT_EQ("two errors: error1: "s + strerror(errno1) + ", error2: "s + strerror(errno2),
             outer.error().message());
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

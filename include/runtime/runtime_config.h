@@ -17,12 +17,8 @@
 namespace melon {
 namespace runtime {
 
-// VR is opt-in in every build (--vr or vr.enabled: true). A VR-capable build
-// must not try to reach an OpenXR runtime on a normal desktop launch.
 inline constexpr bool kDefaultVrEnabled = false;
 
-// vr.mode: on and off force VR or the desktop. auto starts in VR only when
-// SteamVR is running with a headset, which main() checks before launch.
 enum class VrMode { kOff, kOn, kAuto };
 
 enum class GraphicsBackend {
@@ -38,8 +34,6 @@ struct WindowConfig {
   int width = 1280;
   int height = 720;
   std::string title = "Roblox";
-  // GNOME desktop dimensions are logical units; keep the render surface at
-  // that size unless the user explicitly requests high-density rendering.
   bool high_dpi = false;
   bool high_dpi_valid = true;
 };
@@ -48,15 +42,8 @@ struct InputCapabilityConfig {
   bool touch_enabled = false;
   bool mouse_enabled = true;
   bool keyboard_enabled = true;
-  // Mouse look deltas keep their host units instead of being scaled into guest
-  // surface units. The two differ only when the desktop display scale and the
-  // window's pixel density disagree, as under fractional scaling.
   bool raw_mouse = false;
-  // Show the desktop theme's arrow, hand and text cursors in place of the
-  // stock ones Roblox draws.
   bool system_cursor = false;
-  // Have the desktop draw the cursor pictures Roblox would draw into the
-  // game, a game's own included. The mouse-lock cursor stays Roblox's.
   bool hardware_cursor = false;
   int controller_deadzone = 5;
 };
@@ -65,14 +52,12 @@ inline constexpr int kMaximumControllerDeadzone = 50;
 std::optional<int> ParseControllerDeadzone(std::string_view value);
 
 
-// Ranges config.yaml accepts for the numeric vr.* keys.
 inline constexpr double kMinimumVrRenderScale = 0.25;
 inline constexpr double kMaximumVrRenderScale = 2.0;
 inline constexpr double kMinimumVrWorldScale = 0.1;
 inline constexpr double kMaximumVrWorldScale = 10.0;
 inline constexpr double kMaximumVrHandPitchOffset = 90.0;
 
-// Variables the VR code reads itself. vr.* keys in config.yaml set them.
 inline constexpr std::string_view kVrOptionVariables[] = {
     "MELON_VR_RUNTIME",          "MELON_VR_SRGB",
     "MELON_VR_RENDER_SCALE",     "MELON_VR_DESKTOP_MIRROR",
@@ -89,9 +74,6 @@ struct NetworkProxyConfig {
   std::string password;
 };
 
-// Text and image fields expand {place_name}, {place_icon}, and
-// {creator_name}. A field that expands an empty placeholder, or renders
-// empty, is left out of the activity.
 struct DiscordRpcTextConfig {
   std::string title = "Roblox";
   std::string browsing = "Browsing experiences";
@@ -101,8 +83,6 @@ struct DiscordRpcTextConfig {
   std::string unknown_place = "Unknown experience";
 };
 
-// Images are an https URL or a Discord application asset key. Discord shows
-// the small image only next to a large one.
 struct DiscordRpcImagesConfig {
   std::string large = "{place_icon}";
   std::string large_text = "{place_name}";
@@ -110,7 +90,6 @@ struct DiscordRpcImagesConfig {
   std::string small_text = "Roblox";
 };
 
-// Roblox's own Discord application. It has none of Melon's asset keys.
 inline constexpr std::string_view kRobloxDiscordApplicationId =
     "363445589247131668";
 
@@ -134,20 +113,15 @@ std::optional<NetworkProxyConfig> ReadNetworkProxy(const Environment& environmen
 std::string BuildNetworkProxyUrl(const NetworkProxyConfig& proxy,
                                  bool include_credentials = false);
 
-// Immutable, supported runtime options. Advanced MELON_PATCH_* controls
-// intentionally do not belong here; they remain isolated in the legacy path.
 class RuntimeConfig {
  public:
   static RuntimeConfig FromEnvironment(const Environment& environment);
 
   bool headless() const { return headless_; }
   bool vr_enabled() const { return vr_enabled_; }
-  // MELON_VR_ENABLED (--vr, --no-vr) wins over MELON_VR_MODE.
   VrMode vr_mode() const { return vr_mode_; }
   bool vr_valid() const { return vr_valid_; }
-  // Servers kept in servers.json; 0 keeps none.
   int server_history() const { return server_history_; }
-  // Skips the launcher and starts the game.
   bool open_game_directly() const { return open_game_directly_; }
   bool close_on_leave() const { return close_on_leave_; }
   bool use_libsecret() const { return use_libsecret_; }
@@ -180,13 +154,8 @@ class RuntimeConfig {
     return roblox_http_user_agent_;
   }
   const FrameRatePolicy& frame_rate() const { return frame_rate_; }
-  // Replaces frame_rate() while VR is enabled. Defaults to unlimited so the
-  // OpenXR runtime's xrWaitFrame paces Roblox at the headset refresh rate.
   const FrameRatePolicy& vr_frame_rate() const { return vr_frame_rate_; }
-  // vr.anti_aliasing: fxaa, smaa or off. The VR backend reads it from the
-  // exported MELON_VR_ANTI_ALIASING.
   const std::string& vr_anti_aliasing() const { return vr_anti_aliasing_; }
-  // vr.spatial_toolbar: use Quest's floating in-game toolbar in VR.
   bool vr_spatial_toolbar() const { return vr_spatial_toolbar_; }
   const std::vector<std::pair<std::string, std::string>>& vr_options() const {
     return vr_options_;
@@ -195,15 +164,11 @@ class RuntimeConfig {
     return vr_enabled_ ? vr_frame_rate_ : frame_rate_;
   }
   const std::string& vsync_mode() const { return vsync_mode_; }
-  // Keep ETC2/EAC textures compressed as BC7/BC4/BC5 on the GPU.
   bool texture_compression() const { return texture_compression_; }
-  // Budget BC encodes, switching to the fast encoder when it runs dry.
   bool smooth_texture_loading() const { return smooth_texture_loading_; }
   int render_width() const { return render_width_; }
   int render_height() const { return render_height_; }
-  // 0 = automatic (Roblox chooses), 1-21 = manual graphics quality level.
   int quality_level() const { return quality_level_; }
-  // Off, the asset_overlay folder is ignored.
   bool asset_overlay() const { return asset_overlay_; }
   bool texture_overrides() const { return texture_overrides_; }
   const PerformancePolicy& performance() const { return performance_; }
@@ -225,8 +190,6 @@ class RuntimeConfig {
   const DiscordRpcConfig& discord_rpc() const { return discord_rpc_; }
   bool discord_rpc_valid() const { return discord_rpc_valid_; }
 
-  // These legacy opt-ins create workers that do not own their VM/JNI state.
-  // Empty and "0" values are disabled; every other non-empty value is unsafe.
   bool has_unsafe_detached_thread_overrides() const {
     return !unsafe_detached_thread_overrides_.empty();
   }
@@ -281,7 +244,7 @@ class RuntimeConfig {
   std::vector<std::string> unsafe_detached_thread_overrides_;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_RUNTIME_CONFIG_H_
+#endif

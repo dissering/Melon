@@ -117,7 +117,6 @@ ENTRY (memrchr)
 	sub	%eax, %edx
 
 	.p2align 4
-/* Loop start on aligned string.  */
 L(loop_prolog):
 	sub	$64, %edx
 	jbe	L(exit_loop)

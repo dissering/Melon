@@ -28,9 +28,8 @@ boot_clock::time_point boot_clock::now() {
   return boot_clock::time_point(std::chrono::seconds(ts.tv_sec) +
                                 std::chrono::nanoseconds(ts.tv_nsec));
 #else
-  // Darwin and Windows do not support clock_gettime.
   return boot_clock::time_point();
-#endif  // __linux__
+#endif
 }
 
 std::ostream& operator<<(std::ostream& os, const Timer& t) {
@@ -38,5 +37,5 @@ std::ostream& operator<<(std::ostream& os, const Timer& t) {
   return os;
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

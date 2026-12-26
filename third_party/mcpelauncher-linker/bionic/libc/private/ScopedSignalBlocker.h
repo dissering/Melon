@@ -22,14 +22,12 @@
 
 class ScopedSignalBlocker {
  public:
-  // Block all signals.
   explicit ScopedSignalBlocker() {
     sigset64_t set;
     sigfillset64(&set);
     sigprocmask64(SIG_BLOCK, &set, &old_set_);
   }
 
-  // Block just the specified signal.
   explicit ScopedSignalBlocker(int signal) {
     sigset64_t set = {};
     sigaddset64(&set, signal);

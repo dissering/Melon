@@ -45,9 +45,6 @@ TEST(properties, smoke) {
 }
 
 TEST(properties, empty) {
-  // Because you can't delete a property, people "delete" them by
-  // setting them to the empty string. In that case we'd want to
-  // keep the default value (like cutils' property_get did).
   android::base::SetProperty("debug.libbase.property_test", "");
   std::string s = android::base::GetProperty("debug.libbase.property_test", "default");
   ASSERT_EQ("default", s);
@@ -80,17 +77,14 @@ TEST(properties, GetBoolProperty_default) {
 }
 
 template <typename T> void CheckGetIntProperty() {
-  // Positive and negative.
   android::base::SetProperty("debug.libbase.property_test", "-12");
   EXPECT_EQ(T(-12), android::base::GetIntProperty<T>("debug.libbase.property_test", 45));
   android::base::SetProperty("debug.libbase.property_test", "12");
   EXPECT_EQ(T(12), android::base::GetIntProperty<T>("debug.libbase.property_test", 45));
 
-  // Default value.
   android::base::SetProperty("debug.libbase.property_test", "");
   EXPECT_EQ(T(45), android::base::GetIntProperty<T>("debug.libbase.property_test", 45));
 
-  // Bounds checks.
   android::base::SetProperty("debug.libbase.property_test", "0");
   EXPECT_EQ(T(45), android::base::GetIntProperty<T>("debug.libbase.property_test", 45, 1, 2));
   android::base::SetProperty("debug.libbase.property_test", "1");
@@ -102,15 +96,12 @@ template <typename T> void CheckGetIntProperty() {
 }
 
 template <typename T> void CheckGetUintProperty() {
-  // Positive.
   android::base::SetProperty("debug.libbase.property_test", "12");
   EXPECT_EQ(T(12), android::base::GetUintProperty<T>("debug.libbase.property_test", 45));
 
-  // Default value.
   android::base::SetProperty("debug.libbase.property_test", "");
   EXPECT_EQ(T(45), android::base::GetUintProperty<T>("debug.libbase.property_test", 45));
 
-  // Bounds checks.
   android::base::SetProperty("debug.libbase.property_test", "12");
   EXPECT_EQ(T(12), android::base::GetUintProperty<T>("debug.libbase.property_test", 33, 22));
   android::base::SetProperty("debug.libbase.property_test", "12");
@@ -154,7 +145,6 @@ TEST(properties, WaitForProperty_timeout) {
   auto t1 = std::chrono::steady_clock::now();
 
   ASSERT_GE(std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0), 200ms);
-  // Upper bounds on timing are inherently flaky, but let's try...
   ASSERT_LT(std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0), 600ms);
 #else
   GTEST_LOG_(INFO) << "This test does nothing on the host.\n";
@@ -173,7 +163,6 @@ TEST(properties, WaitForProperty_MaxTimeout) {
 
   ASSERT_TRUE(android::base::WaitForProperty("debug.libbase.WaitForProperty_test", "a", 1s));
   flag = true;
-  // Test that this does not immediately return false due to overflow issues with the timeout.
   ASSERT_TRUE(android::base::WaitForProperty("debug.libbase.WaitForProperty_test", "b"));
   thread.join();
 #else
@@ -193,7 +182,6 @@ TEST(properties, WaitForProperty_NegativeTimeout) {
 
   ASSERT_TRUE(android::base::WaitForProperty("debug.libbase.WaitForProperty_test", "a", 1s));
   flag = true;
-  // Assert that this immediately returns with a negative timeout
   ASSERT_FALSE(android::base::WaitForProperty("debug.libbase.WaitForProperty_test", "b", -100ms));
   thread.join();
 #else
@@ -224,7 +212,6 @@ TEST(properties, WaitForPropertyCreation_timeout) {
   auto t1 = std::chrono::steady_clock::now();
 
   ASSERT_GE(std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0), 200ms);
-  // Upper bounds on timing are inherently flaky, but let's try...
   ASSERT_LT(std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0), 600ms);
 #else
   GTEST_LOG_(INFO) << "This test does nothing on the host.\n";

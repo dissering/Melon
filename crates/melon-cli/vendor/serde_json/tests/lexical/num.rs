@@ -1,4 +1,3 @@
-// Adapted from https://github.com/Alexhuszagh/rust-lexical.
 
 use crate::lexical::num::{AsPrimitive, Float, Integer, Number};
 
@@ -22,15 +21,12 @@ fn as_primitive_test() {
 }
 
 fn check_number<T: Number>(x: T, y: T) {
-    // Copy, partialeq, partialord
     let _ = x;
     assert!(x < y);
     assert!(x != y);
 
-    // Operations
     let _ = y + x;
 
-    // Conversions already tested.
 }
 
 #[test]
@@ -44,7 +40,6 @@ fn number_test() {
 }
 
 fn check_integer<T: Integer>(x: T) {
-    // Bitwise operations
     let _ = x & T::ZERO;
 }
 
@@ -57,12 +52,10 @@ fn integer_test() {
 }
 
 fn check_float<T: Float>(x: T) {
-    // Check functions
     let _ = x.pow10(5);
     let _ = x.to_bits();
     assert!(T::from_bits(x.to_bits()) == x);
 
-    // Check properties
     let _ = x.to_bits() & T::EXPONENT_MASK;
     let _ = x.to_bits() & T::HIDDEN_BIT_MASK;
     let _ = x.to_bits() & T::MANTISSA_MASK;

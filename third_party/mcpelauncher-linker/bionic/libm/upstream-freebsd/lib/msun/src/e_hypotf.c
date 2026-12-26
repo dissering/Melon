@@ -1,6 +1,3 @@
-/* e_hypotf.c -- float version of e_hypot.c.
- * Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
- */
 
 /*
  * ====================================================
@@ -32,37 +29,34 @@ __ieee754_hypotf(float x, float y)
 	if(hb > ha) {a=y;b=x;j=ha; ha=hb;hb=j;} else {a=x;b=y;}
 	a = fabsf(a);
 	b = fabsf(b);
-	if((ha-hb)>0xf000000) {return a+b;} /* x/y > 2**30 */
+	if((ha-hb)>0xf000000) {return a+b;}
 	k=0;
-	if(ha > 0x58800000) {	/* a>2**50 */
-	   if(ha >= 0x7f800000) {	/* Inf or NaN */
-	       /* Use original arg order iff result is NaN; quieten sNaNs. */
+	if(ha > 0x58800000) {
+	   if(ha >= 0x7f800000) {
 	       w = fabsl(x+0.0L)-fabsf(y+0);
 	       if(ha == 0x7f800000) w = a;
 	       if(hb == 0x7f800000) w = b;
 	       return w;
 	   }
-	   /* scale a and b by 2**-68 */
 	   ha -= 0x22000000; hb -= 0x22000000;	k += 68;
 	   SET_FLOAT_WORD(a,ha);
 	   SET_FLOAT_WORD(b,hb);
 	}
-	if(hb < 0x26800000) {	/* b < 2**-50 */
-	    if(hb <= 0x007fffff) {	/* subnormal b or 0 */
+	if(hb < 0x26800000) {
+	    if(hb <= 0x007fffff) {
 	        if(hb==0) return a;
-		SET_FLOAT_WORD(t1,0x7e800000);	/* t1=2^126 */
+		SET_FLOAT_WORD(t1,0x7e800000);
 		b *= t1;
 		a *= t1;
 		k -= 126;
-	    } else {		/* scale a and b by 2^68 */
-	        ha += 0x22000000; 	/* a *= 2^68 */
-		hb += 0x22000000;	/* b *= 2^68 */
+	    } else {
+	        ha += 0x22000000;
+		hb += 0x22000000;
 		k -= 68;
 		SET_FLOAT_WORD(a,ha);
 		SET_FLOAT_WORD(b,hb);
 	    }
 	}
-    /* medium size a and b */
 	w = a-b;
 	if (w>b) {
 	    SET_FLOAT_WORD(t1,ha&0xfffff000);

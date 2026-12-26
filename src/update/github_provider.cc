@@ -1,10 +1,6 @@
 // Copyright 2026 dissering
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Release parsing (latest/per-tag documents, asset naming, ZIP magic)
-// lives in the Rust github-provider crate (crates/github-provider);
-// this file keeps the C++ provider class, HTTP fetch/download, URL
-// trust checks, and orchestration behind the unchanged header API.
 #include "update/github_provider.h"
 
 #include <filesystem>
@@ -84,7 +80,7 @@ bool ZipMagic(const std::filesystem::path& path) {
   return melon_ghp_zip_magic(path.c_str()) != 0;
 }
 
-}  // namespace
+}
 
 GitHubProvider::GitHubProvider(MetadataFetcher metadata, Downloader download)
     : metadata_(metadata ? std::move(metadata) : MetadataFetcher(FetchJson)),
@@ -171,4 +167,4 @@ ProviderDownloadResult GitHubProvider::DownloadVerified(
   return result;
 }
 
-}  // namespace melon::update
+}

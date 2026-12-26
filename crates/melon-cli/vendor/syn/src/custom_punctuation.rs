@@ -1,80 +1,3 @@
-/// Define a type that supports parsing and printing a multi-character symbol
-/// as if it were a punctuation token.
-///
-/// # Usage
-///
-/// ```
-/// syn::custom_punctuation!(LeftRightArrow, <=>);
-/// ```
-///
-/// The generated syntax tree node supports the following operations just like
-/// any built-in punctuation token.
-///
-/// - [Peeking] — `input.peek(LeftRightArrow)`
-///
-/// - [Parsing] — `input.parse::<LeftRightArrow>()?`
-///
-/// - [Printing] — `quote!( ... #lrarrow ... )`
-///
-/// - Construction from a [`Span`] — `let lrarrow = LeftRightArrow(sp)`
-///
-/// - Construction from multiple [`Span`] — `let lrarrow = LeftRightArrow([sp, sp, sp])`
-///
-/// - Field access to its spans — `let spans = lrarrow.spans`
-///
-/// [Peeking]: crate::parse::ParseBuffer::peek
-/// [Parsing]: crate::parse::ParseBuffer::parse
-/// [Printing]: quote::ToTokens
-/// [`Span`]: proc_macro2::Span
-///
-/// # Example
-///
-/// ```
-/// use core::iter;
-/// use proc_macro2::{TokenStream, TokenTree};
-/// use syn::parse::{Parse, ParseStream, Peek, Result};
-/// use syn::punctuated::Punctuated;
-/// use syn::Expr;
-///
-/// syn::custom_punctuation!(PathSeparator, </>);
-///
-/// // expr </> expr </> expr ...
-/// struct PathSegments {
-///     segments: Punctuated<Expr, PathSeparator>,
-/// }
-///
-/// impl Parse for PathSegments {
-///     fn parse(input: ParseStream) -> Result<Self> {
-///         let mut segments = Punctuated::new();
-///
-///         let first = parse_until(input, PathSeparator)?;
-///         segments.push_value(syn::parse2(first)?);
-///
-///         while input.peek(PathSeparator) {
-///             segments.push_punct(input.parse()?);
-///
-///             let next = parse_until(input, PathSeparator)?;
-///             segments.push_value(syn::parse2(next)?);
-///         }
-///
-///         Ok(PathSegments { segments })
-///     }
-/// }
-///
-/// fn parse_until<E: Peek>(input: ParseStream, end: E) -> Result<TokenStream> {
-///     let mut tokens = TokenStream::new();
-///     while !input.is_empty() && !input.peek(end) {
-///         let next: TokenTree = input.parse()?;
-///         tokens.extend(iter::once(next));
-///     }
-///     Ok(tokens)
-/// }
-///
-/// fn main() {
-///     let input = r#" a::b </> c::d::e "#;
-///     let _: PathSegments = syn::parse_str(input).unwrap();
-/// }
-/// ```
 #[macro_export]
 macro_rules! custom_punctuation {
     ($ident:ident, $($tt:tt)+) => {
@@ -109,7 +32,6 @@ macro_rules! custom_punctuation {
     };
 }
 
-// Not public API.
 #[cfg(feature = "parsing")]
 #[doc(hidden)]
 #[macro_export]
@@ -135,7 +57,6 @@ macro_rules! impl_parse_for_custom_punctuation {
     };
 }
 
-// Not public API.
 #[cfg(not(feature = "parsing"))]
 #[doc(hidden)]
 #[macro_export]
@@ -143,7 +64,6 @@ macro_rules! impl_parse_for_custom_punctuation {
     ($ident:ident, $($tt:tt)+) => {};
 }
 
-// Not public API.
 #[cfg(feature = "printing")]
 #[doc(hidden)]
 #[macro_export]
@@ -157,7 +77,6 @@ macro_rules! impl_to_tokens_for_custom_punctuation {
     };
 }
 
-// Not public API.
 #[cfg(not(feature = "printing"))]
 #[doc(hidden)]
 #[macro_export]
@@ -165,7 +84,6 @@ macro_rules! impl_to_tokens_for_custom_punctuation {
     ($ident:ident, $($tt:tt)+) => {};
 }
 
-// Not public API.
 #[cfg(feature = "clone-impls")]
 #[doc(hidden)]
 #[macro_export]
@@ -182,7 +100,6 @@ macro_rules! impl_clone_for_custom_punctuation {
     };
 }
 
-// Not public API.
 #[cfg(not(feature = "clone-impls"))]
 #[doc(hidden)]
 #[macro_export]
@@ -190,7 +107,6 @@ macro_rules! impl_clone_for_custom_punctuation {
     ($ident:ident, $($tt:tt)+) => {};
 }
 
-// Not public API.
 #[cfg(feature = "extra-traits")]
 #[doc(hidden)]
 #[macro_export]
@@ -216,7 +132,6 @@ macro_rules! impl_extra_traits_for_custom_punctuation {
     };
 }
 
-// Not public API.
 #[cfg(not(feature = "extra-traits"))]
 #[doc(hidden)]
 #[macro_export]
@@ -224,7 +139,6 @@ macro_rules! impl_extra_traits_for_custom_punctuation {
     ($ident:ident, $($tt:tt)+) => {};
 }
 
-// Not public API.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! custom_punctuation_repr {
@@ -233,7 +147,6 @@ macro_rules! custom_punctuation_repr {
     };
 }
 
-// Not public API.
 #[doc(hidden)]
 #[macro_export]
 #[rustfmt::skip]
@@ -288,14 +201,12 @@ macro_rules! custom_punctuation_len {
     (strict, $tt:tt)     => {{ $crate::custom_punctuation_unexpected!($tt); 0 }};
 }
 
-// Not public API.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! custom_punctuation_unexpected {
     () => {};
 }
 
-// Not public API.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! stringify_punct {

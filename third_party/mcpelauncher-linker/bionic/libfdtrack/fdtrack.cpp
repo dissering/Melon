@@ -55,7 +55,6 @@ extern "C" void fdtrack_iterate(fdtrack_callback_t callback, void* arg);
 
 static void fd_hook(android_fdtrack_event* event);
 
-// Backtraces for the first 4k file descriptors ought to be enough to diagnose an fd leak.
 static constexpr size_t kFdTableSize = 4096;
 static constexpr size_t kStackDepth = 10;
 

@@ -8,10 +8,9 @@
 #include <utility>
 
 namespace jnivm {
-// Encoded handles are also read by the guest ABI boundary.
 void* my_segment[100000] = {};
 int g_jni_ref_index = 1;
-}  // namespace jnivm
+}
 
 namespace jnivm::internal {
 
@@ -21,23 +20,13 @@ enum class SegmentType : uint8_t {
   kClass = 2,
 };
 
-// Class handles are interned by binary name. Real JNI resolves the same class
-// to the same runtime class object, and class handles are never released, so
-// every FindClass/GetObjectClass used to consume a fresh permanent segment
-// slot and exhaust the table during long sessions.
-// Each frame counts how many local references it holds per handle, so
-// DeleteLocalRef costs one hash lookup per open frame.
 using LocalFrame = std::unordered_map<jobject, uint32_t>;
-// A plain pointer, because a guest thread may detach from a pthread key
-// destructor, after C++ has destroyed this thread's other thread_locals.
 thread_local std::vector<LocalFrame>* g_local_frames = nullptr;
 std::recursive_mutex g_jni_state_mutex;
 std::unordered_map<jobject, std::unique_ptr<Object>> g_object_storage;
 std::unordered_map<jobject, uint32_t> g_jni_ref_counts;
 std::shared_ptr<void> g_segment_owners[kJniSegmentCapacity];
 std::unordered_set<jclass> g_known_classes;
-// One handle per Class. Class slots are never freed, so the table holds at
-// most one slot per distinct class.
 std::unordered_map<const Class*, jclass> g_class_handles;
 std::unordered_map<std::string, jobject> g_singleton_objects;
 std::unordered_set<jobject> g_singleton_handles;
@@ -101,8 +90,6 @@ void UnregisterLocalRef(jobject obj) {
   }
 }
 
-// A detached thread can no longer use its local references, so they go the
-// way ART drops them on detach.
 void ReleaseThreadLocalRefs() {
   const std::unique_ptr<std::vector<LocalFrame>> frames(
       std::exchange(g_local_frames, nullptr));
@@ -128,8 +115,6 @@ void RetainJniReference(jobject obj) {
 
 void ReportHandleTableFull();
 
-// Warns once as live slots first pass each mark, so a leak shows in the log
-// before the table fills. The caller holds g_jni_state_mutex.
 void ReportHandleTableFill() {
   static constexpr std::array<uint32_t, 3> kPercents = {50, 75, 90};
   static std::size_t next = 0;
@@ -246,8 +231,6 @@ void ReleaseJniReference(jobject obj) {
   if (g_shutting_down_jnivm) {
     return;
   }
-  // Every live object and array holds a count, so a handle without one was
-  // already released. Releasing it again would queue its slot twice.
   auto ref_it = g_jni_ref_counts.find(obj);
   if (ref_it == g_jni_ref_counts.end()) {
     return;
@@ -263,8 +246,6 @@ void ReleaseJniReference(jobject obj) {
     std::unique_ptr<PseudoArray> dying_array = std::move(arr_it->second);
     std::vector<jobject> elements = std::move(dying_array->objects);
     g_array_storage.erase(arr_it);
-    // Release after detaching the array: elements may recursively erase other
-    // arrays. Keep dying_array alive until those releases have completed.
     for (jobject element : elements) {
       ReleaseJniReference(element);
     }
@@ -361,8 +342,6 @@ void MarkSingletonHandle(jobject obj) {
   g_singleton_handles.insert(obj);
 }
 
-// Logs once per process which classes hold the live handles, so the leak
-// behind a later null FindClass or NewStringUTF can be named.
 void ReportHandleTableFull() {
   std::lock_guard<std::recursive_mutex> lock(g_jni_state_mutex);
   static bool reported = false;
@@ -480,4 +459,4 @@ jobject PopLocalJniFrame(jobject result) {
   return result;
 }
 
-}  // namespace jnivm::internal
+}

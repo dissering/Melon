@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The fail-closed crash-report settings (client-settings and FastVariable
-// subsets) live in the Rust client-settings-policies crate
-// (crates/client-settings-policies); this file is the thin C++ wrapper
-// behind the unchanged header API.
 #include "runtime/crash_report_policy.h"
 
 #include <string>
@@ -39,7 +35,7 @@ bool MergeWith(int (*merge)(const char*, char**, char**),
   return true;
 }
 
-}  // namespace
+}
 
 bool MergeCrashReportClientSettingsOverrides(std::string_view base_json,
                                              std::string* merged_json,
@@ -65,5 +61,5 @@ bool MergeCrashReportFastFlagsOverrides(std::string_view base_json,
   return MergeWith(melon_cs_merge_crash_fast, base_json, merged_json, error);
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

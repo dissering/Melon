@@ -24,9 +24,6 @@ uint64_t NowNs() {
          static_cast<uint64_t>(now.tv_nsec);
 }
 
-// The kernel caps one TPAUSE at umwait_control/max_time TSC cycles (100000 by
-// default), so the wait is a loop of short pauses up to the deadline. Control
-// bit 0 clear selects C0.2, the deeper of the two light states.
 #if defined(__x86_64__)
 __attribute__((target("waitpkg"))) void TpauseUntil(uint64_t deadline_ns) {
   while (NowNs() < deadline_ns) {
@@ -34,10 +31,6 @@ __attribute__((target("waitpkg"))) void TpauseUntil(uint64_t deadline_ns) {
   }
 }
 
-// As the kernel's delay_halt_mwaitx: hint 0xf0 stays in C0, extension bit 1
-// arms the timer, counted in TSC cycles. Nothing writes the monitored line.
-// The TSC runs above 1 GHz, so using the nanoseconds left as cycles overshoots
-// the deadline by at most the 2000-cycle floor.
 __attribute__((target("mwaitx"))) void MwaitxUntil(uint64_t deadline_ns) {
   alignas(64) static char monitored[64];
   for (uint64_t now = NowNs(); now < deadline_ns; now = NowNs()) {
@@ -48,9 +41,6 @@ __attribute__((target("mwaitx"))) void MwaitxUntil(uint64_t deadline_ns) {
   }
 }
 #else
-// TPAUSE and MWAITX are x86-only. The CPU checks are false on other hosts, so
-// neither mode is chosen there; these wait out the deadline if one is passed
-// anyway.
 void TpauseUntil(uint64_t deadline_ns) {
   while (NowNs() < deadline_ns) {
   }
@@ -59,14 +49,13 @@ void MwaitxUntil(uint64_t deadline_ns) { TpauseUntil(deadline_ns); }
 #endif
 
 void LowerTimerSlackOnce() {
-  // Only the main thread rests, so the slack is set once per process.
   static const bool slack_set = [] {
     return prctl(PR_SET_TIMERSLACK, kEnginePumpTimerSlackNs) == 0;
   }();
   (void)slack_set;
 }
 
-}  // namespace
+}
 
 const char* EnginePumpRestModeName(EnginePumpRestMode mode) {
   switch (mode) {
@@ -176,10 +165,8 @@ uint64_t RestAfterEnginePump(EnginePumpRestMode mode) {
   timespec rest{};
   rest.tv_sec = 0;
   rest.tv_nsec = static_cast<long>(kEnginePumpRestNs);
-  // A signal may cut the rest short. The remainder is not slept again: an
-  // early poll only costs a few microseconds.
   (void)clock_nanosleep(CLOCK_MONOTONIC, 0, &rest, nullptr);
   return kEnginePumpRestNs;
 }
 
-}  // namespace melon::runtime
+}

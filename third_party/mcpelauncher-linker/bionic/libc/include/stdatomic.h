@@ -40,17 +40,10 @@
 
 #ifdef _STDATOMIC_HAVE_ATOMIC
 
-/* We have a usable C++ <atomic>; use it instead.  */
 
 #include <atomic>
 
 #undef _Atomic
-        /* Also defined by <atomic> for gcc.  But not used in macros. */
-        /* Also a clang intrinsic.                                    */
-        /* Should not be used by client code before this file is      */
-        /* included.  The definitions in <atomic> themselves see      */
-        /* the old definition, as they should.                        */
-        /* Client code sees the following definition.                 */
 
 #define _Atomic(t) std::atomic<t>
 
@@ -125,11 +118,10 @@ using std::atomic_ptrdiff_t;
 using std::atomic_intmax_t;
 using std::atomic_uintmax_t;
 
-#else /* <atomic> unavailable, possibly because this is C, not C++ */
+#else
 
-/* Actual implementation is in bits/stdatomic.h since our test code is C++. */
 #include <bits/stdatomic.h>
 
-#endif /* <atomic> unavailable */
+#endif
 
-#endif /* !_STDATOMIC_H_ */
+#endif

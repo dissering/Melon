@@ -16,7 +16,6 @@ struct HttpRequest {
   long timeout_ms = 15000;
   size_t maximum_body_bytes = 16 * 1024 * 1024;
   bool follow_redirects = true;
-  // Aborts the transfer once set. Must outlive the request.
   const std::atomic<bool>* cancel = nullptr;
 };
 
@@ -50,8 +49,6 @@ class HttpClient {
   }
 };
 
-// libcurl-backed production implementation. A new easy handle is used per
-// request, so a single CurlHttpClient can be shared by runtime services.
 class CurlHttpClient final : public HttpClient {
  public:
   HttpResponse Get(const HttpRequest& request) override;
@@ -59,7 +56,7 @@ class CurlHttpClient final : public HttpClient {
                     const std::string& body) override;
 };
 
-}  // namespace services
-}  // namespace melon
+}
+}
 
-#endif  // MELON_SERVICES_HTTP_CLIENT_H_
+#endif

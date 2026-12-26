@@ -67,9 +67,6 @@ struct NativeAllocatorProfile {
 inline constexpr size_t kMaxHostBridgeEntries = 8;
 inline constexpr size_t kMaxConstructorRunRanges = 26;
 
-// Build-ID-scoped native ABI knowledge for supported and candidate payload
-// profiles. Keeping these addresses outside the legacy startup graph makes the
-// version boundary reviewable and independently testable.
 struct HostAbiProfile {
   std::string_view elf_build_id;
   std::array<HostBridgeEntry, kMaxHostBridgeEntries> bridge_entries{};
@@ -81,19 +78,11 @@ struct HostAbiProfile {
   std::array<ConstructorRange, kMaxConstructorRunRanges>
       constructor_run_ranges{};
   size_t constructor_run_range_count = 0;
-  // Verified native-mimalloc-compatible replay that keeps the payload's
-  // dependency-ordered pre-JNI static state coherent. This is distinct from
-  // the host bridge bring-up path and must not use host malloc trampolines.
   std::array<ConstructorRange, kMaxConstructorRunRanges>
       native_mimalloc_constructor_run_ranges{};
   size_t native_mimalloc_constructor_run_range_count = 0;
-  // The native process-load constructor has completed at this index. The
-  // per-thread initializer must run before the following integration probe.
   size_t native_mimalloc_thread_initializer_after_constructor = 0;
-  // Exact payload initializer that constructs the native registry needed by
-  // JNI callbacks registered during the selected constructor replay.
   NativePreJniBootstrapProfile native_pre_jni_bootstrap;
-  // Recorded by the deriver; the runtime always keeps the native allocator.
   HostAllocatorStrategy default_allocator_strategy =
       HostAllocatorStrategy::kHostBridges;
   bool host_allocator_bridges_supported = true;
@@ -107,13 +96,6 @@ struct HostAbiProfile {
   size_t NativeMimallocConstructorRangeEndExclusive() const noexcept;
   bool ShouldInitializeNativeMimallocThreadAfterConstructor(
       size_t index) const noexcept;
-  // True when both replays have the one verified shape. The native replay is
-  // one range that runs to the end of .init_array. Its first four
-  // constructors are the process-load constructor at the thread-initializer
-  // checkpoint, the JNI singleton initializer, and two wiring entries. The
-  // host-bridge replay runs the same constructors without the two wiring
-  // entries. `jni_singleton_constructor` is the .init_array index of the JNI
-  // singleton initializer.
   bool HasVerifiedConstructorPolicy(
       size_t jni_singleton_constructor) const noexcept;
   bool HasValidNativePreJniBootstrap() const noexcept;
@@ -121,10 +103,8 @@ struct HostAbiProfile {
 
 const HostAbiProfile *FindHostAbiProfile(std::string_view build_id) noexcept;
 
-// Roblox refuses these builds in games. They get no profile, built-in or
-// saved.
 bool IsRetiredRobloxBuild(std::string_view build_id) noexcept;
 
-} // namespace melon::compat
+}
 
-#endif // MELON_COMPAT_HOST_ABI_PROFILE_H_
+#endif

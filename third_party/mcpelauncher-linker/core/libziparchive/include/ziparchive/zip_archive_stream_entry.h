@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-// Read-only stream access to Zip archives entries.
 #pragma once
 
 #include <ziparchive/zip_archive.h>

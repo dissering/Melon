@@ -22,7 +22,7 @@ TouchEvent::DeviceKind TouchDeviceKind(SDL_TouchID touch_id) {
   }
 }
 
-}  // namespace
+}
 
 bool ConvertSdlEvent(SDL_Window* window, const SDL_Event& source,
                      PlatformEvent* destination) {
@@ -93,8 +93,6 @@ bool ConvertSdlEvent(SDL_Window* window, const SDL_Event& source,
           static_cast<std::uint32_t>(source.button.which)};
       return true;
     case SDL_EVENT_MOUSE_WHEEL: {
-      // SDL already applies the host's natural-scrolling preference to x/y.
-      // Undoing SDL_MOUSEWHEEL_FLIPPED here would ignore the OS setting.
       destination->payload = MouseWheelEvent{
           source.wheel.x, source.wheel.y, source.wheel.mouse_x,
           source.wheel.mouse_y, SDL_GetWindowRelativeMouseMode(window)};
@@ -149,5 +147,5 @@ bool ConvertSdlEvent(SDL_Window* window, const SDL_Event& source,
   }
 }
 
-}  // namespace platform
-}  // namespace melon
+}
+}

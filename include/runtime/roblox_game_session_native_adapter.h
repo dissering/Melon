@@ -76,9 +76,6 @@ RobloxGameSessionResolution ResolveRobloxGameSessionSymbols(
 
 using PrepareJniEnvironmentFn = void (*)(void* context);
 
-// The provider owns JavaVM lifetime and optional pseudo-VM function-table
-// restoration. Acquire attaches the current thread when necessary and never
-// retains the returned JNIEnv beyond the synchronous native operation.
 struct JniEnvironmentProvider {
   JavaVM* java_vm = nullptr;
   void* prepare_context = nullptr;
@@ -95,21 +92,15 @@ struct RobloxGameSessionJniObjects {
   jobject activity = nullptr;
   jobject start_game_params = nullptr;
 
-  // Activity is optional in the APK ABI and may remain null.
   bool complete() const {
     return native_gl_class != nullptr && surface != nullptr &&
            platform_params != nullptr && start_game_params != nullptr;
   }
 };
 
-// Values copied from the Android PlatformParams contract used by the current
-// APK. Surface dimensions are intentionally not stored here: the guest queries
-// them from ANativeWindow, while PlatformParams carries only device/input and
-// physical viewport metadata.
 struct RobloxGameSurfaceJniConfig {
   std::string asset_folder_path = "rbx_bin/assets";
   float dpi_scale = 1.0f;
-  // 0 means the host display's size at desktop dpi.
   int32_t viewport_width_mm = 0;
   int32_t viewport_height_mm = 0;
   bool is_touch_device = false;
@@ -129,9 +120,6 @@ struct RobloxGameSurfaceJniConfig {
   }
 };
 
-// Associates a prebuilt StartGameParams object with the request that
-// produced it. A mismatched invocation is rejected instead of starting with
-// stale launch data.
 struct RobloxGameSessionBinding {
   RobloxGameSessionJniObjects objects;
   GameSessionPrincipal principal;
@@ -156,9 +144,6 @@ struct RobloxGameSessionBinding {
   }
 };
 
-// JNI implementation of GameSessionCapabilities. It owns only JNI global
-// references and function pointers; JavaVM, loader and WSI lifetimes
-// remain composition-owned and must outlive this object.
 class RobloxGameSessionNativeAdapter final {
  public:
   RobloxGameSessionNativeAdapter(
@@ -227,10 +212,6 @@ struct RobloxGamePresentedObserver {
   bool valid() const { return notify != nullptr; }
 };
 
-// Small production owner that binds the JNI adapter to the policy coordinator.
-// Initial startup always follows the APK sequence:
-// principal -> join request -> SurfaceCreated(foreground) ->
-// SurfaceChanged(Start).
 class RobloxGameSessionRuntime final {
  public:
   RobloxGameSessionRuntime(JniEnvironmentProvider environment,
@@ -250,10 +231,6 @@ class RobloxGameSessionRuntime final {
   GameSessionUpdateResult SurfaceDestroyed(uint64_t surface_generation);
   GameSessionUpdateResult RecordPresent(uint64_t frame_serial);
   GameSessionUpdateResult LeaveGame();
-  // Process-level teardown pauses the active surface and returns UGCGame to
-  // the app before destroying its runtime. Keeping this orchestration above
-  // the coordinator preserves the explicit SurfaceDestroyed/LeaveGame/
-  // Shutdown distinction.
   GameSessionUpdateResult Shutdown();
   GameSessionSnapshot Snapshot() const;
   Status startup_status() const;
@@ -264,13 +241,7 @@ class RobloxGameSessionRuntime final {
   RobloxGameSessionNativeAdapter adapter_;
   GameSessionCoordinator coordinator_;
   const RobloxGamePresentedObserver presented_observer_;
-  // Makes the process-level pause/leave/destroy sequence atomic with respect
-  // to surface updates. Present evidence bypasses this mutex
-  // because StartGame can report it synchronously from the render callback.
   mutable std::mutex lifecycle_mutex_;
-  // The coordinator accepts only the first successful game present. Keep the
-  // production observer's steady-state path lock-free after that evidence has
-  // been recorded; resize readiness owns its separate per-generation gate.
   std::atomic<bool> present_evidence_recorded_{false};
   mutable std::mutex status_mutex_;
   Status startup_status_ = Status::Error(StatusCode::kFailedPrecondition,
@@ -280,7 +251,7 @@ class RobloxGameSessionRuntime final {
 const char* RobloxGameSessionResolutionStatusName(
     RobloxGameSessionResolutionStatus status);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_GAME_SESSION_NATIVE_ADAPTER_H_
+#endif

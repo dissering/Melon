@@ -29,9 +29,6 @@
 
 #include "private/bionic_lock.h"
 
-// User-level spinlocks can be hazardous to battery life on Android.
-// We implement a simple compromise that behaves mostly like a spinlock,
-// but prevents excessively long spinning.
 
 struct pthread_spinlock_internal_t {
   Lock lock;

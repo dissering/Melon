@@ -8,8 +8,6 @@
 namespace melon {
 namespace runtime {
 
-// Read-only environment abstraction. Production code uses ProcessEnvironment;
-// tests can provide a deterministic map-backed implementation.
 class Environment {
  public:
   virtual ~Environment() = default;
@@ -26,7 +24,7 @@ class ProcessEnvironment final : public Environment {
   std::optional<std::string> Get(std::string_view name) const override;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ENVIRONMENT_H_
+#endif

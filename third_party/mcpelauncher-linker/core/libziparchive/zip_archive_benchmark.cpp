@@ -34,7 +34,6 @@ static std::unique_ptr<TemporaryFile> CreateZip(int size = 4, int count = 1000) 
   ZipWriter writer(fp);
   std::string lastName = "file";
   for (size_t i = 0; i < count; i++) {
-    // Make file names longer and longer.
     lastName = lastName + std::to_string(i);
     writer.StartEntry(lastName.c_str(), ZipWriter::kCompress);
     while (size > 0) {
@@ -50,16 +49,12 @@ static std::unique_ptr<TemporaryFile> CreateZip(int size = 4, int count = 1000) 
 }
 
 static void FindEntry_no_match(benchmark::State& state) {
-  // Create a temporary zip archive.
   std::unique_ptr<TemporaryFile> temp_file(CreateZip());
   ZipArchiveHandle handle;
   ZipEntry data;
 
-  // In order to walk through all file names in the archive, look for a name
-  // that does not exist in the archive.
   std::string_view name("thisFileNameDoesNotExist");
 
-  // Start the benchmark.
   for (auto _ : state) {
     OpenArchive(temp_file->path, &handle);
     FindEntry(handle, name, &data);

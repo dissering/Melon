@@ -41,7 +41,6 @@ using namespace std::chrono_literals;
 
 using android::base::unique_fd;
 
-// Host libc does not define this.
 #ifndef TRAP_HWBKPT
 #define TRAP_HWBKPT 4
 #endif
@@ -101,7 +100,6 @@ static void check_hw_feature_supported(pid_t child, HwFeature feature) {
     }
   }
 #else
-  // We assume watchpoints and breakpoints are always supported on x86.
   UNUSED(child);
   UNUSED(feature);
 #endif
@@ -111,14 +109,14 @@ static void set_watchpoint(pid_t child, uintptr_t address, size_t size) {
   ASSERT_EQ(0u, address & 0x7) << "address: " << address;
 #if defined(__arm__) || defined(__aarch64__)
   const unsigned byte_mask = (1 << size) - 1;
-  const unsigned type = 2; // Write.
+  const unsigned type = 2;
   const unsigned enable = 1;
   const unsigned control = byte_mask << 5 | type << 3 | enable;
 
 #ifdef __arm__
   ASSERT_EQ(0, ptrace(PTRACE_SETHBPREGS, child, -1, &address)) << strerror(errno);
   ASSERT_EQ(0, ptrace(PTRACE_SETHBPREGS, child, -2, &control)) << strerror(errno);
-#else // aarch64
+#else
   user_hwdebug_state dreg_state;
   memset(&dreg_state, 0, sizeof dreg_state);
   dreg_state.dbg_regs[0].addr = address;
@@ -138,7 +136,7 @@ static void set_watchpoint(pid_t child, uintptr_t address, size_t size) {
 
   const unsigned size_flag = (size == 8) ? 2 : size - 1;
   const unsigned enable = 1;
-  const unsigned type = 1; // Write.
+  const unsigned type = 1;
 
   const unsigned mask = 3 << 18 | 3 << 16 | 1;
   const unsigned value = size_flag << 18 | type << 16 | enable;
@@ -159,7 +157,6 @@ static void run_watchpoint_test(std::function<void(T&)> child_func, size_t offse
   pid_t child = fork();
   ASSERT_NE(-1, child) << strerror(errno);
   if (child == 0) {
-    // Extra precaution: make sure we go away if anything happens to our parent.
     if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) == -1) {
       perror("prctl(PR_SET_PDEATHSIG)");
       _exit(1);
@@ -211,9 +208,9 @@ static void watchpoint_stress_child(unsigned cpu, T& data) {
     perror("sched_setaffinity");
     _exit(3);
   }
-  raise(SIGSTOP);  // Synchronize with the tracer, let it set the watchpoint.
+  raise(SIGSTOP);
 
-  data = 1;  // Now trigger the watchpoint.
+  data = 1;
 }
 
 template <typename T>
@@ -222,9 +219,6 @@ static void run_watchpoint_stress(size_t cpu) {
                          sizeof(T));
 }
 
-// Test watchpoint API. The test is considered successful if our watchpoints get hit OR the
-// system reports that watchpoint support is not present. We run the test for different
-// watchpoint sizes, while pinning the process to each cpu in turn, for better coverage.
 TEST(sys_ptrace, watchpoint_stress) {
   cpu_set_t available_cpus;
   ASSERT_EQ(0, sched_getaffinity(0, sizeof available_cpus, &available_cpus));
@@ -234,7 +228,6 @@ TEST(sys_ptrace, watchpoint_stress) {
 
     run_watchpoint_stress<uint8_t>(cpu);
     if (::testing::Test::IsSkipped()) {
-      // Only check first case, since all others would skip for same reason.
       return;
     }
     run_watchpoint_stress<uint16_t>(cpu);
@@ -249,7 +242,7 @@ struct Uint128_t {
   uint64_t data[2];
 };
 static void watchpoint_imprecise_child(Uint128_t& data) {
-  raise(SIGSTOP);  // Synchronize with the tracer, let it set the watchpoint.
+  raise(SIGSTOP);
 
 #if defined(__i386__) || defined(__x86_64__)
   asm volatile("movdqa %%xmm0, %0" : : "m"(data));
@@ -258,17 +251,11 @@ static void watchpoint_imprecise_child(Uint128_t& data) {
 #elif defined(__aarch64__)
   asm volatile("stp x0, x1, %0" : : "m"(data));
 #elif defined(__mips__)
-// TODO
   UNUSED(data);
 #endif
 }
 
-// Test that the kernel is able to handle the case when the instruction writes
-// to a larger block of memory than the one we are watching. If you see this
-// test fail on arm64, you will likely need to cherry-pick fdfeff0f into your
-// kernel.
 TEST(sys_ptrace, watchpoint_imprecise) {
-  // This test relies on the infrastructure to timeout if the test hangs.
   run_watchpoint_test<Uint128_t>(watchpoint_imprecise_child, 8, sizeof(void*));
 }
 
@@ -277,7 +264,6 @@ static void __attribute__((noinline)) breakpoint_func() {
 }
 
 static void __attribute__((noreturn)) breakpoint_fork_child() {
-  // Extra precaution: make sure we go away if anything happens to our parent.
   if (prctl(PR_SET_PDEATHSIG, SIGKILL, 0, 0, 0) == -1) {
     perror("prctl(PR_SET_PDEATHSIG)");
     _exit(1);
@@ -288,9 +274,9 @@ static void __attribute__((noreturn)) breakpoint_fork_child() {
     _exit(2);
   }
 
-  raise(SIGSTOP);  // Synchronize with the tracer, let it set the breakpoint.
+  raise(SIGSTOP);
 
-  breakpoint_func();  // Now trigger the breakpoint.
+  breakpoint_func();
 
   _exit(0);
 }
@@ -306,7 +292,7 @@ static void set_breakpoint(pid_t child) {
 #ifdef __arm__
   ASSERT_EQ(0, ptrace(PTRACE_SETHBPREGS, child, 1, &address)) << strerror(errno);
   ASSERT_EQ(0, ptrace(PTRACE_SETHBPREGS, child, 2, &control)) << strerror(errno);
-#else  // aarch64
+#else
   user_hwdebug_state dreg_state;
   memset(&dreg_state, 0, sizeof dreg_state);
   dreg_state.dbg_regs[0].addr = reinterpret_cast<uintptr_t>(address);
@@ -327,7 +313,7 @@ static void set_breakpoint(pid_t child) {
 
   const unsigned size = 0;
   const unsigned enable = 1;
-  const unsigned type = 0;  // Execute
+  const unsigned type = 0;
 
   const unsigned mask = 3 << 18 | 3 << 16 | 1;
   const unsigned value = size << 18 | type << 16 | enable;
@@ -341,8 +327,6 @@ static void set_breakpoint(pid_t child) {
 #endif
 }
 
-// Test hardware breakpoint API. The test is considered successful if the breakpoints get hit OR the
-// system reports that hardware breakpoint support is not present.
 TEST(sys_ptrace, hardware_breakpoint) {
   pid_t child = fork();
   ASSERT_NE(-1, child) << strerror(errno);
@@ -385,7 +369,6 @@ class PtraceResumptionTest : public ::testing::Test {
       err(1, "failed to create pipe");
     }
 
-    // Second pipe to synchronize the Yama ptracer setup.
     unique_fd worker_pipe_setup_read, worker_pipe_setup_write;
     if (!android::base::Pipe(&worker_pipe_setup_read, &worker_pipe_setup_write)) {
       err(1, "failed to create pipe");
@@ -396,11 +379,7 @@ class PtraceResumptionTest : public ::testing::Test {
       err(1, "failed to fork worker");
     } else if (worker == 0) {
       char buf;
-      // Allow the tracer process, which is not a direct process ancestor, to
-      // be able to use ptrace(2) on this process when Yama LSM is active.
       if (prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0) == -1) {
-        // if Yama is off prctl(PR_SET_PTRACER) returns EINVAL - don't log in this
-        // case since it's expected behaviour.
         if (errno != EINVAL) {
           err(1, "prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY) failed for pid %d", getpid());
         }
@@ -411,7 +390,6 @@ class PtraceResumptionTest : public ::testing::Test {
       TEMP_FAILURE_RETRY(read(worker_pipe_read.get(), &buf, sizeof(buf)));
       exit(0);
     } else {
-      // Wait until the Yama ptracer is setup.
       char buf;
       worker_pipe_setup_write.reset();
       TEMP_FAILURE_RETRY(read(worker_pipe_setup_read.get(), &buf, sizeof(buf)));
@@ -510,7 +488,6 @@ static void wait_for_ptrace_stop(pid_t pid) {
 }
 
 TEST_F(PtraceResumptionTest, smoke) {
-  // Make sure that the worker doesn't exit before the tracer stops tracing.
   StartTracer([this]() {
     ASSERT_EQ(0, ptrace(PTRACE_SEIZE, worker, 0, 0)) << strerror(errno);
     ASSERT_EQ(0, ptrace(PTRACE_INTERRUPT, worker, 0, 0)) << strerror(errno);

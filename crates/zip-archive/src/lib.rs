@@ -1,9 +1,3 @@
-//! Bounded ZIP archive listing, reading, and extraction.
-//! Rust port of src/update/zip_archive.cc (formerly libminizip).
-//! Bounds, safety checks, and error strings match the C++: entry-count
-//! and filename-size caps, unsafe-path and symlink rejection, size
-//! limits checked against declared sizes, CRC validation on read, and
-//! create-new extraction semantics.
 
 use std::ffi::{CStr, CString};
 use std::io::{Read, Write};
@@ -125,8 +119,6 @@ fn io_is_crc_error(e: &std::io::Error) -> bool {
     text.contains("crc") || text.contains("checksum")
 }
 
-/// Decompress the entry at `index` into `writer`, enforcing the byte
-/// budget the way WriteCurrent does. Returns Err(message) on failure.
 fn decompress_to(
     archive: &mut zip::ZipArchive<std::fs::File>,
     index: usize,
@@ -169,7 +161,6 @@ fn decompress_to(
                 written += n;
             }
             Err(e) => {
-                // zip crate surfaces CRC failures as ZipError on read.
                 let msg = match e.downcast::<zip::result::ZipError>() {
                     Ok(zerr) => {
                         if is_crc_error(&zerr) {
@@ -204,7 +195,6 @@ pub fn read_zip_entry(
         return Err("ZIP entry is invalid or too large".to_string());
     }
     let mut out: Vec<u8> = Vec::with_capacity(metadata.uncompressed_size as usize);
-    // ReadZipEntry's own limit wording differs from WriteCurrent's.
     let mut file = archive
         .by_index(index)
         .map_err(|_| "cannot open compressed ZIP entry".to_string())?;
@@ -256,7 +246,6 @@ pub fn extract_zip_entry(
     let mut file = opts
         .open(destination)
         .map_err(|_| "cannot create extracted ZIP entry".to_string())?;
-    // WriteCurrent path with its limit wording.
     let result = decompress_to(&mut archive, index, maximum_bytes, &mut file);
     let synced = file.sync_all().is_ok();
     drop(file);
@@ -286,7 +275,6 @@ pub fn extract_zip_prefix(
     let mut total: usize = 0;
     let mut files = 0usize;
     for (index, entry) in listed.iter().enumerate() {
-        // Verify the archive still matches the listing, entry by entry.
         let current = {
             let file = archive
                 .by_index(index)
@@ -357,7 +345,6 @@ pub fn extract_zip_prefix(
     Ok(files)
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr_lossy(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -583,35 +570,28 @@ mod tests {
         assert!(entries[0].directory);
         assert_eq!(entries[1].uncompressed_size, 5);
         assert!(!entries[2].symbolic_link);
-        // Count limit.
         assert_eq!(
             list_zip_entries(&path, 2).unwrap_err(),
             "ZIP archive has an invalid or excessive entry count"
         );
-        // Read back.
         assert_eq!(read_zip_entry(&path, b"assets/a.txt", 100).unwrap(), b"alpha");
         assert_eq!(read_zip_entry(&path, b"lib/x.so", 100).unwrap(), b"binary\x00data");
-        // Missing entry names it.
         assert_eq!(
             read_zip_entry(&path, b"nope.txt", 100).unwrap_err(),
             "ZIP entry is missing: nope.txt"
         );
-        // Directory read rejected.
         assert_eq!(
             read_zip_entry(&path, b"assets/", 100).unwrap_err(),
             "ZIP entry is invalid or too large"
         );
-        // Size limit (declared).
         assert_eq!(
             read_zip_entry(&path, b"assets/a.txt", 4).unwrap_err(),
             "ZIP entry is invalid or too large"
         );
-        // Extract single entry.
         let dir = path.parent().unwrap().join("out");
         std::fs::create_dir_all(&dir).unwrap();
         extract_zip_entry(&path, b"lib/x.so", &dir.join("x.so"), 100).unwrap();
         assert_eq!(std::fs::read(dir.join("x.so")).unwrap(), b"binary\x00data");
-        // Destination exists: create-new fails.
         assert_eq!(
             extract_zip_entry(&path, b"lib/x.so", &dir.join("x.so"), 100).unwrap_err(),
             "cannot create extracted ZIP entry"
@@ -633,7 +613,6 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("a.txt")).unwrap(), b"alpha");
         assert_eq!(std::fs::read(dir.join("sub/b.txt")).unwrap(), b"beta");
         assert!(!dir.join("../other").exists());
-        // Total budget: second file exceeds.
         let dir2 = path.parent().unwrap().join("prefix-out2");
         assert_eq!(
             extract_zip_prefix(&path, "assets/", &dir2, 6).unwrap_err(),
@@ -643,8 +622,6 @@ mod tests {
 
     #[test]
     fn unsafe_entries_rejected() {
-        // Symlink entry: zip-rs masks mode type bits on write, so patch
-        // the central-directory external attributes to S_IFLNK|0777.
         let path = temp_zip("symlink");
         make_zip(&path, &[("link", b"/etc/passwd", Some(0o777))]);
         {
@@ -657,12 +634,10 @@ mod tests {
         }
         let err = list_zip_entries(&path, 100).unwrap_err();
         assert_eq!(err, "ZIP archive contains an unsafe entry: link");
-        // Traversal entry.
         let path2 = temp_zip("traversal");
         make_zip(&path2, &[("../evil", b"x", None)]);
         let err = list_zip_entries(&path2, 100).unwrap_err();
         assert_eq!(err, "ZIP archive contains an unsafe entry: ../evil");
-        // Not a zip / missing file.
         assert_eq!(
             list_zip_entries(&path2.with_extension("nope"), 10).unwrap_err(),
             format!("ZIP archive is not a regular file: {}", path2.with_extension("nope").display())
@@ -670,7 +645,6 @@ mod tests {
         let bogus = path.parent().unwrap().join("bogus.zip");
         std::fs::write(&bogus, b"not a zip at all").unwrap();
         assert!(list_zip_entries(&bogus, 10).unwrap_err().starts_with("cannot open ZIP archive"));
-        // Directory as archive path.
         assert!(list_zip_entries(path.parent().unwrap(), 10).unwrap_err()
             .starts_with("ZIP archive is not a regular file"));
     }

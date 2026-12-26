@@ -1,6 +1,3 @@
-/* s_ilogbf.c -- float version of s_ilogb.c.
- * Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
- */
 
 /*
  * ====================================================
@@ -30,7 +27,7 @@ __FBSDID("$FreeBSD$");
 	if(hx<0x00800000) {
 	    if(hx==0)
 		return FP_ILOGB0;
-	    else			/* subnormal x */
+	    else
 	        for (ix = -126,hx<<=8; hx>0; hx<<=1) ix -=1;
 	    return ix;
 	}

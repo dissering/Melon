@@ -39,8 +39,6 @@
 
 #include "logger.h"
 
-// Connects to /dev/socket/<name> and returns the associated fd or returns -1 on error.
-// O_CLOEXEC is always set.
 static int socket_local_client(const std::string& name, int type) {
   sockaddr_un addr = {.sun_family = AF_LOCAL};
 
@@ -63,7 +61,6 @@ static int socket_local_client(const std::string& name, int type) {
   return fd;
 }
 
-/* worker for sending the command to the logger */
 ssize_t SendLogdControlMessage(char* buf, size_t buf_size) {
   ssize_t ret;
   size_t len;
@@ -96,7 +93,6 @@ ssize_t SendLogdControlMessage(char* buf, size_t buf_size) {
     p.fd = sock;
     p.events = POLLIN;
 
-    /* Give other side 20ms to refill pipe */
     ret = TEMP_FAILURE_RETRY(poll(&p, 1, 20));
 
     if (ret <= 0) {
@@ -148,7 +144,6 @@ int android_logger_clear(struct logger* logger) {
   return check_log_success(buf, SendLogdControlMessage(buf, sizeof(buf)));
 }
 
-/* returns the total size of the log's ring buffer */
 long android_logger_get_log_size(struct logger* logger) {
   if (!android_logger_is_logd(logger)) {
     return -EINVAL;
@@ -182,10 +177,6 @@ int android_logger_set_log_size(struct logger* logger, unsigned long size) {
   return check_log_success(buf, SendLogdControlMessage(buf, sizeof(buf)));
 }
 
-/*
- * returns the readable size of the log's ring buffer (that is, amount of the
- * log consumed)
- */
 long android_logger_get_log_readable_size(struct logger* logger) {
   if (!android_logger_is_logd(logger)) {
     return -EINVAL;
@@ -303,7 +294,6 @@ static int logdOpen(struct logger_list* logger_list) {
 
   if (logger_list->start.tv_sec || logger_list->start.tv_nsec) {
     if (logger_list->mode & ANDROID_LOG_WRAP) {
-      // ToDo: alternate API to allow timeout to be adjusted.
       ret = snprintf(cp, remaining, " timeout=%u", ANDROID_LOG_WRAP_DEFAULT_TIMEOUT);
       ret = MIN(ret, remaining);
       remaining -= ret;
@@ -343,14 +333,12 @@ static int logdOpen(struct logger_list* logger_list) {
   return sock;
 }
 
-/* Read from the selected logs */
 int LogdRead(struct logger_list* logger_list, struct log_msg* log_msg) {
   int ret = logdOpen(logger_list);
   if (ret < 0) {
     return ret;
   }
 
-  /* NOTE: SOCK_SEQPACKET guarantees we read exactly one full entry */
   ret = TEMP_FAILURE_RETRY(recv(ret, log_msg, LOGGER_ENTRY_MAX_LEN, 0));
   if ((logger_list->mode & ANDROID_LOG_NONBLOCK) && ret == 0) {
     return -EAGAIN;
@@ -362,7 +350,6 @@ int LogdRead(struct logger_list* logger_list, struct log_msg* log_msg) {
   return ret;
 }
 
-/* Close all the logs */
 void LogdClose(struct logger_list* logger_list) {
   int sock = atomic_exchange(&logger_list->fd, -1);
   if (sock > 0) {

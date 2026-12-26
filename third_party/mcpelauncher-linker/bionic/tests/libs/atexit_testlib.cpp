@@ -18,7 +18,6 @@
 
 #include <string>
 
-// use external control number from main test
 static std::string* atexit_sequence = nullptr;
 static bool* atexit_valid_this_in_static_dtor = nullptr;
 static bool* atexit_attr_dtor_called = nullptr;
@@ -44,36 +43,29 @@ static class AtExitStaticClass {
 
 const AtExitStaticClass* AtExitStaticClass::expected_this = nullptr;
 
-// 4
 static void atexit_handler_from_atexit_from_atexit2() {
   *atexit_sequence += " on";
 }
 
-// 3
 static void atexit_handler_from_atexit_from_atexit1() {
   *atexit_sequence += " sat";
 }
 
-// 2
 static void atexit_handler_from_atexit() {
   *atexit_sequence += " Dumpty";
-  // register 2 others
   atexit(atexit_handler_from_atexit_from_atexit2);
   atexit(atexit_handler_from_atexit_from_atexit1);
 }
 
-// 1
 static void atexit_handler_with_atexit() {
   *atexit_sequence += "Humpty";
   atexit(atexit_handler_from_atexit);
 }
 
-// last
 static void atexit_handler_regular() {
   *atexit_sequence += " a wall";
 }
 
-// attribute c-tor and d-tor
 static void __attribute__((constructor)) atexit_attr_ctor() {
   attr_ctor_called = 1;
 }

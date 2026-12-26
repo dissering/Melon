@@ -50,6 +50,6 @@ bool ExtractZipPrefix(const std::filesystem::path& archive,
 
 bool IsSafeArchivePath(std::string_view path);
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_ZIP_ARCHIVE_H_
+#endif

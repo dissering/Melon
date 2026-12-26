@@ -79,7 +79,7 @@ static __inline long random(void) { return lrand48(); }
 static __inline void srandom(unsigned int __s) { srand48(__s); }
 
 static __inline int grantpt(int __fd __attribute((unused))) {
-  return 0; /* devpts does this all for us! */
+  return 0;
 }
 
 __END_DECLS

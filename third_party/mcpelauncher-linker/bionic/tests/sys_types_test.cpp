@@ -19,15 +19,11 @@
 #include <sys/types.h>
 
 TEST(sys_types, type_sizes) {
-  // gids, pids, and uids should be 32-bit on all systems.
   ASSERT_EQ(4U, sizeof(gid_t));
   ASSERT_EQ(4U, sizeof(pid_t));
   ASSERT_EQ(4U, sizeof(uid_t));
-  // id_t is the 'generic'.
   ASSERT_EQ(4U, sizeof(id_t));
 
-  // Some types were too small on 32-bit Android by mistake,
-  // but are correct on 64-bit Android.
 #if defined(__LP64__)
   ASSERT_EQ(8U, sizeof(dev_t));
   ASSERT_EQ(8U, sizeof(off_t));
@@ -37,7 +33,6 @@ TEST(sys_types, type_sizes) {
   ASSERT_EQ(4U, sizeof(off_t));
   ASSERT_EQ(4U, sizeof(time_t));
 #endif
-  // These were right even on 32-bit Android.
   ASSERT_EQ(8U, sizeof(loff_t));
   ASSERT_EQ(8U, sizeof(off64_t));
 }

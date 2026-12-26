@@ -57,7 +57,6 @@ json ToJson(const PastServer& server) {
   if (!server.icon_url.empty()) entry["icon"] = server.icon_url;
   if (!server.region.empty()) entry["region"] = server.region;
   if (!server.join_type.empty()) entry["join"] = server.join_type;
-  // The reader drops codes that are not link-safe, so they are not written.
   if (!server.access_code.empty() && LinkSafe(server.access_code)) {
     entry["access_code"] = server.access_code;
   }
@@ -77,7 +76,6 @@ class FileLock {
     const std::string lock = file.native() + ".lock";
     fd_ = ::open(lock.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (fd_ < 0) return;
-    // Bounded, so a stuck instance holding the lock cannot hang shutdown.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
     while (::flock(fd_, LOCK_EX | LOCK_NB) != 0) {
       const int lock_errno = errno;
@@ -142,8 +140,6 @@ ServerList ParseServers(const json& document) {
   return list;
 }
 
-// Writers rebuild the file from what they read, so one they cannot read is
-// left alone and one that doesn't parse is kept beside it.
 bool ReadyToRewrite(const fs::path& file, std::string* error) {
   std::error_code status_error;
   const fs::file_status status = fs::symlink_status(file, status_error);
@@ -164,7 +160,6 @@ bool ReadyToRewrite(const fs::path& file, std::string* error) {
       read.value.contains("servers") && read.value["servers"].is_array()) {
     return true;
   }
-  // A failed read may pass; only a file whose contents are bad is set aside.
   if (read.status != melon::runtime::JsonFileStatus::kReady && !read.malformed) {
     *error = read.error;
     return false;
@@ -191,7 +186,7 @@ bool EnsurePrivateFolder(const fs::path& folder, std::string* error) {
   return true;
 }
 
-}  // namespace
+}
 
 bool operator==(const PastServer& a, const PastServer& b) {
   return a.place_id == b.place_id && a.job_id == b.job_id &&
@@ -233,7 +228,6 @@ void AddServer(ServerList& list, PastServer server, std::size_t keep) {
     if (server.place_name.empty()) server.place_name = old->place_name;
     if (server.icon_url.empty()) server.icon_url = old->icon_url;
     if (server.region.empty()) server.region = old->region;
-    // A join without its own request is the same server's code still.
     if (!server.public_server && server.access_code.empty() &&
         server.link_code.empty()) {
       server.public_server = old->public_server;
@@ -252,7 +246,6 @@ void AddServer(ServerList& list, PastServer server, std::size_t keep) {
     }
   }
   list.insert(list.begin(), std::move(server));
-  // Teleports go first, so they cannot push out servers Home can rejoin.
   while (list.size() > keep) {
     const auto stale = std::find_if(
         list.rbegin(), list.rend(),
@@ -314,7 +307,6 @@ std::string InviteLink(const PastServer& server) {
   if (!server.access_code.empty() || !server.public_server || server.job_id.empty()) {
     return {};
   }
-  // Roblox's own /games/start links ignore gameInstanceId in a browser.
   melon::runtime::RobloxExperienceLaunchRequest request;
   request.place_id = server.place_id;
   request.game_instance_id = server.job_id;
@@ -341,4 +333,4 @@ std::optional<GameJoinLine> ParseGameJoinLog(std::string_view message) {
   return line;
 }
 
-}  // namespace melon::session
+}

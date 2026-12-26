@@ -14,8 +14,6 @@
 namespace melon {
 namespace graphics {
 
-// Provides SDL's host WSI entry points. Instance, device, swapchain, renderer,
-// and allocator ownership stays with the caller.
 class SdlVulkanWsi final {
  public:
   SdlVulkanWsi() = default;
@@ -45,7 +43,7 @@ class SdlVulkanWsi final {
   bool initialized_ = false;
 };
 
-}  // namespace graphics
-}  // namespace melon
+}
+}
 
-#endif  // MELON_GRAPHICS_SDL_VULKAN_WSI_H_
+#endif

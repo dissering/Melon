@@ -29,7 +29,6 @@
 
 #define LISTEN_BACKLOG 4
 
-/* open listen() port on any interface */
 int socket_inaddr_any_server(int port, int type)
 {
     struct sockaddr_in6 addr;

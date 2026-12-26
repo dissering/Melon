@@ -143,8 +143,6 @@ TEST(threads, cnd_signal__cnd_wait) {
   std::thread t2(waiter);
   std::thread t3(waiter);
 
-  // This is inherently racy, but attempts to distinguish between cnd_signal and
-  // cnd_broadcast.
   usleep(100000);
   ASSERT_EQ(thrd_success, cnd_signal(&c));
   while (count == 0) {
@@ -203,7 +201,6 @@ TEST(threads, cnd_timedwait) {
   std::thread t([&c, &m, &done] {
     ASSERT_EQ(thrd_success, mtx_lock(&m));
 
-    // cnd_timewait's time is *absolute*.
     timespec ts;
     ASSERT_EQ(TIME_UTC, timespec_get(&ts, TIME_UTC));
     ts.tv_sec += 666;
@@ -317,7 +314,6 @@ TEST(threads, thrd_current__thrd_equal) {
   GTEST_SKIP() << "<threads.h> unavailable";
 #else
   thrd_t t1 = thrd_current();
-  // (As a side-effect, this demonstrates interoperability with std::thread.)
   std::thread([&t1] {
     thrd_t t2 = thrd_current();
     ASSERT_FALSE(thrd_equal(t1, t2));
@@ -343,8 +339,6 @@ TEST(threads, thrd_create__thrd_exit) {
 #if !defined(HAVE_THREADS_H)
   GTEST_SKIP() << "<threads.h> unavailable";
 #else
-  // Similar to the thrd_join test, but with a function that calls thrd_exit
-  // instead.
   thrd_t t;
   int result;
   ASSERT_EQ(thrd_success, thrd_create(&t, exit_arg, reinterpret_cast<void*>(1)));
@@ -355,7 +349,6 @@ TEST(threads, thrd_create__thrd_exit) {
   ASSERT_EQ(thrd_success, thrd_join(t, &result));
   ASSERT_EQ(2, result);
 
-  // The `result` argument can be null if you don't care...
   ASSERT_EQ(thrd_success, thrd_create(&t, exit_arg, reinterpret_cast<void*>(3)));
   ASSERT_EQ(thrd_success, thrd_join(t, nullptr));
 #endif
@@ -367,9 +360,6 @@ TEST(threads_DeathTest, thrd_exit_main_thread) {
 #if !defined(HAVE_THREADS_H)
   GTEST_SKIP() << "<threads.h> unavailable";
 #else
-  // "The program terminates normally after the last thread has been terminated.
-  // The behavior is as if the program called the exit function with the status
-  // EXIT_SUCCESS at thread termination time." (ISO/IEC 9899:2018)
   ASSERT_EXIT(thrd_exit(12), ::testing::ExitedWithCode(EXIT_SUCCESS), "");
 #endif
 }
@@ -378,8 +368,6 @@ TEST(threads, thrd_create__thrd_join) {
 #if !defined(HAVE_THREADS_H)
   GTEST_SKIP() << "<threads.h> unavailable";
 #else
-  // Similar to the thrd_exit test, but with a function that calls return
-  // instead.
   thrd_t t;
   int result;
   ASSERT_EQ(thrd_success, thrd_create(&t, return_arg, reinterpret_cast<void*>(1)));
@@ -390,7 +378,6 @@ TEST(threads, thrd_create__thrd_join) {
   ASSERT_EQ(thrd_success, thrd_join(t, &result));
   ASSERT_EQ(2, result);
 
-  // The `result` argument can be null if you don't care...
   ASSERT_EQ(thrd_success, thrd_create(&t, return_arg, reinterpret_cast<void*>(3)));
   ASSERT_EQ(thrd_success, thrd_join(t, nullptr));
 #endif
@@ -408,7 +395,7 @@ TEST(threads, thrd_sleep_signal) {
     uint64_t t = remaining.tv_sec * 1000000000 + remaining.tv_nsec;
     ASSERT_LE(t, 666ULL * 1000000000);
   });
-  usleep(100000); // 0.1s
+  usleep(100000);
   pthread_kill(t.native_handle(), SIGALRM);
   t.join();
 #endif
@@ -423,7 +410,7 @@ TEST(threads, thrd_sleep_signal_nullptr) {
     timespec long_time = { .tv_sec = 666 };
     ASSERT_EQ(-1, thrd_sleep(&long_time, nullptr));
   });
-  usleep(100000); // 0.1s
+  usleep(100000);
   pthread_kill(t.native_handle(), SIGALRM);
   t.join();
 #endif
@@ -476,18 +463,12 @@ TEST(threads, tss_create_dtor) {
   std::thread([&key] {
     ASSERT_EQ(thrd_success, tss_set(key, strdup("world")));
   }).join();
-  // Thread exit calls the destructor...
   ASSERT_EQ(1, g_dtor_call_count);
 
-  // "[A call to tss_set] will not invoke the destructor associated with the
-  // key on the value being replaced" (ISO/IEC 9899:2018).
   g_dtor_call_count = 0;
   ASSERT_EQ(thrd_success, tss_set(key, strdup("hello")));
   ASSERT_EQ(0, g_dtor_call_count);
 
-  // "Calling tss_delete will not result in the invocation of any
-  // destructors" (ISO/IEC 9899:2018).
-  // The destructor for "hello" won't be called until *this* thread exits.
   g_dtor_call_count = 0;
   tss_delete(key);
   ASSERT_EQ(0, g_dtor_call_count);

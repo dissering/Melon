@@ -37,44 +37,11 @@
 
 #if defined(LIBC_SCCS) && !defined(lint)
 static char sccsid[] = "@(#)glob.c	8.3 (Berkeley) 10/13/93";
-#endif /* LIBC_SCCS and not lint */
+#endif
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/libc/gen/glob.c 317913 2017-05-07 19:52:56Z jilles $");
 
-/*
- * glob(3) -- a superset of the one defined in POSIX 1003.2.
- *
- * The [!...] convention to negate a range is supported (SysV, Posix, ksh).
- *
- * Optional extra services, controlled by flags not defined by POSIX:
- *
- * GLOB_QUOTE:
- *	Escaping convention: \ inhibits any special meaning the following
- *	character might have (except \ at end of string is retained).
- * GLOB_MAGCHAR:
- *	Set in gl_flags if pattern contained a globbing character.
- * GLOB_NOMAGIC:
- *	Same as GLOB_NOCHECK, but it will only append pattern if it did
- *	not contain any magic characters.  [Used in csh style globbing]
- * GLOB_ALTDIRFUNC:
- *	Use alternately specified directory access functions.
- * GLOB_TILDE:
- *	expand ~user/foo to the /home/dir/of/user/foo
- * GLOB_BRACE:
- *	expand {1,2}{a,b} to 1a 1b 2a 2b
- * gl_matchc:
- *	Number of matches in the current invocation of glob.
- */
 
-/*
- * Some notes on multibyte character support:
- * 1. Patterns with illegal byte sequences match nothing - even if
- *    GLOB_NOCHECK is specified.
- * 2. Illegal byte sequences in filenames are handled by treating them as
- *    single-byte characters with a values of such bytes of the sequence
- *    cast to wchar_t.
- * 3. State-dependent encodings are not currently supported.
- */
 
 #include <sys/param.h>
 #include <sys/stat.h>
@@ -94,16 +61,11 @@ __FBSDID("$FreeBSD: head/lib/libc/gen/glob.c 317913 2017-05-07 19:52:56Z jilles 
 
 #include "collate.h"
 
-/*
- * glob(3) expansion limits. Stop the expansion if any of these limits
- * is reached. This caps the runtime in the face of DoS attacks. See
- * also CVE-2010-2632
- */
-#define	GLOB_LIMIT_BRACE	128	/* number of brace calls */
-#define	GLOB_LIMIT_PATH		65536	/* number of path elements */
-#define	GLOB_LIMIT_READDIR	16384	/* number of readdirs */
-#define	GLOB_LIMIT_STAT		1024	/* number of stat system calls */
-#define	GLOB_LIMIT_STRING	ARG_MAX	/* maximum total size for paths */
+#define	GLOB_LIMIT_BRACE	128
+#define	GLOB_LIMIT_PATH		65536
+#define	GLOB_LIMIT_READDIR	16384
+#define	GLOB_LIMIT_STAT		1024
+#define	GLOB_LIMIT_STRING	ARG_MAX
 
 struct glob_limit {
 	size_t	l_brace_cnt;
@@ -228,7 +190,6 @@ glob(const char * __restrict pattern, int flags,
 			patnext += clen;
 		}
 	} else {
-		/* Protect the quoted characters. */
 		memset(&mbs, 0, sizeof(mbs));
 		while (bufnext <= bufend) {
 			if (*patnext == '\\') {
@@ -266,7 +227,6 @@ globexp0(const Char *pattern, glob_t *pglob, struct glob_limit *limit,
 	int rv;
 	size_t oldpathc;
 
-	/* Protect a single {}, for find(1), like csh */
 	if (pattern[0] == LBRACE && pattern[1] == RBRACE && pattern[2] == EOS) {
 		if ((pglob->gl_flags & GLOB_LIMIT) &&
 		    limit->l_brace_cnt++ >= GLOB_LIMIT_BRACE) {
@@ -284,11 +244,6 @@ globexp0(const Char *pattern, glob_t *pglob, struct glob_limit *limit,
 	return (globfinal(pglob, limit, oldpathc, origpat));
 }
 
-/*
- * Expand recursively a glob {} pattern. When there is no more expansion
- * invoke the standard globbing routine to glob the rest of the magic
- * characters
- */
 static int
 globexp1(const Char *pattern, glob_t *pglob, struct glob_limit *limit)
 {
@@ -307,11 +262,6 @@ globexp1(const Char *pattern, glob_t *pglob, struct glob_limit *limit)
 }
 
 
-/*
- * Recursive brace globbing helper. Tries to expand a single brace.
- * If it succeeds then it invokes globexp1 with the new pattern.
- * If it fails then it tries to glob the rest of the pattern and returns.
- */
 static int
 globexp2(const Char *ptr, const Char *pattern, glob_t *pglob,
     struct glob_limit *limit)
@@ -321,23 +271,16 @@ globexp2(const Char *ptr, const Char *pattern, glob_t *pglob,
 	const Char *pe, *pm, *pm1, *pl;
 	Char    patbuf[MAXPATHLEN];
 
-	/* copy part up to the brace */
 	for (lm = patbuf, pm = pattern; pm != ptr; *lm++ = *pm++)
 		continue;
 	*lm = EOS;
 	ls = lm;
 
-	/* Find the balanced brace */
 	for (i = 0, pe = ++ptr; *pe != EOS; pe++)
 		if (*pe == LBRACKET) {
-			/* Ignore everything between [] */
 			for (pm = pe++; *pe != RBRACKET && *pe != EOS; pe++)
 				continue;
 			if (*pe == EOS) {
-				/*
-				 * We could not find a matching RBRACKET.
-				 * Ignore and just look for RBRACE
-				 */
 				pe = pm;
 			}
 		}
@@ -349,21 +292,15 @@ globexp2(const Char *ptr, const Char *pattern, glob_t *pglob,
 			i--;
 		}
 
-	/* Non matching braces; just glob the pattern */
 	if (i != 0 || *pe == EOS)
 		return (glob0(pattern, pglob, limit, NULL));
 
 	for (i = 0, pl = pm = ptr; pm <= pe; pm++)
 		switch (*pm) {
 		case LBRACKET:
-			/* Ignore everything between [] */
 			for (pm1 = pm++; *pm != RBRACKET && *pm != EOS; pm++)
 				continue;
 			if (*pm == EOS) {
-				/*
-				 * We could not find a matching RBRACKET.
-				 * Ignore and just look for RBRACE
-				 */
 				pm = pm1;
 			}
 			break;
@@ -377,22 +314,15 @@ globexp2(const Char *ptr, const Char *pattern, glob_t *pglob,
 			    i--;
 			    break;
 			}
-			/* FALLTHROUGH */
 		case COMMA:
 			if (i && *pm == COMMA)
 				break;
 			else {
-				/* Append the current string */
 				for (lm = ls; (pl < pm); *lm++ = *pl++)
 					continue;
-				/*
-				 * Append the rest of the pattern after the
-				 * closing brace
-				 */
 				for (pl = pe + 1; (*lm++ = *pl++) != EOS;)
 					continue;
 
-				/* Expand the current pattern */
 #ifdef DEBUG
 				qprintf("globexp2:", patbuf);
 #endif
@@ -400,7 +330,6 @@ globexp2(const Char *ptr, const Char *pattern, glob_t *pglob,
 				if (rv)
 					return (rv);
 
-				/* move after the comma, to the next string */
 				pl = pm + 1;
 			}
 			break;
@@ -413,9 +342,6 @@ globexp2(const Char *ptr, const Char *pattern, glob_t *pglob,
 
 
 
-/*
- * expand tilde from the passwd file.
- */
 static const Char *
 globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
 {
@@ -433,9 +359,6 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
 	if (*pattern != TILDE || !(pglob->gl_flags & GLOB_TILDE))
 		return (pattern);
 
-	/* 
-	 * Copy up to the end of the string or / 
-	 */
 	eb = &patbuf[patbuf_len - 1];
 	for (p = pattern + 1, b = patbuf;
 	    b < eb && *p != EOS && UNPROT(*p) != SEP; *b++ = *p++)
@@ -448,11 +371,6 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
 	h = NULL;
 
 	if (patbuf[0] == EOS) {
-		/*
-		 * handle a plain ~ or ~/ by expanding $HOME first (iff
-		 * we're not running setuid or setgid) and then trying
-		 * the password file
-		 */
 		if (issetugid() != 0 ||
 		    (h = getenv("HOME")) == NULL) {
 			if (((h = getlogin()) != NULL &&
@@ -464,9 +382,6 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
 		}
 	}
 	else {
-		/*
-		 * Expand a ~user
-		 */
 		if (g_Ctoc(patbuf, (char *)wbuf, sizeof(wbuf)))
 			return (NULL);
 		if ((pwd = getpwnam((char *)wbuf)) == NULL)
@@ -475,7 +390,6 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
 			h = pwd->pw_dir;
 	}
 
-	/* Copy the home directory */
 	dc = wbuf;
 	sc = h;
 	wbufend = wbuf + MAXPATHLEN - 1;
@@ -484,7 +398,6 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
 	while (dc <= wbufend) {
 		clen = mbrtowc(&wc, sc, MB_LEN_MAX, &mbs);
 		if (clen == (size_t)-1 || clen == (size_t)-2) {
-			/* XXX See initial comment #2. */
 			wc = (unsigned char)*sc;
 			clen = 1;
 			memset(&mbs, 0, sizeof(mbs));
@@ -504,7 +417,6 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
 	if (*dc != EOS)
 		return (NULL);
 
-	/* Append the rest of the pattern */
 	if (*p != EOS) {
 		too_long = 1;
 		while (b <= eb) {
@@ -522,12 +434,6 @@ globtilde(const Char *pattern, Char *patbuf, size_t patbuf_len, glob_t *pglob)
 }
 
 
-/*
- * The main glob() routine: compiles the pattern (optionally processing
- * quotes), calls glob1() to do the real pattern matching, and finally
- * sorts the list (unless unsorted operation is requested).  Returns 0
- * if things went well, nonzero if errors occurred.
- */
 static int
 glob0(const Char *pattern, glob_t *pglob, struct glob_limit *limit,
     const char *origpat) {
@@ -544,7 +450,6 @@ glob0(const Char *pattern, glob_t *pglob, struct glob_limit *limit,
 	oldpathc = pglob->gl_pathc;
 	bufnext = patbuf;
 
-	/* We don't need to check for buffer overflow any more. */
 	while ((c = *qpatnext++) != EOS) {
 		switch (c) {
 		case LBRACKET:
@@ -580,10 +485,6 @@ glob0(const Char *pattern, glob_t *pglob, struct glob_limit *limit,
 			break;
 		case STAR:
 			pglob->gl_flags |= GLOB_MAGCHAR;
-			/* collapse adjacent stars to one,
-			 * to ensure "**" at the end continues to match the
-			 * empty string
-			 */
 			if (bufnext == patbuf || bufnext[-1] != M_ALL)
 			    *bufnext++ = M_ALL;
 			break;
@@ -630,18 +531,12 @@ glob1(Char *pattern, glob_t *pglob, struct glob_limit *limit)
 {
 	Char pathbuf[MAXPATHLEN];
 
-	/* A null pathname is invalid -- POSIX 1003.1 sect. 2.4. */
 	if (*pattern == EOS)
 		return (0);
 	return (glob2(pathbuf, pathbuf, pathbuf + MAXPATHLEN - 1,
 	    pattern, pglob, limit));
 }
 
-/*
- * The functions glob2 and glob3 are mutually recursive; there is one level
- * of recursion for each segment in the pattern that contains one or more
- * meta characters.
- */
 static int
 glob2(Char *pathbuf, Char *pathend, Char *pathend_last, Char *pattern,
       glob_t *pglob, struct glob_limit *limit)
@@ -650,12 +545,8 @@ glob2(Char *pathbuf, Char *pathend, Char *pathend_last, Char *pattern,
 	Char *p, *q;
 	int anymeta;
 
-	/*
-	 * Loop over pattern segments until end of pattern or until
-	 * segment with meta character found.
-	 */
 	for (anymeta = 0;;) {
-		if (*pattern == EOS) {		/* End of pattern? */
+		if (*pattern == EOS) {
 			*pathend = EOS;
 			if (g_lstat(pathbuf, &sb, pglob))
 				return (0);
@@ -682,7 +573,6 @@ glob2(Char *pathbuf, Char *pathend, Char *pathend_last, Char *pattern,
 			return (globextend(pathbuf, pglob, limit, NULL));
 		}
 
-		/* Find end of next segment, copy tentatively to pathend. */
 		q = pathend;
 		p = pattern;
 		while (*p != EOS && UNPROT(*p) != SEP) {
@@ -695,7 +585,7 @@ glob2(Char *pathbuf, Char *pathend, Char *pathend_last, Char *pattern,
 			*q++ = *p++;
 		}
 
-		if (!anymeta) {		/* No expansion, do next segment. */
+		if (!anymeta) {
 			pathend = q;
 			pattern = p;
 			while (UNPROT(*pattern) == SEP) {
@@ -705,11 +595,10 @@ glob2(Char *pathbuf, Char *pathend, Char *pathend_last, Char *pattern,
 				}
 				*pathend++ = *pattern++;
 			}
-		} else			/* Need expansion, recurse. */
+		} else
 			return (glob3(pathbuf, pathend, pathend_last, pattern,
 			    p, pglob, limit));
 	}
-	/* NOTREACHED */
 }
 
 static int
@@ -748,14 +637,12 @@ glob3(Char *pathbuf, Char *pathend, Char *pathend_last,
 
 	err = 0;
 
-	/* pglob->gl_readdir takes a void *, fix this manually */
 	if (pglob->gl_flags & GLOB_ALTDIRFUNC)
 		readdirfunc = (struct dirent *(*)(DIR *))pglob->gl_readdir;
 	else
 		readdirfunc = readdir;
 
 	errno = 0;
-	/* Search directory for matching names. */
 	while ((dp = (*readdirfunc)(dirp)) != NULL) {
 		char *sc;
 		Char *dc;
@@ -770,7 +657,6 @@ glob3(Char *pathbuf, Char *pathend, Char *pathend_last,
 			break;
 		}
 
-		/* Initial DOT must be matched literally. */
 		if (dp->d_name[0] == '.' && UNPROT(*pattern) != DOT) {
 			errno = 0;
 			continue;
@@ -782,7 +668,6 @@ glob3(Char *pathbuf, Char *pathend, Char *pathend_last,
 		while (dc <= pathend_last) {
 			clen = mbrtowc(&wc, sc, MB_LEN_MAX, &mbs);
 			if (clen == (size_t)-1 || clen == (size_t)-2) {
-				/* XXX See initial comment #2. */
 				wc = (unsigned char)*sc;
 				clen = 1;
 				memset(&mbs, 0, sizeof(mbs));
@@ -832,20 +717,6 @@ glob3(Char *pathbuf, Char *pathend, Char *pathend_last,
 }
 
 
-/*
- * Extend the gl_pathv member of a glob_t structure to accommodate a new item,
- * add the new item, and update gl_pathc.
- *
- * This assumes the BSD realloc, which only copies the block when its size
- * crosses a power-of-two boundary; for v7 realloc, this would cause quadratic
- * behavior.
- *
- * Return 0 if new item added, error code if memory couldn't be allocated.
- *
- * Invariant of the glob_t structure:
- *	Either gl_pathc is zero and gl_pathv is NULL; or gl_pathc > 0 and
- *	gl_pathv points to (gl_offs + gl_pathc + 1) items.
- */
 static int
 globextend(const Char *path, glob_t *pglob, struct glob_limit *limit,
     const char *origpat)
@@ -862,13 +733,11 @@ globextend(const Char *path, glob_t *pglob, struct glob_limit *limit,
 	}
 
 	newn = 2 + pglob->gl_pathc + pglob->gl_offs;
-	/* reallocarray(NULL, newn, size) is equivalent to malloc(newn*size). */
 	pathv = reallocarray(pglob->gl_pathv, newn, sizeof(*pathv));
 	if (pathv == NULL)
 		return (GLOB_NOSPACE);
 
 	if (pglob->gl_pathv == NULL && pglob->gl_offs > 0) {
-		/* first time around -- clear initial gl_offs items */
 		pathv += pglob->gl_offs;
 		for (i = pglob->gl_offs + 1; --i > 0; )
 			*--pathv = NULL;
@@ -880,7 +749,7 @@ globextend(const Char *path, glob_t *pglob, struct glob_limit *limit,
 	else {
 		for (p = path; *p++ != EOS;)
 			continue;
-		len = MB_CUR_MAX * (size_t)(p - path); /* XXX overallocation */
+		len = MB_CUR_MAX * (size_t)(p - path);
 		if ((copy = malloc(len)) != NULL) {
 			if (g_Ctoc(path, copy, len)) {
 				free(copy);
@@ -903,9 +772,6 @@ globextend(const Char *path, glob_t *pglob, struct glob_limit *limit,
 	return (copy == NULL ? GLOB_NOSPACE : 0);
 }
 
-/*
- * pattern matching function for filenames.
- */
 static int
 match(Char *name, Char *pat, Char *patend)
 {
@@ -980,7 +846,6 @@ match(Char *name, Char *pat, Char *patend)
 	return (0);
 }
 
-/* Free allocated data belonging to a glob_t structure. */
 void
 globfree(glob_t *pglob)
 {
@@ -1066,7 +931,6 @@ g_Ctoc(const Char *str, char *buf, size_t len)
 	while (len >= MB_CUR_MAX) {
 		clen = wcrtomb(buf, CHAR(*str), &mbs);
 		if (clen == (size_t)-1) {
-			/* XXX See initial comment #2. */
 			*buf = (char)CHAR(*str);
 			clen = 1;
 			memset(&mbs, 0, sizeof(mbs));
@@ -1082,12 +946,6 @@ g_Ctoc(const Char *str, char *buf, size_t len)
 
 static int
 err_nomatch(glob_t *pglob, struct glob_limit *limit, const char *origpat) {
-	/*
-	 * If there was no match we are going to append the origpat
-	 * if GLOB_NOCHECK was specified or if GLOB_NOMAGIC was specified
-	 * and the origpat did not contain any magic characters
-	 * GLOB_NOMAGIC is there just for compatibility with csh.
-	 */
 	if ((pglob->gl_flags & GLOB_NOCHECK) ||
 	    ((pglob->gl_flags & GLOB_NOMAGIC) &&
 	    !(pglob->gl_flags & GLOB_MAGCHAR)))

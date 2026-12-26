@@ -38,38 +38,32 @@ TEST(sys_msg, smoke) {
     GTEST_SKIP() << "no <sys/msg.h> support in this kernel";
   }
 
-  // Create a queue.
   TemporaryDir dir;
   key_t key = ftok(dir.path, 1);
   int id = msgget(key, IPC_CREAT|0666);
   ASSERT_NE(id, -1);
 
-  // Queue should be empty.
   msqid_ds ds;
   memset(&ds, 0, sizeof(ds));
   ASSERT_EQ(0, msgctl(id, IPC_STAT, &ds));
   ASSERT_EQ(0U, ds.msg_qnum);
   ASSERT_EQ(0U, ds.msg_cbytes);
 
-  // Send a message.
   struct {
     long type;
     char data[32];
   } msg = { 1, "hello world" };
   ASSERT_EQ(0, msgsnd(id, &msg, sizeof(msg), 0));
 
-  // Queue should be non-empty.
   ASSERT_EQ(0, msgctl(id, IPC_STAT, &ds));
   ASSERT_EQ(1U, ds.msg_qnum);
   ASSERT_EQ(sizeof(msg), ds.msg_cbytes);
 
-  // Read the message.
   memset(&msg, 0, sizeof(msg));
   ASSERT_EQ(static_cast<ssize_t>(sizeof(msg)), msgrcv(id, &msg, sizeof(msg), 0, 0));
   ASSERT_EQ(1, msg.type);
   ASSERT_STREQ("hello world", msg.data);
 
-  // Destroy the queue.
   ASSERT_EQ(0, msgctl(id, IPC_RMID, nullptr));
 }
 

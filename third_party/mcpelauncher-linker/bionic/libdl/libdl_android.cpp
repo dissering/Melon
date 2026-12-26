@@ -19,8 +19,6 @@
 #include <stdlib.h>
 #include <android/dlext.h>
 
-// These functions are exported by the loader
-// TODO(dimitry): replace these with reference to libc.so
 
 extern "C" {
 
@@ -59,7 +57,6 @@ void __loader_android_dlwarning(void* obj, void (*f)(void*, const char*));
 __attribute__((__weak__, visibility("default")))
 struct android_namespace_t* __loader_android_get_exported_namespace(const char* name);
 
-// Proxy calls to bionic loader
 __attribute__((__weak__))
 void android_get_LD_LIBRARY_PATH(char* buffer, size_t buffer_size) {
   __loader_android_get_LD_LIBRARY_PATH(buffer, buffer_size);
@@ -116,15 +113,10 @@ struct android_namespace_t* android_get_exported_namespace(const char* name) {
 }
 
 #if defined(__arm__)
-// An arm32 unwinding table has an R_ARM_NONE relocation to
-// __aeabi_unwind_cpp_pr0. This shared library will never invoke the unwinder,
-// so it doesn't actually need the routine. Define a dummy version here,
-// because the real version calls libc functions (e.g. memcpy, abort), which
-// would create a dependency cycle with libc.so.
 __attribute__((visibility("hidden")))
 void __aeabi_unwind_cpp_pr0() {
   __builtin_trap();
 }
 #endif
 
-} // extern "C"
+}

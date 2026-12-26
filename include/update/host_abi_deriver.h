@@ -11,9 +11,6 @@ struct HostAbiDerivationOptions {
   std::filesystem::path reference_library;
   std::filesystem::path reference_profile;
   std::vector<std::filesystem::path> reference_compatibility_manifests;
-  // Optional libroblox.so of another build that the compatibility manifests
-  // describe. It supplies the FMOD output-device anchors when the manifests
-  // have none for the reference build.
   std::filesystem::path runtime_fallback_library;
   std::filesystem::path candidate_payload_directory;
   std::filesystem::path output_directory;
@@ -29,9 +26,6 @@ struct HostAbiDerivationResult {
   }
 };
 
-// Identity an exact HostAbi sidecar was derived for. It only validates
-// against the one library whose bytes it describes, so the reference payload
-// has to be selected by this Build ID rather than by catalog order.
 struct HostAbiSidecarIdentity {
   std::string elf_build_id;
   std::string payload_id;
@@ -45,13 +39,9 @@ struct HostAbiSidecarIdentity {
 HostAbiSidecarIdentity ReadHostAbiSidecarIdentity(
     const std::filesystem::path& sidecar);
 
-// Derives an exact candidate HostAbi profile by matching normalized x86-64
-// instruction signatures against one already approved reference payload. This
-// is static analysis only; the result still requires two real Tier C canaries
-// before normal runtime activation.
 HostAbiDerivationResult DeriveHostAbiProfile(
     const HostAbiDerivationOptions& options);
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_HOST_ABI_DERIVER_H_
+#endif

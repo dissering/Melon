@@ -30,7 +30,6 @@ bool EndsCompare(const std::uint8_t* code, std::size_t immediate) {
          IsCompareMemory(code[immediate - 5], 0x80);
 }
 
-// A call or jump offset can hold the bytes of pop rbp; ret.
 bool InsideBranchOffset(const std::uint8_t* code, std::size_t at) {
   for (std::size_t back = 1; back <= 4 && back <= at; ++back) {
     const std::uint8_t opcode = code[at - back];
@@ -104,7 +103,6 @@ struct MemoryOperand {
   std::size_t end = 0;
 };
 
-// [rex] opcode modrm disp8/disp32: a base register, no SIB, no RIP.
 std::optional<MemoryOperand> DecodeMemoryOperand(const std::uint8_t* code,
                                                  std::size_t size,
                                                  std::size_t at,
@@ -138,12 +136,9 @@ std::optional<MemoryOperand> DecodeMemoryOperand(const std::uint8_t* code,
 
 struct FoundOffsets {
   MouseBehaviorOffsets offsets;
-  // Where the window load starts in the function that holds it.
   std::size_t window_load = 0;
 };
 
-// `mov rax, [object+window]`, then either `cmp dword [rax+behavior], 1` or
-// `mov reg32, [rax+behavior]` with reg the register the compare reads.
 std::optional<FoundOffsets> FindOffsets(const std::uint8_t* code,
                                         std::size_t size) {
   const auto compare = FindLockCenterCompare(code, size);
@@ -175,7 +170,6 @@ std::optional<FoundOffsets> FindOffsets(const std::uint8_t* code,
   return std::nullopt;
 }
 
-// The target of a `call rel32` at code[at], when it lands in [begin, end).
 const std::uint8_t* CallTarget(const std::uint8_t* code, std::size_t at,
                                const std::uint8_t* begin,
                                const std::uint8_t* end) {
@@ -193,8 +187,6 @@ const std::uint8_t* CallTarget(const std::uint8_t* code, std::size_t at,
   return reinterpret_cast<const std::uint8_t*>(address);
 }
 
-// The offsets, and how far into `function` the getter call may sit: before
-// the window load, or before the call into the helper that holds it.
 std::optional<FoundOffsets> LocateOffsets(void* function,
                                           const std::uint8_t* begin,
                                           const std::uint8_t* end) {
@@ -248,8 +240,6 @@ std::optional<MouseBehaviorRead> LocateMouseBehaviorRead(
     return std::nullopt;
   }
   auto* code = static_cast<const std::uint8_t*>(function);
-  // The nearest `mov edi, imm32; call getter` ahead of the limit; a 41 prefix
-  // makes it `mov r15d`, which is no argument.
   for (std::size_t i = found->window_load; i-- > 0;) {
     if (code[i] != 0xbf || i + 10 > found->window_load ||
         (i > 0 && code[i - 1] == 0x41)) {

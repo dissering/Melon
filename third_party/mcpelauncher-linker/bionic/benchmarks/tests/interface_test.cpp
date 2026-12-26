@@ -62,16 +62,12 @@ static std::string GetBionicXmlArg(const char* xml_file) {
 }
 
 void SystemTests::SanitizeOutput() {
-  // Cut off anything after the arguments, since that varies with time.
   sanitized_output_ = std::regex_replace(raw_output_, std::regex(".*(BM_\\S+)\\s+.+"), "$1");
 
-  // Remove everything before the header.
   sanitized_output_.erase(0, sanitized_output_.find("------------------------------------------------"));
 
-  // Remove the header.
   sanitized_output_.erase(0, sanitized_output_.find("BM_"));
 
-  // Remove any hanging output.
   sanitized_output_.erase(sanitized_output_.find_last_of("BM_\\S+\n") + 1);
 }
 
@@ -81,7 +77,6 @@ void SystemTests::Exec(std::vector<const char*> args) {
   ASSERT_NE(-1, fcntl(fds[0], F_SETFL, O_NONBLOCK));
 
   if ((pid_ = fork()) == 0) {
-    // Run the test.
     close(fds[0]);
     close(STDIN_FILENO);
     close(STDOUT_FILENO);
@@ -144,7 +139,6 @@ void SystemTests::RunTest(int expected_exitcode, std::vector<const char*> extra_
 }
 
 TEST_F(SystemTests, check_benchmark_exe) {
-  // Verify that the benchmark exe is present.
   const char* exe = GetBenchmarkExe();
 
   struct stat st;
@@ -178,10 +172,6 @@ TEST_F(SystemTests, help) {
 
 TEST_F(SystemTests, all_benchmarks) {
   RunTest(0, std::vector<const char*>{"--bionic_iterations=1"});
-  // Count the number of benchmarks.
-  // Rather than make every person who adds a benchmark add one here, just
-  // make sure the count is not zero and some large number to verify
-  // that something has not gone horribly wrong.
   std::regex benchmark_re("BM_\\S+/iterations:1");
   std::smatch sm;
   size_t num_tests = 0;

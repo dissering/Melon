@@ -4,7 +4,6 @@ use crate::internals::attr;
 use crate::private;
 use quote::quote;
 
-/// Generates `Deserialize::deserialize` body for a `struct Unit;`
 pub(super) fn deserialize(params: &Parameters, cattrs: &attr::Container) -> Fragment {
     let this_type = &params.this_type;
     let this_value = &params.this_value;

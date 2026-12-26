@@ -38,7 +38,6 @@
 using namespace std::chrono_literals;
 
 static void WaitUntilAllThreadsExited(pid_t* tids, size_t tid_count) {
-  // Wait until all children have exited.
   bool alive = true;
   while (alive) {
     alive = false;
@@ -48,7 +47,7 @@ static void WaitUntilAllThreadsExited(pid_t* tids, size_t tid_count) {
           alive = true;
         } else {
           EXPECT_EQ(errno, ESRCH);
-          tids[i] = 0;  // Skip in next loop.
+          tids[i] = 0;
         }
       }
     }
@@ -59,8 +58,6 @@ static void WaitUntilAllThreadsExited(pid_t* tids, size_t tid_count) {
 class LeakChecker {
  public:
   LeakChecker() {
-    // Avoid resizing and using memory later.
-    // 64Ki is the default limit on VMAs per process.
     maps_.reserve(64*1024);
     Reset();
   }
@@ -107,7 +104,6 @@ std::ostream& operator<<(std::ostream& os, const LeakChecker& lc) {
   return os;
 }
 
-// http://b/36045112
 TEST(pthread_leak, join) {
   LeakChecker lc;
 
@@ -118,18 +114,13 @@ TEST(pthread_leak, join) {
       ASSERT_EQ(0, pthread_join(thread, nullptr));
     }
 
-    // A native bridge implementation might need a warm up pass to reach a steady state.
-    // http://b/37920774.
     if (pass == 0) lc.Reset();
   }
 }
 
-// http://b/36045112
 TEST(pthread_leak, detach) {
   LeakChecker lc;
 
-  // Ancient devices with only 2 cores need a lower limit.
-  // http://b/129924384 and https://issuetracker.google.com/142210680.
   const int thread_count = (sysconf(_SC_NPROCESSORS_CONF) > 2) ? 100 : 50;
 
   for (size_t pass = 0; pass < 1; ++pass) {
@@ -138,7 +129,6 @@ TEST(pthread_leak, detach) {
     pthread_barrier_t barrier;
     ASSERT_EQ(pthread_barrier_init(&barrier, nullptr, thread_count + 1), 0);
 
-    // Start child threads.
     pid_t tids[thread_count];
     for (int i = 0; i < thread_count; ++i) {
       threads[i] = {&barrier, &tids[i]};
@@ -158,8 +148,6 @@ TEST(pthread_leak, detach) {
 
     WaitUntilAllThreadsExited(tids, thread_count);
 
-    // A native bridge implementation might need a warm up pass to reach a steady state.
-    // http://b/37920774.
     if (pass == 0) lc.Reset();
   }
 }

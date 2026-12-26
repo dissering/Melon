@@ -31,8 +31,6 @@
 #include <stddef.h>
 #include <private/bionic_malloc_dispatch.h>
 
-// Hooks for libc to possibly install GWP-ASan.
 bool MaybeInitGwpAsanFromLibc();
 
-// Maybe initialize GWP-ASan. Set force_init to true to bypass process sampling.
 bool MaybeInitGwpAsan(bool force_init = false);

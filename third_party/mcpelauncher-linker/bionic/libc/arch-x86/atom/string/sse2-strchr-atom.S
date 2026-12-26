@@ -97,21 +97,16 @@ ENTRY (strchr)
 	mov	%ecx, %edi
 	punpcklbw %xmm1, %xmm1
 	punpcklbw %xmm1, %xmm1
-	/* ECX has OFFSET. */
 	and	$15, %ecx
 	pshufd	$0, %xmm1, %xmm1
 	je	L(loop)
 
-/* Handle unaligned string.  */
 	and	$-16, %edi
 	movdqa	(%edi), %xmm0
 	pcmpeqb	%xmm0, %xmm2
 	pcmpeqb	%xmm1, %xmm0
-	/* Find where NULL is.  */
 	pmovmskb %xmm2, %edx
-	/* Check if there is a match.  */
 	pmovmskb %xmm0, %eax
-	/* Remove the leading bytes.  */
 	sarl	%cl, %edx
 	sarl	%cl, %eax
 	test	%eax, %eax
@@ -130,7 +125,6 @@ L(unaligned_no_match):
 	add	$16, %edi
 
 	.p2align 4
-/* Loop start on aligned string.  */
 L(loop):
 	movdqa	(%edi), %xmm0
 	pcmpeqb	%xmm0, %xmm2
@@ -178,7 +172,6 @@ L(loop):
 	jmp	L(loop)
 
 L(matches):
-	/* There is a match.  First find where NULL is.  */
 	test	%edx, %edx
 	jz	L(match_case1)
 

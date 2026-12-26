@@ -38,10 +38,6 @@ struct RobloxTextFocusSession {
   int32_t padding_bottom = 0;
 };
 
-// Non-text properties returned by NativeGLInterface.nativeGetTextBoxInfo.
-// Keeping them separate from the focus session lets the Android property
-// callback refresh layout without replacing text or creating a new editor
-// generation.
 struct RobloxTextFocusProperties {
   bool manual_focus_release = false;
   bool multiline = false;
@@ -65,8 +61,6 @@ struct RobloxTextFocusProperties {
 
 enum class RobloxTextDisplayEvent { kShow, kUpdate, kHide };
 
-// Sensitive, synchronous display snapshot. Observers must copy what they need
-// during the call, never log `utf8`, and securely clear any retained copy.
 struct RobloxTextDisplayUpdate {
   RobloxTextDisplayEvent event = RobloxTextDisplayEvent::kHide;
   uint64_t generation = 0;
@@ -101,10 +95,6 @@ struct RobloxTextDisplaySink {
   UpdateFn update = nullptr;
 };
 
-// Process-wide second observer of the focused TextBox display, called
-// synchronously after the surface overlay with the same sensitivity contract.
-// The VR keyboard uses it to show the text being typed in the headset, where
-// the desktop overlay is not visible. Passing an empty sink clears it.
 void SetRobloxTextDisplayMirror(RobloxTextDisplaySink sink);
 
 struct RobloxTextSink {
@@ -141,8 +131,6 @@ struct RobloxTextEditorSnapshot {
   uint64_t native_errors = 0;
 };
 
-// Thread-safe UTF-8 shadow editor for one Roblox TextBox focus generation.
-// Text content is intentionally exposed only as a byte count in snapshots.
 class RobloxTextEditor final {
  public:
   explicit RobloxTextEditor(RobloxTextSink sink,
@@ -210,7 +198,7 @@ class RobloxTextEditor final {
   RobloxTextEditorSnapshot snapshot_;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_TEXT_EDITOR_H_
+#endif

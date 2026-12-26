@@ -1,11 +1,3 @@
-//! Build a HostAbi profile for one approved payload without running it.
-//!
-//! The reference sidecar must match the reference ELF digest. The resulting
-//! manifest is meant for an updater probation run; it does not mark the payload as
-//! supported.
-//!
-//! This is a faithful Rust port of `scripts/derive_roblox_host_abi_profile.py`:
-//! same argv, same validation order and messages, same JSON output encoding.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -72,22 +64,11 @@ const PRIMARY_TOOLCHAIN_MARKERS: [&[u8]; 2] = [
     b"Linker: LLD 19.0.1",
 ];
 
-// The native replay starts at this init-array index on x86_64.
 const LEADING_CONSTRUCTOR_BEGIN: usize = 2;
-// The process-load constructor, the JNI singleton initializer and two wiring
-// entries. A release may put them in any order.
 const LEADING_CONSTRUCTOR_COUNT: usize = 4;
-// A release may also add constructors among them, such as 2.746's allocator
-// tracking keys. Those run like any later constructor.
 const LEADING_CONSTRUCTOR_WINDOW: usize = LEADING_CONSTRUCTOR_COUNT + 2;
 
-// ---------------------------------------------------------------------------
-// Path helpers mirroring pathlib's lexical behaviour for the messages and
-// comparisons the Python script makes.
-// ---------------------------------------------------------------------------
 
-/// `str(Path(p))` for a POSIX path: collapses redundant separators and `.`
-/// components (keeping a leading `//`), and maps the empty path to `.`.
 fn py_path(path: &Path) -> String {
     let raw = path.to_string_lossy().into_owned();
     py_path_str(&raw)
@@ -119,7 +100,6 @@ fn py_path_str(raw: &str) -> String {
     }
 }
 
-/// `Path(p).parent` as a PathBuf (`.` for a bare filename, `/` for `/`).
 fn python_parent(path: &Path) -> PathBuf {
     let s = py_path(path);
     if s == "/" || s == "//" {
@@ -132,7 +112,6 @@ fn python_parent(path: &Path) -> PathBuf {
     }
 }
 
-/// `Path(p).parent.name`.
 fn python_parent_name(path: &Path) -> String {
     let parent = py_path(&python_parent(path));
     if parent == "/" || parent == "." {
@@ -145,7 +124,6 @@ fn python_parent_name(path: &Path) -> String {
         .to_string()
 }
 
-/// `Path(p).name`.
 fn python_name(path: &Path) -> String {
     let s = py_path(path);
     if s == "/" || s == "." {
@@ -154,8 +132,6 @@ fn python_name(path: &Path) -> String {
     s.rsplit('/').next().unwrap_or("").to_string()
 }
 
-/// `Path.resolve()` with `strict=False`: canonicalises the longest existing
-/// prefix (resolving symlinks there) and appends the remainder lexically.
 fn resolve_path(path: &Path) -> PathBuf {
     let absolute: PathBuf = if path.is_absolute() {
         path.to_path_buf()
@@ -164,7 +140,6 @@ fn resolve_path(path: &Path) -> PathBuf {
             .unwrap_or_else(|_| PathBuf::from("/"))
             .join(path)
     };
-    // Find the longest existing ancestor.
     let mut ancestor: &Path = &absolute;
     loop {
         if ancestor.exists() {
@@ -194,9 +169,6 @@ fn resolve_path(path: &Path) -> PathBuf {
     out
 }
 
-// ---------------------------------------------------------------------------
-// Pattern helpers (the Python module's compiled regexes).
-// ---------------------------------------------------------------------------
 
 fn is_lower_hex(s: &str, len: usize) -> bool {
     s.len() == len
@@ -213,7 +185,6 @@ fn is_sha256_hex(s: &str) -> bool {
 }
 
 fn is_payload_id(s: &str) -> bool {
-    // ^[1-9][0-9]*-[0-9a-f]{40}$
     let Some(dash) = s.find('-') else {
         return false;
     };
@@ -232,7 +203,6 @@ fn parse_rva(value: &Value, description: &str) -> AResult<u64> {
             "{description} must be a canonical nonzero hex RVA"
         ));
     };
-    // ^0x[1-9a-f][0-9a-f]*$
     let valid = s.len() >= 3
         && s.starts_with("0x")
         && {
@@ -269,9 +239,6 @@ fn format_rva(value: u64) -> AResult<String> {
     Ok(format!("0x{value:x}"))
 }
 
-// ---------------------------------------------------------------------------
-// JSON helpers.
-// ---------------------------------------------------------------------------
 
 fn jnull() -> &'static Value {
     static NULL: Value = Value::Null;
@@ -299,7 +266,6 @@ fn jkeys(value: &Value) -> BTreeSet<String> {
     }
 }
 
-/// Python `value == 1` for JSON-decoded values (True == 1, 1.0 == 1).
 fn j_eq_one(value: &Value) -> bool {
     match value {
         Value::Bool(b) => *b,
@@ -310,7 +276,6 @@ fn j_eq_one(value: &Value) -> bool {
     }
 }
 
-/// Python `isinstance(value, int) and not isinstance(value, bool)`.
 fn j_int(value: &Value) -> Option<i128> {
     let n = value.as_number()?;
     if let Some(i) = n.as_i64() {
@@ -358,7 +323,6 @@ fn read_json_object(path: &Path, description: &str) -> AResult<Value> {
     let contents = fs::read(path).map_err(|_| format!("cannot parse {description}"))?;
     let value: Value =
         serde_json::from_slice(&contents).map_err(|_| format!("cannot parse {description}"))?;
-    // Match Python's strict UTF-8 decoding of the text (`read_text`).
     if value.is_object() {
         Ok(value)
     } else {
@@ -412,9 +376,6 @@ fn ranges_to_json(ranges: &[(i128, i128)]) -> Value {
     )
 }
 
-// ---------------------------------------------------------------------------
-// ELF image.
-// ---------------------------------------------------------------------------
 
 #[derive(Clone, Debug)]
 struct Segment {
@@ -515,7 +476,6 @@ impl ElfImage {
         }
         let data =
             fs::read(path).map_err(|_| format!("cannot parse ELF file: {}", py_path(path)))?;
-        // Hash in the same chunk size as the Python implementation.
         let mut hasher = Sha256::new();
         for chunk in data.chunks(SHA256_CHUNK_BYTES) {
             hasher.update(chunk);
@@ -542,8 +502,6 @@ impl ElfImage {
 
     fn checked_range(&self, offset: u128, size: u128, description: &str) -> AResult<()> {
         if offset + size > self.file_size as u128 {
-            // Python also rejects negative offset/size; our callers pass
-            // unsigned values, and offset+size overflow is handled by u128.
             return aerr(format!("ELF {description} exceeds file bounds"));
         }
         Ok(())
@@ -564,7 +522,6 @@ impl ElfImage {
     }
 
     fn section(&self, name: &str) -> &Section {
-        // Callers only use sections validated during parsing.
         self.sections
             .get(name)
             .expect("required ELF section missing")
@@ -904,8 +861,6 @@ impl ElfImage {
             .offset
             .checked_add(rva.wrapping_sub(segment.virtual_address))
             .unwrap_or(u64::MAX);
-        // The segment contains the RVA's file data, so this cannot underflow
-        // for a well-formed segment; keep the checked range as the guard.
         let offset = if rva >= segment.virtual_address {
             segment.offset + (rva - segment.virtual_address)
         } else {
@@ -1027,9 +982,6 @@ fn find_subslice(haystack: &[u8], needle: &[u8], start: usize, end: usize) -> Op
         .map(|pos| pos + start)
 }
 
-// ---------------------------------------------------------------------------
-// APS2 relocations.
-// ---------------------------------------------------------------------------
 
 struct Sleb128Reader<'a> {
     encoded: &'a [u8],
@@ -1225,9 +1177,6 @@ fn relative_relocation_map(image: &ElfImage) -> AResult<RelocMap> {
     Ok(RelocMap { order, map })
 }
 
-// ---------------------------------------------------------------------------
-// Reference sidecar / payload metadata validation.
-// ---------------------------------------------------------------------------
 
 fn validated_sidecar(path: &Path) -> AResult<Value> {
     let sidecar = read_json_object(path, "reference HostAbi sidecar")?;
@@ -1545,9 +1494,6 @@ fn validated_payload_metadata(
     Ok(metadata)
 }
 
-// ---------------------------------------------------------------------------
-// Disassembly (capstone, x86-64, detail mode) and signature matching.
-// ---------------------------------------------------------------------------
 
 const REG_RAX: u16 = 35;
 const REG_RBP: u16 = 36;
@@ -1592,7 +1538,6 @@ struct Insn {
     imm_size: u64,
     disp_offset: u64,
     disp_size: u64,
-    // Rendered register names captured when the detail was available.
     reg_names: Vec<Option<String>>,
 }
 
@@ -2187,9 +2132,6 @@ fn unique_semantic_signature_match(
     Ok(matches.into_iter().next().unwrap())
 }
 
-// ---------------------------------------------------------------------------
-// Byte-level contracts and FMOD / fullscreen runtime compatibility.
-// ---------------------------------------------------------------------------
 
 fn hex_bytes(s: &str) -> Vec<u8> {
     let digits: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
@@ -2239,12 +2181,8 @@ fn has_fmod_string_constructor_contract(image: &ElfImage, rva: u64) -> bool {
     matches!(result, Ok(true))
 }
 
-// Keep in sync with compat/fmod_output_device_contract.h. The fixed bytes bind
-// the int-index ABI, count slot, clamp, and FMOD system-object offset.
 const FMOD_SELECT_CONTRACT_HEX: &str = "554889e5415741564154534883ec504189f74989fe4c8b2500000000498b0424488945d8803d00000000007425498b0424483b45d80f85000000004c89f74489fe4883c4505b415c415e415f5de900000000498b064c89f7ff50284439f80f8e0000000031db4585ff410f4fdf498b7e2889dee800000000";
 const FMOD_SELECT_CONTRACT_STARTS: [usize; 6] = [24, 38, 55, 78, 96, 116];
-// The same selector from 2.746, which ORs two feature flags where 2.738
-// tested one.
 const FMOD_SELECT_TWO_FLAG_CONTRACT_HEX: &str = "554889e5415741564154534883ec504189f74989fe4c8b2500000000498b0424488945d8488d05000000008a00488d0d000000000a017425498b0424483b45d80f85000000004c89f74489fe4883c4505b415c415e415f5de900000000498b064c89f7ff50284439f80f8e0000000031db4585ff410f4fdf498b7e2889dee800000000";
 const FMOD_SELECT_TWO_FLAG_CONTRACT_STARTS: [usize; 7] = [24, 39, 48, 66, 89, 107, 127];
 
@@ -2335,8 +2273,6 @@ fn slot_of(slots: &[(&'static str, u64)], field: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// The discovered runtime anchors: fullscreen setter RVA and/or the FMOD
-/// bridge description (field -> RVA, plus an optional layout version).
 struct RuntimeSource {
     fullscreen_setter: Option<u64>,
     fmod: Option<Map<String, Value>>,
@@ -2460,7 +2396,6 @@ fn load_reference_runtime_profile(
                         for (k, v) in previous.iter() {
                             value.entry(k.clone()).or_insert_with(|| v.clone());
                         }
-                        // {**previous, **value}: value wins on shared keys.
                         let mut merged = previous.clone();
                         for (k, v) in value.iter() {
                             merged.insert(k.clone(), v.clone());
@@ -2795,9 +2730,6 @@ fn derive_fallback_fmod_output_device_bridge(
     attempt.ok()
 }
 
-// ---------------------------------------------------------------------------
-// Registry initializer helpers.
-// ---------------------------------------------------------------------------
 
 fn find_registry_function_entry(
     candidate: &ElfImage,
@@ -3133,9 +3065,6 @@ fn find_jni_singleton_match(
     }
     aerr("JNI singleton initializer is not a leading constructor")
 }
-// ---------------------------------------------------------------------------
-// Leading constructors, registry slot and the profile derivation itself.
-// ---------------------------------------------------------------------------
 
 #[derive(Clone)]
 struct LeadingConstructors {
@@ -3265,8 +3194,6 @@ fn direct_calls_before_return(image: &ElfImage, entry: u64) -> AResult<Vec<i64>>
             break;
         }
         if count == 0 {
-            // Python suppresses the failed-jump error and still records a
-            // first-instruction call below; only a real jump skips ahead.
             if let Ok(target) = direct_jump_target(&instruction, "") {
                 address = target as i128;
                 continue;
@@ -4182,9 +4109,6 @@ fn output_documents(
     (Value::Object(sidecar), Value::Object(manifest))
 }
 
-// ---------------------------------------------------------------------------
-// JSON output encoding (Python `json.dumps(..., indent=2, sort_keys=True)`).
-// ---------------------------------------------------------------------------
 
 fn escape_json_string(s: &str, out: &mut String) {
     out.push('"');
@@ -4349,9 +4273,6 @@ fn write_json_atomic(destination: &str, document: &Value) -> AResult<()> {
     }
     Ok(())
 }
-// ---------------------------------------------------------------------------
-// Top-level analysis and the argparse-compatible command line interface.
-// ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
 struct Args {
@@ -4619,7 +4540,6 @@ fn parse_arguments(argv: &[String], prog: &str) -> Result<Args, ParseFailure> {
             }
             continue;
         }
-        // Short options: only -h/--help is defined.
         if arg == "-h" || arg.starts_with("-h=") {
             if let Some(value) = arg.strip_prefix("-h=") {
                 return Err(parser_error(
@@ -4769,7 +4689,6 @@ mod tests {
         assert_eq!(register_family("eax"), "rax");
         assert_eq!(register_family("r8b"), "r8");
         assert_eq!(register_family("r9w"), "r9");
-        // Python only normalises the bare/e/r forms, not the low-byte name.
         assert_eq!(register_family("sil"), "sil");
         assert_eq!(register_family("xmm1"), "xmm1");
     }
@@ -4807,8 +4726,6 @@ mod tests {
 
     #[test]
     fn aps2_decoding_matches_stream_layout() {
-        // count=1, base offset=0; one group of 1, flags=0 (per-item offset
-        // and info), offset delta 0x1000, info 8, addend stays 0.
         let encoded: Vec<u8> = vec![
             b'A', b'P', b'S', b'2', 0x01, 0x00, 0x01, 0x00, 0x80, 0x20, 0x08,
         ];
@@ -4870,7 +4787,6 @@ mod tests {
 
     #[test]
     fn argument_parsing_replicates_argparse() {
-        // Full valid invocation, including an abbreviated option and `=`.
         let args = parse_arguments(
             &strings(&[
                 "--reference-l", "ref.so",
@@ -4889,14 +4805,12 @@ mod tests {
         assert_eq!(args.reference_compatibility, vec!["compat.json", "compat2.json"]);
         assert_eq!(args.runtime_fallback_lib, None);
 
-        // Missing required arguments, in definition order.
         let err = parse_arguments(&strings(&[]), "prog").unwrap_err();
         assert_eq!(err.code, 2);
         assert!(err
             .text
             .ends_with("prog: error: the following arguments are required: --reference-lib, --reference-profile, --candidate-lib, --payload-metadata, --output, --compatibility-output\n"));
 
-        // Both outputs on stdout.
         let err = parse_arguments(
             &strings(&[
                 "--reference-lib", "r",
@@ -4911,25 +4825,21 @@ mod tests {
         .unwrap_err();
         assert!(err.text.ends_with("prog: error: only one output may use stdout\n"));
 
-        // Ambiguous abbreviation.
         let err = parse_arguments(&strings(&["--reference", "x"]), "prog").unwrap_err();
         assert!(err.text.ends_with(
             "prog: error: ambiguous option: --reference could match --reference-lib, --reference-profile, --reference-compatibility\n"
         ));
 
-        // Missing option value.
         let err = parse_arguments(&strings(&["--output"]), "prog").unwrap_err();
         assert!(err
             .text
             .ends_with("prog: error: argument --output: expected one argument\n"));
 
-        // Help exits 0 on stdout.
         let err = parse_arguments(&strings(&["-h", "extra"]), "prog").unwrap_err();
         assert_eq!(err.code, 0);
         assert!(err.to_stdout);
         assert!(err.text.contains("Derive a probationary Roblox HostAbi sidecar"));
 
-        // Unrecognized argument after everything required is present.
         let err = parse_arguments(
             &strings(&[
                 "--reference-lib", "r",
@@ -4952,8 +4862,6 @@ mod tests {
             {"begin": 2, "end_exclusive": 4},
             {"begin": 5, "end_exclusive": 12},
         ]);
-        // Reference leading constructors live at 3, 4, 5 and 6 (window from 2);
-        // in the candidate they sit at offsets 0, 2, 3 and 5 of a 6-window.
         let remapped = remapped_constructor_ranges(
             &ranges,
             &[0, 2, 3, 5],
@@ -4963,9 +4871,6 @@ mod tests {
             6,
         )
         .unwrap();
-        // Runs flags over the candidate window end up [T,T,F,T,T,T]:
-        // reference index 4 (candidate offset 1 -> window slot 2) is the one
-        // leading constructor outside every reference run range.
         assert_eq!(
             remapped,
             serde_json::json!([

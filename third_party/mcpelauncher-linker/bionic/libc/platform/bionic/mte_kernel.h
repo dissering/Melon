@@ -28,12 +28,6 @@
 
 #pragma once
 
-// Defines constants used as part of the interface in an experimental MTE branch
-// of the Linux kernel, which may be found at:
-//
-// https://github.com/pcc/linux/tree/android-experimental-mte
-//
-// This interface should not be considered to be stable.
 
 #ifdef ANDROID_EXPERIMENTAL_MTE
 

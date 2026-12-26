@@ -16,36 +16,17 @@
 
 #pragma once
 
-/*
- * This file describes the project ID values we use for filesystem quota
- * tracking.  It is used on devices that don't have the sdcardfs kernel module,
- * which requires us to use filesystem project IDs for efficient quota
- * calculation.
- *
- * These values are typically set on files and directories using extended
- * attributes; see vold for examples.
- */
 
-/* Default project ID for files on external storage. */
 #define PROJECT_ID_EXT_DEFAULT 1000
-/* Project ID for audio files on external storage. */
 #define PROJECT_ID_EXT_MEDIA_AUDIO 1001
-/* Project ID for video files on external storage. */
 #define PROJECT_ID_EXT_MEDIA_VIDEO 1002
-/* Project ID for image files on external storage. */
 #define PROJECT_ID_EXT_MEDIA_IMAGE 1003
 
-/* Start of project IDs for apps to mark external app data. */
 #define PROJECT_ID_EXT_DATA_START 20000
-/* End of project IDs for apps to mark external app data. */
 #define PROJECT_ID_EXT_DATA_END 29999
 
-/* Start of project IDs for apps to mark external cached data. */
 #define PROJECT_ID_EXT_CACHE_START 30000
-/* End of project IDs for apps to mark external cached data. */
 #define PROJECT_ID_EXT_CACHE_END 39999
 
-/* Start of project IDs for apps to mark external OBB data. */
 #define PROJECT_ID_EXT_OBB_START 40000
-/* End of project IDs for apps to mark external OBB data. */
 #define PROJECT_ID_EXT_OBB_END 49999

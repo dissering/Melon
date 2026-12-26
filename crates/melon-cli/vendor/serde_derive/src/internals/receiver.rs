@@ -70,7 +70,6 @@ impl ReplaceReceiver<'_> {
 }
 
 impl ReplaceReceiver<'_> {
-    // `Self` -> `Receiver`
     fn visit_type_mut(&mut self, ty: &mut Type) {
         let span = if let Type::Path(node) = ty {
             if node.qself.is_none() && node.path.is_ident("Self") {
@@ -86,7 +85,6 @@ impl ReplaceReceiver<'_> {
         *ty = Type::Path(self.self_ty(span));
     }
 
-    // `Self::Assoc` -> `<Receiver>::Assoc`
     fn visit_type_path_mut(&mut self, ty: &mut TypePath) {
         if ty.qself.is_none() {
             self.self_to_qself(&mut ty.qself, &mut ty.path);
@@ -94,7 +92,6 @@ impl ReplaceReceiver<'_> {
         self.visit_type_path_mut_impl(ty);
     }
 
-    // `Self::method` -> `<Receiver>::method`
     fn visit_expr_path_mut(&mut self, expr: &mut ExprPath) {
         if expr.qself.is_none() {
             self.self_to_qself(&mut expr.qself, &mut expr.path);
@@ -102,7 +99,6 @@ impl ReplaceReceiver<'_> {
         self.visit_expr_path_mut_impl(expr);
     }
 
-    // Everything below is simply traversing the syntax tree.
 
     fn visit_type_mut_impl(&mut self, ty: &mut Type) {
         match ty {

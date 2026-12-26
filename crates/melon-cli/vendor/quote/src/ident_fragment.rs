@@ -3,21 +3,9 @@ use alloc::string::{String, ToString};
 use core::fmt;
 use proc_macro2::{Ident, Span};
 
-/// Specialized formatting trait used by `format_ident!`.
-///
-/// [`Ident`] arguments formatted using this trait will have their `r#` prefix
-/// stripped, if present.
-///
-/// See [`format_ident!`] for more information.
-///
-/// [`format_ident!`]: crate::format_ident
 pub trait IdentFragment {
-    /// Format this value as an identifier fragment.
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result;
 
-    /// Span associated with this `IdentFragment`.
-    ///
-    /// If non-`None`, may be inherited by formatted identifiers.
     fn span(&self) -> Option<Span> {
         None
     }
@@ -71,8 +59,6 @@ where
     }
 }
 
-// Limited set of types which this is implemented for, as we want to avoid types
-// which will often include non-identifier characters in their `Display` impl.
 macro_rules! ident_fragment_display {
     ($($T:ty),*) => {
         $(

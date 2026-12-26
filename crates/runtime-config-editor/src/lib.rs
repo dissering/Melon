@@ -1,8 +1,3 @@
-//! Source-preserving YAML config editing: set/unset/get dotted keys in
-//! config.yaml text, changing only the bytes that carry the key.
-//! Rust port of src/runtime/runtime_config_editor.cc. libyaml is
-//! replaced by a small block-YAML parser that tracks byte marks for
-//! every node, which is all the editor's line surgery needs.
 
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -164,8 +159,6 @@ impl<'a> Parser<'a> {
         )
     }
 
-    // Parse properties (&anchor / !tag tokens) starting at byte `at` on the
-    // current line. Returns (anchor_name, first_value_byte).
     fn parse_properties(&self, mut at: usize, line_end: usize) -> Option<(Option<String>, usize)> {
         let from = at;
         let mut anchor = None;
@@ -193,9 +186,6 @@ impl<'a> Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    // Folds wrapped lines of a plain/quoted scalar: single breaks become
-    // spaces, multiple breaks become that many minus one newlines, and
-    // leading/trailing spaces of each line are dropped.
     fn fold_lines(parts: &[&str]) -> String {
         let mut folded = String::new();
         let mut pending_breaks = 0usize;
@@ -225,8 +215,6 @@ impl<'a> Parser<'a> {
         folded
     }
 
-    // Parses a quoted scalar starting at byte `at` (the quote). May span
-    // lines. Returns (decoded value, byte after closing quote).
     fn parse_quoted(
         &mut self,
         at: usize,
@@ -253,12 +241,10 @@ impl<'a> Parser<'a> {
                     index += break_length(self.bytes, index);
                     continue;
                 }
-                // Append one UTF-8 char.
                 let ch_len = utf8_len(byte);
                 current.push_str(&self.text[index..index + ch_len]);
                 index += ch_len;
             } else {
-                // Double-quoted.
                 if byte == b'"' {
                     parts.push(current);
                     return Ok((Self::fold_lines_strs(&parts), index + 1));
@@ -296,8 +282,6 @@ impl<'a> Parser<'a> {
                                 .map(|(c, n)| (c.to_string(), n))
                         }
                         b'\n' | b'\r' => {
-                            // Escaped line break: folding handles it as a
-                            // break (the backslash-newline is dropped).
                             parts.push(std::mem::take(&mut current));
                             let blen = break_length(self.bytes, index + 1)
                                 .max(1);
@@ -343,15 +327,9 @@ impl<'a> Parser<'a> {
         }
         let value = u32::from_str_radix(text, 16).ok()?;
         let ch = char::from_u32(value)?;
-        // consumed = escape letter + 'x/u/U' + digits, relative to the
-        // backslash position index-? : caller passes at=index+2, so
-        // total consumed from backslash = 2 + digits.
         Some((ch, 2 + digits))
     }
 
-    // Block scalar (| or >) whose header starts at byte `header` on the
-    // current line. Parent indent is the < block indent. Returns
-    // (value, end_byte) and advances pos_line past consumed lines.
     fn parse_block_scalar(
         &mut self,
         header: usize,
@@ -381,7 +359,6 @@ impl<'a> Parser<'a> {
                 _ => return Err(self.error("found unexpected character in block scalar header")),
             }
         }
-        // Content lines follow.
         let mut block_indent: Option<usize> = explicit_indent.map(|d| parent_indent + d);
         let mut raw_lines: Vec<String> = Vec::new();
         let mut end_byte = line_info.end;
@@ -409,9 +386,6 @@ impl<'a> Parser<'a> {
             end_byte = info.end;
             self.pos_line += 1;
         }
-        // Trailing blank lines are chomping material, not content lines
-        // for indent purposes, but they were consumed above; count them
-        // back out for value computation per chomping rules.
         let mut trailing_blanks = 0usize;
         while matches!(raw_lines.last(), Some(l) if l.is_empty()) {
             raw_lines.pop();
@@ -437,8 +411,6 @@ impl<'a> Parser<'a> {
             }
             v
         } else {
-            // Folded: single breaks between non-empty, non-more-indented
-            // lines become spaces; blank lines become newlines.
             let mut v = String::new();
             let mut pending_breaks = 0usize;
             for line in &raw_lines {
@@ -588,7 +560,6 @@ impl<'a> Parser<'a> {
                 }
             }
             _ => {
-                // Plain flow scalar: segments folded across breaks.
                 let mut segments: Vec<String> = Vec::new();
                 let mut segment = String::new();
                 loop {
@@ -614,7 +585,6 @@ impl<'a> Parser<'a> {
                     if blen > 0 {
                         segments.push(std::mem::take(&mut segment));
                         *cursor += blen;
-                        // Skip leading spaces of the next segment.
                         while self.bytes.get(*cursor) == Some(&b' ') {
                             *cursor += 1;
                         }
@@ -648,7 +618,7 @@ impl<'a> Parser<'a> {
 
     fn parse_flow_mapping(&mut self, cursor: &mut usize) -> Result<usize, String> {
         let start = *cursor;
-        *cursor += 1; // '{'
+        *cursor += 1;
         let mut pairs: Vec<(usize, usize)> = Vec::new();
         loop {
             self.skip_flow_space(cursor);
@@ -693,7 +663,7 @@ impl<'a> Parser<'a> {
 
     fn parse_flow_sequence(&mut self, cursor: &mut usize) -> Result<usize, String> {
         let start = *cursor;
-        *cursor += 1; // '['
+        *cursor += 1;
         let mut items: Vec<usize> = Vec::new();
         loop {
             self.skip_flow_space(cursor);
@@ -728,9 +698,6 @@ impl<'a> Parser<'a> {
         Ok(self.add_node(NodeKind::Sequence { flow: true, items }, start, end))
     }
 
-    // If the content at (line, byte_col) starts a block mapping entry,
-    // returns (key_node_pending, colon_byte, value_byte). Key parsing is
-    // tentative: quoted keys are parsed for real only by the caller.
     fn probe_block_key(&self, line: usize, content_byte: usize) -> Option<usize> {
         let info = &self.lines[line];
         let mut index = content_byte;
@@ -739,7 +706,6 @@ impl<'a> Parser<'a> {
         }
         let first = self.bytes[index];
         if first == b'"' || first == b'\'' {
-            // Find closing quote on this line (single-line probe only).
             let mut i = index + 1;
             while i < info.end {
                 let b = self.bytes[i];
@@ -765,7 +731,6 @@ impl<'a> Parser<'a> {
             }
             return None;
         }
-        // Plain key: scan to ':' followed by space/EOL, stopping at ' #'.
         while index < info.end {
             let b = self.bytes[index];
             if b == b':' {
@@ -818,9 +783,6 @@ impl<'a> Parser<'a> {
         ))
     }
 
-    // Parses a mapping value whose content starts at `content_byte` on
-    // line `line` (after properties). `parent_indent` is the key indent.
-    // Returns (node_id, first_unconsumed_line).
     fn parse_block_value(
         &mut self,
         line: usize,
@@ -858,7 +820,6 @@ impl<'a> Parser<'a> {
             at += 1;
         }
         if at >= info.end || self.bytes[at] == b'#' {
-            // Nested block or null, decided by the following lines.
             let mut probe = line + 1;
             while probe < self.lines.len() && self.is_blank_or_comment(probe) {
                 probe += 1;
@@ -919,10 +880,8 @@ impl<'a> Parser<'a> {
                 }
             }
             _ => {
-                // Plain scalar, possibly multi-line.
                 let (value, end_line) = self.parse_plain_scalar(line, at, parent_indent)?;
                 let end = {
-                    // End byte: last byte of the last consumed content line.
                     let last = end_line.saturating_sub(1);
                     self.lines[last.min(self.lines.len() - 1)].end
                 };
@@ -957,7 +916,6 @@ impl<'a> Parser<'a> {
                 None => text,
             };
             segments.push(segment.trim_matches(' ').to_string());
-            // Look ahead over blank lines for a continuation.
             let mut probe = line + 1;
             let mut probe_blanks = 0usize;
             while probe < self.lines.len() && self.line_text(probe).trim_matches(' ').is_empty() {
@@ -1006,7 +964,6 @@ impl<'a> Parser<'a> {
         if self.probe_block_key(line, content_byte).is_some() {
             return self.parse_block_mapping(indent, None);
         }
-        // Scalar node starting on this line.
         let (node, next_line) = self.parse_block_value(line, content_byte, parent_indent)?;
         self.pos_line = next_line;
         Ok(node)
@@ -1038,7 +995,6 @@ impl<'a> Parser<'a> {
                 || self.bytes[content_byte] == b' '
                     && self.trimmed_line(line).len() <= 1
             {
-                // Nested block on following lines, or null.
                 let mut probe = line + 1;
                 while probe < self.lines.len() && self.is_blank_or_comment(probe) {
                     probe += 1;
@@ -1051,7 +1007,6 @@ impl<'a> Parser<'a> {
                     (self.null_node(content_byte), line + 1)
                 }
             } else if self.probe_block_key(line, content_byte).is_some() {
-                // Mapping starting on the dash line.
                 let node = self.parse_block_mapping(indent + 2, Some((line, content_byte)))?;
                 (node, self.pos_line)
             } else {
@@ -1183,7 +1138,6 @@ impl Source {
                 let first = parser.pos_line;
                 let trimmed = parser.trimmed_line(first);
                 if trimmed == "..." {
-                    // Empty document ended immediately.
                 } else if trimmed == "---" || trimmed.starts_with("--- ") {
                     let after_marker = parser.lines[first].begin
                         + parser.indent_of(first)
@@ -1200,7 +1154,6 @@ impl Source {
                             root = Some(parser.parse_block_node(0)?);
                         }
                     } else {
-                        // Content on the marker line itself.
                         let content_byte = after_marker
                             + (rest.bytes().take_while(|b| *b == b' ').count());
                         let node = parser.parse_block_value(first, content_byte, 0)?;
@@ -1212,7 +1165,6 @@ impl Source {
                 }
             }
             if root.is_none() {
-                // Empty document: a null scalar root, as libyaml reports.
                 let id = parser.add_node(
                     NodeKind::Scalar {
                         value: String::new(),
@@ -1223,8 +1175,6 @@ impl Source {
                 );
                 root = Some(id);
             }
-            // Trailing content after the first document is an error, as the
-            // single-document libyaml load would leave it unread.
             {
                 let mut probe = parser.pos_line;
                 while probe < lines.len() {
@@ -1279,7 +1229,6 @@ impl Source {
     }
 
     fn column_of(&self, byte: usize) -> usize {
-        // Character column of a byte, BOM excluded on line 0.
         let line = self.line_at(byte);
         let start = self.lines[line].begin + if line == 0 { self.bom } else { 0 };
         if byte <= start {
@@ -1604,7 +1553,6 @@ impl Source {
     }
 }
 
-// ------------------------------------------------------------------ edits --
 
 #[derive(Clone, Debug)]
 struct Edit {
@@ -1686,8 +1634,6 @@ fn append_hex_escape(byte: u8, scalar: &mut String) {
     scalar.push(DIGITS[(byte & 0xf) as usize] as char);
 }
 
-// The YAML text of a string value: plain when that reads back unchanged,
-// otherwise double quoted with escapes.
 fn quote_string(value: &str) -> String {
     let bytes = value.as_bytes();
     let mut plain = !value.is_empty()
@@ -1760,8 +1706,6 @@ fn first_text(source: &Source, line: usize) -> usize {
     }
 }
 
-// Comments out every line of text in [first, last], putting the "#" at
-// `column` or at the line's own indentation when that is shallower.
 fn comment_out(source: &Source, first: usize, last: usize, column: usize, edits: &mut Vec<Edit>) {
     if last >= source.lines.len() {
         return;
@@ -1781,8 +1725,6 @@ fn comment_out(source: &Source, first: usize, last: usize, column: usize, edits:
     }
 }
 
-// Last line of the section that ends at `anchor`, counting the comments
-// below it that are indented to at least `min_column`.
 fn extend_over_comments(source: &Source, mut anchor: usize, min_column: usize) -> usize {
     let mut line = anchor + 1;
     while line < source.lines.len() {
@@ -1825,8 +1767,6 @@ fn insert_lines_after(source: &Source, line: usize, added: &[String], edits: &mu
         }
         edit.text.push_str(&source.eol);
         if let Some(scalar) = source.open_block_scalar {
-            // The line break this adds would become part of the scalar.
-            // Stripping its final breaks keeps the value it has now.
             let header = source.nodes[scalar].start;
             let header_line = source.line_at(header);
             let header_end = source.lines[header_line].end;
@@ -1910,8 +1850,6 @@ fn on_path(entries: &[StackEntry], name: &str, path: &[String]) -> bool {
         .all(|(index, entry)| entry.name == path[index])
 }
 
-// Lines of the commented-out keys that lead from the section holding the
-// first `depth` names of `path` down to `path` itself, or empty.
 fn find_commented_chain(
     source: &Source,
     path: &[String],
@@ -1994,7 +1932,6 @@ fn find_commented_chain(
     Vec::new()
 }
 
-// "a: {b: {c: value}}" for the names of `path` from `depth` on.
 fn flow_text(path: &[String], depth: usize, scalar: &str) -> String {
     let mut text = String::new();
     for index in depth..path.len() {
@@ -2054,8 +1991,6 @@ fn comment_out_block_value(source: &Source, pair: &Pair, edits: &mut Vec<Edit>) 
     comment_out(source, first, last, source.column_of(source.nodes[pair.key].start), edits);
 }
 
-// Last line a block section owns. A block value that keeps its final
-// line breaks ("|+") owns the blank lines after it.
 fn last_line(source: &Source, node: usize) -> usize {
     let mut line = source.line_at(source.last_byte(node).saturating_sub(1));
     let mut leaf = node;
@@ -2090,8 +2025,6 @@ fn last_line(source: &Source, node: usize) -> usize {
     if !slice[..truncated_end].contains('+') {
         return line;
     }
-    // The last entry of lines() is the text after the final line break,
-    // which the value does not own.
     while line + 2 < source.lines.len()
         && first_text(source, line + 1) == source.lines[line + 1].end
     {
@@ -2111,7 +2044,6 @@ fn set_existing(source: &Source, pair: &Pair, scalar: &str, edits: &mut Vec<Edit
     } else if source.is_null(value) {
         fill_empty_value(source, pair, scalar, edits);
     } else if source.is_block_collection(value) {
-        // A section becomes a single value: its lines stay as comments.
         comment_out_block_value(source, pair, edits);
         let at = source.properties_end(source.after_colon(pair, None));
         edits.push(Edit {
@@ -2120,7 +2052,6 @@ fn set_existing(source: &Source, pair: &Pair, scalar: &str, edits: &mut Vec<Edit
             text: format!(" {scalar}"),
         });
     } else {
-        // An anchor or tag in front of the value stays.
         let begin = source.nodes[value].start;
         let end = source.last_byte(value);
         let properties = source.properties_end(begin);
@@ -2159,9 +2090,6 @@ fn set_existing(source: &Source, pair: &Pair, scalar: &str, edits: &mut Vec<Edit
     }
 }
 
-// Adds a key that the file does not have. `chain` holds the sections of
-// `path` that do exist. Returns whether the innermost one held a value
-// that had to make way for a section.
 fn set_missing(
     source: &Source,
     root: Option<usize>,
@@ -2264,9 +2192,6 @@ fn set_missing(
 
     let commented = find_commented_chain(source, path, depth, indent);
     if !commented.is_empty() {
-        // The first key takes the column its section's keys use, which
-        // need not be the column it was commented out at. The rest keep
-        // their offset.
         let mut first_indent = 0usize;
         for line in &commented {
             let info = &source.lines[*line];
@@ -2280,8 +2205,6 @@ fn set_missing(
                 indent + parsed.indent.saturating_sub(first_indent),
                 &parsed.name,
             );
-            // A commented key on the way down becomes a section, so only
-            // the last one keeps a value.
             if *line == *commented.last().unwrap() {
                 text.push(' ');
                 text.push_str(scalar);
@@ -2336,8 +2259,6 @@ fn unset_value(source: &Source, chain: &[Pair], edits: &mut Vec<Edit>) {
                 text: String::new(),
             });
         } else {
-            // The only pair: clear everything between the braces, which
-            // takes a trailing comma with it.
             let brace = source.text[source.nodes[pair.mapping].start..]
                 .find('{')
                 .map(|p| source.nodes[pair.mapping].start + p + 1)
@@ -2357,8 +2278,6 @@ fn unset_value(source: &Source, chain: &[Pair], edits: &mut Vec<Edit>) {
         source.column_of(source.nodes[pair.key].start),
         edits,
     );
-    // A section left without a key is commented out too, so the file
-    // never holds a section with nothing in it.
     for depth in (2..=chain.len()).rev() {
         let parent = &chain[depth - 2];
         if source.pair_count(chain[depth - 1].mapping) != 1
@@ -2377,8 +2296,6 @@ fn unset_value(source: &Source, chain: &[Pair], edits: &mut Vec<Edit>) {
     }
 }
 
-// The file's settings: its top-level node, or None when it has none. A
-// file that holds only a "---" marker has an empty value there.
 fn settings(source: &Source) -> Option<usize> {
     match source.root {
         Some(root) if !source.is_null(root) => Some(root),
@@ -2405,9 +2322,6 @@ pub struct ValueOutcome {
     pub error: String,
 }
 
-// Sets `key` to `scalar`, whose parsed value is `raw`, or unsets it when
-// `scalar` is None. The result is parsed again and refused unless it
-// differs from `text` in that key alone.
 fn change(text: &str, key: &str, scalar: Option<&str>, raw: &str) -> EditOutcome {
     let Some(path) = split_key(key) else {
         return fail(key, "the key is not a dotted list of names");
@@ -2434,8 +2348,6 @@ fn change(text: &str, key: &str, scalar: Option<&str>, raw: &str) -> EditOutcome
         };
         chain.push(pair);
         if pair.alias && chain.len() < path.len() {
-            // The keys below an alias are written in another section's
-            // lines, so changing one would change that section too.
             return fail(
                 key,
                 &format!(
@@ -2486,8 +2398,6 @@ fn change(text: &str, key: &str, scalar: Option<&str>, raw: &str) -> EditOutcome
         erase_subtree(&join_path(&path, depth), &mut expected);
     }
     for count in 1..path.len() {
-        // A section on the way is a value before it has keys, and again
-        // once its last key is gone.
         expected.remove(&join_path(&path, count));
         if scalar.is_none() {
             actual.remove(&join_path(&path, count));
@@ -2547,7 +2457,6 @@ pub fn get_runtime_config_value(text: &str, key: &str) -> ValueOutcome {
     result
 }
 
-// ------------------------------------------------------------------- FFI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() {
@@ -2692,7 +2601,6 @@ mod tests {
     fn value_replaces_section() {
         let text = "graphics:\n  vsync: true\n  width: 1\nwindow:\n  fullscreen: false\n";
         let out = set(text, "graphics", "off");
-        // Section lines stay as comments; the key gets the scalar.
         assert!(out.contains("graphics: off"), "{out}");
         assert!(out.contains("#   vsync: true") || out.contains("# vsync: true"), "{out}");
         assert!(out.contains("window:"), "{out}");
@@ -2714,7 +2622,6 @@ mod tests {
         assert!(out.contains("# vsync: true"), "{out}");
         let got = get_runtime_config_value(&out, "graphics.vsync");
         assert!(!got.found);
-        // Unsetting the last key of a section comments the section too.
         let out = unset(text, "graphics.width");
         let out = unset(&out, "graphics.vsync");
         assert!(out.contains("# graphics:"), "{out}");
@@ -2758,13 +2665,10 @@ mod tests {
         let outcome = set_runtime_config_string("", "a", "x");
         assert!(outcome.error.is_empty());
         assert_eq!(outcome.text, "a: x\n");
-        // Duplicate keys are refused by Check.
         let outcome = set_runtime_config_string("a: 1\na: 2\n", "a", "3");
         assert!(outcome.error.contains("is set twice"), "{}", outcome.error);
-        // Top level not a mapping.
         let outcome = set_runtime_config_string("- 1\n- 2\n", "a", "3");
         assert!(outcome.error.contains("top level"), "{}", outcome.error);
-        // Invalid YAML.
         let outcome = set_runtime_config_string("a: [1,\n", "a", "3");
         assert!(outcome.error.contains("not valid YAML"), "{}", outcome.error);
     }
@@ -2780,7 +2684,6 @@ mod tests {
         assert_eq!(quote_string("line\nbreak"), "\"line\\x0Abreak\"");
         let out = set("a: 1\n", "b", "needs: quote");
         assert!(out.contains("b: \"needs: quote\""), "{out}");
-        // Round-trip: the quoted value reads back identical.
         let got = get_runtime_config_value(&out, "b");
         assert!(got.found && got.value == "needs: quote");
     }
@@ -2815,7 +2718,6 @@ mod tests {
             "{}",
             outcome.error
         );
-        // The aliased value itself can be replaced.
         let out = set(text, "graphics", "off");
         assert!(out.contains("graphics: off"), "{out}");
     }

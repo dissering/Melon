@@ -29,15 +29,13 @@
 #include <private/bionic_asm.h>
 
 ENTRY(_start)
-  // Force unwinds to end in this function.
   .cfi_undefined %eip
 
-  movl %esp, %eax         // %esp is aligned to 16 here.
+  movl %esp, %eax
   subl $12, %esp
   pushl %eax
-  call __linker_init      // %esp is aligned to 16 before the call.
+  call __linker_init
   addl $16, %esp
 
-  /* linker init returns (%eax) the _entry address in the main image */
   jmp *%eax
 END(_start)

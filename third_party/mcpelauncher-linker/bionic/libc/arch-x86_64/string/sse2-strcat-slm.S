@@ -77,7 +77,7 @@ ENTRY (STRCAT)
 L(Strcpy):
 	lea	(%r9, %rax), %rdi
 	mov	%rsi, %rcx
-	mov	%r9, %rax	/* save result */
+	mov	%r9, %rax
 
 #ifdef USE_AS_STRNCAT
 	test	%r8, %r8

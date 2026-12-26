@@ -28,7 +28,7 @@
 
 #include <fenv.h>
 
-#define __BIONIC_FENV_INLINE /* Out of line. */
+#define __BIONIC_FENV_INLINE
 #include <bits/fenv_inlines_mips.h>
 
 const fenv_t __fe_dfl_env = 0;

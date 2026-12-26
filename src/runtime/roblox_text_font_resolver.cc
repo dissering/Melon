@@ -102,8 +102,6 @@ std::string LegacyFontName(int32_t font) {
   return "SourceSansPro-Regular.ttf";
 }
 
-// TwemojiMozilla covers Unicode emoji; RobloxEmoji holds the private-use
-// Roblox and Robux symbols.
 constexpr const char* kEmojiFontNames[] = {"TwemojiMozilla.ttf",
                                            "RobloxEmoji.ttf"};
 
@@ -132,7 +130,7 @@ std::optional<std::filesystem::path> OverlaidFont(
   return std::nullopt;
 }
 
-}  // namespace
+}
 
 RobloxTextFontSelection ResolveRobloxTextFont(
     int32_t font, const std::string& asset_content_root,
@@ -182,5 +180,5 @@ RobloxTextFontSelection ResolveRobloxTextFont(int32_t font) {
       overlays);
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

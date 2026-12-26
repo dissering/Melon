@@ -37,7 +37,6 @@ TEST(liblog, convertPrintable_ascii) {
 }
 
 TEST(liblog, convertPrintable_escapes) {
-  // Note that \t is not escaped.
   auto input = "escape\a\b\t\v\f\r\\";
   auto expected_output = "escape\\a\\b\t\\v\\f\\r\\\\";
   auto output_size = convertPrintable(nullptr, input, strlen(input));
@@ -134,7 +133,7 @@ TEST(liblog, log_print_different_header_size) {
     EXPECT_EQ(kPid, entry.pid);
     EXPECT_EQ(kTid, static_cast<uint32_t>(entry.tid));
     EXPECT_STREQ("Tag", entry.tag);
-    EXPECT_EQ(4U, entry.tagLen);  // Apparently taglen includes the nullptr?
+    EXPECT_EQ(4U, entry.tagLen);
     EXPECT_EQ(4U, entry.messageLen);
     EXPECT_STREQ("msg!", entry.message);
   };

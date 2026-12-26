@@ -1,4 +1,3 @@
-/*	$OpenBSD: strlcpy.c,v 1.16 2019/01/25 00:19:25 millert Exp $	*/
 
 /*
  * Copyright (c) 1998, 2015 Todd C. Miller <millert@openbsd.org>
@@ -19,18 +18,12 @@
 #include <sys/types.h>
 #include <string.h>
 
-/*
- * Copy string src to buffer dst of size dsize.  At most dsize-1
- * chars will be copied.  Always NUL terminates (unless dsize == 0).
- * Returns strlen(src); if retval >= dsize, truncation occurred.
- */
 size_t
 strlcpy(char *dst, const char *src, size_t dsize)
 {
 	const char *osrc = src;
 	size_t nleft = dsize;
 
-	/* Copy as many bytes as will fit. */
 	if (nleft != 0) {
 		while (--nleft != 0) {
 			if ((*dst++ = *src++) == '\0')
@@ -38,14 +31,13 @@ strlcpy(char *dst, const char *src, size_t dsize)
 		}
 	}
 
-	/* Not enough room in dst, add NUL and traverse rest of src. */
 	if (nleft == 0) {
 		if (dsize != 0)
-			*dst = '\0';		/* NUL-terminate dst */
+			*dst = '\0';
 		while (*src++)
 			;
 	}
 
-	return(src - osrc - 1);	/* count does not include NUL */
+	return(src - osrc - 1);
 }
 DEF_WEAK(strlcpy);

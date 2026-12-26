@@ -1,7 +1,3 @@
-/* e_rem_pio2f.c -- float version of e_rem_pio2.c
- * Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
- * Debugged and optimized by Bruce D. Evans.
- */
 
 /*
  * ====================================================
@@ -17,28 +13,17 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/src/e_rem_pio2f.c 336545 2018-07-20 12:42:24Z bde $");
 
-/* __ieee754_rem_pio2f(x,y)
- *
- * return the remainder of x rem pi/2 in *y
- * use double precision for everything except passing x
- * use __kernel_rem_pio2() for large x
- */
 
 #include <float.h>
 
 #include "math.h"
 #include "math_private.h"
 
-/*
- * invpio2:  53 bits of 2/pi
- * pio2_1:   first 25 bits of pi/2
- * pio2_1t:  pi/2 - pio2_1
- */
 
 static const double
-invpio2 =  6.36619772367581382433e-01, /* 0x3FE45F30, 0x6DC9C883 */
-pio2_1  =  1.57079631090164184570e+00, /* 0x3FF921FB, 0x50000000 */
-pio2_1t =  1.58932547735281966916e-08; /* 0x3E5110b4, 0x611A6263 */
+invpio2 =  6.36619772367581382433e-01,
+pio2_1  =  1.57079631090164184570e+00,
+pio2_1t =  1.58932547735281966916e-08;
 
 #ifdef INLINE_REM_PIO2F
 static __inline __always_inline
@@ -53,8 +38,7 @@ __ieee754_rem_pio2f(float x, double *y)
 
 	GET_FLOAT_WORD(hx,x);
 	ix = hx&0x7fffffff;
-    /* 33+53 bit pi is good enough for medium size */
-	if(ix<0x4dc90fdb) {		/* |x| ~< 2^28*(pi/2), medium size */
+	if(ix<0x4dc90fdb) {
 	    fn = rnint((float_t)x*invpio2);
 	    n  = irint(fn);
 	    r  = x-fn*pio2_1;
@@ -62,14 +46,10 @@ __ieee754_rem_pio2f(float x, double *y)
 	    *y = r-w;
 	    return n;
 	}
-    /*
-     * all other (large) arguments
-     */
-	if(ix>=0x7f800000) {		/* x is inf or NaN */
+	if(ix>=0x7f800000) {
 	    *y=x-x; return 0;
 	}
-    /* set z = scalbn(|x|,ilogb(|x|)-23) */
-	e0 = (ix>>23)-150;		/* e0 = ilogb(|x|)-23; */
+	e0 = (ix>>23)-150;
 	SET_FLOAT_WORD(z, ix - ((int32_t)(e0<<23)));
 	tx[0] = z;
 	n  =  __kernel_rem_pio2(tx,ty,e0,1,0);

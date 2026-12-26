@@ -32,14 +32,6 @@
 
 #include <gtest/gtest.h>
 
-// TODO:
-// tcdrain
-// tcflow
-// tcflush
-// tcgetattr
-// tcgetsid
-// tcsendbreak
-// tcsetattr
 
 TEST(termios, cfgetispeed_cfsetispeed) {
   termios t = {};
@@ -77,8 +69,6 @@ TEST(termios, cfsetspeed) {
 TEST(termios, cfsetspeed_EINVAL) {
   termios t = {};
   errno = 0;
-  // glibc seems to allow 1200 as well as B1200 here, presumably for
-  // BSD compatibility (where Bxxx == xxx, unlike Linux).
   ASSERT_EQ(-1, cfsetspeed(&t, 123));
   ASSERT_EQ(EINVAL, errno);
 }

@@ -47,8 +47,6 @@
 #include "bionic/pthread_internal.h"
 #endif
 
-// We only support two locales, the "C" locale (also known as "POSIX"),
-// and the "C.UTF-8" locale (also known as "en_US.UTF-8").
 
 static bool __bionic_current_locale_is_utf8 = true;
 
@@ -140,8 +138,7 @@ void freelocale(locale_t l) {
   delete l;
 }
 
-locale_t newlocale(int category_mask, const char* locale_name, locale_t /*base*/) {
-  // Are 'category_mask' and 'locale_name' valid?
+locale_t newlocale(int category_mask, const char* locale_name, locale_t  ) {
   if ((category_mask & ~LC_ALL_MASK) != 0 || locale_name == nullptr) {
     errno = EINVAL;
     return nullptr;
@@ -156,16 +153,13 @@ locale_t newlocale(int category_mask, const char* locale_name, locale_t /*base*/
 }
 
 char* setlocale(int category, const char* locale_name) {
-  // Is 'category' valid?
   if (category < LC_CTYPE || category > LC_IDENTIFICATION) {
     errno = EINVAL;
     return nullptr;
   }
 
-  // Caller wants to set the locale rather than just query?
   if (locale_name != nullptr) {
     if (!__is_supported_locale(locale_name)) {
-      // We don't support this locale.
       errno = ENOENT;
       return nullptr;
     }
@@ -186,7 +180,6 @@ static locale_t* get_current_locale_ptr() {
 locale_t uselocale(locale_t new_locale) {
   locale_t old_locale = *get_current_locale_ptr();
 
-  // If this is the first call to uselocale(3) on this thread, we return LC_GLOBAL_LOCALE.
   if (old_locale == nullptr) {
     old_locale = LC_GLOBAL_LOCALE;
   }

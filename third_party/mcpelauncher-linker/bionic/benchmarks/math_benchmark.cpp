@@ -27,7 +27,6 @@ static void SetLabel(benchmark::State& state) {
   state.SetLabel(names[state.range(0)]);
 }
 
-// Avoid optimization.
 volatile double d;
 volatile double v;
 volatile float f;
@@ -258,8 +257,6 @@ static void BM_math_expf_speccpu2017_latency(benchmark::State& state) {
 }
 BIONIC_BENCHMARK(BM_math_expf_speccpu2017_latency);
 
-// Create a double version of expf_input to avoid overhead of float to
-// double conversion.
 static const std::vector<double> exp_input (expf_input.begin(),
                                             expf_input.end());
 
@@ -471,15 +468,6 @@ static void BM_math_log2f_speccpu2017_latency(benchmark::State& state) {
 }
 BIONIC_BENCHMARK(BM_math_log2f_speccpu2017_latency);
 
-// Four ranges of values are checked:
-// * 0.0 <= x < 0.1
-// * 0.1 <= x < 0.7
-// * 0.7 <= x < 3.1
-// * -3.1 <= x < 3.1
-// * 3.3 <= x < 33.3
-// * 100.0 <= x < 1000.0
-// * 1e6 <= x < 1e32
-// * 1e32 < x < FLT_MAX
 
 #include "sincosf_input.cpp"
 

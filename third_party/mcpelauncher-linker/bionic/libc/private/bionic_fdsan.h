@@ -51,7 +51,7 @@ template <size_t inline_fds>
 struct FdTableImpl {
   constexpr FdTableImpl() {}
 
-  uint32_t version = 0;  // currently 0, and hopefully it'll stay that way.
+  uint32_t version = 0;
   _Atomic(android_fdsan_error_level) error_level = ANDROID_FDSAN_ERROR_LEVEL_DISABLED;
 
   FdEntry entries[inline_fds];

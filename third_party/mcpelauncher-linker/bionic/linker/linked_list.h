@@ -36,7 +36,6 @@ struct LinkedListEntry {
   T* element;
 };
 
-// ForwardInputIterator
 template<typename T>
 class LinkedListIterator {
  public:
@@ -70,9 +69,6 @@ class LinkedListIterator {
   LinkedListEntry<T> *entry_;
 };
 
-/*
- * Represents linked list of objects of type T
- */
 template<typename T, typename Allocator>
 class LinkedList {
  public:

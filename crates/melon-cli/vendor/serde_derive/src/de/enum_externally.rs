@@ -1,8 +1,3 @@
-//! Deserialization for externally tagged enums:
-//!
-//! ```ignore
-//! enum Enum {}
-//! ```
 
 use crate::de::enum_;
 use crate::de::struct_;
@@ -19,7 +14,6 @@ use proc_macro2::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 
-/// Generates `Deserialize::deserialize` body for an `enum Enum {...}` without additional attributes
 pub(super) fn deserialize(
     params: &Parameters,
     variants: &[Variant],
@@ -36,7 +30,6 @@ pub(super) fn deserialize(
 
     let (variants_stmt, variant_visitor) = enum_::prepare_enum_variant_enum(variants);
 
-    // Match arms to extract a variant from a string
     let variant_arms = variants
         .iter()
         .enumerate()
@@ -57,12 +50,7 @@ pub(super) fn deserialize(
         .iter()
         .all(|variant| variant.attrs.skip_deserializing());
     let match_variant = if all_skipped {
-        // This is an empty enum like `enum Impossible {}` or an enum in which
-        // all variants have `#[serde(skip_deserializing)]`.
         quote! {
-            // FIXME: Once feature(exhaustive_patterns) is stable:
-            // let _serde::#private::Err(__err) = _serde::de::EnumAccess::variant::<__Field>(__data);
-            // _serde::#private::Err(__err)
             _serde::#private::Result::map(
                 _serde::de::EnumAccess::variant::<__Field>(__data),
                 |(__impossible, _)| match __impossible {})

@@ -42,5 +42,5 @@ void WindowFullscreenRequestGate::Reset() {
   android_flags_ = 0;
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

@@ -36,7 +36,6 @@ int specific_arch_already_guarded_2() __INTRODUCED_IN(14);
 int multiple_archs() __INTRODUCED_IN(14);
 #endif
 
-// __INTRODUCED_IN_64(21) should be ignored.
 int multiple_introduced_1() __INTRODUCED_IN_ARM(13) __INTRODUCED_IN_MIPS(14) __INTRODUCED_IN_X86(13)
     __INTRODUCED_IN_64(21);
 

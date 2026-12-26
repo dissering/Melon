@@ -49,7 +49,6 @@ fn test_needs_drop() {
 
     assert!(needs_drop::<NeedsDrop>());
 
-    // Test each of the types with a handwritten TrivialDrop impl above.
     assert!(!needs_drop::<iter::Empty<NeedsDrop>>());
     assert!(!needs_drop::<slice::Iter<NeedsDrop>>());
     assert!(!needs_drop::<slice::IterMut<NeedsDrop>>());

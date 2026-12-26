@@ -251,8 +251,6 @@ void ResolveInputSymbols(const RobloxSymbolLookup& lookup,
   if (has_modern_gamepad_api) {
     flags->gamepad_api = RobloxGamepadApi::kWithGamepadType;
   } else {
-    // A partial modern registration API is not safe to use and must never
-    // trigger a fallback to the removed non-WithGamepadType or PTF exports.
     symbols->gamepad_connect_event_with_gamepad_type = nullptr;
     symbols->set_gamepad_supported_key_with_gamepad_type = nullptr;
     symbols->set_gamepad_supported_motion_with_gamepad_type = nullptr;
@@ -289,7 +287,7 @@ void ResolveInputSymbols(const RobloxSymbolLookup& lookup,
   flags->has_screen_orientation = symbols->update_screen_orientation != nullptr;
 }
 
-}  // namespace
+}
 
 void* RobloxSymbolLookup::Find(const char* symbol_name) const {
   if (callback_ == nullptr || symbol_name == nullptr ||
@@ -334,5 +332,5 @@ const char* RobloxCapabilityResolutionStatusName(
   return "Unknown";
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

@@ -25,7 +25,6 @@
 #include "platform/bionic/macros.h"
 #include "private/ScopedReaddir.h"
 
-// A smart pointer to the scandir dirent**.
 class ScandirResult {
  public:
   ScandirResult() : names_(nullptr), size_(0), capacity_(0) {
@@ -70,7 +69,6 @@ class ScandirResult {
   }
 
   void Sort(int (*comparator)(const dirent**, const dirent**)) {
-    // If we have entries and a comparator, sort them.
     if (size_ > 0 && comparator != nullptr) {
       qsort(names_, size_, sizeof(dirent*),
             reinterpret_cast<int (*)(const void*, const void*)>(comparator));
@@ -83,7 +81,6 @@ class ScandirResult {
   size_t capacity_;
 
   static dirent* CopyDirent(dirent* original) {
-    // Allocate the minimum number of bytes necessary, rounded up to a 4-byte boundary.
     size_t size = ((original->d_reclen + 3) & ~3);
     dirent* copy = reinterpret_cast<dirent*>(malloc(size));
     memcpy(copy, original, original->d_reclen);
@@ -114,7 +111,6 @@ int scandirat(int parent_fd, const char* dir_name, dirent*** name_list,
   ScandirResult names;
   dirent* entry;
   while ((entry = reader.ReadEntry()) != nullptr) {
-    // If we have a filter, skip names that don't match.
     if (filter != nullptr && !(*filter)(entry)) {
       continue;
     }

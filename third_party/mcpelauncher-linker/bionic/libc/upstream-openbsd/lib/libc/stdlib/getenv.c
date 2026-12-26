@@ -1,4 +1,3 @@
-/*	$OpenBSD: getenv.c,v 1.12 2016/03/13 18:34:21 guenther Exp $ */
 /*
  * Copyright (c) 1987, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -32,16 +31,6 @@
 #include <string.h>
 
 
-/*
- * __findenv --
- *	Returns pointer to value associated with name, if any, else NULL.
- *	Starts searching within the environmental array at offset.
- *	Sets offset to be the offset of the name/value combination in the
- *	environmental array, for use by putenv(3), setenv(3) and unsetenv(3).
- *	Explicitly removes '=' in argument name.
- *
- *	This routine *should* be a static; don't use it.
- */
 char *
 __findenv(const char *name, int len, int *offset)
 {
@@ -63,10 +52,6 @@ __findenv(const char *name, int len, int *offset)
 	return (NULL);
 }
 
-/*
- * getenv --
- *	Returns ptr to value associated with name, if any, else NULL.
- */
 char *
 getenv(const char *name)
 {

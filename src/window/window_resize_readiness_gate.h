@@ -48,10 +48,6 @@ struct WindowResizeReadinessSnapshot {
   }
 };
 
-// Strict evidence state machine for the opt-in real resize gate. It never
-// creates a surface event. Production must call TakeResizeRequest after a real
-// present, pass the request to SDL_SetWindowSize, and report only compositor-
-// observed events that were committed by the GAME/JNI bridge.
 class WindowResizeReadinessGate final {
  public:
   Status Activate(WindowResizeReadinessConfig config,
@@ -70,7 +66,7 @@ class WindowResizeReadinessGate final {
   WindowResizeReadinessSnapshot snapshot_;
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_WINDOW_RESIZE_READINESS_GATE_H_
+#endif

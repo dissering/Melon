@@ -1,4 +1,3 @@
-/*	$NetBSD: ttydefaults.h,v 1.16 2008/05/24 14:06:39 yamt Exp $	*/
 
 /*-
  * Copyright (c) 1982, 1986, 1993
@@ -36,35 +35,26 @@
  *	@(#)ttydefaults.h	8.4 (Berkeley) 1/21/94
  */
 
-/*
- * System wide defaults for terminal state.
- */
 #ifndef _SYS_TTYDEFAULTS_H_
 #define	_SYS_TTYDEFAULTS_H_
 
 #include <sys/cdefs.h>
 
-/*
- * Defaults on "first" open.
- */
 #define	TTYDEF_IFLAG	(BRKINT | ICRNL | IMAXBEL | IXON | IXANY)
 #define TTYDEF_OFLAG	(OPOST | ONLCR | XTABS)
 #define TTYDEF_LFLAG	(ECHO | ICANON | ISIG | IEXTEN | ECHOE|ECHOKE|ECHOCTL)
 #define TTYDEF_CFLAG	(CREAD | CS8 | HUPCL)
 #define TTYDEF_SPEED	(B9600)
 
-/*
- * Control Character Defaults
- */
 #define CTRL(x)	(x&037)
 #define	CEOF		CTRL('d')
-#define	CEOL		'\0'	/* XXX avoid _POSIX_VDISABLE */
+#define	CEOL		'\0'
 #define	CERASE		0177
 #define	CINTR		CTRL('c')
 #define	CSTATUS		CTRL('t')
 #define	CKILL		CTRL('u')
 #define	CMIN		1
-#define	CQUIT		034		/* FS, ^\ */
+#define	CQUIT		034
 #define	CSUSP		CTRL('z')
 #define	CTIME		0
 #define	CDSUSP		CTRL('y')
@@ -75,9 +65,8 @@
 #define	CWERASE 	CTRL('w')
 #define	CREPRINT 	CTRL('r')
 #define	CEOT		CEOF
-/* compat */
 #define	CBRK		CEOL
 #define CRPRNT		CREPRINT
 #define	CFLUSH		CDISCARD
 
-#endif /* !_SYS_TTYDEFAULTS_H_ */
+#endif

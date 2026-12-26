@@ -13,8 +13,6 @@
 
 namespace melon::servers {
 
-// Server block lists, matched locally so no address leaves the machine.
-// Melon's list holds measured blocks; the community list covers the rest.
 inline constexpr std::string_view kMelonServerListUrl =
     "https://gist.githubusercontent.com/dissering/74581a0fcf4ef7c20823161e1d7a43ef/raw/"
     "server-locations.json";
@@ -26,8 +24,8 @@ inline constexpr std::int64_t kListRetrySeconds = 3600;
 
 struct ServerListSource {
   std::string_view url;
-  std::string_view name;  // For the log, such as "community server list".
-  std::string_view tag;   // A found place's source, such as "community".
+  std::string_view name;
+  std::string_view tag;
   std::string_view cache_file;
   std::int64_t refresh_seconds = 0;
 };
@@ -40,22 +38,17 @@ inline constexpr ServerListSource kCommunityServerList{
     7 * 24 * 3600};
 
 struct ServerRange {
-  std::uint32_t network = 0;  // Host byte order.
+  std::uint32_t network = 0;
   int prefix = 0;
   std::string place;
-  bool stun = false;  // A Roblox STUN server sits in the block (the list gave its PoP).
+  bool stun = false;
 };
 
-// Accepts a JSON array of {cdir|cidr, city, country} objects, or the same
-// objects one after another. Entries that are not IPv4 blocks are skipped.
 std::vector<ServerRange> ParseServerLocationList(std::string_view text);
 std::string FindServerPlace(const std::vector<ServerRange>& ranges,
                             std::string_view address);
-// When the address's block has no STUN server, a block in the same place that
-// has one (host byte order).
 std::optional<std::uint32_t> FindStunBlock(const std::vector<ServerRange>& ranges,
                                            std::string_view address);
-// "United States" becomes "US"; a name it does not know stays as it is.
 std::string CountryCode(std::string_view country);
 
 class ServerLocationList {

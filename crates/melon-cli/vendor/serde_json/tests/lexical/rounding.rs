@@ -1,10 +1,8 @@
-// Adapted from https://github.com/Alexhuszagh/rust-lexical.
 
 use crate::lexical::float::ExtendedFloat;
 use crate::lexical::num::Float;
 use crate::lexical::rounding::*;
 
-// MASKS
 
 #[test]
 fn lower_n_mask_test() {
@@ -47,25 +45,21 @@ fn internal_n_mask_test() {
     );
 }
 
-// NEAREST ROUNDING
 
 #[test]
 fn round_nearest_test() {
-    // Check exactly halfway (b'1100000')
     let mut fp = ExtendedFloat { mant: 0x60, exp: 0 };
     let (above, halfway) = round_nearest(&mut fp, 6);
     assert!(!above);
     assert!(halfway);
     assert_eq!(fp.mant, 1);
 
-    // Check above halfway (b'1100001')
     let mut fp = ExtendedFloat { mant: 0x61, exp: 0 };
     let (above, halfway) = round_nearest(&mut fp, 6);
     assert!(above);
     assert!(!halfway);
     assert_eq!(fp.mant, 1);
 
-    // Check below halfway (b'1011111')
     let mut fp = ExtendedFloat { mant: 0x5F, exp: 0 };
     let (above, halfway) = round_nearest(&mut fp, 6);
     assert!(!above);
@@ -73,26 +67,21 @@ fn round_nearest_test() {
     assert_eq!(fp.mant, 1);
 }
 
-// DIRECTED ROUNDING
 
 #[test]
 fn round_downward_test() {
-    // b0000000
     let mut fp = ExtendedFloat { mant: 0x00, exp: 0 };
     round_downward(&mut fp, 6);
     assert_eq!(fp.mant, 0);
 
-    // b1000000
     let mut fp = ExtendedFloat { mant: 0x40, exp: 0 };
     round_downward(&mut fp, 6);
     assert_eq!(fp.mant, 1);
 
-    // b1100000
     let mut fp = ExtendedFloat { mant: 0x60, exp: 0 };
     round_downward(&mut fp, 6);
     assert_eq!(fp.mant, 1);
 
-    // b1110000
     let mut fp = ExtendedFloat { mant: 0x70, exp: 0 };
     round_downward(&mut fp, 6);
     assert_eq!(fp.mant, 1);
@@ -100,17 +89,14 @@ fn round_downward_test() {
 
 #[test]
 fn round_nearest_tie_even_test() {
-    // Check round-up, halfway
     let mut fp = ExtendedFloat { mant: 0x60, exp: 0 };
     round_nearest_tie_even(&mut fp, 6);
     assert_eq!(fp.mant, 2);
 
-    // Check round-down, halfway
     let mut fp = ExtendedFloat { mant: 0x20, exp: 0 };
     round_nearest_tie_even(&mut fp, 6);
     assert_eq!(fp.mant, 0);
 
-    // Check round-up, above halfway
     let mut fp = ExtendedFloat { mant: 0x61, exp: 0 };
     round_nearest_tie_even(&mut fp, 6);
     assert_eq!(fp.mant, 2);
@@ -119,7 +105,6 @@ fn round_nearest_tie_even_test() {
     round_nearest_tie_even(&mut fp, 6);
     assert_eq!(fp.mant, 1);
 
-    // Check round-down, below halfway
     let mut fp = ExtendedFloat { mant: 0x5F, exp: 0 };
     round_nearest_tie_even(&mut fp, 6);
     assert_eq!(fp.mant, 1);
@@ -129,11 +114,9 @@ fn round_nearest_tie_even_test() {
     assert_eq!(fp.mant, 0);
 }
 
-// HIGH-LEVEL
 
 #[test]
 fn round_to_float_test() {
-    // Denormal
     let mut fp = ExtendedFloat {
         mant: 1 << 63,
         exp: f64::DENORMAL_EXPONENT - 15,
@@ -142,7 +125,6 @@ fn round_to_float_test() {
     assert_eq!(fp.mant, 1 << 48);
     assert_eq!(fp.exp, f64::DENORMAL_EXPONENT);
 
-    // Halfway, round-down (b'1000000000000000000000000000000000000000000000000000010000000000')
     let mut fp = ExtendedFloat {
         mant: 0x8000000000000400,
         exp: -63,
@@ -151,7 +133,6 @@ fn round_to_float_test() {
     assert_eq!(fp.mant, 1 << 52);
     assert_eq!(fp.exp, -52);
 
-    // Halfway, round-up (b'1000000000000000000000000000000000000000000000000000110000000000')
     let mut fp = ExtendedFloat {
         mant: 0x8000000000000C00,
         exp: -63,
@@ -160,7 +141,6 @@ fn round_to_float_test() {
     assert_eq!(fp.mant, (1 << 52) + 2);
     assert_eq!(fp.exp, -52);
 
-    // Above halfway
     let mut fp = ExtendedFloat {
         mant: 0x8000000000000401,
         exp: -63,
@@ -177,7 +157,6 @@ fn round_to_float_test() {
     assert_eq!(fp.mant, (1 << 52) + 2);
     assert_eq!(fp.exp, -52);
 
-    // Below halfway
     let mut fp = ExtendedFloat {
         mant: 0x80000000000003FF,
         exp: -63,
@@ -197,7 +176,6 @@ fn round_to_float_test() {
 
 #[test]
 fn avoid_overflow_test() {
-    // Avoid overflow, fails by 1
     let mut fp = ExtendedFloat {
         mant: 0xFFFFFFFFFFFF,
         exp: f64::MAX_EXPONENT + 5,
@@ -206,7 +184,6 @@ fn avoid_overflow_test() {
     assert_eq!(fp.mant, 0xFFFFFFFFFFFF);
     assert_eq!(fp.exp, f64::MAX_EXPONENT + 5);
 
-    // Avoid overflow, succeeds
     let mut fp = ExtendedFloat {
         mant: 0xFFFFFFFFFFFF,
         exp: f64::MAX_EXPONENT + 4,
@@ -218,7 +195,6 @@ fn avoid_overflow_test() {
 
 #[test]
 fn round_to_native_test() {
-    // Overflow
     let mut fp = ExtendedFloat {
         mant: 0xFFFFFFFFFFFF,
         exp: f64::MAX_EXPONENT + 4,
@@ -227,7 +203,6 @@ fn round_to_native_test() {
     assert_eq!(fp.mant, 0x1FFFFFFFFFFFE0);
     assert_eq!(fp.exp, f64::MAX_EXPONENT - 1);
 
-    // Need denormal
     let mut fp = ExtendedFloat {
         mant: 1,
         exp: f64::DENORMAL_EXPONENT + 48,
@@ -236,7 +211,6 @@ fn round_to_native_test() {
     assert_eq!(fp.mant, 1 << 48);
     assert_eq!(fp.exp, f64::DENORMAL_EXPONENT);
 
-    // Halfway, round-down (b'10000000000000000000000000000000000000000000000000000100000')
     let mut fp = ExtendedFloat {
         mant: 0x400000000000020,
         exp: -58,
@@ -245,7 +219,6 @@ fn round_to_native_test() {
     assert_eq!(fp.mant, 1 << 52);
     assert_eq!(fp.exp, -52);
 
-    // Halfway, round-up (b'10000000000000000000000000000000000000000000000000001100000')
     let mut fp = ExtendedFloat {
         mant: 0x400000000000060,
         exp: -58,
@@ -254,7 +227,6 @@ fn round_to_native_test() {
     assert_eq!(fp.mant, (1 << 52) + 2);
     assert_eq!(fp.exp, -52);
 
-    // Above halfway
     let mut fp = ExtendedFloat {
         mant: 0x400000000000021,
         exp: -58,
@@ -271,7 +243,6 @@ fn round_to_native_test() {
     assert_eq!(fp.mant, (1 << 52) + 2);
     assert_eq!(fp.exp, -52);
 
-    // Below halfway
     let mut fp = ExtendedFloat {
         mant: 0x40000000000001F,
         exp: -58,
@@ -288,8 +259,6 @@ fn round_to_native_test() {
     assert_eq!(fp.mant, (1 << 52) + 1);
     assert_eq!(fp.exp, -52);
 
-    // Underflow
-    // Adapted from failures in strtod.
     let mut fp = ExtendedFloat {
         exp: -1139,
         mant: 18446744073709550712,

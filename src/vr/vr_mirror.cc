@@ -13,8 +13,6 @@
 namespace melon::vr {
 namespace {
 
-// Seqlock writers/reader fences: the header is plain shared memory, so
-// ordering between the sequence counter and the payload is enforced here.
 void StoreFence() { std::atomic_thread_fence(std::memory_order_release); }
 
 std::uint32_t FindHostVisibleMemoryType(const MirrorVkProcs& vk,
@@ -24,8 +22,6 @@ std::uint32_t FindHostVisibleMemoryType(const MirrorVkProcs& vk,
   vk.GetPhysicalDeviceMemoryProperties(physical, &properties);
   const auto required = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
                         VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-  // Prefer HOST_CACHED system memory: CPU reads of device-local BAR1 memory
-  // cost ~10ms per 2 MB pair on this GPU, while cached RAM readback is ~1ms.
   for (std::uint32_t index = 0; index < properties.memoryTypeCount; ++index) {
     if ((type_bits & (1u << index)) != 0 &&
         (properties.memoryTypes[index].propertyFlags &
@@ -43,7 +39,7 @@ std::uint32_t FindHostVisibleMemoryType(const MirrorVkProcs& vk,
   return UINT32_MAX;
 }
 
-}  // namespace
+}
 
 VrMirror::~VrMirror() { Close(); }
 
@@ -63,10 +59,6 @@ bool VrMirror::Open(const std::string& shm_name, std::uint32_t width,
     return false;
   }
   const std::uint64_t bytes = VrMirrorBytes(width, height);
-  // A crashed run leaves its segment behind; remove our own stale one. In the
-  // sticky /dev/shm this cannot remove another user's segment, and O_EXCL
-  // then refuses to adopt it, so eye images never go into a segment someone
-  // else created or can read.
   (void)shm_unlink(shm_name.c_str());
   const int descriptor = shm_open(shm_name.c_str(),
                                   O_CREAT | O_EXCL | O_RDWR | O_CLOEXEC, 0600);
@@ -139,7 +131,7 @@ bool VrMirror::EnsureStaging(const MirrorVkProcs& vk, VkDevice device,
     return true;
   }
   DestroyStaging(vk);
-  staging_device_ = device;  // Also owns partially constructed allocations.
+  staging_device_ = device;
   const VkDeviceSize size =
       static_cast<VkDeviceSize>(width) * height * 4u;
   VkPhysicalDeviceMemoryProperties properties{};
@@ -219,12 +211,8 @@ void VrMirror::DestroyStaging(const MirrorVkProcs& vk) {
 
 void VrMirror::RecordEyeCopy(const MirrorVkProcs& vk, VkCommandBuffer cmd,
                              int eye, VkImage source,
-                             VkImageLayout /*final_layout*/,
+                             VkImageLayout  ,
                              std::uint32_t width, std::uint32_t height) {
-  // The caller's batched command buffer already holds the source in
-  // TRANSFER_SRC_OPTIMAL for the XR swapchain copy and restores its final
-  // layout afterwards; recording only the copy here keeps one transition pair
-  // per eye per frame.
   if (eye < 0 || eye > 1 || staging_[eye] == VK_NULL_HANDLE ||
       staging_width_ != width || staging_height_ != height) {
     return;
@@ -263,7 +251,6 @@ void VrMirror::PublishFromBytesForTest(std::uint64_t frame, VkFormat format,
   if (kVrMirrorHeaderBytes + 2 * eye_bytes > mapping_bytes_) {
     return;
   }
-  // Seqlock: odd sequence marks the payload unstable for readers.
   const std::uint64_t sequence = header->seq + 1;
   header->seq = sequence | 1ull;
   StoreFence();
@@ -280,4 +267,4 @@ void VrMirror::PublishFromBytesForTest(std::uint64_t frame, VkFormat format,
   header->seq = sequence + 1;
 }
 
-}  // namespace melon::vr
+}

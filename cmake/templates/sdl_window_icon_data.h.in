@@ -13,8 +13,8 @@ inline constexpr unsigned char kMelonWindowIconPng[] = {
 inline constexpr std::size_t kMelonWindowIconPngSize =
     sizeof(kMelonWindowIconPng);
 
-}  // namespace internal
-}  // namespace platform
-}  // namespace melon
+}
+}
+}
 
-#endif  // MELON_PLATFORM_SDL_WINDOW_ICON_DATA_H_
+#endif

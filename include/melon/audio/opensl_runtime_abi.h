@@ -5,10 +5,6 @@
 
 #include "melon/audio/opensl_abi.h"
 
-// This header describes the Android OpenSL ES subset used by Roblox's embedded
-// FMOD backend. The layouts and numeric values mirror the NDK ABI. Host audio
-// policy and playback live in Melon classes; no Android implementation
-// details leak beyond this boundary.
 namespace melon::audio::opensl_abi {
 
 #if defined(MELON_USE_SYSTEM_OPENSL_HEADERS)
@@ -413,6 +409,6 @@ inline constexpr const char kAndroidPerformanceModeKey[] =
 inline constexpr Int32 kAndroidStreamMedia = 3;
 inline constexpr Uint32 kAndroidPerformanceNone = 0;
 
-}  // namespace melon::audio::opensl_abi
+}
 
-#endif  // MELON_AUDIO_OPENSL_RUNTIME_ABI_H_
+#endif

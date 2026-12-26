@@ -13,74 +13,42 @@ use alloc::vec::Vec;
 use proc_macro2::TokenStream;
 
 ast_enum_of_structs! {
-    /// The possible types that a Rust value could have.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     #[non_exhaustive]
     pub enum Type {
-        /// A fixed size array type: `[T; n]`.
         Array(TypeArray),
 
-        /// A function pointer type: `fn(usize) -> bool`.
         FnPtr(TypeFnPtr),
 
-        /// A type contained within invisible delimiters.
         Group(TypeGroup),
 
-        /// An `impl Bound1 + Bound2 + Bound3` type where `Bound` is a trait or
-        /// a lifetime.
         ImplTrait(TypeImplTrait),
 
-        /// Indication that a type should be inferred by the compiler: `_`.
         Infer(TypeInfer),
 
-        /// A macro in the type position.
         Macro(TypeMacro),
 
-        /// The never type: `!`.
         Never(TypeNever),
 
-        /// A parenthesized type equivalent to the inner type.
         Paren(TypeParen),
 
-        /// A path like `core::slice::Iter`, optionally qualified with a
-        /// self-type as in `<Vec<T> as SomeTrait>::Associated`.
         Path(TypePath),
 
-        /// A raw pointer type: `*const T` or `*mut T`.
         Ptr(TypePtr),
 
-        /// A reference type: `&'a T` or `&'a mut T`.
         Reference(TypeReference),
 
-        /// A dynamically sized slice type: `[T]`.
         Slice(TypeSlice),
 
-        /// A trait object type `dyn Bound1 + Bound2 + Bound3` where `Bound` is a
-        /// trait or a lifetime.
         TraitObject(TypeTraitObject),
 
-        /// A tuple type: `(A, B, C, String)`.
         Tuple(TypeTuple),
 
-        /// Tokens in type position not interpreted by Syn.
-        ///
-        /// <div class="warning">
-        ///
-        /// Important: see [Compatibility notes][crate#verbatim-variants].
-        ///
-        /// </div>
         Verbatim(TokenStream),
     }
 }
 
 ast_struct! {
-    /// A fixed size array type: `[T; n]`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeArray {
         pub attrs: Vec<Attribute>,
@@ -92,7 +60,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A function pointer type: `fn(usize) -> bool`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeFnPtr {
         pub attrs: Vec<Attribute>,
@@ -108,7 +75,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A type contained within invisible delimiters.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeGroup {
         pub attrs: Vec<Attribute>,
@@ -118,8 +84,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An `impl Bound1 + Bound2 + Bound3` type where `Bound` is a trait or
-    /// a lifetime.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeImplTrait {
         pub attrs: Vec<Attribute>,
@@ -129,7 +93,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Indication that a type should be inferred by the compiler: `_`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeInfer {
         pub attrs: Vec<Attribute>,
@@ -138,7 +101,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A macro in the type position.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeMacro {
         pub attrs: Vec<Attribute>,
@@ -147,7 +109,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// The never type: `!`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeNever {
         pub attrs: Vec<Attribute>,
@@ -156,7 +117,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A parenthesized type equivalent to the inner type.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeParen {
         pub attrs: Vec<Attribute>,
@@ -166,8 +126,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A path like `core::slice::Iter`, optionally qualified with a
-    /// self-type as in `<Vec<T> as SomeTrait>::Associated`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypePath {
         pub attrs: Vec<Attribute>,
@@ -177,7 +135,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A raw pointer type: `*const T` or `*mut T`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypePtr {
         pub attrs: Vec<Attribute>,
@@ -188,7 +145,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A reference type: `&'a T` or `&'a mut T`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeReference {
         pub attrs: Vec<Attribute>,
@@ -200,7 +156,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A dynamically sized slice type: `[T]`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeSlice {
         pub attrs: Vec<Attribute>,
@@ -210,21 +165,15 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A trait object type `dyn Bound1 + Bound2 + Bound3` where `Bound` is a
-    /// trait or a lifetime.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeTraitObject {
         pub attrs: Vec<Attribute>,
-        /// The `dyn` keyword is required since Rust 2021 edition. In editions
-        /// 2015&ndash;2018, trait objects without a `dyn` keyword are allowed
-        /// but deprecated.
         pub dyn_token: Option<Token![dyn]>,
         pub bounds: Punctuated<TypeParamBound, Token![+]>,
     }
 }
 
 ast_struct! {
-    /// A tuple type: `(A, B, C, String)`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeTuple {
         pub attrs: Vec<Attribute>,
@@ -234,25 +183,15 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// The binary interface of a function: `extern "C"`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct Abi {
         pub extern_token: Token![extern],
 
-        /// ABI name is optional, but note that extern blocks and functions with
-        /// an omitted ABI name are [deprecated since Rust 1.86.0][deprecated].
-        /// Omitting the ABI after the extern keyword has always implicitly
-        /// resulted in the "C" ABI. It is now recommended to explicitly specify
-        /// the "C" ABI (`extern "C" {}` and `extern "C" fn`).
-        ///
-        /// [deprecated]: https://blog.rust-lang.org/2025/04/03/Rust-1.86.0/#make-missing-abi-lint-warn-by-default
         pub name: Option<LitStr>,
     }
 }
 
 ast_enum! {
-    /// Mutability of a raw pointer (`*const T`, `*mut T`), in which non-mutable
-    /// isn't the implicit default.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub enum PointerMutability {
         Const(Token![const]),
@@ -261,7 +200,6 @@ ast_enum! {
 }
 
 ast_struct! {
-    /// An argument in a function type: the `usize` in `fn(usize) -> bool`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct NamedArg {
         pub attrs: Vec<Attribute>,
@@ -271,7 +209,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// The variadic argument of a function pointer like `fn(usize, ...)`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct FnPtrVariadic {
         pub attrs: Vec<Attribute>,
@@ -282,14 +219,9 @@ ast_struct! {
 }
 
 ast_enum! {
-    /// Return type of a function signature.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub enum ReturnType {
-        /// Return type is not specified.
-        ///
-        /// Functions default to `()` and closures default to type inference.
         Default,
-        /// A particular type is returned.
         Type(Token![->], Box<Type>),
     }
 }
@@ -329,11 +261,6 @@ pub(crate) mod parsing {
     }
 
     impl Type {
-        /// In some positions, types may not contain the `+` character, to
-        /// disambiguate them. For example in the expression `1 as T`, T may not
-        /// contain a `+` character.
-        ///
-        /// This parser does not allow a `+`, while the default parser does.
         #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
         pub fn without_plus(input: ParseStream) -> Result<Self> {
             let allow_plus = false;
@@ -725,7 +652,6 @@ pub(crate) mod parsing {
                 and_token: input.parse()?,
                 lifetime: Lifetime::parse_optional_any(input),
                 mutability: input.parse()?,
-                // & binds tighter than +, so we don't allow + here.
                 elem: Box::new(input.call(Type::without_plus)?),
             })
         }
@@ -899,7 +825,6 @@ pub(crate) mod parsing {
             Self::parse(input, allow_plus)
         }
 
-        // Only allow multiple trait references if allow_plus is true.
         pub(crate) fn parse(input: ParseStream, allow_plus: bool) -> Result<Self> {
             let dyn_begin = input.cursor();
             let dyn_token: Option<Token![dyn]> = input.parse()?;
@@ -937,7 +862,6 @@ pub(crate) mod parsing {
                     }
                 }
             }
-            // Just lifetimes like `'a + 'b` is not a TraitObject.
             if !at_least_one_trait {
                 let msg = "at least one trait is required for an object type";
                 return Err(Error::new_range(dyn_begin..input.cursor(), msg));
@@ -981,7 +905,6 @@ pub(crate) mod parsing {
                     }
                     TypeParamBound::Lifetime(_) | TypeParamBound::PreciseCapture(_) => {}
                     TypeParamBound::Verbatim(_) => {
-                        // `[const] Trait`
                         at_least_one_trait = true;
                         break;
                     }
@@ -1225,8 +1148,6 @@ mod printing {
         fn to_tokens(&self, tokens: &mut TokenStream) {
             self.paren_token.surround(tokens, |tokens| {
                 self.elems.to_tokens(tokens);
-                // If we only have one argument, we need a trailing comma to
-                // distinguish TypeTuple from TypeParen.
                 if self.elems.len() == 1 && !self.elems.trailing_punct() {
                     <Token![,]>::default().to_tokens(tokens);
                 }

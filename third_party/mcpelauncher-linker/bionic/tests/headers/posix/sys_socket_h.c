@@ -36,7 +36,7 @@ static void sys_socket_h() {
 
   TYPE(struct sockaddr);
   STRUCT_MEMBER(struct sockaddr, sa_family_t, sa_family);
-  STRUCT_MEMBER_ARRAY(struct sockaddr, char/*[]*/, sa_data);
+  STRUCT_MEMBER_ARRAY(struct sockaddr, char , sa_data);
 
   TYPE(struct sockaddr_storage);
   STRUCT_MEMBER(struct sockaddr_storage, sa_family_t, ss_family);
@@ -146,7 +146,7 @@ static void sys_socket_h() {
   FUNCTION(sendto, ssize_t (*f)(int, const void*, size_t, int, const struct sockaddr*, socklen_t));
   FUNCTION(setsockopt, int (*f)(int, int, int, const void*, socklen_t));
   FUNCTION(shutdown, int (*f)(int, int));
-#if !defined(__BIONIC__) // Obsolete, plus ioctl disallowed by SELinux.
+#if !defined(__BIONIC__)
   FUNCTION(sockatmark, int (*f)(int));
 #endif
   FUNCTION(socket, int (*f)(int, int, int));

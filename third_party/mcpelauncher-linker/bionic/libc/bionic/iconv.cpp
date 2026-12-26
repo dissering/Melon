@@ -39,9 +39,6 @@
 
 #define INVALID_ICONV_T reinterpret_cast<iconv_t>(-1)
 
-// Ideally we'd use icu4c but the API mismatch seems too great. So we just offer something
-// equivalent to (but slightly easier to use for runs of text than) <uchar.h>. If you're
-// here to add more encodings, consider working on finishing the icu4c NDK wrappers instead.
 enum Encoding {
   US_ASCII,
   UTF_8,
@@ -58,21 +55,15 @@ enum Mode {
   TRANSLIT,
 };
 
-// This matching is strange but true.
-// See http://www.unicode.org/reports/tr22/#Charset_Alias_Matching.
 static bool __match_encoding(const char* lhs, const char* rhs) {
   while (*lhs && *rhs) {
-    // Skip non-alnum in lhs; "UTF-8", "UTF_8", "UTF8", "UTF 8" are all equivalent.
-    // Also implement the "delete each 0 that is not preceded by a digit" rule.
     for (; *lhs; ++lhs) {
       if (isalnum(*lhs) && (*lhs != '0' || !isdigit(*(lhs + 1)))) break;
     }
-    // Case doesn't matter either.
     if (tolower(*lhs) != tolower(*rhs)) break;
     ++lhs;
     ++rhs;
   }
-  // As a special case we treat the GNU "//" extensions as end of string.
   if ((*lhs == '\0' || strstr(lhs, "//") == lhs) && *rhs == '\0') return true;
   return false;
 }
@@ -118,7 +109,6 @@ struct __iconv_t {
   }
 
   int Convert(char** src_buf0, size_t* src_bytes_left0, char** dst_buf0, size_t* dst_bytes_left0) {
-    // Reset state.
     wc = 0;
     memset(&ps, 0, sizeof(ps));
     replacement_count = 0;
@@ -161,7 +151,7 @@ struct __iconv_t {
       case UTF_8:
         src_bytes_used = mbrtoc32(&wc, *src_buf, *src_bytes_left, &ps);
         if (src_bytes_used == __MB_ERR_ILLEGAL_SEQUENCE) {
-          break;  // EILSEQ already set.
+          break;
         } else if (src_bytes_used == __MB_ERR_INCOMPLETE_SEQUENCE) {
           errno = EINVAL;
           return false;
@@ -176,10 +166,8 @@ struct __iconv_t {
         }
         bool swap = (src_encoding == UTF_16_BE);
         wc = In16(*src_buf, swap);
-        // 0xd800-0xdbff: high surrogates
-        // 0xdc00-0xdfff: low surrogates
         if (wc >= 0xd800 && wc <= 0xdfff) {
-          if (wc >= 0xdc00) {  // Low surrogate before high surrogate.
+          if (wc >= 0xdc00) {
             errno = EILSEQ;
             return false;
           }
@@ -236,7 +224,7 @@ struct __iconv_t {
       case UTF_8:
         dst_bytes_used = c32rtomb(buf, wc, &ps);
         if (dst_bytes_used == __MB_ERR_ILLEGAL_SEQUENCE) {
-          break;  // EILSEQ already set.
+          break;
         } else if (dst_bytes_used == __MB_ERR_INCOMPLETE_SEQUENCE) {
           errno = EINVAL;
           return false;
@@ -246,9 +234,9 @@ struct __iconv_t {
       case UTF_16_BE:
       case UTF_16_LE: {
         bool swap = (dst_encoding == UTF_16_BE);
-        if (wc < 0x10000) {  // BMP.
+        if (wc < 0x10000) {
           Out16(buf, wc, swap);
-        } else {  // Supplementary plane; output surrogate pair.
+        } else {
           wc -= 0x10000;
           char16_t hi = 0xd800 | (wc >> 10);
           char16_t lo = 0xdc00 | (wc & 0x3ff);

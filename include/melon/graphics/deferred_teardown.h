@@ -18,14 +18,10 @@ class DeferredTeardown final {
   DeferredTeardown(const DeferredTeardown&) = delete;
   DeferredTeardown& operator=(const DeferredTeardown&) = delete;
 
-  // Runs after all earlier work, including earlier PostConcurrent work.
   void Post(std::function<void()> work);
-  // Runs at once on its own thread, alongside other concurrent work, up to
-  // kMaxConcurrent at a time; past that it queues like Post.
   void PostConcurrent(std::function<void()> work);
   bool Busy();
   void Drain();
-  // False if work is still queued or running after `timeout`.
   bool WaitIdleFor(std::chrono::milliseconds timeout);
 
  private:

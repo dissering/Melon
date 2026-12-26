@@ -31,10 +31,8 @@
 #include "private/bionic_constants.h"
 
 bool timespec_from_timeval(timespec& ts, const timeval& tv) {
-  // Whole seconds can just be copied.
   ts.tv_sec = tv.tv_sec;
 
-  // But we might overflow when converting microseconds to nanoseconds.
   if (tv.tv_usec >= 1000000 || tv.tv_usec < 0) {
     return false;
   }

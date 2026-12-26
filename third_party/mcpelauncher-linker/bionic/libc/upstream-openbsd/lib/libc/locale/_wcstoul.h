@@ -1,5 +1,3 @@
-/*	$OpenBSD: _wcstoul.h,v 1.3 2015/10/01 02:32:07 guenther Exp $	*/
-/* $NetBSD: _wcstoul.h,v 1.2 2003/08/07 16:43:03 agc Exp $ */
 
 /*
  * Copyright (c) 1990, 1993
@@ -35,14 +33,6 @@
  * NetBSD: wcstoul.c,v 1.1 2001/09/27 16:30:37 yamt Exp
  */
 
-/*
- * function template for wcstoul, wcstoull and wcstoumax.
- *
- * parameters:
- *	FUNCNAME  : function name
- *      uint_type : return type
- *      MAX_VALUE : upper limit of the return type
- */
 
 uint_type
 FUNCNAME(const wchar_t *nptr, wchar_t **endptr, int base)
@@ -58,11 +48,6 @@ FUNCNAME(const wchar_t *nptr, wchar_t **endptr, int base)
 		return 0;
 	}
 
-	/*
-	 * Skip white space and pick up leading +/- sign if any.
-	 * If base is 0, allow 0x for hex and 0 for octal, else
-	 * assume decimal; if base is already 16, allow 0x.
-	 */
 	s = nptr;
 	do {
 		wc = (wchar_t) *s++;
@@ -84,9 +69,6 @@ FUNCNAME(const wchar_t *nptr, wchar_t **endptr, int base)
 	if (base == 0)
 		base = wc == L'0' ? 8 : 10;
 
-	/*
-	 * See strtoul for comments as to the logic used.
-	 */
 	cutoff = MAX_VALUE / (uint_type)base;
 	cutlim = (int)(MAX_VALUE % (uint_type)base);
 	for (acc = 0, any = 0;; wc = (wchar_t) *s++) {

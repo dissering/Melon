@@ -1,6 +1,3 @@
-/* e_logf.c -- float version of e_log.c.
- * Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
- */
 
 /*
  * ====================================================
@@ -20,14 +17,13 @@ __FBSDID("$FreeBSD$");
 #include "math_private.h"
 
 static const float
-ln2_hi =   6.9313812256e-01,	/* 0x3f317180 */
-ln2_lo =   9.0580006145e-06,	/* 0x3717f7d1 */
-two25 =    3.355443200e+07,	/* 0x4c000000 */
-/* |(log(1+s)-log(1-s))/s - Lg(s)| < 2**-34.24 (~[-4.95e-11, 4.97e-11]). */
-Lg1 =      0xaaaaaa.0p-24,	/* 0.66666662693 */
-Lg2 =      0xccce13.0p-25,	/* 0.40000972152 */
-Lg3 =      0x91e9ee.0p-25,	/* 0.28498786688 */
-Lg4 =      0xf89e26.0p-26;	/* 0.24279078841 */
+ln2_hi =   6.9313812256e-01,
+ln2_lo =   9.0580006145e-06,
+two25 =    3.355443200e+07,
+Lg1 =      0xaaaaaa.0p-24,
+Lg2 =      0xccce13.0p-25,
+Lg3 =      0x91e9ee.0p-25,
+Lg4 =      0xf89e26.0p-26;
 
 static const float zero   =  0.0;
 static volatile float vzero = 0.0;
@@ -41,21 +37,21 @@ __ieee754_logf(float x)
 	GET_FLOAT_WORD(ix,x);
 
 	k=0;
-	if (ix < 0x00800000) {			/* x < 2**-126  */
+	if (ix < 0x00800000) {
 	    if ((ix&0x7fffffff)==0)
-		return -two25/vzero;		/* log(+-0)=-inf */
-	    if (ix<0) return (x-x)/zero;	/* log(-#) = NaN */
-	    k -= 25; x *= two25; /* subnormal number, scale up x */
+		return -two25/vzero;
+	    if (ix<0) return (x-x)/zero;
+	    k -= 25; x *= two25;
 	    GET_FLOAT_WORD(ix,x);
 	}
 	if (ix >= 0x7f800000) return x+x;
 	k += (ix>>23)-127;
 	ix &= 0x007fffff;
 	i = (ix+(0x95f64<<3))&0x800000;
-	SET_FLOAT_WORD(x,ix|(i^0x3f800000));	/* normalize x or x/2 */
+	SET_FLOAT_WORD(x,ix|(i^0x3f800000));
 	k += (i>>23);
 	f = x-(float)1.0;
-	if((0x007fffff&(0x8000+ix))<0xc000) {	/* -2**-9 <= f < 2**-9 */
+	if((0x007fffff&(0x8000+ix))<0xc000) {
 	    if(f==zero) {
 		if(k==0) {
 		    return zero;

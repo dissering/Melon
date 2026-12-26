@@ -43,14 +43,12 @@
 #include "Config.h"
 #include "debug_log.h"
 
-// Config constants
 static constexpr uint8_t DEFAULT_FILL_ALLOC_VALUE = 0xeb;
 static constexpr uint8_t DEFAULT_FILL_FREE_VALUE = 0xef;
 
 static constexpr uint8_t DEFAULT_FRONT_GUARD_VALUE = 0xaa;
 static constexpr uint8_t DEFAULT_REAR_GUARD_VALUE = 0xbb;
 
-// Used as the default for all guard values.
 static constexpr size_t DEFAULT_GUARD_BYTES = 32;
 static constexpr size_t MAX_GUARD_BYTES = 16384;
 
@@ -144,7 +142,6 @@ bool Config::ParseValue(const std::string& option, const std::string& value, siz
                         size_t max_value, size_t* parsed_value) const {
   assert(!value.empty());
 
-  // Parse the value into a size_t value.
   errno = 0;
   char* end;
   long long_value = strtol(value.c_str(), &end, 10);
@@ -192,7 +189,6 @@ bool Config::ParseValue(const std::string& option, const std::string& value, siz
 
 bool Config::SetGuard(const std::string& option, const std::string& value) {
   if (value.empty()) {
-    // Set the defaults.
     front_guard_bytes_ = DEFAULT_GUARD_BYTES;
     rear_guard_bytes_ = DEFAULT_GUARD_BYTES;
     return true;
@@ -202,8 +198,6 @@ bool Config::SetGuard(const std::string& option, const std::string& value) {
     return false;
   }
 
-  // It's necessary to align the front guard to MINIMUM_ALIGNMENT_BYTES to
-  // make sure that the header is aligned properly.
   front_guard_bytes_ = __BIONIC_ALIGN(rear_guard_bytes_, MINIMUM_ALIGNMENT_BYTES);
   return true;
 }
@@ -212,8 +206,6 @@ bool Config::SetFrontGuard(const std::string& option, const std::string& value) 
   if (!ParseValue(option, value, DEFAULT_GUARD_BYTES, 1, MAX_GUARD_BYTES, &front_guard_bytes_)) {
     return false;
   }
-  // It's necessary to align the front guard to MINIMUM_ALIGNMENT_BYTES to
-  // make sure that the header is aligned properly.
   front_guard_bytes_ = __BIONIC_ALIGN(front_guard_bytes_, MINIMUM_ALIGNMENT_BYTES);
   return true;
 }
@@ -224,7 +216,6 @@ bool Config::SetRearGuard(const std::string& option, const std::string& value) {
 
 bool Config::SetFill(const std::string& option, const std::string& value) {
   if (value.empty()) {
-    // Set the defaults.
     fill_on_alloc_bytes_ = SIZE_MAX;
     fill_on_free_bytes_ = SIZE_MAX;
     return true;
@@ -279,7 +270,6 @@ bool Config::SetExpandAlloc(const std::string& option, const std::string& value)
 }
 
 bool Config::SetFreeTrack(const std::string& option, const std::string& value) {
-  // This option enables fill on free, so set the bytes to the default value.
   if (fill_on_free_bytes_ == 0) {
     fill_on_free_bytes_ = SIZE_MAX;
   }
@@ -306,7 +296,6 @@ bool Config::SetRecordAllocs(const std::string& option, const std::string& value
 
 bool Config::SetRecordAllocsFile(const std::string&, const std::string& value) {
   if (value.empty()) {
-    // Set the default.
     record_allocs_file_ = DEFAULT_RECORD_ALLOCS_FILE;
     return true;
   }
@@ -316,7 +305,6 @@ bool Config::SetRecordAllocsFile(const std::string&, const std::string& value) {
 
 bool Config::VerifyValueEmpty(const std::string& option, const std::string& value) {
   if (!value.empty()) {
-    // This is not valid.
     error_log("%s: value set for option '%s' which does not take a value", getprogname(),
               option.c_str());
     return false;
@@ -331,7 +319,6 @@ void Config::LogUsage() const {
 
 bool Config::GetOption(const char** options_str, std::string* option, std::string* value) {
   const char* cur = *options_str;
-  // Process each property name we can find.
   while (isspace(*cur)) ++cur;
 
   if (*cur == '\0') {
@@ -344,13 +331,11 @@ bool Config::GetOption(const char** options_str, std::string* option, std::strin
 
   *option = std::string(start, cur - start);
 
-  // Skip any spaces after the name.
   while (isspace(*cur)) ++cur;
 
   value->clear();
   if (*cur == '=') {
     ++cur;
-    // Skip the space after the equal.
     while (isspace(*cur)) ++cur;
 
     start = cur;
@@ -365,7 +350,6 @@ bool Config::GetOption(const char** options_str, std::string* option, std::strin
 }
 
 bool Config::Init(const char* options_str) {
-  // Initialize a few default values.
   fill_alloc_value_ = DEFAULT_FILL_ALLOC_VALUE;
   fill_free_value_ = DEFAULT_FILL_FREE_VALUE;
   front_guard_value_ = DEFAULT_FRONT_GUARD_VALUE;
@@ -381,7 +365,6 @@ bool Config::Init(const char* options_str) {
   backtrace_dump_on_exit_ = false;
   backtrace_dump_prefix_ = DEFAULT_BACKTRACE_DUMP_PREFIX;
 
-  // Process each option name we can find.
   std::string option;
   std::string value;
   bool valid = true;

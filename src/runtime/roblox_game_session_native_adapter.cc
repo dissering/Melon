@@ -134,7 +134,7 @@ void PumpGuestMainThread(void* opaque_context) {
   context->pump_count.fetch_add(1, std::memory_order_relaxed);
 }
 
-}  // namespace
+}
 
 bool RobloxGameSessionSymbols::complete() const {
   return set_task_scheduler_background_mode != nullptr &&
@@ -914,5 +914,5 @@ const char* RobloxGameSessionResolutionStatusName(
   return "Unknown";
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

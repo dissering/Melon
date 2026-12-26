@@ -29,7 +29,6 @@
 #include <string>
 
 static void CheckProcSelf(std::set<std::string>& names) {
-  // We have a good idea of what should be in /proc/self.
   ASSERT_TRUE(names.find(".") != names.end());
   ASSERT_TRUE(names.find("..") != names.end());
   ASSERT_TRUE(names.find("cmdline") != names.end());
@@ -49,7 +48,6 @@ void ScanEntries(DirEntT** entries, int entry_count,
 }
 
 TEST(dirent, scandir_scandir64) {
-  // Get everything from /proc/self...
   dirent** entries;
   int entry_count = scandir("/proc/self", &entries, nullptr, alphasort);
   ASSERT_GE(entry_count, 0);
@@ -58,20 +56,16 @@ TEST(dirent, scandir_scandir64) {
   int entry_count64 = scandir64("/proc/self", &entries64, nullptr, alphasort64);
   ASSERT_EQ(entry_count, entry_count64);
 
-  // Turn the directory entries into a set and vector of the names.
   std::set<std::string> name_set;
   std::vector<std::string> unsorted_name_list;
   ScanEntries(entries, entry_count, name_set, unsorted_name_list);
 
-  // No duplicates.
   ASSERT_EQ(name_set.size(), unsorted_name_list.size());
 
-  // All entries sorted.
   std::vector<std::string> sorted_name_list(unsorted_name_list);
   std::sort(sorted_name_list.begin(), sorted_name_list.end());
   ASSERT_EQ(sorted_name_list, unsorted_name_list);
 
-  // scandir64 returned the same results as scandir.
   std::set<std::string> name_set64;
   std::vector<std::string> unsorted_name_list64;
   ScanEntries(entries64, entry_count64, name_set64, unsorted_name_list64);
@@ -82,7 +76,6 @@ TEST(dirent, scandir_scandir64) {
 }
 
 TEST(dirent, scandirat_scandirat64) {
-  // Get everything from /proc/self...
   dirent** entries;
   int entry_count = scandir("/proc/self", &entries, nullptr, alphasort);
   ASSERT_GE(entry_count, 0);
@@ -100,7 +93,6 @@ TEST(dirent, scandirat_scandirat64) {
 
   close(proc_fd);
 
-  // scandirat and scandirat64 should return the same results as scandir.
   std::set<std::string> name_set, name_set_at, name_set_at64;
   std::vector<std::string> unsorted_name_list, unsorted_name_list_at, unsorted_name_list_at64;
   ScanEntries(entries, entry_count, name_set, unsorted_name_list);
@@ -166,7 +158,6 @@ TEST(dirent, fdopendir) {
   ASSERT_STREQ(e->d_name, ".");
   ASSERT_EQ(closedir(d), 0);
 
-  // fdopendir(3) took ownership, so closedir(3) closed our fd.
   ASSERT_EQ(close(fd), -1);
   ASSERT_EQ(EBADF, errno);
 }
@@ -208,8 +199,6 @@ TEST(dirent, readdir) {
   while ((e = readdir(d)) != nullptr) {
     name_set.insert(e->d_name);
   }
-  // Reading to the end of the directory is not an error.
-  // readdir(3) returns NULL, but leaves errno as 0.
   ASSERT_EQ(0, errno);
   ASSERT_EQ(closedir(d), 0);
 
@@ -225,8 +214,6 @@ TEST(dirent, readdir64) {
   while ((e = readdir64(d)) != nullptr) {
     name_set.insert(e->d_name);
   }
-  // Reading to the end of the directory is not an error.
-  // readdir64(3) returns NULL, but leaves errno as 0.
   ASSERT_EQ(0, errno);
   ASSERT_EQ(closedir(d), 0);
 
@@ -243,8 +230,6 @@ TEST(dirent, readdir_r) {
   while (readdir_r(d, &storage, &e) == 0 && e != nullptr) {
     name_set.insert(e->d_name);
   }
-  // Reading to the end of the directory is not an error.
-  // readdir_r(3) returns NULL, but leaves errno as 0.
   ASSERT_EQ(0, errno);
   ASSERT_EQ(closedir(d), 0);
 
@@ -261,8 +246,6 @@ TEST(dirent, readdir64_r) {
   while (readdir64_r(d, &storage, &e) == 0 && e != nullptr) {
     name_set.insert(e->d_name);
   }
-  // Reading to the end of the directory is not an error.
-  // readdir64_r(3) returns NULL, but leaves errno as 0.
   ASSERT_EQ(0, errno);
   ASSERT_EQ(closedir(d), 0);
 
@@ -273,17 +256,14 @@ TEST(dirent, rewinddir) {
   DIR* d = opendir("/proc/self");
   ASSERT_TRUE(d != nullptr);
 
-  // Get all the names once...
   std::vector<std::string> pass1;
   dirent* e;
   while ((e = readdir(d)) != nullptr) {
     pass1.push_back(e->d_name);
   }
 
-  // ...rewind...
   rewinddir(d);
 
-  // ...and get all the names again.
   std::vector<std::string> pass2;
   while ((e = readdir(d)) != nullptr) {
     pass2.push_back(e->d_name);
@@ -291,7 +271,6 @@ TEST(dirent, rewinddir) {
 
   ASSERT_EQ(closedir(d), 0);
 
-  // We should have seen the same names in the same order both times.
   ASSERT_EQ(pass1.size(), pass2.size());
   for (size_t i = 0; i < pass1.size(); ++i) {
     ASSERT_EQ(pass1[i], pass2[i]);
@@ -311,12 +290,10 @@ TEST(dirent, seekdir_telldir) {
   while ((e = readdir(d)) != nullptr) {
     name_list.push_back(e->d_name);
     offset_list.push_back(telldir(d));
-    // Make sure telldir() point to the next entry.
     ASSERT_EQ(e->d_off, offset_list.back());
   }
 
   long end_offset = telldir(d);
-  // telldir() should not pass the end of the file.
   ASSERT_EQ(offset_list.back(), end_offset);
   offset_list.pop_back();
 
@@ -335,7 +312,6 @@ TEST(dirent, seekdir_telldir) {
     ASSERT_STREQ(name_list[i].c_str(), e->d_name);
   }
 
-  // Seek to the end, read NULL.
   seekdir(d, end_offset);
   ASSERT_EQ(end_offset, telldir(d));
   errno = 0;

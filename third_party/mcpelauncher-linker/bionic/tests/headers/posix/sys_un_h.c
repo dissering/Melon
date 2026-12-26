@@ -33,7 +33,7 @@
 static void sys_un_h() {
   TYPE(struct sockaddr_un);
   STRUCT_MEMBER(struct sockaddr_un, sa_family_t, sun_family);
-  STRUCT_MEMBER_ARRAY(struct sockaddr_un, char/*[]*/, sun_path);
+  STRUCT_MEMBER_ARRAY(struct sockaddr_un, char , sun_path);
 
   TYPE(sa_family_t);
 }

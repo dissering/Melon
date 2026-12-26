@@ -15,7 +15,7 @@ macro_rules! snapshot_impl {
         let $expr: $t = syn::parse_quote!(#tokens);
         let debug = crate::debug::Lite(&$expr);
         if !cfg!(miri) {
-            #[allow(clippy::needless_raw_string_hashes)] // https://github.com/mitsuhiko/insta/issues/389
+            #[allow(clippy::needless_raw_string_hashes)]
             {
                 insta::assert_debug_snapshot!(debug, @$snapshot);
             }

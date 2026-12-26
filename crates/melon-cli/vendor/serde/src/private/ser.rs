@@ -7,13 +7,10 @@ use self::content::{
     Content, ContentSerializer, SerializeStructVariantAsMapValue, SerializeTupleVariantAsMapValue,
 };
 
-/// Used to check that serde(getter) attributes return the expected type.
-/// Not public API.
 pub fn constrain<T: ?Sized>(t: &T) -> &T {
     t
 }
 
-/// Not public API.
 pub fn serialize_tagged_newtype<S, T>(
     serializer: S,
     type_ident: &'static str,
@@ -256,8 +253,6 @@ where
         _: &'static str,
         _: usize,
     ) -> Result<Self::SerializeTupleVariant, Self::Error> {
-        // Lack of push-based serialization means we need to buffer the content
-        // of the tuple variant, so it requires std.
         Err(self.bad_type(Unsupported::Enum))
     }
 
@@ -303,8 +298,6 @@ where
         _: &'static str,
         _: usize,
     ) -> Result<Self::SerializeStructVariant, Self::Error> {
-        // Lack of push-based serialization means we need to buffer the content
-        // of the struct variant, so it requires std.
         Err(self.bad_type(Unsupported::Enum))
     }
 
@@ -1254,7 +1247,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 pub struct FlatMapSerializeTupleVariantAsMapValue<'a, M: 'a> {
@@ -1299,7 +1291,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 pub struct FlatMapSerializeStructVariantAsMapValue<'a, M: 'a> {
@@ -1364,8 +1355,6 @@ impl Serialize for AdjacentlyTaggedEnumVariant {
     }
 }
 
-// Error when Serialize for a non_exhaustive remote enum encounters a variant
-// that is not recognized.
 pub struct CannotSerializeVariant<T>(pub T);
 
 #[cfg_attr(not(no_diagnostic_namespace), diagnostic::do_not_recommend)]

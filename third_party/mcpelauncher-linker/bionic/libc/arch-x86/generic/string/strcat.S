@@ -1,8 +1,3 @@
-/*	$OpenBSD: strcat.S,v 1.8 2005/08/07 11:30:38 espie Exp $ */
-/*
- * Written by J.T. Conklin <jtc@netbsd.org>.
- * Public domain.
- */
 
 #include <private/bionic_asm.h>
 
@@ -13,28 +8,23 @@
 #NO_APP
 #endif
 
-/*
- * NOTE: I've unrolled the loop eight times: large enough to make a
- * significant difference, and small enough not to totally trash the
- * cache.
- */
 
 ENTRY(strcat_generic)
-	pushl	%edi			/* save edi */
-	movl	8(%esp),%edi		/* dst address */
-	movl	12(%esp),%edx		/* src address */
-	pushl	%edi			/* push destination address */
+	pushl	%edi
+	movl	8(%esp),%edi
+	movl	12(%esp),%edx
+	pushl	%edi
 
-	cld				/* set search forward */
-	xorl	%eax,%eax		/* set search for null terminator */
-	movl	$-1,%ecx		/* set search for lots of characters */
-	repne				/* search! */
+	cld
+	xorl	%eax,%eax
+	movl	$-1,%ecx
+	repne
 	scasb
 
-	leal	-1(%edi),%ecx		/* correct dst address */
+	leal	-1(%edi),%ecx
 
 	.align 2,0x90
-L1:	movb	(%edx),%al		/* unroll loop, but not too much */
+L1:	movb	(%edx),%al
 	movb	%al,(%ecx)
 	testb	%al,%al
 	jz	L2
@@ -68,7 +58,7 @@ L1:	movb	(%edx),%al		/* unroll loop, but not too much */
 	addl	$8,%ecx
 	testb	%al,%al
 	jnz	L1
-L2:	popl	%eax			/* pop destination address */
-	popl	%edi			/* restore edi */
+L2:	popl	%eax
+	popl	%edi
 	ret
 END(strcat_generic)

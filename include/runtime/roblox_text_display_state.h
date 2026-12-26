@@ -43,10 +43,6 @@ struct RobloxTextOverlayGeometry {
   }
 };
 
-// Main-thread presentation owned by the host overlay. `display_utf8` is
-// sensitive for ordinary fields and contains only bullets for password types.
-// The destructor and move assignment wipe retained bytes before releasing
-// their storage.
 struct RobloxTextOverlayPresentation {
   RobloxTextOverlayPresentation() = default;
   ~RobloxTextOverlayPresentation();
@@ -92,8 +88,6 @@ Status BuildRobloxTextOverlayPresentation(
     const RobloxTextOverlayViewport& viewport,
     RobloxTextOverlayPresentation* presentation);
 
-// Applies show/update/hide events in generation order. Stale events are
-// harmless no-ops, which prevents a delayed hide from closing a newer field.
 class RobloxTextDisplayState final {
  public:
   RobloxTextDisplayState() = default;
@@ -114,7 +108,7 @@ class RobloxTextDisplayState final {
   RobloxTextOverlayPresentation presentation_;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_TEXT_DISPLAY_STATE_H_
+#endif

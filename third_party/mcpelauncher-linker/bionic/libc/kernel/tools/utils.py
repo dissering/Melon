@@ -1,4 +1,3 @@
-# common python utility routines for the Bionic tool scripts
 
 import commands
 import logging
@@ -31,8 +30,6 @@ def get_kernel_dir():
 
 def get_android_root():
     if "ANDROID_BUILD_TOP" in os.environ:
-        # Verify that the current directory is in the root.
-        # If not, then print an error.
         cwd = os.getcwd()
         root = os.environ["ANDROID_BUILD_TOP"]
         if len(cwd) < len(root) or not root == cwd[:len(root)]:
@@ -57,7 +54,6 @@ def create_file_path(path):
     dirs = []
     while 1:
         parent = os.path.dirname(path)
-        #print "parent: %s <- %s" % (parent, path)
         if parent == "/" or parent == "":
             break
         dirs.append(parent)
@@ -65,7 +61,6 @@ def create_file_path(path):
 
     dirs.reverse()
     for dir in dirs:
-        #print "dir %s" % dir
         if os.path.isdir(dir):
             continue
         os.mkdir(dir)
@@ -79,12 +74,10 @@ class BatchFileUpdater:
         self.new_data  = {}
 
     def readFile(self,path):
-        #path = os.path.realpath(path)
         if os.path.exists(path):
             self.old_files.add(path)
 
     def readDir(self,path):
-        #path = os.path.realpath(path)
         for root, dirs, files in os.walk(path):
             for f in files:
                 dst = "%s/%s" % (root,f)
@@ -94,7 +87,6 @@ class BatchFileUpdater:
         """edit a destination file. if the file is not mapped from a source,
            it will be added. return 0 if the file content wasn't changed,
            1 if it was edited, or 2 if the file is new"""
-        #dst = os.path.realpath(dst)
         result = 1
         if os.path.exists(dst):
             f = open(dst, "r")

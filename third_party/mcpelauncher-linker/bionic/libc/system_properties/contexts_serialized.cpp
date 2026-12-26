@@ -44,7 +44,6 @@
 bool ContextsSerialized::InitializeContextNodes() {
   auto num_context_nodes = property_info_area_file_->num_contexts();
   auto context_nodes_mmap_size = sizeof(ContextNode) * num_context_nodes;
-  // We want to avoid malloc in system properties, so we take an anonymous map instead (b/31659220).
   void* const map_result = mmap(nullptr, context_nodes_mmap_size, PROT_READ | PROT_WRITE,
                                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   if (map_result == MAP_FAILED) {
@@ -135,9 +134,6 @@ prop_area* ContextsSerialized::GetPropAreaForName(const char* name) {
   }
   auto* context_node = &context_nodes_[index];
   if (!context_node->pa()) {
-    // We explicitly do not check no_access_ in this case because unlike the
-    // case of foreach(), we want to generate an selinux audit for each
-    // non-permitted property access in this function.
     context_node->Open(false, nullptr);
   }
   return context_node->pa();

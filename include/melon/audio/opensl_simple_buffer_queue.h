@@ -32,10 +32,6 @@ struct OpenSlSimpleBufferQueueStats {
   std::size_t pending_buffers = 0;
 };
 
-// Minimal AndroidSimpleBufferQueue-to-AudioSink adapter. It does
-// not fabricate an OpenSL engine, mixer, recorder, or resampler. The adapter
-// owns the sink, retains each borrowed OpenSL buffer until the sink releases
-// it, and dispatches OpenSL callbacks outside all queue/device locks.
 class OpenSlSimpleBufferQueueAdapter final {
  public:
   static Status Create(
@@ -65,6 +61,6 @@ class OpenSlSimpleBufferQueueAdapter final {
   std::shared_ptr<State> state_;
 };
 
-}  // namespace melon::audio
+}
 
-#endif  // MELON_AUDIO_OPENSL_SIMPLE_BUFFER_QUEUE_H_
+#endif

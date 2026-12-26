@@ -21,5 +21,5 @@ void CopyStringRegion(jstring str, jsize start, jsize length, jchar* output);
 void CopyStringModifiedUtf8Region(jstring str, jsize start, jsize length,
                                   char* output);
 
-}  // namespace jnivm::internal
+}
 #endif

@@ -1,4 +1,3 @@
-/*	$OpenBSD: wbuf.c,v 1.13 2015/08/31 02:53:57 guenther Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -35,24 +34,12 @@
 #include <errno.h>
 #include "local.h"
 
-/*
- * Write the given character into the (probably full) buffer for
- * the given file.  Flush the buffer out if it is or becomes full,
- * or if c=='\n' and the file is line buffered.
- */
 int
 __swbuf(int c, FILE *fp)
 {
 	int n;
 
 	_SET_ORIENTATION(fp, -1);
-	/*
-	 * In case we cannot write, or longjmp takes us out early,
-	 * make sure _w is 0 (if fully- or un-buffered) or -_bf._size
-	 * (if line buffered) so that we will get called again.
-	 * If we did not do this, a sufficient number of putc()
-	 * calls might wrap _w from negative to positive.
-	 */
 	fp->_w = fp->_lbfsize;
 	if (cantwrite(fp)) {
 		errno = EBADF;
@@ -60,15 +47,6 @@ __swbuf(int c, FILE *fp)
 	}
 	c = (unsigned char)c;
 
-	/*
-	 * If it is completely full, flush it out.  Then, in any case,
-	 * stuff c into the buffer.  If this causes the buffer to fill
-	 * completely, or if c is '\n' and the file is line buffered,
-	 * flush it (perhaps a second time).  The second flush will always
-	 * happen on unbuffered streams, where _bf._size==1; __sflush()
-	 * guarantees that putc() will always call wbuf() by setting _w
-	 * to 0, so we need not do anything else.
-	 */
 	n = fp->_p - fp->_bf._base;
 	if (n >= fp->_bf._size) {
 		if (__sflush(fp))

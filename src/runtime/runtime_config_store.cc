@@ -21,9 +21,6 @@ namespace melon {
 namespace runtime {
 namespace {
 
-// Validation reads the file alone. With the process environment, a variable
-// such as MELON_GRAPHICS_BACKEND would replace the file's value and hide
-// a bad one.
 class NoEnvironment final : public Environment {
  public:
   std::optional<std::string> Get(std::string_view) const override {
@@ -52,18 +49,13 @@ bool WriteAll(int file, std::string_view contents) {
   return true;
 }
 
-// Reads `path` as text. When `missing` is not null, a file that does not
-// exist reads as empty text and sets it. At most one byte more than `limit`
-// is read.
 RuntimeConfigText ReadText(const std::filesystem::path& path, bool* missing,
                            std::size_t limit = kNoReadLimit) {
   RuntimeConfigText result;
-  // Errors name the file, since more than one file is read this way.
   const std::string name = path.filename().string() + ": ";
   if (missing != nullptr) {
     *missing = false;
   }
-  // O_NONBLOCK keeps a named pipe at this path from blocking the open.
   const int file =
       open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
   if (file < 0) {
@@ -87,7 +79,6 @@ RuntimeConfigText ReadText(const std::filesystem::path& path, bool* missing,
     if (result.text.size() > limit) {
       break;
     }
-    // One byte past the limit shows that the file is larger.
     const std::size_t room = limit - result.text.size();
     const ssize_t count = read(
         file, buffer, room < sizeof(buffer) ? room + 1 : sizeof(buffer));
@@ -108,8 +99,6 @@ RuntimeConfigText ReadText(const std::filesystem::path& path, bool* missing,
   return result;
 }
 
-// Publishes `text` as `config_file` once `check` accepts it. `may_be_missing`
-// lets the save create the file.
 RuntimeConfigSaveResult Save(const std::filesystem::path& config_file,
                              std::string_view original, std::string_view text,
                              bool may_be_missing, const TextFileCheck& check) {
@@ -120,7 +109,6 @@ RuntimeConfigSaveResult Save(const std::filesystem::path& config_file,
   }
   const std::string name = config_file.filename().string() + ": ";
   bool missing = false;
-  // A file longer than `original` has changed, so no more of it is read.
   const RuntimeConfigText current = ReadText(
       config_file, may_be_missing ? &missing : nullptr, original.size());
   if (!current) {
@@ -164,7 +152,6 @@ RuntimeConfigSaveResult Save(const std::filesystem::path& config_file,
     return result;
   }
 
-  // The bytes that would be published are the bytes that get checked.
   result.error = check(temporary_path.data());
   if (!result.error.empty()) {
     discard_temporary();
@@ -176,8 +163,6 @@ RuntimeConfigSaveResult Save(const std::filesystem::path& config_file,
     discard_temporary();
     return result;
   }
-  // The rename is what a reader sees. Flushing the directory only makes it
-  // survive a power cut, so a failure here does not undo the save.
   const int directory =
       open(parent.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY);
   if (directory >= 0) {
@@ -187,7 +172,7 @@ RuntimeConfigSaveResult Save(const std::filesystem::path& config_file,
   return result;
 }
 
-}  // namespace
+}
 
 RuntimeConfigText ReadRuntimeConfigText(
     const std::filesystem::path& config_file) {
@@ -211,9 +196,6 @@ RuntimeConfigSaveResult SaveRuntimeConfigString(
 RuntimeConfigSaveResult SaveRuntimeConfigText(
     const std::filesystem::path& config_file, std::string_view original,
     std::string_view text) {
-  // Settings the file already had that this build leaves out, such as ones a
-  // nightly build wrote, may stay as they are. A save that adds or changes
-  // one is refused. Save() refuses unless the file still holds `original`.
   std::vector<std::pair<std::string, std::string>> already_ignored;
   for (const IgnoredConfigKey& ignored :
        LoadRuntimeConfigText(NoEnvironment(), original).ignored) {
@@ -248,5 +230,5 @@ RuntimeConfigSaveResult SaveCheckedTextFile(const std::filesystem::path& file,
   return Save(file, original, text, true, check);
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

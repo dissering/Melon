@@ -16,16 +16,12 @@ namespace runtime {
 namespace {
 
 constexpr std::string_view kTraceFormat = "status:%d %s bodySize:%zu";
-// 0x25c bytes in build 20836, 0x260 in 22294.
 constexpr std::size_t kMaxBodyReadDistance = 0x400;
-// mov r15,rax; lea rax,[rip+cap]; movsxd r12,[rax] in build 22294.
 constexpr std::size_t kMaxCompareDistance = 24;
-// The response fields, as 2.742 through 2.748 lay them out.
 constexpr std::uint8_t kBodyOffset = 0x48;
 constexpr std::size_t kStatusOffset = 0x18;
 constexpr std::size_t kTransportErrorOffset = 0x88;
 constexpr std::size_t kMaxLoggedBytes = 300;
-// Distinct bodies remembered; later ones are logged every time.
 constexpr std::size_t kMaxSeen = 64;
 
 struct GuestBytes {
@@ -89,7 +85,6 @@ std::optional<std::uintptr_t> FindTraceFormat(
   return std::nullopt;
 }
 
-// The `lea r64,[rip+disp32]` instructions that load `target`.
 std::vector<std::uintptr_t> RipLeasOf(const CursorHookSegment& code,
                                       std::uintptr_t target) {
   std::vector<std::uintptr_t> leas;
@@ -114,7 +109,6 @@ std::vector<std::uintptr_t> RipLeasOf(const CursorHookSegment& code,
   return leas;
 }
 
-// cmp rdx,r64 in either encoding.
 bool ComparesRdx(const std::uint8_t* code) {
   if ((code[0] == 0x48 || code[0] == 0x4C) && code[1] == 0x39 &&
       (code[2] & 0xC7) == 0xC2) {
@@ -124,7 +118,6 @@ bool ComparesRdx(const std::uint8_t* code) {
          (code[2] & 0xF8) == 0xD0;
 }
 
-// lea rdi,[reg+0x48]; call rel32; then cmp rdx,... within reach.
 std::optional<HttpFailureBodyCall> BodyReadAfter(
     const std::vector<CursorHookSegment>& segments,
     const CursorHookSegment& code, std::size_t from) {
@@ -159,7 +152,7 @@ std::optional<HttpFailureBodyCall> BodyReadAfter(
   return std::nullopt;
 }
 
-}  // namespace
+}
 
 std::optional<HttpFailureBodyCall> LocateHttpFailureBodyCall(
     const std::vector<CursorHookSegment>& segments, std::string* error) {
@@ -281,5 +274,5 @@ bool InstallRobloxHttpFailureBodyHook(std::uintptr_t image_base,
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

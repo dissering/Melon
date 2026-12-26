@@ -20,12 +20,8 @@ namespace window {
 
 namespace {
 
-// Ends when the queued frames do. 250 ms was too short for four 66 ms frames.
 constexpr std::chrono::milliseconds kCenterWarpWait{500};
 
-// ClearQuery may be called by teardown reached from the native query itself.
-// Such a call owns the in-flight marker and must not wait for its own stack to
-// unwind.
 thread_local WindowPointerCaptureOwner* t_pointer_query_owner = nullptr;
 
 struct X11GrabApi {
@@ -99,7 +95,7 @@ void GrabX11PointerWhileButtonHeld(SDL_Window* window) {
   }
 }
 
-}  // namespace
+}
 
 WindowPointerCaptureOwner::WindowPointerCaptureOwner(
     PointerCaptureBackend* backend, FrameCounter presented_frames,
@@ -224,9 +220,6 @@ bool WindowPointerCaptureOwner::Pump(bool text_input_active) {
       right_drag_active && !text_input_active &&
       (right_drag_panning_ || (query_ok && mouse_lock.current_position));
   right_drag_capturing_ = right_drag_active && !text_input_active;
-  // Roblox can keep Shift Lock active while chat has text focus. Honor that
-  // native lock so camera motion stays relative and cannot leave the window.
-  // Text editing only suppresses the host's fallback RMB camera capture.
   const bool position_lock_reported =
       query_ok && mouse_lock.reports_current_position &&
       mouse_lock.current_position && !mouse_lock.center &&
@@ -253,9 +246,6 @@ bool WindowPointerCaptureOwner::Pump(bool text_input_active) {
   const bool capture_requested =
       native_capture_active || position_lock_active_ ||
       (right_drag_active && !text_input_active);
-  // When capture is released, Roblox still draws its own cursor. Show the
-  // system pointer only when the native client cannot provide one, or when
-  // Roblox reports a stock cursor the desktop has its own shape for.
   const std::pair<CursorShape, CursorImagePtr> uncaptured_cursor =
       client_active ? CurrentRobloxCursor()
                     : std::pair<CursorShape, CursorImagePtr>{
@@ -269,17 +259,13 @@ bool WindowPointerCaptureOwner::Pump(bool text_input_active) {
     shows_roblox_cursor = client_active;
   } else {
     center_pointer = native_capture_active;
-    // Not cursor_, which is the unfocused arrow on a refocusing click.
     if (!captured_) {
       std::tie(capture_cursor_, capture_cursor_image_) = uncaptured_cursor;
     }
     if (backend_ != nullptr && backend_->ShowsCursorWhileCaptured()) {
       if (native_capture_active) {
-        // First person and shift lock draw the cursor at the center, so the
-        // desktop one goes there and follows what Roblox reports.
         std::tie(cursor, image) = uncaptured_cursor;
       } else {
-        // An RMB drag keeps a desktop cursor that was already showing.
         cursor = capture_cursor_;
         image = capture_cursor_image_;
       }
@@ -324,7 +310,6 @@ bool WindowPointerCaptureOwner::OnRightButton(
   if (pressed) {
     focused_ = true;
   }
-  // A capture that starts later in the hold anchors where the pointer is then.
   const bool anchor =
       pressed && backend_ != nullptr && !right_button_held_ && !captured_;
   if (anchor) backend_->SetPressAnchor(position);
@@ -363,7 +348,6 @@ bool WindowPointerCaptureOwner::OnFocusLost() {
   right_release_hold_ = false;
   position_lock_pending_ = false;
   position_lock_active_ = false;
-  // The pointer now belongs to whichever window took focus.
   return Apply(false, CursorShape::kArrow, nullptr, false, false);
 }
 
@@ -394,7 +378,6 @@ bool WindowPointerCaptureOwner::Apply(bool capture, CursorShape cursor,
     cursor_image_.reset();
     return !capture && cursor == CursorShape::kArrow;
   }
-  // Read before the backend warps, so the warp's event is not older.
   const std::uint64_t applied_ms = NowMs();
   if (backend_->Apply(capture, cursor, image, center_pointer,
                       restore_pointer)) {
@@ -417,7 +400,6 @@ bool WindowPointerCaptureOwner::Apply(bool capture, CursorShape cursor,
     } else if (capture_changed) {
       std::fprintf(stderr, "  [input] SDL relative pointer capture released\n");
     }
-    // Shape changes follow every hover, so only visibility is logged.
     if (visibility_changed) {
       std::fprintf(stderr, "  [input] SDL system cursor %s\n",
                    cursor != CursorShape::kHidden ? "shown" : "hidden");
@@ -437,8 +419,6 @@ bool WindowPointerCaptureOwner::Apply(bool capture, CursorShape cursor,
 }
 
 bool SdlPointerCaptureBackend::ShowsCursorWhileCaptured() const {
-  // Wayland locks the pointer in place for relative mode. Other drivers
-  // confine it to the window center, where a shown cursor would jump.
   const char* driver = SDL_GetCurrentVideoDriver();
   return driver != nullptr && std::strcmp(driver, "wayland") == 0;
 }
@@ -468,7 +448,6 @@ void* SdlPointerCaptureBackend::CursorFor(CursorShape cursor,
     if (created == nullptr) {
       return nullptr;
     }
-    // Games that animate their cursor swap pictures every few frames.
     constexpr std::size_t kMaxCustomCursors = 16;
     if (custom_cursors_.size() >= kMaxCustomCursors) {
       const auto oldest = std::find_if(
@@ -500,23 +479,18 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, CursorShape cursor,
     return false;
   }
 
-  // Only for centering: any other warp goes where the locked pointer already is.
   const bool wait_to_center = relative_mode && center_pointer &&
                               !pointer_centered_ && !center_wait_spent_ &&
                               ShowsCursorWhileCaptured() &&
                               MelonRunsOnNiri();
   const auto wait_deadline = std::chrono::steady_clock::now() + kCenterWarpWait;
-  // Leaving relative mode makes SDL warp the pointer, which commits the
-  // window surface on Wayland compositors without wp_pointer_warp_v1.
   HostSurfaceCommitGate::MainThreadScope commit_scope(
       ProcessHostSurfaceCommitGate(),
       wait_to_center ? kCenterWarpWait
                      : HostSurfaceCommitGate::kMainThreadWait);
-  // Read whenever relative mode or the cursor changes, so it is set first.
   SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_CURSOR_VISIBLE,
               relative_mode && cursor != CursorShape::kHidden ? "1" : "0");
   if (wait_to_center) {
-    // A refused lock is retried on every pump; those retries must not wait.
     center_wait_spent_ = true;
     if (commit_scope.owns_lock()) {
       MelonWaitForSurfaceCommits(
@@ -527,8 +501,6 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, CursorShape cursor,
     }
   }
   if (relative_mode && !relative_mode_) {
-    // The press point, not the current state: later motion in the same event
-    // batch has already moved SDL's pointer.
     if (press_anchor_) {
       capture_anchor_x_ = press_anchor_->x;
       capture_anchor_y_ = press_anchor_->y;
@@ -537,24 +509,17 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, CursorShape cursor,
     }
     capture_anchor_valid_ = true;
     anchor_centered_ = false;
-    // KWin keeps the last warp as the place to drop the pointer when a lock
-    // ends, and ends this lock before the release warp counts. Warp to the
-    // anchor now, where the pointer already is, so that place is this one.
     if (ShowsCursorWhileCaptured()) {
       SDL_WarpMouseInWindow(window, capture_anchor_x_, capture_anchor_y_);
     }
     SDL_SetWindowMouseGrab(window, true);
     GrabX11PointerWhileButtonHeld(window);
   }
-  // Before relative mode starts: Wayland then locks the pointer where it is.
   if (relative_mode && center_pointer && !pointer_centered_) {
     int width = 0;
     int height = 0;
     if (SDL_GetWindowSize(window, &width, &height)) {
       SDL_WarpMouseInWindow(window, width / 2.0f, height / 2.0f);
-      // Shift lock or first person can start during an RMB camera drag.
-      // SDL only records a warp made in relative mode, and moves the pointer
-      // to it as relative mode ends, so leave and re-enter to relock there.
       if (relative_mode_ && SDL_SetWindowRelativeMouseMode(window, false) &&
           !SDL_SetWindowRelativeMouseMode(window, true)) {
         relative_mode_ = false;
@@ -578,8 +543,6 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, CursorShape cursor,
   const bool restore = restore_pointer && !relative_mode && relative_mode_ &&
                        capture_anchor_valid_;
   if (restore) {
-    // SDL requires the warp before relative mode is disabled. This preserves
-    // the desktop pointer position across Roblox's transient RMB camera drag.
     int width = 0;
     int height = 0;
     if (SDL_GetWindowSize(window, &width, &height) && width > 0 &&
@@ -624,7 +587,6 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, CursorShape cursor,
   if (wanted == nullptr && cursor == CursorShape::kCustom) {
     wanted = CursorFor(CursorShape::kArrow, nullptr);
   }
-  // A desktop without the shape keeps the cursor SDL already shows.
   if (wanted != nullptr && wanted != current_cursor_ &&
       SDL_SetCursor(static_cast<SDL_Cursor*>(wanted))) {
     current_cursor_ = wanted;
@@ -632,5 +594,5 @@ bool SdlPointerCaptureBackend::Apply(bool relative_mode, CursorShape cursor,
   return SDL_ShowCursor();
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

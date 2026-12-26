@@ -22,34 +22,10 @@
 #include <utility>
 #include <variant>
 
-// android::base::expected is an Android implementation of the std::expected
-// proposal.
-// http://www.open-std.org/jtc1/sc22/wg21/docs/papers/2018/p0323r7.html
-//
-// Usage:
-// using android::base::expected;
-// using android::base::unexpected;
-//
-// expected<double,std::string> safe_divide(double i, double j) {
-//   if (j == 0) return unexpected("divide by zero");
-//   else return i / j;
-// }
-//
-// void test() {
-//   auto q = safe_divide(10, 0);
-//   if (q) { printf("%f\n", q.value()); }
-//   else { printf("%s\n", q.error().c_str()); }
-// }
-//
-// When the proposal becomes part of the standard and is implemented by
-// libcxx, this will be removed and android::base::expected will be
-// type alias to std::expected.
-//
 
 namespace android {
 namespace base {
 
-// Synopsis
 template<class T, class E>
     class expected;
 
@@ -69,19 +45,15 @@ struct unexpect_t {
 };
 inline constexpr unexpect_t unexpect{};
 
-// macros for SFINAE
 #define _ENABLE_IF(...) \
   , std::enable_if_t<(__VA_ARGS__)>* = nullptr
 
-// Define NODISCARD_EXPECTED to prevent expected<T,E> from being
-// ignored when used as a return value. This is off by default.
 #ifdef NODISCARD_EXPECTED
 #define _NODISCARD_ [[nodiscard]]
 #else
 #define _NODISCARD_
 #endif
 
-// Class expected
 template<class T, class E>
 class _NODISCARD_ expected {
  public:
@@ -92,7 +64,6 @@ class _NODISCARD_ expected {
   template<class U>
   using rebind = expected<U, error_type>;
 
-  // constructors
   constexpr expected() = default;
   constexpr expected(const expected& rhs) = default;
   constexpr expected(expected&& rhs) noexcept = default;
@@ -109,9 +80,8 @@ class _NODISCARD_ expected {
     !std::is_convertible_v<const expected<U, G>&, T> &&
     !std::is_convertible_v<const expected<U, G>&&, T> &&
     !(!std::is_convertible_v<const U&, T> ||
-     !std::is_convertible_v<const G&, E>) /* non-explicit */
+     !std::is_convertible_v<const G&, E>)
   )>
-  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr expected(const expected<U, G>& rhs) {
     if (rhs.has_value()) var_ = rhs.value();
     else var_ = unexpected(rhs.error());
@@ -129,7 +99,7 @@ class _NODISCARD_ expected {
     !std::is_convertible_v<const expected<U, G>&, T> &&
     !std::is_convertible_v<const expected<U, G>&&, T> &&
     (!std::is_convertible_v<const U&, T> ||
-     !std::is_convertible_v<const G&, E>) /* explicit */
+     !std::is_convertible_v<const G&, E>)
   )>
   constexpr explicit expected(const expected<U, G>& rhs) {
     if (rhs.has_value()) var_ = rhs.value();
@@ -148,9 +118,8 @@ class _NODISCARD_ expected {
     !std::is_convertible_v<const expected<U, G>&, T> &&
     !std::is_convertible_v<const expected<U, G>&&, T> &&
     !(!std::is_convertible_v<const U&, T> ||
-     !std::is_convertible_v<const G&, E>) /* non-explicit */
+     !std::is_convertible_v<const G&, E>)
   )>
-  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr expected(expected<U, G>&& rhs) {
     if (rhs.has_value()) var_ = std::move(rhs.value());
     else var_ = unexpected(std::move(rhs.error()));
@@ -168,7 +137,7 @@ class _NODISCARD_ expected {
     !std::is_convertible_v<const expected<U, G>&, T> &&
     !std::is_convertible_v<const expected<U, G>&&, T> &&
     (!std::is_convertible_v<const U&, T> ||
-     !std::is_convertible_v<const G&, E>) /* explicit */
+     !std::is_convertible_v<const G&, E>)
   )>
   constexpr explicit expected(expected<U, G>&& rhs) {
     if (rhs.has_value()) var_ = std::move(rhs.value());
@@ -180,9 +149,8 @@ class _NODISCARD_ expected {
                 !std::is_same_v<std::remove_cv_t<std::remove_reference_t<U>>, std::in_place_t> &&
                 !std::is_same_v<expected<T, E>, std::remove_cv_t<std::remove_reference_t<U>>> &&
                 !std::is_same_v<unexpected<E>, std::remove_cv_t<std::remove_reference_t<U>>> &&
-                std::is_convertible_v<U&&, T> /* non-explicit */
+                std::is_convertible_v<U&&, T>
                 )>
-  // NOLINTNEXTLINE(google-explicit-constructor,bugprone-forwarding-reference-overload)
   constexpr expected(U&& v) : var_(std::in_place_index<0>, std::forward<U>(v)) {}
 
   template <class U = T _ENABLE_IF(
@@ -190,37 +158,34 @@ class _NODISCARD_ expected {
                 !std::is_same_v<std::remove_cv_t<std::remove_reference_t<U>>, std::in_place_t> &&
                 !std::is_same_v<expected<T, E>, std::remove_cv_t<std::remove_reference_t<U>>> &&
                 !std::is_same_v<unexpected<E>, std::remove_cv_t<std::remove_reference_t<U>>> &&
-                !std::is_convertible_v<U&&, T> /* explicit */
+                !std::is_convertible_v<U&&, T>
                 )>
-  // NOLINTNEXTLINE(bugprone-forwarding-reference-overload)
   constexpr explicit expected(U&& v) : var_(std::in_place_index<0>, T(std::forward<U>(v))) {}
 
   template<class G = E _ENABLE_IF(
     std::is_constructible_v<E, const G&> &&
-    std::is_convertible_v<const G&, E> /* non-explicit */
+    std::is_convertible_v<const G&, E>
   )>
-  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr expected(const unexpected<G>& e)
   : var_(std::in_place_index<1>, e.value()) {}
 
   template<class G = E _ENABLE_IF(
     std::is_constructible_v<E, const G&> &&
-    !std::is_convertible_v<const G&, E> /* explicit */
+    !std::is_convertible_v<const G&, E>
   )>
   constexpr explicit expected(const unexpected<G>& e)
   : var_(std::in_place_index<1>, E(e.value())) {}
 
   template<class G = E _ENABLE_IF(
     std::is_constructible_v<E, G&&> &&
-    std::is_convertible_v<G&&, E> /* non-explicit */
+    std::is_convertible_v<G&&, E>
   )>
-  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr expected(unexpected<G>&& e)
   : var_(std::in_place_index<1>, std::move(e.value())) {}
 
   template<class G = E _ENABLE_IF(
     std::is_constructible_v<E, G&&> &&
-    !std::is_convertible_v<G&&, E> /* explicit */
+    !std::is_convertible_v<G&&, E>
   )>
   constexpr explicit expected(unexpected<G>&& e)
   : var_(std::in_place_index<1>, E(std::move(e.value()))) {}
@@ -249,19 +214,10 @@ class _NODISCARD_ expected {
   constexpr explicit expected(unexpect_t, std::initializer_list<U> il, Args&&... args)
   : var_(unexpected_type(il, std::forward<Args>(args)...)) {}
 
-  // destructor
   ~expected() = default;
 
-  // assignment
-  // Note: SFNAIE doesn't work here because assignment operator should be
-  // non-template. We could workaround this by defining a templated parent class
-  // having the assignment operator. This incomplete implementation however
-  // doesn't allow us to copy assign expected<T,E> even when T is non-copy
-  // assignable. The copy assignment will fail by the underlying std::variant
-  // anyway though the error message won't be clear.
   expected& operator=(const expected& rhs) = default;
 
-  // Note for SFNAIE above applies to here as well
   expected& operator=(expected&& rhs) noexcept(
       std::is_nothrow_move_assignable_v<T>&& std::is_nothrow_move_assignable_v<E>) = default;
 
@@ -291,7 +247,6 @@ class _NODISCARD_ expected {
     return *this;
   }
 
-  // modifiers
   template<class... Args _ENABLE_IF(
     std::is_nothrow_constructible_v<T, Args...>
   )>
@@ -308,7 +263,6 @@ class _NODISCARD_ expected {
     return value();
   }
 
-  // swap
   template<typename U = T, typename = std::enable_if_t<(
     std::is_swappable_v<U> &&
     std::is_swappable_v<E> &&
@@ -322,7 +276,6 @@ class _NODISCARD_ expected {
     var_.swap(rhs.var_);
   }
 
-  // observers
   constexpr const T* operator->() const { return std::addressof(value()); }
   constexpr T* operator->() { return std::addressof(value()); }
   constexpr const T& operator*() const& { return value(); }
@@ -362,13 +315,11 @@ class _NODISCARD_ expected {
     else return static_cast<T>(std::forward<U>(v));
   }
 
-  // expected equality operators
   template<class T1, class E1, class T2, class E2>
   friend constexpr bool operator==(const expected<T1, E1>& x, const expected<T2, E2>& y);
   template<class T1, class E1, class T2, class E2>
   friend constexpr bool operator!=(const expected<T1, E1>& x, const expected<T2, E2>& y);
 
-  // Comparison with unexpected<E>
   template<class T1, class E1, class E2>
   friend constexpr bool operator==(const expected<T1, E1>&, const unexpected<E2>&);
   template<class T1, class E1, class E2>
@@ -378,7 +329,6 @@ class _NODISCARD_ expected {
   template<class T1, class E1, class E2>
   friend constexpr bool operator!=(const unexpected<E2>&, const expected<T1, E1>&);
 
-  // Specialized algorithms
   template<class T1, class E1>
   friend void swap(expected<T1, E1>&, expected<T1, E1>&) noexcept;
 
@@ -398,7 +348,6 @@ constexpr bool operator!=(const expected<T1, E1>& x, const expected<T2, E2>& y) 
   return !(x == y);
 }
 
-// Comparison with unexpected<E>
 template<class T1, class E1, class E2>
 constexpr bool operator==(const expected<T1, E1>& x, const unexpected<E2>& y) {
   return !x.has_value() && (x.error() == y.value());
@@ -423,23 +372,21 @@ class _NODISCARD_ expected<void, E> {
   using error_type = E;
   using unexpected_type = unexpected<E>;
 
-  // constructors
   constexpr expected() = default;
   constexpr expected(const expected& rhs) = default;
   constexpr expected(expected&& rhs) noexcept = default;
 
   template<class U, class G _ENABLE_IF(
     std::is_void_v<U> &&
-    std::is_convertible_v<const G&, E> /* non-explicit */
+    std::is_convertible_v<const G&, E>
   )>
-  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr expected(const expected<U, G>& rhs) {
     if (!rhs.has_value()) var_ = unexpected(rhs.error());
   }
 
   template<class U, class G _ENABLE_IF(
     std::is_void_v<U> &&
-    !std::is_convertible_v<const G&, E> /* explicit */
+    !std::is_convertible_v<const G&, E>
   )>
   constexpr explicit expected(const expected<U, G>& rhs) {
     if (!rhs.has_value()) var_ = unexpected(rhs.error());
@@ -447,16 +394,15 @@ class _NODISCARD_ expected<void, E> {
 
   template<class U, class G _ENABLE_IF(
     std::is_void_v<U> &&
-    std::is_convertible_v<const G&&, E> /* non-explicit */
+    std::is_convertible_v<const G&&, E>
   )>
-  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr expected(expected<U, G>&& rhs) {
     if (!rhs.has_value()) var_ = unexpected(std::move(rhs.error()));
   }
 
   template<class U, class G _ENABLE_IF(
     std::is_void_v<U> &&
-    !std::is_convertible_v<const G&&, E> /* explicit */
+    !std::is_convertible_v<const G&&, E>
   )>
   constexpr explicit expected(expected<U, G>&& rhs) {
     if (!rhs.has_value()) var_ = unexpected(std::move(rhs.error()));
@@ -464,30 +410,28 @@ class _NODISCARD_ expected<void, E> {
 
   template<class G = E _ENABLE_IF(
     std::is_constructible_v<E, const G&> &&
-    std::is_convertible_v<const G&, E> /* non-explicit */
+    std::is_convertible_v<const G&, E>
   )>
-  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr expected(const unexpected<G>& e)
   : var_(std::in_place_index<1>, e.value()) {}
 
   template<class G = E _ENABLE_IF(
     std::is_constructible_v<E, const G&> &&
-    !std::is_convertible_v<const G&, E> /* explicit */
+    !std::is_convertible_v<const G&, E>
   )>
   constexpr explicit expected(const unexpected<G>& e)
   : var_(std::in_place_index<1>, E(e.value())) {}
 
   template<class G = E _ENABLE_IF(
     std::is_constructible_v<E, G&&> &&
-    std::is_convertible_v<G&&, E> /* non-explicit */
+    std::is_convertible_v<G&&, E>
   )>
-  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr expected(unexpected<G>&& e)
   : var_(std::in_place_index<1>, std::move(e.value())) {}
 
   template<class G = E _ENABLE_IF(
     std::is_constructible_v<E, G&&> &&
-    !std::is_convertible_v<G&&, E> /* explicit */
+    !std::is_convertible_v<G&&, E>
   )>
   constexpr explicit expected(unexpected<G>&& e)
   : var_(std::in_place_index<1>, E(std::move(e.value()))) {}
@@ -509,19 +453,10 @@ class _NODISCARD_ expected<void, E> {
   constexpr explicit expected(unexpect_t, std::initializer_list<U> il, Args&&... args)
   : var_(unexpected_type(il, std::forward<Args>(args)...)) {}
 
-  // destructor
   ~expected() = default;
 
-  // assignment
-  // Note: SFNAIE doesn't work here because assignment operator should be
-  // non-template. We could workaround this by defining a templated parent class
-  // having the assignment operator. This incomplete implementation however
-  // doesn't allow us to copy assign expected<T,E> even when T is non-copy
-  // assignable. The copy assignment will fail by the underlying std::variant
-  // anyway though the error message won't be clear.
   expected& operator=(const expected& rhs) = default;
 
-  // Note for SFNAIE above applies to here as well
   expected& operator=(expected&& rhs) noexcept(std::is_nothrow_move_assignable_v<E>) = default;
 
   template<class G = E>
@@ -539,12 +474,10 @@ class _NODISCARD_ expected<void, E> {
     return *this;
   }
 
-  // modifiers
   void emplace() {
     var_ = std::monostate();
   }
 
-  // swap
   template<typename = std::enable_if_t<
     std::is_swappable_v<E>>
   >
@@ -552,7 +485,6 @@ class _NODISCARD_ expected<void, E> {
     var_.swap(rhs.var_);
   }
 
-  // observers
   constexpr explicit operator bool() const noexcept { return has_value(); }
   constexpr bool has_value() const noexcept { return var_.index() == 0; }
   constexpr bool ok() const noexcept { return has_value(); }
@@ -564,11 +496,9 @@ class _NODISCARD_ expected<void, E> {
   constexpr const E&& error() const&& { return std::move(std::get<unexpected_type>(var_)).value(); }
   constexpr E&& error() && { return std::move(std::get<unexpected_type>(var_)).value(); }
 
-  // expected equality operators
   template<class E1, class E2>
   friend constexpr bool operator==(const expected<void, E1>& x, const expected<void, E2>& y);
 
-  // Specialized algorithms
   template<class T1, class E1>
   friend void swap(expected<T1, E1>&, expected<T1, E1>&) noexcept;
 
@@ -600,7 +530,6 @@ constexpr bool operator==(const expected<void, E1>& x, const expected<T2, E2>& y
 template<class E>
 class unexpected {
  public:
-  // constructors
   constexpr unexpected(const unexpected&) = default;
   constexpr unexpected(unexpected&&) noexcept(std::is_nothrow_move_constructible_v<E>) = default;
 
@@ -608,7 +537,6 @@ class unexpected {
                 std::is_constructible_v<E, Err> &&
                 !std::is_same_v<std::remove_cv_t<std::remove_reference_t<E>>, std::in_place_t> &&
                 !std::is_same_v<std::remove_cv_t<std::remove_reference_t<E>>, unexpected>)>
-  // NOLINTNEXTLINE(google-explicit-constructor,bugprone-forwarding-reference-overload)
   constexpr unexpected(Err&& e) : val_(std::forward<Err>(e)) {}
 
   template<class U, class... Args _ENABLE_IF(
@@ -627,9 +555,8 @@ class unexpected {
     !std::is_convertible_v<unexpected<Err>, E> &&
     !std::is_convertible_v<const unexpected<Err>&, E> &&
     !std::is_convertible_v<const unexpected<Err>, E> &&
-    std::is_convertible_v<Err, E> /* non-explicit */
+    std::is_convertible_v<Err, E>
   )>
-  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr unexpected(const unexpected<Err>& rhs)
   : val_(rhs.value()) {}
 
@@ -643,7 +570,7 @@ class unexpected {
     !std::is_convertible_v<unexpected<Err>, E> &&
     !std::is_convertible_v<const unexpected<Err>&, E> &&
     !std::is_convertible_v<const unexpected<Err>, E> &&
-    !std::is_convertible_v<Err, E> /* explicit */
+    !std::is_convertible_v<Err, E>
   )>
   constexpr explicit unexpected(const unexpected<Err>& rhs)
   : val_(E(rhs.value())) {}
@@ -658,9 +585,8 @@ class unexpected {
     !std::is_convertible_v<unexpected<Err>, E> &&
     !std::is_convertible_v<const unexpected<Err>&, E> &&
     !std::is_convertible_v<const unexpected<Err>, E> &&
-    std::is_convertible_v<Err, E> /* non-explicit */
+    std::is_convertible_v<Err, E>
   )>
-  // NOLINTNEXTLINE(google-explicit-constructor)
   constexpr unexpected(unexpected<Err>&& rhs)
   : val_(std::move(rhs.value())) {}
 
@@ -674,12 +600,11 @@ class unexpected {
     !std::is_convertible_v<unexpected<Err>, E> &&
     !std::is_convertible_v<const unexpected<Err>&, E> &&
     !std::is_convertible_v<const unexpected<Err>, E> &&
-    !std::is_convertible_v<Err, E> /* explicit */
+    !std::is_convertible_v<Err, E>
   )>
   constexpr explicit unexpected(unexpected<Err>&& rhs)
   : val_(E(std::move(rhs.value()))) {}
 
-  // assignment
   constexpr unexpected& operator=(const unexpected&) = default;
   constexpr unexpected& operator=(unexpected&&) noexcept(std::is_nothrow_move_assignable_v<E>) =
       default;
@@ -694,7 +619,6 @@ class unexpected {
     return *this;
   }
 
-  // observer
   constexpr const E& value() const& noexcept { return val_; }
   constexpr E& value() & noexcept { return val_; }
   constexpr const E&& value() const&& noexcept { return std::move(val_); }
@@ -735,10 +659,9 @@ void swap(unexpected<E1>& x, unexpected<E1>& y) noexcept(noexcept(x.swap(y))) {
   x.swap(y);
 }
 
-// TODO: bad_expected_access class
 
 #undef _ENABLE_IF
 #undef _NODISCARD_
 
-}  // namespace base
-}  // namespace android
+}
+}

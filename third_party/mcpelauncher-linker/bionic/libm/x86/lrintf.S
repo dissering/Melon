@@ -31,7 +31,6 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <private/bionic_asm.h>
 
 ENTRY(lrintf)
-  // LP32 sizeof(long) == 4.
   movss     0x4(%esp),%xmm0
   cvtss2si  %xmm0, %eax
   ret

@@ -23,15 +23,10 @@
 extern "C" {
 #endif
 
-/*
- * android_get_control_file - simple helper function to get the file
- * descriptor of our init-managed file. `path' is the filename path as
- * given in init.rc. Returns -1 on error.
- */
 int android_get_control_file(const char* path);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* __CUTILS_ANDROID_GET_CONTROL_FILE_H */
+#endif

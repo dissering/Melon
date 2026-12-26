@@ -1,6 +1,3 @@
-<!--
- Small example file.
--->
 <fn>
   <name>BM_stdio_fread</name>
   <iterations>20</iterations>

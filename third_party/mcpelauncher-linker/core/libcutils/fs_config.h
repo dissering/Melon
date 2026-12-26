@@ -18,7 +18,6 @@
 
 #include <stdint.h>
 
-// Binary format for the runtime <partition>/etc/fs_config_(dirs|files) filesystem override files.
 struct fs_path_config_from_file {
     uint16_t len;
     uint16_t mode;

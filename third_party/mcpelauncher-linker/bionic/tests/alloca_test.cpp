@@ -21,7 +21,6 @@
 #include <gtest/gtest.h>
 
 TEST(alloca, alloca) {
-  // These days, alloca is usually a builtin, so we can't really assert much.
   void* p = alloca(1024);
   ASSERT_NE(nullptr, p);
   memset(p, 0, 1024);

@@ -40,82 +40,62 @@ ENTRY_PRIVATE(MEMCPY_BASE)
         cmp         r0, r1
         beq         .L_memcpy_done
 
-        /* preload next cache line */
         pld         [r1, #CACHE_LINE_SIZE*1]
 
-        /* Deal with very small blocks (< 32bytes) asap */
         cmp         r2, #32
         blo         .L_memcpy_lt_32bytes
-        /* no need to align if len < 128 bytes */
         cmp         r2, #128
         blo         .L_memcpy_lt_128bytes
 
-        /* large copy, align dest to 64 byte boundry */
         pld         [r1, #CACHE_LINE_SIZE*2]
         rsb         r3, r0, #0
         ands        r3, r3, #0x3F
         pld         [r1, #CACHE_LINE_SIZE*3]
         beq         .L_memcpy_dispatch
         sub         r2, r2, r3
-        /* copy 1 byte */
         movs        ip, r3, lsl #31
         itt         mi
         ldrbmi      ip, [r1], #1
         strbmi      ip, [r0], #1
-        /* copy 2 bytes */
         itt         cs
         ldrhcs      ip, [r1], #2
         strhcs      ip, [r0], #2
-        /* copy 4 bytes */
         movs        ip, r3, lsl #29
         itt         mi
         ldrmi       ip, [r1], #4
         strmi       ip, [r0], #4
-        /* copy 8 bytes */
         bcc         1f
         vld1.8      {d0}, [r1]!
         vst1.8      {d0}, [r0, :64]!
-1:      /* copy 16 bytes */
+1:
         movs        ip, r3, lsl #27
         bpl         1f
         vld1.8      {q0}, [r1]!
         vst1.8      {q0}, [r0, :128]!
-1:      /* copy 32 bytes */
+1:
         bcc         .L_memcpy_dispatch
         vld1.8      {q0, q1}, [r1]!
         vst1.8      {q0, q1}, [r0, :256]!
 
 .L_memcpy_dispatch:
-        // pre-decrement by 128 to detect nearly-done condition easily, but
-        // also need to check if we have less than 128 bytes left at this
-        // point due to alignment code above
         subs        r2, r2, #128
         blo         .L_memcpy_lt_128presub
 
-        // Denver does better if both source and dest are aligned so
-        // we'll special-case that even though the code is virually identical
         tst         r1, #0xF
         bne         .L_memcpy_neon_unalign_src_pld
 
-        // DRAM memcpy should be throttled slightly to get full bandwidth
-        //
         cmp         r2, #32768
         bhi         .L_memcpy_neon_unalign_src_pld
         .align      4
 1:
-        /* copy 128 bytes in each loop */
         subs        r2, r2, #128
 
-        /* preload a cache line */
         pld         [r1, #PREFETCH_DISTANCE]
-        /* copy a cache line */
         vld1.8      {q0, q1}, [r1, :128]!
         vst1.8      {q0, q1}, [r0, :256]!
         vld1.8      {q0, q1}, [r1, :128]!
         vst1.8      {q0, q1}, [r0, :256]!
-        /* preload a cache line */
         pld         [r1, #PREFETCH_DISTANCE]
-        /* copy a cache line */
         vld1.8      {q0, q1}, [r1, :128]!
         vst1.8      {q0, q1}, [r0, :256]!
         vld1.8      {q0, q1}, [r1, :128]!
@@ -129,19 +109,14 @@ ENTRY_PRIVATE(MEMCPY_BASE)
         .align      4
 .L_memcpy_neon_unalign_src_pld:
 1:
-        /* copy 128 bytes in each loop */
         subs        r2, r2, #128
 
-        /* preload a cache line */
         pld         [r1, #PREFETCH_DISTANCE]
-        /* copy a cache line */
         vld1.8      {q0, q1}, [r1]!
         vst1.8      {q0, q1}, [r0, :256]!
         vld1.8      {q0, q1}, [r1]!
         vst1.8      {q0, q1}, [r0, :256]!
-        /* preload a cache line */
         pld         [r1, #PREFETCH_DISTANCE]
-        /* copy a cache line */
         vld1.8      {q0, q1}, [r1]!
         vst1.8      {q0, q1}, [r0, :256]!
         vld1.8      {q0, q1}, [r1]!
@@ -155,37 +130,34 @@ ENTRY_PRIVATE(MEMCPY_BASE)
 .L_memcpy_lt_128presub:
         add         r2, r2, #128
 .L_memcpy_lt_128bytes_align:
-        /* copy 64 bytes */
         movs        ip, r2, lsl #26
         bcc         1f
         vld1.8      {q0, q1}, [r1]!
         vst1.8      {q0, q1}, [r0, :256]!
         vld1.8      {q0, q1}, [r1]!
         vst1.8      {q0, q1}, [r0, :256]!
-1:      /* copy 32 bytes */
+1:
         bpl         1f
         vld1.8      {q0, q1}, [r1]!
         vst1.8      {q0, q1}, [r0, :256]!
-1:      /* copy 16 bytes */
+1:
         movs        ip, r2, lsl #28
         bcc         1f
         vld1.8      {q0}, [r1]!
         vst1.8      {q0}, [r0, :128]!
-1:      /* copy 8 bytes */
+1:
         bpl         1f
         vld1.8      {d0}, [r1]!
         vst1.8      {d0}, [r0, :64]!
-1:      /* copy 4 bytes */
+1:
         tst         r2, #4
         itt         ne
         ldrne       ip, [r1], #4
         strne       ip, [r0], #4
-        /* copy 2 bytes */
         movs        ip, r2, lsl #31
         itt         cs
         ldrhcs      ip, [r1], #2
         strhcs      ip, [r0], #2
-        /* copy 1 byte */
         itt         mi
         ldrbmi      ip, [r1]
         strbmi      ip, [r0]
@@ -193,38 +165,34 @@ ENTRY_PRIVATE(MEMCPY_BASE)
         pop         {r0, pc}
 
 .L_memcpy_lt_128bytes:
-        /* copy 64 bytes */
         movs        ip, r2, lsl #26
         bcc         1f
         vld1.8      {q0, q1}, [r1]!
         vst1.8      {q0, q1}, [r0]!
         vld1.8      {q0, q1}, [r1]!
         vst1.8      {q0, q1}, [r0]!
-1:      /* copy 32 bytes */
+1:
         bpl	    .L_memcpy_lt_32bytes
         vld1.8      {q0, q1}, [r1]!
         vst1.8      {q0, q1}, [r0]!
 .L_memcpy_lt_32bytes:
-        /* copy 16 bytes */
         movs        ip, r2, lsl #28
         bcc         1f
         vld1.8      {q0}, [r1]!
         vst1.8      {q0}, [r0]!
-1:      /* copy 8 bytes */
+1:
         bpl         1f
         vld1.8      {d0}, [r1]!
         vst1.8      {d0}, [r0]!
-1:      /* copy 4 bytes */
+1:
         tst         r2, #4
         itt         ne
         ldrne       ip, [r1], #4
         strne       ip, [r0], #4
-        /* copy 2 bytes */
         movs        ip, r2, lsl #31
         itt         cs
         ldrhcs      ip, [r1], #2
         strhcs      ip, [r0], #2
-        /* copy 1 byte */
         itt         mi
         ldrbmi      ip, [r1]
         strbmi      ip, [r0]

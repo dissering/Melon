@@ -14,8 +14,6 @@ inline void SetAccessibleLabel(GtkWidget* widget, const std::string& label) {
                                  -1);
 }
 
-// AdwSpinRow is missing from the accessibility tree (libadwaita 1.10), so
-// number rows are action rows with a spin button.
 inline GtkWidget* NewNumberRow(double minimum, double maximum, double step) {
   GtkWidget* row = adw_action_row_new();
   gtk_widget_add_css_class(row, "spin");
@@ -27,12 +25,11 @@ inline GtkWidget* NewNumberRow(double minimum, double maximum, double step) {
   return row;
 }
 
-// The spin button of a NewNumberRow row, or null for any other widget.
 inline GtkSpinButton* SpinOf(GtkWidget* row) {
   return GTK_SPIN_BUTTON(g_object_get_data(G_OBJECT(row), "spin"));
 }
 
-}  // namespace ui
-}  // namespace melon
+}
+}
 
-#endif  // MELON_UI_ACCESSIBLE_ROWS_H_
+#endif

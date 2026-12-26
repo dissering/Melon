@@ -1,9 +1,3 @@
-//! GitHub release parsing for the Android updater provider.
-//! Rust port of the pure logic in src/update/github_provider.cc
-//! (latest-release parsing, per-tag release parsing, asset naming,
-//! ZIP magic check). The C++ class, HTTP fetch, URL trust check, and
-//! download orchestration stay in the wrapper behind the unchanged
-//! header API. Error strings match the C++ exactly.
 
 use std::ffi::{CStr, CString};
 use std::io::Read;
@@ -33,8 +27,6 @@ pub struct ReleaseInfo {
     pub error: String,
 }
 
-/// Mirrors std::from_chars for unsigned long: digits only, no sign,
-/// full-string consumption, overflow rejected.
 fn parse_from_chars_u64(text: &str) -> Option<u64> {
     if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -111,7 +103,6 @@ pub fn zip_magic(path: &Path) -> bool {
         && matches!(magic[3], 4 | 6 | 8)
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -177,12 +168,10 @@ mod tests {
         assert!(r.error.is_empty());
         assert_eq!(r.version_code, 25104);
         assert_eq!(r.version_name, "Roblox 2.750.2046");
-        // Missing name falls back to the tag; " (" prefix truncates to empty.
         let r = parse_latest_release(r#"{"tag_name":"25104"}"#);
         assert_eq!(r.version_name, "25104");
         let r = parse_latest_release(r#"{"tag_name":"25104","name":" (25104)"}"#);
         assert_eq!(r.version_name, "25104");
-        // Name without the parenthetical is kept whole.
         let r = parse_latest_release(r#"{"tag_name":"9","name":"Plain Name"}"#);
         assert_eq!(r.version_name, "Plain Name");
     }
@@ -198,7 +187,6 @@ mod tests {
         assert_eq!(parse_latest_release(r#"{"tag_name":"+25104"}"#).error, "GitHub latest release tag is not a version code: +25104");
         assert_eq!(parse_latest_release(r#"{"tag_name":"99999999999999999999"}"#).error, "GitHub latest release tag is not a version code: 99999999999999999999");
         assert_eq!(parse_latest_release(r#"{"tag_name":"25104 "}"#).error, "GitHub latest release tag is not a version code: 25104 ");
-        // Leading zeros parse like from_chars.
         assert_eq!(parse_latest_release(r#"{"tag_name":"025104","name":"x"}"#).version_code, 25104);
     }
 
@@ -213,10 +201,8 @@ mod tests {
         assert!(info.error.is_empty());
         assert_eq!(info.tag, "25104");
         assert_eq!(info.asset_url, "https://example.test/wanted.apk");
-        // Missing asset names the wanted file.
         let info = parse_release(doc, 999);
         assert_eq!(info.error, "GitHub release has no com.roblox.client-999.apk asset");
-        // First match with empty url still errors (break semantics).
         let info = parse_release(r#"{"assets":[{"name":"com.roblox.client-5.apk"}]}"#, 5);
         assert_eq!(info.error, "GitHub release has no com.roblox.client-5.apk asset");
         assert_eq!(parse_release("[]", 1).error, "GitHub release metadata is not JSON");

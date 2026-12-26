@@ -1,4 +1,3 @@
-/*	$OpenBSD: strsep.c,v 1.8 2015/08/31 02:53:57 guenther Exp $	*/
 
 /*-
  * Copyright (c) 1990, 1993
@@ -31,17 +30,6 @@
 
 #include <string.h>
 
-/*
- * Get next token from string *stringp, where tokens are possibly-empty
- * strings separated by characters from delim.  
- *
- * Writes NULs into the string at *stringp to end tokens.
- * delim need not remain constant from call to call.
- * On return, *stringp points past the last NUL written (if there might
- * be further tokens), or is NULL (if there are definitely no more tokens).
- *
- * If *stringp is NULL, strsep returns NULL.
- */
 char *
 strsep(char **stringp, const char *delim)
 {
@@ -66,6 +54,5 @@ strsep(char **stringp, const char *delim)
 			}
 		} while (sc != 0);
 	}
-	/* NOTREACHED */
 }
 DEF_WEAK(strsep);

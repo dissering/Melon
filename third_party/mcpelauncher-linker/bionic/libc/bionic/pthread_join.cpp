@@ -57,10 +57,7 @@ int pthread_join(pthread_t t, void** return_value) {
   pid_t tid = thread->tid;
   volatile int* tid_ptr = &thread->tid;
 
-  // We set thread->join_state to THREAD_JOINED with atomic operation,
-  // so no one is going to remove this thread except us.
 
-  // Wait for the thread to actually exit, if it hasn't already.
   while (*tid_ptr != 0) {
     __futex_wait(tid_ptr, tid, nullptr);
   }

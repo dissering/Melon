@@ -1,4 +1,3 @@
-/*	$NetBSD: ns_name.c,v 1.9 2012/03/13 21:13:39 christos Exp $	*/
 
 /*
  * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")
@@ -43,22 +42,20 @@ __RCSID("$NetBSD: ns_name.c,v 1.9 2012/03/13 21:13:39 christos Exp $");
 #include <stdlib.h>
 #include <limits.h>
 
-#define NS_TYPE_ELT			0x40 /* EDNS0 extended label type */
+#define NS_TYPE_ELT			0x40
 #define DNS_LABELTYPE_BITSTRING		0x41
 
-/* Data. */
 
 static const char	digits[] = "0123456789";
 
 static const char digitvalue[256] = {
-	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,	/*16*/
-	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, /*32*/
-	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, /*48*/
-	 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, -1, -1, -1, -1, -1, -1, /*64*/
-	-1, 10, 11, 12, 13, 14, 15, -1, -1, -1, -1, -1, -1, -1, -1, -1, /*80*/
-	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, /*96*/
-	-1, 10, 11, 12, 13, 14, 15, -1, -1, -1, -1, -1, -1, -1, -1, -1, /*112*/
-	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, /*128*/
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	 0,  1,  2,  3,  4,  5,  6,  7,  8,  9, -1, -1, -1, -1, -1, -1,
+	-1, 10, 11, 12, 13, 14, 15, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, 10, 11, 12, 13, 14, 15, -1, -1, -1, -1, -1, -1, -1, -1, -1,
 	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
 	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
 	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
@@ -66,10 +63,10 @@ static const char digitvalue[256] = {
 	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
 	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
 	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, /*256*/
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
 };
 
-/* Forward. */
 
 static int		special(int);
 static int		printable(int);
@@ -83,17 +80,7 @@ static int		labellen(const u_char *);
 static int		decode_bitstring(const unsigned char **,
 					 char *, const char *);
 
-/* Public. */
 
-/*
- *	Convert an encoded domain name to printable ascii as per RFC1035.
- * return:
- *	Number of bytes written to buffer, or -1 (with errno set)
- *
- * notes:
- *	The root is returned as "."
- *	All other domains are returned in non absolute form
- */
 int
 ns_name_ntop(const u_char *src, char *dst, size_t dstsiz)
 {
@@ -109,7 +96,6 @@ ns_name_ntop(const u_char *src, char *dst, size_t dstsiz)
 
 	while ((n = *cp++) != 0) {
 		if ((n & NS_CMPRSFLGS) == NS_CMPRSFLGS) {
-			/* Some kind of compression pointer. */
 			errno = EMSGSIZE;
 			return (-1);
 		}
@@ -121,7 +107,7 @@ ns_name_ntop(const u_char *src, char *dst, size_t dstsiz)
 			*dn++ = '.';
 		}
 		if ((l = labellen(cp - 1)) < 0) {
-			errno = EMSGSIZE; /* XXX */
+			errno = EMSGSIZE;
 			return(-1);
 		}
 		if (dn + l >= eom) {
@@ -132,7 +118,6 @@ ns_name_ntop(const u_char *src, char *dst, size_t dstsiz)
 			int m;
 
 			if (n != DNS_LABELTYPE_BITSTRING) {
-				/* XXX: labellen should reject this case */
 				errno = EINVAL;
 				return(-1);
 			}
@@ -187,35 +172,11 @@ ns_name_ntop(const u_char *src, char *dst, size_t dstsiz)
 	return (int)(dn - dst);
 }
 
-/*
- *	Convert a ascii string into an encoded domain name as per RFC1035.
- *
- * return:
- *
- *	-1 if it fails
- *	1 if string was fully qualified
- *	0 is string was not fully qualified
- *
- * notes:
- *	Enforces label and domain length limits.
- */
 int
 ns_name_pton(const char *src, u_char *dst, size_t dstsiz) {
 	return (ns_name_pton2(src, dst, dstsiz, NULL));
 }
 
-/*
- * ns_name_pton2(src, dst, dstsiz, *dstlen)
- *	Convert a ascii string into an encoded domain name as per RFC1035.
- * return:
- *	-1 if it fails
- *	1 if string was fully qualified
- *	0 is string was not fully qualified
- * side effects:
- *	fills in *dstlen (if non-NULL)
- * notes:
- *	Enforces label and domain length limits.
- */
 
 int
 ns_name_pton2(const char *src, u_char *dst, size_t dstsiz, size_t *dstlen) {
@@ -230,9 +191,9 @@ ns_name_pton2(const char *src, u_char *dst, size_t dstsiz, size_t *dstlen) {
 
 	while ((c = *src++) != 0) {
 		if (escaped) {
-			if (c == '[') { /* start a bit string label */
+			if (c == '[') {
 				if ((cp = strchr(src, ']')) == NULL) {
-					errno = EINVAL; /* ??? */
+					errno = EINVAL;
 					return(-1);
 				}
 				if ((e = encode_bitsring(&src, cp + 2,
@@ -277,7 +238,7 @@ ns_name_pton2(const char *src, u_char *dst, size_t dstsiz, size_t *dstlen) {
 			continue;
 		} else if (c == '.') {
 			c = (int)(bp - label - 1);
-			if ((c & NS_CMPRSFLGS) != 0) {	/* Label too big. */
+			if ((c & NS_CMPRSFLGS) != 0) {
 				errno = EMSGSIZE;
 				return (-1);
 			}
@@ -286,7 +247,6 @@ ns_name_pton2(const char *src, u_char *dst, size_t dstsiz, size_t *dstlen) {
 				return (-1);
 			}
 			*label = c;
-			/* Fully qualified ? */
 			if (*src == '\0') {
 				if (c != 0) {
 					if (bp >= eom) {
@@ -317,7 +277,7 @@ ns_name_pton2(const char *src, u_char *dst, size_t dstsiz, size_t *dstlen) {
 		*bp++ = (u_char)c;
 	}
 	c = (int)(bp - label - 1);
-	if ((c & NS_CMPRSFLGS) != 0) {		/* Label too big. */
+	if ((c & NS_CMPRSFLGS) != 0) {
 		errno = EMSGSIZE;
 		return (-1);
 	}
@@ -334,7 +294,7 @@ ns_name_pton2(const char *src, u_char *dst, size_t dstsiz, size_t *dstlen) {
 		}
 		*bp++ = 0;
 	}
-	if ((bp - dst) > MAXCDNAME) {	/* src too big */
+	if ((bp - dst) > MAXCDNAME) {
 		errno = EMSGSIZE;
 		return (-1);
 	}
@@ -343,15 +303,6 @@ ns_name_pton2(const char *src, u_char *dst, size_t dstsiz, size_t *dstlen) {
 	return (0);
 }
 
-/*
- *	Convert a network strings labels into all lowercase.
- *
- * return:
- *	Number of bytes written to buffer, or -1 (with errno set)
- *
- * notes:
- *	Enforces label and domain length limits.
- */
 
 int
 ns_name_ntol(const u_char *src, u_char *dst, size_t dstsiz)
@@ -372,7 +323,6 @@ ns_name_ntol(const u_char *src, u_char *dst, size_t dstsiz)
 	}
 	while ((n = *cp++) != 0) {
 		if ((n & NS_CMPRSFLGS) == NS_CMPRSFLGS) {
-			/* Some kind of compression pointer. */
 			errno = EMSGSIZE;
 			return (-1);
 		}
@@ -398,12 +348,6 @@ ns_name_ntol(const u_char *src, u_char *dst, size_t dstsiz)
 	return (int)(dn - dst);
 }
 
-/*
- *	Unpack a domain name from a message, source may be compressed.
- *
- * return:
- *	-1 if it fails, or consumed octets if it succeeds.
- */
 int
 ns_name_unpack(const u_char *msg, const u_char *eom, const u_char *src,
 	       u_char *dst, size_t dstsiz)
@@ -411,14 +355,6 @@ ns_name_unpack(const u_char *msg, const u_char *eom, const u_char *src,
 	return (ns_name_unpack2(msg, eom, src, dst, dstsiz, NULL));
 }
 
-/*
- * ns_name_unpack2(msg, eom, src, dst, dstsiz, *dstlen)
- *	Unpack a domain name from a message, source may be compressed.
- * return:
- *	-1 if it fails, or consumed octets if it succeeds.
- * side effect:
- *	fills in *dstlen (if non-NULL).
- */
 int
 ns_name_unpack2(const u_char *msg, const u_char *eom, const u_char *src,
 		u_char *dst, size_t dstsiz, size_t *dstlen)
@@ -436,13 +372,10 @@ ns_name_unpack2(const u_char *msg, const u_char *eom, const u_char *src,
 		errno = EMSGSIZE;
 		return (-1);
 	}
-	/* Fetch next label in domain name. */
 	while ((n = *srcp++) != 0) {
-		/* Check for indirection. */
 		switch (n & NS_CMPRSFLGS) {
 		case 0:
 		case NS_TYPE_ELT:
-			/* Limit checks. */
 			if ((l = labellen(srcp - 1)) < 0) {
 				errno = EMSGSIZE;
 				return(-1);
@@ -467,20 +400,13 @@ ns_name_unpack2(const u_char *msg, const u_char *eom, const u_char *src,
 				_DIAGASSERT(__type_fit(int, srcp - src + 1));
 				len = (int)(srcp - src + 1);
 			}
-			// BEGIN android-changed: safer pointer overflow check
 			l = (((n & 0x3f) << 8) | (*srcp & 0xff));
-			if (l >= eom - msg) {  /* Out of range. */
+			if (l >= eom - msg) {
 				errno = EMSGSIZE;
 				return (-1);
 			}
 			srcp = msg + l;
-			// END android-changed
 			checked += 2;
-			/*
-			 * Check for loops in the compressed name;
-			 * if we've looked at the whole message,
-			 * there must be a loop.
-			 */
 			if (checked >= eom - msg) {
 				errno = EMSGSIZE;
 				return (-1);
@@ -489,7 +415,7 @@ ns_name_unpack2(const u_char *msg, const u_char *eom, const u_char *src,
 
 		default:
 			errno = EMSGSIZE;
-			return (-1);			/* flag error */
+			return (-1);
 		}
 	}
 	*dstp++ = 0;
@@ -502,25 +428,6 @@ ns_name_unpack2(const u_char *msg, const u_char *eom, const u_char *src,
 	return len;
 }
 
-/*
- *	Pack domain name 'domain' into 'comp_dn'.
- *
- * return:
- *	Size of the compressed name, or -1.
- *
- * notes:
- *	'dnptrs' is an array of pointers to previous compressed names.
- *	dnptrs[0] is a pointer to the beginning of the message. The array
- *	ends with NULL.
- *	'lastdnptr' is a pointer to the end of the array pointed to
- *	by 'dnptrs'.
- *
- * Side effects:
- *	The list of pointers in dnptrs is updated for labels inserted into
- *	the message as we compress the name.  If 'dnptr' is NULL, we don't
- *	try to compress names. If 'lastdnptr' is NULL, we don't update the
- *	list.
- */
 int
 ns_name_pack(const u_char *src, u_char *dst, int dstsiz,
 	     const u_char **dnptrs, const u_char **lastdnptr)
@@ -538,12 +445,11 @@ ns_name_pack(const u_char *src, u_char *dst, int dstsiz,
 		if ((msg = *dnptrs++) != NULL) {
 			for (cpp = dnptrs; *cpp != NULL; cpp++)
 				continue;
-			lpp = cpp;	/* end of list to search */
+			lpp = cpp;
 		}
 	} else
 		msg = NULL;
 
-	/* make sure the domain we are about to add is legal */
 	l = 0;
 	do {
 		int l0;
@@ -565,10 +471,8 @@ ns_name_pack(const u_char *src, u_char *dst, int dstsiz,
 		srcp += l0 + 1;
 	} while (n != 0);
 
-	/* from here on we need to reset compression pointer array on error */
 	srcp = src;
 	do {
-		/* Look to see if we can use pointers. */
 		n = *srcp;
 		if (n != 0 && msg != NULL) {
 			l = dn_find(srcp, msg, (const u_char * const *)dnptrs,
@@ -582,7 +486,6 @@ ns_name_pack(const u_char *src, u_char *dst, int dstsiz,
 				_DIAGASSERT(__type_fit(int, dstp - dst));
 				return (int)(dstp - dst);
 			}
-			/* Not found, save it. */
 			if (lastdnptr != NULL && cpp < lastdnptr - 1 &&
 			    (dstp - msg) < 0x4000 && first) {
 				*cpp++ = dstp;
@@ -590,9 +493,7 @@ ns_name_pack(const u_char *src, u_char *dst, int dstsiz,
 				first = 0;
 			}
 		}
-		/* copy label to buffer */
 		if ((n & NS_CMPRSFLGS) == NS_CMPRSFLGS) {
-			/* Should not happen. */
 			goto cleanup;
 		}
 		n = labellen(srcp);
@@ -615,15 +516,6 @@ cleanup:
 	return (int)(dstp - dst);
 }
 
-/*
- *	Expand compressed domain name to presentation format.
- *
- * return:
- *	Number of bytes read out of `src', or -1 (with errno set).
- *
- * note:
- *	Root domain returns as "." not "".
- */
 int
 ns_name_uncompress(const u_char *msg, const u_char *eom, const u_char *src,
 		   char *dst, size_t dstsiz)
@@ -638,21 +530,6 @@ ns_name_uncompress(const u_char *msg, const u_char *eom, const u_char *src,
 	return (n);
 }
 
-/*
- *	Compress a domain name into wire format, using compression pointers.
- *
- * return:
- *	Number of bytes consumed in `dst' or -1 (with errno set).
- *
- * notes:
- *	'dnptrs' is an array of pointers to previous compressed names.
- *	dnptrs[0] is a pointer to the beginning of the message.
- *	The list ends with NULL.  'lastdnptr' is a pointer to the end of the
- *	array pointed to by 'dnptrs'. Side effect is to update the list of
- *	pointers for labels inserted into the message as we compress the name.
- *	If 'dnptr' is NULL, we don't try to compress names. If 'lastdnptr'
- *	is NULL, we don't update the list.
- */
 int
 ns_name_compress(const char *src, u_char *dst, size_t dstsiz,
 		 const u_char **dnptrs, const u_char **lastdnptr)
@@ -664,10 +541,6 @@ ns_name_compress(const char *src, u_char *dst, size_t dstsiz,
 	return (ns_name_pack(tmp, dst, (int)dstsiz, dnptrs, lastdnptr));
 }
 
-/*
- * Reset dnptrs so that there are no active references to pointers at or
- * after src.
- */
 void
 ns_name_rollback(const u_char *src, const u_char **dnptrs,
 		 const u_char **lastdnptr)
@@ -681,12 +554,6 @@ ns_name_rollback(const u_char *src, const u_char **dnptrs,
 	}
 }
 
-/*
- *	Advance *ptrptr to skip over the compressed name it points at.
- *
- * return:
- *	0 on success, -1 (with errno set) on failure.
- */
 int
 ns_name_skip(const u_char **ptrptr, const u_char *eom)
 {
@@ -696,22 +563,21 @@ ns_name_skip(const u_char **ptrptr, const u_char *eom)
 
 	cp = *ptrptr;
 	while (cp < eom && (n = *cp++) != 0) {
-		/* Check for indirection. */
 		switch (n & NS_CMPRSFLGS) {
-		case 0:			/* normal case, n == len */
+		case 0:
 			cp += n;
 			continue;
-		case NS_TYPE_ELT: /* EDNS0 extended label */
+		case NS_TYPE_ELT:
 			if (cp < eom && (l = labellen(cp - 1)) < 0) {
-				errno = EMSGSIZE; /* XXX */
+				errno = EMSGSIZE;
 				return(-1);
 			}
 			cp += l;
 			continue;
-		case NS_CMPRSFLGS:	/* indirection */
+		case NS_CMPRSFLGS:
 			cp++;
 			break;
-		default:		/* illegal type */
+		default:
 			errno = EMSGSIZE;
 			return (-1);
 		}
@@ -725,10 +591,6 @@ ns_name_skip(const u_char **ptrptr, const u_char *eom)
 	return (0);
 }
 
-/* Find the number of octets an nname takes up, including the root label.
- * (This is basically ns_name_skip() without compression-pointer support.)
- * ((NOTE: can only return zero if passed-in namesiz argument is zero.))
- */
 ssize_t
 ns_name_length(ns_nname_ct nname, size_t namesiz) {
 	ns_nname_ct orig = nname;
@@ -749,8 +611,6 @@ ns_name_length(ns_nname_ct nname, size_t namesiz) {
 	return (nname - orig);
 }
 
-/* Compare two nname's for equality.  Return -1 on error (setting errno).
- */
 int
 ns_name_eq(ns_nname_ct a, size_t as, ns_nname_ct b, size_t bs) {
 	ns_nname_ct ae = a + as, be = b + bs;
@@ -774,15 +634,11 @@ ns_name_eq(ns_nname_ct a, size_t as, ns_nname_ct b, size_t bs) {
 	return (ac == 0 && bc == 0);
 }
 
-/* Is domain "A" owned by (at or below) domain "B"?
- */
 int
 ns_name_owned(ns_namemap_ct a, int an, ns_namemap_ct b, int bn) {
-	/* If A is shorter, it cannot be owned by B. */
 	if (an < bn)
 		return (0);
 
-	/* If they are unequal before the length of the shorter, A cannot... */
 	while (bn > 0) {
 		if (a->len != b->len ||
 		    strncasecmp((const char *) a->base,
@@ -792,13 +648,9 @@ ns_name_owned(ns_namemap_ct a, int an, ns_namemap_ct b, int bn) {
 		b++, bn--;
 	}
 
-	/* A might be longer or not, but either way, B owns it. */
 	return (1);
 }
 
-/* Build an array of <base,len> tuples from an nname, top-down order.
- * Return the number of tuples (labels) thus discovered.
- */
 int
 ns_name_map(ns_nname_ct nname, size_t namelen, ns_namemap_t map, int mapsize) {
 	u_int n;
@@ -807,9 +659,7 @@ ns_name_map(ns_nname_ct nname, size_t namelen, ns_namemap_t map, int mapsize) {
 	n = *nname++;
 	namelen--;
 
-	/* Root zone? */
 	if (n == 0) {
-		/* Extra data follows name? */
 		if (namelen > 0) {
 			errno = EMSGSIZE;
 			return (-1);
@@ -817,38 +667,30 @@ ns_name_map(ns_nname_ct nname, size_t namelen, ns_namemap_t map, int mapsize) {
 		return (0);
 	}
 
-	/* Compression pointer? */
 	if ((n & NS_CMPRSFLGS) != 0) {
 		errno = EISDIR;
 		return (-1);
 	}
 
-	/* Label too long? */
 	if (n > namelen) {
 		errno = EMSGSIZE;
 		return (-1);
 	}
 
-	/* Recurse to get rest of name done first. */
 	l = ns_name_map(nname + n, namelen - n, map, mapsize);
 	if (l < 0)
 		return (-1);
 
-	/* Too many labels? */
 	if (l >= mapsize) {
 		errno = ENAMETOOLONG;
 		return (-1);
 	}
 
-	/* We're on our way back up-stack, store current map data. */
 	map[l].base = nname;
 	map[l].len = n;
 	return (l + 1);
 }
 
-/* Count the labels in a domain name.  Root counts, so COM. has two.  This
- * is to make the result comparable to the result of ns_name_map().
- */
 int
 ns_name_labels(ns_nname_ct nname, size_t namesiz) {
 	int ret = 0;
@@ -869,49 +711,29 @@ ns_name_labels(ns_nname_ct nname, size_t namesiz) {
 	}
 	return (ret + 1);
 }
-/* Private. */
 
-/*
- *	Thinking in noninternationalized USASCII (per the DNS spec),
- *	is this characted special ("in need of quoting") ?
- *
- * return:
- *	boolean.
- */
 static int
 special(int ch) {
 	switch (ch) {
-	case 0x22: /* '"' */
-	case 0x2E: /* '.' */
-	case 0x3B: /* ';' */
-	case 0x5C: /* '\\' */
-	case 0x28: /* '(' */
-	case 0x29: /* ')' */
-	/* Special modifiers in zone files. */
-	case 0x40: /* '@' */
-	case 0x24: /* '$' */
+	case 0x22:
+	case 0x2E:
+	case 0x3B:
+	case 0x5C:
+	case 0x28:
+	case 0x29:
+	case 0x40:
+	case 0x24:
 		return (1);
 	default:
 		return (0);
 	}
 }
 
-/*
- *	Thinking in noninternationalized USASCII (per the DNS spec),
- *	is this character visible and not a space when printed ?
- *
- * return:
- *	boolean.
- */
 static int
 printable(int ch) {
 	return (ch > 0x20 && ch < 0x7f);
 }
 
-/*
- *	Thinking in noninternationalized USASCII (per the DNS spec),
- *	convert this character to lower case if it's upper case.
- */
 static int
 mklower(int ch) {
 	if (ch >= 0x41 && ch <= 0x5A)
@@ -919,16 +741,6 @@ mklower(int ch) {
 	return (ch);
 }
 
-/*
- *	Search for the counted-label name in an array of compressed names.
- *
- * return:
- *	offset from msg if found, or -1.
- *
- * notes:
- *	dnptrs is the pointer to the first name on the list,
- *	not the pointer to the start of the message.
- */
 static int
 dn_find(const u_char *domain, const u_char *msg,
 	const u_char * const *dnptrs,
@@ -940,23 +752,14 @@ dn_find(const u_char *domain, const u_char *msg,
 
 	for (cpp = dnptrs; cpp < lastdnptr; cpp++) {
 		sp = *cpp;
-		/*
-		 * terminate search on:
-		 * root label
-		 * compression pointer
-		 * unusable offset
-		 */
 		while (*sp != 0 && (*sp & NS_CMPRSFLGS) == 0 &&
 		       (sp - msg) < 0x4000) {
 			dn = domain;
 			cp = sp;
 			while ((n = *cp++) != 0) {
-				/*
-				 * check for indirection
-				 */
 				switch (n & NS_CMPRSFLGS) {
-				case 0:		/* normal case, n == len */
-					n = labellen(cp - 1); /* XXX */
+				case 0:
+					n = labellen(cp - 1);
 
 					if (n != *dn++)
 						goto next;
@@ -965,7 +768,6 @@ dn_find(const u_char *domain, const u_char *msg,
 						if (mklower(*dn++) !=
 						    mklower(*cp++))
 							goto next;
-					/* Is next root for both ? */
 					if (*dn == '\0' && *cp == '\0') {
 						_DIAGASSERT(__type_fit(int,
 						    sp - msg));
@@ -974,11 +776,11 @@ dn_find(const u_char *domain, const u_char *msg,
 					if (*dn)
 						continue;
 					goto next;
-				case NS_CMPRSFLGS:	/* indirection */
+				case NS_CMPRSFLGS:
 					cp = msg + (((n & 0x3f) << 8) | *cp);
 					break;
 
-				default:	/* illegal type */
+				default:
 					errno = EMSGSIZE;
 					return (-1);
 				}
@@ -1054,19 +856,17 @@ encode_bitsring(const char **bp, const char *end, unsigned char **labelp,
 
 	beg_blen = end_blen = NULL;
 
-	/* a bitstring must contain at least 2 characters */
 	if (end - cp < 2)
 		return(EINVAL);
 
-	/* XXX: currently, only hex strings are supported */
 	if (*cp++ != 'x')
 		return(EINVAL);
-	if (!isxdigit((*cp) & 0xff)) /* reject '\[x/BLEN]' */
+	if (!isxdigit((*cp) & 0xff))
 		return(EINVAL);
 
 	for (tp = *dst + 1; cp < end && tp < eom; cp++) {
 		switch((c = *cp)) {
-		case ']':	/* end of the bitstring */
+		case ']':
 			if (afterslash) {
 				if (beg_blen == NULL)
 					return(EINVAL);
@@ -1076,7 +876,7 @@ encode_bitsring(const char **bp, const char *end, unsigned char **labelp,
 			}
 			if (count)
 				*tp++ = ((value << 4) & 0xff);
-			cp++;	/* skip ']' */
+			cp++;
 			goto done;
 		case '/':
 			afterslash = 1;
@@ -1088,7 +888,6 @@ encode_bitsring(const char **bp, const char *end, unsigned char **labelp,
 				if (beg_blen == NULL) {
 
 					if (c == '0') {
-						/* blen never begings with 0 */
 						return(EINVAL);
 					}
 					beg_blen = cp;
@@ -1114,20 +913,12 @@ encode_bitsring(const char **bp, const char *end, unsigned char **labelp,
 	if (cp >= end || tp >= eom)
 		return(EMSGSIZE);
 
-	/*
-	 * bit length validation:
-	 * If a <length> is present, the number of digits in the <bit-data>
-	 * MUST be just sufficient to contain the number of bits specified
-	 * by the <length>. If there are insignificant bits in a final
-	 * hexadecimal or octal digit, they MUST be zero.
-	 * RFC 2673, Section 3.2.
-	 */
 	if (blen > 0) {
 		int traillen;
 
 		if (((blen + 3) & ~3) != tbcount)
 			return(EINVAL);
-		traillen = tbcount - blen; /* between 0 and 3 */
+		traillen = tbcount - blen;
 		if (((value << (8 - traillen)) & 0xff) != 0)
 			return(EINVAL);
 	}
@@ -1136,7 +927,6 @@ encode_bitsring(const char **bp, const char *end, unsigned char **labelp,
 	if (blen == 256)
 		blen = 0;
 
-	/* encode the type and the significant bit fields */
 	**labelp = DNS_LABELTYPE_BITSTRING;
 	**dst = blen;
 
@@ -1153,7 +943,6 @@ labellen(const u_char *lp)
 	u_char l = *lp;
 
 	if ((l & NS_CMPRSFLGS) == NS_CMPRSFLGS) {
-		/* should be avoided by the caller */
 		return(-1);
 	}
 
@@ -1163,7 +952,7 @@ labellen(const u_char *lp)
 				bitlen = 256;
 			return((bitlen + 7 ) / 8 + 1);
 		}
-		return(-1);	/* unknwon ELT */
+		return(-1);
 	}
 	return(l);
 }

@@ -14,9 +14,6 @@
  * limitations under the License.
  */
 
-/*
- * Taken from linux/capability.h, with minor modifications
- */
 
 #ifndef _SYSTEM_CORE_INCLUDE_PRIVATE_ANDROID_FILESYSTEM_CAPABILITY_H
 #define _SYSTEM_CORE_INCLUDE_PRIVATE_ANDROID_FILESYSTEM_CAPABILITY_H

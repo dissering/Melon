@@ -54,6 +54,5 @@ bool android_fdtrack_compare_exchange_hook(android_fdtrack_hook_t* expected,
 }
 
 void __libc_init_fdtrack() {
-  // Register a no-op signal handler.
   signal(BIONIC_SIGNAL_FDTRACK, [](int) {});
 }

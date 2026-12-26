@@ -1,9 +1,3 @@
-//! HttpClient, texture-memory, and crash-report client-settings merges.
-//! Rust port of src/runtime/{http_client_policy,texture_memory_policy,
-//! crash_report_policy}.cc with identical semantics and error strings.
-//! The C++ headers/API are unchanged; the .cc files are thin FFI wrappers.
-//! JSON output keys are sorted (serde_json maps), matching nlohmann's
-//! default object ordering; content is equivalent.
 
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -14,19 +8,12 @@ const MINIMUM_BUDGET_BYTES: u64 = 256 * MEBIBYTE;
 const MAXIMUM_BUDGET_BYTES: u64 = 1536 * MEBIBYTE;
 const VIDEO_MEMORY_OVERRIDE: &str = "FIntRenderForceVideoMemorySize";
 
-// Android HttpClient compatibility mode: keep endpoint-specific retries,
-// disable the generic LuaApp retry source and the RuntimeMutexRv backend
-// (busy retry loop + lock traffic across the Bionic bridge).
 const HTTP_CLIENT_SETTINGS: &[(&str, &str)] = &[
     ("FFlagUseRuntimeMutexRvHttpClient", "False"),
     ("DFFlagHttpClientSkipRetryForStreamingRequests", "True"),
     ("FFlagLuaAppDefaultHttpRetry", "False")
 ];
 
-// Crash reporting stays fail-closed for both native FastVariables and the
-// Java-side Backtrace settings, so an APK update cannot turn the pseudo-JVM
-// off-switch into an upload path. The "FFlagenable..." spelling below is
-// the original upstream key and is preserved verbatim.
 const CRASH_REPORT_SETTINGS: &[(&str, &str)] = &[
     ("DFFlagUseCrashpad", "False"),
     ("FFlagUseCrashpad", "False"),
@@ -166,7 +153,6 @@ pub fn calculate_texture_memory_budget_bytes(host_memory_bytes: u64) -> u64 {
 pub fn merge_texture_memory_settings(budget_bytes: u64, base_json: &str) -> Result<String, String> {
     let mut overrides = parse_object(base_json, "texture memory client-settings input")?;
     if budget_bytes != 0 && !overrides.contains_key(VIDEO_MEMORY_OVERRIDE) {
-        // The override is a Roblox FInt: it cannot exceed INT32_MAX.
         let clamped = budget_bytes.min(i32::MAX as u64);
         overrides.insert(
             VIDEO_MEMORY_OVERRIDE.to_string(),
@@ -193,7 +179,6 @@ pub fn merge_crash_report_fast_flags(base_json: &str) -> Result<String, String> 
     Ok(serde_json::Value::Object(overrides).to_string())
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -276,7 +261,6 @@ mod tests {
         assert_eq!(v["DFFlagHttpClientSkipRetryForStreamingRequests"], "True");
         assert_eq!(v["Other"], "x");
         assert_eq!(merge_http_client_settings("[1]").unwrap_err(), "client-settings overrides must be a JSON object");
-        // Empty base behaves like {}.
         let merged = merge_http_client_settings("").unwrap();
         assert_eq!(value(&merged).as_object().unwrap().len(), 3);
     }
@@ -292,15 +276,11 @@ mod tests {
 
     #[test]
     fn texture_detect_and_merge() {
-        // /proc/meminfo exists on Linux hosts/containers.
         assert!(detect_host_memory_bytes() > 0);
-        // Zero budget: nothing inserted.
         let merged = merge_texture_memory_settings(0, "{}").unwrap();
         assert!(value(&merged).get(VIDEO_MEMORY_OVERRIDE).is_none());
-        // Explicit override wins and is preserved.
         let merged = merge_texture_memory_settings(500 * MEBIBYTE, r#"{"FIntRenderForceVideoMemorySize":"42"}"#).unwrap();
         assert_eq!(value(&merged)[VIDEO_MEMORY_OVERRIDE], "42");
-        // Inserted, clamped to INT32_MAX.
         let merged = merge_texture_memory_settings(u64::MAX, "{}").unwrap();
         assert_eq!(value(&merged)[VIDEO_MEMORY_OVERRIDE], i32::MAX.to_string());
         assert_eq!(

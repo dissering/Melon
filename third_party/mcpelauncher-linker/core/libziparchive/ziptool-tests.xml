@@ -15,12 +15,9 @@
 -->
 <configuration description="Config for running ziptool-tests through Atest or in Infra">
     <option name="test-suite-tag" value="ziptool-tests" />
-    <!-- This test requires a device, so it's not annotated with a null-device. -->
     <test class="com.android.tradefed.testtype.binary.ExecutableHostTest" >
         <option name="binary" value="run-ziptool-tests-on-android.sh" />
-        <!-- Test script assumes a relative path with the cli-tests/ folders. -->
         <option name="relative-path-execution" value="true" />
-        <!-- Tests shouldn't be that long but set 15m to be safe. -->
         <option name="per-binary-timeout" value="15m" />
     </test>
 </configuration>

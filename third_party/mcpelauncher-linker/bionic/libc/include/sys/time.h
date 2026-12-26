@@ -33,7 +33,6 @@
 #include <sys/types.h>
 #include <linux/time.h>
 
-/* POSIX says <sys/time.h> gets you most of <sys/select.h> and may get you all of it. */
 #include <sys/select.h>
 
 __BEGIN_DECLS

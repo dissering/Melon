@@ -19,7 +19,6 @@ namespace {
 
 constexpr std::array<int, 8> kDistance = {3, 6, 11, 16, 23, 32, 41, 64};
 
-// Indexed by (msb << 1) | lsb.
 constexpr int kEtc1Modifiers[8][4] = {
     {2, 8, -2, -8},     {5, 17, -5, -17},   {9, 29, -9, -29},
     {13, 42, -13, -42}, {18, 60, -18, -60}, {24, 80, -24, -80},
@@ -80,7 +79,6 @@ struct ColumnShuffleTable {
 inline constexpr ColumnShuffleTable kColShuffleTable{};
 #endif
 
-// Decodes one ETC2 RGB block into 16 column-major RGBA texels (x * 4 + y).
 #if (defined(__GNUC__) || defined(__clang__)) && (defined(__x86_64__) || defined(_M_X64))
 __attribute__((target("ssse3")))
 #endif
@@ -180,7 +178,6 @@ void DecodeRgbBlock(const std::uint8_t* b, bool punchthrough,
   const int tables[2] = {b[3] >> 5, (b[3] >> 2) & 7};
   const bool flipped = (b[3] & 1) != 0;
 
-  // Basis Universal palette precalculation: 8 colors per block instead of 48 additions/clamps.
   std::uint32_t palette[2][4];
   for (int sub = 0; sub < 2; ++sub) {
     for (int idx = 0; idx < 4; ++idx) {
@@ -264,7 +261,6 @@ void DecodeRgbBlock(const std::uint8_t* b, bool punchthrough,
   }
 }
 
-// EAC 3-bit index for column-major texel (x * 4 + y).
 inline std::uint64_t ReadEacBits(const std::uint8_t* b) {
   std::uint64_t bits = 0;
   for (int i = 2; i < 8; ++i) {
@@ -294,7 +290,7 @@ inline std::uint16_t DecodeR11Modifier(const std::uint8_t* b, int multiplier,
       static_cast<std::int16_t>(value < 0 ? -expanded : expanded));
 }
 
-}  // namespace
+}
 
 std::size_t EtcBlockBytes(EtcFormat format) {
   switch (format) {
@@ -319,10 +315,7 @@ std::size_t EtcDecodedTexelBytes(EtcFormat format) {
 
 namespace {
 
-// Blocks per band handed to one worker: about a 128x128 texel image.
 constexpr std::uint64_t kBlocksPerBand = 4096;
-// Batches smaller than a 128x128 texel image decode on the caller. Waking a
-// pooled worker costs microseconds, so the floor only has to cover that.
 constexpr std::uint64_t kParallelMinimumBlocks = 4096;
 
 bool ImageFits(EtcFormat format, const std::uint8_t* source,
@@ -342,7 +335,7 @@ bool ImageFits(EtcFormat format, const std::uint8_t* source,
              destination_bytes;
 }
 
-}  // namespace
+}
 
 bool DecodeEtcImage(EtcFormat format, const std::uint8_t* source,
                     std::size_t source_bytes, std::uint32_t width,
@@ -381,9 +374,6 @@ struct DecodeBandQueue {
   }
 };
 
-// Decode workers outlive the batches that use them: creating and joining a
-// thread per batch costs more than decoding a small one. The threads park on
-// a condition variable and are never joined, so the pool is leaked at exit.
 class DecodePool {
  public:
   static DecodePool& Instance() {
@@ -391,10 +381,6 @@ class DecodePool {
     return *pool;
   }
 
-  // Calls run(context) on the calling thread and on pooled workers, `workers`
-  // calls in all. Returns false without calling it when another batch
-  // already holds the pool or no worker could be started, leaving the whole
-  // batch to the caller.
   bool Run(void (*run)(void*), void* context, std::size_t workers) {
     if (workers < 2) {
       return false;
@@ -432,8 +418,6 @@ class DecodePool {
  private:
   DecodePool() = default;
 
-  // Grows the pool towards `wanted` and reports how many workers exist, so a
-  // pthread_create failure degrades instead of deadlocking the wait below.
   std::size_t Reserve(std::size_t wanted) {
     std::lock_guard<std::mutex> lock(mutex_);
     while (threads_ < wanted) {
@@ -483,7 +467,7 @@ class DecodePool {
   std::size_t threads_ = 0;
 };
 
-}  // namespace
+}
 
 void DecodeEtcJobs(EtcDecodeJob* jobs, std::size_t count,
                    unsigned worker_count) {
@@ -535,8 +519,6 @@ void RunOnDecodeWorkers(void (*run)(void*), void* context,
   if (run == nullptr) {
     return;
   }
-  // The pool declines when it is already busy; the caller drains the whole
-  // batch itself then, exactly as a single-threaded batch does.
   if (!DecodePool::Instance().Run(run, context, worker_count)) {
     run(context);
   }
@@ -670,4 +652,4 @@ bool DecodeEtcImageBlockRows(EtcFormat format, const std::uint8_t* source,
   return true;
 }
 
-}  // namespace melon::graphics
+}

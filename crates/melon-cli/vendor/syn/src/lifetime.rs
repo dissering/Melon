@@ -7,36 +7,12 @@ use core::fmt::{self, Display};
 use core::hash::{Hash, Hasher};
 use proc_macro2::{Ident, Span};
 
-/// A Rust lifetime: `'a`.
-///
-/// Lifetime names must conform to the following rules:
-///
-/// - Must start with an apostrophe.
-/// - Must not consist of just an apostrophe: `'`.
-/// - Character after the apostrophe must be `_` or a Unicode code point with
-///   the XID_Start property.
-/// - All following characters must be Unicode code points with the XID_Continue
-///   property.
 pub struct Lifetime {
     pub apostrophe: Span,
     pub ident: Ident,
 }
 
 impl Lifetime {
-    /// # Panics
-    ///
-    /// Panics if the lifetime does not conform to the bulleted rules above.
-    ///
-    /// # Invocation
-    ///
-    /// ```
-    /// # use proc_macro2::Span;
-    /// # use syn::Lifetime;
-    /// #
-    /// # fn f() -> Lifetime {
-    /// Lifetime::new("'a", Span::call_site())
-    /// # }
-    /// ```
     pub fn new(symbol: &str, span: Span) -> Self {
         let ident = match symbol.strip_prefix('\'') {
             Some(ident) => ident,

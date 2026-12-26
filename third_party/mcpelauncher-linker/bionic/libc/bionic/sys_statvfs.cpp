@@ -16,17 +16,11 @@
 
 #include <sys/statvfs.h>
 
-// libc++ uses statvfs (for Darwin compatibility), but on Linux statvfs is
-// just another name for statfs, so it didn't arrive until API level 19. We
-// make the implementation available as inlines to support std::filesystem
-// for NDK users (see https://github.com/android-ndk/ndk/issues/609).
 
-#define __BIONIC_SYS_STATVFS_INLINE /* Out of line. */
+#define __BIONIC_SYS_STATVFS_INLINE
 #define __BIONIC_NEED_STATVFS_INLINES
 #undef __BIONIC_NEED_STATVFS64_INLINES
 #include <bits/sys_statvfs_inlines.h>
 
-// Historically we provided actual symbols for statvfs64 and fstatvfs64.
-// They're not particularly useful, but we can't take them away.
 __strong_alias(statvfs64, statvfs);
 __strong_alias(fstatvfs64, fstatvfs);

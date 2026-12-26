@@ -35,8 +35,6 @@ inline bool HasBoundedDepth(const std::string& json) {
   return true;
 }
 
-// A MessageBus request payload as a JSON object, bounded to 64 KiB and eight
-// levels of nesting.
 inline std::optional<nlohmann::json> ParseJsonMessage(JNIEnv* env,
                                                       jstring message) {
   constexpr std::size_t kMaximumJsonBytes = 64 * 1024;
@@ -58,7 +56,7 @@ inline std::optional<nlohmann::json> ParseJsonMessage(JNIEnv* env,
   return parsed;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_MESSAGE_BUS_JSON_H_
+#endif

@@ -53,7 +53,7 @@ fn strings() {
     test_string(r#"  "\n"  "#, "\n");
     test_string(r#"  "\r"  "#, "\r");
     test_string(r#"  "\t"  "#, "\t");
-    test_string(r#"  "🐕"  "#, "🐕"); // NOTE: This is an emoji
+    test_string(r#"  "🐕"  "#, "🐕");
     test_string(r#"  "\""  "#, "\"");
     test_string(r#"  "'"  "#, "'");
     test_string(r#"  "\u{1F415}"  "#, "\u{1F415}");
@@ -140,7 +140,7 @@ fn c_strings() {
     test_c_string("cr\"...\"", c"...");
     test_c_string("cr##\"...\"##", c"...");
     test_c_string(
-        r#"  c"hello\x80我叫\u{1F980}"  "#, // from the RFC
+        r#"  c"hello\x80我叫\u{1F980}"  "#,
         c"hello\x80我叫\u{1F980}",
     );
 }
@@ -190,7 +190,7 @@ fn chars() {
     test_char(r#"  '\n'  "#, '\n');
     test_char(r#"  '\r'  "#, '\r');
     test_char(r#"  '\t'  "#, '\t');
-    test_char(r#"  '🐕'  "#, '🐕'); // NOTE: This is an emoji
+    test_char(r#"  '🐕'  "#, '🐕');
     test_char(r#"  '\''  "#, '\'');
     test_char(r#"  '"'  "#, '"');
     test_char(r#"  '\u{1F415}'  "#, '\u{1F415}');

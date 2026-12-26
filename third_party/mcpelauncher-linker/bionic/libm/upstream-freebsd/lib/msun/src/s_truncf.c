@@ -1,4 +1,3 @@
-/* @(#)s_floor.c 5.1 93/09/24 */
 /*
  * ====================================================
  * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -13,14 +12,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/*
- * truncf(x)
- * Return x rounded toward 0 to integral value
- * Method:
- *	Bit twiddling.
- * Exception:
- *	Inexact flag raised if x not equal to truncf(x).
- */
 
 #include "math.h"
 #include "math_private.h"
@@ -35,18 +26,18 @@ truncf(float x)
 	GET_FLOAT_WORD(i0,x);
 	j0 = ((i0>>23)&0xff)-0x7f;
 	if(j0<23) {
-	    if(j0<0) { 	/* raise inexact if x != 0 */
-		if(huge+x>0.0F)		/* |x|<1, so return 0*sign(x) */
+	    if(j0<0) {
+		if(huge+x>0.0F)
 		    i0 &= 0x80000000;
 	    } else {
 		i = (0x007fffff)>>j0;
-		if((i0&i)==0) return x; /* x is integral */
-		if(huge+x>0.0F)		/* raise inexact flag */
+		if((i0&i)==0) return x;
+		if(huge+x>0.0F)
 		    i0 &= (~i);
 	    }
 	} else {
-	    if(j0==0x80) return x+x;	/* inf or NaN */
-	    else return x;		/* x is integral */
+	    if(j0==0x80) return x+x;
+	    else return x;
 	}
 	SET_FLOAT_WORD(x,i0);
 	return x;

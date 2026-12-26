@@ -4,9 +4,6 @@
 # Licensed under the Apache License, Version 2.0 (the "License");
 # you may not use this file except in compliance with the License.
 
-# Validates an authenticated public-place readiness log. Marker matches can
-# contain account, game, ticket, server, or address data, so this script never
-# prints matching lines or caller-provided values.
 
 set -euo pipefail
 
@@ -165,10 +162,6 @@ NetworkOrderedRegex \
   "\\[D/rbx\\.jni\\] onGameLoaded\\(\\) SessionReporterState_GameLoaded placeId:${EXPECTED_PLACE_ID}([^0-9]|$)"
 network_game_loaded_line="${network_previous_line}"
 
-# Graphics and network startup run concurrently after UGCGame. A first frame
-# may be presented while the server connection is still being accepted, so do
-# not impose a false ordering between the two branches. Both branches must
-# complete before teardown starts.
 network_previous_line="${network_ugc_game_line}"
 NetworkOrderedFixed \
   "first real Vulkan frame" \

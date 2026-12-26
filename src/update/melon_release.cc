@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Release parsing (latest-release document, version comparison, asset
-// naming, SHA256SUMS) and Ed25519 verification live in the Rust
-// melon-release crate (crates/melon-release); this file is the thin C++
-// wrapper behind the unchanged header API. Documents cross the FFI as
-// JSON text; the signature check stays binary-safe.
 #include "update/melon_release.h"
 
 #include <nlohmann/json.hpp>
@@ -40,7 +35,7 @@ std::string JsonError(const nlohmann::json& json) {
   return json.is_object() ? json.value("error", std::string()) : std::string();
 }
 
-}  // namespace
+}
 
 const ReleaseAsset* MelonRelease::Find(std::string_view name) const {
   for (const ReleaseAsset& asset : assets) {
@@ -133,4 +128,4 @@ bool VerifyEd25519(std::string_view message, std::string_view signature,
   return false;
 }
 
-}  // namespace melon::update
+}

@@ -1,4 +1,3 @@
-/*	$OpenBSD: inet_pton.c,v 1.10 2015/09/13 21:36:08 guenther Exp $	*/
 
 /* Copyright (c) 1996 by Internet Software Consortium.
  *
@@ -24,25 +23,10 @@
 #include <string.h>
 #include <errno.h>
 
-/*
- * WARNING: Don't even consider trying to compile this on a system where
- * sizeof(int) < 4.  sizeof(int) > 4 is fine; all the world's not a VAX.
- */
 
 static int	inet_pton4(const char *src, u_char *dst);
 static int	inet_pton6(const char *src, u_char *dst);
 
-/* int
- * inet_pton(af, src, dst)
- *	convert from presentation format (which usually means ASCII printable)
- *	to network format (which is usually some kind of binary format).
- * return:
- *	1 if the address was valid for the specified address family
- *	0 if the address wasn't valid (`dst' is untouched in this case)
- *	-1 if some other error occurred (`dst' is untouched in this case, too)
- * author:
- *	Paul Vixie, 1996.
- */
 int
 inet_pton(int af, const char *src, void *dst)
 {
@@ -55,20 +39,9 @@ inet_pton(int af, const char *src, void *dst)
 		errno = EAFNOSUPPORT;
 		return (-1);
 	}
-	/* NOTREACHED */
 }
 DEF_WEAK(inet_pton);
 
-/* int
- * inet_pton4(src, dst)
- *	like inet_aton() but without all the hexadecimal and shorthand.
- * return:
- *	1 if `src' is a valid dotted quad, else 0.
- * notice:
- *	does not touch `dst' unless it's returning 1.
- * author:
- *	Paul Vixie, 1996.
- */
 static int
 inet_pton4(const char *src, u_char *dst)
 {
@@ -108,18 +81,6 @@ inet_pton4(const char *src, u_char *dst)
 	return (1);
 }
 
-/* int
- * inet_pton6(src, dst)
- *	convert presentation level address to network order binary form.
- * return:
- *	1 if `src' is a valid [RFC1884 2.2] address, else 0.
- * notice:
- *	does not touch `dst' unless it's returning 1.
- * credit:
- *	inspired by Mark Andrews.
- * author:
- *	Paul Vixie, 1996.
- */
 static int
 inet_pton6(const char *src, u_char *dst)
 {
@@ -133,7 +94,6 @@ inet_pton6(const char *src, u_char *dst)
 	memset((tp = tmp), '\0', IN6ADDRSZ);
 	endp = tp + IN6ADDRSZ;
 	colonp = NULL;
-	/* Leading :: requires some special handling. */
 	if (*src == ':')
 		if (*++src != ':')
 			return (0);
@@ -180,7 +140,7 @@ inet_pton6(const char *src, u_char *dst)
 			tp += INADDRSZ;
 			saw_xdigit = 0;
 			count_xdigit = 0;
-			break;	/* '\0' was seen by inet_pton4(). */
+			break;
 		}
 		return (0);
 	}
@@ -191,10 +151,6 @@ inet_pton6(const char *src, u_char *dst)
 		*tp++ = (u_char) val & 0xff;
 	}
 	if (colonp != NULL) {
-		/*
-		 * Since some memmove()'s erroneously fail to handle
-		 * overlapping regions, we'll do the shift by hand.
-		 */
 		const int n = tp - colonp;
 		int i;
 

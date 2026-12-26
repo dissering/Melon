@@ -1,4 +1,3 @@
-/*	$OpenBSD: btowc.c,v 1.3 2015/09/12 16:23:14 guenther Exp $ */
 
 /*-
  * Copyright (c) 2002, 2003 Tim J. Robbins.
@@ -39,11 +38,6 @@ btowc(int c)
 
 	if (c == EOF)
 		return (WEOF);
-	/*
-	 * We expect mbrtowc() to return 0 or 1, hence the check for n > 1
-	 * which detects error return values as well as "impossible" byte
-	 * counts.
-	 */
 	memset(&mbs, 0, sizeof(mbs));
 	cc = (char)c;
 	if (mbrtowc(&wc, &cc, 1, &mbs) > 1)

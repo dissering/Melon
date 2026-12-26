@@ -35,10 +35,6 @@ int getdomainname(char* name, size_t len) {
   utsname uts;
   if (uname(&uts) == -1) return -1;
 
-  // Note: getdomainname()'s behavior varies across implementations when len is
-  // too small.  bionic follows the historical libc policy of returning EINVAL,
-  // instead of glibc's policy of copying the first len bytes without a NULL
-  // terminator.
   if (strlen(uts.domainname) >= len) {
       errno = EINVAL;
       return -1;

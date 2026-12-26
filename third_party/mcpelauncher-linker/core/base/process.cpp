@@ -35,5 +35,5 @@ void AllPids::PidIterator::Increment() {
   pid_ = -1;
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

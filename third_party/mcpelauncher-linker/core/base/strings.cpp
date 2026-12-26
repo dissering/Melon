@@ -56,7 +56,6 @@ std::string Trim(const std::string& s) {
   size_t start_index = 0;
   size_t end_index = s.size() - 1;
 
-  // Skip initial whitespace.
   while (start_index < s.size()) {
     if (!isspace(s[start_index])) {
       break;
@@ -64,7 +63,6 @@ std::string Trim(const std::string& s) {
     start_index++;
   }
 
-  // Skip terminating whitespace.
   while (end_index >= start_index) {
     if (!isspace(s[end_index])) {
       break;
@@ -72,16 +70,12 @@ std::string Trim(const std::string& s) {
     end_index--;
   }
 
-  // All spaces, no beef.
   if (end_index < start_index) {
     return "";
   }
-  // Start_index is the first non-space, end_index is the last one.
   return s.substr(start_index, end_index - start_index + 1);
 }
 
-// These cases are probably the norm, so we mark them extern in the header to
-// aid compile time and binary size.
 template std::string Join(const std::vector<std::string>&, char);
 template std::string Join(const std::vector<const char*>&, char);
 template std::string Join(const std::vector<std::string>&, const std::string&);
@@ -135,5 +129,5 @@ std::string StringReplace(std::string_view s, std::string_view from, std::string
   return result;
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

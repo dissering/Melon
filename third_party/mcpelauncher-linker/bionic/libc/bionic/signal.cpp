@@ -58,7 +58,7 @@ int pthread_sigmask64(int how, const sigset64_t* new_set, sigset64_t* old_set) {
 
 template <typename SigSetT>
 int SigAddSet(SigSetT* set, int sig) {
-  int bit = sig - 1; // Signal numbers start at 1, but bit positions start at 0.
+  int bit = sig - 1;
   unsigned long* local_set = reinterpret_cast<unsigned long*>(set);
   if (set == nullptr || bit < 0 || bit >= static_cast<int>(8*sizeof(*set))) {
     errno = EINVAL;
@@ -76,7 +76,6 @@ int sigaddset64(sigset64_t* set, int sig) {
   return SigAddSet(set, sig);
 }
 
-// This isn't in our header files, but is exposed on all architectures.
 extern "C" int sigblock(int mask) {
   SigSetConverter in, out;
   sigemptyset(&in.sigset);
@@ -87,7 +86,7 @@ extern "C" int sigblock(int mask) {
 
 template <typename SigSetT>
 int SigDelSet(SigSetT* set, int sig) {
-  int bit = sig - 1; // Signal numbers start at 1, but bit positions start at 0.
+  int bit = sig - 1;
   unsigned long* local_set = reinterpret_cast<unsigned long*>(set);
   if (set == nullptr || bit < 0 || bit >= static_cast<int>(8*sizeof(*set))) {
     errno = EINVAL;
@@ -165,7 +164,7 @@ int siginterrupt(int sig, int flag) {
 
 template <typename SigSetT>
 int SigIsMember(const SigSetT* set, int sig) {
-  int bit = sig - 1; // Signal numbers start at 1, but bit positions start at 0.
+  int bit = sig - 1;
   const unsigned long* local_set = reinterpret_cast<const unsigned long*>(set);
   if (set == nullptr || bit < 0 || bit >= static_cast<int>(8*sizeof(*set))) {
     errno = EINVAL;
@@ -245,7 +244,6 @@ sighandler_t sigset(int sig, sighandler_t disp) {
   return sigismember64(&old_mask, sig) ? SIG_HOLD : old_sa.sa_handler;
 }
 
-// This isn't in our header files, but is exposed on all architectures.
 extern "C" int sigsetmask(int mask) {
   SigSetConverter in, out;
   sigemptyset(&in.sigset);
@@ -294,8 +292,6 @@ int sigwait(const sigset_t* bionic_set, int* sig) {
 
 int sigwait64(const sigset64_t* set, int* sig) {
   while (true) {
-    // __rt_sigtimedwait can return EAGAIN or EINTR, we need to loop
-    // around them since sigwait is only allowed to return EINVAL.
     int result = sigtimedwait64(set, nullptr, nullptr);
     if (result >= 0) {
       *sig = result;

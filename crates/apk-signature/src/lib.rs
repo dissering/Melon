@@ -1,9 +1,3 @@
-//! APK Signature Scheme v2/v3 verification: locate the signing block,
-//! parse signers, verify the signed-data signature (RSA PKCS#1 v1.5 /
-//! PSS via a local big-integer implementation) and the chunked content
-//! digest, and return signer certificate SHA-256 fingerprints. Rust
-//! port of src/update/apk_signature.cc (OpenSSL and mmap replaced by
-//! sha2, DER/SPKI parsing, and in-memory file bytes).
 
 use serde_json::json;
 use sha2::{Digest, Sha256, Sha512};
@@ -285,7 +279,6 @@ fn parse_id_sequence(
         values.push(IdBytes { id, bytes });
     }
     if values.is_empty() {
-        // The C++ reports failure here with no message set.
         return Err(String::new());
     }
     Ok(values)
@@ -304,7 +297,7 @@ fn compute_content_digest(
     let sections: [(&[u8], usize, usize); 3] = [
         (bytes, 0, block.begin),
         (bytes, block.central_directory, block.eocd - block.central_directory),
-        (&[], 0, 0), // placeholder replaced below
+        (&[], 0, 0),
     ];
     let mut section_slices: Vec<&[u8]> = vec![
         &bytes[sections[0].1..sections[0].1 + sections[0].2],
@@ -337,10 +330,7 @@ fn compute_content_digest(
     Ok(digest.digest_parts(&[&prefix, &chunk_digests]))
 }
 
-// ------------------------------------------------------------------ DER --
 
-/// Minimal strict DER TLV reader over a slice starting at a TLV:
-/// returns (content, total_len).
 fn der_read(data: &[u8], expected_tag: u8) -> Option<(&[u8], usize)> {
     if data.len() < 2 || data[0] != expected_tag {
         return None;
@@ -365,7 +355,6 @@ fn der_read(data: &[u8], expected_tag: u8) -> Option<(&[u8], usize)> {
     Some((&data[header..header + len], header + len))
 }
 
-/// Children of a constructed value as (full_tlv, content) pairs.
 fn der_children(content: &[u8]) -> Option<Vec<(&[u8], &[u8])>> {
     let mut children = Vec::new();
     let mut rest = content;
@@ -380,8 +369,8 @@ fn der_children(content: &[u8]) -> Option<Vec<(&[u8], &[u8])>> {
 
 #[derive(Clone, Debug)]
 struct RsaPublicKey {
-    modulus: Vec<u8>,   // magnitude bytes, no leading zero
-    exponent: Vec<u8>,  // magnitude bytes, no leading zero
+    modulus: Vec<u8>,
+    exponent: Vec<u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -398,15 +387,12 @@ fn integer_magnitude(content: &[u8]) -> Option<Vec<u8>> {
     if content.is_empty() {
         return None;
     }
-    // DER INTEGER for RSA keys is non-negative; strip one 0x00 pad.
     let mut start = 0;
     if content.len() > 1 && content[0] == 0 && content[1] & 0x80 != 0 {
         start = 1;
     }
     let magnitude = &content[start..];
     if magnitude.is_empty() || magnitude[0] == 0 {
-        // A lone 0x00 means zero; RSA keys never are, but stay permissive
-        // about exactly one stripped pad.
         if !(magnitude.len() == 1 && magnitude[0] == 0) && magnitude[0] == 0 {
             return None;
         }
@@ -428,7 +414,6 @@ fn parse_spki(der: &[u8]) -> Option<Spki> {
         return None;
     }
     let bit_string = parts[1].1;
-    // parts[1] must be a BIT STRING: its full TLV starts with 0x03.
     if parts[1].0.first() != Some(&0x03) {
         return None;
     }
@@ -457,19 +442,16 @@ fn parse_spki(der: &[u8]) -> Option<Spki> {
     }))
 }
 
-/// Extract the subjectPublicKeyInfo content's raw SPKI DER from an X.509
-/// certificate, requiring exact structural consumption like d2i_X509.
 fn certificate_spki(cert_der: &[u8]) -> Option<Vec<u8>> {
     let (content, total) = der_read(cert_der, 0x30)?;
     if total != cert_der.len() {
         return None;
     }
     let content_start = content.as_ptr() as usize - cert_der.as_ptr() as usize;
-    // First child must be the TBSCertificate SEQUENCE.
     let (tbs_content, tbs_total) = der_read(&cert_der[content_start..], 0x30)?;
     let tbs_content_start =
         content_start + (tbs_total - tbs_content.len());
-    let mut fields: Vec<(usize, usize, u8)> = Vec::new(); // (start,total,tag)
+    let mut fields: Vec<(usize, usize, u8)> = Vec::new();
     let mut pos = tbs_content_start;
     let tbs_end = tbs_content_start + tbs_content.len();
     while pos < tbs_end {
@@ -485,7 +467,6 @@ fn certificate_spki(cert_der: &[u8]) -> Option<Vec<u8>> {
     if !fields.is_empty() && fields[0].2 == 0xa0 {
         index = 1;
     }
-    // serial, signature, issuer, validity, subject, spki
     if fields.len() < index + 6 {
         return None;
     }
@@ -496,8 +477,6 @@ fn certificate_spki(cert_der: &[u8]) -> Option<Vec<u8>> {
     Some(cert_der[spki_start..spki_start + spki_len].to_vec())
 }
 
-// ------------------------------------------------------------- RSA math --
-// Little-endian u32 limbs.
 
 fn limbs_from_be(bytes: &[u8]) -> Vec<u32> {
     let mut limbs = vec![0u32; (bytes.len() + 3) / 4];
@@ -585,8 +564,6 @@ fn mul_limbs(a: &[u32], b: &[u32]) -> Vec<u32> {
     out
 }
 
-/// Modular reduction by bitwise long division (operands are at most a
-/// few thousand bits and exponents are small in practice).
 fn mod_reduce(mut value: Vec<u32>, modulus: &[u32]) -> Vec<u32> {
     let top_bit = |limbs: &[u32]| -> i64 {
         for i in (0..limbs.len()).rev() {
@@ -600,14 +577,12 @@ fn mod_reduce(mut value: Vec<u32>, modulus: &[u32]) -> Vec<u32> {
     let mut remainder = vec![0u32; modulus.len() + 1];
     let value_bits = top_bit(&value);
     for bit in (0..=value_bits).rev() {
-        // remainder <<= 1
         let mut carry = 0u32;
         for limb in remainder.iter_mut() {
             let new_carry = *limb >> 31;
             *limb = (*limb << 1) | carry;
             carry = new_carry;
         }
-        // bring in the next bit of value
         let limb_index = (bit / 32) as usize;
         let bit_value = if limb_index < value.len() {
             (value[limb_index] >> (bit % 32)) & 1
@@ -636,7 +611,6 @@ fn modpow(base_bytes: &[u8], exponent: &[u8], modulus_bytes: &[u8]) -> Vec<u8> {
     let base_full = limbs_from_be(base_bytes);
     let base = mod_reduce(base_full, &modulus);
     let mut result: Vec<u32> = vec![1];
-    // Square-and-multiply over exponent bits, MSB first.
     let exp_bits = exponent.len() * 8;
     for i in 0..exp_bits {
         let byte = exponent[i / 8];
@@ -673,14 +647,12 @@ fn rsa_verify(
     if signature.len() != k || k == 0 {
         return false;
     }
-    // Signature representative must be < modulus.
     if signature > modulus.as_slice() {
         return false;
     }
     let em = modpow(signature, &key.exponent, modulus);
     let hash = algorithm.digest.digest_parts(&[signed_data]);
     if algorithm.pss {
-        // EMSA-PSS with salt length fixed to the digest size.
         let hlen = algorithm.digest.size();
         let salt_len = hlen;
         let mod_bits = (k - 1) * 8 + (8 - modulus[0].leading_zeros() as usize);
@@ -725,7 +697,6 @@ fn rsa_verify(
         let h_prime = algorithm.digest.digest_parts(&[&m_prime]);
         h_prime == h
     } else {
-        // PKCS#1 v1.5 encoded message comparison.
         let prefix = algorithm.digest.digest_info_prefix();
         let t_len = prefix.len() + hash.len();
         if k < t_len + 11 {
@@ -758,7 +729,6 @@ fn verify_signed_data(
     }
 }
 
-// ---------------------------------------------------------------- verify --
 
 fn verify_signer(
     bytes: &[u8],
@@ -820,8 +790,6 @@ fn verify_signer(
         return Err("APK signed-data attributes are malformed".to_string());
     };
     if !v3 && signed_reader.remaining() != 0 {
-        // Current AOSP apksig appends one reserved empty length-prefixed
-        // field to v2 signed-data; accept only that exact representation.
         match signed_reader.length_prefixed() {
             Some(reserved) if reserved.is_empty() => {}
             _ => {
@@ -901,7 +869,6 @@ fn verify_signer(
         };
         let leaf = first;
         if leaf {
-            // EVP_PKEY_eq on RSA keys is modulus/exponent equality.
             let keys_match = match (&public_key, parse_spki(&spki_der)) {
                 (Spki::Rsa(a), Some(Spki::Rsa(b))) => {
                     a.modulus == b.modulus && a.exponent == b.exponent
@@ -992,8 +959,6 @@ pub fn verify_apk_signature(apk_path: &Path) -> ApkSignatureOutcome {
             return result;
         }
     };
-    // V2 is preferred because Roblox targets Android versions below 28 and
-    // its APKs must carry this scheme. V3 is accepted for future profiles.
     let (scheme_range, v3) = if let Some(v2) = block.v2 {
         (v2, false)
     } else if let Some(v31) = block.v31 {
@@ -1015,7 +980,6 @@ pub fn verify_apk_signature(apk_path: &Path) -> ApkSignatureOutcome {
     result
 }
 
-// ------------------------------------------------------------------- FFI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() {
@@ -1046,7 +1010,6 @@ pub extern "C" fn melon_aps_free_string(p: *mut c_char) {
     }
 }
 
-// Keep Write imported for the FFI-adjacent helpers on all cfgs.
 #[allow(dead_code)]
 fn _unused(_: &dyn Write) {}
 

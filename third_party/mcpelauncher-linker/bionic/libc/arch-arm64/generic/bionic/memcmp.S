@@ -26,22 +26,16 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-/* Assumptions:
- *
- * ARMv8-a, AArch64, unaligned accesses.
- */
 
 #include <private/bionic_asm.h>
 
 #define L(l) .L ## l
 
-/* Parameters and result.  */
 #define src1		x0
 #define src2		x1
 #define limit		x2
 #define result		w0
 
-/* Internal variables.  */
 #define data1		x3
 #define data1w		w3
 #define data1h		x4
@@ -51,20 +45,12 @@
 #define tmp1		x7
 #define tmp2		x8
 
-/* Small inputs of less than 8 bytes are handled separately.  This allows the
-   main code to be speed up using unaligned loads since there are now at least
-   8 bytes to be compared.  If the first 8 bytes are equal, align src1.
-   This ensures each iteration does at most one unaligned access even if both
-   src1 and src2 are unaligned, and mutually aligned inputs behave as if
-   aligned.  After the main loop, process the last 16 bytes using unaligned
-   accesses.  */
 
 ENTRY(memcmp)
 .p2align 6
 	subs	limit, limit, 8
 	b.lo	L(less8)
 
-	/* Limit >= 8, so check first 8 bytes using unaligned loads.  */
 	ldr	data1, [src1], 8
 	ldr	data2, [src2], 8
 	cmp	data1, data2
@@ -83,25 +69,17 @@ L(more16):
 	cmp	data1, data2
 	bne	L(return)
 
-	/* Jump directly to comparing the last 16 bytes for 32 byte (or less)
-	   strings.  */
 	subs	limit, limit, 16
 	b.ls	L(last_bytes)
 
-	/* We overlap loads between 0-32 bytes at either side of SRC1 when we
-	   try to align, so limit it only to strings larger than 128 bytes.  */
 	cmp	limit, 96
 	b.ls	L(loop16)
 
-	/* Align src1 and adjust src2 with bytes not yet done.  */
 	and	tmp1, src1, 15
 	add	limit, limit, tmp1
 	sub	src1, src1, tmp1
 	sub	src2, src2, tmp1
 
-	/* Loop performing 16 bytes per iteration using aligned src1.
-	   Limit is pre-decremented by 16 and must be larger than zero.
-	   Exit if <= 16 bytes left to do or if the data is not equal.  */
 	.p2align 4
 L(loop16):
 	ldp	data1, data1h, [src1], 16
@@ -118,7 +96,6 @@ L(loop16):
 	cmp	data1, data2
 	bne	L(return)
 
-	/* Compare last 1-16 bytes using unaligned access.  */
 L(last_bytes):
 	add	src1, src1, limit
 	add	src2, src2, limit
@@ -130,7 +107,6 @@ L(last_bytes):
 	mov	data2, data2h
 	cmp	data1, data2
 
-	/* Compare data bytes and set return value to 0, -1 or 1.  */
 L(return):
 #ifndef __AARCH64EB__
 	rev	data1, data1
@@ -143,7 +119,6 @@ L(ret_eq):
 	ret
 
 	.p2align 4
-	/* Compare up to 8 bytes.  Limit is [-8..-1].  */
 L(less8):
 	adds	limit, limit, 4
 	b.lo	L(less4)
@@ -159,7 +134,7 @@ L(byte_loop):
 	ldrb	data1w, [src1], 1
 	ldrb	data2w, [src2], 1
 	subs	limit, limit, 1
-	ccmp	data1w, data2w, 0, ne	/* NZCV = 0b0000.  */
+	ccmp	data1w, data2w, 0, ne
 	b.eq	L(byte_loop)
 	sub	result, data1w, data2w
 	ret

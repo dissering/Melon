@@ -29,23 +29,11 @@
 
 extern "C" {
 
-/**
- * Like recv(), but checks that messages actually originate from the kernel.
- */
 ssize_t uevent_kernel_multicast_recv(int socket, void* buffer, size_t length) {
     uid_t uid = -1;
     return uevent_kernel_multicast_uid_recv(socket, buffer, length, &uid);
 }
 
-/**
- * Like the above, but passes a uid_t in by pointer. In the event that this
- * fails due to a bad uid check, the uid_t will be set to the uid of the
- * socket's peer.
- *
- * If this method rejects a netlink message from outside the kernel, it
- * returns -1, sets errno to EIO, and sets "user" to the UID associated with the
- * message. If the peer UID cannot be determined, "user" is set to -1."
- */
 ssize_t uevent_kernel_multicast_uid_recv(int socket, void* buffer, size_t length, uid_t* uid) {
     return uevent_kernel_recv(socket, buffer, length, true, uid);
 }
@@ -67,7 +55,6 @@ ssize_t uevent_kernel_recv(int socket, void* buffer, size_t length, bool require
 
     struct cmsghdr* cmsg = CMSG_FIRSTHDR(&hdr);
     if (cmsg == NULL || cmsg->cmsg_type != SCM_CREDENTIALS) {
-        /* ignoring netlink message with no sender credentials */
         goto out;
     }
 
@@ -75,18 +62,15 @@ ssize_t uevent_kernel_recv(int socket, void* buffer, size_t length, bool require
     *uid = cred->uid;
 
     if (addr.nl_pid != 0) {
-        /* ignore non-kernel */
         goto out;
     }
     if (require_group && addr.nl_groups == 0) {
-        /* ignore unicast messages when requested */
         goto out;
     }
 
     return n;
 
 out:
-    /* clear residual potentially malicious data */
     bzero(buffer, length);
     errno = EIO;
     return -1;
@@ -112,10 +96,6 @@ int uevent_open_socket(int buf_sz, bool passcred) {
         close(s);
         return -1;
     }
-    /* Only if SO_RCVBUF was not effective, try SO_RCVBUFFORCE. Generally, we
-     * want to avoid SO_RCVBUFFORCE, because it generates SELinux denials in
-     * case we don't have CAP_NET_ADMIN. This is the case, for example, for
-     * healthd. */
     if (buf_sz_readback < 2 * buf_sz) {
         if (setsockopt(s, SOL_SOCKET, SO_RCVBUFFORCE, &buf_sz, sizeof(buf_sz)) < 0) {
             close(s);
@@ -133,4 +113,4 @@ int uevent_open_socket(int buf_sz, bool passcred) {
     return s;
 }
 
-}  // extern "C"
+}

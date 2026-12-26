@@ -21,7 +21,7 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif /* __cplusplus */
+#endif
 
 struct listnode
 {
@@ -83,6 +83,6 @@ static inline void list_remove(struct listnode *item)
 
 #ifdef __cplusplus
 };
-#endif /* __cplusplus */
+#endif
 
 #endif

@@ -1,4 +1,3 @@
-/*	$NetBSD: ev_timers.c,v 1.11 2012/03/21 00:34:54 christos Exp $	*/
 
 /*
  * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")
@@ -17,9 +16,6 @@
  * OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
-/* ev_timers.c - implement timers for the eventlib
- * vix 09sep95 [initial]
- */
 
 #include <sys/cdefs.h>
 #if !defined(LINT) && !defined(CODECENTER) && !defined(lint)
@@ -30,7 +26,6 @@ __RCSID("$NetBSD: ev_timers.c,v 1.11 2012/03/21 00:34:54 christos Exp $");
 #endif
 #endif
 
-/* Import. */
 
 #include "port_before.h"
 #include "fd_setsize.h"
@@ -43,12 +38,10 @@ __RCSID("$NetBSD: ev_timers.c,v 1.11 2012/03/21 00:34:54 christos Exp $");
 
 #include "port_after.h"
 
-/* Constants. */
 
 #define	MILLION 1000000
 #define BILLION 1000000000
 
-/* Forward. */
 
 #ifndef _LIBC
 static int due_sooner(void *, void *);
@@ -57,7 +50,6 @@ static void free_timer(void *, void *);
 static void print_timer(void *, void *);
 static void idle_timeout(evContext, void *, struct timespec, struct timespec);
 
-/* Private type. */
 
 typedef struct {
 	evTimerFunc	func;
@@ -68,7 +60,6 @@ typedef struct {
 } idle_timer;
 #endif
 
-/* Public. */
 
 struct timespec
 evConsTime(time_t sec, long nsec) {
@@ -200,9 +191,6 @@ evSetTimer(evContext opaqueCtx,
 		 (long)inter.tv_sec, inter.tv_nsec);
 
 #ifdef __hpux
-	/*
-	 * tv_sec and tv_nsec are unsigned.
-	 */
 	if (due.tv_nsec >= BILLION)
 		EV_ERR(EINVAL);
 
@@ -216,11 +204,9 @@ evSetTimer(evContext opaqueCtx,
 		EV_ERR(EINVAL);
 #endif
 
-	/* due={0,0} is a magic cookie meaning "now." */
 	if (due.tv_sec == (time_t)0 && due.tv_nsec == 0L)
 		due = evNowTime();
 
-	/* Allocate and fill. */
 	OKNEW(id);
 	id->func = func;
 	id->uap = uap;
@@ -230,7 +216,6 @@ evSetTimer(evContext opaqueCtx,
 	if (heap_insert(ctx->timers, id) < 0)
 		return (-1);
 
-	/* Remember the ID if the caller provided us a place for it. */
 	if (opaqueID)
 		opaqueID->opaque = id;
 
@@ -251,10 +236,6 @@ evClearTimer(evContext opaqueCtx, evTimerID id) {
 	    ctx->cur->type == Timer &&
 	    ctx->cur->u.timer.this == del) {
 		evPrintf(ctx, 8, "deferring delete of timer (executing)\n");
-		/*
-		 * Setting the interval to zero ensures that evDrop() will
-		 * clean up the timer.
-		 */
 		del->inter = evConsTime(0, 0);
 		return (0);
 	}
@@ -316,9 +297,6 @@ evResetTimer(evContext opaqueCtx,
 		EV_ERR(ENOENT);
 
 #ifdef __hpux
-	/*
-	 * tv_sec and tv_nsec are unsigned.
-	 */
 	if (due.tv_nsec >= BILLION)
 		EV_ERR(EINVAL);
 
@@ -369,7 +347,6 @@ evSetIdleTimer(evContext opaqueCtx,
 	evContext_p *ctx = opaqueCtx.opaque;
 	idle_timer *tt;
 
-	/* Allocate and fill. */
 	OKNEW(tt);
 	tt->func = func;
 	tt->uap = uap;
@@ -429,7 +406,6 @@ evTouchIdleTimer(evContext opaqueCtx, evTimerID id) {
 	return (0);
 }
 
-/* Public to the rest of eventlib. */
 
 heap_context
 evCreateTimers(const evContext_p *ctx) {
@@ -445,7 +421,6 @@ evDestroyTimers(const evContext_p *ctx) {
 	(void) heap_free(ctx->timers);
 }
 
-/* Private. */
 
 static int
 due_sooner(void *a, void *b) {
@@ -503,17 +478,11 @@ idle_timeout(evContext opaqueCtx,
 	if (evCmpTime(idle, this->max_idle) >= 0) {
 		(this->func)(opaqueCtx, this->uap, this->timer->due,
 			     this->max_idle);
-		/*
-		 * Setting the interval to zero will cause the timer to
-		 * be cleaned up in evDrop().
-		 */
 		this->timer->inter = evConsTime(0L, 0L);
 		FREE(this);
 	} else {
-		/* evDrop() will reschedule the timer. */
 		this->timer->inter = evSubTime(this->max_idle, idle);
 	}
 }
 #endif
 
-/*! \file */

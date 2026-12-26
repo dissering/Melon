@@ -1,5 +1,3 @@
-/*	$OpenBSD: wcscoll.c,v 1.2 2012/12/05 23:20:00 deraadt Exp $ */
-/*	$NetBSD: wcscoll.c,v 1.1 2003/03/02 22:18:16 tshiozak Exp $	*/
 
 /*-
  * Copyright (c)2003 Citrus Project,
@@ -30,12 +28,8 @@
 #include <assert.h>
 #include <wchar.h>
 
-/*
- * Compare strings with using collating information.
- */
 int
 wcscoll(const wchar_t *s1, const wchar_t *s2)
 {
-	/* XXX: LC_COLLATE should be implemented. */
 	return (wcscmp(s1, s2));
 }

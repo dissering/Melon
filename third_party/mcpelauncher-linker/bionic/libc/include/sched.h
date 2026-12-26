@@ -35,7 +35,6 @@
 
 __BEGIN_DECLS
 
-/* This name is used by glibc, but not by the kernel. */
 #define SCHED_OTHER SCHED_NORMAL
 
 struct sched_param {
@@ -65,7 +64,7 @@ int setns(int __fd, int __ns_type) __INTRODUCED_IN(21);
 #define CPU_SETSIZE 32
 #endif
 
-#define __CPU_BITTYPE  unsigned long int  /* mandated by the kernel  */
+#define __CPU_BITTYPE  unsigned long int
 #define __CPU_BITS     (8 * sizeof(__CPU_BITTYPE))
 #define __CPU_ELT(x)   ((x) / __CPU_BITS)
 #define __CPU_MASK(x)  ((__CPU_BITTYPE)1 << ((x) & (__CPU_BITS - 1)))
@@ -90,7 +89,6 @@ int sched_getaffinity(pid_t __pid, size_t __set_size, cpu_set_t* __set);
 
 #define __CPU_OP(dst, set1, set2, op)  __CPU_OP_S(sizeof(cpu_set_t), dst, set1, set2, op)
 
-/* Support for dynamically-allocated cpu_set_t */
 
 #define CPU_ALLOC_SIZE(count) \
   __CPU_ELT((count) + (__CPU_BITS - 1)) * sizeof(__CPU_BITTYPE)
@@ -145,8 +143,8 @@ void __sched_cpufree(cpu_set_t* __set);
 
 int __sched_cpucount(size_t __set_size, const cpu_set_t* __set);
 
-#endif /* __USE_GNU */
+#endif
 
 __END_DECLS
 
-#endif /* _SCHED_H_ */
+#endif

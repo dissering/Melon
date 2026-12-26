@@ -87,8 +87,6 @@ constexpr GLenum kUnpackParameters[] = {
     GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_ROWS,
     GL_UNPACK_SKIP_PIXELS};
 
-// Roblox caches GL state. Every binding and state changed here must be restored
-// even if a new overlay revision disappears while it is being copied.
 struct SavedGlState {
   explicit SavedGlState(Gl &api) : gl(api) {
     gl.GetIntegerv(GL_CURRENT_PROGRAM, &program);
@@ -169,7 +167,7 @@ bool ValidFrame(const MelonTextOverlayFrameInfo &frame) {
          frame.row_bytes == row_bytes && frame.rgba_bytes == bytes;
 }
 
-} // namespace
+}
 
 struct GlesTextOverlayCompositor::Impl {
   explicit Impl(GlesTextOverlaySource input) : source(input) {}
@@ -424,4 +422,4 @@ bool GlesTextOverlayCompositor::Draw(SDL_Window *window) {
   return ok;
 }
 
-} // namespace melon::graphics
+}

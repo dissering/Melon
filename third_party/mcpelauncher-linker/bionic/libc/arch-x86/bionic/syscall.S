@@ -1,14 +1,3 @@
-/*
- * Generic syscall call.
- * Upon entry:
- *	%eax: system call number  - caller save
- *	%ebx: arg0 to system call -   callee save
- *	%ecx: arg1                - caller save
- *	%edx: arg2                - caller save
- *	%esi: arg3                -   callee save
- *	%edi: arg4                -   callee save
- *	%ebp: arg5                -   callee save
- */
 
 #include <private/bionic_asm.h>
 

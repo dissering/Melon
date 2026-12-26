@@ -59,7 +59,6 @@ class NativeInputCapture {
   }
   static void Latency(void* self, std::uint32_t* playback,
                       std::uint32_t* recording) {
-    // Preserve the native playback latency and report the host capture queue.
     if (playback) *playback = 0;
     if (recording) *recording = 0;
     auto capture =
@@ -121,7 +120,6 @@ class NativeInputCapture {
     std::unique_ptr<AudioCapture> input;
     std::vector<Sink> sinks;
     std::mutex queue_mutex;
-    // At most 200 ms; a stalled consumer must not accumulate stale speech.
     std::array<std::array<std::int16_t, 480>, 20> frames{};
     std::size_t head = 0, count = 0;
     std::uint64_t delivered = 0, dropped = 0;
@@ -185,8 +183,6 @@ class NativeInputCapture {
       std::fprintf(stderr,
           "  [audio-input] native capture started: 48000 Hz mono signed16\n");
     }
-    // The native parameter is a by-value shared_ptr. Retain its existing
-    // ownership by moving it, leaving the caller's temporary empty.
     const auto* table = *static_cast<const std::uintptr_t* const*>(sink->object);
     it->second->sinks.push_back({*sink, reinterpret_cast<DeliverPcm>(table[2])});
     *sink = {};
@@ -227,8 +223,6 @@ class NativeInputCapture {
     }
   }
   void Deliver(void* self) {
-    // Invoked by Roblox's recording thread. Guest code and allocator TLS must
-    // never run on SDL's capture callback thread.
     std::lock_guard lock(mutex_);
     auto it = sessions_.find(self);
     if (it == sessions_.end()) return;
@@ -264,5 +258,5 @@ class NativeInputCapture {
 };
 
 
-}  // namespace melon::audio
+}
 #endif

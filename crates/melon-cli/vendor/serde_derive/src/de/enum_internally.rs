@@ -1,9 +1,3 @@
-//! Deserialization for internally tagged enums:
-//!
-//! ```ignore
-//! #[serde(tag = "...")]
-//! enum Enum {}
-//! ```
 
 use crate::de::enum_;
 use crate::de::enum_untagged;
@@ -17,7 +11,6 @@ use crate::internals::attr;
 use crate::private;
 use quote::quote;
 
-/// Generates `Deserialize::deserialize` body for an `enum Enum {...}` with `#[serde(tag)]` attribute
 pub(super) fn deserialize(
     params: &Parameters,
     variants: &[Variant],
@@ -26,7 +19,6 @@ pub(super) fn deserialize(
 ) -> Fragment {
     let (variants_stmt, variant_visitor) = enum_::prepare_enum_variant_enum(variants);
 
-    // Match arms to extract a variant from a string
     let variant_arms = variants
         .iter()
         .enumerate()
@@ -62,8 +54,6 @@ pub(super) fn deserialize(
     }
 }
 
-// Generates significant part of the visit_seq and visit_map bodies of visitors
-// for the variants of internally tagged enum.
 fn deserialize_internally_tagged_variant(
     params: &Parameters,
     variant: &Variant,

@@ -1,9 +1,3 @@
-// Melon launcher backend (Tauri/Rust).
-//
-// All state reads are cached for 1s: the launcher polls status every few
-// seconds, and a cold read (current.json + config.yaml + servers.json +
-// history.jsonl) is re-done at most once per second. `ping` measures both
-// the cached path (sub-millisecond by design) and a forced cold recompute.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -38,7 +32,6 @@ fn cli_config_path() -> PathBuf {
     config_home().join("melon/config.json")
 }
 
-// -- minimal nested-YAML get/set (config.yaml shapes Melon writes)-----------
 
 fn yaml_get(text: &str, section: &str, key: &str) -> Option<String> {
     let mut in_section = false;
@@ -108,7 +101,6 @@ fn yaml_set(text: &str, section: &str, key: &str, value: &str) -> String {
         lines[at] = format!("{indent}{key}: {value}{comment}");
     } else {
         if insert_at == lines.len() {
-            // append after last line of section (insert_at == len handled by insert)
         }
         lines.insert(insert_at, format!("  {key}: {value}"));
     }
@@ -141,7 +133,6 @@ fn yaml_delete(text: &str, section: &str, key: &str) -> String {
     s
 }
 
-// -- status ------------------------------------------------------------------
 
 #[derive(Serialize, Clone, Default)]
 pub struct RecentServer {
@@ -187,7 +178,6 @@ fn melon_core_version() -> String {
     match out {
         Ok(o) => {
             let text = String::from_utf8_lossy(&o.stdout).trim().to_string();
-            // "Melon 0.7.3 (abc123, modified)" / "melon-mac 0.1.0 (...)"
             text.split_whitespace().nth(1).unwrap_or("unknown").to_string()
         }
         Err(_) => "unknown".to_string(),
@@ -252,7 +242,6 @@ fn compute_status() -> Status {
         }
     }
 
-    // history.jsonl: weekly hours (UTC days) + totals.
     let mut weekly = vec![0f64; 7];
     let today = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() / 86400).unwrap_or(0);
     if let Ok(text) = fs::read_to_string(state_home().join("melon/history.jsonl")) {
@@ -304,8 +293,6 @@ fn cached_status() -> Status {
     st
 }
 
-/// Live player counts for the recent places, from Roblox's public
-/// games API via curl. Best-effort: empty map on any failure.
 #[tauri::command]
 fn get_playing_counts() -> std::collections::BTreeMap<String, u64> {
     let mut counts = std::collections::BTreeMap::new();
@@ -402,8 +389,6 @@ fn play(place_id: Option<String>) -> Result<u32, String> {
 
 #[tauri::command]
 fn play_new_instance() -> Result<String, String> {
-    // Next free numbered instance via the melon CLI (detached), which sets
-    // up its isolated roots and shared payloads itself.
     let root = state_home().join("melon/instances");
     let mut n = 2u32;
     while root.join(n.to_string()).exists() {

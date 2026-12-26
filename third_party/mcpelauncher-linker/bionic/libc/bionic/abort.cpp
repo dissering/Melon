@@ -35,8 +35,6 @@
 #include "private/bionic_inline_raise.h"
 
 void abort() {
-  // Don't block SIGABRT to give any signal handler a chance; we ignore
-  // any errors -- X311J doesn't allow abort to return anyway.
   sigset64_t mask;
   sigfillset64(&mask);
   sigdelset64(&mask, SIGABRT);
@@ -44,14 +42,11 @@ void abort() {
   sigprocmask64(SIG_SETMASK, &mask, nullptr);
   inline_raise(SIGABRT);
 
-  // If SIGABRT is ignored or it's caught and the handler returns,
-  // remove the SIGABRT signal handler and raise SIGABRT again.
   struct sigaction64 sa = { .sa_handler = SIG_DFL, .sa_flags = SA_RESTART };
   sigaction64(SIGABRT, &sa, nullptr);
 
   sigprocmask64(SIG_SETMASK, &mask, nullptr);
   inline_raise(SIGABRT);
 
-  // If we get this far, just exit.
   _exit(127);
 }

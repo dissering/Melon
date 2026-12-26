@@ -1,4 +1,3 @@
-// Assumes proc-macro2's "span-locations" feature is off.
 
 use std::mem;
 use syn::{Expr, Item, Lit, Pat, Type};

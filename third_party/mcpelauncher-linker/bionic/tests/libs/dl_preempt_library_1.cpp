@@ -14,15 +14,10 @@
  * limitations under the License.
  */
 
-// This one should be preempted by the function
-// defined in the main executable.
 extern "C" int __attribute__((weak)) main_global_default_serial() {
   return 2716057;
 }
 
-// Even though this one is defined by the main
-// executable it should not be preempted
-// because of protected visibility
 extern "C" int __attribute__((weak, visibility("protected"))) main_global_protected_serial() {
   return 3370318;
 }
@@ -35,7 +30,6 @@ extern "C" int main_global_protected_get_serial() {
   return main_global_protected_serial();
 }
 
-// Trying to preempt functions from a DT_NEEDED .so
 extern "C" int lib_global_default_serial() {
   return 3370318;
 }

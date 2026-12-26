@@ -27,10 +27,6 @@ pub(crate) enum TokenStream {
     Fallback(fallback::TokenStream),
 }
 
-// Work around https://github.com/rust-lang/rust/issues/65080.
-// In `impl Extend<TokenTree> for TokenStream` which is used heavily by quote,
-// we hold on to the appended tokens and do proc_macro::TokenStream::extend as
-// late as possible to batch together consecutive uses of the Extend impl.
 #[derive(Clone)]
 pub(crate) struct DeferredTokenStream {
     stream: proc_macro::TokenStream,
@@ -41,8 +37,6 @@ pub(crate) enum LexError {
     Compiler(proc_macro::LexError),
     Fallback(fallback::LexError),
 
-    // Rustc was supposed to return a LexError, but it panicked instead.
-    // https://github.com/rust-lang/rust/issues/58736
     CompilerPanic,
 }
 
@@ -72,9 +66,6 @@ impl DeferredTokenStream {
     }
 
     fn evaluate_now(&mut self) {
-        // If-check provides a fast short circuit for the common case of `extra`
-        // being empty, which saves a round trip over the proc macro bridge.
-        // Improves macro expansion time in winrt by 6% in debug mode.
         if !self.extra.is_empty() {
             self.stream.extend(self.extra.drain(..));
         }
@@ -161,7 +152,6 @@ impl From<fallback::TokenStream> for TokenStream {
     }
 }
 
-// Assumes inside_proc_macro().
 fn into_compiler_token(token: TokenTree) -> proc_macro::TokenTree {
     match token {
         TokenTree::Group(tt) => proc_macro::TokenTree::Group(tt.inner.unwrap_nightly()),
@@ -231,7 +221,6 @@ impl Extend<TokenTree> for TokenStream {
     fn extend<I: IntoIterator<Item = TokenTree>>(&mut self, tokens: I) {
         match self {
             TokenStream::Compiler(tts) => {
-                // Here is the reason for DeferredTokenStream.
                 for token in tokens {
                     tts.extra.push(into_compiler_token(token));
                 }

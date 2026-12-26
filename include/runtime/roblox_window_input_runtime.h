@@ -16,10 +16,6 @@ struct MouseLock;
 }
 namespace runtime {
 
-// Composition owner for the single SDL event observer. It queries logical and
-// pixel extents from the window, initializes JNI input first, then registers
-// the observer. Shutdown clears the observer before releasing pressed input
-// and JNI references, so no event can reach a torn-down Roblox runtime.
 class RobloxWindowInputRuntime final {
  public:
   RobloxWindowInputRuntime(JniEnvironmentProvider environment,
@@ -39,20 +35,12 @@ class RobloxWindowInputRuntime final {
   Status QueryCurrentTextBoxInfo(RobloxNativeTextBoxInfoQueryResult* result);
   Status UpdateTextFocusProperties(uint64_t generation,
                                    const RobloxTextFocusProperties& properties);
-  // Feeds a synthetic platform event through the same authoritative router as
-  // real SDL events. Used by the XR controller delivery path so tracked
-  // controllers reuse the verified gamepad route (single event source, router
-  // deduplication and focus gating) instead of a second JNI input path.
   void InjectPlatformEvent(const platform::PlatformEvent& event);
   RobloxInputSnapshot Snapshot() const;
   void SetRawMouseEnabled(bool enabled);
   void SetGamepadStickDeadzone(float fraction);
 
-  // Drains one batch of XR tracked-controller input into the same router.
-  // Called once per main-loop iteration on the input thread; inert in non-VR
-  // builds or while no OpenXR controller layer is active.
   void DrainXrControllers();
-  // Routes an engine/experience vibration request to the active XR hand.
   void RequestXrControllerHaptics(int hand, float amplitude,
                                   std::uint64_t duration_ns, float frequency_hz);
   void StopXrControllerHaptics(int hand);
@@ -70,8 +58,6 @@ class RobloxWindowInputRuntime final {
   std::unique_ptr<platform::TextClipboard> text_clipboard_;
   RobloxInputRuntime runtime_;
   platform::SdlGamepadManager gamepads_;
-  // XR tracked-controller producer. Feeds the same runtime_ router as SDL so
-  // there is exactly one authoritative input route.
   RobloxXrControllerInput xr_controllers_;
   bool xr_controllers_initialized_ = false;
   bool observer_registered_ = false;
@@ -79,7 +65,7 @@ class RobloxWindowInputRuntime final {
   bool initialized_ = false;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_WINDOW_INPUT_RUNTIME_H_
+#endif

@@ -175,10 +175,6 @@ void* FaultContext(const ManifestWriteFault& fault) {
   return fault ? const_cast<ManifestWriteFault*>(&fault) : nullptr;
 }
 
-// Finishes a publication that was cut short, once the installed payload proves
-// intact. Anything else stays pending. Called only while StoreLock is held.
-// The orchestration lives in the Rust update-state crate; Populate/Verify
-// arrive through the PsVerifyInstalledTrampoline callback above.
 bool RecoverPublication(const std::filesystem::path& root,
                         const ManifestWriteFault& fault, std::string* error) {
   char* error_message = nullptr;
@@ -194,8 +190,6 @@ bool RecoverPublication(const std::filesystem::path& root,
   return ok;
 }
 
-// Called only while StoreLock is held. A crash between the two manifest
-// renames leaves the snapshot for RecoverPublication.
 bool PublishActivation(const std::filesystem::path& root,
                        std::string_view payload_id, std::string_view contents,
                        const ManifestWriteFault& fault, std::string* error) {
@@ -215,7 +209,7 @@ bool PublishActivation(const std::filesystem::path& root,
   return ok;
 }
 
-}  // namespace
+}
 
 PayloadStore::PayloadStore(std::filesystem::path root,
                            std::filesystem::path compatibility_manifest,
@@ -265,13 +259,13 @@ PayloadIntegrityResult IntegrityFromJson(const nlohmann::json& json) {
   return payload;
 }
 
-extern "C" char* PsInspectTrampoline(const char* dir, void* /*ctx*/) {
+extern "C" char* PsInspectTrampoline(const char* dir, void*  ) {
   const auto payload =
       InspectPreparedPayload(dir != nullptr ? dir : std::filesystem::path());
   return strdup(IntegrityToJson(payload).dump().c_str());
 }
 
-extern "C" char* PsVerifyTrampoline(const char* dir, void* /*ctx*/) {
+extern "C" char* PsVerifyTrampoline(const char* dir, void*  ) {
   const auto payload =
       VerifyPreparedPayload(dir != nullptr ? dir : std::filesystem::path());
   return strdup(IntegrityToJson(payload).dump().c_str());
@@ -280,7 +274,7 @@ extern "C" char* PsVerifyTrampoline(const char* dir, void* /*ctx*/) {
 extern "C" char* PsValidateApprovalTrampoline(const char* root,
                                               const char* contents,
                                               const char* payload_json,
-                                              void* /*ctx*/) {
+                                              void*  ) {
   const auto parsed =
       nlohmann::json::parse(payload_json != nullptr ? payload_json : "",
                             nullptr, false);
@@ -340,7 +334,7 @@ size_t ValidateApprovalAddress() {
 extern "C" int PsVerifyInstalledTrampoline(const char* root,
                                            const char* payload_id,
                                            const char* contents,
-                                           void* /*ctx*/) {
+                                           void*  ) {
   const nlohmann::json input = {
       {"root", root != nullptr ? root : ""},
       {"payload_id", payload_id != nullptr ? payload_id : ""},
@@ -400,7 +394,7 @@ extern "C" char* PsCreateApprovalTrampoline(const char* root,
                                             const char* runtime,
                                             const char* log1, const char* log2,
                                             const char* payload_json,
-                                            void* /*ctx*/) {
+                                            void*  ) {
   CandidateApprovalOptions options;
   options.store_root = root != nullptr ? root : std::filesystem::path();
   options.payload_directory =
@@ -430,7 +424,7 @@ extern "C" char* PsCreateApprovalTrampoline(const char* root,
 }
 
 extern "C" char* PsRememberedTrampoline(const char* record_dir,
-                                       const char* path, void* /*ctx*/) {
+                                       const char* path, void*  ) {
   std::string error;
   const std::filesystem::path file_path =
       path != nullptr ? path : std::filesystem::path();
@@ -558,4 +552,4 @@ std::string PayloadStore::StatusJson(std::string* output_error) const {
   return blob.value("json", std::string());
 }
 
-}  // namespace melon::update
+}

@@ -115,8 +115,6 @@ struct SurfaceState {
   unsigned int resource_retries = 0;
 };
 
-// A solved challenge stays open: the host forwards the event to Roblox, and
-// Roblox or the host closes the window after Roblox has received it.
 struct CallbackConfirmation {
   CaptchaEventType type = CaptchaEventType::kShown;
 };
@@ -138,8 +136,6 @@ void ClearSensitiveString(std::string* value) {
 }
 
 bool ConfigureSandboxForHost() {
-  // Linuxulator presents itself as Linux, but its kernel version identifies
-  // FreeBSD. A missing/unreadable procfs must not disable the sandbox on Linux.
   std::array<char, 512> version{};
   std::ifstream version_file("/proc/version", std::ios::binary);
   version_file.read(version.data(), version.size());
@@ -297,8 +293,6 @@ bool InitializeNetworkSession(AppState* state) {
                                           WEBKIT_COOKIE_POLICY_ACCEPT_ALWAYS);
   g_signal_connect(cookies, "changed", G_CALLBACK(OnCookiesChanged), state);
 
-  // Android WebView permits the third-party cookies used by Roblox login and
-  // CAPTCHA providers. TLS failures remain fail-closed at the network layer.
   webkit_network_session_set_itp_enabled(state->network_session, FALSE);
   webkit_network_session_set_persistent_credential_storage_enabled(
       state->network_session, FALSE);
@@ -794,9 +788,6 @@ void SetLoadErrorVisible(WebKitWebView* web_view, bool visible) {
 
 bool ScheduleResourceRetry(WebKitWebView* web_view, const char* uri,
                             const GError* error) {
-  // Retry an interrupted verification resource load once, before Roblox's
-  // challenge timeout. Certificate failures and verification responses are
-  // left to the page and the user; every retry still validates TLS normally.
   if (uri == nullptr ||
       !(g_error_matches(error, G_TLS_ERROR, G_TLS_ERROR_NOT_TLS) ||
         g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CONNECTION_CLOSED) ||
@@ -1426,12 +1417,9 @@ void Activate(GtkApplication* application, gpointer user_data) {
 #ifdef GDK_WINDOWING_WAYLAND
   wayland_display = GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default());
 #endif
-  // Software compositing for these small helper windows, including popups,
-  // without changing the game's renderer.
   state->disable_hardware_acceleration =
       melon::webview::ShouldDisableWebViewHardwareAcceleration(
           std::getenv("WEBKIT_DISABLE_COMPOSITING_MODE"));
-  // GTK picks its renderer when a window is realized, which is after this.
   if (melon::webview::ShouldForceSoftwareGtkRenderer(
           state->disable_hardware_acceleration, std::getenv("GSK_RENDERER"))) {
     setenv("GSK_RENDERER", "cairo", 0);
@@ -1473,7 +1461,7 @@ void Activate(GtkApplication* application, gpointer user_data) {
   }
 }
 
-} // namespace
+}
 
 int main(int argc, char *argv[]) {
   if (argc != 1) {
@@ -1500,8 +1488,6 @@ int main(int argc, char *argv[]) {
     std::cerr << "invalid webview control channel\n";
     return EXIT_FAILURE;
   }
-  // Configure only this helper and its children, before GTK/WebKit starts
-  // threads or creates any network session or web process.
   if (!ConfigureSandboxForHost()) {
     ClearSensitiveString(&state.initial_url);
     return EXIT_FAILURE;

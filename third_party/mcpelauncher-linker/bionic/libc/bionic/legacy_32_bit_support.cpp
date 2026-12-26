@@ -43,13 +43,10 @@
 #error This code is only needed on 32-bit systems!
 #endif
 
-// System calls we need.
 extern "C" int __llseek(int, unsigned long, unsigned long, off64_t*, int);
 extern "C" int __preadv64(int, const struct iovec*, int, long, long);
 extern "C" int __pwritev64(int, const struct iovec*, int, long, long);
 
-// For lseek64 we need to use the llseek system call which splits the off64_t in two and
-// returns the off64_t result via a pointer because 32-bit kernels can't return 64-bit results.
 off64_t lseek64(int fd, off64_t off, int whence) {
   off64_t result;
   unsigned long off_hi = static_cast<unsigned long>(off >> 32);
@@ -60,20 +57,14 @@ off64_t lseek64(int fd, off64_t off, int whence) {
   return result;
 }
 
-// There is no pread for 32-bit off_t, so we need to widen and call pread64.
 ssize_t pread(int fd, void* buf, size_t byte_count, off_t offset) {
   return pread64(fd, buf, byte_count, static_cast<off64_t>(offset));
 }
 
-// There is no pwrite for 32-bit off_t, so we need to widen and call pwrite64.
 ssize_t pwrite(int fd, const void* buf, size_t byte_count, off_t offset) {
   return pwrite64(fd, buf, byte_count, static_cast<off64_t>(offset));
 }
 
-// On LP32, there is no off_t preadv/pwritev, and even the 64-bit preadv/pwritev
-// don't use off64_t (see SYSCALLS.TXT for more). Here, this means that we need
-// to implement all four functions because the two system calls don't match any
-// of the userspace functions. Unlike llseek, the pair is split lo-hi, not hi-lo.
 ssize_t preadv(int fd, const struct iovec* ios, int count, off_t offset) {
   return preadv64(fd, ios, count, offset);
 }
@@ -87,22 +78,18 @@ ssize_t pwritev64(int fd, const struct iovec* ios, int count, off64_t offset) {
   return __pwritev64(fd, ios, count, offset, offset >> 32);
 }
 
-// There is no fallocate for 32-bit off_t, so we need to widen and call fallocate64.
 int fallocate(int fd, int mode, off_t offset, off_t length) {
   return fallocate64(fd, mode, static_cast<off64_t>(offset), static_cast<off64_t>(length));
 }
 
-// There is no getrlimit64 system call, so we need to use prlimit64.
 int getrlimit64(int resource, rlimit64* limits64) {
   return prlimit64(0, resource, nullptr, limits64);
 }
 
-// There is no setrlimit64 system call, so we need to use prlimit64.
 int setrlimit64(int resource, const rlimit64* limits64) {
   return prlimit64(0, resource, limits64, nullptr);
 }
 
-// There is no prlimit system call, so we need to use prlimit64.
 int prlimit(pid_t pid, int resource, const rlimit* n32, rlimit* o32) {
   rlimit64 n64;
   if (n32 != nullptr) {

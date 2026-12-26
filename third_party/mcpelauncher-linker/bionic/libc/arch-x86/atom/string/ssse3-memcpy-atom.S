@@ -89,7 +89,7 @@ name:		\
 #define POP(REG)	popl REG; CFI_POP (REG)
 
 #if (defined SHARED || defined __PIC__)
-# define PARMS		8		/* Preserve EBX.  */
+# define PARMS		8
 # define ENTRANCE	PUSH (%ebx);
 # define RETURN_END	POP (%ebx); ret
 # define RETURN		RETURN_END; CFI_PUSH (%ebx)
@@ -97,19 +97,15 @@ name:		\
 
 # define SETUP_PIC_REG(x)	call	__x86.get_pc_thunk.x
 
-/* Load an entry in a jump table into EBX and branch to it.  TABLE is a
-	jump table with relative offsets.  INDEX is a register contains the
-	index into the jump table.   SCALE is the scale of INDEX. */
 
 # define BRANCH_TO_JMPTBL_ENTRY(TABLE, INDEX, SCALE)		\
-    /* We first load PC into EBX.  */		\
+    		\
 	SETUP_PIC_REG(bx);		\
-    /* Get the address of the jump table.  */		\
+    		\
 	addl	$(TABLE - .), %ebx;		\
-    /* Get the entry and convert the relative offset to the		\
-	absolute	address.  */		\
+		\
 	addl	(%ebx, INDEX, SCALE), %ebx;		\
-    /* We loaded the jump table.  Go.  */		\
+    		\
 	jmp	*%ebx
 #else
 
@@ -119,9 +115,6 @@ name:		\
 # define RETURN		RETURN_END
 # define JMPTBL(I, B)	I
 
-/* Branch to an entry in a jump table.  TABLE is a jump table with
-	absolute offsets.  INDEX is a register contains the index into the
-	jump table.  SCALE is the scale of INDEX. */
 
 # define BRANCH_TO_JMPTBL_ENTRY(TABLE, INDEX, SCALE)		\
 	jmp	*TABLE(, INDEX, SCALE)
@@ -3018,7 +3011,6 @@ L(bk_write_64bytesless):
 	jb	L(bk_write_less32bytes)
 
 L(bk_write_more32bytes):
-	/* Copy 32 bytes at a time.  */
 	sub	$32, %ecx
 	movq	-8(%edi), %xmm0
 	movq	%xmm0, -8(%edx)
@@ -3046,8 +3038,6 @@ L(bk_align):
 	cmp	$8, %ecx
 	jbe	L(bk_write_less32bytes)
 	testl	$1, %edx
-	/* We get here only if (EDX & 3 ) != 0 so if (EDX & 1) ==0,
-	then	(EDX & 2) must be != 0.  */
 	jz	L(bk_got2)
 	sub	$1, %edi
 	sub	$1, %ecx
@@ -3068,11 +3058,9 @@ L(bk_got2):
 
 	.p2align 4
 L(bk_write_more64bytes):
-	/* Check alignment of last byte.  */
 	testl	$15, %edx
 	jz	L(bk_ssse3_cpy_pre)
 
-/* EDX is aligned 4 bytes, but not 16 bytes.  */
 L(bk_ssse3_align):
 	sub	$4, %edi
 	sub	$4, %ecx

@@ -28,13 +28,11 @@
 
 #include <math.h>
 
-// Legacy cruft from before we had builtin implementations of the standard macros.
-// No longer declared in our <math.h>.
 
 extern "C" int __fpclassifyd(double d) {
   return fpclassify(d);
 }
-__strong_alias(__fpclassify, __fpclassifyd); // glibc uses __fpclassify, BSD __fpclassifyd.
+__strong_alias(__fpclassify, __fpclassifyd);
 
 extern "C" int __fpclassifyf(float f) {
   return fpclassify(f);

@@ -81,7 +81,6 @@ size_t strftime(char* __buf, size_t __n, const char* __fmt, const struct tm* __t
 #if __ANDROID_API__ >= 21
 size_t strftime_l(char* __buf, size_t __n, const char* __fmt, const struct tm* __tm, locale_t __l) __strftimelike(3) __INTRODUCED_IN(21);
 #else
-// Implemented as static inline before 21.
 #endif
 
 char* ctime(const time_t* __t);
@@ -104,7 +103,6 @@ int timer_settime(timer_t __timer, int __flags, const struct itimerspec* __new_v
 int timer_gettime(timer_t __timer, struct itimerspec* __ts);
 int timer_getoverrun(timer_t __timer);
 
-/* Non-standard extensions that are in the BSDs and glibc. */
 time_t timelocal(struct tm* __tm);
 time_t timegm(struct tm* __tm);
 

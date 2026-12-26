@@ -26,13 +26,6 @@
  * SUCH DAMAGE.
  */
 
-// Contains a thin layer that calls whatever real native allocator
-// has been defined. For the libc shared library, this allows the
-// implementation of a debug malloc that can intercept all of the allocation
-// calls and add special debugging code to attempt to catch allocation
-// errors. All of the debugging code is implemented in a separate shared
-// library that is only loaded when the property "libc.debug.malloc.options"
-// is set to a non-zero value.
 
 #include <errno.h>
 #include <stdint.h>
@@ -47,20 +40,12 @@
 #include "malloc_limit.h"
 #include "malloc_tagged_pointers.h"
 
-// =============================================================================
-// Global variables instantations.
-// =============================================================================
 
-// Malloc hooks globals.
 void* (*volatile __malloc_hook)(size_t, const void*);
 void* (*volatile __realloc_hook)(void*, size_t, const void*);
 void (*volatile __free_hook)(void*, const void*);
 void* (*volatile __memalign_hook)(size_t, size_t, const void*);
-// =============================================================================
 
-// =============================================================================
-// Allocation functions
-// =============================================================================
 extern "C" void* calloc(size_t n_elements, size_t elem_size) {
   auto dispatch_table = GetDispatchTable();
   if (__predict_false(dispatch_table != nullptr)) {
@@ -218,7 +203,6 @@ extern "C" void* valloc(size_t bytes) {
   return MaybeTagPointer(result);
 }
 #endif
-// =============================================================================
 
 struct CallbackWrapperArg {
   void (*callback)(uintptr_t base, size_t size, void* arg);
@@ -232,20 +216,10 @@ void CallbackWrapper(uintptr_t base, size_t size, void* arg) {
     size, wrapper_arg->arg);
 }
 
-// =============================================================================
-// Exported for use by libmemunreachable.
-// =============================================================================
 
-// Calls callback for every allocation in the anonymous heap mapping
-// [base, base+size). Must be called between malloc_disable and malloc_enable.
-// `base` in this can take either a tagged or untagged pointer, but we always
-// provide a tagged pointer to the `base` argument of `callback` if the kernel
-// supports tagged pointers.
 extern "C" int malloc_iterate(uintptr_t base, size_t size,
     void (*callback)(uintptr_t base, size_t size, void* arg), void* arg) {
   auto dispatch_table = GetDispatchTable();
-  // Wrap the malloc_iterate callback we were provided, in order to provide
-  // pointer tagging support.
   CallbackWrapperArg wrapper_arg;
   wrapper_arg.callback = callback;
   wrapper_arg.arg = arg;
@@ -259,8 +233,6 @@ extern "C" int malloc_iterate(uintptr_t base, size_t size,
     untagged_base, size, CallbackWrapper, &wrapper_arg);
 }
 
-// Disable calls to malloc so malloc_iterate gets a consistent view of
-// allocated memory.
 extern "C" void malloc_disable() {
   auto dispatch_table = GetDispatchTable();
   if (__predict_false(dispatch_table != nullptr)) {
@@ -269,7 +241,6 @@ extern "C" void malloc_disable() {
   return Malloc(malloc_disable)();
 }
 
-// Re-enable calls to malloc after a previous call to malloc_disable.
 extern "C" void malloc_enable() {
   auto dispatch_table = GetDispatchTable();
   if (__predict_false(dispatch_table != nullptr)) {
@@ -285,7 +256,6 @@ extern "C" ssize_t malloc_backtrace(void*, uintptr_t*, size_t) {
 #endif
 
 #if __has_feature(hwaddress_sanitizer)
-// FIXME: implement these in HWASan allocator.
 extern "C" int __sanitizer_malloc_iterate(uintptr_t base __unused, size_t size __unused,
                                           void (*callback)(uintptr_t base, size_t size, void* arg)
                                               __unused,
@@ -304,11 +274,7 @@ extern "C" int __sanitizer_malloc_info(int, FILE*) {
   return -1;
 }
 #endif
-// =============================================================================
 
-// =============================================================================
-// Platform-internal mallopt variant.
-// =============================================================================
 #if defined(LIBC_STATIC)
 extern "C" bool android_mallopt(int opcode, void* arg, size_t arg_size) {
   if (opcode == M_SET_ALLOCATION_LIMIT_BYTES) {
@@ -328,7 +294,6 @@ extern "C" bool android_mallopt(int opcode, void* arg, size_t arg_size) {
   return false;
 }
 #endif
-// =============================================================================
 
 static constexpr MallocDispatch __libc_malloc_default_dispatch __attribute__((unused)) = {
   Malloc(calloc),

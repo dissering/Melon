@@ -97,8 +97,6 @@ WordClass ClassAt(const std::string& text, std::size_t offset) {
   }
 }
 
-// Grapheme index of the Ctrl word stop before or after `index`: past any
-// spaces, then past one run of word or punctuation characters.
 std::size_t WordStop(const std::string& text,
                      const std::vector<std::size_t>& boundaries,
                      std::size_t index, bool forward) {
@@ -195,7 +193,7 @@ bool IsPasswordInputType(int32_t text_input_type) {
          text_input_type == 10;
 }
 
-}  // namespace
+}
 
 RobloxTextEditor::RobloxTextEditor(RobloxTextSink sink,
                                    RobloxTextDisplaySink display_sink,
@@ -217,9 +215,6 @@ Status RobloxTextEditor::BeginFocusSession(RobloxTextFocusSession session) {
     return Unsupported("Roblox TextBox native export table is incomplete");
   }
   if (snapshot_.focused) {
-    // A new gameActivity_showKeyboard callback is authoritative evidence that
-    // the engine has already switched focus. Replacing it must not re-enter
-    // nativeReleaseFocus for the old handle.
     ClearLocked();
   }
   text_ = std::move(session.initial_text);
@@ -277,12 +272,6 @@ Status RobloxTextEditor::ReplaceFocusedTextFromEngine(
     SecureClear(&authoritative_utf8);
     return Invalid("engine TextBox text is invalid UTF-8 or too large");
   }
-  // Games can clear a TextBox from Lua after consuming its value. An empty
-  // engine update must win even when it matches an older host echo; otherwise
-  // the stale host buffer remains visible and the next word starts with it.
-  // Non-empty tombstones stay: chat commands such as "/w name " or "/t " clear
-  // the box while echoes of the typed command are still in flight, and those
-  // echoes must not restore it.
   if (authoritative_utf8.empty()) {
     while (ConsumePendingNativeEchoLocked(authoritative_utf8)) {
     }
@@ -300,10 +289,6 @@ Status RobloxTextEditor::ReplaceFocusedTextFromEngine(
     PublishDisplayLocked(RobloxTextDisplayEvent::kUpdate);
     return Status::Ok();
   }
-  // EngineJavaCallback2.g may asynchronously reflect an earlier outbound
-  // editor state. Consume any known snapshot instead of letting it replace a
-  // newer host composition. Unknown values remain authoritative Lua-side
-  // edits; bounded tombstones are retained for echoes that arrive later.
   if (ConsumePendingNativeEchoLocked(authoritative_utf8)) {
     SecureClear(&authoritative_utf8);
     return Status::Ok();
@@ -396,9 +381,6 @@ RobloxTextEditResult RobloxTextEditor::HandleTextEditing(
 RobloxTextEditResult RobloxTextEditor::HandleKey(
     const platform::KeyEvent& event) {
   const auto scancode = static_cast<SDL_Scancode>(event.scancode);
-  // Read the clipboard before taking mutex_: on Wayland SDL waits on the
-  // owning client's pipe for up to 5 s, and the engine thread needs the
-  // editor meanwhile.
   std::string clipboard_text;
   struct ClearClipboardText {
     std::string* text;
@@ -448,8 +430,6 @@ RobloxTextEditResult RobloxTextEditor::HandleKey(
   if (!edit_key) {
     return Result(false, false, false);
   }
-  // Swallow both halves so editing keys are never duplicated through
-  // nativePassKeyEvent while the on-screen editor owns focus.
   if (!event.pressed) {
     return Result(true, false, false);
   }
@@ -458,8 +438,6 @@ RobloxTextEditResult RobloxTextEditor::HandleKey(
   }
 
   if (composition_active_) {
-    // SDL's IME owns editing/navigation keys while composition is active and
-    // will describe the resulting visible state with TEXT_EDITING.
     return Result(true, false, false);
   }
 
@@ -470,7 +448,6 @@ RobloxTextEditResult RobloxTextEditor::HandleKey(
     return CopySelectionLocked(false);
   }
   if (shortcut_bit == kShortcutPaste) {
-    // Drop text read for a TextBox that lost focus during the read.
     if (!clipboard_read || snapshot_.textbox_handle != clipboard_textbox ||
         snapshot_.generation != clipboard_generation) {
       return Result(true, false, false);
@@ -631,10 +608,6 @@ RobloxTextEditResult RobloxTextEditor::ReplaceCompositionLocked(
   composition_begin_byte_ = begin;
   composition_end_byte_ = begin + visible_replacement.size();
   composition_active_ = !cancel_composition;
-  // SDL start/length describe a selection in UTF-8 characters inside the
-  // preedit string. Roblox exposes only one UTF-16 cursor position here, so
-  // start becomes the caret and the unrepresentable selection length remains
-  // owned by the host IME candidate UI.
   if (cancel_composition) {
     cursor_byte_ = composition_original_cursor_byte_;
     selection_anchor_byte_ = composition_original_anchor_byte_;
@@ -728,8 +701,6 @@ RobloxTextEditResult RobloxTextEditor::CopySelectionLocked(bool cut) {
   const Status clipboard_status = clipboard_->WriteText(selected);
   SecureClear(&selected);
   if (!clipboard_status.ok() || !cut) {
-    // Clipboard ownership can disappear independently under X11/Wayland. A
-    // copy failure is non-fatal and must not close the focused Roblox TextBox.
     return Result(true, false, false);
   }
   return ReplaceLocked(begin, end, "");
@@ -750,8 +721,6 @@ RobloxTextEditResult RobloxTextEditor::PasteLocked(
 }
 
 RobloxTextEditResult RobloxTextEditor::FinishLocked() {
-  // Matches RbxKeyboard.OnEditorActionListener: sync, return, then (unless
-  // manual release is requested) pass the final text and hide the editor.
   Status status = SyncLocked();
   if (status.ok()) {
     status = sink_.return_pressed(sink_.context, session_.textbox_handle);
@@ -907,5 +876,5 @@ void RobloxTextEditor::ClearLocked() {
   snapshot_.selection_end_utf16 = 0;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

@@ -26,7 +26,6 @@ int get_function_version() {
   return version_zero_function2() + version_zero_function() + versioned_function();
 }
 
-// we expect this function to be preempted by main executable.
 int version_zero_function2() {
   return 40000;
 }

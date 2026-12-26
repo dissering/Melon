@@ -34,7 +34,6 @@
 int posix_madvise(void* addr, size_t len, int advice) {
   ErrnoRestorer errno_restorer;
 
-  // Don't call madvise() on POSIX_MADV_DONTNEED, it will make the space not available.
   if (advice == POSIX_MADV_DONTNEED) {
     return 0;
   }

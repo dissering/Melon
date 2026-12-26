@@ -1,5 +1,3 @@
-/*	$NetBSD: getnameinfo.c,v 1.53 2012/09/26 23:13:00 christos Exp $	*/
-/*	$KAME: getnameinfo.c,v 1.45 2000/09/25 22:43:56 itojun Exp $	*/
 
 /*
  * Copyright (c) 2000 Ben Harris.
@@ -31,24 +29,11 @@
  * SUCH DAMAGE.
  */
 
-/*
- * Issues to be discussed:
- * - Thread safe-ness must be checked
- * - RFC2553 says that we should raise error on short buffer.  X/Open says
- *   we need to truncate the result.  We obey RFC2553 (and X/Open should be
- *   modified).  ipngwg rough consensus seems to follow RFC2553.
- * - What is "local" in NI_FQDN?
- * - NI_NAMEREQD and NI_NUMERICHOST conflict with each other.
- * - (KAME extension) always attach textual scopeid (fe80::1%lo0), if
- *   sin6_scope_id is filled - standardization status?
- *   XXX breaks backward compat for code that expects no scopeid.
- *   beware on merge.
- */
 
 #include <sys/cdefs.h>
 #if defined(LIBC_SCCS) && !defined(lint)
 __RCSID("$NetBSD: getnameinfo.c,v 1.53 2012/09/26 23:13:00 christos Exp $");
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -68,8 +53,6 @@ __RCSID("$NetBSD: getnameinfo.c,v 1.53 2012/09/26 23:13:00 christos Exp $");
 #include <stddef.h>
 #include <string.h>
 
-/* This macro is modelled after the ones in <netinet/in6.h>. */
-/* RFC 6052, section 2.1 */
 #define IN6_IS_ADDR_WKP(a) \
   ((((a)->s6_addr32[0]) == ntohl(0x0064ff9b)) && \
    (((a)->s6_addr32[1]) == 0) && \
@@ -106,10 +89,6 @@ static int ip6_sa2str(const struct sockaddr_in6 *, char *, size_t, int);
 static int getnameinfo_local(const struct sockaddr *, socklen_t, char *,
     socklen_t, char *, socklen_t, int);
 
-/*
- * Top-level getnameinfo() code.  Look at the address family, and pick an
- * appropriate function to call.
- */
 int getnameinfo(const struct sockaddr* sa, socklen_t salen, char* host, size_t hostlen,
 		char* serv, size_t servlen, int flags)
 {
@@ -134,11 +113,6 @@ int android_getnameinfofornet(const struct sockaddr* sa, socklen_t salen, char* 
 	}
 }
 
-/*
- * getnameinfo_local():
- * Format an local address into a printable format.
- */
-/* ARGSUSED */
 static int
 getnameinfo_local(const struct sockaddr *sa, socklen_t salen,
     char *host, socklen_t hostlen, char *serv, socklen_t servlen,
@@ -161,10 +135,6 @@ getnameinfo_local(const struct sockaddr *sa, socklen_t salen,
        return 0;
 }
 
-/*
- * getnameinfo_inet():
- * Format an IPv4 or IPv6 sockaddr into a printable string.
- */
 static int
 getnameinfo_inet(const struct sockaddr* sa, socklen_t salen,
        char *host, socklen_t hostlen,
@@ -181,9 +151,6 @@ getnameinfo_inet(const struct sockaddr* sa, socklen_t salen,
 	char numserv[512];
 	char numaddr[512];
 
-	/* sa is checked below */
-	/* host may be NULL */
-	/* serv may be NULL */
 
 	if (sa == NULL)
 		return EAI_FAIL;
@@ -197,23 +164,14 @@ getnameinfo_inet(const struct sockaddr* sa, socklen_t salen,
 	return EAI_FAMILY;
 
  found:
-	// http://b/1889275: callers should be allowed to provide too much
-	// space, but not too little.
 	if (salen < afd->a_socklen) {
 		return EAI_FAMILY;
 	}
 
-	/* network byte order */
 	port = ((const struct sockinet *)(const void *)sa)->si_port;
 	addr = (const char *)(const void *)sa + afd->a_off;
 
 	if (serv == NULL || servlen == 0) {
-		/*
-		 * do nothing in this case.
-		 * in case you are wondering if "&&" is more correct than
-		 * "||" here: rfc2553bis-03 says that serv == NULL OR
-		 * servlen == 0 means that the caller does not want the result.
-		 */
 	} else {
 		if (flags & NI_NUMERICSERV)
 			sp = NULL;
@@ -273,16 +231,9 @@ getnameinfo_inet(const struct sockaddr* sa, socklen_t salen,
 #endif
 	}
 	if (host == NULL || hostlen == 0) {
-		/*
-		 * do nothing in this case.
-		 * in case you are wondering if "&&" is more correct than
-		 * "||" here: rfc2553bis-03 says that host == NULL or
-		 * hostlen == 0 means that the caller does not want the result.
-		 */
 	} else if (flags & NI_NUMERICHOST) {
 		size_t numaddrlen;
 
-		/* NUMERICHOST and NAMEREQD conflicts with each other */
 		if (flags & NI_NAMEREQD)
 			return EAI_NONAME;
 
@@ -303,22 +254,16 @@ getnameinfo_inet(const struct sockaddr* sa, socklen_t salen,
 			    == NULL)
 				return EAI_SYSTEM;
 			numaddrlen = strlen(numaddr);
-			if (numaddrlen + 1 > (size_t)hostlen) /* don't forget terminator */
+			if (numaddrlen + 1 > (size_t)hostlen)
 				return EAI_MEMORY;
 			strlcpy(host, numaddr, hostlen);
 			break;
 		}
 	} else {
-		// This code should only run in the app context, not inside netd, so netid is
-		// the app's netid.  netd doesn't use getnameinfo for network requests.
 		const struct android_net_context netcontext = { .app_netid = netid, .app_mark = mark };
 		hp = android_gethostbyaddrfornetcontext_proxy(addr, afd->a_addrlen, afd->a_af, &netcontext);
 		if (hp) {
 #if 0
-			/*
-			 * commented out, since "for local host" is not
-			 * implemented here - see RFC2553 p30
-			 */
 			if (flags & NI_NOFQDN) {
 				char *p;
 				p = strchr(hp->h_name, '.');
@@ -374,7 +319,7 @@ ip6_parsenumeric(const struct sockaddr *sa, const char *addr, char *host,
 		return EAI_SYSTEM;
 
 	numaddrlen = strlen(numaddr);
-	if (numaddrlen + 1 > (size_t)hostlen) /* don't forget terminator */
+	if (numaddrlen + 1 > (size_t)hostlen)
 		return EAI_OVERFLOW;
 	strlcpy(host, numaddr, hostlen);
 
@@ -389,7 +334,6 @@ ip6_parsenumeric(const struct sockaddr *sa, const char *addr, char *host,
 			return EAI_OVERFLOW;
 		if ((size_t) zonelen + 1 + numaddrlen + 1 > (size_t)hostlen)
 			return EAI_OVERFLOW;
-		/* construct <numeric-addr><delim><zoneid> */
 		memcpy(host + numaddrlen + 1, zonebuf,
 		    (size_t)zonelen);
 		host[numaddrlen] = SCOPE_DELIMITER;
@@ -399,7 +343,6 @@ ip6_parsenumeric(const struct sockaddr *sa, const char *addr, char *host,
 	return 0;
 }
 
-/* ARGSUSED */
 static int
 ip6_sa2str(const struct sockaddr_in6 *sa6, char *buf, size_t bufsiz, int flags)
 {
@@ -423,7 +366,6 @@ ip6_sa2str(const struct sockaddr_in6 *sa6, char *buf, size_t bufsiz, int flags)
 	}
 #endif
 
-	/* if_indextoname() does not take buffer size.  not a good api... */
 	if ((IN6_IS_ADDR_LINKLOCAL(a6) || IN6_IS_ADDR_MC_LINKLOCAL(a6)) &&
 	    bufsiz >= IF_NAMESIZE) {
 		char *p = if_indextoname(ifindex, buf);
@@ -432,11 +374,10 @@ ip6_sa2str(const struct sockaddr_in6 *sa6, char *buf, size_t bufsiz, int flags)
 		}
 	}
 
-	/* last resort */
 	n = snprintf(buf, bufsiz, "%u", sa6->sin6_scope_id);
 	if (n < 0 || (size_t) n >= bufsiz)
 		return -1;
 	else
 		return n;
 }
-#endif /* INET6 */
+#endif

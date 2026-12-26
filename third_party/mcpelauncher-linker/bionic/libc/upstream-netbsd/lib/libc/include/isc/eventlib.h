@@ -1,4 +1,3 @@
-/*	$NetBSD: eventlib.h,v 1.3 2009/04/12 17:07:16 christos Exp $	*/
 
 /*
  * Copyright (C) 2004, 2005, 2008  Internet Systems Consortium, Inc. ("ISC")
@@ -17,11 +16,6 @@
  * PERFORMANCE OF THIS SOFTWARE.
  */
 
-/* eventlib.h - exported interfaces for eventlib
- * vix 09sep95 [initial]
- *
- * Id: eventlib.h,v 1.7 2008/11/14 02:36:51 marka Exp
- */
 
 #ifndef _EVENTLIB_H
 #define _EVENTLIB_H
@@ -40,7 +34,6 @@
 # endif
 #endif
 
-/* In the absence of branded types... */
 typedef struct { void *opaque; } evConnID;
 typedef struct { void *opaque; } evFileID;
 typedef struct { void *opaque; } evStreamID;
@@ -78,9 +71,8 @@ typedef	struct { unsigned char mask[256/8]; } evByteMask;
 #define	EV_WRITE	2
 #define	EV_EXCEPT	4
 
-#define EV_WASNONBLOCKING 8	/* Internal library use. */
+#define EV_WASNONBLOCKING 8
 
-/* eventlib.c */
 #define evCreate	__evCreate
 #define evSetDebug	__evSetDebug
 #define evDestroy	__evDestroy
@@ -103,7 +95,6 @@ int  evHighestFD __P((evContext));
 int  evGetOption __P((evContext *, const char *, int *));
 int  evSetOption __P((evContext *, const char *, int));
 
-/* ev_connects.c */
 #define evListen	__evListen
 #define evConnect	__evConnect
 #define evCancelConn	__evCancelConn
@@ -119,14 +110,12 @@ int evHold __P((evContext, evConnID));
 int evUnhold __P((evContext, evConnID));
 int evTryAccept __P((evContext, evConnID, int *));
 
-/* ev_files.c */
 #define evSelectFD	__evSelectFD
 #define evDeselectFD	__evDeselectFD
 
 int evSelectFD __P((evContext, int, int, evFileFunc, void *, evFileID *));
 int evDeselectFD __P((evContext, evFileID));
 
-/* ev_streams.c */
 #define evConsIovec	__evConsIovec
 #define evWrite		__evWrite
 #define evRead		__evRead
@@ -143,7 +132,6 @@ int evTimeRW __P((evContext, evStreamID, evTimerID timer));
 int evUntimeRW __P((evContext, evStreamID));
 int evCancelRW __P((evContext, evStreamID));
 
-/* ev_timers.c */
 #define evConsTime	__evConsTime
 #define evAddTime	__evAddTime
 #define evSubTime	__evSubTime
@@ -186,7 +174,6 @@ int evResetIdleTimer __P((evContext, evTimerID, evTimerFunc, void *,
 			  struct timespec));
 int evTouchIdleTimer __P((evContext, evTimerID));
 
-/* ev_waits.c */
 #define evWaitFor	__evWaitFor
 #define evDo		__evDo
 #define evUnwait	__evUnwait
@@ -201,6 +188,5 @@ int evDefer __P((evContext, evWaitFunc, void *));
 # undef __P
 #endif
 
-#endif /*_EVENTLIB_H*/
+#endif
 
-/*! \file */

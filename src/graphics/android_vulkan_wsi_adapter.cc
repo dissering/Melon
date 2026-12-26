@@ -23,7 +23,7 @@ Status AppendUniqueExtension(const std::string& extension,
   return Status::Ok();
 }
 
-}  // namespace
+}
 
 VkResult NormalizeAndroidSwapchainResult(VkResult result) {
   return result == VK_SUBOPTIMAL_KHR ? VK_SUCCESS : result;
@@ -70,5 +70,5 @@ Status TranslateAndroidVulkanInstanceExtensions(
   return Status::Ok();
 }
 
-}  // namespace graphics
-}  // namespace melon
+}
+}

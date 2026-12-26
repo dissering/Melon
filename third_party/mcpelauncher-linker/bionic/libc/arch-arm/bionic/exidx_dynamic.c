@@ -28,15 +28,6 @@
 
 #include <link.h>
 
-/* For a given PC, find the .so that it belongs to.
- * Returns the base address of the .ARM.exidx section
- * for that .so, and the number of 8-byte entries
- * in that section (via *pcount).
- *
- * libgcc declares __gnu_Unwind_Find_exidx() as a weak symbol, with
- * the expectation that libc will define it and call through to
- * a differently-named function in the dynamic linker.
- */
 _Unwind_Ptr __gnu_Unwind_Find_exidx_impl(_Unwind_Ptr pc, int *pcount) {
     return dl_unwind_find_exidx(pc, pcount);
 }

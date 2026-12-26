@@ -45,7 +45,6 @@ static void BM_mallopt_purge(benchmark::State& state) {
     state.PauseTiming();
     std::vector<void*> ptrs;
     for (auto size : sizes) {
-      // Allocate at least two pages worth of the allocations.
       for (size_t allocated = 0; allocated < 2 * static_cast<size_t>(pagesize); allocated += size) {
         void* ptr = malloc(size);
         if (ptr == nullptr) {
@@ -55,8 +54,6 @@ static void BM_mallopt_purge(benchmark::State& state) {
         ptrs.push_back(ptr);
       }
     }
-    // Free the memory, which should leave many of the pages resident until
-    // the purge call.
     for (auto ptr : ptrs) {
       free(ptr);
     }

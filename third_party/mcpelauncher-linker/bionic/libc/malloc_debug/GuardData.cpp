@@ -41,7 +41,6 @@
 
 GuardData::GuardData(DebugData* debug_data, int init_value, size_t num_bytes)
     : OptionData(debug_data) {
-  // Create a buffer for fast comparisons of the front guard.
   cmp_mem_.resize(num_bytes);
   memset(cmp_mem_.data(), init_value, cmp_mem_.size());
 }
@@ -51,7 +50,6 @@ void GuardData::LogFailure(const Header* header, const void* pointer, const void
   error_log("+++ ALLOCATION %p SIZE %zu HAS A CORRUPTED %s GUARD", pointer, header->size,
             GetTypeName());
 
-  // Log all of the failing bytes.
   const uint8_t* expected = cmp_mem_.data();
   int pointer_idx = reinterpret_cast<uintptr_t>(data) - reinterpret_cast<uintptr_t>(pointer);
   const uint8_t* real = reinterpret_cast<const uint8_t*>(data);
@@ -71,10 +69,8 @@ void GuardData::LogFailure(const Header* header, const void* pointer, const void
 
 FrontGuardData::FrontGuardData(DebugData* debug_data, const Config& config, size_t* offset)
     : GuardData(debug_data, config.front_guard_value(), config.front_guard_bytes()) {
-  // Create a buffer for fast comparisons of the front guard.
   cmp_mem_.resize(config.front_guard_bytes());
   memset(cmp_mem_.data(), config.front_guard_value(), cmp_mem_.size());
-  // Assumes that front_bytes is a multiple of MINIMUM_ALIGNMENT_BYTES.
   offset_ = *offset;
   *offset += config.front_guard_bytes();
 }

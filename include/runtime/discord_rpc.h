@@ -25,7 +25,6 @@ struct DiscordRpcActivity {
   std::string button_url;
 };
 
-// site/join.html: opens the place and server after its '#' as a roblox:// link.
 inline constexpr char kDiscordJoinPage[] =
     "https://dissering.github.io/melon/join.html";
 
@@ -37,9 +36,6 @@ DiscordRpcActivity BuildDiscordRpcActivity(
     int64_t session_started_at, std::string place_icon_url = {},
     std::string creator_name = {});
 
-// Maintains a direct, unauthenticated Discord Desktop RPC connection. The
-// worker owns all network and IPC work; lifecycle notifications only replace
-// a small in-memory snapshot and never block the Roblox main thread.
 class DiscordRpcSession final {
  public:
   explicit DiscordRpcSession(DiscordRpcConfig config);
@@ -50,7 +46,6 @@ class DiscordRpcSession final {
 
   bool Start(std::string* detail = nullptr);
   void Stop();
-  // Applies what presence shows; not the on/off switch or application ID.
   void Reconfigure(const DiscordRpcConfig& config);
   RobloxExperiencePresenceObserver observer();
 
@@ -62,7 +57,7 @@ class DiscordRpcSession final {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_DISCORD_RPC_H_
+#endif

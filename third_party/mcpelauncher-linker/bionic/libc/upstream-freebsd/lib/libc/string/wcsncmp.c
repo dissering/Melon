@@ -34,7 +34,7 @@
 #if defined(LIBC_SCCS) && !defined(lint)
 static char sccsid[] = "@(#)strncmp.c	8.1 (Berkeley) 6/4/93";
 __RCSID("$NetBSD: wcsncmp.c,v 1.3 2001/01/05 12:13:13 itojun Exp $");
-#endif /* LIBC_SCCS and not lint */
+#endif
 #endif
 __FBSDID("$FreeBSD: head/lib/libc/string/wcsncmp.c 326025 2017-11-20 19:49:47Z pfg $");
 
@@ -48,7 +48,6 @@ wcsncmp(const wchar_t *s1, const wchar_t *s2, size_t n)
 		return (0);
 	do {
 		if (*s1 != *s2++) {
-			/* XXX assumes wchar_t = int */
 			return (*(const unsigned int *)s1 -
 			    *(const unsigned int *)--s2);
 		}

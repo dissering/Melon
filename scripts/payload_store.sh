@@ -530,7 +530,6 @@ IsApprovedProfile() {
     "${receipt_runtime_build_id}" || return 1
   [[ "$(jq -er '.run_id' "${canary_one}")" != \
      "$(jq -er '.run_id' "${canary_two}")" ]] || return 1
-  # The receipt counts exactly the runs that passed.
   [[ "$(jq -s '[.[] | select(.status == "passed")] | length' \
         "${canary_one}" "${canary_two}")" == \
      "$(jq -er '.successful_runs' "${receipt}")" ]]

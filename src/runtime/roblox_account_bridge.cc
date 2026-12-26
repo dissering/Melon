@@ -16,7 +16,6 @@ namespace {
 
 constexpr char kAccountProtocolClass[] =
     "com/roblox/universalapp/account/JNIAccountProtocol";
-// Serialized name of the APK status enum for a missing Play token provider.
 constexpr char kTokenProviderUninitialized[] = "TOKEN_PROVIDER_UNINITIALIZED";
 constexpr std::size_t kMaximumNameBytes = 128;
 
@@ -31,7 +30,6 @@ Status CheckJni(JNIEnv* env) {
   return Unavailable("AccountProtocol JNI operation failed");
 }
 
-// Copies a non-empty, bounded engine-provided name.
 bool ReadName(JNIEnv* env, jstring value, std::string* name) {
   if (!value) return false;
   const jsize size = env->GetStringUTFLength(value);
@@ -43,7 +41,6 @@ bool ReadName(JNIEnv* env, jstring value, std::string* name) {
   return valid;
 }
 
-// Pins a valid engine-provided name as a global reference.
 jstring RetainName(JNIEnv* env, jstring value) {
   std::string ignored;
   return ReadName(env, value, &ignored)
@@ -51,7 +48,7 @@ jstring RetainName(JNIEnv* env, jstring value) {
              : nullptr;
 }
 
-}  // namespace
+}
 
 struct RobloxAccountBridge::State {
   struct Endpoint {
@@ -75,7 +72,6 @@ struct RobloxAccountBridge::State {
   bool accepting = true;
   std::size_t in_flight = 0;
 
-  // The request payload is never parsed or logged: both answers are fixed.
   static std::string Answer(void* context, JNIEnv*, jstring) {
     const auto* endpoint = static_cast<Endpoint*>(context);
     const auto state = endpoint->state;
@@ -209,8 +205,7 @@ Status RobloxAccountBridge::ShutdownLocked() {
   }
   JNIEnv* env = nullptr;
   Status status = environment_.Acquire(&env);
-  if (!status.ok()) return status;  // Keep roots for a later shutdown retry.
-  // Clear any exception from partially failed initialization before cleanup.
+  if (!status.ok()) return status;
   const Status pending = CheckJni(env);
   if (!pending.ok()) status = pending;
   for (auto& entry : state_->registrations) {
@@ -233,5 +228,5 @@ Status RobloxAccountBridge::ShutdownLocked() {
   return status;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

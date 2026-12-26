@@ -1,5 +1,5 @@
 #![allow(
-    clippy::incompatible_msrv, // https://github.com/rust-lang/rust-clippy/issues/12257
+    clippy::incompatible_msrv,
 )]
 
 mod fst;
@@ -17,7 +17,6 @@ fn compare_all_implementations() {
         let thought_to_be_start = unicode_ident::is_xid_start(ch);
         let thought_to_be_continue = unicode_ident::is_xid_continue(ch);
 
-        // unicode-xid
         assert_eq!(
             thought_to_be_start,
             unicode_xid::UnicodeXID::is_xid_start(ch),
@@ -29,7 +28,6 @@ fn compare_all_implementations() {
             "{ch:?}",
         );
 
-        // ucd-trie
         assert_eq!(
             thought_to_be_start,
             trie::XID_START.contains_char(ch),
@@ -41,7 +39,6 @@ fn compare_all_implementations() {
             "{ch:?}",
         );
 
-        // fst
         assert_eq!(
             thought_to_be_start,
             xid_start_fst.contains((ch as u32).to_be_bytes()),
@@ -53,7 +50,6 @@ fn compare_all_implementations() {
             "{ch:?}",
         );
 
-        // roaring
         assert_eq!(
             thought_to_be_start,
             xid_start_roaring.contains(ch as u32),

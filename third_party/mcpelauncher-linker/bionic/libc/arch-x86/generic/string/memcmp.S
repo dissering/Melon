@@ -1,8 +1,3 @@
-/*	$OpenBSD: memcmp.S,v 1.4 2005/08/07 11:30:38 espie Exp $ */
-/*
- * Written by J.T. Conklin <jtc@netbsd.org>.
- * Public domain.
- */
 
 #include <private/bionic_asm.h>
 
@@ -11,31 +6,31 @@ ENTRY(memcmp_generic)
 	pushl	%esi
 	movl	12(%esp),%edi
 	movl	16(%esp),%esi
-	cld				/* set compare direction forward */
+	cld
 
-	movl	20(%esp),%ecx		/* compare by words */
+	movl	20(%esp),%ecx
 	shrl	$2,%ecx
 	repe
 	cmpsl
-	jne	L5			/* do we match so far? */
+	jne	L5
 
-	movl	20(%esp),%ecx		/* compare remainder by bytes */
+	movl	20(%esp),%ecx
 	andl	$3,%ecx
 	repe
 	cmpsb
-	jne	L6			/* do we match? */
+	jne	L6
 
-	xorl	%eax,%eax		/* we match, return zero	*/
+	xorl	%eax,%eax
 	popl	%esi
 	popl	%edi
 	ret
 
-L5:	movl	$4,%ecx			/* We know that one of the next	*/
-	subl	%ecx,%edi		/* four pairs of bytes do not	*/
-	subl	%ecx,%esi		/* match.			*/
+L5:	movl	$4,%ecx
+	subl	%ecx,%edi
+	subl	%ecx,%esi
 	repe
 	cmpsb
-L6:	movzbl  -1(%edi),%eax		/* Perform unsigned comparison	*/
+L6:	movzbl  -1(%edi),%eax
 	movzbl	-1(%esi),%edx
 	subl	%edx,%eax
 	popl	%esi

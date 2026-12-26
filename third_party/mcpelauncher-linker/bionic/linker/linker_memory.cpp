@@ -39,8 +39,6 @@
 static BionicAllocator g_bionic_allocator;
 static std::atomic<pid_t> fallback_tid(0);
 
-// Used by libdebuggerd_handler to switch allocators during a crash dump, in
-// case the linker heap is corrupted. Do not use this function.
 extern "C" bool __linker_enable_fallback_allocator() {
   pid_t expected = 0;
   return fallback_tid.compare_exchange_strong(expected, gettid());

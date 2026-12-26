@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Melon self-update (release check, signed-download verification, and
-// installation) lives in the Rust melon-self-update crate
-// (crates/melon-self-update); this file is the thin C++ wrapper behind
-// the unchanged header API. HTTP transfers, release parsing, Ed25519
-// verification, and state files are forwarded through one op-dispatch
-// trampoline to the existing Rust-backed C++ implementations.
 #include "update/melon_self_update.h"
 
 #include <spawn.h>
@@ -308,7 +302,7 @@ const MelonUpdaterEnvironment* MsuEnvOf(const MelonUpdaterEnvironment& env) {
   return &env;
 }
 
-}  // namespace
+}
 
 std::string MelonStatus::ToJson() const {
   return nlohmann::json{
@@ -400,4 +394,4 @@ MelonUpdaterEnvironment SystemMelonUpdaterEnvironment(
   return env;
 }
 
-}  // namespace melon::update
+}

@@ -39,10 +39,10 @@
 #include <sys/types.h>
 
 struct group {
-  char* gr_name; /* group name */
-  char* gr_passwd; /* group password */
-  gid_t gr_gid; /* group id */
-  char** gr_mem; /* group members */
+  char* gr_name;
+  char* gr_passwd;
+  gid_t gr_gid;
+  char** gr_mem;
 };
 
 __BEGIN_DECLS
@@ -50,7 +50,6 @@ __BEGIN_DECLS
 struct group* getgrgid(gid_t __gid);
 struct group* getgrnam(const char* __name);
 
-/* Note: Android has thousands and thousands of ids to iterate through. */
 struct group* getgrent(void) __INTRODUCED_IN(26);
 
 void setgrent(void) __INTRODUCED_IN(26);

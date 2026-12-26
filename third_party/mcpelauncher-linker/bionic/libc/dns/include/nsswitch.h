@@ -1,4 +1,3 @@
-/*	$NetBSD: nsswitch.h,v 1.21 2011/07/17 20:54:34 joerg Exp $	*/
 
 /*-
  * Copyright (c) 1997, 1998, 1999, 2004 The NetBSD Foundation, Inc.
@@ -44,31 +43,19 @@
 #define	NS_CONTINUE	0
 #define	NS_RETURN	1
 
-/*
- * Layout of:
- *	uint32_t ns_src.flags
- */
-	/* nsswitch.conf status codes and nsdispatch(3) return values */
-#define	NS_SUCCESS	(1<<0)		/* entry was found */
-#define	NS_UNAVAIL	(1<<1)		/* source not responding, or corrupt */
-#define	NS_NOTFOUND	(1<<2)		/* source responded 'no such entry' */
-#define	NS_TRYAGAIN	(1<<3)		/* source busy, may respond to retrys */
-#define	NS_STATUSMASK	0x000000ff	/* bitmask to get the status flags */
+#define	NS_SUCCESS	(1<<0)
+#define	NS_UNAVAIL	(1<<1)
+#define	NS_NOTFOUND	(1<<2)
+#define	NS_TRYAGAIN	(1<<3)
+#define	NS_STATUSMASK	0x000000ff
 
-	/* internal nsdispatch(3) flags; not settable in nsswitch.conf(5)  */
-#define	NS_FORCEALL	(1<<8)		/* force all methods to be invoked; */
+#define	NS_FORCEALL	(1<<8)
 
-/*
- * Currently implemented sources.
- */
-#define NSSRC_FILES	"files"		/* local files */
-#define	NSSRC_DNS	"dns"		/* DNS; IN for hosts, HS for others */
-#define	NSSRC_NIS	"nis"		/* YP/NIS */
-#define	NSSRC_COMPAT	"compat"	/* passwd,group in YP compat mode */
+#define NSSRC_FILES	"files"
+#define	NSSRC_DNS	"dns"
+#define	NSSRC_NIS	"nis"
+#define	NSSRC_COMPAT	"compat"
 
-/*
- * Currently implemented databases.
- */
 #define NSDB_HOSTS		"hosts"
 #define NSDB_GROUP		"group"
 #define NSDB_GROUP_COMPAT	"group_compat"
@@ -78,9 +65,6 @@
 #define NSDB_PASSWD_COMPAT	"passwd_compat"
 #define NSDB_SHELLS		"shells"
 
-/*
- * Suggested databases to implement.
- */
 #define NSDB_ALIASES		"aliases"
 #define NSDB_AUTH		"auth"
 #define NSDB_AUTOMOUNT		"automount"
@@ -98,24 +82,14 @@
 #define NSDB_TERMCAP		"termcap"
 #define NSDB_TTYS		"ttys"
 
-/*
- * ns_dtab `callback' function signature.
- */
 typedef	int (*nss_method)(void *, void *, va_list);
 
-/*
- * ns_dtab - `nsswitch dispatch table'
- * Contains an entry for each source and the appropriate function to call.
- */
 typedef struct {
 	const char	 *src;
 	nss_method	 callback;
 	void		 *cb_data;
 } ns_dtab;
 
-/*
- * Macros to help build an ns_dtab[]
- */
 #define NS_FILES_CB(F,C)	{ NSSRC_FILES,	F,	__UNCONST(C) },
 #define NS_COMPAT_CB(F,C)	{ NSSRC_COMPAT,	F,	__UNCONST(C) },
 
@@ -132,23 +106,12 @@ typedef struct {
 #endif
 #define	NS_NULL_CB		{ .src = NULL },
 
-/*
- * ns_src - `nsswitch source'
- * Used by the nsparser routines to store a mapping between a source
- * and its dispatch control flags for a given database.
- */
 typedef struct {
 	const char	*name;
 	uint32_t	 flags;
 } ns_src;
 
 
-/*
- * ns_mtab - `nsswitch method table'
- * An nsswitch module provides a mapping from (database name, method name)
- * tuples to the nss_method and associated callback data.  Effectively,
- * ns_dtab, but used for dynamically loaded modules.
- */
 typedef struct {
 	const char	*database;
 	const char	*name;
@@ -156,46 +119,28 @@ typedef struct {
 	void		*mdata;
 } ns_mtab;
 
-/*
- * nss_module_register_fn - module registration function
- *	called at module load
- * nss_module_unregister_fn - module un-registration function
- *	called at module unload
- */
 typedef	void (*nss_module_unregister_fn)(ns_mtab *, u_int);
 typedef	ns_mtab *(*nss_module_register_fn)(const char *, u_int *,
 					   nss_module_unregister_fn *);
 
 #ifdef _NS_PRIVATE
 
-/*
- * Private data structures for back-end nsswitch implementation.
- */
 
-/*
- * ns_dbt - `nsswitch database thang'
- * For each database in /etc/nsswitch.conf there is a ns_dbt, with its
- * name and a list of ns_src's containing the source information.
- */
 typedef struct {
-	const char	*name;		/* name of database */
-	ns_src		*srclist;	/* list of sources */
-	u_int		 srclistsize;	/* size of srclist */
+	const char	*name;
+	ns_src		*srclist;
+	u_int		 srclistsize;
 } ns_dbt;
 
-/*
- * ns_mod - `nsswitch module'
- */
 typedef struct {
-	const char	*name;		/* module name */
-	void		*handle;	/* handle from dlopen() */
-	ns_mtab		*mtab;		/* method table */
-	u_int		 mtabsize;	/* size of mtab */
-					/* called to unload module */
+	const char	*name;
+	void		*handle;
+	ns_mtab		*mtab;
+	u_int		 mtabsize;
 	nss_module_unregister_fn unregister;
 } ns_mod;
 
-#endif /* _NS_PRIVATE */
+#endif
 
 
 #include <sys/cdefs.h>
@@ -210,8 +155,8 @@ void		 _nsdbtdump(const ns_dbt *);
 int		 _nsdbtput(const ns_dbt *);
 void		 _nsyyerror(const char *);
 int		 _nsyylex(void);
-#endif /* _NS_PRIVATE */
+#endif
 
 __END_DECLS
 
-#endif /* !_NSSWITCH_H */
+#endif

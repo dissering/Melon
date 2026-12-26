@@ -79,7 +79,7 @@ extern
 #endif
 size_t strlcat(char *dst, const char *src, size_t dsize);
 
-#else /* APPLE || FreeBSD */
+#else
 #define gettid() 0
 #define __assert __loader_assert
 extern 
@@ -87,7 +87,6 @@ extern
 "C"
 #endif
 void __loader_assert(const char* file, int line, const char* msg);
-/* Used to retry syscalls that can return EINTR. */
 #define TEMP_FAILURE_RETRY(exp) ({         \
     __typeof__(exp) _rc;                   \
     do {                                   \
@@ -108,7 +107,6 @@ void __loader_assert(const char* file, int line, const char* msg);
 #else
 #define __LIBC_HIDDEN__
 #define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP PTHREAD_RECURSIVE_MUTEX_INITIALIZER
-// macos-14 arm64 VM of GitHub error marks them as non existent
 #define	__predict_true(exp)	__builtin_expect((exp) != 0, 1)
 #define	__predict_false(exp)	__builtin_expect((exp) != 0, 0)
 #endif
@@ -116,13 +114,9 @@ void __loader_assert(const char* file, int line, const char* msg);
 #ifndef basename
 #define basename(name) basename((char*)name)
 #endif
-// Returns the address of the page containing address 'x'.
 #define PAGE_START(x) ((x) & PAGE_MASK)
 
-// Returns the offset of address 'x' in its page.
 #define PAGE_OFFSET(x) ((x) & ~PAGE_MASK)
 
-// Returns the address of the next page after address 'x', unless 'x' is
-// itself at the start of a page.
 #define PAGE_END(x) PAGE_START((x) + (PAGE_SIZE-1))
 #endif

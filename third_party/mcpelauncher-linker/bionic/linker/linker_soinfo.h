@@ -40,32 +40,14 @@
 #include "linker_tls.h"
 
 #define FLAG_LINKED           0x00000001
-#define FLAG_EXE              0x00000004 // The main executable
-#define FLAG_LINKER           0x00000010 // The linker itself
-#define FLAG_GNU_HASH         0x00000040 // uses gnu hash
-#define FLAG_MAPPED_BY_CALLER 0x00000080 // the map is reserved by the caller
-                                         // and should not be unmapped
-#define FLAG_IMAGE_LINKED     0x00000100 // Is image linked - this is a guard on link_image.
-                                         // The difference between this flag and
-                                         // FLAG_LINKED is that FLAG_LINKED
-                                         // means is set when load_group is
-                                         // successfully loaded whereas this
-                                         // flag is set to avoid linking image
-                                         // when link_image called for the
-                                         // second time. This situation happens
-                                         // when load group is crossing
-                                         // namespace boundary twice and second
-                                         // local group depends on the same libraries.
-#define FLAG_RESERVED         0x00000200 // This flag was set when there is at least one
-                                         // outstanding thread_local dtor
-                                         // registered with this soinfo. In such
-                                         // a case the actual unload is
-                                         // postponed until the last thread_local
-                                         // destructor associated with this
-                                         // soinfo is executed and this flag is
-                                         // unset.
-#define FLAG_PRELINKED        0x00000400 // prelink_image has successfully processed this soinfo
-#define FLAG_NEW_SOINFO       0x40000000 // new soinfo format
+#define FLAG_EXE              0x00000004
+#define FLAG_LINKER           0x00000010
+#define FLAG_GNU_HASH         0x00000040
+#define FLAG_MAPPED_BY_CALLER 0x00000080
+#define FLAG_IMAGE_LINKED     0x00000100
+#define FLAG_RESERVED         0x00000200
+#define FLAG_PRELINKED        0x00000400
+#define FLAG_NEW_SOINFO       0x40000000
 
 #define SOINFO_VERSION 5
 
@@ -74,7 +56,6 @@ ElfW(Addr) call_ifunc_resolver(ElfW(Addr) resolver_addr);
 typedef void (*linker_dtor_function_t)();
 typedef void (*linker_ctor_function_t)(int, char**, char**);
 
-// An entry within a SymbolLookupList.
 struct SymbolLookupLib {
   uint32_t gnu_maskwords_ = 0;
   uint32_t gnu_shift2_ = 0;
@@ -94,7 +75,6 @@ struct SymbolLookupLib {
   bool needs_sysv_lookup() const;
 };
 
-// A list of libraries to search for a symbol.
 class SymbolLookupList {
   std::vector<SymbolLookupLib> libs_;
   SymbolLookupLib sole_lib_;
@@ -143,7 +123,6 @@ struct version_info {
   const soinfo* target_si;
 };
 
-// TODO(dimitry): remove reference from soinfo member functions to this class.
 class VersionTracker;
 
 struct soinfo_tls {
@@ -164,24 +143,23 @@ struct soinfo {
   const ElfW(Phdr)* phdr;
   size_t phnum;
 #if defined(__work_around_b_24465209__)
-  ElfW(Addr) unused0; // DO NOT USE, maintained for compatibility.
+  ElfW(Addr) unused0;
 #endif
   ElfW(Addr) base;
   size_t size;
 
 #if defined(__work_around_b_24465209__)
-  uint32_t unused1;  // DO NOT USE, maintained for compatibility.
+  uint32_t unused1;
 #endif
 
   ElfW(Dyn)* dynamic;
 
 #if defined(__work_around_b_24465209__)
-  uint32_t unused2; // DO NOT USE, maintained for compatibility
-  uint32_t unused3; // DO NOT USE, maintained for compatibility
+  uint32_t unused2;
+  uint32_t unused3;
 #endif
 
   soinfo* next;
- //private:
   uint32_t flags_;
 
   const char* strtab_;
@@ -193,8 +171,6 @@ struct soinfo {
   uint32_t* chain_;
 
 #if defined(__mips__) || !defined(__LP64__)
-  // This is only used by mips and mips64, but needs to be here for
-  // all 32-bit architectures to preserve binary compatibility.
   ElfW(Addr)** plt_got_;
 #endif
 
@@ -225,7 +201,6 @@ struct soinfo {
 
 #if defined(__arm__)
  public:
-  // ARM EABI section used for stack unwinding.
   uint32_t* ARM_exidx;
   size_t ARM_exidx_count;
  private:
@@ -246,8 +221,6 @@ struct soinfo {
 
   bool constructors_called;
 
-  // When you read a virtual address from the ELF file, add this
-  // value to get the corresponding address in the process' address space.
   ElfW(Addr) load_bias;
 
 #if !defined(__LP64__)
@@ -381,25 +354,19 @@ struct soinfo {
   bool relocate_relr();
   void apply_relr_reloc(ElfW(Addr) offset);
 
-  // This part of the structure is only available
-  // when FLAG_NEW_SOINFO is set in this->flags.
   uint32_t version_;
 
-  // version >= 0
   dev_t st_dev_;
   ino_t st_ino_;
 
-  // dependency graph
   soinfo_list_t children_;
   soinfo_list_t parents_;
 
-  // version >= 1
   off64_t file_offset_;
   uint32_t rtld_flags_;
   uint32_t dt_flags_1_;
   size_t strtab_size_;
 
-  // version >= 2
 
   size_t gnu_nbucket_;
   uint32_t* gnu_bucket_;
@@ -426,7 +393,6 @@ struct soinfo {
 
   int target_sdk_version_;
 
-  // version >= 3
   std::vector<std::string> dt_runpath_;
   android_namespace_t* primary_namespace_;
   android_namespace_list_t secondary_namespaces_;
@@ -434,11 +400,9 @@ struct soinfo {
 
   friend soinfo* get_libdl_info(const soinfo& linker_si);
 
-  // version >= 4
   ElfW(Relr)* relr_;
   size_t relr_count_;
 
-  // version >= 5
   std::unique_ptr<soinfo_tls> tls_;
   std::vector<TlsDynamicResolverArg> tlsdesc_args_;
 
@@ -450,7 +414,6 @@ public:
   std::unordered_map<std::string, std::shared_ptr<HookEntry>> symbols;
 };
 
-// This function is used by dlvsym() to calculate hash of sym_ver
 uint32_t calculate_elf_hash(const char* name);
 
 const char* fix_dt_needed(const char* dt_needed, const char* sopath);

@@ -98,7 +98,7 @@ ssize_t pread(int fd, void* const __pass_object_size0 buf, size_t count, off_t o
 #endif
     return __PREAD_PREFIX(real)(fd, buf, count, offset);
 }
-#endif /* !defined(__USE_FILE_OFFSET64) */
+#endif
 
 __BIONIC_FORTIFY_INLINE
 ssize_t pread64(int fd, void* const __pass_object_size0 buf, size_t count, off64_t offset)
@@ -130,7 +130,7 @@ ssize_t pwrite(int fd, const void* const __pass_object_size0 buf, size_t count, 
 #endif
     return __PWRITE_PREFIX(real)(fd, buf, count, offset);
 }
-#endif /* !defined(__USE_FILE_OFFSET64) */
+#endif
 
 __BIONIC_FORTIFY_INLINE
 ssize_t pwrite64(int fd, const void* const __pass_object_size0 buf, size_t count, off64_t offset)
@@ -207,7 +207,7 @@ ssize_t readlinkat(int dirfd, const char* path, char* const __pass_object_size b
 #endif
     return __call_bypassing_fortify(readlinkat)(dirfd, path, buf, size);
 }
-#endif /* __ANDROID_API__ >= 21 */
+#endif
 
 #undef __bos_trivially_ge_no_overflow
 #undef __enable_if_no_overflow_ssizet
@@ -215,4 +215,4 @@ ssize_t readlinkat(int dirfd, const char* path, char* const __pass_object_size b
 #undef __error_if_overflows_ssizet
 #undef __PREAD_PREFIX
 #undef __PWRITE_PREFIX
-#endif /* defined(__BIONIC_FORTIFY) */
+#endif

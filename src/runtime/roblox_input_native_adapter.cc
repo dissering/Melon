@@ -63,7 +63,7 @@ jstring NewJavaString(JNIEnv* env, const char* utf8, std::size_t size) {
   return env->NewString(utf16.data(), static_cast<jsize>(utf16.size()));
 }
 
-}  // namespace
+}
 
 RobloxInputNativeAdapter::RobloxInputNativeAdapter(
     JniEnvironmentProvider environment, RobloxInputSymbols symbols)
@@ -723,5 +723,5 @@ void RobloxInputRuntime::LogFirstDispatch(
   }
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

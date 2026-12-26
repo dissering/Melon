@@ -29,13 +29,6 @@ struct FrameRatePolicy {
 
 FrameRatePolicy ParseFrameRatePolicy(std::string_view value);
 
-// Enables Roblox's Basic Settings frame-rate control and, when explicitly
-// requested, merges a Melon scheduler policy into client settings.
-// Unmanaged (-1) does not add a scheduler target, so Roblox owns the cap.
-// With VSync auto/off, graphics policy separately requests an unthrottled
-// Vulkan present mode when the host exposes one.
-// Existing unrelated overrides are retained. A conflicting explicit override
-// is rejected instead of silently choosing one source of truth.
 bool MergeFrameRateClientSettingsOverrides(const FrameRatePolicy &policy,
                                            std::string_view base_json,
                                            std::string *merged_json,
@@ -51,12 +44,10 @@ bool WriteRobloxFramerateCap(const std::filesystem::path &android_data_root,
 bool WriteRobloxVrEnabled(const std::filesystem::path &android_data_root,
                           std::string *error);
 
-// Roblox's saved quality settings, e.g. "SavedQualityLevel=0
-// GraphicsQualityLevel=4"; empty when the file or both values are missing.
 std::string DescribeRobloxQualitySettings(
     const std::filesystem::path &android_data_root);
 
-} // namespace runtime
-} // namespace melon
+}
+}
 
-#endif // MELON_RUNTIME_FRAME_RATE_POLICY_H_
+#endif

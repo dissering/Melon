@@ -85,5 +85,5 @@ const std::optional<LibLogFunctions>& GetLibLogFunctions() {
 
 #endif
 
-}  // namespace base
-}  // namespace android
+}
+}

@@ -1,4 +1,3 @@
-// cc -O2 -o melon_webview_host melon_webview_host.c $(pkg-config --cflags --libs gtk4 webkitgtk-6.0)
 
 #include <arpa/inet.h>
 #include <errno.h>

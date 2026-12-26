@@ -5,8 +5,6 @@
 
 namespace jnivm::internal {
 
-// Field names are interned for the lifetime of the process. Object getters
-// return independently owned local references; setters retain their values.
 jfieldID StoreFieldId(const char* name);
 void SetStaticObjectFieldRaw(const char* name, jobject value);
 jobject StaticObjectFieldValue(const char* name);
@@ -21,5 +19,5 @@ jlong LongFieldValue(jobject obj, const char* name);
 jfloat FloatFieldValue(jobject obj, const char* name);
 jboolean BooleanFieldValue(jobject obj, const char* name);
 
-}  // namespace jnivm::internal
+}
 #endif

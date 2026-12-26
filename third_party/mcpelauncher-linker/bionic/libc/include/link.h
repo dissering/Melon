@@ -48,7 +48,6 @@ struct dl_phdr_info {
   const ElfW(Phdr)* dlpi_phdr;
   ElfW(Half) dlpi_phnum;
 
-  // These fields were added in Android R.
   unsigned long long dlpi_adds;
   unsigned long long dlpi_subs;
   size_t dlpi_tls_modid;
@@ -66,7 +65,6 @@ typedef uintptr_t _Unwind_Ptr;
 _Unwind_Ptr dl_unwind_find_exidx(_Unwind_Ptr, int*);
 #endif
 
-/* Used by the dynamic linker to communicate with the debugger. */
 struct link_map {
   ElfW(Addr) l_addr;
   char* l_name;
@@ -75,7 +73,6 @@ struct link_map {
   struct link_map* l_prev;
 };
 
-/* Used by the dynamic linker to communicate with the debugger. */
 struct r_debug {
   int32_t r_version;
   struct link_map* r_map;

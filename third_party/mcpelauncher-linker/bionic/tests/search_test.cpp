@@ -29,21 +29,17 @@ TEST(search, lfind_lsearch) {
 
   int needle;
 
-  // lfind(3) can't find '2' in the empty table.
   needle = 2;
   ASSERT_EQ(nullptr, lfind(&needle, xs, &x_size, sizeof(xs[0]), int_cmp));
   ASSERT_EQ(0U, x_size);
 
-  // lsearch(3) will add it.
   ASSERT_EQ(&xs[0], lsearch(&needle, xs, &x_size, sizeof(xs[0]), int_cmp));
   ASSERT_EQ(2, xs[0]);
   ASSERT_EQ(1U, x_size);
 
-  // And then lfind(3) can find it.
   ASSERT_EQ(&xs[0], lfind(&needle, xs, &x_size, sizeof(xs[0]), int_cmp));
   ASSERT_EQ(1U, x_size);
 
-  // Inserting a duplicate does nothing (but returns the existing element).
   ASSERT_EQ(&xs[0], lsearch(&needle, xs, &x_size, sizeof(xs[0]), int_cmp));
   ASSERT_EQ(1U, x_size);
 }
@@ -82,25 +78,20 @@ TEST(search, tfind_tsearch_twalk_tdestroy) {
   node n2("a");
   node n3("m");
 
-  // tfind(3) can't find anything in the empty tree.
   ASSERT_EQ(nullptr, tfind(&n1, &root, node_cmp));
   ASSERT_EQ(nullptr, tfind(&n2, &root, node_cmp));
   ASSERT_EQ(nullptr, tfind(&n3, &root, node_cmp));
 
-  // tsearch(3) inserts and returns a pointer to a new node.
   void* i1 = tsearch(&n1, &root, node_cmp);
   ASSERT_NE(nullptr, i1);
 
-  // ...which tfind(3) will then return.
   ASSERT_EQ(i1, tfind(&n1, &root, node_cmp));
   ASSERT_EQ(nullptr, tfind(&n2, &root, node_cmp));
   ASSERT_EQ(nullptr, tfind(&n3, &root, node_cmp));
 
-  // Add the other nodes.
   ASSERT_NE(nullptr, tsearch(&n2, &root, node_cmp));
   ASSERT_NE(nullptr, tsearch(&n3, &root, node_cmp));
 
-  // Use twalk(3) to iterate over the nodes.
   g_nodes.clear();
   twalk(root, node_walk);
   ASSERT_EQ(3U, g_nodes.size());
@@ -108,7 +99,6 @@ TEST(search, tfind_tsearch_twalk_tdestroy) {
   ASSERT_EQ("m", g_nodes[1]);
   ASSERT_EQ("z", g_nodes[2]);
 
-  // tdestroy(3) removes nodes under a node, calling our callback to destroy each one.
   g_free_calls = 0;
   tdestroy(root, node_free);
   ASSERT_EQ(3U, g_free_calls);
@@ -129,7 +119,6 @@ TEST(search, tdelete) {
   pod_node n1(123);
   ASSERT_NE(nullptr, tsearch(&n1, &root, pod_node_cmp));
 
-  // tdelete(3) leaks n1.
   pod_node not_there(456);
   ASSERT_EQ(nullptr, tdelete(&not_there, &root, pod_node_cmp));
   ASSERT_NE(nullptr, tdelete(&n1, &root, pod_node_cmp));
@@ -149,7 +138,6 @@ TEST(search, insque_remque) {
   q_node one(1);
   q_node two(2);
 
-  // Linear (not circular).
 
   insque(&zero, nullptr);
   insque(&one, &zero);
@@ -181,7 +169,6 @@ TEST(search, insque_remque) {
 
   remque(&zero);
 
-  // Circular.
 
   zero.next = &zero;
   zero.prev = &zero;
@@ -218,7 +205,6 @@ static void AssertEntry(ENTRY* e, const char* expected_key, const char* expected
 TEST(search, hcreate_hsearch_hdestroy) {
   ASSERT_NE(0, hcreate(13));
 
-  // Add some initial entries.
   ENTRY* e;
   e = hsearch(ENTRY{.key = const_cast<char*>("a"), .data = const_cast<char*>("A")}, ENTER);
   AssertEntry(e, "a", "A");
@@ -227,23 +213,18 @@ TEST(search, hcreate_hsearch_hdestroy) {
   e = hsearch(ENTRY{.key = const_cast<char*>("aaa"), .data = const_cast<char*>("C")}, ENTER);
   AssertEntry(e, "aaa", "C");
 
-  // Check missing.
   e = hsearch(ENTRY{.key = const_cast<char*>("aaaa"), .data = nullptr}, FIND);
   ASSERT_FALSE(e != nullptr);
 
-  // Check present.
   e = hsearch(ENTRY{.key = const_cast<char*>("aa"), .data = nullptr}, FIND);
   AssertEntry(e, "aa", "B");
 
-  // ENTER with an existing key just returns the existing ENTRY.
   e = hsearch(ENTRY{.key = const_cast<char*>("aa"), .data = const_cast<char*>("X")}, ENTER);
   AssertEntry(e, "aa", "B");
   e->data = const_cast<char*>("X");
 
-  // Check present and updated.
   e = hsearch(ENTRY{.key = const_cast<char*>("aa"), .data = nullptr}, FIND);
   AssertEntry(e, "aa", "X");
-  // But other entries stayed the same.
   e = hsearch(ENTRY{.key = const_cast<char*>("a"), .data = nullptr}, FIND);
   AssertEntry(e, "a", "A");
   e = hsearch(ENTRY{.key = const_cast<char*>("aaa"), .data = nullptr}, FIND);
@@ -259,7 +240,6 @@ TEST(search, hcreate_r_hsearch_r_hdestroy_r) {
   hsearch_data h2 = {};
   ASSERT_EQ(1, hcreate_r(128, &h2));
 
-  // Add some initial entries.
   ENTRY* e;
   ASSERT_EQ(1, hsearch_r(ENTRY{.key = const_cast<char*>("a"), .data = const_cast<char*>("A")},
                          ENTER, &e, &h1));
@@ -268,18 +248,15 @@ TEST(search, hcreate_r_hsearch_r_hdestroy_r) {
                          ENTER, &e, &h2));
   AssertEntry(e, "a", "B");
 
-  // Check missing.
   errno = 0;
   ASSERT_EQ(0, hsearch_r(ENTRY{.key = const_cast<char*>("b"), .data = nullptr}, FIND, &e, &h1));
   ASSERT_EQ(ESRCH, errno);
 
-  // Check present.
   ASSERT_EQ(1, hsearch_r(ENTRY{.key = const_cast<char*>("a"), .data = nullptr}, FIND, &e, &h1));
   AssertEntry(e, "a", "A");
   ASSERT_EQ(1, hsearch_r(ENTRY{.key = const_cast<char*>("a"), .data = nullptr}, FIND, &e, &h2));
   AssertEntry(e, "a", "B");
 
-  // Destroying one doesn't affect the other.
   hdestroy_r(&h1);
   ASSERT_EQ(1, hsearch_r(ENTRY{.key = const_cast<char*>("a"), .data = nullptr}, FIND, &e, &h2));
   AssertEntry(e, "a", "B");

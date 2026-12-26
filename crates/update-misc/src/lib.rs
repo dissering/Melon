@@ -1,6 +1,3 @@
-//! Install-method detection and background-update mode.
-//! Rust ports of src/update/melon_install_method.cc (detection logic;
-//! the system probe itself stays C++) and background_update_process.cc.
 
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
@@ -87,8 +84,6 @@ fn from_package(
         ..Default::default()
     };
     if kind == KIND_ARCH {
-        // The release .pkg and the AUR source package share the name
-        // "melon", so pacman installs always go through the AUR helper.
         for (helper, install) in [
             ("paru", "paru -S "),
             ("yay", "yay -S "),
@@ -225,7 +220,6 @@ pub fn detect_install_method(probe: &ProbeFacts) -> InstallMethod {
     )
 }
 
-// ------------------------------------------------------- background mode --
 
 extern "C" {
     fn setpriority(which: i32, who: u32, prio: i32) -> i32;
@@ -238,8 +232,6 @@ const PR_SET_PDEATHSIG: i32 = 1;
 const SIGTERM: i64 = 15;
 
 pub fn enter_background_update_mode(parent: i32) -> bool {
-    // Without an explicit I/O priority the kernel derives one from the
-    // nice value, so this also puts disk reads behind the game's.
     unsafe { setpriority(PRIO_PROCESS, 0, 19) };
     if parent <= 0 {
         return true;
@@ -247,12 +239,10 @@ pub fn enter_background_update_mode(parent: i32) -> bool {
     if unsafe { prctl(PR_SET_PDEATHSIG, SIGTERM as u64, 0, 0, 0) } != 0 {
         return false;
     }
-    // The parent may have exited before the death signal was armed.
     let ppid = unsafe { getppid() };
     ppid == parent
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -409,7 +399,6 @@ mod tests {
         let m = detect_install_method(&p);
         assert!(!m.self_update);
         assert!(m.reason.contains("cannot replace /tmp/Melon.AppImage"), "{}", m.reason);
-        // Relative AppImage path never self-updates.
         p.appimage_variable = Some("Melon.AppImage".into());
         p.appimage_writable = true;
         assert!(!detect_install_method(&p).self_update);
@@ -419,7 +408,6 @@ mod tests {
         let m = detect_install_method(&p);
         assert_eq!(m.kind, KIND_NIX);
 
-        // Outside /usr/ and no managers: source.
         let mut p = probe();
         p.executable = "/home/user/melon/build/melon-core".into();
         let m = detect_install_method(&p);
@@ -428,39 +416,33 @@ mod tests {
 
     #[test]
     fn detect_packages() {
-        // dpkg-owned release package with pkexec: self-updates.
         let mut p = with_programs(probe(), &[("dpkg", true), ("pkexec", true)]);
         p.owners = vec![("dpkg".into(), Some("melon".into()))];
         let m = detect_install_method(&p);
         assert_eq!(m.kind, KIND_DEB);
         assert!(m.self_update);
-        // Without pkexec: reason, no self-update.
         let p2 = with_programs(probe(), &[("dpkg", true), ("pkexec", false)]);
         let mut p2 = p2;
         p2.owners = vec![("dpkg".into(), Some("melon".into()))];
         let m = detect_install_method(&p2);
         assert!(!m.self_update);
         assert!(m.reason.contains("pkexec"), "{}", m.reason);
-        // Foreign package name.
         let mut p = with_programs(probe(), &[("dpkg", true), ("pkexec", true)]);
         p.owners = vec![("dpkg".into(), Some("someone-melons".into()))];
         let m = detect_install_method(&p);
         assert!(!m.self_update);
         assert!(m.reason.contains("Installed as someone-melons"), "{}", m.reason);
-        // RPM on a non-Fedora os-release.
         let mut p = with_programs(probe(), &[("rpm", true), ("pkexec", true)]);
         p.os_id = "ubuntu".into();
         p.owners = vec![("rpm".into(), Some("melon".into()))];
         let m = detect_install_method(&p);
         assert_eq!(m.kind, KIND_RPM);
         assert!(m.reason.contains("built for Fedora"), "{}", m.reason);
-        // RPM on Fedora: distro version recorded, self-updates.
         let mut p = with_programs(probe(), &[("rpm", true), ("pkexec", true)]);
         p.owners = vec![("rpm".into(), Some("melon".into()))];
         let m = detect_install_method(&p);
         assert!(m.self_update);
         assert_eq!(m.distro_version, "45");
-        // Manager present but no owner: falls through to source.
         let p = with_programs(probe(), &[("pacman", true), ("dpkg", true), ("rpm", true)]);
         assert_eq!(detect_install_method(&p).kind, KIND_SOURCE);
     }
@@ -471,9 +453,8 @@ mod tests {
         p.owners = vec![("pacman".into(), Some("melon".into()))];
         let m = detect_install_method(&p);
         assert_eq!(m.kind, KIND_ARCH);
-        assert_eq!(m.command, "paru -S melon"); // paru wins by list order
+        assert_eq!(m.command, "paru -S melon");
         assert!(m.reason.contains("update it with paru"), "{}", m.reason);
-        // No helper: makepkg fallback.
         let mut p = with_programs(probe(), &[("pacman", true)]);
         p.owners = vec![("pacman".into(), Some("melon".into()))];
         let m = detect_install_method(&p);
@@ -484,12 +465,10 @@ mod tests {
     fn background_mode_basics() {
         assert!(enter_background_update_mode(0));
         assert!(enter_background_update_mode(-3));
-        // A pid that is not our parent: prctl succeeds, ppid check fails.
         assert!(!enter_background_update_mode(999999));
     }
 }
 
-// --------------------------------------------------------- system probe --
 
 extern "C" {
     fn access(path: *const c_char, mode: i32) -> i32;
@@ -509,10 +488,6 @@ fn access_ok(path: &Path, mode: i32) -> bool {
     }
 }
 
-/// stdout of `argv`, or None when it fails to run or exits nonzero.
-/// Mirrors the C++ Capture: output accumulation stops being appended
-/// once 4096 bytes are buffered (in 512-byte reads), then trailing
-/// newlines/spaces are trimmed.
 pub fn capture_command(argv: &[String]) -> Option<String> {
     if argv.is_empty() {
         return None;
@@ -552,8 +527,6 @@ pub fn package_owner(manager: &str, path: &Path) -> Option<String> {
                 "-S".to_string(),
                 path_string,
             ])?;
-            // "melon: /usr/bin/melon-core"; a diversion or several
-            // owners are ambiguous.
             if captured.contains('\n') {
                 return None;
             }
@@ -652,8 +625,6 @@ pub fn system_probe_data() -> SystemProbeData {
     let executable = std::fs::read_link("/proc/self/exe")
         .map(|p| p.display().to_string())
         .unwrap_or_default();
-    // APPIMAGE passes on to every child, so it names this copy only
-    // while the updater runs from the AppImage's own mount.
     let appimage = std::env::var("APPIMAGE").ok();
     let appdir = std::env::var("APPDIR").unwrap_or_default();
     let mut mount = if appdir.is_empty() {
@@ -827,7 +798,6 @@ mod system_probe_tests {
         assert!(!data.executable.is_empty());
         let facts = system_probe_facts();
         assert_eq!(facts.executable, data.executable);
-        // dpkg-query mapping: has_program("dpkg") tracks dpkg-query.
         assert_eq!(has_program("dpkg"), on_path("dpkg-query"));
         let method = detect_install_method(&facts);
         assert!((0..=6).contains(&method.kind));

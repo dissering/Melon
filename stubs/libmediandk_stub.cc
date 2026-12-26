@@ -1,8 +1,3 @@
-// libmediandk for Roblox. Decoders run on FFmpeg in byte-buffer mode. Video
-// comes back as I420 (COLOR_FormatYUV420Planar), the layout Roblox's
-// VideoFrame reads through the stride, slice-height and crop keys; AAC audio
-// comes back as interleaved 16-bit PCM, as Android's decoder gives it.
-// Encoders are not provided.
 
 #include <dlfcn.h>
 #include <sys/types.h>
@@ -57,7 +52,6 @@ constexpr uint32_t kFlagEndOfStream = 4;
 constexpr int32_t kColorFormatYuv420Planar = 19;
 constexpr int32_t kPcmEncoding16Bit = 2;
 constexpr int kInputBuffers = 4;
-// Decoded frames waiting for Roblox; input is held back past this.
 constexpr size_t kMaxReadyOutputs = 4;
 constexpr size_t kMinInputBytes = size_t{4} << 20;
 
@@ -67,10 +61,6 @@ constexpr size_t kMinInputBytes = size_t{4} << 20;
 
 namespace {
 
-// FFmpeg is opened on the first decoder, not linked: Roblox imports these
-// functions, so a missing or different libavcodec must cost only video, not
-// the whole game. The sonames come from the headers built against, which
-// fixes the struct layouts this file reads.
 struct Ffmpeg {
   decltype(&avcodec_find_decoder) find_decoder;
   decltype(&avcodec_alloc_context3) alloc_context;
@@ -139,7 +129,6 @@ const Ffmpeg* LoadFfmpeg() {
   return loaded;
 }
 
-// Set before the first codec exists; every codec function runs after that.
 const Ffmpeg* ff = nullptr;
 
 }
@@ -167,10 +156,8 @@ struct AMediaCodec {
   std::condition_variable changed;
   std::vector<uint8_t> inputs[kInputBuffers];
   bool input_free[kInputBuffers] = {};
-  std::vector<uint8_t> csd;     // from configure, resent after each flush
+  std::vector<uint8_t> csd;
   std::vector<uint8_t> config;
-  // Settings for a fresh context. Audio csd is the AudioSpecificConfig,
-  // which FFmpeg takes as extradata, not in the packet.
   int width = 0;
   int height = 0;
   int sample_rate = 0;
@@ -178,8 +165,6 @@ struct AMediaCodec {
   std::vector<uint8_t> extradata;
   std::vector<Output> outputs;
   std::deque<size_t> ready;
-  // A frame whose size differs from the reported one is preceded by
-  // INFO_OUTPUT_FORMAT_CHANGED.
   int decoded_width = 0;
   int decoded_height = 0;
   int decoded_sample_rate = 0;
@@ -202,14 +187,11 @@ const AVCodec* FindDecoder(const char* mime) {
   if (m == "video/hevc") return ff->find_decoder(AV_CODEC_ID_HEVC);
   if (m == "video/x-vnd.on2.vp8") return ff->find_decoder(AV_CODEC_ID_VP8);
   if (m == "video/x-vnd.on2.vp9") return ff->find_decoder(AV_CODEC_ID_VP9);
-  // Android's name for raw AAC access units; LATM framing is not used.
   if (m == "audio/mp4a-latm") return ff->find_decoder(AV_CODEC_ID_AAC);
   return nullptr;
 }
 
-// Opens a fresh FFmpeg context from the codec's stored settings.
 bool OpenContext(AMediaCodec* c) {
-  // Always a new context: one that failed to open still holds extradata.
   ff->free_context(&c->context);
   c->context = ff->alloc_context(c->codec);
   c->opened = false;
@@ -244,7 +226,6 @@ bool OpenContext(AMediaCodec* c) {
   return true;
 }
 
-// I420 stride and slice height, kept even so the chroma planes divide evenly.
 int Even(int value) { return (value + 1) & ~1; }
 
 size_t TakeOutputSlot(AMediaCodec* c) {
@@ -266,13 +247,11 @@ int64_t FramePts(const AVFrame* f) {
 
 int16_t ToPcm16(float sample) {
   const float scaled = sample * 32768.0f;
-  if (!(scaled > -32768.0f)) return -32768;  // also NaN
+  if (!(scaled > -32768.0f)) return -32768;
   if (scaled >= 32767.0f) return 32767;
   return static_cast<int16_t>(scaled);
 }
 
-// Copies one decoded audio frame into an interleaved 16-bit PCM output
-// buffer. Caller holds mutex.
 void EmitAudio(AMediaCodec* c, const AVFrame* f) {
   const auto format = static_cast<AVSampleFormat>(f->format);
   const int channels = f->ch_layout.nb_channels;
@@ -330,7 +309,6 @@ void EmitAudio(AMediaCodec* c, const AVFrame* f) {
   c->ready.push_back(slot);
 }
 
-// Copies one decoded frame into an I420 output buffer. Caller holds mutex.
 void EmitFrame(AMediaCodec* c, const AVFrame* f) {
   if (c->audio) {
     EmitAudio(c, f);
@@ -494,7 +472,6 @@ media_status_t AMediaCodec_configure(AMediaCodec* c, const AMediaFormat* format,
   for (std::vector<uint8_t>& input : c->inputs) {
     input.assign(input_bytes, 0);
   }
-  // A codec configured again after stop() gets a fresh FFmpeg context.
   if (!OpenContext(c)) return AMEDIA_ERROR_UNKNOWN;
   if (c->audio) {
     std::fprintf(stderr, "  [media] %s configured %d Hz, %d ch\n",
@@ -576,7 +553,6 @@ media_status_t AMediaCodec_queueInputBuffer(AMediaCodec* c, size_t index,
     return AMEDIA_ERROR_INVALID_PARAMETER;
   }
   std::lock_guard<std::mutex> lock(c->mutex);
-  // A failed reopen leaves no usable context.
   if (!c->opened) {
     c->input_free[index] = true;
     c->changed.notify_all();
@@ -584,9 +560,7 @@ media_status_t AMediaCodec_queueInputBuffer(AMediaCodec* c, size_t index,
   }
   const uint8_t* data = c->inputs[index].data() + offset;
   if (c->draining) {
-    // Input after end-of-stream is dropped, as MediaCodec does.
   } else if ((flags & kFlagCodecConfig) && c->audio) {
-    // The AudioSpecificConfig must reach FFmpeg as extradata.
     c->extradata.assign(data, data + size);
     if (!OpenContext(c)) {
       c->input_free[index] = true;
@@ -666,7 +640,6 @@ AMediaFormat* AMediaCodec_getOutputFormat(AMediaCodec* c) {
   std::lock_guard<std::mutex> lock(c->mutex);
   if (c->audio) {
     format->strings["mime"] = "audio/raw";
-    // Configured values stand until the first decoded frame reports its own.
     const bool reported = c->reported_channels != 0;
     format->ints["sample-rate"] =
         reported ? c->reported_sample_rate : c->sample_rate;
@@ -690,9 +663,9 @@ AMediaFormat* AMediaCodec_getOutputFormat(AMediaCodec* c) {
   return format;
 }
 
-}  // extern "C"
+}
 
-#else  // !MELON_MEDIANDK_FFMPEG
+#else
 
 struct AMediaCodec {};
 
@@ -733,13 +706,12 @@ AMediaFormat* AMediaCodec_getOutputFormat(AMediaCodec*) {
   return new AMediaFormat;
 }
 
-}  // extern "C"
+}
 
 #endif
 
 extern "C" {
 
-// Key names Roblox links against as data symbols.
 const char* AMEDIAFORMAT_KEY_MIME = "mime";
 const char* AMEDIAFORMAT_KEY_WIDTH = "width";
 const char* AMEDIAFORMAT_KEY_HEIGHT = "height";
@@ -819,8 +791,6 @@ AMediaCodec* AMediaCodec_createCodecByName(const char* name) {
   return nullptr;
 }
 
-// Imported from Roblox 2.746 to decode video into hardware buffers. There are
-// none here, so creating a reader fails and nothing else gets a reader.
 struct AImageReader;
 struct AImage;
 struct ANativeWindow;
@@ -854,4 +824,4 @@ media_status_t AImage_getTimestamp(const AImage*, int64_t* timestamp) {
   return AMEDIA_ERROR_INVALID_PARAMETER;
 }
 
-}  // extern "C"
+}

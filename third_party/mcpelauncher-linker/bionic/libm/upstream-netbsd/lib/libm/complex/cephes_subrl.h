@@ -1,4 +1,3 @@
-/* $NetBSD: cephes_subrl.h,v 1.1 2014/10/10 00:48:18 christos Exp $ */
 
 void _cchshl(long double, long double *, long double *);
 long double _redupil(long double);

@@ -9,12 +9,6 @@ pub fn allow_deprecated(input: &syn::DeriveInput) -> Option<TokenStream> {
     }
 }
 
-/// Determine if an `#[allow(deprecated)]` should be added to the derived impl.
-///
-/// This should happen if the derive input or an enum variant it contains has
-/// one of:
-///   - `#[deprecated]`
-///   - `#[allow(deprecated)]`
 fn should_allow_deprecated(input: &syn::DeriveInput) -> bool {
     if contains_deprecated(&input.attrs) {
         return true;
@@ -29,9 +23,6 @@ fn should_allow_deprecated(input: &syn::DeriveInput) -> bool {
     false
 }
 
-/// Check whether the given attributes contains one of:
-///   - `#[deprecated]`
-///   - `#[allow(deprecated)]`
 fn contains_deprecated(attrs: &[syn::Attribute]) -> bool {
     for attr in attrs {
         if attr.path().is_ident("deprecated") {

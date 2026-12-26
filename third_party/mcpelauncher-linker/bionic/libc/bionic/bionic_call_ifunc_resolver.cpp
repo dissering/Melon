@@ -32,9 +32,6 @@
 
 #include "private/bionic_auxv.h"
 
-// This code is called in the linker before it has been relocated, so minimize calls into other
-// parts of Bionic. In particular, we won't ever have two ifunc resolvers called concurrently, so
-// initializing the ifunc resolver argument doesn't need to be thread-safe.
 
 ElfW(Addr) __bionic_call_ifunc_resolver(ElfW(Addr) resolver_addr) {
 #if defined(__aarch64__)

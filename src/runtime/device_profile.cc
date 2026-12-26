@@ -77,7 +77,7 @@ std::string_view CanonicalName(std::string_view name) {
   return name;
 }
 
-}  // namespace
+}
 
 const DeviceProfile* FindDeviceProfile(std::string_view name) {
   const std::string_view canonical = CanonicalName(name);
@@ -143,5 +143,5 @@ std::string_view DeviceClassName(DeviceClass device_class) {
   return "unknown";
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

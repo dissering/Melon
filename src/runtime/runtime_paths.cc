@@ -286,7 +286,7 @@ bool PublishManagedPayloadBinding(const ManagedPayloadBinding& binding,
   return true;
 }
 
-}  // namespace
+}
 
 RuntimePaths RuntimePaths::FromEnvironment(
     const Environment& environment, std::filesystem::path working_directory) {
@@ -661,7 +661,6 @@ bool PrepareManagedPayloadWorkingDirectory(const RuntimePaths& paths,
       {active.root / "libroblox.so", rbx_root / "libroblox.so",
        "native library", false},
   }};
-  // Validate all destinations before publishing any of them.
   for (ManagedPayloadBinding& binding : bindings) {
     if (!ResolveManagedPayloadBinding(&binding, error)) {
       return false;
@@ -701,5 +700,5 @@ std::filesystem::path ResolveAdjacentRobloxAssetPath(
   return (resolved_library.parent_path() / "assets/content").lexically_normal();
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

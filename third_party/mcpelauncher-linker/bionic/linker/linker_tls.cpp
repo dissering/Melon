@@ -58,8 +58,6 @@ static size_t get_unused_module_index() {
 static void register_tls_module(soinfo* si, size_t static_offset) {
   TlsModules& libc_modules = __libc_shared_globals()->tls_modules;
 
-  // The global TLS module table points at the std::vector of modules declared
-  // in this file, so acquire a write lock before modifying the std::vector.
   ScopedSignalBlocker ssb;
   ScopedWriteLock locker(&libc_modules.rwlock);
 
@@ -94,7 +92,6 @@ static void unregister_tls_module(soinfo* si) {
   si_tls->module_id = kTlsUninitializedModuleId;
 }
 
-// The reference is valid until a TLS module is registered or unregistered.
 const TlsModule& get_tls_module(size_t module_id) {
   size_t module_idx = __tls_module_id_to_idx(module_id);
   CHECK(module_idx < g_tls_modules.size());
@@ -115,13 +112,6 @@ void linker_setup_exe_static_tls(const char* progname) {
     register_tls_module(somain, layout.reserve_exe_segment_and_tcb(&somain->get_tls()->segment, progname));
   }
 
-  // The pthread key data is located at the very front of bionic_tls. As a
-  // temporary workaround, allocate bionic_tls just after the thread pointer so
-  // Golang can find its pthread key, as long as the executable's TLS segment is
-  // small enough. Specifically, Golang scans forward 384 words from the TP on
-  // ARM.
-  //  - http://b/118381796
-  //  - https://github.com/golang/go/issues/29674
   __linker_reserve_bionic_tls_in_static_tls();
 }
 

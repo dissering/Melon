@@ -30,15 +30,12 @@ TEST(sys_param_test, powerof2_positives) {
 }
 
 TEST(sys_param_test, powerof2_zero) {
-  // 0 isn't a power of 2, but for compatibility, we assume it is.
   ASSERT_TRUE(powerof2(0));
   uint32_t zero = 0;
   ASSERT_TRUE(powerof2(zero));
 }
 
 TEST(sys_param_test, powerof2_negatives) {
-  // negative numbers can never be a power of 2, but for compatibility,
-  // we assume they can be.
   int32_t min32 = INT32_MIN;
   int64_t min64 = INT64_MIN;
   ASSERT_TRUE(powerof2(min32));

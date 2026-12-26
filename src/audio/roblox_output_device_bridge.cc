@@ -129,7 +129,7 @@ std::uintptr_t FunctionAddress(Function function) {
   return reinterpret_cast<std::uintptr_t>(function);
 }
 
-}  // namespace
+}
 
 RobloxOutputDeviceBridge::RobloxOutputDeviceBridge() = default;
 
@@ -192,7 +192,7 @@ std::string MakeOutputDeviceGuid(std::uint32_t playback_device_id,
   return encoded.data();
 }
 
-}  // namespace internal
+}
 
 RobloxOutputDeviceBridge::~RobloxOutputDeviceBridge() { Shutdown(); }
 
@@ -740,4 +740,4 @@ void RobloxOutputDeviceBridge::ConstructGuestString(
   constructor(destination, value.data(), value.size());
 }
 
-}  // namespace melon::audio
+}

@@ -1,4 +1,3 @@
-/*	$OpenBSD: imaxabs.c,v 1.1 2006/01/13 17:58:09 millert Exp $	*/
 
 /*-
  * Copyright (c) 1990 The Regents of the University of California.

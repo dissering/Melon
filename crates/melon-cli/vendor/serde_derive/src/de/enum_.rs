@@ -11,20 +11,15 @@ use crate::private;
 use proc_macro2::TokenStream;
 use quote::quote;
 
-/// Generates `Deserialize::deserialize` body for an `enum Enum {...}`
 pub(super) fn deserialize(
     params: &Parameters,
     variants: &[Variant],
     cattrs: &attr::Container,
 ) -> Fragment {
-    // The variants have already been checked (in ast.rs) that all untagged variants appear at the end
     match variants.iter().position(|var| var.attrs.untagged()) {
         Some(variant_idx) => {
             let (tagged, untagged) = variants.split_at(variant_idx);
             let tagged_frag = Expr(deserialize_homogeneous_enum(params, tagged, cattrs));
-            // Ignore any error associated with non-untagged deserialization so that we
-            // can fall through to the untagged variants. This may be infallible so we
-            // need to provide the error type.
             let first_attempt = quote! {
                 if let _serde::#private::Result::<_, __D::Error>::Ok(__ok) = (|| #tagged_frag)() {
                     return _serde::#private::Ok(__ok);
@@ -86,7 +81,7 @@ pub fn prepare_enum_variant_enum(variants: &[Variant]) -> (TokenStream, Stmts) {
 
     let variant_visitor = Stmts(identifier::deserialize_generated(
         &deserialized_variants,
-        false, // variant identifiers do not depend on the presence of flatten fields
+        false,
         true,
         None,
         fallthrough,

@@ -100,7 +100,7 @@ std::string FindBuildId(Elf_Data* data) {
   return {};
 }
 
-}  // namespace
+}
 
 bool IsValidBuildId(std::string_view build_id) noexcept {
   if (build_id.size() < 8 || build_id.size() > 128 ||
@@ -182,7 +182,6 @@ std::vector<std::string> ReadElfUndefinedImports(const std::string& path) {
       gelf_getclass(elf.get()) != ELFCLASS64) {
     return imports;
   }
-  // libelf bounds-checks the headers, the symbol data and every name.
   Elf_Scn* section = nullptr;
   while ((section = elf_nextscn(elf.get(), section)) != nullptr) {
     GElf_Shdr header{};
@@ -205,4 +204,4 @@ std::vector<std::string> ReadElfUndefinedImports(const std::string& path) {
   return imports;
 }
 
-}  // namespace melon::compat
+}

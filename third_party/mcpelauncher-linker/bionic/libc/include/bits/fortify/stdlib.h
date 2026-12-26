@@ -32,7 +32,6 @@
 
 #if defined(__BIONIC_FORTIFY)
 
-/* PATH_MAX is unavailable without polluting the namespace, but it's always 4096 on Linux */
 #define __PATH_MAX 4096
 
 char* realpath(const char* path, char* resolved)
@@ -41,7 +40,6 @@ char* realpath(const char* path, char* resolved)
                          "'realpath' output parameter must be NULL or a pointer to a buffer "
                          "with >= PATH_MAX bytes");
 
-/* No need for a definition; the only issues we can catch are at compile-time. */
 
 #undef __PATH_MAX
-#endif /* defined(__BIONIC_FORTIFY) */
+#endif

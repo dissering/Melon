@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Android binary XML manifest parsing lives in the Rust
-// android-manifest crate (crates/android-manifest); this file is the
-// thin C++ wrapper behind the unchanged header API.
 #include "update/android_manifest.h"
 
 #include <nlohmann/json.hpp>
@@ -39,4 +36,4 @@ AndroidManifestIdentity ParseAndroidManifest(std::string_view binary_xml) {
   return result;
 }
 
-}  // namespace melon::update
+}

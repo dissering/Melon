@@ -1,6 +1,3 @@
-// When Melon has an SDL window, this transitional shim exposes that
-// window's EGL display/surface/context to Android-side code. Deterministic
-// fake handles require MELON_ENABLE_TEST_GRAPHICS_STUBS=1.
 
 #include <atomic>
 #include <cstdint>
@@ -226,7 +223,7 @@ void SetError(EGLint error) {
   g_last_error = error;
 }
 
-}  // namespace
+}
 
 extern "C" {
 
@@ -571,4 +568,4 @@ __eglMustCastFP eglGetProcAddress(const char* procname) {
   return nullptr;
 }
 
-}  // extern "C"
+}

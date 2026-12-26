@@ -20,9 +20,6 @@
 
 double fabs(double x) {
 #if __arm__
-  // Both Clang and GCC insist on moving r0/r1 into a double register
-  // and using fabs where bit-twiddling would be a better choice.
-  // They get fabsf right, but we need to be careful in fabsl too.
   IEEEd2bits u;
   u.d = x;
   u.bits.sign = 0;
@@ -40,7 +37,6 @@ float fabsf(float x) {
 long double fabsl(long double x) { return __builtin_fabsl(x); }
 #else
 long double fabsl(long double x) {
-  // Don't use __builtin_fabs here because of ARM. (See fabs above.)
   return fabs(x);
 }
 #endif

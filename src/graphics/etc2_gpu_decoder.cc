@@ -69,9 +69,7 @@ struct PushConstants {
   std::uint32_t flags;
 };
 
-// PushConstants::flags bit for Etc2GpuJob::fast.
 constexpr std::uint32_t kFastFlag = 1;
-// PushConstants::flags bit for a batch: the table holds each job's entry.
 constexpr std::uint32_t kBatchFlag = 2;
 
 struct BatchPushConstants {
@@ -79,19 +77,13 @@ struct BatchPushConstants {
   std::uint32_t table[Etc2GpuDecoder::kMaxBatchJobs];
 };
 static_assert(sizeof(PushConstants) == Etc2GpuDecoder::kJobEntryBytes);
-// The least maxPushConstantsSize Vulkan allows.
 static_assert(sizeof(BatchPushConstants) == 128);
 
-// Batched jobs of at most this many workgroups.
 constexpr std::uint32_t kMaxBatchGroups = 16;
 
 constexpr std::uint32_t kGroupBlocks = 8;
-// Broken BC packing decodes to noise, far below this; real encodes of random
-// blocks sit well above it.
 constexpr double kMinTranscodePsnr = 20.0;
 
-// Compares a tight, single-layer transcode job with the CPU decode of the
-// same blocks.
 bool TranscodeCloseToCpu(const Etc2GpuJob& job, const std::uint8_t* source,
                          const std::uint8_t* output) {
   const BcFormat bc = BcFormatFor(job.format);
@@ -336,8 +328,6 @@ bool Etc2GpuDecoder::BuildTranscode() {
     }
   };
   if (transcode_shader_ != VK_NULL_HANDLE) {
-    // Drivers compile one pipeline on one core. Two cores are left to the
-    // game, which is loading at the same time.
     const std::launch policy = std::thread::hardware_concurrency() > 2
                                    ? std::launch::async | std::launch::deferred
                                    : std::launch::deferred;
@@ -442,10 +432,7 @@ void Etc2GpuDecoder::DestroyBinding(const Etc2GpuBinding& binding) {
 namespace {
 
 PushConstants PushFor(const Etc2GpuJob& job) {
-  // The transcode shader's format code for RGBA8 texels.
   constexpr std::uint32_t kRgbaTexels = 7;
-  // The scale shader reads the target size where the others read the
-  // source strides, and runs one invocation per texel.
   return PushConstants{
       job.rgba_source ? kRgbaTexels : static_cast<std::uint32_t>(job.format),
       job.blocks_wide,
@@ -472,7 +459,7 @@ std::uint32_t GroupsHigh(const Etc2GpuJob& job) {
   return (job.blocks_high + group - 1) / group;
 }
 
-}  // namespace
+}
 
 VkPipeline Etc2GpuDecoder::PipelineFor(const Etc2GpuJob& job) const {
   if (job.scale) {
@@ -536,7 +523,6 @@ bool Etc2GpuDecoder::Record(VkCommandBuffer command_buffer,
       }
       bound = wanted;
     }
-    // The shaders statically read the batch table, so set the whole range.
     BatchPushConstants push{};
     push.head = PushFor(job);
     procs_->cmd_push_constants(command_buffer, pipeline_layout_,
@@ -557,7 +543,6 @@ bool Etc2GpuDecoder::RecordJobEntries(VkCommandBuffer command_buffer,
                                       VkBuffer buffer, VkDeviceSize offset,
                                       const Etc2GpuJob* jobs,
                                       std::size_t count) {
-  // vkCmdUpdateBuffer writes at most 65536 bytes at a time.
   constexpr std::size_t kPerUpdate = 65536 / kJobEntryBytes;
   if (offset % 4 != 0) {
     return false;
@@ -625,7 +610,6 @@ bool Etc2GpuDecoder::RecordBatch(VkCommandBuffer command_buffer,
       }
       const std::uint32_t job_wide = GroupsWide(jobs[i]);
       const std::uint32_t job_high = GroupsHigh(jobs[i]);
-      // Every slot runs the largest extent; keep mixed shapes from growing it.
       if (std::max(wide, job_wide) * std::max(high, job_high) >
           kMaxBatchGroups) {
         flush();
@@ -725,7 +709,6 @@ bool Etc2GpuDecoder::SelfTest(VkQueue queue, std::uint32_t queue_family,
     state ^= state << 17;
     byte = static_cast<std::uint8_t>(state >> 24);
   }
-  // Noise is too hard for BC7 to judge the texel encoder by.
   for (std::size_t at = texels_offset; at < source.size(); at += 4) {
     const std::size_t x = (at - texels_offset) / 4 % (kTexelBlocks * 4);
     const std::size_t y = (at - texels_offset) / 4 / (kTexelBlocks * 4);
@@ -867,9 +850,6 @@ bool Etc2GpuDecoder::SelfTest(VkQueue queue, std::uint32_t queue_family,
 
 namespace {
 
-// Speed probe: 256x256 textures transcoded, and 64x64 textures, the largest
-// small texture, upscaled 4x. Each workload runs a few times and the fastest
-// run counts, so first-use costs drop out.
 constexpr std::uint32_t kProbeTranscodes = 4;
 constexpr std::uint32_t kProbeTranscodeBlocks = 64;
 constexpr std::uint32_t kProbeUpscales = 8;
@@ -877,7 +857,6 @@ constexpr std::uint32_t kProbeSmallBlocks = 16;
 constexpr std::uint32_t kProbeScale = 4;
 constexpr int kProbeRuns = 3;
 constexpr int kProbeEmptyRuns = 8;
-// Texels across an upscaled probe texture.
 constexpr std::uint32_t kProbeTarget = kProbeSmallBlocks * 4 * kProbeScale;
 
 VkDeviceSize AlignProbe(VkDeviceSize bytes) { return (bytes + 255) / 256 * 256; }
@@ -891,7 +870,6 @@ struct Etc2GpuDecoder::SpeedProbe {
   VkDeviceMemory work_memory = VK_NULL_HANDLE;
   VkCommandPool pool = VK_NULL_HANDLE;
   Etc2GpuBinding binding;
-  // Copy to `work`, transcodes, upscales, nothing, fast transcodes.
   VkCommandBuffer buffers[5] = {};
   bool encode = false;
   int step = 0;
@@ -928,8 +906,6 @@ bool Etc2GpuDecoder::PrepareSpeedProbe(
     total += AlignProbe(Etc2GpuOutputBytes(job));
     transcodes.push_back(job);
   }
-  // Laid out as the emulation stages them: a scale header and the blocks,
-  // then the decoded, scaled and encoded results.
   constexpr std::uint32_t kTarget = kProbeTarget;
   std::vector<VkDeviceSize> headers;
   std::vector<Etc2GpuJob> decodes;
@@ -1018,9 +994,6 @@ bool Etc2GpuDecoder::PrepareSpeedProbe(
     state ^= state << 17;
     bytes[i] = static_cast<std::uint8_t>(state >> 24);
   }
-  // Every other transcoded block is opaque: alpha base 255, multiplier 0.
-  // Random alpha alone times only the BC7 alpha modes, where the fast
-  // encoder saves the most.
   for (const Etc2GpuJob& job : transcodes) {
     for (std::uint32_t block = 0; block < job.source_layer_blocks;
          block += 2) {
@@ -1113,7 +1086,6 @@ Etc2GpuDecoder::ProbeStep Etc2GpuDecoder::StepSpeedProbe(VkQueue queue,
   }
   SpeedProbe& probe = *speed_probe_;
   const Procs& p = *procs_;
-  // Wall time of a submit and wait; the fastest of a few runs.
   const auto time = [&](VkCommandBuffer command_buffer, int runs,
                         double* best_ns) {
     for (int run = 0; run < runs; ++run) {
@@ -1133,7 +1105,6 @@ Etc2GpuDecoder::ProbeStep Etc2GpuDecoder::StepSpeedProbe(VkQueue queue,
     }
     return true;
   };
-  // Other work on the queue would be timed with the first run.
   bool ok = p.queue_wait_idle(queue) == VK_SUCCESS;
   double copy_ns = 0;
   switch (probe.step) {
@@ -1160,8 +1131,6 @@ Etc2GpuDecoder::ProbeStep Etc2GpuDecoder::StepSpeedProbe(VkQueue queue,
     probe.step = probe.encode ? probe.step + 1 : kLastStep;
     return ProbeStep::kMore;
   }
-  // An empty submit's round trip is latency, not work. On a busy machine one
-  // can take as long as the work, so at most half a measurement goes.
   const auto work_ns = [&probe](double measured) {
     return std::max(measured - probe.empty_ns, measured / 2);
   };
@@ -1257,7 +1226,6 @@ bool Etc2GpuDecoder::CreateBuffer(VkDeviceSize size, VkBufferUsageFlags usage,
 void Etc2GpuDecoder::DisableTranscode() {
   transcode_live_.store(false, std::memory_order_release);
   transcode_awaited_.store(false, std::memory_order_release);
-  // Its command buffers hold the pipelines.
   DropSpeedProbe();
   for (std::atomic<VkPipeline>& slot : transcode_pipelines_) {
     const VkPipeline pipeline =

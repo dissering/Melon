@@ -33,8 +33,6 @@
 
 .syntax unified
 
-// To avoid warning about deprecated instructions, add an explicit
-// arch. The code generated is exactly the same.
 .arch armv7-a
 
 ENTRY(strcpy_generic)
@@ -62,9 +60,6 @@ ENTRY(strcpy_generic)
 	streq	r3, [ip], #4
 	ldreq	r3, [r1], #4
 	bne	1f
-       /* Inner loop.  We now know that r1 is 64-bit aligned, so we
-	  can safely fetch up to two words.  This allows us to avoid
-	  load stalls.  */
 	.p2align 2
 2:
 	pld	[r1, #8]
@@ -96,8 +91,6 @@ ENTRY(strcpy_generic)
 	ldr	r5, [sp], #4
 	bx	lr
 
-       /* Strings have the same offset from word alignment, but it's
-	  not zero.  */
 3:
 	tst	r1, #1
 	beq	1f
@@ -127,8 +120,6 @@ ENTRY(strcpy_generic)
 	bne	5b
 	bx	lr
 
-       /* src and dst do not have a common word-alignement.  Fall back to
-	  byte copying.  */
 4:
 	ldrb	r2, [r1], #1
 	strb	r2, [ip], #1

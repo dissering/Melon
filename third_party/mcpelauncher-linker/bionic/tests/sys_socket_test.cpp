@@ -108,7 +108,6 @@ static void TestAccept4(struct sockaddr_un* addr, int fd) {
   int fd_acc = accept4(fd, reinterpret_cast<struct sockaddr*>(addr), &len, SOCK_CLOEXEC);
   ASSERT_NE(fd_acc, -1) << strerror(errno);
 
-  // Check that SOCK_CLOEXEC was set properly.
   AssertCloseOnExec(fd_acc, true);
 
   close(fd_acc);

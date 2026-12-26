@@ -16,10 +16,6 @@ struct TTF_Font;
 namespace melon {
 namespace runtime {
 
-// Thread-safe bridge from Roblox's synchronous TextBox callback to the
-// direct-Vulkan present path. The input callback only updates bounded state.
-// SDL3_ttf rasterization is deferred to the render thread and the resulting
-// RGBA frame is copied into the existing swapchain by libvulkan.so.
 class RobloxTextSurfaceOverlay final {
  public:
   RobloxTextSurfaceOverlay() = default;
@@ -62,7 +58,7 @@ class RobloxTextSurfaceOverlay final {
   bool ready_logged_ = false;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_TEXT_SURFACE_OVERLAY_H_
+#endif

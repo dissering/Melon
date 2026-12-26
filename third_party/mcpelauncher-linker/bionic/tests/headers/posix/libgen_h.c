@@ -31,7 +31,7 @@
 #include "header_checks.h"
 
 static void libgen_h() {
-#if defined(__BIONIC__) // bionic doesn't modify its argument, and admits as much.
+#if defined(__BIONIC__)
   FUNCTION(basename, char* (*f)(const char*));
   FUNCTION(dirname, char* (*f)(const char*));
 #else

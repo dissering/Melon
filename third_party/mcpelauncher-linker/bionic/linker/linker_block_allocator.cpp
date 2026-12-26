@@ -30,13 +30,11 @@
 #include <inttypes.h>
 #include <string.h>
 #include <sys/mman.h>
-// #include <sys/prctl.h>
 #include <unistd.h>
 
 static constexpr size_t kAllocateSize = PAGE_SIZE * 100;
 static_assert(kAllocateSize % PAGE_SIZE == 0, "Invalid kAllocateSize.");
 
-// the multiplier should be power of 2
 static constexpr size_t round_up(size_t size, size_t multiplier) {
   return (size + (multiplier - 1)) & ~(multiplier-1);
 }
@@ -129,7 +127,7 @@ void LinkerBlockAllocator::create_new_page() {
       mmap(nullptr, kAllocateSize, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0));
 
   if (page == MAP_FAILED) {
-    abort(); // oom
+    abort();
   }
 
   

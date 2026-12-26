@@ -68,7 +68,6 @@ TEST(sys_stat, mkfifoat_failure) {
 
 TEST(sys_stat, mkfifo) {
   if (getuid() == 0) {
-    // Racy but probably sufficient way to get a suitable filename.
     std::string path;
     {
       TemporaryFile tf;
@@ -81,7 +80,6 @@ TEST(sys_stat, mkfifo) {
     ASSERT_TRUE(S_ISFIFO(sb.st_mode));
     unlink(path.c_str());
   } else {
-    // SELinux policy forbids us from creating FIFOs. http://b/17646702.
     GTEST_SKIP() << "SELinux policy forbids non-root from creating FIFOs";
   }
 }
@@ -105,8 +103,6 @@ TEST(sys_stat, fchmodat_AT_SYMLINK_NOFOLLOW_EFAULT_file) {
 #if defined(__BIONIC__)
   ASSERT_EQ(EFAULT, errno);
 #else
-  // glibc 2.19 does not implement AT_SYMLINK_NOFOLLOW and always
-  // returns ENOTSUP
   ASSERT_EQ(ENOTSUP, errno);
 #endif
 }
@@ -131,8 +127,6 @@ TEST(sys_stat, fchmodat_AT_SYMLINK_NOFOLLOW_nonexistant_file) {
 #if defined(__BIONIC__)
   ASSERT_EQ(ENOENT, errno);
 #else
-  // glibc 2.19 does not implement AT_SYMLINK_NOFOLLOW and always
-  // returns ENOTSUP
   ASSERT_EQ(ENOTSUP, errno);
 #endif
 }
@@ -161,8 +155,6 @@ TEST(sys_stat, fchmodat_AT_SYMLINK_NOFOLLOW_file) {
   ASSERT_EQ(0, errno);
   AssertFileModeEquals(0751, tf.path);
 #else
-  // glibc 2.19 does not implement AT_SYMLINK_NOFOLLOW and always
-  // returns ENOTSUP
   ASSERT_EQ(-1, result);
   ASSERT_EQ(ENOTSUP, errno);
 #endif
@@ -211,7 +203,6 @@ TEST(sys_stat, fchmodat_AT_SYMLINK_NOFOLLOW_with_symlink) {
 
   ASSERT_EQ(0, symlink(tf.path, linkname));
   int result = fchmodat(AT_FDCWD, linkname, 0751, AT_SYMLINK_NOFOLLOW);
-  // It depends on the kernel whether chmod operation on symlink is allowed.
   if (result == 0) {
     AssertSymlinkModeEquals(0751, linkname);
   } else {
@@ -219,7 +210,6 @@ TEST(sys_stat, fchmodat_AT_SYMLINK_NOFOLLOW_with_symlink) {
     ASSERT_EQ(ENOTSUP, errno);
   }
 
-  // Target file mode shouldn't be modified.
   AssertFileModeEquals(tf_sb.st_mode, tf.path);
   unlink(linkname);
 }
@@ -234,7 +224,6 @@ TEST(sys_stat, fchmodat_AT_SYMLINK_NOFOLLOW_with_dangling_symlink) {
 
   ASSERT_EQ(0, symlink(target, linkname));
   int result = fchmodat(AT_FDCWD, linkname, 0751, AT_SYMLINK_NOFOLLOW);
-  // It depends on the kernel whether chmod operation on symlink is allowed.
   if (result == 0) {
     AssertSymlinkModeEquals(0751, linkname);
   } else {
@@ -260,7 +249,6 @@ TEST(sys_stat, faccessat_EINVAL) {
 
 TEST(sys_stat, faccessat_AT_SYMLINK_NOFOLLOW_EINVAL) {
 #if defined(__BIONIC__)
-  // Android doesn't support AT_SYMLINK_NOFOLLOW
   ASSERT_EQ(-1, faccessat(AT_FDCWD, "/dev/null", F_OK, AT_SYMLINK_NOFOLLOW));
   ASSERT_EQ(EINVAL, errno);
 #else
@@ -278,7 +266,6 @@ TEST(sys_stat, faccessat_dev_null) {
 TEST(sys_stat, faccessat_nonexistant) {
   ASSERT_EQ(-1, faccessat(AT_FDCWD, "/blah", F_OK, AT_SYMLINK_NOFOLLOW));
 #if defined(__BIONIC__)
-  // Android doesn't support AT_SYMLINK_NOFOLLOW
   ASSERT_EQ(EINVAL, errno);
 #else
   ASSERT_EQ(ENOENT, errno);

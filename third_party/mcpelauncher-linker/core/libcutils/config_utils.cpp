@@ -39,7 +39,6 @@ cnode* config_find(cnode *root, const char *name)
 {
     cnode *node, *match = NULL;
 
-    /* we walk the whole list, as we need to return the last (newest) entry */
     for(node = root->first_child; node; node = node->next)
         if(!strcmp(node->name, name))
             match = node;
@@ -187,7 +186,6 @@ restart:
                     data++;
                 }
 
-                    /* strip trailing whitespace */
                 while(data > s){
                     if(!isspace(*data)) break;
                     *data-- = 0;
@@ -262,7 +260,6 @@ static int parse_expr(cstate *cs, cnode *root)
 {
     cnode *node;
 
-        /* last token was T_TEXT */
     node = config_find(root, cs->text);
     if(!node || *node->value)
         node = _config_create(root, cs->text);
@@ -312,7 +309,6 @@ void config_load_file(cnode *root, const char *fn)
 {
     char* data = static_cast<char*>(load_file(fn, nullptr));
     config_load(root, data);
-    // TODO: deliberate leak :-/
 }
 
 void config_free(cnode *root)

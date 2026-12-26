@@ -28,10 +28,6 @@
 
 #pragma once
 
-/**
- * @file sys/prctl.h
- * @brief Process-specific operations.
- */
 
 #include <sys/cdefs.h>
 
@@ -39,12 +35,6 @@
 
 __BEGIN_DECLS
 
-/**
- * [prctl(2)](http://man7.org/linux/man-pages/man2/prctl.2.html) performs a variety of
- * operations based on the `PR_` constant passed as the first argument.
- *
- * Returns -1 and sets `errno` on failure; success values vary by option.
- */
 int prctl(int __option, ...);
 
 __END_DECLS

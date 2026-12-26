@@ -19,13 +19,6 @@
 #include <android/log.h>
 #include <log/log_id.h>
 
-/*
- * Normally we strip the effects of ALOGV (VERBOSE messages),
- * LOG_FATAL and LOG_FATAL_IF (FATAL assert messages) from the
- * release builds be defining NDEBUG.  You can modify this (for
- * example with "#define LOG_NDEBUG 0" at the top of your source
- * file) to change that behavior.
- */
 
 #ifndef LOG_NDEBUG
 #ifdef NDEBUG
@@ -35,15 +28,11 @@
 #endif
 #endif
 
-/* --------------------------------------------------------------------- */
 
 #ifndef __predict_false
 #define __predict_false(exp) __builtin_expect((exp) != 0, 0)
 #endif
 
-/*
- * Simplified macro to send a verbose radio log message using current LOG_TAG.
- */
 #ifndef RLOGV
 #define __RLOGV(...)                                                         \
   ((void)__android_log_buf_print(LOG_ID_RADIO, ANDROID_LOG_VERBOSE, LOG_TAG, \
@@ -72,9 +61,6 @@
 #endif
 #endif
 
-/*
- * Simplified macro to send a debug radio log message using  current LOG_TAG.
- */
 #ifndef RLOGD
 #define RLOGD(...)                                                         \
   ((void)__android_log_buf_print(LOG_ID_RADIO, ANDROID_LOG_DEBUG, LOG_TAG, \
@@ -89,9 +75,6 @@
        : (void)0)
 #endif
 
-/*
- * Simplified macro to send an info radio log message using  current LOG_TAG.
- */
 #ifndef RLOGI
 #define RLOGI(...)                                                        \
   ((void)__android_log_buf_print(LOG_ID_RADIO, ANDROID_LOG_INFO, LOG_TAG, \
@@ -106,9 +89,6 @@
        : (void)0)
 #endif
 
-/*
- * Simplified macro to send a warning radio log message using current LOG_TAG.
- */
 #ifndef RLOGW
 #define RLOGW(...)                                                        \
   ((void)__android_log_buf_print(LOG_ID_RADIO, ANDROID_LOG_WARN, LOG_TAG, \
@@ -123,9 +103,6 @@
        : (void)0)
 #endif
 
-/*
- * Simplified macro to send an error radio log message using current LOG_TAG.
- */
 #ifndef RLOGE
 #define RLOGE(...)                                                         \
   ((void)__android_log_buf_print(LOG_ID_RADIO, ANDROID_LOG_ERROR, LOG_TAG, \

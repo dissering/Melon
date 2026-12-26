@@ -41,7 +41,6 @@ TEST(tagged_pointers, check_tagged_pointer_dies) {
 #ifdef __aarch64__
   void *x = malloc(1);
 
-  // Ensure that `x` has a pointer tag.
   EXPECT_NE(reinterpret_cast<uintptr_t>(x) >> 56, 0u);
 
   x = untag_address(x);
@@ -53,24 +52,18 @@ TEST(tagged_pointers, check_tagged_pointer_dies) {
 
   x = malloc(1);
   void *y = malloc(1);
-  // Disable heap tagging.
   tag_level = M_HEAP_TAGGING_LEVEL_NONE;
   EXPECT_TRUE(android_mallopt(M_SET_HEAP_TAGGING_LEVEL, &tag_level, sizeof(tag_level)));
-  // Ensure an older tagged pointer can still be freed.
   free(x);
-  // Tag mismatch is not detected on old pointers.
   free(untag_address(y));
-  // New pointers are not tagged.
   x = malloc(1);
   EXPECT_EQ(untag_address(x), x);
   free(x);
 
-  // Switching back to checked mode is not possible.
   tag_level = M_HEAP_TAGGING_LEVEL_TBI;
   EXPECT_FALSE(android_mallopt(M_SET_HEAP_TAGGING_LEVEL, &tag_level, sizeof(tag_level)));
-  // We remain in the unchecked mode.
   x = malloc(1);
   EXPECT_EQ(untag_address(x), x);
   free(x);
-#endif // defined(__aarch64__)
+#endif
 }

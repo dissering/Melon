@@ -16,23 +16,17 @@
 cc_defaults {
     name: "libziparchive_flags",
     cflags: [
-        // ZLIB_CONST turns on const for input buffers, which is pretty standard.
         "-DZLIB_CONST",
         "-Werror",
         "-Wall",
         "-D_FILE_OFFSET_BITS=64",
     ],
     cppflags: [
-        // Incorrectly warns when C++11 empty brace {} initializer is used.
-        // https://gcc.gnu.org/bugzilla/show_bug.cgi?id=61489
         "-Wno-missing-field-initializers",
         "-Wconversion",
         "-Wno-sign-conversion",
     ],
 
-    // Enable -Wold-style-cast only for non-Windows targets.  _islower_l,
-    // _isupper_l etc. in MinGW locale_win32.h (included from
-    // libcxx/include/__locale) has an old-style-cast.
     target: {
         not_windows: {
             cppflags: [
@@ -47,10 +41,6 @@ cc_defaults {
             "shift",
             "integer-divide-by-zero",
             "implicit-signed-integer-truncation",
-            // TODO: Fix crash when we enable this option
-            // "implicit-unsigned-integer-truncation",
-            // TODO: not tested yet.
-            // "implicit-integer-sign-change",
         ],
     },
 }
@@ -76,7 +66,6 @@ cc_defaults {
         "liblog",
     ],
 
-    // for FRIEND_TEST
     static_libs: ["libgtest_prod"],
     export_static_lib_headers: ["libgtest_prod"],
 
@@ -117,7 +106,6 @@ cc_library {
     ],
 }
 
-// Tests.
 cc_test {
     name: "ziparchive-tests",
     host_supported: true,
@@ -154,7 +142,6 @@ cc_test {
     test_suites: ["device-tests"],
 }
 
-// Performance benchmarks.
 cc_benchmark {
     name: "ziparchive-benchmarks",
     defaults: ["libziparchive_flags"],

@@ -49,12 +49,10 @@ TEST(pthread, pthread_key_create) {
   pthread_key_t key;
   ASSERT_EQ(0, pthread_key_create(&key, nullptr));
   ASSERT_EQ(0, pthread_key_delete(key));
-  // Can't delete a key that's already been deleted.
   ASSERT_EQ(EINVAL, pthread_key_delete(key));
 }
 
 TEST(pthread, pthread_keys_max) {
-  // POSIX says PTHREAD_KEYS_MAX should be at least _POSIX_THREAD_KEYS_MAX.
   ASSERT_GE(PTHREAD_KEYS_MAX, _POSIX_THREAD_KEYS_MAX);
 }
 
@@ -64,8 +62,6 @@ TEST(pthread, sysconf_SC_THREAD_KEYS_MAX_eq_PTHREAD_KEYS_MAX) {
 }
 
 TEST(pthread, pthread_key_many_distinct) {
-  // As gtest uses pthread keys, we can't allocate exactly PTHREAD_KEYS_MAX
-  // pthread keys, but We should be able to allocate at least this many keys.
   int nkeys = PTHREAD_KEYS_MAX / 2;
   std::vector<pthread_key_t> keys;
 
@@ -77,7 +73,6 @@ TEST(pthread, pthread_key_many_distinct) {
 
   for (int i = 0; i < nkeys; ++i) {
     pthread_key_t key;
-    // If this fails, it's likely that LIBC_PTHREAD_KEY_RESERVED_COUNT is wrong.
     ASSERT_EQ(0, pthread_key_create(&key, nullptr)) << i << " of " << nkeys;
     keys.push_back(key);
     ASSERT_EQ(0, pthread_setspecific(key, reinterpret_cast<void*>(i)));
@@ -95,8 +90,6 @@ TEST(pthread, pthread_key_not_exceed_PTHREAD_KEYS_MAX) {
   std::vector<pthread_key_t> keys;
   int rv = 0;
 
-  // Pthread keys are used by gtest, so PTHREAD_KEYS_MAX should
-  // be more than we are allowed to allocate now.
   for (int i = 0; i < PTHREAD_KEYS_MAX; i++) {
     pthread_key_t key;
     rv = pthread_key_create(&key, nullptr);
@@ -107,14 +100,11 @@ TEST(pthread, pthread_key_not_exceed_PTHREAD_KEYS_MAX) {
     keys.push_back(key);
   }
 
-  // Don't leak keys.
   for (const auto& key : keys) {
     EXPECT_EQ(0, pthread_key_delete(key));
   }
   keys.clear();
 
-  // We should have eventually reached the maximum number of keys and received
-  // EAGAIN.
   ASSERT_EQ(EAGAIN, rv);
 }
 
@@ -125,9 +115,7 @@ TEST(pthread, pthread_key_delete) {
   ASSERT_EQ(0, pthread_setspecific(key, expected));
   ASSERT_EQ(expected, pthread_getspecific(key));
   ASSERT_EQ(0, pthread_key_delete(key));
-  // After deletion, pthread_getspecific returns nullptr.
   ASSERT_EQ(nullptr, pthread_getspecific(key));
-  // And you can't use pthread_setspecific with the deleted key.
   ASSERT_EQ(EINVAL, pthread_setspecific(key, expected));
 }
 
@@ -142,7 +130,6 @@ TEST(pthread, pthread_key_fork) {
   ASSERT_NE(-1, pid) << strerror(errno);
 
   if (pid == 0) {
-    // The surviving thread inherits all the forking thread's TLS values...
     ASSERT_EQ(expected, pthread_getspecific(key));
     _exit(99);
   }
@@ -175,7 +162,7 @@ TEST(pthread, pthread_key_dirty) {
 
   void* result;
   ASSERT_EQ(0, pthread_join(t, &result));
-  ASSERT_EQ(nullptr, result); // Not ~0!
+  ASSERT_EQ(nullptr, result);
 
   ASSERT_EQ(0, munmap(stack, stack_size));
   ASSERT_EQ(0, pthread_key_delete(key));
@@ -183,8 +170,6 @@ TEST(pthread, pthread_key_dirty) {
 
 TEST(pthread, static_pthread_key_used_before_creation) {
 #if defined(__BIONIC__)
-  // See http://b/19625804. The bug is about a static/global pthread key being used before creation.
-  // So here tests if the static/global default value 0 can be detected as invalid key.
   static pthread_key_t key;
   ASSERT_EQ(nullptr, pthread_getspecific(key));
   ASSERT_EQ(EINVAL, pthread_setspecific(key, nullptr));
@@ -224,9 +209,6 @@ class SpinFunctionHelper {
   static std::atomic<bool> spin_flag_;
 };
 
-// It doesn't matter if spin_flag_ is used in several tests,
-// because it is always set to false after each test. Each thread
-// loops on spin_flag_ can find it becomes false at some time.
 std::atomic<bool> SpinFunctionHelper::spin_flag_;
 
 static void* JoinFn(void* arg) {
@@ -249,10 +231,8 @@ static void MakeDeadThread(pthread_t& t) {
 
 TEST(pthread, pthread_create) {
   void* expected_result = reinterpret_cast<void*>(123);
-  // Can we create a thread?
   pthread_t t;
   ASSERT_EQ(0, pthread_create(&t, nullptr, IdFn, expected_result));
-  // If we join, do we get the expected value back?
   void* result;
   ASSERT_EQ(0, pthread_join(t, &result));
   ASSERT_EQ(expected_result, result);
@@ -273,11 +253,9 @@ TEST(pthread, pthread_no_join_after_detach) {
   pthread_t t1;
   ASSERT_EQ(0, pthread_create(&t1, nullptr, spin_helper.GetFunction(), nullptr));
 
-  // After a pthread_detach...
   ASSERT_EQ(0, pthread_detach(t1));
   AssertDetached(t1, true);
 
-  // ...pthread_join should fail.
   ASSERT_EQ(EINVAL, pthread_join(t1, nullptr));
 }
 
@@ -287,11 +265,10 @@ TEST(pthread, pthread_no_op_detach_after_join) {
   pthread_t t1;
   ASSERT_EQ(0, pthread_create(&t1, nullptr, spin_helper.GetFunction(), nullptr));
 
-  // If thread 2 is already waiting to join thread 1...
   pthread_t t2;
   ASSERT_EQ(0, pthread_create(&t2, nullptr, JoinFn, reinterpret_cast<void*>(t1)));
 
-  sleep(1); // (Give t2 a chance to call pthread_join.)
+  sleep(1);
 
 #if defined(__BIONIC__)
   ASSERT_EQ(EINVAL, pthread_detach(t1));
@@ -302,7 +279,6 @@ TEST(pthread, pthread_no_op_detach_after_join) {
 
   spin_helper.UnSpin();
 
-  // ...but t2's join on t1 still goes ahead (which we can tell because our join on t2 finishes).
   void* join_result;
   ASSERT_EQ(0, pthread_join(t2, &join_result));
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(join_result));
@@ -325,11 +301,9 @@ struct TestBug37410 {
     pthread_t t;
     ASSERT_EQ(0, pthread_create(&t, nullptr, TestBug37410::thread_fn, reinterpret_cast<void*>(&data)));
 
-    // Wait for the thread to be running...
     ASSERT_EQ(0, pthread_mutex_lock(&data.mutex));
     ASSERT_EQ(0, pthread_mutex_unlock(&data.mutex));
 
-    // ...and exit.
     pthread_exit(nullptr);
   }
 
@@ -337,26 +311,20 @@ struct TestBug37410 {
   static void* thread_fn(void* arg) {
     TestBug37410* data = reinterpret_cast<TestBug37410*>(arg);
 
-    // Unlocking data->mutex will cause the main thread to exit, invalidating *data. Save the handle.
     pthread_t main_thread = data->main_thread;
 
-    // Let the main thread know we're running.
     pthread_mutex_unlock(&data->mutex);
 
-    // And wait for the main thread to exit.
     pthread_join(main_thread, nullptr);
 
     return nullptr;
   }
 };
 
-// Even though this isn't really a death test, we have to say "DeathTest" here so gtest knows to
-// run this test (which exits normally) in its own process.
 
 class pthread_DeathTest : public BionicDeathTest {};
 
 TEST_F(pthread_DeathTest, pthread_bug_37410) {
-  // http://code.google.com/p/android/issues/detail?id=37410
   ASSERT_EXIT(TestBug37410::main(), ::testing::ExitedWithCode(0), "");
 }
 
@@ -367,84 +335,68 @@ static void* SignalHandlerFn(void* arg) {
 }
 
 TEST(pthread, pthread_sigmask) {
-  // Check that SIGUSR1 isn't blocked.
   sigset_t original_set;
   sigemptyset(&original_set);
   ASSERT_EQ(0, pthread_sigmask(SIG_BLOCK, nullptr, &original_set));
   ASSERT_FALSE(sigismember(&original_set, SIGUSR1));
 
-  // Block SIGUSR1.
   sigset_t set;
   sigemptyset(&set);
   sigaddset(&set, SIGUSR1);
   ASSERT_EQ(0, pthread_sigmask(SIG_BLOCK, &set, nullptr));
 
-  // Check that SIGUSR1 is blocked.
   sigset_t final_set;
   sigemptyset(&final_set);
   ASSERT_EQ(0, pthread_sigmask(SIG_BLOCK, nullptr, &final_set));
   ASSERT_TRUE(sigismember(&final_set, SIGUSR1));
-  // ...and that sigprocmask agrees with pthread_sigmask.
   sigemptyset(&final_set);
   ASSERT_EQ(0, sigprocmask(SIG_BLOCK, nullptr, &final_set));
   ASSERT_TRUE(sigismember(&final_set, SIGUSR1));
 
-  // Spawn a thread that calls sigwait and tells us what it received.
   pthread_t signal_thread;
   int received_signal = -1;
   ASSERT_EQ(0, pthread_create(&signal_thread, nullptr, SignalHandlerFn, &received_signal));
 
-  // Send that thread SIGUSR1.
   pthread_kill(signal_thread, SIGUSR1);
 
-  // See what it got.
   void* join_result;
   ASSERT_EQ(0, pthread_join(signal_thread, &join_result));
   ASSERT_EQ(SIGUSR1, received_signal);
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(join_result));
 
-  // Restore the original signal mask.
   ASSERT_EQ(0, pthread_sigmask(SIG_SETMASK, &original_set, nullptr));
 }
 
 TEST(pthread, pthread_sigmask64_SIGTRMIN) {
-  // Check that SIGRTMIN isn't blocked.
   sigset64_t original_set;
   sigemptyset64(&original_set);
   ASSERT_EQ(0, pthread_sigmask64(SIG_BLOCK, nullptr, &original_set));
   ASSERT_FALSE(sigismember64(&original_set, SIGRTMIN));
 
-  // Block SIGRTMIN.
   sigset64_t set;
   sigemptyset64(&set);
   sigaddset64(&set, SIGRTMIN);
   ASSERT_EQ(0, pthread_sigmask64(SIG_BLOCK, &set, nullptr));
 
-  // Check that SIGRTMIN is blocked.
   sigset64_t final_set;
   sigemptyset64(&final_set);
   ASSERT_EQ(0, pthread_sigmask64(SIG_BLOCK, nullptr, &final_set));
   ASSERT_TRUE(sigismember64(&final_set, SIGRTMIN));
-  // ...and that sigprocmask64 agrees with pthread_sigmask64.
   sigemptyset64(&final_set);
   ASSERT_EQ(0, sigprocmask64(SIG_BLOCK, nullptr, &final_set));
   ASSERT_TRUE(sigismember64(&final_set, SIGRTMIN));
 
-  // Spawn a thread that calls sigwait64 and tells us what it received.
   pthread_t signal_thread;
   int received_signal = -1;
   ASSERT_EQ(0, pthread_create(&signal_thread, nullptr, SignalHandlerFn, &received_signal));
 
-  // Send that thread SIGRTMIN.
   pthread_kill(signal_thread, SIGRTMIN);
 
-  // See what it got.
   void* join_result;
   ASSERT_EQ(0, pthread_join(signal_thread, &join_result));
   ASSERT_EQ(SIGRTMIN, received_signal);
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(join_result));
 
-  // Restore the original signal mask.
   ASSERT_EQ(0, pthread_sigmask64(SIG_SETMASK, &original_set, nullptr));
 }
 
@@ -454,14 +406,12 @@ static void test_pthread_setname_np__pthread_getname_np(pthread_t t) {
   ASSERT_EQ(0, pthread_getname_np(t, name, sizeof(name)));
   ASSERT_STREQ("short", name);
 
-  // The limit is 15 characters --- the kernel's buffer is 16, but includes a NUL.
   ASSERT_EQ(0, pthread_setname_np(t, "123456789012345"));
   ASSERT_EQ(0, pthread_getname_np(t, name, sizeof(name)));
   ASSERT_STREQ("123456789012345", name);
 
   ASSERT_EQ(ERANGE, pthread_setname_np(t, "1234567890123456"));
 
-  // The passed-in buffer should be at least 16 bytes.
   ASSERT_EQ(0, pthread_getname_np(t, name, 16));
   ASSERT_EQ(ERANGE, pthread_getname_np(t, name, 15));
 }
@@ -480,8 +430,6 @@ TEST(pthread, pthread_setname_np__pthread_getname_np__other) {
   ASSERT_EQ(0, pthread_join(t, nullptr));
 }
 
-// http://b/28051133: a kernel misfeature means that you can't change the
-// name of another thread if you've set PR_SET_DUMPABLE to 0.
 TEST(pthread, pthread_setname_np__pthread_getname_np__other_PR_SET_DUMPABLE) {
   ASSERT_EQ(0, prctl(PR_SET_DUMPABLE, 0)) << strerror(errno);
 
@@ -524,7 +472,6 @@ TEST_F(pthread_DeathTest, pthread_getname_np__null_thread) {
 }
 
 TEST(pthread, pthread_kill__0) {
-  // Signal 0 just tests that the thread exists, so it's safe to call on ourselves.
   ASSERT_EQ(0, pthread_kill(pthread_self(), 0));
 }
 
@@ -536,7 +483,6 @@ static void pthread_kill__in_signal_handler_helper(int signal_number) {
   static int count = 0;
   ASSERT_EQ(SIGALRM, signal_number);
   if (++count == 1) {
-    // Can we call pthread_kill from a signal handler?
     ASSERT_EQ(0, pthread_kill(pthread_self(), SIGALRM));
   }
 }
@@ -689,22 +635,18 @@ TEST(pthread, pthread_join__multijoin) {
   pthread_t t2;
   ASSERT_EQ(0, pthread_create(&t2, nullptr, JoinFn, reinterpret_cast<void*>(t1)));
 
-  sleep(1); // (Give t2 a chance to call pthread_join.)
+  sleep(1);
 
-  // Multiple joins to the same thread should fail.
   ASSERT_EQ(EINVAL, pthread_join(t1, nullptr));
 
   spin_helper.UnSpin();
 
-  // ...but t2's join on t1 still goes ahead (which we can tell because our join on t2 finishes).
   void* join_result;
   ASSERT_EQ(0, pthread_join(t2, &join_result));
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(join_result));
 }
 
 TEST(pthread, pthread_join__race) {
-  // http://b/11693195 --- pthread_join could return before the thread had actually exited.
-  // If the joiner unmapped the thread's stack, that could lead to SIGSEGV in the thread.
   for (size_t i = 0; i < 1024; ++i) {
     size_t stack_size = 640*1024;
     void* stack = mmap(nullptr, stack_size, PROT_READ|PROT_WRITE, MAP_ANON|MAP_PRIVATE, -1, 0);
@@ -754,7 +696,6 @@ TEST(pthread, pthread_attr_setguardsize_tiny) {
   pthread_attr_t attributes;
   ASSERT_EQ(0, pthread_attr_init(&attributes));
 
-  // No such thing as too small: will be rounded up to one page by pthread_create.
   ASSERT_EQ(0, pthread_attr_setguardsize(&attributes, 128));
   size_t guard_size;
   ASSERT_EQ(0, pthread_attr_getguardsize(&attributes, &guard_size));
@@ -766,7 +707,6 @@ TEST(pthread, pthread_attr_setguardsize_reasonable) {
   pthread_attr_t attributes;
   ASSERT_EQ(0, pthread_attr_init(&attributes));
 
-  // Large enough and a multiple of the page size.
   ASSERT_EQ(0, pthread_attr_setguardsize(&attributes, 32*1024));
   size_t guard_size;
   ASSERT_EQ(0, pthread_attr_getguardsize(&attributes, &guard_size));
@@ -778,7 +718,6 @@ TEST(pthread, pthread_attr_setguardsize_needs_rounding) {
   pthread_attr_t attributes;
   ASSERT_EQ(0, pthread_attr_init(&attributes));
 
-  // Large enough but not a multiple of the page size.
   ASSERT_EQ(0, pthread_attr_setguardsize(&attributes, 32*1024 + 1));
   size_t guard_size;
   ASSERT_EQ(0, pthread_attr_getguardsize(&attributes, &guard_size));
@@ -790,9 +729,6 @@ TEST(pthread, pthread_attr_setguardsize_enormous) {
   pthread_attr_t attributes;
   ASSERT_EQ(0, pthread_attr_init(&attributes));
 
-  // Larger than the stack itself. (Historically we mistakenly carved
-  // the guard out of the stack itself, rather than adding it after the
-  // end.)
   ASSERT_EQ(0, pthread_attr_setguardsize(&attributes, 32*1024*1024));
   size_t guard_size;
   ASSERT_EQ(0, pthread_attr_getguardsize(&attributes, &guard_size));
@@ -804,33 +740,28 @@ TEST(pthread, pthread_attr_setstacksize) {
   pthread_attr_t attributes;
   ASSERT_EQ(0, pthread_attr_init(&attributes));
 
-  // Get the default stack size.
   size_t default_stack_size;
   ASSERT_EQ(0, pthread_attr_getstacksize(&attributes, &default_stack_size));
 
-  // Too small.
   ASSERT_EQ(EINVAL, pthread_attr_setstacksize(&attributes, 128));
   size_t stack_size;
   ASSERT_EQ(0, pthread_attr_getstacksize(&attributes, &stack_size));
   ASSERT_EQ(default_stack_size, stack_size);
   ASSERT_GE(GetActualStackSize(attributes), default_stack_size);
 
-  // Large enough and a multiple of the page size; may be rounded up by pthread_create.
   ASSERT_EQ(0, pthread_attr_setstacksize(&attributes, 32*1024));
   ASSERT_EQ(0, pthread_attr_getstacksize(&attributes, &stack_size));
   ASSERT_EQ(32*1024U, stack_size);
   ASSERT_GE(GetActualStackSize(attributes), 32*1024U);
 
-  // Large enough but not aligned; will be rounded up by pthread_create.
   ASSERT_EQ(0, pthread_attr_setstacksize(&attributes, 32*1024 + 1));
   ASSERT_EQ(0, pthread_attr_getstacksize(&attributes, &stack_size));
   ASSERT_EQ(32*1024U + 1, stack_size);
 #if defined(__BIONIC__)
   ASSERT_GT(GetActualStackSize(attributes), 32*1024U + 1);
-#else // __BIONIC__
-  // glibc rounds down, in violation of POSIX. They document this in their BUGS section.
+#else
   ASSERT_EQ(GetActualStackSize(attributes), 32*1024U);
-#endif // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_rwlockattr_smoke) {
@@ -868,43 +799,35 @@ TEST(pthread, pthread_rwlock_smoke) {
   pthread_rwlock_t l;
   ASSERT_EQ(0, pthread_rwlock_init(&l, nullptr));
 
-  // Single read lock
   ASSERT_EQ(0, pthread_rwlock_rdlock(&l));
   ASSERT_EQ(0, pthread_rwlock_unlock(&l));
 
-  // Multiple read lock
   ASSERT_EQ(0, pthread_rwlock_rdlock(&l));
   ASSERT_EQ(0, pthread_rwlock_rdlock(&l));
   ASSERT_EQ(0, pthread_rwlock_unlock(&l));
   ASSERT_EQ(0, pthread_rwlock_unlock(&l));
 
-  // Write lock
   ASSERT_EQ(0, pthread_rwlock_wrlock(&l));
   ASSERT_EQ(0, pthread_rwlock_unlock(&l));
 
-  // Try writer lock
   ASSERT_EQ(0, pthread_rwlock_trywrlock(&l));
   ASSERT_EQ(EBUSY, pthread_rwlock_trywrlock(&l));
   ASSERT_EQ(EBUSY, pthread_rwlock_tryrdlock(&l));
   ASSERT_EQ(0, pthread_rwlock_unlock(&l));
 
-  // Try reader lock
   ASSERT_EQ(0, pthread_rwlock_tryrdlock(&l));
   ASSERT_EQ(0, pthread_rwlock_tryrdlock(&l));
   ASSERT_EQ(EBUSY, pthread_rwlock_trywrlock(&l));
   ASSERT_EQ(0, pthread_rwlock_unlock(&l));
   ASSERT_EQ(0, pthread_rwlock_unlock(&l));
 
-  // Try writer lock after unlock
   ASSERT_EQ(0, pthread_rwlock_wrlock(&l));
   ASSERT_EQ(0, pthread_rwlock_unlock(&l));
 
-  // EDEADLK in "read after write"
   ASSERT_EQ(0, pthread_rwlock_wrlock(&l));
   ASSERT_EQ(EDEADLK, pthread_rwlock_rdlock(&l));
   ASSERT_EQ(0, pthread_rwlock_unlock(&l));
 
-  // EDEADLK in "write after write"
   ASSERT_EQ(0, pthread_rwlock_wrlock(&l));
   ASSERT_EQ(EDEADLK, pthread_rwlock_wrlock(&l));
   ASSERT_EQ(0, pthread_rwlock_unlock(&l));
@@ -985,9 +908,9 @@ TEST(pthread, pthread_rwlock_reader_wakeup_writer_timedwait_monotonic_np) {
   ts.tv_sec += 1;
   test_pthread_rwlock_reader_wakeup_writer(
       [&](pthread_rwlock_t* lock) { return pthread_rwlock_timedwrlock_monotonic_np(lock, &ts); });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_timedwrlock_monotonic_np not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_rwlock_reader_wakeup_writer_clockwait) {
@@ -1004,9 +927,9 @@ TEST(pthread, pthread_rwlock_reader_wakeup_writer_clockwait) {
   test_pthread_rwlock_reader_wakeup_writer([&](pthread_rwlock_t* lock) {
     return pthread_rwlock_clockwrlock(lock, CLOCK_REALTIME, &ts);
   });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_clockwrlock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 static void test_pthread_rwlock_writer_wakeup_reader(std::function<int (pthread_rwlock_t*)> lock_function) {
@@ -1052,9 +975,9 @@ TEST(pthread, pthread_rwlock_writer_wakeup_reader_timedwait_monotonic_np) {
   ts.tv_sec += 1;
   test_pthread_rwlock_writer_wakeup_reader(
       [&](pthread_rwlock_t* lock) { return pthread_rwlock_timedrdlock_monotonic_np(lock, &ts); });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_timedrdlock_monotonic_np not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_rwlock_writer_wakeup_reader_clockwait) {
@@ -1071,9 +994,9 @@ TEST(pthread, pthread_rwlock_writer_wakeup_reader_clockwait) {
   test_pthread_rwlock_writer_wakeup_reader([&](pthread_rwlock_t* lock) {
     return pthread_rwlock_clockrdlock(lock, CLOCK_REALTIME, &ts);
   });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_clockrdlock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 static void pthread_rwlock_wakeup_timeout_helper(RwlockWakeupHelperArg* arg) {
@@ -1131,9 +1054,9 @@ TEST(pthread, pthread_rwlock_timedrdlock_monotonic_np_timeout) {
 #if defined(__BIONIC__)
   pthread_rwlock_timedrdlock_timeout_helper(CLOCK_MONOTONIC,
                                             pthread_rwlock_timedrdlock_monotonic_np);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_timedrdlock_monotonic_np not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_rwlock_clockrdlock_monotonic_timeout) {
@@ -1142,9 +1065,9 @@ TEST(pthread, pthread_rwlock_clockrdlock_monotonic_timeout) {
       CLOCK_MONOTONIC, [](pthread_rwlock_t* __rwlock, const timespec* __timeout) {
         return pthread_rwlock_clockrdlock(__rwlock, CLOCK_MONOTONIC, __timeout);
       });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_clockrdlock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_rwlock_clockrdlock_realtime_timeout) {
@@ -1153,9 +1076,9 @@ TEST(pthread, pthread_rwlock_clockrdlock_realtime_timeout) {
       CLOCK_REALTIME, [](pthread_rwlock_t* __rwlock, const timespec* __timeout) {
         return pthread_rwlock_clockrdlock(__rwlock, CLOCK_REALTIME, __timeout);
       });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_clockrdlock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_rwlock_clockrdlock_invalid) {
@@ -1163,9 +1086,9 @@ TEST(pthread, pthread_rwlock_clockrdlock_invalid) {
   pthread_rwlock_t lock = PTHREAD_RWLOCK_INITIALIZER;
   timespec ts;
   EXPECT_EQ(EINVAL, pthread_rwlock_clockrdlock(&lock, CLOCK_PROCESS_CPUTIME_ID, &ts));
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_clockrdlock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 static void pthread_rwlock_timedwrlock_timeout_helper(
@@ -1199,9 +1122,9 @@ TEST(pthread, pthread_rwlock_timedwrlock_monotonic_np_timeout) {
 #if defined(__BIONIC__)
   pthread_rwlock_timedwrlock_timeout_helper(CLOCK_MONOTONIC,
                                             pthread_rwlock_timedwrlock_monotonic_np);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_timedwrlock_monotonic_np not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_rwlock_clockwrlock_monotonic_timeout) {
@@ -1210,9 +1133,9 @@ TEST(pthread, pthread_rwlock_clockwrlock_monotonic_timeout) {
       CLOCK_MONOTONIC, [](pthread_rwlock_t* __rwlock, const timespec* __timeout) {
         return pthread_rwlock_clockwrlock(__rwlock, CLOCK_MONOTONIC, __timeout);
       });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_clockwrlock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_rwlock_clockwrlock_realtime_timeout) {
@@ -1221,9 +1144,9 @@ TEST(pthread, pthread_rwlock_clockwrlock_realtime_timeout) {
       CLOCK_REALTIME, [](pthread_rwlock_t* __rwlock, const timespec* __timeout) {
         return pthread_rwlock_clockwrlock(__rwlock, CLOCK_REALTIME, __timeout);
       });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_clockwrlock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_rwlock_clockwrlock_invalid) {
@@ -1231,9 +1154,9 @@ TEST(pthread, pthread_rwlock_clockwrlock_invalid) {
   pthread_rwlock_t lock = PTHREAD_RWLOCK_INITIALIZER;
   timespec ts;
   EXPECT_EQ(EINVAL, pthread_rwlock_clockwrlock(&lock, CLOCK_PROCESS_CPUTIME_ID, &ts));
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_rwlock_clockrwlock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 class RwlockKindTestHelper {
@@ -1366,8 +1289,6 @@ static void Routine1() {
 }
 
 TEST(pthread, pthread_once_1934122) {
-  // Very old versions of Android couldn't call pthread_once from a
-  // pthread_once init routine. http://b/1934122.
   pthread_once_t once_control_1 = PTHREAD_ONCE_INIT;
   ASSERT_EQ(0, pthread_once(&once_control_1, &Routine1));
   ASSERT_EQ("12", pthread_once_1934122_result);
@@ -1390,14 +1311,12 @@ TEST(pthread, pthread_atfork_smoke) {
   pid_t pid = fork();
   ASSERT_NE(-1, pid) << strerror(errno);
 
-  // Child and parent calls are made in the order they were registered.
   if (pid == 0) {
     ASSERT_EQ(12, g_atfork_child_calls);
     _exit(0);
   }
   ASSERT_EQ(12, g_atfork_parent_calls);
 
-  // Prepare calls are made in the reverse order.
   ASSERT_EQ(21, g_atfork_prepare_calls);
   AssertChildExited(pid, 0);
 }
@@ -1461,9 +1380,9 @@ TEST(pthread, pthread_cond_broadcast__preserves_condattr_flags) {
   int pshared;
   ASSERT_EQ(0, pthread_condattr_getpshared(&attr, &pshared));
   ASSERT_EQ(PTHREAD_PROCESS_SHARED, pshared);
-#else  // !defined(__BIONIC__)
+#else
   GTEST_SKIP() << "bionic-only test";
-#endif  // !defined(__BIONIC__)
+#endif
 }
 
 class pthread_CondWakeupTest : public ::testing::Test {
@@ -1583,45 +1502,45 @@ TEST_F(pthread_CondWakeupTest, signal_timedwait_CLOCK_MONOTONIC_np) {
 #if defined(__BIONIC__)
   InitCond(CLOCK_REALTIME);
   RunTimedTest(CLOCK_MONOTONIC, pthread_cond_timedwait_monotonic_np);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_cond_timedwait_monotonic_np not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST_F(pthread_CondWakeupTest, signal_clockwait_monotonic_monotonic) {
 #if defined(__BIONIC__)
   InitCond(CLOCK_MONOTONIC);
   RunTimedTest(CLOCK_MONOTONIC, pthread_cond_clockwait);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_cond_clockwait not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST_F(pthread_CondWakeupTest, signal_clockwait_monotonic_realtime) {
 #if defined(__BIONIC__)
   InitCond(CLOCK_MONOTONIC);
   RunTimedTest(CLOCK_REALTIME, pthread_cond_clockwait);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_cond_clockwait not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST_F(pthread_CondWakeupTest, signal_clockwait_realtime_monotonic) {
 #if defined(__BIONIC__)
   InitCond(CLOCK_REALTIME);
   RunTimedTest(CLOCK_MONOTONIC, pthread_cond_clockwait);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_cond_clockwait not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST_F(pthread_CondWakeupTest, signal_clockwait_realtime_realtime) {
 #if defined(__BIONIC__)
   InitCond(CLOCK_REALTIME);
   RunTimedTest(CLOCK_REALTIME, pthread_cond_clockwait);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_cond_clockwait not available";
-#endif  // __BIONIC__
+#endif
 }
 
 static void pthread_cond_timedwait_timeout_helper(bool init_monotonic, clockid_t clock,
@@ -1668,9 +1587,9 @@ TEST(pthread, pthread_cond_timedwait_monotonic_np_timeout) {
 #if defined(__BIONIC__)
   pthread_cond_timedwait_timeout_helper(false, CLOCK_MONOTONIC, pthread_cond_timedwait_monotonic_np);
   pthread_cond_timedwait_timeout_helper(true, CLOCK_MONOTONIC, pthread_cond_timedwait_monotonic_np);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_cond_timedwait_monotonic_np not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_cond_clockwait_timeout) {
@@ -1695,9 +1614,9 @@ TEST(pthread, pthread_cond_clockwait_timeout) {
       [](pthread_cond_t* __cond, pthread_mutex_t* __mutex, const timespec* __timeout) {
         return pthread_cond_clockwait(__cond, __mutex, CLOCK_REALTIME, __timeout);
       });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_cond_clockwait not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_cond_clockwait_invalid) {
@@ -1707,40 +1626,30 @@ TEST(pthread, pthread_cond_clockwait_invalid) {
   timespec ts;
   EXPECT_EQ(EINVAL, pthread_cond_clockwait(&cond, &mutex, CLOCK_PROCESS_CPUTIME_ID, &ts));
 
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_cond_clockwait not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_attr_getstack__main_thread) {
-  // This test is only meaningful for the main thread, so make sure we're running on it!
   ASSERT_EQ(getpid(), syscall(__NR_gettid));
 
-  // Get the main thread's attributes.
   pthread_attr_t attributes;
   ASSERT_EQ(0, pthread_getattr_np(pthread_self(), &attributes));
 
-  // Check that we correctly report that the main thread has no guard page.
   size_t guard_size;
   ASSERT_EQ(0, pthread_attr_getguardsize(&attributes, &guard_size));
-  ASSERT_EQ(0U, guard_size); // The main thread has no guard page.
+  ASSERT_EQ(0U, guard_size);
 
-  // Get the stack base and the stack size (both ways).
   void* stack_base;
   size_t stack_size;
   ASSERT_EQ(0, pthread_attr_getstack(&attributes, &stack_base, &stack_size));
   size_t stack_size2;
   ASSERT_EQ(0, pthread_attr_getstacksize(&attributes, &stack_size2));
 
-  // The two methods of asking for the stack size should agree.
   EXPECT_EQ(stack_size, stack_size2);
 
 #if defined(__BIONIC__)
-  // Find stack in /proc/self/maps using a pointer to the stack.
-  //
-  // We do not use "[stack]" label because in native-bridge environment it is not
-  // guaranteed to point to the right stack. A native bridge implementation may
-  // keep separate stack for the guest code.
   void* maps_stack_hi = nullptr;
   std::vector<map_record> maps;
   ASSERT_TRUE(Maps::parse_maps(&maps));
@@ -1752,17 +1661,13 @@ TEST(pthread, pthread_attr_getstack__main_thread) {
     }
   }
 
-  // The high address of the /proc/self/maps stack region should equal stack_base + stack_size.
-  // Remember that the stack grows down (and is mapped in on demand), so the low address of the
-  // region isn't very interesting.
   EXPECT_EQ(maps_stack_hi, reinterpret_cast<uint8_t*>(stack_base) + stack_size);
 
-  // The stack size should correspond to RLIMIT_STACK.
   rlimit rl;
   ASSERT_EQ(0, getrlimit(RLIMIT_STACK, &rl));
   uint64_t original_rlim_cur = rl.rlim_cur;
   if (rl.rlim_cur == RLIM_INFINITY) {
-    rl.rlim_cur = 8 * 1024 * 1024; // Bionic reports unlimited stacks as 8MiB.
+    rl.rlim_cur = 8 * 1024 * 1024;
   }
   EXPECT_EQ(rl.rlim_cur, stack_size);
 
@@ -1771,10 +1676,7 @@ TEST(pthread, pthread_attr_getstack__main_thread) {
     ASSERT_EQ(0, setrlimit(RLIMIT_STACK, &rl));
   });
 
-  //
-  // What if RLIMIT_STACK is smaller than the stack's current extent?
-  //
-  rl.rlim_cur = rl.rlim_max = 1024; // 1KiB. We know the stack must be at least a page already.
+  rl.rlim_cur = rl.rlim_max = 1024;
   rl.rlim_max = RLIM_INFINITY;
   ASSERT_EQ(0, setrlimit(RLIMIT_STACK, &rl));
 
@@ -1785,10 +1687,7 @@ TEST(pthread, pthread_attr_getstack__main_thread) {
   EXPECT_EQ(stack_size, stack_size2);
   ASSERT_EQ(1024U, stack_size);
 
-  //
-  // What if RLIMIT_STACK isn't a whole number of pages?
-  //
-  rl.rlim_cur = rl.rlim_max = 6666; // Not a whole number of pages.
+  rl.rlim_cur = rl.rlim_max = 6666;
   rl.rlim_max = RLIM_INFINITY;
   ASSERT_EQ(0, setrlimit(RLIMIT_STACK, &rl));
 
@@ -1813,7 +1712,6 @@ static GetStackSignalHandlerArg getstack_signal_handler_arg;
 
 static void getstack_signal_handler(int sig) {
   ASSERT_EQ(SIGUSR1, sig);
-  // Use sleep() to make current thread be switched out by the kernel to provoke the error.
   sleep(1);
   pthread_attr_t attr;
   ASSERT_EQ(0, pthread_getattr_np(pthread_self(), &attr));
@@ -1821,27 +1719,18 @@ static void getstack_signal_handler(int sig) {
   size_t stack_size;
   ASSERT_EQ(0, pthread_attr_getstack(&attr, &stack_base, &stack_size));
 
-  // Verify if the stack used by the signal handler is the alternate stack just registered.
   ASSERT_LE(getstack_signal_handler_arg.signal_stack_base, &attr);
   ASSERT_LT(static_cast<void*>(untag_address(&attr)),
             static_cast<char*>(getstack_signal_handler_arg.signal_stack_base) +
                 getstack_signal_handler_arg.signal_stack_size);
 
-  // Verify if the main thread's stack got in the signal handler is correct.
   ASSERT_EQ(getstack_signal_handler_arg.main_stack_base, stack_base);
   ASSERT_LE(getstack_signal_handler_arg.main_stack_size, stack_size);
 
   getstack_signal_handler_arg.done = true;
 }
 
-// The previous code obtained the main thread's stack by reading the entry in
-// /proc/self/task/<pid>/maps that was labeled [stack]. Unfortunately, on x86/x86_64, the kernel
-// relies on sp0 in task state segment(tss) to label the stack map with [stack]. If the kernel
-// switches a process while the main thread is in an alternate stack, then the kernel will label
-// the wrong map with [stack]. This test verifies that when the above situation happens, the main
-// thread's stack is found correctly.
 TEST(pthread, pthread_attr_getstack_in_signal_handler) {
-  // This test is only meaningful for the main thread, so make sure we're running on it!
   ASSERT_EQ(getpid(), syscall(__NR_gettid));
 
   const size_t sig_stack_size = 16 * 1024;
@@ -1882,13 +1771,10 @@ static void pthread_attr_getstack_18908062_helper(void*) {
   size_t stack_size;
   pthread_attr_getstack(&attributes, &stack_base, &stack_size);
 
-  // Test whether &local_variable is in [stack_base, stack_base + stack_size).
   ASSERT_LE(reinterpret_cast<char*>(stack_base), &local_variable);
   ASSERT_LT(untag_address(&local_variable), reinterpret_cast<char*>(stack_base) + stack_size);
 }
 
-// Check whether something on stack is in the range of
-// [stack_base, stack_base + stack_size). see b/18908062.
 TEST(pthread, pthread_attr_getstack_18908062) {
   pthread_t t;
   ASSERT_EQ(0, pthread_create(&t, nullptr,
@@ -1903,7 +1789,6 @@ static pthread_mutex_t pthread_gettid_np_mutex = PTHREAD_MUTEX_INITIALIZER;
 static void* pthread_gettid_np_helper(void* arg) {
   *reinterpret_cast<pid_t*>(arg) = gettid();
 
-  // Wait for our parent to call pthread_gettid_np on us before exiting.
   pthread_mutex_lock(&pthread_gettid_np_mutex);
   pthread_mutex_unlock(&pthread_gettid_np_mutex);
   return nullptr;
@@ -1914,8 +1799,6 @@ TEST(pthread, pthread_gettid_np) {
 #if defined(__BIONIC__)
   ASSERT_EQ(gettid(), pthread_gettid_np(pthread_self()));
 
-  // Ensure the other thread doesn't exit until after we've called
-  // pthread_gettid_np on it.
   pthread_mutex_lock(&pthread_gettid_np_mutex);
 
   pid_t t_gettid_result;
@@ -1924,7 +1807,6 @@ TEST(pthread, pthread_gettid_np) {
 
   pid_t t_pthread_gettid_np_result = pthread_gettid_np(t);
 
-  // Release the other thread and wait for it to exit.
   pthread_mutex_unlock(&pthread_gettid_np_mutex);
   ASSERT_EQ(0, pthread_join(t, nullptr));
 
@@ -1949,13 +1831,11 @@ static void PthreadCleanupTester() {
   pthread_cleanup_push(CountCleanupRoutine, nullptr);
   pthread_cleanup_push(AbortCleanupRoutine, nullptr);
 
-  pthread_cleanup_pop(0); // Pop the abort without executing it.
-  pthread_cleanup_pop(1); // Pop one count while executing it.
+  pthread_cleanup_pop(0);
+  pthread_cleanup_pop(1);
   ASSERT_EQ(1U, cleanup_counter);
-  // Exit while the other count is still on the cleanup stack.
   pthread_exit(nullptr);
 
-  // Calls to pthread_cleanup_pop/pthread_cleanup_push must always be balanced.
   pthread_cleanup_pop(0);
 }
 
@@ -2118,13 +1998,10 @@ TEST(pthread, pthread_mutex_lock_pi) {
 
 TEST(pthread, pthread_mutex_pi_count_limit) {
 #if defined(__BIONIC__) && !defined(__LP64__)
-  // Bionic only supports 65536 pi mutexes in 32-bit programs.
   pthread_mutexattr_t attr;
   ASSERT_EQ(0, pthread_mutexattr_init(&attr));
   ASSERT_EQ(0, pthread_mutexattr_setprotocol(&attr, PTHREAD_PRIO_INHERIT));
   std::vector<pthread_mutex_t> mutexes(65536);
-  // Test if we can use 65536 pi mutexes at the same time.
-  // Run 2 times to check if freed pi mutexes can be recycled.
   for (int repeat = 0; repeat < 2; ++repeat) {
     for (auto& m : mutexes) {
       ASSERT_EQ(0, pthread_mutex_init(&m, &attr));
@@ -2228,8 +2105,6 @@ TEST(pthread, pthread_mutex_RECURSIVE_wakeup) {
 }
 
 static int GetThreadPriority(pid_t tid) {
-  // sched_getparam() returns the static priority of a thread, which can't reflect a thread's
-  // priority after priority inheritance. So read /proc/<pid>/stat to get the dynamic priority.
   std::string filename = android::base::StringPrintf("/proc/%d/stat", tid);
   std::string content;
   int result = INT_MAX;
@@ -2327,7 +2202,6 @@ TEST(pthread, pthread_mutex_owner_tid_limit) {
   long pid_max;
   ASSERT_EQ(1, fscanf(fp, "%ld", &pid_max));
   fclose(fp);
-  // Bionic's pthread_mutex implementation on 32-bit devices uses 16 bits to represent owner tid.
   ASSERT_LE(pid_max, 65536);
 #else
   GTEST_SKIP() << "pthread_mutex supports 32-bit tid";
@@ -2340,7 +2214,6 @@ static void pthread_mutex_timedlock_helper(clockid_t clock,
   pthread_mutex_t m;
   ASSERT_EQ(0, pthread_mutex_init(&m, nullptr));
 
-  // If the mutex is already locked, pthread_mutex_timedlock should time out.
   ASSERT_EQ(0, pthread_mutex_lock(&m));
 
   timespec ts;
@@ -2354,7 +2227,6 @@ static void pthread_mutex_timedlock_helper(clockid_t clock,
   ts.tv_sec = -1;
   ASSERT_EQ(ETIMEDOUT, lock_function(&m, &ts));
 
-  // If the mutex is unlocked, pthread_mutex_timedlock should succeed.
   ASSERT_EQ(0, pthread_mutex_unlock(&m));
 
   ASSERT_EQ(0, clock_gettime(clock, &ts));
@@ -2372,9 +2244,9 @@ TEST(pthread, pthread_mutex_timedlock) {
 TEST(pthread, pthread_mutex_timedlock_monotonic_np) {
 #if defined(__BIONIC__)
   pthread_mutex_timedlock_helper(CLOCK_MONOTONIC, pthread_mutex_timedlock_monotonic_np);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_mutex_timedlock_monotonic_np not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_mutex_clocklock) {
@@ -2387,9 +2259,9 @@ TEST(pthread, pthread_mutex_clocklock) {
       CLOCK_REALTIME, [](pthread_mutex_t* __mutex, const timespec* __timeout) {
         return pthread_mutex_clocklock(__mutex, CLOCK_REALTIME, __timeout);
       });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_mutex_clocklock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 static void pthread_mutex_timedlock_pi_helper(clockid_t clock,
@@ -2438,9 +2310,9 @@ TEST(pthread, pthread_mutex_timedlock_pi) {
 TEST(pthread, pthread_mutex_timedlock_monotonic_np_pi) {
 #if defined(__BIONIC__)
   pthread_mutex_timedlock_pi_helper(CLOCK_MONOTONIC, pthread_mutex_timedlock_monotonic_np);
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_mutex_timedlock_monotonic_np not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_mutex_clocklock_pi) {
@@ -2453,9 +2325,9 @@ TEST(pthread, pthread_mutex_clocklock_pi) {
       CLOCK_REALTIME, [](pthread_mutex_t* __mutex, const timespec* __timeout) {
         return pthread_mutex_clocklock(__mutex, CLOCK_REALTIME, __timeout);
       });
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_mutex_clocklock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_mutex_clocklock_invalid) {
@@ -2463,9 +2335,9 @@ TEST(pthread, pthread_mutex_clocklock_invalid) {
   pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
   timespec ts;
   EXPECT_EQ(EINVAL, pthread_mutex_clocklock(&mutex, CLOCK_PROCESS_CPUTIME_ID, &ts));
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "pthread_mutex_clocklock not available";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(pthread, pthread_mutex_using_destroyed_mutex) {
@@ -2525,7 +2397,6 @@ class StrictAlignmentAllocator {
 
 TEST(pthread, pthread_types_allow_four_bytes_alignment) {
 #if defined(__BIONIC__)
-  // For binary compatibility with old version, we need to allow 4-byte aligned data for pthread types.
   StrictAlignmentAllocator allocator;
   pthread_mutex_t* mutex = reinterpret_cast<pthread_mutex_t*>(
                              allocator.allocate(sizeof(pthread_mutex_t), 4));
@@ -2557,12 +2428,6 @@ TEST(pthread, pthread_types_allow_four_bytes_alignment) {
 
 TEST(pthread, pthread_mutex_lock_null_32) {
 #if defined(__BIONIC__) && !defined(__LP64__)
-  // For LP32, the pthread lock/unlock functions allow a NULL mutex and return
-  // EINVAL in that case: http://b/19995172.
-  //
-  // We decorate the public defintion with _Nonnull so that people recompiling
-  // their code with get a warning and might fix their bug, but need to pass
-  // NULL here to test that we remain compatible.
   pthread_mutex_t* null_value = nullptr;
   ASSERT_EQ(EINVAL, pthread_mutex_lock(null_value));
 #else
@@ -2572,12 +2437,6 @@ TEST(pthread, pthread_mutex_lock_null_32) {
 
 TEST(pthread, pthread_mutex_unlock_null_32) {
 #if defined(__BIONIC__) && !defined(__LP64__)
-  // For LP32, the pthread lock/unlock functions allow a NULL mutex and return
-  // EINVAL in that case: http://b/19995172.
-  //
-  // We decorate the public defintion with _Nonnull so that people recompiling
-  // their code with get a warning and might fix their bug, but need to pass
-  // NULL here to test that we remain compatible.
   pthread_mutex_t* null_value = nullptr;
   ASSERT_EQ(EINVAL, pthread_mutex_unlock(null_value));
 #else
@@ -2609,7 +2468,6 @@ static volatile bool signal_handler_on_altstack_done;
 
 __attribute__((__noinline__))
 static void signal_handler_backtrace() {
-  // Check if we have enough stack space for unwinding.
   int count = 0;
   _Unwind_Backtrace(FrameCounter, &count);
   ASSERT_GT(count, 0);
@@ -2617,7 +2475,6 @@ static void signal_handler_backtrace() {
 
 __attribute__((__noinline__))
 static void signal_handler_logging() {
-  // Check if we have enough stack space for logging.
   std::string s(2048, '*');
   GTEST_LOG_(INFO) << s;
   signal_handler_on_altstack_done = true;
@@ -2625,7 +2482,6 @@ static void signal_handler_logging() {
 
 __attribute__((__noinline__))
 static void signal_handler_snprintf() {
-  // Check if we have enough stack space for snprintf to a PATH_MAX buffer, plus some extra.
   char buf[PATH_MAX + 2048];
   ASSERT_GT(snprintf(buf, sizeof(buf), "/proc/%d/status", getpid()), 0);
 }
@@ -2736,7 +2592,6 @@ TEST(pthread, pthread_barrier_destroy) {
   WaitUntilThreadSleep(arg.tid);
   ASSERT_EQ(EBUSY, pthread_barrier_destroy(&barrier));
   ASSERT_EQ(PTHREAD_BARRIER_SERIAL_THREAD, pthread_barrier_wait(&barrier));
-  // Verify if the barrier can be destroyed directly after pthread_barrier_wait().
   ASSERT_EQ(0, pthread_barrier_destroy(&barrier));
   ASSERT_EQ(0, pthread_join(thread, nullptr));
 #if defined(__BIONIC__)
@@ -2827,7 +2682,6 @@ TEST(pthread, pthread_create__mmap_failures) {
 
   const auto kPageSize = sysconf(_SC_PAGE_SIZE);
 
-  // Use up all the VMAs. By default this is 64Ki (though some will already be in use).
   std::vector<void*> pages;
   pages.reserve(64 * 1024);
   int prot = PROT_NONE;
@@ -2838,7 +2692,6 @@ TEST(pthread, pthread_create__mmap_failures) {
     prot = (prot == PROT_NONE) ? PROT_READ : PROT_NONE;
   }
 
-  // Try creating threads, freeing up a page each time we fail.
   size_t EAGAIN_count = 0;
   size_t i = 0;
   for (; i < pages.size(); ++i) {
@@ -2849,8 +2702,6 @@ TEST(pthread, pthread_create__mmap_failures) {
     ASSERT_EQ(0, munmap(pages[i], kPageSize));
   }
 
-  // Creating a thread uses at least three VMAs: the combined stack and TLS, and a guard on each
-  // side. So we should have seen at least three failures.
   ASSERT_GE(EAGAIN_count, 3U);
 
   for (; i < pages.size(); ++i) {
@@ -2889,7 +2740,6 @@ TEST(pthread, pthread_attr_setinheritsched__PTHREAD_INHERIT_SCHED__PTHREAD_EXPLI
   pthread_attr_t attr;
   ASSERT_EQ(0, pthread_attr_init(&attr));
 
-  // If we set invalid scheduling attributes but choose to inherit, everything's fine...
   sched_param param = { .sched_priority = sched_get_priority_max(SCHED_FIFO) + 1 };
   ASSERT_EQ(0, pthread_attr_setschedparam(&attr, &param));
   ASSERT_EQ(0, pthread_attr_setschedpolicy(&attr, SCHED_FIFO));
@@ -2900,12 +2750,9 @@ TEST(pthread, pthread_attr_setinheritsched__PTHREAD_INHERIT_SCHED__PTHREAD_EXPLI
   ASSERT_EQ(0, pthread_join(t, nullptr));
 
 #if defined(__LP64__)
-  // If we ask to use them, though, we'll see a failure...
   ASSERT_EQ(0, pthread_attr_setinheritsched(&attr, PTHREAD_EXPLICIT_SCHED));
   ASSERT_EQ(EINVAL, pthread_create(&t, &attr, IdFn, nullptr));
 #else
-  // For backwards compatibility with broken apps, we just ignore failures
-  // to set scheduler attributes on LP32.
 #endif
 }
 

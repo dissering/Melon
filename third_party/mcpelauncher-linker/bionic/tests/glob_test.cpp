@@ -30,9 +30,6 @@
 #define ASSERT_MATCH_COUNT(n_,g_)
 #endif
 
-//
-// Helper for use with GLOB_ALTDIRFUNC to iterate over the elements of `fake_dir`.
-//
 
 static std::vector<std::string> fake_dir;
 static size_t fake_dir_offset;
@@ -139,11 +136,9 @@ TEST(glob, glob_GLOB_ERR) {
 
 TEST(glob, glob_GLOB_MARK) {
   TemporaryDir td;
-  // The pattern we're about to pass doesn't have a trailing '/'...
   ASSERT_NE('/', std::string(td.path).back());
 
   glob_t g = {};
-  // Using GLOB_MARK gets you a trailing '/' on a directory...
   ASSERT_EQ(0, glob(td.path, GLOB_MARK, nullptr, &g));
   ASSERT_EQ(1U, g.gl_pathc);
   ASSERT_MATCH_COUNT(1U, g);
@@ -151,7 +146,6 @@ TEST(glob, glob_GLOB_MARK) {
   ASSERT_EQ(nullptr, g.gl_pathv[1]);
 
   TemporaryFile tf;
-  // But not on a file...
   ASSERT_EQ(0, glob(tf.path, GLOB_MARK, nullptr, &g));
   ASSERT_EQ(1U, g.gl_pathc);
   ASSERT_MATCH_COUNT(1U, g);
@@ -203,7 +197,6 @@ TEST(glob, glob_GLOB_MAGCHAR) {
   ASSERT_EQ(GLOB_NOMATCH, glob("/does-not-exist*", 0, nullptr, &g));
   ASSERT_TRUE((g.gl_flags & GLOB_MAGCHAR) != 0);
 
-  // We can lie, but glob(3) will turn that into truth...
   ASSERT_EQ(GLOB_NOMATCH, glob("/does-not-exist", GLOB_MAGCHAR, nullptr, &g));
   ASSERT_TRUE((g.gl_flags & GLOB_MAGCHAR) == 0);
 }
@@ -234,7 +227,6 @@ TEST(glob, glob_globbing) {
 }
 
 TEST(glob, glob_globbing_rsc) {
-  // https://research.swtch.com/glob
   fake_dir = { "axbxcxdxe" };
   CheckGlob("a*b*c*d*e*", { "axbxcxdxe" });
   fake_dir = { "axbxcxdxexxx" };

@@ -1,4 +1,3 @@
-/* $OpenBSD: vswscanf.c,v 1.3 2015/08/31 02:53:57 guenther Exp $ */
 
 /*-
  * Copyright (c) 1990, 1993
@@ -60,10 +59,6 @@ vswscanf(const wchar_t * __restrict str, const wchar_t * __restrict fmt,
 	int r;
 	const wchar_t *strp;
 
-	/*
-	 * XXX Convert the wide character string to multibyte, which
-	 * __vfwscanf() will convert back to wide characters.
-	 */
 	len = wcslen(str) * MB_CUR_MAX;
 	if ((mbstr = malloc(len + 1)) == NULL)
 		return (EOF);

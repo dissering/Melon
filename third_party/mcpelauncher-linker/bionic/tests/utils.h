@@ -52,8 +52,6 @@
 #define KNOWN_FAILURE_ON_BIONIC(x) x
 #endif
 
-// bionic's dlsym doesn't work in static binaries, so we can't access icu,
-// so any unicode test case will fail.
 static inline bool have_dl() {
   return (dlopen("libc.so", 0) != nullptr);
 }
@@ -105,7 +103,7 @@ class Maps {
       map_record record;
       uint32_t dev_major, dev_minor;
       int path_offset;
-      char prot[5]; // sizeof("rwxp")
+      char prot[5];
       if (sscanf(line, "%" SCNxPTR "-%" SCNxPTR " %4s %" SCNxPTR " %x:%x %lu %n",
             &record.addr_start, &record.addr_end, prot, &record.offset,
             &dev_major, &dev_minor, &record.inode, &path_offset) == 7) {
@@ -120,7 +118,6 @@ class Maps {
           record.perms |= PROT_EXEC;
         }
 
-        // TODO: parse shared/private?
 
         record.device = makedev(dev_major, dev_minor);
         record.pathname = line + path_offset;
@@ -179,15 +176,12 @@ static inline void AssertCloseOnExec(int fd, bool close_on_exec) {
   ASSERT_EQ(close_on_exec ? FD_CLOEXEC : 0, flags & FD_CLOEXEC);
 }
 
-// The absolute path to the executable
 const std::string& get_executable_path();
 
-// Access to argc/argv/envp
 int get_argc();
 char** get_argv();
 char** get_envp();
 
-// ExecTestHelper is only used in bionic and glibc tests.
 #ifndef __APPLE__
 class ExecTestHelper {
  public:
@@ -220,7 +214,6 @@ class ExecTestHelper {
     ASSERT_NE(pid, -1);
 
     if (pid == 0) {
-      // Child.
       close(fds[0]);
       dup2(fds[1], STDOUT_FILENO);
       dup2(fds[1], STDERR_FILENO);
@@ -229,7 +222,6 @@ class ExecTestHelper {
       FAIL();
     }
 
-    // Parent.
     close(fds[1]);
     output_.clear();
     char buf[BUFSIZ];

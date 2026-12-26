@@ -14,9 +14,6 @@
  * limitations under the License.
  */
 
-/*
- * A simple utility for reading fixed records out of a stream fd
- */
 
 #ifndef _CUTILS_RECORD_STREAM_H
 #define _CUTILS_RECORD_STREAM_H
@@ -40,5 +37,5 @@ extern int record_stream_get_next (RecordStream *p_rs, void ** p_outRecord,
 #endif
 
 
-#endif /*_CUTILS_RECORD_STREAM_H*/
+#endif
 

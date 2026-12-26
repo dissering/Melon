@@ -1,4 +1,3 @@
-/*	$NetBSD: res_data.c,v 1.8 2004/06/09 18:07:03 christos Exp $	*/
 
 /*
  * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")
@@ -24,7 +23,7 @@ static const char rcsid[] = "Id: res_data.c,v 1.1.206.2 2004/03/16 12:34:18 mark
 #else
 __RCSID("$NetBSD: res_data.c,v 1.8 2004/06/09 18:07:03 christos Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 
 
@@ -51,8 +50,8 @@ const char * const _res_opcodes[] = {
 	"QUERY",
 	"IQUERY",
 	"CQUERYM",
-	"CQUERYU",	/* experimental */
-	"NOTIFY",	/* experimental */
+	"CQUERYU",
+	"NOTIFY",
 	"UPDATE",
 	"6",
 	"7",
@@ -78,7 +77,6 @@ const char * const _res_sectioncodes[] = {
 #ifndef __BIND_NOSTATIC
 extern struct __res_state _nres;
 
-/* Proto. */
 
 int  res_ourserver_p(const res_state, const struct sockaddr *);
 
@@ -89,12 +87,6 @@ res_init(void) {
 	int rv;
 	extern int __res_vinit(res_state, int);
 #ifdef COMPAT__RES
-	/*
-	 * Compatibility with program that were accessing _res directly
-	 * to set options. We keep another struct res that is the same
-	 * size as the original res structure, and then copy fields to
-	 * it so that we achieve the same initialization
-	 */
 	extern void *__res_get_old_state(void);
 	extern void __res_put_old_state(void *);
 	res_state ores = __res_get_old_state();
@@ -107,25 +99,6 @@ res_init(void) {
 		_nres.retry = ores->retry;
 #endif
 
-	/*
-	 * These three fields used to be statically initialized.  This made
-	 * it hard to use this code in a shared library.  It is necessary,
-	 * now that we're doing dynamic initialization here, that we preserve
-	 * the old semantics: if an application modifies one of these three
-	 * fields of _res before res_init() is called, res_init() will not
-	 * alter them.  Of course, if an application is setting them to
-	 * _zero_ before calling res_init(), hoping to override what used
-	 * to be the static default, we can't detect it and unexpected results
-	 * will follow.  Zero for any of these fields would make no sense,
-	 * so one can safely assume that the applications were already getting
-	 * unexpected results.
-	 *
-	 * _nres.options is tricky since some apps were known to diddle the bits
-	 * before res_init() was first called. We can't replicate that semantic
-	 * with dynamic initialization (they may have turned bits off that are
-	 * set in RES_DEFAULT).  Our solution is to declare such applications
-	 * "broken".  They could fool us by setting RES_INIT but none do (yet).
-	 */
 	if (!_nres.retrans)
 		_nres.retrans = RES_TIMEOUT;
 	if (!_nres.retry)
@@ -133,10 +106,6 @@ res_init(void) {
 	if (!(_nres.options & RES_INIT))
 		_nres.options = RES_DEFAULT;
 
-	/*
-	 * This one used to initialize implicitly to zero, so unless the app
-	 * has set it to something in particular, we can randomize it now.
-	 */
 	if (!_nres.id)
 		_nres.id = res_randomid();
 
@@ -166,14 +135,14 @@ fp_nquery(const u_char *msg, int len, FILE *file) {
 }
 
 int
-res_mkquery(int op,			/* opcode of query */
-	    const char *dname,		/* domain name */
-	    int class, int type,	/* class and type of query */
-	    const u_char *data,		/* resource record data */
-	    int datalen,		/* length of data */
-	    const u_char *newrr_in,	/* new rr for modify or append */
-	    u_char *buf,		/* buffer to put query */
-	    int buflen)			/* size of buffer */
+res_mkquery(int op,
+	    const char *dname,
+	    int class, int type,
+	    const u_char *data,
+	    int datalen,
+	    const u_char *newrr_in,
+	    u_char *buf,
+	    int buflen)
 {
 	if (res_need_init() && res_init() == -1) {
 		RES_SET_H_ERRNO(&_nres, NETDB_INTERNAL);
@@ -197,10 +166,10 @@ res_mkupdate(ns_updrec *rrecp_in, u_char *buf, int buflen) {
 #endif
 
 int
-res_query(const char *name,	/* domain name */
-	  int class, int type,	/* class and type of query */
-	  u_char *answer,	/* buffer to put answer */
-	  int anslen)		/* size of answer buffer */
+res_query(const char *name,
+	  int class, int type,
+	  u_char *answer,
+	  int anslen)
 {
 	if (res_need_init() && res_init() == -1) {
 		RES_SET_H_ERRNO(&_nres, NETDB_INTERNAL);
@@ -227,7 +196,6 @@ res_isourserver(const struct sockaddr_in *inp) {
 int
 res_send(const u_char *buf, int buflen, u_char *ans, int anssiz) {
 	if (res_need_init() && res_init() == -1) {
-		/* errno should have been set by res_init() in this case. */
 		return (-1);
 	}
 
@@ -240,7 +208,6 @@ res_sendsigned(const u_char *buf, int buflen, ns_tsig_key *key,
 	       u_char *ans, int anssiz)
 {
 	if (res_need_init() && res_init() == -1) {
-		/* errno should have been set by res_init() in this case. */
 		return (-1);
 	}
 
@@ -266,10 +233,10 @@ res_update(ns_updrec *rrecp_in) {
 #endif
 
 int
-res_search(const char *name,	/* domain name */
-	   int class, int type,	/* class and type of query */
-	   u_char *answer,	/* buffer to put answer */
-	   int anslen)		/* size of answer */
+res_search(const char *name,
+	   int class, int type,
+	   u_char *answer,
+	   int anslen)
 {
 	if (res_need_init() && res_init() == -1) {
 		RES_SET_H_ERRNO(&_nres, NETDB_INTERNAL);
@@ -282,9 +249,9 @@ res_search(const char *name,	/* domain name */
 int
 res_querydomain(const char *name,
 		const char *domain,
-		int class, int type,	/* class and type of query */
-		u_char *answer,		/* buffer to put answer */
-		int anslen)		/* size of answer */
+		int class, int type,
+		u_char *answer,
+		int anslen)
 {
 	if (res_need_init() && res_init() == -1) {
 		RES_SET_H_ERRNO(&_nres, NETDB_INTERNAL);
@@ -322,6 +289,6 @@ local_hostname_length(const char *hostname) {
 		return (len_host - len_domain - 1);
 	return (0);
 }
-#endif /*ultrix*/
+#endif
 
 #endif

@@ -63,7 +63,7 @@ bool IsPageAlignedRange(unsigned long address, unsigned long length) noexcept {
   return (address & page_mask) == 0 && (length & page_mask) == 0;
 }
 
-}  // namespace
+}
 
 int BionicPrctl(int option, unsigned long argument2,
                 unsigned long argument3, unsigned long argument4,
@@ -94,7 +94,7 @@ int BionicPrctl(int option, unsigned long argument2,
   return result;
 }
 
-}  // namespace melon::compat
+}
 
 extern "C" int melon_bionic_prctl(int option, unsigned long argument2,
                                       unsigned long argument3,

@@ -33,12 +33,8 @@
     .thumb
     .thumb_func
 
-    // To avoid warning about deprecated instructions, add an explicit
-    // arch. The code generated is exactly the same.
     .arch armv7-a
 
-// Get the length of the source string first, then do a memcpy of the data
-// instead of a strcpy.
 ENTRY(__strcpy_chk_a15)
     pld     [r0, #0]
     push    {r0, lr}
@@ -52,7 +48,6 @@ ENTRY(__strcpy_chk_a15)
     ands    r3, r1, #7
     beq     .L_mainloop
 
-    // Align to a double word (64 bits).
     rsb     r3, r3, #8
     lsls    ip, r3, #31
     beq     .L_align_to_32
@@ -152,7 +147,6 @@ ENTRY(__strcpy_chk_a15)
     pld     [r1, #64]
     ldr     r0, [sp]
 
-    // Add 1 for copy length to get the string terminator.
     add     r2, r3, #1
 
     cmp     r2, lr

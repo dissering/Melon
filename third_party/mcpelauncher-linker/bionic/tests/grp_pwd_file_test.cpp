@@ -85,7 +85,7 @@ void FindAndCheckGroupEntry(GroupFile* file, const char* name, gid_t gid) {
   EXPECT_EQ(nullptr, id_group.gr_mem[1]);
 }
 
-#endif  // __BIONIC__
+#endif
 
 TEST(grp_pwd_file, passwd_file_one_entry) {
 #if defined(__BIONIC__)
@@ -102,9 +102,9 @@ TEST(grp_pwd_file, passwd_file_one_entry) {
   EXPECT_FALSE(passwd_file.FindByName("not_name", nullptr));
   EXPECT_FALSE(passwd_file.FindById(3, nullptr));
 
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "bionic-only test";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(grp_pwd_file, group_file_one_entry) {
@@ -122,9 +122,9 @@ TEST(grp_pwd_file, group_file_one_entry) {
   EXPECT_FALSE(group_file.FindByName("not_name", nullptr));
   EXPECT_FALSE(group_file.FindById(3, nullptr));
 
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "bionic-only test";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(grp_pwd_file, passwd_file_many_entries) {
@@ -160,9 +160,9 @@ TEST(grp_pwd_file, passwd_file_many_entries) {
   EXPECT_FALSE(passwd_file.FindByName("not_name", nullptr));
   EXPECT_FALSE(passwd_file.FindById(50, nullptr));
 
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "bionic-only test";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(grp_pwd_file, group_file_many_entries) {
@@ -196,9 +196,9 @@ TEST(grp_pwd_file, group_file_many_entries) {
   EXPECT_FALSE(group_file.FindByName("not_name", nullptr));
   EXPECT_FALSE(group_file.FindById(799, nullptr));
 
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "bionic-only test";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(grp_pwd_file, passwd_file_required_prefix) {
@@ -218,9 +218,9 @@ TEST(grp_pwd_file, passwd_file_required_prefix) {
 
   FindAndCheckPasswdEntry(&passwd_file, "vendor_name", 3, 4, "dir", "shell");
 
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "bionic-only test";
-#endif  // __BIONIC__
+#endif
 }
 
 TEST(grp_pwd_file, group_file_required_prefix) {
@@ -240,7 +240,7 @@ TEST(grp_pwd_file, group_file_required_prefix) {
 
   FindAndCheckGroupEntry(&group_file, "vendor_name", 2);
 
-#else   // __BIONIC__
+#else
   GTEST_SKIP() << "bionic-only test";
-#endif  // __BIONIC__
+#endif
 }

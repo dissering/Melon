@@ -53,7 +53,6 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-// Prototype: void *memcpy (void *dst, const void *src, size_t count).
 
 #include <private/bionic_asm.h>
 
@@ -61,8 +60,6 @@
         .syntax unified
         .fpu    neon
 
-        // To avoid warning about deprecated instructions, add an explicit
-        // arch. The code generated is exactly the same.
         .arch armv7-a
 
 ENTRY(__memcpy_a55)

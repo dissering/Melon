@@ -19,7 +19,7 @@ Status IconError(const char* operation) {
   return Status::Error(StatusCode::kPlatformError, std::move(message));
 }
 
-}  // namespace
+}
 
 Status ApplySdlWindowIcon(SDL_Window* window) {
   if (window == nullptr) {
@@ -48,5 +48,5 @@ Status ApplySdlWindowIcon(SDL_Window* window) {
   return Status::Ok();
 }
 
-}  // namespace platform
-}  // namespace melon
+}
+}

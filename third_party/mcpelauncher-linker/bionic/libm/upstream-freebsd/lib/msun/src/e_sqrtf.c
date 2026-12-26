@@ -1,6 +1,3 @@
-/* e_sqrtf.c -- float version of e_sqrt.c.
- * Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
- */
 
 /*
  * ====================================================
@@ -32,33 +29,28 @@ __ieee754_sqrtf(float x)
 
 	GET_FLOAT_WORD(ix,x);
 
-    /* take care of Inf and NaN */
 	if((ix&0x7f800000)==0x7f800000) {
-	    return x*x+x;		/* sqrt(NaN)=NaN, sqrt(+inf)=+inf
-					   sqrt(-inf)=sNaN */
+	    return x*x+x;
 	}
-    /* take care of zero */
 	if(ix<=0) {
-	    if((ix&(~sign))==0) return x;/* sqrt(+-0) = +-0 */
+	    if((ix&(~sign))==0) return x;
 	    else if(ix<0)
-		return (x-x)/(x-x);		/* sqrt(-ve) = sNaN */
+		return (x-x)/(x-x);
 	}
-    /* normalize x */
 	m = (ix>>23);
-	if(m==0) {				/* subnormal x */
+	if(m==0) {
 	    for(i=0;(ix&0x00800000)==0;i++) ix<<=1;
 	    m -= i-1;
 	}
-	m -= 127;	/* unbias exponent */
+	m -= 127;
 	ix = (ix&0x007fffff)|0x00800000;
-	if(m&1)	/* odd m, double x to make it even */
+	if(m&1)
 	    ix += ix;
-	m >>= 1;	/* m = [m/2] */
+	m >>= 1;
 
-    /* generate sqrt(x) bit by bit */
 	ix += ix;
-	q = s = 0;		/* q = sqrt(x) */
-	r = 0x01000000;		/* r = moving bit from right to left */
+	q = s = 0;
+	r = 0x01000000;
 
 	while(r!=0) {
 	    t = s+r;
@@ -71,9 +63,8 @@ __ieee754_sqrtf(float x)
 	    r>>=1;
 	}
 
-    /* use floating add to find out rounding direction */
 	if(ix!=0) {
-	    z = one-tiny; /* trigger inexact flag */
+	    z = one-tiny;
 	    if (z>=one) {
 	        z = one+tiny;
 		if (z>one)

@@ -28,7 +28,6 @@
 
 #pragma once
 
-// Forward Declarations
 class DebugData;
 
 class OptionData {

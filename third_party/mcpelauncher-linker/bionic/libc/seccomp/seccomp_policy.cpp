@@ -163,16 +163,7 @@ static void ValidateSyscallArgInRange(filter& f, __u32 arg_num, __u32 range_min,
     Disallow(f);
 }
 
-// This filter is meant to be installed in addition to a regular whitelist filter.
-// Therefore, it's default action has to be Allow, except when the evaluated
-// system call matches setresuid/setresgid and the arguments don't fall within the
-// passed in range.
-//
-// The regular whitelist only allows setresuid/setresgid for UID/GID changes, so
-// that's the only system call we need to check here. A CTS test ensures the other
-// calls will remain blocked.
 static void ValidateSetUidGid(filter& f, uint32_t uid_gid_min, uint32_t uid_gid_max, bool primary) {
-    // Check setresuid(ruid, euid, sguid) fall within range
     ExamineSyscall(f);
     __u32 setresuid_nr = primary ? primary_setresuid : secondary_setresuid;
     f.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, setresuid_nr, 0, 12));
@@ -180,7 +171,6 @@ static void ValidateSetUidGid(filter& f, uint32_t uid_gid_min, uint32_t uid_gid_
         ValidateSyscallArgInRange(f, arg, uid_gid_min, uid_gid_max);
     }
 
-    // Check setresgid(rgid, egid, sgid) fall within range
     ExamineSyscall(f);
     __u32 setresgid_nr = primary ? primary_setresgid : secondary_setresgid;
     f.push_back(BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K, setresgid_nr, 0, 12));
@@ -188,7 +178,6 @@ static void ValidateSetUidGid(filter& f, uint32_t uid_gid_min, uint32_t uid_gid_
         ValidateSyscallArgInRange(f, arg, uid_gid_min, uid_gid_max);
     }
 
-    // Default is to allow; other filters may still reject this call.
     Allow(f);
 }
 
@@ -197,7 +186,6 @@ static bool install_filter(filter const& f) {
         static_cast<unsigned short>(f.size()),
         const_cast<struct sock_filter*>(&f[0]),
     };
-    // This assumes either the current process has CAP_SYS_ADMIN, or PR_SET_NO_NEW_PRIVS bit is set.
     if (prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) < 0) {
         PLOG(FATAL) << "Could not set seccomp filter of size " << f.size();
         return false;
@@ -208,22 +196,19 @@ static bool install_filter(filter const& f) {
 bool _install_setuidgid_filter(uint32_t uid_gid_min, uint32_t uid_gid_max) {
     filter f;
 #ifdef DUAL_ARCH
-    // Note that for mixed 64/32 bit architectures, ValidateArchitecture inserts a
-    // jump that must be changed to point to the start of the 32-bit policy
-    // 32 bit syscalls will not hit the policy between here and the call to SetJump
     auto offset_to_secondary_filter = ValidateArchitectureAndJumpIfNeeded(f);
 #else
     ValidateArchitecture(f);
 #endif
 
-    ValidateSetUidGid(f, uid_gid_min, uid_gid_max, true /* primary */);
+    ValidateSetUidGid(f, uid_gid_min, uid_gid_max, true  );
 
 #ifdef DUAL_ARCH
     if (!SetValidateArchitectureJumpTarget(offset_to_secondary_filter, f)) {
         return false;
     }
 
-    ValidateSetUidGid(f, uid_gid_min, uid_gid_max, false /* primary */);
+    ValidateSetUidGid(f, uid_gid_min, uid_gid_max, false  );
 #endif
 
     return install_filter(f);
@@ -262,9 +247,6 @@ bool _set_seccomp_filter(FilterType type) {
     }
 
 #ifdef DUAL_ARCH
-    // Note that for mixed 64/32 bit architectures, ValidateArchitecture inserts a
-    // jump that must be changed to point to the start of the 32-bit policy
-    // 32 bit syscalls will not hit the policy between here and the call to SetJump
     auto offset_to_secondary_filter = ValidateArchitectureAndJumpIfNeeded(f);
 #else
     ValidateArchitecture(f);

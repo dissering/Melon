@@ -42,27 +42,23 @@ static int __basename_r(const char* path, char* buffer, size_t buffer_size) {
   int len;
   int result;
 
-  // Empty or NULL string gets treated as ".".
   if (path == nullptr || *path == '\0') {
     startp = ".";
     len = 1;
     goto Exit;
   }
 
-  // Strip trailing slashes.
   endp = path + strlen(path) - 1;
   while (endp > path && *endp == '/') {
     endp--;
   }
 
-  // All slashes becomes "/".
   if (endp == path && *endp == '/') {
     startp = "/";
     len = 1;
     goto Exit;
   }
 
-  // Find the start of the base.
   startp = endp;
   while (startp > path && *(startp - 1) != '/') {
     startp--;
@@ -88,7 +84,6 @@ static int __basename_r(const char* path, char* buffer, size_t buffer_size) {
   return result;
 }
 
-// Since this is a non-standard symbol, it might be hijacked by a basename_r in the executable.
 __LIBC32_LEGACY_PUBLIC__ int basename_r(const char* path, char* buffer, size_t buffer_size) {
   return __basename_r(path, buffer, buffer_size);
 }
@@ -98,25 +93,21 @@ static int __dirname_r(const char* path, char* buffer, size_t buffer_size) {
   int len;
   int result;
 
-  // Empty or NULL string gets treated as ".".
   if (path == nullptr || *path == '\0') {
     path = ".";
     len = 1;
     goto Exit;
   }
 
-  // Strip trailing slashes.
   endp = path + strlen(path) - 1;
   while (endp > path && *endp == '/') {
     endp--;
   }
 
-  // Find the start of the dir.
   while (endp > path && *endp != '/') {
     endp--;
   }
 
-  // Either the dir is "/" or there are no slashes.
   if (endp == path) {
     path = (*endp == '/') ? "/" : ".";
     len = 1;
@@ -152,7 +143,6 @@ static int __dirname_r(const char* path, char* buffer, size_t buffer_size) {
   return result;
 }
 
-// Since this is a non-standard symbol, it might be hijacked by a basename_r in the executable.
 __LIBC32_LEGACY_PUBLIC__ int dirname_r(const char* path, char* buffer, size_t buffer_size) {
   return __dirname_r(path, buffer, buffer_size);
 }

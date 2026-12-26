@@ -15,10 +15,6 @@
 namespace melon {
 namespace runtime {
 
-// Borrowed LuaApp JNI objects plus owned identity/surface values needed
-// to create one fresh UGCGame session. All borrowed JNI references need only
-// remain valid for the synchronous Launch call; RobloxGameSessionRuntime
-// promotes the complete binding to global references before native start.
 struct RobloxFreshGameLaunchContext {
   uint64_t request_id = 0;
   jclass native_gl_class = nullptr;
@@ -42,9 +38,6 @@ using RegisterFreshLaunchPresentObserverFn = bool (*)(
     void* context, FreshLaunchPresentObserver observer, void* observer_context);
 using ClearFreshLaunchPresentObserverFn = void (*)(void* context);
 
-// Production composition adapts this to window::ScopedPresentObserver.
-// clear_observer must wait for an in-flight callback before returning.
-// Boundary callbacks must not re-enter this controller.
 struct RobloxFreshLaunchPresentBoundary {
   void* context = nullptr;
   RegisterFreshLaunchPresentObserverFn register_observer = nullptr;
@@ -55,18 +48,11 @@ struct RobloxFreshLaunchPresentBoundary {
   }
 };
 
-// Builds a new local StartGameParams JNI object from the request. No field is
-// read from environment variables or from a previous game session. Caller
-// owns the returned local reference.
 Status BuildFreshStartGameParams(JNIEnv* env,
                                  const RobloxExperienceLaunchRequest& request,
                                  const RobloxFreshGameLaunchContext& context,
                                  jobject* result);
 
-// Owns one LuaApp -> UGCGame transition. Observer registration precedes native
-// start so a host present emitted during start is retained. Leave returns to
-// LuaApp and releases only per-session JNI references, allowing another fresh
-// launch. Shutdown is terminal and destroys an active app-level native runtime.
 class RobloxFreshGameLaunchController final {
  public:
   RobloxFreshGameLaunchController(
@@ -84,9 +70,6 @@ class RobloxFreshGameLaunchController final {
   Status Launch(const RobloxExperienceLaunchRequest& request,
                 const RobloxFreshGameLaunchContext& context);
   Status Leave();
-  // Records an already-completed native UGCGame -> LuaApp transition. Unlike
-  // Leave(), this must not invoke native lifecycle callbacks because Roblox
-  // has performed them before publishing the LuaApp stage observation.
   Status ObserveLuaAppReturn();
   Status Shutdown();
   GameSessionUpdateResult SurfaceCreated(uint64_t surface_generation);
@@ -111,7 +94,7 @@ class RobloxFreshGameLaunchController final {
   bool app_shutdown_ = false;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_FRESH_GAME_LAUNCH_CONTROLLER_H_
+#endif

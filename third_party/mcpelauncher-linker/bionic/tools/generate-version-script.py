@@ -1,9 +1,6 @@
 #!/usr/bin/env python
 
-# This tool is used to generate the version scripts for libc, libm, libdl,
-# and libstdc++ for every architecture.
 
-# usage: generate-version-script.py ARCH INPUT OUTPUT
 
 import sys
 

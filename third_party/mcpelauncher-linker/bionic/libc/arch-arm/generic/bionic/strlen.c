@@ -40,13 +40,10 @@ size_t strlen_generic(const char *s)
         uintptr_t       i;
     } u;
 
-    // these are some scratch variables for the asm code below
     uint32_t v, t;
 
-    // initialize the string length to zero
     size_t l = 0;
 
-    // align the pointer to a 32-bit word boundary
     u.b = s;
     while (u.i & 0x3)  {
         if (__builtin_expect(*u.b++ == 0, 0)) {
@@ -55,10 +52,6 @@ size_t strlen_generic(const char *s)
         l++;
     }
 
-    // loop for each word, testing if it contains a zero byte
-    // if so, exit the loop and update the length.
-    // We need to process 32 bytes per loop to schedule PLD properly
-    // and achieve the maximum bus speed.
     asm(
         "ldr     %[v], [%[s]], #4           \n"
         "sub     %[l], %[l], %[s]           \n"

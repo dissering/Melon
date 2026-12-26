@@ -106,7 +106,7 @@ static void netdb_h() {
   FUNCTION(gai_strerror, const char* (*f)(int));
   FUNCTION(getaddrinfo, int (*f)(const char*, const char*, const struct addrinfo*, struct addrinfo**));
   FUNCTION(gethostent, struct hostent* (*f)(void));
-#if defined(__BIONIC__) // Historical ABI accident.
+#if defined(__BIONIC__)
   FUNCTION(getnameinfo, int (*f)(const struct sockaddr*, socklen_t, char*, size_t, char*, size_t, int));
 #else
   FUNCTION(getnameinfo, int (*f)(const struct sockaddr*, socklen_t, char*, socklen_t, char*, socklen_t, int));

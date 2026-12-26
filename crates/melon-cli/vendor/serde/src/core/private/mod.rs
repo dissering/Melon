@@ -2,7 +2,6 @@
 mod content;
 mod seed;
 
-// FIXME: #[cfg(doctest)] once https://github.com/rust-lang/rust/issues/67295 is fixed.
 #[doc(hidden)]
 pub mod doc;
 

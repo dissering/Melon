@@ -1,4 +1,3 @@
-/*	$NetBSD: herror.c,v 1.4 2004/05/23 05:09:52 christos Exp $	*/
 
 /*
  * Copyright (c) 1987, 1993
@@ -58,7 +57,7 @@ static const char rcsid[] = "Id: herror.c,v 1.2.206.1 2004/03/09 08:33:54 marka 
 #else
 __RCSID("$NetBSD: herror.c,v 1.4 2004/05/23 05:09:52 christos Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include <sys/types.h>
 #include <sys/param.h>
@@ -83,17 +82,13 @@ __RCSID("$NetBSD: herror.c,v 1.4 2004/05/23 05:09:52 christos Exp $");
 
 const char * const h_errlist[] = {
 	"Resolver Error 0 (no error)",
-	"Unknown host",				/* 1 HOST_NOT_FOUND */
-	"Host name lookup failure",		/* 2 TRY_AGAIN */
-	"Unknown server error",			/* 3 NO_RECOVERY */
-	"No address associated with name",	/* 4 NO_ADDRESS */
+	"Unknown host",
+	"Host name lookup failure",
+	"Unknown server error",
+	"No address associated with name",
 };
 const int	h_nerr = { sizeof h_errlist / sizeof h_errlist[0] };
 
-/*
- * herror --
- *	print the error indicated by the h_errno value.
- */
 void
 herror(const char *s) {
 	struct iovec iov[4], *v = iov;
@@ -119,10 +114,6 @@ herror(const char *s) {
 	writev(STDERR_FILENO, iov, (v - iov) + 1);
 }
 
-/*
- * hstrerror --
- *	return the string associated with a given "host" errno value.
- */
 const char *
 hstrerror(int err) {
 	if (err < 0)

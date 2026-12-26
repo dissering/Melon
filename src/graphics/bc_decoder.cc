@@ -163,7 +163,6 @@ std::int32_t RoundDivide(std::int64_t numerator, std::int64_t denominator) {
                      : -((-numerator + denominator / 2) / denominator));
 }
 
-// One BC4 channel into 16 texels spaced `stride` bytes apart.
 void DecodeBc4(const std::uint8_t* block, bool is_signed, std::uint8_t* out,
                std::size_t stride) {
   std::int32_t r0 = block[0];

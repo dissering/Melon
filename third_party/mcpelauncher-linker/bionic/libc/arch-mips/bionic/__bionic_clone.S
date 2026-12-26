@@ -30,7 +30,6 @@
 #include <linux/errno.h>
 #include <linux/sched.h>
 
-// pid_t __bionic_clone(int flags, void* child_stack, pid_t* parent_tid, void* tls, pid_t* child_tid, int (*fn)(void*), void* arg);
 ENTRY_PRIVATE(__bionic_clone)
         .set	noreorder
         .cpload $t9

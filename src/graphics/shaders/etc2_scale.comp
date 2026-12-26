@@ -1,11 +1,5 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-// Scales RGBA8 texels as ScaleRgba does on the CPU: the adaptive upscale of
-// UpscaleRgba (texture_override.cc) when the image grows, otherwise the box
-// resample of ResampleRgba. Keep them in step; the GPU tests compare them.
-// The source is a header (texel width, height, row pitch or 0 for the width,
-// a zero word); the texels start at texels_offset. The output is padded to
-// whole 4x4 blocks by repeating the edge texels.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
@@ -27,17 +21,11 @@ Job job;
 
 const float kAmount = 1.2;
 const float kRadius = 1.5;
-// Channel distance for "the same flat colour", and the least contrast that
-// makes two of them an edge rather than a smooth patch.
 const float kFlat = 6.0;
 const float kEdge = 3.0 * kFlat;
 const int kTaps = 12;
-// Source rows an 8x8 tile's filters reach while growing: a source step is at
-// most an output step, so the first taps of its 8 rows are at most 7 apart.
 const int kTileRows = 7 + kTaps;
 
-// Each tile's axis filters, and its source rows filtered across, so a texel
-// does a column of taps instead of all kTaps x kTaps.
 shared int s_first_x[8];
 shared int s_first_y[8];
 shared float s_cubic_x[8][kTaps];
@@ -80,9 +68,6 @@ float SourcePosition(uint i, uint source, uint size) {
 
 int Clamp(int v, uint size) { return clamp(v, 0, int(size) - 1); }
 
-// The bicubic filter of output position i, and that filter after the
-// edge-clamped 7-tap Gaussian of the unsharp mask, as weights over source
-// texels [first, first + kTaps).
 void AxisFilters(uint i, uint source, uint size, out int first,
                  out float cubic[kTaps], out float blurred[kTaps]) {
   for (int t = 0; t < kTaps; ++t) {
@@ -110,7 +95,6 @@ void AxisFilters(uint i, uint source, uint size, out int first,
     for (int c = 0; c < 4; ++c) {
       int index = Clamp(base + c, source) - first;
       float weight = Cubic(at - float(base + c));
-      // A constant index, so tap stays in registers.
       for (int t = 0; t < kTaps; ++t) {
         if (t == index) {
           tap[t] += weight;
@@ -131,10 +115,7 @@ float Distance(vec4 a, vec4 b) {
   return max(max(d.x, d.y), max(d.z, d.w));
 }
 
-// The 3x3 neighbourhood of a source texel holds only two flat colours.
 bool TwoTone(uint x, uint y) {
-  // The darkest and brightest colours are kept by value, not by index, so
-  // the array stays in registers.
   vec4 around[9];
   vec4 low;
   vec4 high;
@@ -166,7 +147,6 @@ uint Pack(vec4 v) {
   return c.x | (c.y << 8u) | (c.z << 16u) | (c.w << 24u);
 }
 
-// Sharpening stays inside the range of the 2x2 source footprint.
 uint Sharpen(uint x, uint y, vec4 plain, vec4 soft) {
   uint x0 = uint(Clamp(int(floor(SourcePosition(x, g_sw, job.width))), g_sw));
   uint y0 = uint(Clamp(int(floor(SourcePosition(y, g_sh, job.height))), g_sh));
@@ -184,8 +164,6 @@ uint Sharpen(uint x, uint y, vec4 plain, vec4 soft) {
   return Pack(min(v, vec4(255.0)) + 0.5);
 }
 
-// The texels of this invocation's 8x8 tile, sharing the filters and the
-// row pass. Every invocation of the group calls it, for the barriers.
 void UpscaleTile(uint px, uint py, uint out_word, bool inside) {
   uint local = gl_LocalInvocationID.y * 8u + gl_LocalInvocationID.x;
   uvec2 base = gl_WorkGroupID.xy * 8u;
@@ -221,7 +199,6 @@ void UpscaleTile(uint px, uint py, uint out_word, bool inside) {
     row0 = min(row0, s_first_y[i]);
     row_end = max(row_end, s_first_y[i]);
   }
-  // Never more than kTileRows; the min keeps a broken bound in the array.
   int rows = min(row_end + kTaps - row0, kTileRows);
   for (uint item = local; item < uint(rows) * 8u; item += 64u) {
     uint r = item / 8u;
@@ -294,7 +271,6 @@ void main() {
   uint px = gl_GlobalInvocationID.x;
   uint py = gl_GlobalInvocationID.y;
   uint pitch = job.blocks_wide * 4u;
-  // A batch sizes its dispatch for its largest job; this group's is smaller.
   if (gl_WorkGroupID.x * 8u >= pitch ||
       gl_WorkGroupID.y * 8u >= job.blocks_high * 4u) {
     return;
@@ -307,7 +283,6 @@ void main() {
     g_pitch = g_sw;
   }
   uint out_word = job.dst_offset + py * pitch + px;
-  // The same for the whole dispatch, so these returns keep a group together.
   if (g_sw == 0u || g_sh == 0u || job.width == 0u || job.height == 0u) {
     if (inside) {
       dst[out_word] = 0u;

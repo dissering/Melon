@@ -22,9 +22,6 @@
 
 #include <limits>
 
-// Check if |length| bytes at |entry_name| constitute a valid entry name.
-// Entry names must be valid UTF-8 and must not contain '0'. They also must
-// fit into the central directory record.
 inline bool IsValidEntryName(const uint8_t* entry_name, const size_t length) {
   if (length > std::numeric_limits<uint16_t>::max()) {
     return false;
@@ -34,23 +31,18 @@ inline bool IsValidEntryName(const uint8_t* entry_name, const size_t length) {
     if (byte == 0) {
       return false;
     } else if ((byte & 0x80) == 0) {
-      // Single byte sequence.
       continue;
     } else if ((byte & 0xc0) == 0x80 || (byte & 0xfe) == 0xfe) {
-      // Invalid sequence.
       return false;
     } else {
-      // 2-5 byte sequences.
       for (uint8_t first = static_cast<uint8_t>((byte & 0x7f) << 1); first & 0x80;
            first = static_cast<uint8_t>((first & 0x7f) << 1)) {
         ++i;
 
-        // Missing continuation byte..
         if (i == length) {
           return false;
         }
 
-        // Invalid continuation byte.
         const uint8_t continuation_byte = entry_name[i];
         if ((continuation_byte & 0xc0) != 0x80) {
           return false;
@@ -62,4 +54,4 @@ inline bool IsValidEntryName(const uint8_t* entry_name, const size_t length) {
   return true;
 }
 
-#endif  // LIBZIPARCHIVE_ENTRY_NAME_UTILS_INL_H_
+#endif

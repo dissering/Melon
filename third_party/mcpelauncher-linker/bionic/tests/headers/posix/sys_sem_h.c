@@ -45,7 +45,7 @@ static void sys_sem_h() {
 
   TYPE(struct semid_ds);
   STRUCT_MEMBER(struct semid_ds, struct ipc_perm, sem_perm);
-#if defined(__linux__) // POSIX says short, Linux says long.
+#if defined(__linux__)
   STRUCT_MEMBER(struct semid_ds, unsigned long, sem_nsems);
 #else
   STRUCT_MEMBER(struct semid_ds, unsigned short, sem_nsems);
@@ -54,7 +54,6 @@ static void sys_sem_h() {
   STRUCT_MEMBER(struct semid_ds, time_t, sem_otime);
   STRUCT_MEMBER(struct semid_ds, time_t, sem_ctime);
 #else
-  // Starting at kernel v4.19, 32 bit changed these to unsigned values.
   STRUCT_MEMBER(struct semid_ds, unsigned long, sem_otime);
   STRUCT_MEMBER(struct semid_ds, unsigned long, sem_ctime);
 #endif

@@ -34,13 +34,13 @@ enum ReadWriteFlag {
 
 struct android_log_context_internal {
   uint32_t tag;
-  unsigned pos;                                    /* Read/write position into buffer */
-  unsigned count[ANDROID_MAX_LIST_NEST_DEPTH + 1]; /* Number of elements   */
-  unsigned list[ANDROID_MAX_LIST_NEST_DEPTH + 1];  /* pos for list counter */
+  unsigned pos;
+  unsigned count[ANDROID_MAX_LIST_NEST_DEPTH + 1];
+  unsigned list[ANDROID_MAX_LIST_NEST_DEPTH + 1];
   unsigned list_nest_depth;
-  unsigned len; /* Length or raw buffer. */
+  unsigned len;
   bool overflow;
-  bool list_stop; /* next call decrement list_nest_depth and issue a stop */
+  bool list_stop;
   ReadWriteFlag read_write_flag;
   uint8_t storage[LOGGER_ENTRY_MAX_PAYLOAD];
 };
@@ -52,7 +52,6 @@ static void init_context(android_log_context_internal* context, uint32_t tag) {
   if ((context->pos + needed) > MAX_EVENT_PAYLOAD) {
     context->overflow = true;
   }
-  /* Everything is a list */
   context->storage[context->pos + 0] = EVENT_TYPE_LIST;
   context->list[0] = context->pos + 1;
   context->pos += needed;
@@ -214,7 +213,6 @@ int android_log_write_string8_len(android_log_context context, const char* value
   int32_t len = strnlen(value, maxlen);
   size_t needed = sizeof(android_event_string_t) + len;
   if ((context->pos + needed) > MAX_EVENT_PAYLOAD) {
-    /* Truncate string for delivery */
     len = MAX_EVENT_PAYLOAD - context->pos - 1 - sizeof(int32_t);
     if (len <= 0) {
       context->overflow = true;
@@ -280,9 +278,6 @@ int android_log_write_list_end(android_log_context context) {
   return 0;
 }
 
-/*
- * Logs the list of elements to the event log.
- */
 int android_log_write_list(android_log_context context, log_id_t id) {
   const char* msg;
   ssize_t len;
@@ -297,11 +292,9 @@ int android_log_write_list(android_log_context context, log_id_t id) {
   if (context->list_nest_depth) {
     return -EIO;
   }
-  /* NB: if there was overflow, then log is truncated. Nothing reported */
   context->storage[1] = context->count[0];
   len = context->len = context->pos;
   msg = (const char*)context->storage;
-  /* it's not a list */
   if (context->count[0] <= 1) {
     len -= sizeof(uint8_t) + sizeof(uint8_t);
     if (len < 0) {
@@ -328,11 +321,9 @@ int android_log_write_list_buffer(android_log_context context, const char** buff
   if (buffer == NULL) {
     return -EFAULT;
   }
-  /* NB: if there was overflow, then log is truncated. Nothing reported */
   context->storage[1] = context->count[0];
   len = context->len = context->pos;
   msg = (const char*)context->storage;
-  /* it's not a list */
   if (context->count[0] <= 1) {
     len -= sizeof(uint8_t) + sizeof(uint8_t);
     if (len < 0) {
@@ -344,13 +335,6 @@ int android_log_write_list_buffer(android_log_context context, const char** buff
   return len;
 }
 
-/*
- * Gets the next element. Parsing errors result in an EVENT_TYPE_UNKNOWN type.
- * If there is nothing to process, the complete field is set to non-zero. If
- * an EVENT_TYPE_UNKNOWN type is returned once, and the caller does not check
- * this and continues to call this function, the behavior is undefined
- * (although it won't crash).
- */
 static android_log_list_element android_log_read_next_internal(android_log_context context,
                                                                int peek) {
   android_log_list_element elem;
@@ -358,7 +342,6 @@ static android_log_list_element android_log_read_next_internal(android_log_conte
 
   memset(&elem, 0, sizeof(elem));
 
-  /* Nothing to parse from this context, so return complete. */
   if (!context || (kAndroidLoggerRead != context->read_write_flag) ||
       (context->list_nest_depth > ANDROID_MAX_LIST_NEST_DEPTH) ||
       (context->count[context->list_nest_depth] >=
@@ -373,17 +356,12 @@ static android_log_list_element android_log_read_next_internal(android_log_conte
     return elem;
   }
 
-  /*
-   * Use a different variable to update the position in case this
-   * operation is a "peek".
-   */
   pos = context->pos;
   if (context->list_stop) {
     elem.type = EVENT_TYPE_LIST_STOP;
     elem.complete = !context->count[0] && (!context->list_nest_depth ||
                                            ((context->list_nest_depth == 1) && !context->count[1]));
     if (!peek) {
-      /* Suck in superfluous stop */
       if (context->storage[pos] == EVENT_TYPE_LIST_STOP) {
         context->pos = pos + 1;
       }
@@ -407,8 +385,6 @@ static android_log_list_element android_log_read_next_internal(android_log_conte
   elem.type = static_cast<AndroidEventLogType>(context->storage[pos]);
   switch ((int)elem.type) {
     case EVENT_TYPE_FLOAT:
-    /* Rely on union to translate elem.data.int32 into elem.data.float32 */
-    /* FALLTHRU */
     case EVENT_TYPE_INT: {
       elem.len = sizeof(int32_t);
       if ((pos + sizeof(android_event_int_t)) > context->len) {
@@ -419,7 +395,6 @@ static android_log_list_element android_log_read_next_internal(android_log_conte
       auto* event_int = reinterpret_cast<android_event_int_t*>(&context->storage[pos]);
       pos += sizeof(android_event_int_t);
       elem.data.int32 = event_int->data;
-      /* common tangeable object suffix */
       elem.complete = !context->list_nest_depth && !context->count[0];
       if (!peek) {
         if (!context->count[context->list_nest_depth] ||
@@ -441,7 +416,6 @@ static android_log_list_element android_log_read_next_internal(android_log_conte
       auto* event_long = reinterpret_cast<android_event_long_t*>(&context->storage[pos]);
       pos += sizeof(android_event_long_t);
       elem.data.int64 = event_long->data;
-      /* common tangeable object suffix */
       elem.complete = !context->list_nest_depth && !context->count[0];
       if (!peek) {
         if (!context->count[context->list_nest_depth] ||
@@ -461,14 +435,13 @@ static android_log_list_element android_log_read_next_internal(android_log_conte
       }
       auto* event_string = reinterpret_cast<android_event_string_t*>(&context->storage[pos]);
       pos += sizeof(android_event_string_t);
-      // Wire format is int32_t, but elem.len is uint16_t...
       if (event_string->length >= UINT16_MAX) {
         elem.type = EVENT_TYPE_UNKNOWN;
         return elem;
       }
       elem.len = event_string->length;
       if ((pos + elem.len) > context->len) {
-        elem.len = context->len - pos; /* truncate string */
+        elem.len = context->len - pos;
         elem.complete = true;
         if (!elem.len) {
           elem.type = EVENT_TYPE_UNKNOWN;
@@ -476,7 +449,6 @@ static android_log_list_element android_log_read_next_internal(android_log_conte
         }
       }
       elem.data.string = event_string->data;
-      /* common tangeable object suffix */
       pos += elem.len;
       elem.complete = !context->list_nest_depth && !context->count[0];
       if (!peek) {
@@ -513,7 +485,7 @@ static android_log_list_element android_log_read_next_internal(android_log_conte
       return elem;
     }
 
-    case EVENT_TYPE_LIST_STOP: /* Suprise Newline terminates lists. */
+    case EVENT_TYPE_LIST_STOP:
       pos++;
       if (!peek) {
         context->pos = pos;

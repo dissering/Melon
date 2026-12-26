@@ -39,7 +39,6 @@ char* catgets(nl_catd, int, int, const char* message) {
 }
 
 int catclose(nl_catd) {
-  // Since we didn't hand out a valid nl_catd, you can't be returning one to us.
   errno = EBADF;
   return -1;
 }

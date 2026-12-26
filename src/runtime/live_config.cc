@@ -46,13 +46,12 @@ bool SameLive(const RuntimeConfig& a, const RuntimeConfig& b) {
          SameDiscordDisplay(a.discord_rpc(), b.discord_rpc());
 }
 
-}  // namespace
+}
 
 std::shared_ptr<const Environment> CopyProcessEnvironment() {
   return std::make_shared<CopiedEnvironment>();
 }
 
-// The on/off switch waits for a restart.
 bool SameDiscordDisplay(const DiscordRpcConfig& a, const DiscordRpcConfig& b) {
   const auto shown = [](const DiscordRpcConfig& c) {
     return std::tie(c.application_id, c.show_place_name, c.show_elapsed_time, c.join_enabled,
@@ -95,4 +94,4 @@ std::optional<LiveConfigChange> LiveConfigReloader::Poll() {
   return change;
 }
 
-}  // namespace melon::runtime
+}

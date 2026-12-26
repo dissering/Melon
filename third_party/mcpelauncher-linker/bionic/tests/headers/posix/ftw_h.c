@@ -52,8 +52,6 @@ static void ftw_h() {
 
   TYPE(struct stat);
 
-  // POSIX: "The <ftw.h> header shall define the ... the symbolic names for
-  // st_mode and the file type test macros as described in <sys/stat.h>."
 #include "sys_stat_h_mode_constants.h"
 #include "sys_stat_h_file_type_test_macros.h"
 }

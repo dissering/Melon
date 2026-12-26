@@ -44,10 +44,6 @@ SOCKET socket_inaddr_any_server(int port, int type) {
         return INVALID_SOCKET;
     }
 
-    // Enforce exclusive addresses so nobody can steal the port from us (1),
-    // and enable dual-stack so both IPv4 and IPv6 work (2).
-    // (1) https://msdn.microsoft.com/en-us/library/windows/desktop/ms740621(v=vs.85).aspx.
-    // (2) https://msdn.microsoft.com/en-us/library/windows/desktop/bb513665(v=vs.85).aspx.
     int exclusive = 1;
     DWORD v6_only = 0;
     if (setsockopt(sock, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (char*)&exclusive,
@@ -58,7 +54,6 @@ SOCKET socket_inaddr_any_server(int port, int type) {
         return INVALID_SOCKET;
     }
 
-    // Bind the socket to our local port.
     struct sockaddr_in6 addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin6_family = AF_INET6;
@@ -69,7 +64,6 @@ SOCKET socket_inaddr_any_server(int port, int type) {
         return INVALID_SOCKET;
     }
 
-    // Start listening for connections if this is a TCP socket.
     if (type == SOCK_STREAM && listen(sock, LISTEN_BACKLOG) == SOCKET_ERROR) {
         closesocket(sock);
         return INVALID_SOCKET;

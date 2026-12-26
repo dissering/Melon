@@ -26,7 +26,7 @@
  * SUCH DAMAGE.
  */
 
-#include <arpa/inet.h> // For ntohl(3).
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -41,19 +41,13 @@ extern "C" int __bionic_open_tzdata(const char*, int32_t*);
 extern "C" void tzsetlcl(char const*);
 
 void tzset_unlocked() {
-  // The TZ environment variable is meant to override the system-wide setting.
   const char* name = getenv("TZ");
   char buf[PROP_VALUE_MAX];
 
-  // If that's not set, look at the "persist.sys.timezone" system property.
   if (name == nullptr) {
     static CachedProperty persist_sys_timezone("persist.sys.timezone");
 
     if ((name = persist_sys_timezone.Get()) != nullptr && strlen(name) > 3) {
-      // POSIX and Java disagree about the sign in a timezone string. For POSIX, "GMT+3" means
-      // "3 hours west/behind", but for Java it means "3 hours east/ahead". Since (a) Java is
-      // the one that matches human expectations and (b) this system property is used directly
-      // by Java, we flip the sign here to translate from Java to POSIX. http://b/25463955.
       char sign = name[3];
       if (sign == '-' || sign == '+') {
         strlcpy(buf, name, sizeof(buf));
@@ -63,8 +57,6 @@ void tzset_unlocked() {
     }
   }
 
-  // If the system property is also not available (because you're running AOSP on a WiFi-only
-  // device, say), fall back to GMT.
   if (name == nullptr) name = "GMT";
 
   tzsetlcl(name);
@@ -87,10 +79,6 @@ static char* make_path(const char* path_prefix_variable,
 }
 #endif
 
-// byte[12] tzdata_version  -- "tzdata2012f\0"
-// int index_offset
-// int data_offset
-// int zonetab_offset
 struct bionic_tzdata_header_t {
   char tzdata_version[12];
   int32_t index_offset;
@@ -102,7 +90,7 @@ struct index_entry_t {
   char buf[NAME_LENGTH];
   int32_t start;
   int32_t length;
-  int32_t unused; // Was raw GMT offset; always 0 since tzdata2014f (L).
+  int32_t unused;
 };
 
 static int __bionic_open_tzdata_path(const char* path,
@@ -110,7 +98,7 @@ static int __bionic_open_tzdata_path(const char* path,
                                      int32_t* entry_length) {
   int fd = TEMP_FAILURE_RETRY(open(path, O_RDONLY | O_CLOEXEC));
   if (fd == -1) {
-    return -2; // Distinguish failure to find any data from failure to find a specific id.
+    return -2;
   }
 
   bionic_tzdata_header_t header = {};
@@ -191,7 +179,6 @@ static int __bionic_open_tzdata_path(const char* path,
     return -1;
   }
 
-  // TODO: check that there's TZ_MAGIC at this offset, so we can fall back to the other file if not.
 
   return fd;
 }
@@ -199,18 +186,8 @@ static int __bionic_open_tzdata_path(const char* path,
 int __bionic_open_tzdata(const char* olson_id, int32_t* entry_length) {
   int fd;
 
-  // Try the three locations for the tzdata file in a strict order:
-  // 1: The O-MR1 time zone updates via APK update mechanism. This is
-  //    tried first because it allows us to test that the time zone updates
-  //    via APK mechanism still works even on devices with the time zone
-  //    module.
-  // 2: The time zone data module which contains the main copy. This is the
-  //    common case.
-  // 3: The ultimate fallback: the non-updatable copy in /system.
 
 #if defined(__ANDROID__)
-  // On Android devices, bionic has to work even if exec takes place without
-  // environment variables set. So, all paths are hardcoded here.
 
   fd = __bionic_open_tzdata_path("/data/misc/zoneinfo/current/tzdata",
                                  olson_id, entry_length);
@@ -224,10 +201,6 @@ int __bionic_open_tzdata(const char* olson_id, int32_t* entry_length) {
                                  olson_id, entry_length);
   if (fd >= 0) return fd;
 #else
-  // On the host, we don't expect the hard-coded locations above to exist, and
-  // we're not worried about security so we trust $ANDROID_DATA,
-  // $ANDROID_TZDATA_ROOT, and $ANDROID_ROOT to point us in the right direction
-  // instead.
 
   char* path = make_path("ANDROID_DATA", "/misc/zoneinfo/current/tzdata");
   fd = __bionic_open_tzdata_path(path, olson_id, entry_length);
@@ -245,11 +218,7 @@ int __bionic_open_tzdata(const char* olson_id, int32_t* entry_length) {
   if (fd >= 0) return fd;
 #endif
 
-  // Not finding any tzdata is more serious that not finding a specific zone,
-  // and worth logging.
   if (fd == -2) {
-    // The first thing that 'recovery' does is try to format the current time. It doesn't have
-    // any tzdata available, so we must not abort here --- doing so breaks the recovery image!
     fprintf(stderr, "%s: couldn't find any tzdata when looking for %s!\n", __FUNCTION__, olson_id);
   }
 

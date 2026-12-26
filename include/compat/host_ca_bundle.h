@@ -17,10 +17,6 @@ inline constexpr std::array<const char*, 2> kDefaultHostCaBundles = {
     "/etc/ssl/certs/ca-certificates.crt",
 };
 
-// Returns the resolved path of a readable, non-empty regular file, or "".
-// The resolved path matters on FreeBSD's Linuxulator: it does not re-root an
-// absolute symlink target into /compat/linux, so opening Fedora's
-// ca-certificates.crt symlink fails while the path realpath() returns opens.
 inline std::string CanonicalCaBundlePath(const std::string& path) {
   if (path.empty() || path.front() != '/') return {};
   char resolved[PATH_MAX];
@@ -50,6 +46,6 @@ inline std::string FindHostCaBundle() {
   return FindHostCaBundle(kDefaultHostCaBundles);
 }
 
-}  // namespace melon::compat
+}
 
-#endif  // MELON_COMPAT_HOST_CA_BUNDLE_H_
+#endif

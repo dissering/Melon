@@ -67,10 +67,8 @@ int __android_get_control_from_env(const char* prefix, const char* name) {
     long fd = strtol(val, NULL, 10);
     if (errno) return -1;
 
-    // Since we are inheriting an fd, it could legitimately exceed _SC_OPEN_MAX
     if ((fd < 0) || (fd > INT_MAX)) return -1;
 
-    // Still open?
     if (TEMP_FAILURE_RETRY(fcntl(fd, F_GETFD)) < 0) return -1;
 
     return static_cast<int>(fd);
@@ -80,20 +78,17 @@ int android_get_control_file(const char* path) {
     std::string given_path;
     if (!android::base::Realpath(path, &given_path)) return -1;
 
-    // Try path, then realpath(path), as keys to get the fd from env.
     auto fd = __android_get_control_from_env(ANDROID_FILE_ENV_PREFIX, path);
     if (fd < 0) {
         fd = __android_get_control_from_env(ANDROID_FILE_ENV_PREFIX, given_path.c_str());
         if (fd < 0) return fd;
     }
 
-    // Find file path from /proc and make sure it is correct
     auto proc = android::base::StringPrintf("/proc/self/fd/%d", fd);
     std::string fd_path;
     if (!android::base::Realpath(proc, &fd_path)) return -1;
 
     if (given_path != fd_path) return -1;
-    // It is what we think it is
 
     return fd;
 }

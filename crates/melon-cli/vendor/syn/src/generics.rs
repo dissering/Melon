@@ -16,15 +16,6 @@ use core::hash::{Hash, Hasher};
 use proc_macro2::TokenStream;
 
 ast_struct! {
-    /// Lifetimes and type parameters attached to a declaration of a function,
-    /// enum, trait, etc.
-    ///
-    /// This struct represents two distinct optional syntactic elements,
-    /// [generic parameters] and [where clause]. In some locations of the
-    /// grammar, there may be other tokens in between these two things.
-    ///
-    /// [generic parameters]: https://doc.rust-lang.org/stable/reference/items/generics.html#generic-parameters
-    /// [where clause]: https://doc.rust-lang.org/stable/reference/items/generics.html#where-clauses
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct Generics {
         pub lt_token: Option<Token![<]>,
@@ -35,29 +26,17 @@ ast_struct! {
 }
 
 ast_enum_of_structs! {
-    /// A generic type parameter, lifetime, or const generic: `T: Into<String>`,
-    /// `'a: 'b`, `const LEN: usize`.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub enum GenericParam {
-        /// A lifetime parameter: `'a: 'b + 'c + 'd`.
         Lifetime(LifetimeParam),
 
-        /// A generic type parameter: `T: Into<String>`.
         Type(TypeParam),
 
-        /// A const generic parameter: `const LENGTH: usize`.
         Const(ConstParam),
     }
 }
 
 ast_struct! {
-    /// A lifetime definition: `'a: 'b + 'c + 'd`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct LifetimeParam {
         pub attrs: Vec<Attribute>,
@@ -68,7 +47,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A generic type parameter: `T: Into<String>`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TypeParam {
         pub attrs: Vec<Attribute>,
@@ -80,7 +58,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A const generic parameter: `const LENGTH: usize`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ConstParam {
         pub attrs: Vec<Attribute>,
@@ -105,48 +82,41 @@ impl Default for Generics {
 
 impl Generics {
     return_impl_trait! {
-        /// Iterator over the lifetime parameters in `self.params`.
         pub fn lifetimes(&self) -> impl Iterator<Item = &LifetimeParam> [Lifetimes] {
             Lifetimes(self.params.iter())
         }
     }
 
     return_impl_trait! {
-        /// Iterator over the lifetime parameters in `self.params`.
         pub fn lifetimes_mut(&mut self) -> impl Iterator<Item = &mut LifetimeParam> [LifetimesMut] {
             LifetimesMut(self.params.iter_mut())
         }
     }
 
     return_impl_trait! {
-        /// Iterator over the type parameters in `self.params`.
         pub fn type_params(&self) -> impl Iterator<Item = &TypeParam> [TypeParams] {
             TypeParams(self.params.iter())
         }
     }
 
     return_impl_trait! {
-        /// Iterator over the type parameters in `self.params`.
         pub fn type_params_mut(&mut self) -> impl Iterator<Item = &mut TypeParam> [TypeParamsMut] {
             TypeParamsMut(self.params.iter_mut())
         }
     }
 
     return_impl_trait! {
-        /// Iterator over the constant parameters in `self.params`.
         pub fn const_params(&self) -> impl Iterator<Item = &ConstParam> [ConstParams] {
             ConstParams(self.params.iter())
         }
     }
 
     return_impl_trait! {
-        /// Iterator over the constant parameters in `self.params`.
         pub fn const_params_mut(&mut self) -> impl Iterator<Item = &mut ConstParam> [ConstParamsMut] {
             ConstParamsMut(self.params.iter_mut())
         }
     }
 
-    /// Initializes an empty `where`-clause if there is not one present already.
     pub fn make_where_clause(&mut self) -> &mut WhereClause {
         self.where_clause.get_or_insert_with(|| WhereClause {
             where_token: <Token![where]>::default(),
@@ -154,24 +124,6 @@ impl Generics {
         })
     }
 
-    /// Split a type's generics into the pieces required for impl'ing a trait
-    /// for that type.
-    ///
-    /// ```
-    /// # use proc_macro2::{Span, Ident};
-    /// # use quote::quote;
-    /// #
-    /// # let generics: syn::Generics = Default::default();
-    /// # let name = Ident::new("MyType", Span::call_site());
-    /// #
-    /// let (impl_generics, ty_generics, where_clause) = generics.split_for_impl();
-    /// quote! {
-    ///     impl #impl_generics MyTrait for #name #ty_generics #where_clause {
-    ///         // ...
-    ///     }
-    /// }
-    /// # ;
-    /// ```
     #[cfg(feature = "printing")]
     #[cfg_attr(docsrs, doc(cfg(feature = "printing")))]
     pub fn split_for_impl(&self) -> (ImplGenerics, TypeGenerics, Option<&WhereClause>) {
@@ -267,7 +219,6 @@ impl<'a> Iterator for ConstParamsMut<'a> {
     }
 }
 
-/// Returned by `Generics::split_for_impl`.
 #[cfg(feature = "printing")]
 #[cfg_attr(
     docsrs,
@@ -275,7 +226,6 @@ impl<'a> Iterator for ConstParamsMut<'a> {
 )]
 pub struct ImplGenerics<'a>(&'a Generics);
 
-/// Returned by `Generics::split_for_impl`.
 #[cfg(feature = "printing")]
 #[cfg_attr(
     docsrs,
@@ -283,7 +233,6 @@ pub struct ImplGenerics<'a>(&'a Generics);
 )]
 pub struct TypeGenerics<'a>(&'a Generics);
 
-/// Returned by `TypeGenerics::as_turbofish`.
 #[cfg(feature = "printing")]
 #[cfg_attr(
     docsrs,
@@ -344,14 +293,12 @@ generics_wrapper_impls!(Turbofish);
 
 #[cfg(feature = "printing")]
 impl<'a> TypeGenerics<'a> {
-    /// Turn a type's generics like `<X, Y>` into a turbofish like `::<X, Y>`.
     pub fn as_turbofish(&self) -> Turbofish<'a> {
         Turbofish(self.0)
     }
 }
 
 ast_struct! {
-    /// A set of bound lifetimes: `for<'a, 'b, 'c>`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct BoundLifetimes {
         pub for_token: Token![for],
@@ -396,7 +343,6 @@ impl From<Ident> for TypeParam {
 }
 
 ast_enum_of_structs! {
-    /// A trait or lifetime used as a bound on a type parameter.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     #[non_exhaustive]
     pub enum TypeParamBound {
@@ -404,45 +350,22 @@ ast_enum_of_structs! {
         Lifetime(Lifetime),
         PreciseCapture(PreciseCapture),
 
-        /// Tokens in bound position not interpreted by Syn.
-        ///
-        /// <div class="warning">
-        ///
-        /// Important: see [Compatibility notes][crate#verbatim-variants].
-        ///
-        /// </div>
         Verbatim(TokenStream),
     }
 }
 
 ast_struct! {
-    /// A trait used as a bound on a type parameter.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct TraitBound {
         pub paren_token: Option<token::Paren>,
-        /// The `for<'a>` in `for<'a> Foo<&'a T>`
         pub lifetimes: Option<BoundLifetimes>,
-        /// (Non-exhaustive) Additional optional information about a trait
-        /// bound.
         pub modifiers: TraitBoundModifiers,
-        /// The `?` in `?Sized`
         pub maybe: Option<Token![?]>,
-        /// The `Foo<&'a T>` in `for<'a> Foo<&'a T>`
         pub path: Path,
     }
 }
 
 ast_struct! {
-    /// Additional optional information about a trait bound.
-    ///
-    /// This data structure may grow to accommodate future Rust language
-    /// changes, including the following in-progress RFCs:
-    ///
-    /// - [RFC 3668] "Async closures" (`async Fn()`)
-    /// - [RFC 3762] "Make trait methods callable in const contexts" (`const Default`)
-    ///
-    /// [RFC 3668]: https://github.com/rust-lang/rust/issues/62290
-    /// [RFC 3762]: https://github.com/rust-lang/rfcs/pull/3762
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     #[non_exhaustive]
     pub struct TraitBoundModifiers {}
@@ -463,8 +386,6 @@ impl TraitBoundModifiers {
 }
 
 ast_struct! {
-    /// Precise capturing bound: the 'use&lt;&hellip;&gt;' in `impl Trait +
-    /// use<'a, T>`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct PreciseCapture #full {
         pub use_token: Token![use],
@@ -476,23 +397,15 @@ ast_struct! {
 
 #[cfg(feature = "full")]
 ast_enum! {
-    /// Single parameter in a precise capturing bound.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub enum CapturedParam {
-        /// A lifetime parameter in precise capturing bound: `fn f<'a>() -> impl
-        /// Trait + use<'a>`.
         Lifetime(Lifetime),
-        /// A type parameter or const generic parameter in precise capturing
-        /// bound: `fn f<T>() -> impl Trait + use<T>` or `fn f<const K: T>() ->
-        /// impl Trait + use<K>`.
         Ident(Ident),
     }
 }
 
 ast_struct! {
-    /// A `where` clause in a definition: `where T: Deserialize<'de>, D:
-    /// 'static`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct WhereClause {
         pub where_token: Token![where],
@@ -501,26 +414,16 @@ ast_struct! {
 }
 
 ast_enum_of_structs! {
-    /// A single predicate in a `where` clause: `T: Deserialize<'de>`.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     #[non_exhaustive]
     pub enum WherePredicate {
-        /// A lifetime predicate in a `where` clause: `'a: 'b + 'c`.
         Lifetime(PredicateLifetime),
 
-        /// A type predicate in a `where` clause: `for<'c> Foo<'c>: Trait<'c>`.
         Type(PredicateType),
     }
 }
 
 ast_struct! {
-    /// A lifetime predicate in a `where` clause: `'a: 'b + 'c`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct PredicateLifetime {
         pub attrs: Vec<Attribute>,
@@ -531,16 +434,12 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A type predicate in a `where` clause: `for<'c> Foo<'c>: Trait<'c>`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct PredicateType {
         pub attrs: Vec<Attribute>,
-        /// Any lifetimes from a `for` binding
         pub lifetimes: Option<BoundLifetimes>,
-        /// The type being bounded
         pub bounded_ty: Type,
         pub colon_token: Token![:],
-        /// Trait and lifetime bounds (`Clone+Send+'static`)
         pub bounds: Punctuated<TypeParamBound, Token![+]>,
     }
 }
@@ -1116,28 +1015,6 @@ pub(crate) mod parsing {
     }
 
     pub(crate) fn choose_generics_over_qpath(input: ParseStream) -> bool {
-        // Rust syntax has an ambiguity between generic parameters and qualified
-        // paths. In `impl <T> :: Thing<T, U> {}` this may either be a generic
-        // inherent impl `impl<T> ::Thing<T, U>` or a non-generic inherent impl
-        // for an associated type `impl <T>::Thing<T, U>`.
-        //
-        // After `<` the following continuations can only begin generics, not a
-        // qualified path:
-        //
-        //     `<` `>`                  - empty generic parameters
-        //     `<` `#`                  - generic parameters with attribute
-        //     `<` LIFETIME `>`         - single lifetime parameter
-        //     `<` (LIFETIME|IDENT) `,` - first generic parameter in a list
-        //     `<` (LIFETIME|IDENT) `:` - generic parameter with bounds
-        //     `<` (LIFETIME|IDENT) `=` - generic parameter with a default
-        //     `<` const                - generic const parameter
-        //
-        // The only truly ambiguous case is:
-        //
-        //     `<` IDENT `>` `::` IDENT ...
-        //
-        // which we disambiguate in favor of generics because this is almost
-        // always the expected one in the context of real-world code.
         input.peek(Token![<])
             && (input.peek2(Token![>])
                 || input.peek2(Token![#])
@@ -1152,7 +1029,7 @@ pub(crate) mod parsing {
     #[cfg(feature = "full")]
     pub(crate) fn choose_generics_over_qpath_after_keyword(input: ParseStream) -> bool {
         let input = input.fork();
-        input.call(Ident::parse_any).unwrap(); // `impl` or `for` or `where`
+        input.call(Ident::parse_any).unwrap();
         choose_generics_over_qpath(&input)
     }
 }
@@ -1186,8 +1063,6 @@ pub(crate) mod printing {
 
             TokensOrDefault(&self.lt_token).to_tokens(tokens);
 
-            // Print lifetimes before types and consts, regardless of their
-            // order in self.params.
             let mut trailing_or_empty = true;
             for param in self.params.pairs() {
                 if let GenericParam::Lifetime(_) = **param.value() {
@@ -1220,8 +1095,6 @@ pub(crate) mod printing {
 
             TokensOrDefault(&self.0.lt_token).to_tokens(tokens);
 
-            // Print lifetimes before types and consts, regardless of their
-            // order in self.params.
             let mut trailing_or_empty = true;
             for param in self.0.params.pairs() {
                 if let GenericParam::Lifetime(_) = **param.value() {
@@ -1240,7 +1113,6 @@ pub(crate) mod printing {
                 match param.value() {
                     GenericParam::Lifetime(_) => unreachable!(),
                     GenericParam::Type(param) => {
-                        // Leave off the type parameter defaults
                         tokens.append_all(param.attrs.outer());
                         param.ident.to_tokens(tokens);
                         if !param.bounds.is_empty() {
@@ -1249,7 +1121,6 @@ pub(crate) mod printing {
                         }
                     }
                     GenericParam::Const(param) => {
-                        // Leave off the const parameter defaults
                         tokens.append_all(param.attrs.outer());
                         param.const_token.to_tokens(tokens);
                         param.ident.to_tokens(tokens);
@@ -1272,12 +1143,9 @@ pub(crate) mod printing {
 
             TokensOrDefault(&self.0.lt_token).to_tokens(tokens);
 
-            // Print lifetimes before types and consts, regardless of their
-            // order in self.params.
             let mut trailing_or_empty = true;
             for param in self.0.params.pairs() {
                 if let GenericParam::Lifetime(def) = *param.value() {
-                    // Leave off the lifetime bounds and attributes
                     def.lifetime.to_tokens(tokens);
                     param.punct().to_tokens(tokens);
                     trailing_or_empty = param.punct().is_some();
@@ -1294,11 +1162,9 @@ pub(crate) mod printing {
                 match param.value() {
                     GenericParam::Lifetime(_) => unreachable!(),
                     GenericParam::Type(param) => {
-                        // Leave off the type parameter defaults
                         param.ident.to_tokens(tokens);
                     }
                     GenericParam::Const(param) => {
-                        // Leave off the const parameter defaults
                         param.ident.to_tokens(tokens);
                     }
                 }
@@ -1424,8 +1290,6 @@ pub(crate) mod printing {
             self.use_token.to_tokens(tokens);
             self.lt_token.to_tokens(tokens);
 
-            // Print lifetimes before types and consts, regardless of their
-            // order in self.params.
             let mut trailing_or_empty = true;
             for param in self.params.pairs() {
                 if let CapturedParam::Lifetime(_) = **param.value() {
@@ -1476,8 +1340,6 @@ pub(crate) mod printing {
             #[cfg(not(feature = "full"))]
             Expr::Verbatim(expr) => expr.to_tokens(tokens),
 
-            // ERROR CORRECTION: Add braces to make sure that the
-            // generated code is valid.
             _ => token::Brace::default().surround(tokens, |tokens| {
                 #[cfg(feature = "full")]
                 expr::printing::print_expr(expr, tokens, FixupContext::new_stmt());

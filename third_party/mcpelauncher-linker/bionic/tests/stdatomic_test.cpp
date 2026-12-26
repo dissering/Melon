@@ -16,8 +16,6 @@
 
 #include <gtest/gtest.h>
 
-// The real <stdatomic.h> checks for the availability of C++'s atomics and uses them if present. Since
-// we want to test the libc versions, we instead include <bits/stdatomic.h> where they're actually defined.
 #include <bits/stdatomic.h>
 
 #include <pthread.h>
@@ -69,7 +67,6 @@ TEST(stdatomic, atomic_is_lock_free) {
   atomic_char small;
   ASSERT_TRUE(atomic_is_lock_free(&small));
   atomic_intmax_t big;
-  // atomic_intmax_t(size = 64) is not lock free on mips32.
 #if defined(__mips__) && !defined(__LP64__)
   ASSERT_FALSE(atomic_is_lock_free(&big));
 #else
@@ -129,7 +126,7 @@ TEST(stdatomic, atomic_compare_exchange) {
   int iter_count = 0;
   do {
     ++iter_count;
-    ASSERT_LT(iter_count, 100);  // Arbitrary limit on spurious compare_exchange failures.
+    ASSERT_LT(iter_count, 100);
     ASSERT_EQ(expected, 123);
   } while(!atomic_compare_exchange_weak(&i, &expected, 456));
   ASSERT_FALSE(atomic_compare_exchange_weak(&i, &expected, 456));
@@ -184,20 +181,17 @@ TEST(stdatomic, atomic_fetch_and) {
   ASSERT_EQ(0x002, atomic_load(&i));
 }
 
-// And a rudimentary test of acquire-release memory ordering:
 
-constexpr static uint_least32_t BIG = 10000000ul; // Assumed even below.
+constexpr static uint_least32_t BIG = 10000000ul;
 
 struct three_atomics {
   atomic_uint_least32_t x;
-  char a[123];  // Everything in different cache lines,
-                // increase chance of compiler getting alignment wrong.
+  char a[123];
   atomic_uint_least32_t y;
   char b[4013];
   atomic_uint_least32_t z;
 };
 
-// Very simple acquire/release memory ordering sanity check.
 static void* writer(void* arg) {
   three_atomics* a = reinterpret_cast<three_atomics*>(arg);
   for (uint_least32_t i = 0; i <= BIG; i+=2) {
@@ -220,31 +214,23 @@ static void* reader(void* arg) {
     yval = atomic_load_explicit(&a->y, memory_order_acquire);
     zval = atomic_load_explicit(&a->z, memory_order_relaxed);
     xval = atomic_load_explicit(&a->x, memory_order_relaxed);
-    // If we see a given value of y, the immediately preceding
-    // stores to z and x, or later ones, should also be visible.
     if (zval < yval) {
-      // Cant just ASSERT, since we are in a non-void function.
       ADD_FAILURE() << "acquire-release ordering violation: "
                     << zval << " < " << yval << ", " << xval << "\n";
-      return nullptr; // Only report once.
+      return nullptr;
     }
     if (xval < yval) {
-      // Cant just ASSERT, since we are in a non-void function.
       ADD_FAILURE() << "acquire-release ordering violation: "
                     << xval << " < " << yval << ", " << zval <<  "\n";
-      return nullptr; // Only report once.
+      return nullptr;
     }
     if (repeat < repeat_limit) ++repeat;
   }
-  // The following assertion is not technically guaranteed to hold.
-  // But if it fails to hold, this test was useless, and we have a
-  // serious scheduling issue that we should probably know about.
   EXPECT_EQ(repeat, repeat_limit);
   return nullptr;
 }
 
 TEST(stdatomic, ordering) {
-  // Run a memory ordering sanity test.
   void* result;
   three_atomics a;
   atomic_init(&a.x, 0ul);

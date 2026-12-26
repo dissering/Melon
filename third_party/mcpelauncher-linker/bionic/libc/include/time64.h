@@ -37,7 +37,6 @@ Modified for Bionic by the Android Open Source Project
 
 #else
 
-/* Legacy cruft for LP32 where time_t was 32-bit. */
 
 #include <sys/cdefs.h>
 #include <time.h>
@@ -63,4 +62,4 @@ __END_DECLS
 
 #endif
 
-#endif /* TIME64_H */
+#endif

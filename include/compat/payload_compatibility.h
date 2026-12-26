@@ -8,10 +8,6 @@
 namespace melon {
 namespace compat {
 
-// Result of the side-effect-free compatibility gate used before any network,
-// authentication, or native-loader work. The legacy runtime repeats the
-// profile application while that ownership is migrated, but external startup
-// services must not run until this gate succeeds.
 struct PayloadCompatibilityResult {
   BuildProfile profile;
   std::string build_id;
@@ -25,7 +21,7 @@ PayloadCompatibilityResult CheckPayloadCompatibility(
     bool allow_unverified_build,
     const std::string& digest_record_directory = {});
 
-}  // namespace compat
-}  // namespace melon
+}
+}
 
-#endif  // MELON_COMPAT_PAYLOAD_COMPATIBILITY_H_
+#endif

@@ -21,9 +21,6 @@ extern "C" int check_order_reloc_nephew_get_answer() {
 }
 
 namespace {
-// The d-tor for this class is called on dlclose() -> __on_dlclose() -> __cxa_finalize()
-// We use it to detect calls to prematurely unmapped libraries during dlclose.
-// See also b/18338888
 class CallNephewInDtor {
  public:
   ~CallNephewInDtor() {

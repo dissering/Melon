@@ -36,26 +36,20 @@
 using namespace std::chrono_literals;
 
 TEST(time, time) {
-  // Acquire time
   time_t p1, t1 = time(&p1);
-  // valid?
   ASSERT_NE(static_cast<time_t>(0), t1);
   ASSERT_NE(static_cast<time_t>(-1), t1);
   ASSERT_EQ(p1, t1);
 
-  // Acquire time one+ second later
   usleep(1010000);
   time_t p2, t2 = time(&p2);
-  // valid?
   ASSERT_NE(static_cast<time_t>(0), t2);
   ASSERT_NE(static_cast<time_t>(-1), t2);
   ASSERT_EQ(p2, t2);
 
-  // Expect time progression
   ASSERT_LT(p1, p2);
   ASSERT_LE(t2 - t1, static_cast<time_t>(2));
 
-  // Expect nullptr call to produce same results
   ASSERT_LE(t2, time(nullptr));
   ASSERT_LE(time(nullptr) - t2, static_cast<time_t>(1));
 }
@@ -87,7 +81,6 @@ TEST(time, gmtime_r) {
 
 static void* gmtime_no_stack_overflow_14313703_fn(void*) {
   const char* original_tz = getenv("TZ");
-  // Ensure we'll actually have to enter tzload by using a time zone that doesn't exist.
   setenv("TZ", "gmtime_stack_overflow_14313703", 1);
   tzset();
   if (original_tz != nullptr) {
@@ -98,9 +91,6 @@ static void* gmtime_no_stack_overflow_14313703_fn(void*) {
 }
 
 TEST(time, gmtime_no_stack_overflow_14313703) {
-  // Is it safe to call tzload on a thread with a small stack?
-  // http://b/14313703
-  // https://code.google.com/p/android/issues/detail?id=61130
   pthread_attr_t a;
   ASSERT_EQ(0, pthread_attr_init(&a));
   ASSERT_EQ(0, pthread_attr_setstacksize(&a, PTHREAD_STACK_MIN));
@@ -111,9 +101,7 @@ TEST(time, gmtime_no_stack_overflow_14313703) {
 }
 
 TEST(time, mktime_empty_TZ) {
-  // tzcode used to have a bug where it didn't reinitialize some internal state.
 
-  // Choose a time where DST is set.
   struct tm t;
   memset(&t, 0, sizeof(tm));
   t.tm_year = 1980 - 1900;
@@ -129,7 +117,7 @@ TEST(time, mktime_empty_TZ) {
   t.tm_mon = 6;
   t.tm_mday = 2;
 
-  setenv("TZ", "", 1); // Implies UTC.
+  setenv("TZ", "", 1);
   tzset();
   ASSERT_EQ(static_cast<time_t>(331344000U), mktime(&t));
 }
@@ -142,11 +130,9 @@ TEST(time, mktime_10310929) {
   t.tm_mday = 10;
 
 #if !defined(__LP64__)
-  // 32-bit bionic stupidly had a signed 32-bit time_t.
   ASSERT_EQ(-1, mktime(&t));
   ASSERT_EQ(EOVERFLOW, errno);
 #else
-  // Everyone else should be using a signed 64-bit time_t.
   ASSERT_GE(sizeof(time_t) * 8, 64U);
 
   setenv("TZ", "America/Los_Angeles", 1);
@@ -167,7 +153,6 @@ TEST(time, mktime_EOVERFLOW) {
   struct tm t;
   memset(&t, 0, sizeof(tm));
 
-  // LP32 year range is 1901-2038, so this year is guaranteed not to overflow.
   t.tm_year = 2016 - 1900;
 
   t.tm_mon = 2;
@@ -177,7 +162,6 @@ TEST(time, mktime_EOVERFLOW) {
   ASSERT_NE(static_cast<time_t>(-1), mktime(&t));
   ASSERT_EQ(0, errno);
 
-  // This will overflow for LP32 or LP64.
   t.tm_year = INT_MAX;
 
   errno = 0;
@@ -196,19 +180,16 @@ TEST(time, strftime) {
 
   char buf[64];
 
-  // Seconds since the epoch.
-#if defined(__BIONIC__) || defined(__LP64__) // Not 32-bit glibc.
+#if defined(__BIONIC__) || defined(__LP64__)
   EXPECT_EQ(10U, strftime(buf, sizeof(buf), "%s", &t));
   EXPECT_STREQ("4108320000", buf);
 #endif
 
-  // Date and time as text.
   EXPECT_EQ(24U, strftime(buf, sizeof(buf), "%c", &t));
   EXPECT_STREQ("Sun Mar 10 00:00:00 2100", buf);
 }
 
 TEST(time, strftime_null_tm_zone) {
-  // Netflix on Nexus Player wouldn't start (http://b/25170306).
   struct tm t;
   memset(&t, 0, sizeof(tm));
 
@@ -217,16 +198,16 @@ TEST(time, strftime_null_tm_zone) {
   setenv("TZ", "America/Los_Angeles", 1);
   tzset();
 
-  t.tm_isdst = 0; // "0 if Daylight Savings Time is not in effect".
+  t.tm_isdst = 0;
   EXPECT_EQ(5U, strftime(buf, sizeof(buf), "<%Z>", &t));
   EXPECT_STREQ("<PST>", buf);
 
-#if defined(__BIONIC__) // glibc 2.19 only copes with tm_isdst being 0 and 1.
-  t.tm_isdst = 2; // "positive if Daylight Savings Time is in effect"
+#if defined(__BIONIC__)
+  t.tm_isdst = 2;
   EXPECT_EQ(5U, strftime(buf, sizeof(buf), "<%Z>", &t));
   EXPECT_STREQ("<PDT>", buf);
 
-  t.tm_isdst = -123; // "and negative if the information is not available".
+  t.tm_isdst = -123;
   EXPECT_EQ(2U, strftime(buf, sizeof(buf), "<%Z>", &t));
   EXPECT_STREQ("<>", buf);
 #endif
@@ -238,8 +219,8 @@ TEST(time, strftime_null_tm_zone) {
   EXPECT_EQ(5U, strftime(buf, sizeof(buf), "<%Z>", &t));
   EXPECT_STREQ("<UTC>", buf);
 
-#if defined(__BIONIC__) // glibc 2.19 thinks UTC DST is "UTC".
-  t.tm_isdst = 1; // UTC has no DST.
+#if defined(__BIONIC__)
+  t.tm_isdst = 1;
   EXPECT_EQ(2U, strftime(buf, sizeof(buf), "<%Z>", &t));
   EXPECT_STREQ("<>", buf);
 #endif
@@ -257,7 +238,6 @@ TEST(time, strftime_l) {
   t.tm_mon = 2;
   t.tm_mday = 10;
 
-  // Date and time as text.
   char buf[64];
   EXPECT_EQ(24U, strftime_l(buf, sizeof(buf), "%c", &t, cloc));
   EXPECT_STREQ("Sun Mar 10 00:00:00 2100", buf);
@@ -313,7 +293,6 @@ TEST(time, strptime_F) {
 TEST(time, strptime_P_p) {
   setenv("TZ", "UTC", 1);
 
-  // For parsing, %P and %p are the same: case doesn't matter.
 
   struct tm tm = {.tm_hour = 12};
   ASSERT_EQ('\0', *strptime("AM", "%p", &tm));
@@ -353,10 +332,6 @@ TEST(time, strptime_v) {
 TEST(time, strptime_V_G_g) {
   setenv("TZ", "UTC", 1);
 
-  // %V (ISO-8601 week number), %G (year of week number, without century), and
-  // %g (year of week number) have no effect when parsed, and are supported
-  // solely so that it's possible for strptime(3) to parse everything that
-  // strftime(3) can output.
   struct tm tm = {};
   ASSERT_EQ('\0', *strptime("1 2 3", "%V %G %g", &tm));
   struct tm zero = {};
@@ -387,7 +362,6 @@ TEST(time, timer_create) {
   ASSERT_NE(-1, pid) << strerror(errno);
 
   if (pid == 0) {
-    // Timers are not inherited by the child.
     ASSERT_EQ(-1, timer_delete(timer_id));
     ASSERT_EQ(EINVAL, errno);
     _exit(0);
@@ -487,7 +461,6 @@ struct Counter {
     Counter* cd = reinterpret_cast<Counter*>(value.sival_ptr);
     ++cd->value;
 
-    // Setting the initial expiration time to 0 disarms the timer.
     cd->SetTime(0, 0, 1, 0);
   }
 };
@@ -499,7 +472,6 @@ TEST(time, timer_settime_0) {
   counter.SetTime(0, 500000000, 1, 0);
   sleep(1);
 
-  // The count should just be 1 because we disarmed the timer the first time it fired.
   ASSERT_EQ(1, counter.Value());
 }
 
@@ -512,7 +484,6 @@ TEST(time, timer_settime_repeats) {
   ASSERT_TRUE(counter.ValueUpdated());
   ASSERT_TRUE(counter.ValueUpdated());
   counter.DeleteTimer();
-  // Add a sleep as other threads may be calling the callback function when the timer is deleted.
   usleep(500000);
 }
 
@@ -523,7 +494,6 @@ static void timer_create_NULL_signal_handler(int signal_number) {
 }
 
 TEST(time, timer_create_NULL) {
-  // A NULL sigevent* is equivalent to asking for SIGEV_SIGNAL for SIGALRM.
   timer_t timer_id;
   ASSERT_EQ(0, timer_create(CLOCK_MONOTONIC, nullptr, &timer_id));
 
@@ -541,12 +511,10 @@ TEST(time, timer_create_NULL) {
 TEST(time, timer_create_EINVAL) {
   clockid_t invalid_clock = 16;
 
-  // A SIGEV_SIGNAL timer is easy; the kernel does all that.
   timer_t timer_id;
   ASSERT_EQ(-1, timer_create(invalid_clock, nullptr, &timer_id));
   ASSERT_EQ(EINVAL, errno);
 
-  // A SIGEV_THREAD timer is more interesting because we have stuff to clean up.
   sigevent_t se;
   memset(&se, 0, sizeof(se));
   se.sigev_notify = SIGEV_THREAD;
@@ -572,7 +540,6 @@ TEST(time, timer_create_multiple) {
   EXPECT_EQ(0, counter3.Value());
 }
 
-// Test to verify that disarming a repeatable timer disables the callbacks.
 TEST(time, timer_disarm_terminates) {
   Counter counter(Counter::CountNotifyFunction);
   ASSERT_EQ(0, counter.Value());
@@ -583,16 +550,13 @@ TEST(time, timer_disarm_terminates) {
   ASSERT_TRUE(counter.ValueUpdated());
 
   counter.SetTime(0, 0, 0, 0);
-  // Add a sleep as the kernel may have pending events when the timer is disarmed.
   usleep(500000);
   int value = counter.Value();
   usleep(500000);
 
-  // Verify the counter has not been incremented.
   ASSERT_EQ(value, counter.Value());
 }
 
-// Test to verify that deleting a repeatable timer disables the callbacks.
 TEST(time, timer_delete_terminates) {
   Counter counter(Counter::CountNotifyFunction);
   ASSERT_EQ(0, counter.Value());
@@ -603,12 +567,10 @@ TEST(time, timer_delete_terminates) {
   ASSERT_TRUE(counter.ValueUpdated());
 
   counter.DeleteTimer();
-  // Add a sleep as other threads may be calling the callback function when the timer is deleted.
   usleep(500000);
   int value = counter.Value();
   usleep(500000);
 
-  // Verify the counter has not been incremented.
   ASSERT_EQ(value, counter.Value());
 }
 
@@ -650,8 +612,6 @@ TEST(time, timer_delete_from_timer_thread) {
   ASSERT_TRUE(tdd.complete);
 
 #if defined(__BIONIC__)
-  // Since bionic timers are implemented by creating a thread to handle the
-  // callback, verify that the thread actually completes.
   cur_time = time(NULL);
   while ((kill(tdd.tid, 0) != -1 || errno != ESRCH) && (time(NULL) - cur_time) < 5);
   ASSERT_EQ(-1, kill(tdd.tid, 0));
@@ -660,13 +620,11 @@ TEST(time, timer_delete_from_timer_thread) {
 }
 
 TEST(time, clock_gettime) {
-  // Try to ensure that our vdso clock_gettime is working.
   timespec ts1;
   ASSERT_EQ(0, clock_gettime(CLOCK_MONOTONIC, &ts1));
   timespec ts2;
   ASSERT_EQ(0, syscall(__NR_clock_gettime, CLOCK_MONOTONIC, &ts2));
 
-  // What's the difference between the two?
   ts2.tv_sec -= ts1.tv_sec;
   ts2.tv_nsec -= ts1.tv_nsec;
   if (ts2.tv_nsec < 0) {
@@ -674,7 +632,6 @@ TEST(time, clock_gettime) {
     ts2.tv_nsec += NS_PER_S;
   }
 
-  // To try to avoid flakiness we'll accept answers within 10,000,000ns (0.01s).
   ASSERT_EQ(0, ts2.tv_sec);
   ASSERT_LT(ts2.tv_nsec, 10'000'000);
 }
@@ -752,7 +709,6 @@ TEST(time, clock_getres_unknown) {
 }
 
 TEST(time, clock) {
-  // clock(3) is hard to test, but a 1s sleep should cost less than 5ms.
   clock_t t0 = clock();
   sleep(1);
   clock_t t1 = clock();
@@ -781,9 +737,7 @@ TEST(time, clock_getcpuclockid_parent) {
 }
 
 TEST(time, clock_getcpuclockid_ESRCH) {
-  // We can't use -1 for invalid pid here, because clock_getcpuclockid() can't detect it.
   errno = 0;
-  // If this fails, your kernel needs commit e1b6b6ce to be backported.
   clockid_t clockid;
   ASSERT_EQ(ESRCH, clock_getcpuclockid(GetInvalidPid(), &clockid)) << "\n"
     << "Please ensure that the following kernel patches or their replacements have been applied:\n"
@@ -838,16 +792,8 @@ TEST(time, nanosleep_EINVAL) {
 }
 
 TEST(time, bug_31938693) {
-  // User-visible symptoms in N:
-  // http://b/31938693
-  // https://code.google.com/p/android/issues/detail?id=225132
 
-  // Actual underlying bug (the code change, not the tzdata upgrade that first exposed the bug):
-  // http://b/31848040
 
-  // This isn't a great test, because very few time zones were actually affected, and there's
-  // no real logic to which ones were affected: it was just a coincidence of the data that came
-  // after them in the tzdata file.
 
   time_t t = 1475619727;
   struct tm tm;
@@ -884,38 +830,25 @@ TEST(time, bug_31938693) {
 }
 
 TEST(time, bug_31339449) {
-  // POSIX says localtime acts as if it calls tzset.
-  // tzset does two things:
-  //  1. it sets the time zone ctime/localtime/mktime/strftime will use.
-  //  2. it sets the global `tzname`.
-  // POSIX says localtime_r need not set `tzname` (2).
-  // Q: should localtime_r set the time zone (1)?
-  // Upstream tzcode (and glibc) answer "no", everyone else answers "yes".
 
-  // Pick a time, any time...
   time_t t = 1475619727;
 
-  // Call tzset with a specific timezone.
   setenv("TZ", "America/Atka", 1);
   tzset();
 
-  // If we change the timezone and call localtime, localtime should use the new timezone.
   setenv("TZ", "America/Los_Angeles", 1);
   struct tm* tm_p = localtime(&t);
   EXPECT_EQ(15, tm_p->tm_hour);
 
-  // Reset the timezone back.
   setenv("TZ", "America/Atka", 1);
   tzset();
 
 #if defined(__BIONIC__)
-  // If we change the timezone again and call localtime_r, localtime_r should use the new timezone.
   setenv("TZ", "America/Los_Angeles", 1);
   struct tm tm = {};
   localtime_r(&t, &tm);
   EXPECT_EQ(15, tm.tm_hour);
 #else
-  // The BSDs agree with us, but glibc gets this wrong.
 #endif
 }
 
@@ -945,7 +878,6 @@ TEST(time, ctime_r) {
   ASSERT_STREQ("Thu Jan  1 00:00:00 1970\n", buf);
 }
 
-// https://issuetracker.google.com/37128336
 TEST(time, strftime_strptime_s) {
   char buf[32];
   const struct tm tm0 = { .tm_year = 1982-1900, .tm_mon = 0, .tm_mday = 1 };

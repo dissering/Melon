@@ -1,4 +1,3 @@
-/*	$NetBSD: rand_r.c,v 1.6 2012/06/25 22:32:45 abs Exp $	*/
 
 /*-
  * Copyright (c) 1990 The Regents of the University of California.
@@ -36,7 +35,7 @@ static char *sccsid = "from: @(#)rand.c	5.6 (Berkeley) 6/24/91";
 #else
 __RCSID("$NetBSD: rand_r.c,v 1.6 2012/06/25 22:32:45 abs Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include <assert.h>
 #include <errno.h>

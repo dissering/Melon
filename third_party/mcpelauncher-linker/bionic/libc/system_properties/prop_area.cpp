@@ -50,16 +50,10 @@ size_t prop_area::pa_data_size_ = 0;
 
 prop_area* prop_area::map_prop_area_rw(const char* filename, const char* context,
                                        bool* fsetxattr_failed) {
-  /* dev is a tmpfs that we can use to carve a shared workspace
-   * out of, so let's do that...
-   */
   const int fd = open(filename, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_EXCL, 0444);
 
   if (fd < 0) {
     if (errno == EACCES) {
-      /* for consistency with the case where the process has already
-       * mapped the page in and segfaults when trying to write to it
-       */
       abort();
     }
     return nullptr;
@@ -69,15 +63,6 @@ prop_area* prop_area::map_prop_area_rw(const char* filename, const char* context
     if (fsetxattr(fd, XATTR_NAME_SELINUX, context, strlen(context) + 1, 0) != 0) {
       async_safe_format_log(ANDROID_LOG_ERROR, "libc",
                             "fsetxattr failed to set context (%s) for \"%s\"", context, filename);
-      /*
-       * fsetxattr() will fail during system properties tests due to selinux policy.
-       * We do not want to create a custom policy for the tester, so we will continue in
-       * this function but set a flag that an error has occurred.
-       * Init, which is the only daemon that should ever call this function will abort
-       * when this error occurs.
-       * Otherwise, the tester will ignore it and continue, albeit without any selinux
-       * property separation.
-       */
       if (fsetxattr_failed) {
         *fsetxattr_failed = true;
       }
@@ -181,9 +166,6 @@ prop_info* prop_area::new_prop_info(const char* name, uint32_t namelen, const ch
     memcpy(long_location, value, valuelen);
     long_location[valuelen] = '\0';
 
-    // Both new_offset and long_value_offset are offsets based off of data_, however prop_info
-    // does not know what data_ is, so we change this offset to be an offset from the prop_info
-    // pointer that contains it.
     long_value_offset -= new_offset;
 
     info = new (p) prop_info(name, namelen, long_value_offset);

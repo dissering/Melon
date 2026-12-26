@@ -15,7 +15,6 @@ use syn::{parse_quote, Expr, Type, TypePath};
 
 #[test]
 fn parse_interpolated_leading_component() {
-    // mimics the token stream corresponding to `$mod::rest`
     let tokens = TokenStream::from_iter([
         TokenTree::Group(Group::new(Delimiter::None, quote! { first })),
         TokenTree::Punct(Punct::new(':', Spacing::Joint)),
@@ -58,7 +57,6 @@ fn parse_interpolated_leading_component() {
 
 #[test]
 fn print_incomplete_qpath() {
-    // qpath with `as` token
     let mut ty: TypePath = parse_quote!(<Self as A>::Q);
     snapshot!(ty.to_token_stream(), @"TokenStream(`< Self as A > :: Q`)");
     assert!(ty.path.segments.pop().is_some());
@@ -67,7 +65,6 @@ fn print_incomplete_qpath() {
     snapshot!(ty.to_token_stream(), @"TokenStream(`< Self >`)");
     assert!(ty.path.segments.pop().is_none());
 
-    // qpath without `as` token
     let mut ty: TypePath = parse_quote!(<Self>::A::B);
     snapshot!(ty.to_token_stream(), @"TokenStream(`< Self > :: A :: B`)");
     assert!(ty.path.segments.pop().is_some());
@@ -76,7 +73,6 @@ fn print_incomplete_qpath() {
     snapshot!(ty.to_token_stream(), @"TokenStream(`< Self > ::`)");
     assert!(ty.path.segments.pop().is_none());
 
-    // normal path
     let mut ty: TypePath = parse_quote!(Self::A::B);
     snapshot!(ty.to_token_stream(), @"TokenStream(`Self :: A :: B`)");
     assert!(ty.path.segments.pop().is_some());

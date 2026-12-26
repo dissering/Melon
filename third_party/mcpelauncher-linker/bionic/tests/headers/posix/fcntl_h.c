@@ -82,12 +82,10 @@ static void fcntl_h() {
 #endif
   MACRO(O_WRONLY);
 
-  // POSIX: "The <fcntl.h> header shall define the symbolic constants for
-  // file modes for use as values of mode_t as described in <sys/stat.h>."
 #include "sys_stat_h_mode_constants.h"
 
   MACRO(AT_FDCWD);
-#if !defined(__BIONIC__) // See comment in "faccessat.cpp".
+#if !defined(__BIONIC__)
   MACRO(AT_EACCESS);
 #endif
   MACRO(AT_SYMLINK_NOFOLLOW);

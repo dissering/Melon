@@ -15,8 +15,6 @@
       systems = [
         "x86_64-linux"
         "aarch64-linux"
-        # "aarch64-darwin"
-        # "x86_64-darwin"
       ];
       perSystem =
         {
@@ -31,7 +29,6 @@
           devShells.default = pkgs.mkShell {
             inputsFrom = [ package ];
 
-            # nixpkgs installs the header we need under include/libutf8proc
             NIX_CFLAGS_COMPILE = "-I${pkgs.libutf8proc}/include/libutf8proc";
 
             nativeBuildInputs = with pkgs; [
@@ -45,7 +42,6 @@
               llvmPackages_22.clang-tools
               llvmPackages_22.libclang
 
-              # debugging
               gdb
             ];
 

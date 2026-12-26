@@ -54,10 +54,6 @@
    OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
-/* Assumptions:
- *
- * ARMv8-a, AArch64
- */
 
 #if !defined(STPCPY) && !defined(STRCPY)
 #error "Either STPCPY or STRCPY must be defined."
@@ -65,7 +61,6 @@
 
 #include <private/bionic_asm.h>
 
-/* Arguments and results.  */
 #if defined(STPCPY)
 #define dst         x0
 #elif defined(STRCPY)
@@ -73,7 +68,6 @@
 #endif
 #define src         x1
 
-/* Locals and temporaries.  */
 #if defined(STRCPY)
 #define dst         x2
 #endif
@@ -107,13 +101,6 @@ ENTRY(strcpy)
 #endif
     ands    tmp1, src, #15
     b.ne    .Lmisaligned
-    // NUL detection works on the principle that (X - 1) & (~X) & 0x80
-    // (=> (X - 1) & ~(X | 0x7f)) is non-zero iff a byte is zero, and
-    // can be done in parallel across the entire word.
-    // The inner loop deals with two Dwords at a time.  This has a
-    // slightly higher start-up cost, but we should win quite quickly,
-    // especially on cores with a high number of issue slots per
-    // cycle, as we get much better parallelism out of the operations.
 .Lloop:
     ldp     data1, data2, [src], #16
     sub     tmp1, data1, zeroones
@@ -124,7 +111,6 @@ ENTRY(strcpy)
     orr     tmp4, data2, #REP8_7f
     bic     has_nul2, tmp3, tmp4
     cbnz    has_nul2, .Lnul_in_data2
-    // No NUL in either register, copy it in a single instruction.
     stp     data1, data2, [dst], #16
     b       .Lloop
 
@@ -156,7 +142,6 @@ ENTRY(strcpy)
 #endif
 1:
 #if defined(STPCPY)
-    // Back up one so that dst points to the '\0' string terminator.
     sub     dst, dst, #1
 #endif
     ret
@@ -190,7 +175,6 @@ ENTRY(strcpy)
 #endif
 1:
 #if defined(STPCPY)
-    // Back up one so that dst points to the '\0' string terminator.
     sub     dst, dst, #1
 #endif
     ret
@@ -201,7 +185,6 @@ ENTRY(strcpy)
     strb    data1_w, [dst], #1
     cbnz    data1_w, 1f
 #if defined(STPCPY)
-    // Back up one so that dst points to the '\0' string terminator.
     sub     dst, dst, #1
 #endif
     ret
@@ -215,14 +198,12 @@ ENTRY(strcpy)
     cbnz    data2_w, 1f
 .Ldone:
 #if defined(STPCPY)
-    // Back up one so that dst points to the '\0' string terminator.
     sub     dst, dst, #1
 #endif
     ret
 1:
     tbz     src, #2, 1f
     ldr     data1_w, [src], #4
-    // Check for a zero.
     sub     has_nul1_w, data1_w, zeroones_w
     bic     has_nul1_w, has_nul1_w, data1_w
     ands    has_nul1_w, has_nul1_w, #0x80808080
@@ -231,7 +212,6 @@ ENTRY(strcpy)
 1:
     tbz     src, #3, .Lloop
     ldr     data1, [src], #8
-    // Check for a zero.
     sub     tmp1, data1, zeroones
     orr     tmp2, data1, #REP8_7f
     bics    has_nul1, tmp1, tmp2

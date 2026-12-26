@@ -26,8 +26,6 @@ THIS SOFTWARE.
 
 ****************************************************************/
 
-/* Please send bug reports to David M. Gay (dmg at acm dot org,
- * with " at " changed at "@" and " dot " changed to ".").	*/
 
 #include "gdtoaimp.h"
 
@@ -71,7 +69,6 @@ hexnan( CONST char **sp, FPI *fpi, ULong *x0)
 	x1 = xe = x;
 	havedig = hd0 = i = 0;
 	s = *sp;
-	/* allow optional initial 0x or 0X */
 	while((c = *(CONST unsigned char*)(s+1)) && c <= ' ')
 		++s;
 	if (s[1] == '0' && (s[2] == 'x' || s[2] == 'X')
@@ -99,13 +96,13 @@ hexnan( CONST char **sp, FPI *fpi, ULong *x0)
 					s += 2;
 				continue;
 				}
-			if (/*(*/ c == ')' && havedig) {
+			if (  c == ')' && havedig) {
 				*sp = s + 1;
 				break;
 				}
 #ifndef GDTOA_NON_PEDANTIC_NANCHECK
 			do {
-				if (/*(*/ c == ')') {
+				if (  c == ')') {
 					*sp = s + 1;
 					break;
 					}
@@ -134,7 +131,6 @@ hexnan( CONST char **sp, FPI *fpi, ULong *x0)
 			while(x1 <= xe);
 		}
 	else {
-		/* truncate high-order word if necessary */
 		if ( (i = nbits & (ULbits-1)) !=0)
 			*xe &= ((ULong)0xffffffff) >> (ULbits - i);
 		}

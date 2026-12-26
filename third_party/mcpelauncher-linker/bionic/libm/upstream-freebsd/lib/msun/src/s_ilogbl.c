@@ -30,7 +30,6 @@ ilogbl(long double x)
 	if (u.bits.exp == 0) {
 		if ((u.bits.manl | u.bits.manh) == 0)
 			return (FP_ILOGB0);
-		/* denormalized */
 		if (u.bits.manh == 0) {
 			m = 1lu << (LDBL_MANL_SIZE - 1);
 			for (b = LDBL_MANH_SIZE; !(u.bits.manl & m); m >>= 1)

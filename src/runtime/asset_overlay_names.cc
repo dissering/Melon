@@ -66,7 +66,6 @@ std::size_t DisableAssetNameMappings(std::uint8_t* data, std::size_t size,
   }
   std::uint8_t* const end = data + size;
   for (const std::string& name : names) {
-    // The trailing NUL is part of the needle, so a longer string never matches.
     const std::size_t needle_size = name.size() + 1;
     if (name.empty() || needle_size > size) {
       continue;
@@ -89,5 +88,5 @@ std::size_t DisableAssetNameMappings(std::uint8_t* data, std::size_t size,
   return changed;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

@@ -1,6 +1,3 @@
-//! Session log capture: forked tee process mirroring stdout/stderr to
-//! a private session file and the terminal, plus the build/hardware
-//! header. Rust port of src/runtime/session_log.cc.
 
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -232,12 +229,6 @@ fn write_all(fd: i32, data: &[u8]) -> bool {
     true
 }
 
-// Copies output to the terminal on its own thread. A terminal that stops
-// reading (paused, or a pipe nobody drains) must not stop the tee from
-// reading the game's pipes, or the game blocks in write() while holding
-// the stdio lock and every thread that logs stalls behind it. Past the
-// cap, output is dropped from the terminal only; the session log still
-// gets all of it.
 struct TerminalWriter {
     inner: Arc<TerminalInner>,
 }
@@ -271,7 +262,6 @@ impl TerminalWriter {
         });
         let thread_inner = inner.clone();
         drop(std::thread::spawn(move || terminal_run(thread_inner)));
-        // Dropping the JoinHandle detaches the thread.
         TerminalWriter { inner }
     }
 
@@ -416,7 +406,6 @@ fn run_tee_process(
     terminal.drain(Duration::from_secs(1));
 }
 
-// ------------------------------------------------------------- detection --
 
 fn trim(value: &str) -> String {
     let trimmed = value.trim_matches(|c: char| c.is_whitespace());
@@ -684,7 +673,6 @@ fn executable_path() -> PathBuf {
 }
 
 fn is_within(child: &Path, parent: &Path) -> bool {
-    // Lexical containment, mirroring std::filesystem::lexically_relative.
     let child_parts: Vec<String> = child
         .components()
         .map(|c| c.as_os_str().to_string_lossy().to_string())
@@ -735,7 +723,6 @@ fn display_server(env: &EnvMap) -> &'static str {
     }
 }
 
-// ---------------------------------------------------------------- session --
 
 #[derive(Clone, Debug, Default)]
 pub struct BuildInformation {
@@ -787,7 +774,6 @@ pub fn format_build_version(build: &BuildInformation) -> String {
     }
     if build.git_commit != "unknown" {
         let short = &build.git_commit[..build.git_commit.len().min(7)];
-        // The version string already carries the commit (0.7.3+g5bb3147).
         if text.ends_with(&format!("+g{short}")) {
             if build.git_dirty == "true" {
                 text.push_str(" (modified)");
@@ -893,14 +879,6 @@ extern "C" {
     fn freeaddrinfo(res: *mut std::ffi::c_void);
 }
 
-/// Loads the NSS modules (files/dns/myhostname) serially on this thread.
-///
-/// libcurl's threaded resolver dlopens NSS modules from its worker
-/// threads during the first DNS lookup; if such a thread is cancelled
-/// by a concurrent curl_multi_cleanup while holding glibc's loader
-/// lock, the lock stays locked by a dead thread and every later
-/// dlopen deadlocks the process at startup. Loading the modules here,
-/// before any resolver threads or forks exist, removes the race.
 extern "C" {
     fn gethostname(name: *mut c_char, len: usize) -> i32;
 }
@@ -925,9 +903,6 @@ pub fn preload_nss_modules() {
         ai_canonname: std::ptr::null_mut(),
         ai_next: std::ptr::null_mut(),
     };
-    // "localhost" resolves from /etc/hosts and never reaches the later
-    // NSS modules; the machine hostname reaches myhostname, and a
-    // guaranteed miss reaches dns.
     let mut host_buf = [0u8; 256];
     if unsafe { gethostname(host_buf.as_mut_ptr() as *mut c_char, host_buf.len()) } == 0 {
         if let Ok(hostname) = std::ffi::CStr::from_bytes_until_nul(&host_buf) {
@@ -994,8 +969,6 @@ pub fn start_session(
     }
     state.original_stdout = original_stdout;
     state.original_stderr = original_stderr;
-    // 64 KiB pipes block every logging thread while the writer waits on
-    // disk. Best effort: the kernel may refuse past the user's quota.
     unsafe {
         fcntl(stdout_pipe[1], F_SETPIPE_SZ, 1 << 20);
         fcntl(stderr_pipe[1], F_SETPIPE_SZ, 1 << 20);
@@ -1202,7 +1175,6 @@ pub fn read_latest_session_log(logs_root: &Path) -> Result<String, String> {
     }
 }
 
-// ------------------------------------------------------------------- FFI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() {

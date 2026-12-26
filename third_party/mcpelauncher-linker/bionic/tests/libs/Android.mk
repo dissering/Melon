@@ -16,9 +16,6 @@
 
 LOCAL_PATH := $(call my-dir)
 
-# -----------------------------------------------------------------------------
-# Library used by dlext tests - zipped and aligned
-# -----------------------------------------------------------------------------
 include $(CLEAR_VARS)
 bionic_2nd_arch_prefix :=
 include $(LOCAL_PATH)/Android.build.dlext_testzip.mk

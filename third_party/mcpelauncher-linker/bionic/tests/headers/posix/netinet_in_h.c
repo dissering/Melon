@@ -46,7 +46,7 @@ static void netinet_in_h() {
   STRUCT_MEMBER(struct sockaddr_in, struct in_addr, sin_addr);
 
   TYPE(struct in6_addr);
-  STRUCT_MEMBER_ARRAY(struct in6_addr, uint8_t/*[]*/, s6_addr);
+  STRUCT_MEMBER_ARRAY(struct in6_addr, uint8_t , s6_addr);
 
   TYPE(struct sockaddr_in6);
   STRUCT_MEMBER(struct sockaddr_in6, sa_family_t, sin6_family);
@@ -62,7 +62,7 @@ static void netinet_in_h() {
 
   TYPE(struct ipv6_mreq);
   STRUCT_MEMBER(struct ipv6_mreq, struct in6_addr, ipv6mr_multiaddr);
-#if defined(__BIONIC__) // Currently comes from uapi header.
+#if defined(__BIONIC__)
   STRUCT_MEMBER(struct ipv6_mreq, int, ipv6mr_interface);
 #else
   STRUCT_MEMBER(struct ipv6_mreq, unsigned, ipv6mr_interface);

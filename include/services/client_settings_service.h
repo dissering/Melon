@@ -19,7 +19,6 @@ enum class ClientSettingsSource {
   kBundledFile,
   kSafeDefaults,
   kDownloaded,
-  // The server confirmed the cached flags are current.
   kNotModified,
   kCache,
   kEmptyDefaults,
@@ -57,9 +56,6 @@ struct FflagsMergeResult {
   std::string error;
 };
 
-// Loads a flat, optional fflags JSON file underneath caller-provided values.
-// count is the number of file entries added after caller values take
-// precedence.
 FflagsMergeResult LoadAndMergeFflagsFile(const std::filesystem::path& path,
                                          std::string_view base_json);
 
@@ -78,7 +74,7 @@ class ClientSettingsService {
   HttpClient& http_client_;
 };
 
-}  // namespace services
-}  // namespace melon
+}
+}
 
-#endif  // MELON_SERVICES_CLIENT_SETTINGS_SERVICE_H_
+#endif

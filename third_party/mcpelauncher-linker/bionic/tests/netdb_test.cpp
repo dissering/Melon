@@ -24,22 +24,18 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 
-// https://code.google.com/p/android/issues/detail?id=13228
 TEST(netdb, freeaddrinfo_NULL) {
   freeaddrinfo(nullptr);
 }
 
 TEST(netdb, getaddrinfo_NULL_host) {
-  // It's okay for the host argument to be NULL, as long as service isn't.
   addrinfo* ai = nullptr;
   ASSERT_EQ(0, getaddrinfo(nullptr, "smtp", nullptr, &ai));
-  // (sockaddr_in::sin_port and sockaddr_in6::sin6_port overlap.)
   ASSERT_EQ(25U, ntohs(reinterpret_cast<sockaddr_in*>(ai->ai_addr)->sin_port));
   freeaddrinfo(ai);
 }
 
 TEST(netdb, getaddrinfo_NULL_service) {
-  // It's okay for the service argument to be NULL, as long as host isn't.
   addrinfo* ai = nullptr;
   ASSERT_EQ(0, getaddrinfo("localhost", nullptr, nullptr, &ai));
   ASSERT_TRUE(ai != nullptr);
@@ -87,8 +83,6 @@ TEST(netdb, getaddrinfo_hints) {
   addrinfo* ai = nullptr;
   ASSERT_EQ(0, getaddrinfo( "localhost", "9999", &hints, &ai));
   ASSERT_TRUE(ai != nullptr);
-  // In glibc, getaddrinfo() converts ::1 to 127.0.0.1 for localhost,
-  // so one or two addrinfo may be returned.
   addrinfo* tai = ai;
   while (tai != nullptr) {
     ASSERT_EQ(AF_INET, tai->ai_family);
@@ -152,7 +146,6 @@ TEST(netdb, getnameinfo_localhost) {
 }
 
 static void VerifyLocalhostName(const char* name) {
-  // Test possible localhost name and aliases, which depend on /etc/hosts or /system/etc/hosts.
   ASSERT_TRUE(strcmp(name, "localhost") == 0 ||
               strcmp(name, "ip6-localhost") == 0 ||
               strcmp(name, "ip6-loopback") == 0) << name;
@@ -201,7 +194,6 @@ TEST(netdb, gethostbyname_r) {
   ASSERT_EQ(0, result);
   VerifyLocalhost(hp);
 
-  // Change hp->h_addr to test reentrancy.
   hp->h_addr[0] = 0;
 
   hostent hent2;
@@ -223,7 +215,6 @@ TEST(netdb, gethostbyname2_r) {
   ASSERT_EQ(0, result);
   VerifyLocalhost(hp);
 
-  // Change hp->h_addr to test reentrancy.
   hp->h_addr[0] = 0;
 
   hostent hent2;
@@ -252,7 +243,6 @@ TEST(netdb, gethostbyaddr_r) {
   ASSERT_EQ(0, result);
   VerifyLocalhost(hp);
 
-  // Change hp->h_addr to test reentrancy.
   hp->h_addr[0] = 0;
 
   hostent hent2;
@@ -268,7 +258,7 @@ TEST(netdb, gethostbyaddr_r) {
 TEST(netdb, gethostbyname_r_ERANGE) {
   hostent hent;
   hostent *hp;
-  char buf[4]; // Use too small buffer.
+  char buf[4];
   int err;
   int result = gethostbyname_r("localhost", &hent, buf, sizeof(buf), &hp, &err);
   EXPECT_EQ(NETDB_INTERNAL, err);
@@ -279,7 +269,7 @@ TEST(netdb, gethostbyname_r_ERANGE) {
 TEST(netdb, gethostbyname2_r_ERANGE) {
   hostent hent;
   hostent *hp;
-  char buf[4]; // Use too small buffer.
+  char buf[4];
   int err;
   int result = gethostbyname2_r("localhost", AF_INET, &hent, buf, sizeof(buf), &hp, &err);
   EXPECT_EQ(NETDB_INTERNAL, err);
@@ -291,7 +281,7 @@ TEST(netdb, gethostbyaddr_r_ERANGE) {
   in_addr addr = { htonl(0x7f000001) };
   hostent hent;
   hostent *hp;
-  char buf[4]; // Use too small buffer.
+  char buf[4];
   int err;
   int result = gethostbyaddr_r(&addr, sizeof(addr), AF_INET, &hent, buf, sizeof(buf), &hp, &err);
   EXPECT_EQ(NETDB_INTERNAL, err);
@@ -334,25 +324,21 @@ TEST(netdb, gethostbyaddr_r_HOST_NOT_FOUND) {
 }
 
 TEST(netdb, getservbyname) {
-  // smtp is TCP-only, so we know we'll get 25/tcp back.
   servent* s = getservbyname("smtp", nullptr);
   ASSERT_TRUE(s != nullptr);
   ASSERT_STREQ("smtp", s->s_name);
   ASSERT_EQ(25, ntohs(s->s_port));
   ASSERT_STREQ("tcp", s->s_proto);
 
-  // We get the same result by explicitly asking for tcp.
   s = getservbyname("smtp", "tcp");
   ASSERT_TRUE(s != nullptr);
   ASSERT_STREQ("smtp", s->s_name);
   ASSERT_EQ(25, ntohs(s->s_port));
   ASSERT_STREQ("tcp", s->s_proto);
 
-  // And we get a failure if we explicitly ask for udp.
   s = getservbyname("smtp", "udp");
   ASSERT_TRUE(s == nullptr);
 
-  // But there are actually udp services.
   s = getservbyname("echo", "udp");
   ASSERT_TRUE(s != nullptr);
   ASSERT_STREQ("echo", s->s_name);
@@ -361,25 +347,21 @@ TEST(netdb, getservbyname) {
 }
 
 TEST(netdb, getservbyport) {
-  // smtp is TCP-only, so we know we'll get 25/tcp back.
   servent* s = getservbyport(htons(25), nullptr);
   ASSERT_TRUE(s != nullptr);
   ASSERT_STREQ("smtp", s->s_name);
   ASSERT_EQ(25, ntohs(s->s_port));
   ASSERT_STREQ("tcp", s->s_proto);
 
-  // We get the same result by explicitly asking for tcp.
   s = getservbyport(htons(25), "tcp");
   ASSERT_TRUE(s != nullptr);
   ASSERT_STREQ("smtp", s->s_name);
   ASSERT_EQ(25, ntohs(s->s_port));
   ASSERT_STREQ("tcp", s->s_proto);
 
-  // And we get a failure if we explicitly ask for udp.
   s = getservbyport(htons(25), "udp");
   ASSERT_TRUE(s == nullptr);
 
-  // But there are actually udp services.
   s = getservbyport(htons(7), "udp");
   ASSERT_TRUE(s != nullptr);
   ASSERT_STREQ("echo", s->s_name);
@@ -431,7 +413,6 @@ TEST(netdb, endservent_getservent_setservent) {
 }
 
 TEST(netdb, getservbyname_getservent_conflicts) {
-  // Calling getservbyname shouldn't affect getservent's iteration order.
   endservent();
   while (getservent() != nullptr) {
     ASSERT_TRUE(getservbyname("smtp", "tcp") != nullptr);
@@ -439,7 +420,6 @@ TEST(netdb, getservbyname_getservent_conflicts) {
 }
 
 TEST(netdb, getservbyport_getservent_conflicts) {
-  // Calling getservbyport shouldn't affect getservent's iteration order.
   endservent();
   while (getservent() != nullptr) {
     ASSERT_TRUE(getservbyport(htons(25), "tcp") != nullptr);

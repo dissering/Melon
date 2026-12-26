@@ -163,7 +163,6 @@ int forkpty(int* amaster, char* name, const termios* t, const winsize* ws) {
   }
 
   if (pid == 0) {
-    // Child.
     *amaster = -1;
     close(master);
     if (login_tty(slave) == -1) {
@@ -172,7 +171,6 @@ int forkpty(int* amaster, char* name, const termios* t, const winsize* ws) {
     return 0;
   }
 
-  // Parent.
   *amaster = master;
   close(slave);
   return pid;

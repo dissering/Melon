@@ -1,4 +1,3 @@
-/* $NetBSD: reallocarr.c,v 1.5 2015/08/20 22:27:49 kamil Exp $ */
 
 /*-
  * Copyright (c) 2015 Joerg Sonnenberger <joerg@NetBSD.org>.
@@ -38,7 +37,6 @@ __RCSID("$NetBSD: reallocarr.c,v 1.5 2015/08/20 22:27:49 kamil Exp $");
 
 #include "namespace.h"
 #include <errno.h>
-/* Old POSIX has SIZE_MAX in limits.h */
 #include <limits.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -70,12 +68,6 @@ reallocarr(void *ptr, size_t number, size_t size)
 		return 0;
 	}
 
-	/*
-	 * Try to avoid division here.
-	 *
-	 * It isn't possible to overflow during multiplication if neither
-	 * operand uses any of the most significant half of the bits.
-	 */
 	if (__predict_false((number|size) >= SQRT_SIZE_MAX &&
 	                    number > SIZE_MAX / size)) {
 		errno = saved_errno;

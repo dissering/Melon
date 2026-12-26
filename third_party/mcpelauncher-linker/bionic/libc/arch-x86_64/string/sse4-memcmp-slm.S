@@ -428,9 +428,6 @@ L(L2_L3_unaligned_128bytes_loop):
 	add	%rdx, %rdi
 	BRANCH_TO_JMPTBL_ENTRY(L(table_64bytes), %rdx, 4)
 
-/*
- * This case is for machines which are sensitive for unaligned instructions.
- */
 	ALIGN (4)
 L(2aligned):
 	cmp	$128, %rdx
@@ -856,7 +853,6 @@ L(0bytes):
 	ret
 
 #ifndef USE_AS_WMEMCMP
-/* unreal case for wmemcmp */
 	ALIGN (4)
 L(65bytes):
 	movdqu	-65(%rdi), %xmm1
@@ -1103,7 +1099,6 @@ L(20bytes):
 	ret
 
 #ifndef USE_AS_WMEMCMP
-/* unreal cases for wmemcmp */
 	ALIGN (4)
 L(69bytes):
 	movdqu	-69(%rsi), %xmm1
@@ -1250,7 +1245,6 @@ L(24bytes):
 	ret
 
 #ifndef USE_AS_WMEMCMP
-/* unreal cases for wmemcmp */
 	ALIGN (4)
 L(73bytes):
 	movdqu	-73(%rsi), %xmm1
@@ -1407,7 +1401,6 @@ L(28bytes):
 	ret
 
 #ifndef USE_AS_WMEMCMP
-/* unreal cases for wmemcmp */
 	ALIGN (4)
 L(77bytes):
 	movdqu	-77(%rsi), %xmm1
@@ -1565,9 +1558,6 @@ L(32bytes):
 	xor	%eax, %eax
 	ret
 
-/*
- * Aligned 8 bytes to avoid 2 branch "taken" in one 16 alinged code block.
- */
 	ALIGN (3)
 L(less16bytes):
 	movsbq	%dl, %rdx
@@ -1584,7 +1574,6 @@ L(diffin8bytes):
 	shr	$32, %rax
 
 #ifdef USE_AS_WMEMCMP
-/* for wmemcmp */
 	cmp	%eax, %ecx
 	jne	L(diffin4bytes)
 	xor	%eax, %eax
@@ -1606,7 +1595,6 @@ L(diffin2bytes):
 	ret
 #else
 
-/* for wmemcmp */
 	mov	$1, %eax
 	jl	L(nequal_bigger)
 	neg	%eax

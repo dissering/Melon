@@ -35,9 +35,6 @@ union WriteProtectedContents {
   BIONIC_DISALLOW_COPY_AND_ASSIGN(WriteProtectedContents);
 } __attribute__((aligned(PAGE_SIZE)));
 
-// Write protected wrapper class that aligns its contents to a page boundary,
-// and sets the memory protection to be non-writable, except when being modified
-// explicitly.
 template <typename T>
 class WriteProtected {
   static_assert(sizeof(T) < PAGE_SIZE,
@@ -49,8 +46,6 @@ class WriteProtected {
   int set_protection(int prot) {
     auto addr = &contents;
 #if __has_feature(hwaddress_sanitizer)
-    // The mprotect system call does not currently untag pointers, so do it
-    // ourselves.
     addr = untag_address(addr);
 #endif
     return mprotect(reinterpret_cast<void*>(addr), PAGE_SIZE, prot);
@@ -61,8 +56,6 @@ class WriteProtected {
   BIONIC_DISALLOW_COPY_AND_ASSIGN(WriteProtected);
 
   void initialize() {
-    // Not strictly necessary, but this will hopefully segfault if we initialize
-    // multiple times by accident.
     memset(&contents, 0, sizeof(contents));
 
     if (set_protection(PROT_READ)) {

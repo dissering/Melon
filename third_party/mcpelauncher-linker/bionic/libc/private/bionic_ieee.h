@@ -1,5 +1,3 @@
-/*	$OpenBSD: ieee.h,v 1.4 2011/11/08 17:06:51 deraadt Exp $	*/
-/*	$NetBSD: ieee.h,v 1.2 2001/02/21 17:43:50 bjh21 Exp $	*/
 
 /*
  * Copyright (c) 1992, 1993
@@ -81,7 +79,6 @@ struct ieee_double {
 
 #if defined(__LP64__)
 
-/* 64-bit Android uses ld128 long doubles. */
 
 #define EXT_EXPBITS	15
 #define EXT_FRACHBITS	16
@@ -115,4 +112,4 @@ struct ieee_ext {
 
 __END_DECLS
 
-#endif /* _MACHINE_IEEE_H_ */
+#endif

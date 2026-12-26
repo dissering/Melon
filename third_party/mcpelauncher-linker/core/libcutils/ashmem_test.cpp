@@ -128,7 +128,6 @@ TEST(AshmemTest, FileOperationsTest) {
     unique_fd fd;
     void* region;
 
-    // Allocate a 4-page buffer, but leave page-sized holes on either side
     constexpr size_t size = PAGE_SIZE * 4;
     constexpr size_t dataSize = PAGE_SIZE * 2;
     constexpr size_t holeSize = PAGE_SIZE;
@@ -142,20 +141,9 @@ TEST(AshmemTest, FileOperationsTest) {
     constexpr off_t dataStart = holeSize;
     constexpr off_t dataEnd = dataStart + dataSize;
 
-    // The sequence of seeks below looks something like this:
-    //
-    // [    ][data][data][    ]
-    // --^                          lseek(99, SEEK_SET)
-    //   ------^                    lseek(dataStart, SEEK_CUR)
-    // ------^                      lseek(0, SEEK_DATA)
-    //       ------------^          lseek(dataStart, SEEK_HOLE)
-    //                      ^--     lseek(-99, SEEK_END)
-    //                ^------       lseek(-dataStart, SEEK_CUR)
     const struct {
-        // lseek() parameters
         off_t offset;
         int whence;
-        // Expected lseek() return value
         off_t ret;
     } seeks[] = {
         {99, SEEK_SET, 99},         {dataStart, SEEK_CUR, dataStart + 99},

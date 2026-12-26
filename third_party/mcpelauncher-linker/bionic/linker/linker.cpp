@@ -53,7 +53,6 @@
 #include <bionic/pthread_internal.h>
 #endif
 
-// Private C library headers.
 
 #include "linker.h"
 #include "linker_block_allocator.h"
@@ -140,7 +139,6 @@ static const char* const kAsanDefaultLdPaths[] = {
   nullptr
 };
 
-// Is ASAN enabled?
 static bool g_is_asan = false;
 
 static CFIShadowWriter g_cfi_shadow;
@@ -158,7 +156,6 @@ static bool is_system_library(const std::string& realpath) {
   return false;
 }
 
-// Checks if the file exists and not a directory.
 static bool file_exists(const char* path) {
   struct stat s;
 
@@ -170,16 +167,7 @@ static bool file_exists(const char* path) {
 }
 
 static std::string resolve_soname(const std::string& name) {
-  // We assume that soname equals to basename here
 
-  // TODO(dimitry): consider having honest absolute-path -> soname resolution
-  // note that since we might end up refusing to load this library because
-  // it is not in shared libs list we need to get the soname without actually loading
-  // the library.
-  //
-  // On the other hand there are several places where we already assume that
-  // soname == basename in particular for any not-loaded library mentioned
-  // in DT_NEEDED list.
   return basename(name.c_str());
 }
 
@@ -194,8 +182,6 @@ static bool maybe_accessible_via_namespace_links(android_namespace_t* ns, const 
   return false;
 }
 
-// TODO(dimitry): The grey-list is a workaround for http://b/26394120 ---
-// gradually remove libraries from this list until it is gone.
 static bool is_greylisted(android_namespace_t* ns, const char* name, const soinfo* needed_by) {
   static const char* const kLibraryGreyList[] = {
     "libandroid_runtime.so",
@@ -214,21 +200,15 @@ static bool is_greylisted(android_namespace_t* ns, const char* name, const soinf
     nullptr
   };
 
-  // If you're targeting N, you don't get the greylist.
   if (g_greylist_disabled || get_application_target_sdk_version() >= 24) {
     return false;
   }
 
-  // if the library needed by a system library - implicitly assume it
-  // is greylisted unless it is in the list of shared libraries for one or
-  // more linked namespaces
   if (needed_by != nullptr && is_system_library(needed_by->get_realpath())) {
     return !maybe_accessible_via_namespace_links(ns, name);
   }
 
-  // if this is an absolute path - make sure it points to /system/lib(64)
   if (name[0] == '/' && dirname(name) == kSystemLibDir) {
-    // and reduce the path to basename
     name = basename(name);
   }
 
@@ -240,29 +220,17 @@ static bool is_greylisted(android_namespace_t* ns, const char* name, const soinf
 
   return false;
 }
-// END OF WORKAROUND
 
-// Workaround for dlopen(/system/lib(64)/<soname>) when .so is in /apex. http://b/121248172
-/**
- * Translate /system path to /apex path if needed
- * The workaround should work only when targetSdkVersion < Q.
- *
- * param out_name_to_apex pointing to /apex path
- * return true if translation is needed
- */
 static bool translateSystemPathToApexPath(const char* name, std::string* out_name_to_apex) {
   static const char* const kSystemToArtApexLibs[] = {
     "libicuuc.so",
     "libicui18n.so",
   };
-  // New mapping for new apex should be added below
 
-  // Nothing to do if target sdk version is Q or above
   if (get_application_target_sdk_version() >= 29) {
     return false;
   }
 
-  // If the path isn't /system/lib, there's nothing to do.
   if (name == nullptr || dirname(name) != kSystemLibDir) {
     return false;
   }
@@ -278,20 +246,17 @@ static bool translateSystemPathToApexPath(const char* name, std::string* out_nam
 
   return false;
 }
-// End Workaround for dlopen(/system/lib/<soname>) when .so is in /apex.
 
 static std::vector<std::string> g_ld_preload_names;
 
 static void notify_gdb_of_load(soinfo* info) {
   if (info->is_linker() || info->is_main_executable()) {
-    // gdb already knows about the linker and the main executable.
     return;
   }
 
   link_map* map = &(info->link_map_head);
 
   map->l_addr = info->load_bias;
-  // link_map l_name field is not const.
   map->l_name = const_cast<char*>(info->get_realpath());
   map->l_ld = info->dynamic;
 
@@ -351,7 +316,6 @@ static void soinfo_free(soinfo* si) {
     if (!si->is_mapped_by_caller()) {
       munmap(reinterpret_cast<void*>(si->base), si->size);
     } else {
-      // remap the region as PROT_NONE, MAP_ANONYMOUS | MAP_NORESERVE
       mmap(reinterpret_cast<void*>(si->base), si->size, PROT_NONE,
            MAP_FIXED | MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
     }
@@ -363,7 +327,6 @@ static void soinfo_free(soinfo* si) {
     async_safe_fatal("soinfo=%p is not in soinfo_list (double unload?)", si);
   }
 
-  // clear links to/from si
   si->remove_all_links();
 
   si->~soinfo();
@@ -384,11 +347,7 @@ static void parse_LD_LIBRARY_PATH(const char* path) {
 }
 
 static bool realpath_fd(int fd, std::string* realpath) {
-  // proc_self_fd needs to be large enough to hold "/proc/self/fd/" plus an
-  // integer, plus the NULL terminator.
   char proc_self_fd[32];
-  // We want to statically allocate this large buffer so that we don't grow
-  // the stack by too much.
   static char buf[PATH_MAX];
 
 #if __APPLE__
@@ -419,8 +378,6 @@ static bool realpath_fd(int fd, std::string* realpath) {
 }
 
 #if 0
-// Returns the address of the current thread's copy of a TLS module. If the current thread doesn't
-// have a copy yet, allocate one on-demand if should_alloc is true, and return nullptr otherwise.
 static inline void* get_tls_block_for_this_thread(const soinfo_tls* si_tls, bool should_alloc) {
   const TlsModule& tls_mod = get_tls_module(si_tls->module_id);
   if (tls_mod.static_offset != SIZE_MAX) {
@@ -440,12 +397,6 @@ static inline void* get_tls_block_for_this_thread(const soinfo_tls* si_tls, bool
 
 #if defined(__arm__)
 
-// For a given PC, find the .so that it belongs to.
-// Returns the base address of the .ARM.exidx section
-// for that .so, and the number of 8-byte entries
-// in that section (via *pcount).
-//
-// Intended to be called by libc's __gnu_Unwind_Find_exidx().
 _Unwind_Ptr do_dl_unwind_find_exidx(_Unwind_Ptr pc, int* pcount) {
   if (soinfo* si = find_containing_library(reinterpret_cast<void*>(pc))) {
     *pcount = si->ARM_exidx_count;
@@ -457,8 +408,6 @@ _Unwind_Ptr do_dl_unwind_find_exidx(_Unwind_Ptr pc, int* pcount) {
 
 #endif
 
-// Here, we only have to provide a callback to iterate across all the
-// loaded libraries. gcc_eh does the rest.
 int do_dl_iterate_phdr(int (*cb)(dl_phdr_info* info, size_t size, void* data), void* data) {
   int rv = 0;
   for (soinfo* si = solist_get_head(); si != nullptr; si = si->next) {
@@ -473,7 +422,7 @@ int do_dl_iterate_phdr(int (*cb)(dl_phdr_info* info, size_t size, void* data), v
 #if 0
     if (soinfo_tls* tls_module = si->get_tls()) {
       dl_info.dlpi_tls_modid = tls_module->module_id;
-      dl_info.dlpi_tls_data = get_tls_block_for_this_thread(tls_module, /*should_alloc=*/false);
+      dl_info.dlpi_tls_data = get_tls_block_for_this_thread(tls_module,  false);
     } else {
 #endif
       dl_info.dlpi_tls_modid = 0;
@@ -496,7 +445,7 @@ ProtectedDataGuard::ProtectedDataGuard() {
     protect_data(PROT_READ | PROT_WRITE);
   }
 
-  if (ref_count_ == 0) { // overflow
+  if (ref_count_ == 0) {
     async_safe_fatal("Too many nested calls to dlopen()");
   }
 }
@@ -516,7 +465,6 @@ void ProtectedDataGuard::protect_data(int protection) {
 
 size_t ProtectedDataGuard::ref_count_ = 0;
 
-// Each size has it's own allocator.
 template<size_t size>
 class SizeBasedAllocator {
  public:
@@ -626,7 +574,6 @@ class LoadTask {
     is_dt_needed_ = is_dt_needed;
   }
 
-  // returns the namespace from where we need to start loading this.
   const android_namespace_t* get_start_from() const {
     return start_from_;
   }
@@ -663,7 +610,6 @@ class LoadTask {
     si_->phnum = elf_reader.phdr_count();
     si_->phdr = elf_reader.loaded_phdr();
 
-    // Apply hooks before loading the library
     auto extinfo = this->get_extinfo();
     if(extinfo && extinfo->flags & ANDROID_DLEXT_MCPELAUNCHER_HOOKS) {
       for(auto hook = extinfo->mcpelauncher_hooks; hook->name; hook++) {
@@ -703,9 +649,7 @@ class LoadTask {
   bool close_fd_;
   off64_t file_offset_;
   std::unordered_map<const soinfo*, ElfReader>* elf_readers_map_;
-  // TODO(dimitry): needed by workaround for http://b/26394120 (the grey-list)
   bool is_dt_needed_;
-  // END OF WORKAROUND
   const android_namespace_t* const start_from_;
 
   DISALLOW_IMPLICIT_CONSTRUCTORS(LoadTask);
@@ -726,15 +670,6 @@ enum walk_action_result_t : uint32_t {
   kWalkSkip = 2
 };
 
-// This function walks down the tree of soinfo dependencies
-// in breadth-first order and
-//   * calls action(soinfo* si) for each node, and
-//   * terminates walk if action returns kWalkStop
-//   * skips children of the node if action
-//     return kWalkSkip
-//
-// walk_dependencies_tree returns false if walk was terminated
-// by the action and true otherwise.
 template<typename F>
 static bool walk_dependencies_tree(soinfo* root_soinfo, F action) {
   SoinfoLinkedList visit_list;
@@ -798,11 +733,6 @@ static const ElfW(Sym)* dlsym_handle_lookup_impl(android_namespace_t* ns,
   return result;
 }
 
-/* This is used by dlsym(3) to performs a global symbol lookup. If the
-   start value is null (for RTLD_DEFAULT), the search starts at the
-   beginning of the global solist. Otherwise the search starts at the
-   specified soinfo (for RTLD_NEXT).
- */
 static const ElfW(Sym)* dlsym_linear_lookup(android_namespace_t* ns,
                                             const char* name,
                                             const version_info* vi,
@@ -827,9 +757,6 @@ static const ElfW(Sym)* dlsym_linear_lookup(android_namespace_t* ns,
   const ElfW(Sym)* s = nullptr;
   for (auto it = start, end = soinfo_list.end(); it != end; ++it) {
     soinfo* si = *it;
-    // Do not skip RTLD_LOCAL libraries in dlsym(RTLD_DEFAULT, ...)
-    // if the library is opened by application with target api level < M.
-    // See http://b/21565766
     if ((si->get_rtld_flags() & RTLD_GLOBAL) == 0 && si->get_target_sdk_version() >= 23) {
       continue;
     }
@@ -841,7 +768,6 @@ static const ElfW(Sym)* dlsym_linear_lookup(android_namespace_t* ns,
     }
   }
 
-  // If not found - use dlsym_handle_lookup_impl for caller's local_group
   if (s == nullptr && caller != nullptr) {
     soinfo* local_group_root = caller->get_local_group_root();
 
@@ -861,35 +787,20 @@ static const ElfW(Sym)* dlsym_linear_lookup(android_namespace_t* ns,
   return s;
 }
 
-// This is used by dlsym(3).  It performs symbol lookup only within the
-// specified soinfo object and its dependencies in breadth first order.
 static const ElfW(Sym)* dlsym_handle_lookup(soinfo* si,
                                             soinfo** found,
                                             const char* name,
                                             const version_info* vi) {
-  // According to man dlopen(3) and posix docs in the case when si is handle
-  // of the main executable we need to search not only in the executable and its
-  // dependencies but also in all libraries loaded with RTLD_GLOBAL.
-  //
-  // Since RTLD_GLOBAL is always set for the main executable and all dt_needed shared
-  // libraries and they are loaded in breath-first (correct) order we can just execute
-  // dlsym(RTLD_DEFAULT, ...); instead of doing two stage lookup.
   if (si == solist_get_somain()) {
     return dlsym_linear_lookup(&g_default_namespace, name, vi, found, nullptr, RTLD_DEFAULT);
   }
 
   SymbolName symbol_name(name);
-  // note that the namespace is not the namespace associated with caller_addr
-  // we use ns associated with root si intentionally here. Using caller_ns
-  // causes problems when user uses dlopen_ext to open a library in the separate
-  // namespace and then calls dlsym() on the handle.
   return dlsym_handle_lookup_impl(si->get_primary_namespace(), si, nullptr, found, symbol_name, vi);
 }
 
 soinfo* find_containing_library(const void* p) {
   if(!p) return solist_get_somain();
-  // Addresses within a library may be tagged if they point to globals. Untag
-  // them so that the bounds check succeeds.
   ElfW(Addr) address = reinterpret_cast<ElfW(Addr)>(untag_address(p));
   for (soinfo* si = solist_get_head(); si != nullptr; si = si->next) {
     if (address < si->base || address - si->base >= si->size) {
@@ -936,7 +847,6 @@ bool ZipArchiveCache::get_or_open(const char* zip_path, ZipArchiveHandle* handle
   }
 
   if (OpenArchiveFd(fd, "", handle) != 0) {
-    // invalid zip-file (?)
     CloseArchive(*handle);
     return false;
   }
@@ -962,10 +872,6 @@ static int open_library_in_zipfile(ZipArchiveCache* zip_archive_cache,
   const char* const path = normalized_path.c_str();
   TRACE("Trying zip file open from path \"%s\" -> normalized \"%s\"", input_path, path);
 
-  // Treat an '!/' separator inside a path as the separator between the name
-  // of the zip file on disk and the subdirectory to search within it.
-  // For example, if path is "foo.zip!/bar/bas/x.so", then we search for
-  // "bar/bas/x.so" within "foo.zip".
   const char* const separator = strstr(path, kZipFileSeparator);
   if (separator == nullptr) {
     return -1;
@@ -988,7 +894,6 @@ static int open_library_in_zipfile(ZipArchiveCache* zip_archive_cache,
 
   ZipArchiveHandle handle;
   if (!zip_archive_cache->get_or_open(zip_path, &handle)) {
-    // invalid zip-file (?)
     close(fd);
     return -1;
   }
@@ -996,12 +901,10 @@ static int open_library_in_zipfile(ZipArchiveCache* zip_archive_cache,
   ZipEntry entry;
 
   if (FindEntry(handle, file_path, &entry) != 0) {
-    // Entry was not found.
     close(fd);
     return -1;
   }
 
-  // Check if it is properly stored
   if (entry.method != kCompressStored || (entry.offset % PAGE_SIZE) != 0) {
     close(fd);
     return -1;
@@ -1082,7 +985,6 @@ static int open_library(android_namespace_t* ns,
                         off64_t* file_offset, std::string* realpath) {
   TRACE("[ opening %s from namespace %s ]", name, ns->get_name());
 
-  // If the name contains a slash, we should attempt to open it directly and not search the paths.
   if (strchr(name, '/') != nullptr) {
     int fd = -1;
 
@@ -1107,11 +1009,9 @@ static int open_library(android_namespace_t* ns,
     return fd;
   }
 
-  // Otherwise we try LD_LIBRARY_PATH first, and fall back to the default library path
   int fd = open_library_on_paths(zip_archive_cache, name, file_offset, ns->get_ld_library_paths(), realpath);
   if (fd == -1 && needed_by != nullptr) {
     fd = open_library_on_paths(zip_archive_cache, name, file_offset, needed_by->get_dt_runpath(), realpath);
-    // Check if the library is accessible
     if (fd != -1 && !ns->is_accessible(*realpath)) {
       close(fd);
       fd = -1;
@@ -1139,7 +1039,6 @@ int open_executable(const char* path, off64_t* file_offset, std::string* realpat
 
 const char* fix_dt_needed(const char* dt_needed, const char* sopath __unused) {
 #if !defined(__LP64__)
-  // Work around incorrect DT_NEEDED entries for old apps: http://b/21364029
   int app_target_api_level = get_application_target_sdk_version();
   if (app_target_api_level < 23) {
     const char* bname = basename(dt_needed);
@@ -1254,8 +1153,6 @@ static bool load_library(android_namespace_t* ns,
     return false;
   }
 
-  // Check for symlink and other situations where
-  // file can have different names, unless ANDROID_DLEXT_FORCE_LOAD is set
   if (extinfo == nullptr || (extinfo->flags & ANDROID_DLEXT_FORCE_LOAD) == 0) {
     soinfo* si = nullptr;
     if (find_loaded_library_by_inode(ns, file_stat, file_offset, search_linked_namespaces, &si)) {
@@ -1279,16 +1176,10 @@ static bool load_library(android_namespace_t* ns,
     return false;
   }
 
-  // do not check accessibility using realpath if fd is located on tmpfs
-  // this enables use of memfd_create() for apps
   if ((fs_stat.f_type != TMPFS_MAGIC) && (!ns->is_accessible(realpath))) {
-    // TODO(dimitry): workaround for http://b/26394120 - the grey-list
 
-    // TODO(dimitry) before O release: add a namespace attribute to have this enabled
-    // only for classloader-namespaces
     const soinfo* needed_by = task->is_dt_needed() ? task->get_needed_by() : nullptr;
     if (is_greylisted(ns, name, needed_by)) {
-      // print warning only if needed by non-system library
       if (needed_by == nullptr || !is_system_library(needed_by->get_realpath())) {
         const soinfo* needed_or_dlopened_by = task->get_needed_by();
         const char* sopath = needed_or_dlopened_by == nullptr ? "(unknown)" :
@@ -1301,7 +1192,6 @@ static bool load_library(android_namespace_t* ns,
         add_dlwarning(sopath, "unauthorized access to",  name);
       }
     } else {
-      // do not load libraries if they are not accessible for the specified namespace.
       const char* needed_or_dlopened_by = task->get_needed_by() == nullptr ?
                                           "(unknown)" :
                                           task->get_needed_by()->get_realpath();
@@ -1309,7 +1199,6 @@ static bool load_library(android_namespace_t* ns,
       DL_OPEN_ERR("library \"%s\" needed or dlopened by \"%s\" is not accessible for the namespace \"%s\"",
              name, needed_or_dlopened_by, ns->get_name());
 
-      // do not print this if a library is in the list of shared libraries for linked namespaces
       if (!maybe_accessible_via_namespace_links(ns, name)) {
         PRINT("library \"%s\" (\"%s\") needed or dlopened by \"%s\" is not accessible for the"
               " namespace: [name=\"%s\", ld_library_paths=\"%s\", default_library_paths=\"%s\","
@@ -1323,7 +1212,6 @@ static bool load_library(android_namespace_t* ns,
       }
       return false;
     }
-//#ifdef __linux__
   }
 #endif
 
@@ -1334,17 +1222,12 @@ static bool load_library(android_namespace_t* ns,
 
   task->set_soinfo(si);
 
-  // Read the ELF header and some of the segments.
   if (!task->read(realpath.c_str(), file_stat.st_size)) {
     soinfo_free(si);
     task->set_soinfo(nullptr);
     return false;
   }
 
-  // find and set DT_RUNPATH and dt_soname
-  // Note that these field values are temporary and are
-  // going to be overwritten on soinfo::prelink_image
-  // with values from PT_LOAD segments.
   const ElfReader& elf_reader = task->get_elf_reader();
   for (const ElfW(Dyn)* d = elf_reader.dynamic(); d->d_tag != DT_NULL; ++d) {
     if (d->d_tag == DT_RUNPATH) {
@@ -1356,9 +1239,6 @@ static bool load_library(android_namespace_t* ns,
   }
 
 #if !defined(__ANDROID__)
-  // Bionic on the host currently uses some Android prebuilts, which don't set
-  // DT_RUNPATH with any relative paths, so they can't find their dependencies.
-  // b/118058804
   if (si->get_dt_runpath().empty()) {
     si->set_dt_runpath("$ORIGIN/../lib64:$ORIGIN/lib64");
   }
@@ -1411,7 +1291,6 @@ static bool load_library(android_namespace_t* ns,
          "open_library with realpath=%s",
          ns->get_name(), name, rtld_flags, search_linked_namespaces, realpath.c_str());
 
-  // Open the file.
   int fd = open_library(ns, zip_archive_cache, name, needed_by, &file_offset, &realpath);
   if (fd == -1) {
     if (task->is_dt_needed()) {
@@ -1449,14 +1328,12 @@ static bool find_loaded_library_by_soname(android_namespace_t* ns,
   });
 }
 
-// Returns true if library was found and false otherwise
 static bool find_loaded_library_by_soname(android_namespace_t* ns,
                                          const char* name,
                                          bool search_linked_namespaces,
                                          soinfo** candidate) {
   *candidate = nullptr;
 
-  // Ignore filename with path.
   if (strchr(name, '/') != nullptr) {
     return false;
   }
@@ -1464,7 +1341,6 @@ static bool find_loaded_library_by_soname(android_namespace_t* ns,
   bool found = find_loaded_library_by_soname(ns, name, candidate);
 
   if (!found && search_linked_namespaces) {
-    // if a library was not found - look into linked namespaces
     for (auto& link : ns->linked_namespaces()) {
       if (!link.is_accessible(name)) {
         continue;
@@ -1497,14 +1373,12 @@ static bool find_library_in_linked_namespace(const android_namespace_link_t& nam
   }
 
   if (!namespace_link.is_accessible(soname.c_str())) {
-    // the library is not accessible via namespace_link
     LD_LOG(kLogDlopen,
            "find_library_in_linked_namespace(ns=%s, task=%s): Not accessible (soname=%s)",
            ns->get_name(), task->get_name(), soname.c_str());
     return false;
   }
 
-  // if library is already loaded - return it
   if (loaded) {
     LD_LOG(kLogDlopen, "find_library_in_linked_namespace(ns=%s, task=%s): Already loaded",
            ns->get_name(), task->get_name());
@@ -1512,8 +1386,6 @@ static bool find_library_in_linked_namespace(const android_namespace_link_t& nam
     return true;
   }
 
-  // returning true with empty soinfo means that the library is okay to be
-  // loaded in the namespace but has not yet been loaded there before.
   LD_LOG(kLogDlopen, "find_library_in_linked_namespace(ns=%s, task=%s): Ok to load", ns->get_name(),
          task->get_name());
   task->set_soinfo(nullptr);
@@ -1536,8 +1408,6 @@ static bool find_library_internal(android_namespace_t* ns,
     return true;
   }
 
-  // Library might still be loaded, the accurate detection
-  // of this fact is done by load_library.
   TRACE("[ \"%s\" find_loaded_library_by_soname failed (*candidate=%s@%p). Trying harder... ]",
         task->get_name(), candidate == nullptr ? "n/a" : candidate->get_realpath(), candidate);
 
@@ -1545,12 +1415,7 @@ static bool find_library_internal(android_namespace_t* ns,
     return true;
   }
 
-  // TODO(dimitry): workaround for http://b/26394120 (the grey-list)
   if (ns->is_greylist_enabled() && is_greylisted(ns, task->get_name(), task->get_needed_by())) {
-    // For the libs in the greylist, switch to the default namespace and then
-    // try the load again from there. The library could be loaded from the
-    // default namespace or from another namespace (e.g. runtime) that is linked
-    // from the default namespace.
     LD_LOG(kLogDlopen,
            "find_library_internal(ns=%s, task=%s): Greylisted library - trying namespace %s",
            ns->get_name(), task->get_name(), g_default_namespace.get_name());
@@ -1560,25 +1425,14 @@ static bool find_library_internal(android_namespace_t* ns,
       return true;
     }
   }
-  // END OF WORKAROUND
 
   if (search_linked_namespaces) {
-    // if a library was not found - look into linked namespaces
-    // preserve current dlerror in the case it fails.
     DlErrorRestorer dlerror_restorer;
     LD_LOG(kLogDlopen, "find_library_internal(ns=%s, task=%s): Trying %zu linked namespaces",
            ns->get_name(), task->get_name(), ns->linked_namespaces().size());
     for (auto& linked_namespace : ns->linked_namespaces()) {
       if (find_library_in_linked_namespace(linked_namespace, task)) {
         if (task->get_soinfo() == nullptr) {
-          // try to load the library - once namespace boundary is crossed
-          // we need to load a library within separate load_group
-          // to avoid using symbols from foreign namespace while.
-          //
-          // However, actual linking is deferred until when the global group
-          // is fully identified and is applied to all namespaces.
-          // Otherwise, the libs in the linked namespace won't get symbols from
-          // the global group.
           if (load_library(linked_namespace.linked_namespace(), task, zip_archive_cache, load_tasks, rtld_flags, false)) {
             LD_LOG(
                 kLogDlopen, "find_library_internal(ns=%s, task=%s): Found in linked namespace %s",
@@ -1586,7 +1440,6 @@ static bool find_library_internal(android_namespace_t* ns,
             return true;
           }
         } else {
-          // lib is already loaded
           return true;
         }
       }
@@ -1601,8 +1454,6 @@ static void soinfo_unload(soinfo* si);
 static void shuffle(std::vector<LoadTask*>* v) {
 #if 0
   if (is_first_stage_init()) {
-    // arc4random* is not available in first stage init because /dev/random
-    // hasn't yet been created.
     return;
   }
   for (size_t i = 0, size = v->size(); i < size; ++i) {
@@ -1613,10 +1464,6 @@ static void shuffle(std::vector<LoadTask*>* v) {
 #endif
 }
 
-// add_as_children - add first-level loaded libraries (i.e. library_names[], but
-// not their transitive dependencies) as children of the start_with library.
-// This is false when find_libraries is called for dlopen(), when newly loaded
-// libraries must form a disjoint tree.
 bool find_libraries(android_namespace_t* ns,
                     soinfo* start_with,
                     const char* const library_names[],
@@ -1629,7 +1476,6 @@ bool find_libraries(android_namespace_t* ns,
                     bool add_as_children,
                     bool search_linked_namespaces,
                     std::vector<android_namespace_t*>* namespaces) {
-  // Step 0: prepare.
   std::unordered_map<const soinfo*, ElfReader> readers_map;
   LoadTaskList load_tasks;
 
@@ -1638,12 +1484,6 @@ bool find_libraries(android_namespace_t* ns,
     load_tasks.push_back(LoadTask::create(name, start_with, ns, &readers_map));
   }
 
-  // If soinfos array is null allocate one on stack.
-  // The array is needed in case of failure; for example
-  // when library_names[] = {libone.so, libtwo.so} and libone.so
-  // is loaded correctly but libtwo.so failed for some reason.
-  // In this case libone.so should be unloaded on return.
-  // See also implementation of failure_guard below.
 
   if (soinfos == nullptr) {
     size_t soinfos_size = sizeof(soinfo*)*library_names_count;
@@ -1651,7 +1491,6 @@ bool find_libraries(android_namespace_t* ns,
     memset(soinfos, 0, soinfos_size);
   }
 
-  // list of libraries to link - see step 2.
   size_t soinfos_count = 0;
 
   auto scope_guard = android::base::make_scope_guard([&]() {
@@ -1662,8 +1501,6 @@ bool find_libraries(android_namespace_t* ns,
 
   ZipArchiveCache zip_archive_cache;
 
-  // Step 1: expand the list of load_tasks to include
-  // all DT_NEEDED libraries (do not load them just yet)
   for (size_t i = 0; i<load_tasks.size(); ++i) {
     LoadTask* task = load_tasks[i];
     soinfo* needed_by = task->get_needed_by();
@@ -1675,10 +1512,6 @@ bool find_libraries(android_namespace_t* ns,
     LD_LOG(kLogDlopen, "find_libraries(ns=%s): task=%s, is_dt_needed=%d", ns->get_name(),
            task->get_name(), is_dt_needed);
 
-    // Note: start from the namespace that is stored in the LoadTask. This namespace
-    // is different from the current namespace when the LoadTask is for a transitive
-    // dependency and the lib that created the LoadTask is not found in the
-    // current namespace but in one of the linked namespace.
     if (!find_library_internal(const_cast<android_namespace_t*>(task->get_start_from()),
                                task,
                                &zip_archive_cache,
@@ -1694,8 +1527,6 @@ bool find_libraries(android_namespace_t* ns,
       needed_by->add_child(si);
     }
 
-    // When ld_preloads is not null, the first
-    // ld_preloads_count libs are in fact ld_preloads.
     if (ld_preloads != nullptr && soinfos_count < ld_preloads_count) {
       ld_preloads->push_back(si);
     }
@@ -1705,7 +1536,6 @@ bool find_libraries(android_namespace_t* ns,
     }
   }
 
-  // Step 2: Load libraries in random order (see b/24047022)
   LoadTaskList load_list;
   for (auto&& task : load_tasks) {
     soinfo* si = task->get_soinfo();
@@ -1723,12 +1553,9 @@ bool find_libraries(android_namespace_t* ns,
     reserved_address_recursive = extinfo->flags & ANDROID_DLEXT_RESERVED_ADDRESS_RECURSIVE;
   }
   if (!reserved_address_recursive) {
-    // Shuffle the load order in the normal case, but not if we are loading all
-    // the libraries to a reserved address range.
     shuffle(&load_list);
   }
 
-  // Set up address space parameters.
   address_space_params extinfo_params, default_params;
   size_t relro_fd_offset = 0;
   if (extinfo) {
@@ -1750,7 +1577,6 @@ bool find_libraries(android_namespace_t* ns,
     }
   }
 
-  // Step 3: pre-link all DT_NEEDED libraries in breadth first order.
   for (auto&& task : load_tasks) {
     soinfo* si = task->get_soinfo();
     if (!si->is_linked() && !si->prelink_image()) {
@@ -1761,19 +1587,13 @@ bool find_libraries(android_namespace_t* ns,
 #endif
   }
 
-  // Step 4: Construct the global group. Note: DF_1_GLOBAL bit of a library is
-  // determined at step 3.
 
-  // Step 4-1: DF_1_GLOBAL bit is force set for LD_PRELOADed libs because they
-  // must be added to the global group
   if (ld_preloads != nullptr) {
     for (auto&& si : *ld_preloads) {
       si->set_dt_flags_1(si->get_dt_flags_1() | DF_1_GLOBAL);
     }
   }
 
-  // Step 4-2: Gather all DF_1_GLOBAL libs which were newly loaded during this
-  // run. These will be the new member of the global group
   soinfo_list_t new_global_group_members;
   for (auto&& task : load_tasks) {
     soinfo* si = task->get_soinfo();
@@ -1782,7 +1602,6 @@ bool find_libraries(android_namespace_t* ns,
     }
   }
 
-  // Step 4-3: Add the new global group members to all the linked namespaces
   if (namespaces != nullptr) {
     for (auto linked_ns : *namespaces) {
       for (auto si : new_global_group_members) {
@@ -1794,11 +1613,6 @@ bool find_libraries(android_namespace_t* ns,
     }
   }
 
-  // Step 5: Collect roots of local_groups.
-  // Whenever needed_by->si link crosses a namespace boundary it forms its own local_group.
-  // Here we collect new roots to link them separately later on. Note that we need to avoid
-  // collecting duplicates. Also the order is important. They need to be linked in the same
-  // BFS order we link individual libraries.
   std::vector<soinfo*> local_group_roots;
   if (start_with != nullptr && add_as_children) {
     local_group_roots.push_back(start_with);
@@ -1836,7 +1650,6 @@ bool find_libraries(android_namespace_t* ns,
     }
   }
 
-  // Step 6: Link all local groups
   for (auto root : local_group_roots) {
     soinfo_list_t local_group;
     android_namespace_t* local_group_ns = root->get_primary_namespace();
@@ -1856,19 +1669,11 @@ bool find_libraries(android_namespace_t* ns,
     soinfo* local_group_root = local_group.front();
 
     bool linked = local_group.visit([&](soinfo* si) {
-      // Even though local group may contain accessible soinfos from other namespaces
-      // we should avoid linking them (because if they are not linked -> they
-      // are in the local_group_roots and will be linked later).
       if (!si->is_linked() && si->get_primary_namespace() == local_group_ns) {
         const android_dlextinfo* link_extinfo = nullptr;
         if (si == soinfos[0] || reserved_address_recursive) {
-          // Only forward extinfo for the first library unless the recursive
-          // flag is set.
           link_extinfo = extinfo;
         }
-        // if (__libc_shared_globals()->load_hook) {
-        //   __libc_shared_globals()->load_hook(si->load_bias, si->phdr, si->phnum);
-        // }
         lookup_list.set_dt_symbolic_lib(si->has_DT_SYMBOLIC ? si : nullptr);
         if (!si->link_image(lookup_list, local_group_root, link_extinfo, &relro_fd_offset) ||
             !get_cfi_shadow()->AfterLoad(si, solist_get_head())) {
@@ -1884,10 +1689,6 @@ bool find_libraries(android_namespace_t* ns,
     }
   }
 
-  // Step 7: Mark all load_tasks as linked and increment refcounts
-  // for references between load_groups (at this point it does not matter if
-  // referenced load_groups were loaded by previous dlopen or as part of this
-  // one on step 6)
   if (start_with != nullptr && add_as_children) {
     start_with->set_linked();
   }
@@ -1928,8 +1729,8 @@ static soinfo* find_library(android_namespace_t* ns,
                              0,
                              rtld_flags,
                              extinfo,
-                             false /* add_as_children */,
-                             true /* search_linked_namespaces */)) {
+                             false  ,
+                             true  )) {
     if (si != nullptr) {
       soinfo_unload(si);
     }
@@ -1943,7 +1744,6 @@ static soinfo* find_library(android_namespace_t* ns,
 
 static void soinfo_unload_impl(soinfo* root) {
 #if 0
-// macOS compat
   ScopedTrace trace((std::string("unload ") + root->get_realpath()).c_str());
 #endif
   bool is_linked = root->is_linked();
@@ -2011,10 +1811,6 @@ static void soinfo_unload_impl(soinfo* root) {
            si);
     ++g_module_unload_counter;
     notify_gdb_of_unload(si);
-    // unregister_soinfo_tls(si);
-    // if (__libc_shared_globals()->unload_hook) {
-    //   __libc_shared_globals()->unload_hook(si->load_bias, si->phdr, si->phnum);
-    // }
     get_cfi_shadow()->BeforeUnload(si);
     soinfo_free(si);
   }
@@ -2034,12 +1830,6 @@ static void soinfo_unload_impl(soinfo* root) {
 }
 
 static void soinfo_unload(soinfo* unload_si) {
-  // Note that the library can be loaded but not linked;
-  // in which case there is no root but we still need
-  // to walk the tree and unload soinfos involved.
-  //
-  // This happens on unsuccessful dlopen, when one of
-  // the DT_NEEDED libraries could not be linked/found.
   bool is_linked = unload_si->is_linked();
   soinfo* root = is_linked ? unload_si->get_local_group_root() : unload_si;
 
@@ -2122,13 +1912,6 @@ static android_namespace_t* get_caller_namespace(soinfo* caller) {
 }
 
 void do_android_get_LD_LIBRARY_PATH(char* buffer, size_t buffer_size) {
-  // Use basic string manipulation calls to avoid snprintf.
-  // snprintf indirectly calls pthread_getspecific to get the size of a buffer.
-  // When debug malloc is enabled, this call returns 0. This in turn causes
-  // snprintf to do nothing, which causes libraries to fail to load.
-  // See b/17302493 for further details.
-  // Once the above bug is fixed, this code can be modified to use
-  // snprintf again.
   const auto& default_ld_paths = g_default_namespace.get_default_library_paths();
 
   size_t required_size = 0;
@@ -2181,7 +1964,6 @@ void* do_dlopen(const char* name, int flags,
                 const android_dlextinfo* extinfo,
                 const void* caller_addr) {
 #if 0
-// macOS compat
   std::string trace_prefix = std::string("dlopen: ") + (name == nullptr ? "(nullptr)" : name);
   ScopedTrace trace(trace_prefix.c_str());
   ScopedTrace loading_trace((trace_prefix + " - loading and linking").c_str());
@@ -2231,22 +2013,12 @@ void* do_dlopen(const char* name, int flags,
     }
   }
 
-  // Workaround for dlopen(/system/lib/<soname>) when .so is in /apex. http://b/121248172
-  // The workaround works only when targetSdkVersion < Q.
   std::string name_to_apex;
   if (translateSystemPathToApexPath(name, &name_to_apex)) {
     const char* new_name = name_to_apex.c_str();
     LD_LOG(kLogDlopen, "dlopen considering translation from %s to APEX path %s",
            name,
            new_name);
-    // Some APEXs could be optionally disabled. Only translate the path
-    // when the old file is absent and the new file exists.
-    // TODO(b/124218500): Re-enable it once app compat issue is resolved
-    /*
-    if (file_exists(name)) {
-      LD_LOG(kLogDlopen, "dlopen %s exists, not translating", name);
-    } else
-    */
     if (!file_exists(new_name)) {
       LD_LOG(kLogDlopen, "dlopen %s does not exist, not translating",
              new_name);
@@ -2255,7 +2027,6 @@ void* do_dlopen(const char* name, int flags,
       name = new_name;
     }
   }
-  // End Workaround for dlopen(/system/lib/<soname>) when .so is in /apex.
 
   std::string asan_name_holder;
 
@@ -2280,7 +2051,6 @@ void* do_dlopen(const char* name, int flags,
   ProtectedDataGuard guard;
   soinfo* si = find_library(ns, translated_name, flags, extinfo, caller);
 #if 0
-// macOS compat
   loading_trace.End();
 #endif
 
@@ -2292,7 +2062,6 @@ void* do_dlopen(const char* name, int flags,
     si->call_constructors();
     if(extinfo && extinfo->flags & ANDROID_DLEXT_MCPELAUNCHER_HOOKS) {
       for(auto&& sym : si->symbols) {
-        // Check if this symbol isn't relocated do a fake lookup to enshure orig is set
         if(sym.second->orig != nullptr && *sym.second->orig == 0) {
           void* val;
           do_dlsym(handle, sym.first.data(), nullptr, nullptr, &val);
@@ -2311,7 +2080,6 @@ void* do_dlopen(const char* name, int flags,
 }
 
 int do_dladdr(const void* addr, Dl_info* info) {
-  // Determine if this address can be found in any library currently mapped.
   soinfo* si = find_containing_library(addr);
   if (si == nullptr) {
     return 0;
@@ -2320,10 +2088,8 @@ int do_dladdr(const void* addr, Dl_info* info) {
   memset(info, 0, sizeof(Dl_info));
 
   info->dli_fname = si->get_realpath();
-  // Address at which the shared object is loaded.
   info->dli_fbase = reinterpret_cast<void*>(si->base);
 
-  // Determine if any symbol in the library contains the specified address.
   ElfW(Sym)* sym = si->find_symbol_by_address(addr);
   if (sym != nullptr) {
     info->dli_sname = si->get_string(sym->st_name);
@@ -2352,7 +2118,6 @@ bool do_dlsym(void* handle,
               const void* caller_addr,
               void** symbol) {
 #if 0
-// macOS compat
   ScopedTrace trace("dlsym");
 #endif
 #if !defined(__LP64__)
@@ -2417,15 +2182,13 @@ bool do_dlsym(void* handle,
         DL_SYM_ERR("TLS symbol %s", sym_name);
         return false;
 #if 0
-        // For a TLS symbol, dlsym returns the address of the current thread's
-        // copy of the symbol.
         const soinfo_tls* tls_module = found->get_tls();
         if (tls_module == nullptr) {
           DL_SYM_ERR("TLS symbol \"%s\" in solib \"%s\" with no TLS segment",
                      sym_name, found->get_realpath());
           return false;
         }
-        void* tls_block = get_tls_block_for_this_thread(tls_module, /*should_alloc=*/true);
+        void* tls_block = get_tls_block_for_this_thread(tls_module,  true);
         *symbol = static_cast<char*>(tls_block) + sym->st_value;
 #endif
       } else {
@@ -2448,7 +2211,6 @@ bool do_dlsym(void* handle,
 
 int do_dlclose(void* handle) {
 #if 0
-// macOS compat
   ScopedTrace trace("dlclose");
 #endif
   ProtectedDataGuard guard;
@@ -2470,10 +2232,6 @@ int do_dlclose(void* handle) {
   return 0;
 }
 
-// Make ns as the anonymous namespace that is a namespace used when
-// we fail to determine the caller address (e.g., call from mono-jited code)
-// Since there can be multiple anonymous namespace in a process, subsequent
-// call to this function causes an error.
 static bool set_anonymous_namespace(android_namespace_t* ns) {
   if (!g_anonymous_namespace_set && ns != nullptr) {
     CHECK(ns->is_also_used_as_anonymous());
@@ -2484,19 +2242,11 @@ static bool set_anonymous_namespace(android_namespace_t* ns) {
   return false;
 }
 
-// TODO(b/130388701) remove this. Currently, this is used only for testing
-// where we don't have classloader namespace.
 bool init_anonymous_namespace(const char* shared_lib_sonames, const char* library_search_path) {
   ProtectedDataGuard guard;
 
-  // Test-only feature: we need to change the anonymous namespace multiple times
-  // while the test is running.
   g_anonymous_namespace_set = false;
 
-  // create anonymous namespace
-  // When the caller is nullptr - create_namespace will take global group
-  // from the anonymous namespace, which is fine because anonymous namespace
-  // is still pointing to the default one.
   android_namespace_t* anon_ns =
       create_namespace(nullptr,
                        "(anonymous)",
@@ -2510,7 +2260,6 @@ bool init_anonymous_namespace(const char* shared_lib_sonames, const char* librar
   CHECK(anon_ns != nullptr);
 
   if (!link_namespaces(anon_ns, &g_default_namespace, shared_lib_sonames)) {
-    // TODO: delete anon_ns
     return false;
   }
 
@@ -2532,7 +2281,6 @@ android_namespace_t* create_namespace(const void* caller_addr,
                                       const char* permitted_when_isolated_path,
                                       android_namespace_t* parent_namespace) {
   if (parent_namespace == nullptr) {
-    // if parent_namespace is nullptr -> set it to the caller namespace
     soinfo* caller_soinfo = find_containing_library(caller_addr);
 
     parent_namespace = caller_soinfo != nullptr ?
@@ -2556,7 +2304,6 @@ android_namespace_t* create_namespace(const void* caller_addr,
   ns->set_also_used_as_anonymous((type & ANDROID_NAMESPACE_TYPE_ALSO_USED_AS_ANONYMOUS) != 0);
 
   if ((type & ANDROID_NAMESPACE_TYPE_SHARED) != 0) {
-    // append parent namespace paths.
     std::copy(parent_namespace->get_ld_library_paths().begin(),
               parent_namespace->get_ld_library_paths().end(),
               back_inserter(ld_library_paths));
@@ -2569,15 +2316,12 @@ android_namespace_t* create_namespace(const void* caller_addr,
               parent_namespace->get_permitted_paths().end(),
               back_inserter(permitted_paths));
 
-    // If shared - clone the parent namespace
     add_soinfos_to_namespace(parent_namespace->soinfo_list(), ns);
-    // and copy parent namespace links
     for (auto& link : parent_namespace->linked_namespaces()) {
       ns->add_linked_namespace(link.linked_namespace(), link.shared_lib_sonames(),
                                link.allow_all_shared_libs());
     }
   } else {
-    // If not shared - copy only the shared group
     add_soinfos_to_namespace(parent_namespace->get_shared_group(), ns);
   }
 
@@ -2696,7 +2440,6 @@ bool VersionTracker::init_verneed(const soinfo* si_from) {
     }
 
     const char* target_soname = si_from->get_string(verneed->vn_file);
-    // find it in dependencies
     soinfo* target_si = si_from->get_children().find_if([&](const soinfo* si) {
       return si->get_soname() != nullptr && strcmp(si->get_soname(), target_soname) == 0;
     });
@@ -2748,10 +2491,6 @@ static bool for_each_verdef(const soinfo* si, F functor) {
     }
 
     if ((verdef->vd_flags & VER_FLG_BASE) != 0) {
-      // "this is the version of the file itself.  It must not be used for
-      //  matching a symbol. It can be used to match references."
-      //
-      // http://www.akkadia.org/drepper/symbol-versioning
       continue;
     }
 
@@ -2788,7 +2527,6 @@ ElfW(Versym) find_verdef_version_index(const soinfo* si, const version_info* vi)
       return false;
     }
   )) {
-    // verdef should have already been validated in prelink_image.
     async_safe_fatal("invalid verdef after prelinking: %s, %s",
                      si->get_realpath(), linker_get_error_buffer());
   }
@@ -2796,7 +2534,6 @@ ElfW(Versym) find_verdef_version_index(const soinfo* si, const version_info* vi)
   return result;
 }
 
-// Validate the library's verdef section. On error, returns false and invokes DL_ERR.
 bool validate_verdef_section(const soinfo* si) {
   return for_each_verdef(si,
     [&](size_t, const ElfW(Verdef)*, const ElfW(Verdaux)*) {
@@ -2822,10 +2559,6 @@ bool VersionTracker::init(const soinfo* si_from) {
   return init_verneed(si_from) && init_verdef(si_from);
 }
 
-// TODO (dimitry): Methods below need to be moved out of soinfo
-// and in more isolated file in order minimize dependencies on
-// unnecessary object in the linker binary. Consider making them
-// independent from soinfo (?).
 bool soinfo::lookup_version_info(const VersionTracker& version_tracker, ElfW(Word) sym,
                                  const char* sym_name, const version_info** vi) {
   const ElfW(Versym)* sym_ver_ptr = get_versym(sym);
@@ -2840,7 +2573,6 @@ bool soinfo::lookup_version_info(const VersionTracker& version_tracker, ElfW(Wor
       return false;
     }
   } else {
-    // there is no version info
     *vi = nullptr;
   }
 
@@ -2862,7 +2594,6 @@ soinfo * soinfo::load_empty_library(const char *name)
   si->flags_ = FLAG_LINKED | FLAG_NEW_SOINFO;
   si->version_ = 3;
   si->set_soname(bname ? bname + 1 : name);
-  // si->entry = 0;
   si->dynamic = (decltype(si->dynamic))-1;
   si->constructors_called = 1;
   si->local_group_root_ = si;
@@ -2904,9 +2635,6 @@ void soinfo::apply_relr_reloc(ElfW(Addr) offset) {
   *reinterpret_cast<ElfW(Addr)*>(address) += load_bias;
 }
 
-// Process relocations in SHT_RELR section (experimental).
-// Details of the encoding are described in this post:
-//   https://groups.google.com/d/msg/generic-abi/bX460iggiKg/Pi9aSwwABgAJ
 bool soinfo::relocate_relr() {
   ElfW(Relr)* begin = relr_;
   ElfW(Relr)* end = relr_ + relr_count_;
@@ -2918,15 +2646,12 @@ bool soinfo::relocate_relr() {
     ElfW(Addr) offset;
 
     if ((entry&1) == 0) {
-      // Even entry: encodes the offset for next relocation.
       offset = static_cast<ElfW(Addr)>(entry);
       apply_relr_reloc(offset);
-      // Set base offset for subsequent bitmap entries.
       base = offset + wordsize;
       continue;
     }
 
-    // Odd entry: encodes bitmap for relocations starting at base.
     offset = base;
     while (entry != 0) {
       entry >>= 1;
@@ -2936,24 +2661,19 @@ bool soinfo::relocate_relr() {
       offset += wordsize;
     }
 
-    // Advance base offset by 63 words for 64-bit platforms,
-    // or 31 words for 32-bit platforms.
     base += (8*wordsize - 1) * wordsize;
   }
   return true;
 }
 
-// An empty list of soinfos
 static soinfo_list_t g_empty_list;
 
 bool soinfo::prelink_image() {
   if (flags_ & FLAG_PRELINKED) return true;
   DEBUG("si->load_bias %p si->base = %p si->flags = 0x%08x", reinterpret_cast<void*>(load_bias), reinterpret_cast<void*>(base), flags_);
-  /* Extract dynamic section */
   ElfW(Word) dynamic_flags = 0;
   phdr_table_get_dynamic_section(phdr, phnum, load_bias, &dynamic, &dynamic_flags);
 
-  /* We can't log anything until the linker is relocated */
   bool relocating_linker = (flags_ & FLAG_LINKER) != 0;
   if (!relocating_linker) {
     INFO("[ Linking \"%s\" ]", get_realpath());
@@ -2991,18 +2711,12 @@ bool soinfo::prelink_image() {
   }
 #endif
 
-  // Extract useful information from dynamic section.
-  // Note that: "Except for the DT_NULL element at the end of the array,
-  // and the relative order of DT_NEEDED elements, entries may appear in any order."
-  //
-  // source: http://www.sco.com/developers/gabi/1998-04-29/ch5.dynamic.html
   uint32_t needed_count = 0;
   for (ElfW(Dyn)* d = dynamic; d->d_tag != DT_NULL; ++d) {
     DEBUG("d = %p, d[0](tag) = %p d[1](val) = %p",
           d, reinterpret_cast<void*>(d->d_tag), reinterpret_cast<void*>(d->d_un.d_val));
     switch (d->d_tag) {
       case DT_SONAME:
-        // this is parsed after we have strtab initialized (see below).
         break;
 
       case DT_HASH:
@@ -3014,13 +2728,11 @@ bool soinfo::prelink_image() {
 
       case DT_GNU_HASH:
         gnu_nbucket_ = reinterpret_cast<uint32_t*>(load_bias + d->d_un.d_ptr)[0];
-        // skip symndx
         gnu_maskwords_ = reinterpret_cast<uint32_t*>(load_bias + d->d_un.d_ptr)[2];
         gnu_shift2_ = reinterpret_cast<uint32_t*>(load_bias + d->d_un.d_ptr)[3];
 
         gnu_bloom_filter_ = reinterpret_cast<ElfW(Addr)*>(load_bias + d->d_un.d_ptr + 16);
         gnu_bucket_ = reinterpret_cast<uint32_t*>(gnu_bloom_filter_ + gnu_maskwords_);
-        // amend chain for symndx = header[1]
         gnu_chain_ = gnu_bucket_ + gnu_nbucket_ -
             reinterpret_cast<uint32_t*>(load_bias + d->d_un.d_ptr)[1];
 
@@ -3086,19 +2798,11 @@ bool soinfo::prelink_image() {
 
       case DT_PLTGOT:
 #if defined(__mips__)
-        // Used by mips and mips64.
         plt_got_ = reinterpret_cast<ElfW(Addr)**>(load_bias + d->d_un.d_ptr);
 #endif
-        // Ignore for other platforms... (because RTLD_LAZY is not supported)
         break;
 
       case DT_DEBUG:
-        // Set the DT_DEBUG entry to the address of _r_debug for GDB
-        // if the dynamic table is writable
-// FIXME: not working currently for N64
-// The flags for the LOAD and DYNAMIC program headers do not agree.
-// The LOAD section containing the dynamic table has been mapped as
-// read-only, but the DYNAMIC header claims it is writable.
 #if !(defined(__mips__) && defined(__LP64__))
         if ((dynamic_flags & PF_W) != 0) {
           d->d_un.d_val = reinterpret_cast<uintptr_t>(&_r_debug);
@@ -3137,7 +2841,6 @@ bool soinfo::prelink_image() {
         }
         break;
 
-      // Ignored (see DT_RELCOUNT comments for details).
       case DT_RELACOUNT:
         break;
 
@@ -3181,11 +2884,6 @@ bool soinfo::prelink_image() {
         DL_ERR("unsupported DT_ANDROID_RELASZ in \"%s\"", get_realpath());
         return false;
 
-      // "Indicates that all RELATIVE relocations have been concatenated together,
-      // and specifies the RELATIVE relocation count."
-      //
-      // TODO: Spec also mentions that this can be used to optimize relocation process;
-      // Not currently used by bionic linker - ignored.
       case DT_RELCOUNT:
         break;
 
@@ -3217,8 +2915,6 @@ bool soinfo::prelink_image() {
         }
         break;
 #endif
-      // Ignored (see DT_RELCOUNT comments for details).
-      // There is no DT_RELRCOUNT specifically because it would only be ignored.
       case DT_ANDROID_RELRCOUNT:
         break;
 
@@ -3301,14 +2997,12 @@ bool soinfo::prelink_image() {
         break;
 #if defined(__mips__)
       case DT_MIPS_RLD_MAP:
-        // Set the DT_MIPS_RLD_MAP entry to the address of _r_debug for GDB.
         {
           r_debug** dp = reinterpret_cast<r_debug**>(load_bias + d->d_un.d_ptr);
           *dp = &_r_debug;
         }
         break;
       case DT_MIPS_RLD_MAP_REL:
-        // Set the DT_MIPS_RLD_MAP_REL entry to the address of _r_debug for GDB.
         {
           r_debug** dp = reinterpret_cast<r_debug**>(
               reinterpret_cast<ElfW(Addr)>(d) + d->d_un.d_val);
@@ -3334,7 +3028,6 @@ bool soinfo::prelink_image() {
         mips_gotsym_ = d->d_un.d_val;
         break;
 #endif
-      // Ignored: "Its use has been superseded by the DF_BIND_NOW flag"
       case DT_BIND_NOW:
         break;
 
@@ -3358,13 +3051,10 @@ bool soinfo::prelink_image() {
         break;
 
       case DT_RUNPATH:
-        // this is parsed after we have strtab initialized (see below).
         break;
 
       case DT_TLSDESC_GOT:
       case DT_TLSDESC_PLT:
-        // These DT entries are used for lazy TLSDESC relocations. Bionic
-        // resolves everything eagerly, so these can be ignored.
         break;
 
       default:
@@ -3400,7 +3090,6 @@ bool soinfo::prelink_image() {
   DEBUG("si->base = %p, si->strtab = %p, si->symtab = %p",
         reinterpret_cast<void*>(base), strtab_, symtab_);
 
-  // Sanity checks.
   if (relocating_linker && needed_count != 0) {
     DL_ERR("linker cannot have DT_NEEDED dependencies on other libraries");
     return false;
@@ -3419,7 +3108,6 @@ bool soinfo::prelink_image() {
     return false;
   }
 
-  // second pass - parse entries relying on strtab
   for (ElfW(Dyn)* d = dynamic; d->d_tag != DT_NULL; ++d) {
     switch (d->d_tag) {
       case DT_SONAME:
@@ -3431,13 +3119,6 @@ bool soinfo::prelink_image() {
     }
   }
 
-  // Before M release linker was using basename in place of soname.
-  // In the case when dt_soname is absent some apps stop working
-  // because they can't find dt_needed library by soname.
-  // This workaround should keep them working. (Applies only
-  // for apps targeting sdk version < M.) Make an exception for
-  // the main executable and linker; they do not need to have dt_soname.
-  // TODO: >= O the linker doesn't need this workaround.
   if (soname_ == nullptr &&
       this != solist_get_somain() &&
       (flags_ & FLAG_LINKER) == 0 &&
@@ -3448,11 +3129,8 @@ bool soinfo::prelink_image() {
                               "\"%s\" has no DT_SONAME (will use %s instead)",
                               get_realpath(), soname_);
 
-    // Don't call add_dlwarning because a missing DT_SONAME isn't important enough to show in the UI
   }
 
-  // Validate each library's verdef section once, so we don't have to validate
-  // it each time we look up a symbol with a version.
   if (!validate_verdef_section(this)) return false;
 
   flags_ |= FLAG_PRELINKED;
@@ -3462,7 +3140,6 @@ bool soinfo::prelink_image() {
 bool soinfo::link_image(const SymbolLookupList& lookup_list, soinfo* local_group_root,
                         const android_dlextinfo* extinfo, size_t* relro_fd_offset) {
   if (is_image_linked()) {
-    // already linked.
     return true;
   }
 
@@ -3482,7 +3159,6 @@ bool soinfo::link_image(const SymbolLookupList& lookup_list, soinfo* local_group
 
 #if !defined(__LP64__)
   if (has_text_relocations) {
-    // Fail if app is targeting M or above.
     int app_target_api_level = get_application_target_sdk_version();
     if (app_target_api_level >= 23) {
       DL_ERR_AND_LOG("\"%s\" has text relocations (https://android.googlesource.com/platform/"
@@ -3490,8 +3166,6 @@ bool soinfo::link_image(const SymbolLookupList& lookup_list, soinfo* local_group
                      "Enforced-for-API-level-23)", get_realpath());
       return false;
     }
-    // Make segments writable to allow text relocations to work properly. We will later call
-    // phdr_table_protect_segments() after all of them are applied.
     DL_WARN_documented_change(23,
                               "Text-Relocations-Enforced-for-API-level-23",
                               "\"%s\" has text relocations",
@@ -3512,7 +3186,6 @@ bool soinfo::link_image(const SymbolLookupList& lookup_list, soinfo* local_group
 
 #if !defined(__LP64__)
   if (has_text_relocations) {
-    // All relocations are done, we can protect our segments back to read-only.
     if (phdr_table_protect_segments(phdr, phnum, load_bias) < 0) {
       DL_ERR("can't protect segments for \"%s\": %s",
              get_realpath(), strerror(errno));
@@ -3521,13 +3194,10 @@ bool soinfo::link_image(const SymbolLookupList& lookup_list, soinfo* local_group
   }
 #endif
 
-  // We can also turn on GNU RELRO protection if we're not linking the dynamic linker
-  // itself --- it can't make system calls yet, and will have to call protect_relro later.
   if (!is_linker() && !protect_relro()) {
     return false;
   }
 
-  /* Handle serializing/sharing the RELRO segment */
   if (extinfo && (extinfo->flags & ANDROID_DLEXT_WRITE_RELRO)) {
     if (phdr_table_serialize_gnu_relro(phdr, phnum, load_bias,
                                        extinfo->relro_fd, relro_fd_offset) < 0) {
@@ -3580,11 +3250,9 @@ static std::vector<android_namespace_t*> init_default_namespace_no_config(bool i
   return namespaces;
 }
 
-// return /apex/<name>/etc/ld.config.txt from /apex/<name>/bin/*
 static std::string get_ld_config_file_apex_path(const char* executable_path) {
   std::vector<std::string> paths = android::base::Split(executable_path, "/");
   if (paths.size() >= 5 && paths[1] == "apex" && paths[3] == "bin") {
-    // Check auto-generated ld.config.txt first
     std::string generated_apex_config = "/linkerconfig/" + paths[2] + "/ld.config.txt";
     if (file_exists(generated_apex_config.c_str())) {
       return generated_apex_config;
@@ -3611,8 +3279,6 @@ static std::string get_ld_config_file_vndk_path() {
 
 static std::string get_ld_config_file_path(const char* executable_path) {
 #ifdef USE_LD_CONFIG_FILE
-  // This is a debugging/testing only feature. Must not be available on
-  // production builds.
   const char* ld_config_file_env = getenv("LD_CONFIG_FILE");
   if (ld_config_file_env != nullptr && file_exists(ld_config_file_env)) {
     return ld_config_file_env;
@@ -3633,13 +3299,10 @@ static std::string get_ld_config_file_path(const char* executable_path) {
     return path;
   }
 
-  // Use generated linker config if flag is set
-  // TODO(b/138920271) Do not check property once it is confirmed as stable
   if (android::base::GetBoolProperty("sys.linker.use_generated_config", true)) {
     if (file_exists(kLdGeneratedConfigFilePath)) {
       return kLdGeneratedConfigFilePath;
     } else {
-      // TODO(b/146386369) : Adjust log level and add more condition to log only when necessary
       INFO("Warning: failed to find generated linker configuration from \"%s\"",
            kLdGeneratedConfigFilePath);
     }
@@ -3694,7 +3357,6 @@ std::vector<android_namespace_t*> init_default_namespaces(const char* executable
   const auto& namespace_configs = config->namespace_configs();
   std::unordered_map<std::string, android_namespace_t*> namespaces;
 
-  // 1. Initialize default namespace
   const NamespaceConfig* default_ns_config = config->default_namespace_config();
 
   g_default_namespace.set_isolated(default_ns_config->isolated());
@@ -3706,7 +3368,6 @@ std::vector<android_namespace_t*> init_default_namespaces(const char* executable
     g_exported_namespaces[default_ns_config->name()] = &g_default_namespace;
   }
 
-  // 2. Initialize other namespaces
 
   for (auto& ns_config : namespace_configs) {
     if (namespaces.find(ns_config->name()) != namespaces.end()) {
@@ -3726,7 +3387,6 @@ std::vector<android_namespace_t*> init_default_namespaces(const char* executable
     }
   }
 
-  // 3. Establish links between namespaces
   for (auto& ns_config : namespace_configs) {
     auto it_from = namespaces.find(ns_config->name());
     CHECK(it_from != namespaces.end());
@@ -3742,11 +3402,8 @@ std::vector<android_namespace_t*> init_default_namespaces(const char* executable
       }
     }
   }
-  // we can no longer rely on the fact that libdl.so is part of default namespace
-  // this is why we want to add ld-android.so to all namespaces from ld.config.txt
   soinfo* ld_android_so = solist_get_head();
 
-  // we also need vdso to be available for all namespaces (if present)
   soinfo* vdso = solist_get_vdso();
   for (auto it : namespaces) {
     if (it.second != &g_default_namespace) {
@@ -3754,7 +3411,6 @@ std::vector<android_namespace_t*> init_default_namespaces(const char* executable
       if (vdso != nullptr) {
         it.second->add_soinfo(vdso);
       }
-      // somain and ld_preloads are added to these namespaces after LD_PRELOAD libs are linked
     }
   }
 
@@ -3768,8 +3424,6 @@ std::vector<android_namespace_t*> init_default_namespaces(const char* executable
   return created_namespaces;
 }
 
-// This function finds a namespace exported in ld.config.txt by its name.
-// A namespace can be exported by setting .visible property to true.
 android_namespace_t* get_exported_namespace(const char* name) {
   if (name == nullptr) {
     return nullptr;
@@ -3782,15 +3436,5 @@ android_namespace_t* get_exported_namespace(const char* name) {
 }
 
 void purge_unused_memory() {
-  // For now, we only purge the memory used by LoadTask because we know those
-  // are temporary objects.
-  //
-  // Purging other LinkerBlockAllocator hardly yields much because they hold
-  // information about namespaces and opened libraries, which are not freed
-  // when the control leaves the linker.
-  //
-  // Purging BionicAllocator may give us a few dirty pages back, but those pages
-  // would be already zeroed out, so they compress easily in ZRAM.  Therefore,
-  // it is not worth munmap()'ing those pages.
   TypeBasedAllocator<LoadTask>::purge();
 }

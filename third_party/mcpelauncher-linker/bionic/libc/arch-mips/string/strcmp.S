@@ -60,25 +60,16 @@
 # define SUBU subu
 #endif
 
-/* Technically strcmp should not read past the end of the strings being
-   compared.  We will read a full word that may contain excess bits beyond
-   the NULL string terminator but unless ENABLE_READAHEAD is set, we will not
-   read the next word after the end of string.  Setting ENABLE_READAHEAD will
-   improve performance but is technically illegal based on the definition of
-   strcmp.  */
 #ifdef ENABLE_READAHEAD
 # define DELAY_READ
 #else
 # define DELAY_READ nop
 #endif
 
-/* Testing on a little endian machine showed using CLZ was a
-   performance loss, so we are not turning it on by default.  */
 #if defined(ENABLE_CLZ) && (__mips_isa_rev > 1)
 # define USE_CLZ
 #endif
 
-/* Some asm.h files do not have the L macro definition.  */
 #ifndef L
 # if _MIPS_SIM == _ABIO32
 #  define L(label) $L ## label
@@ -87,7 +78,6 @@
 # endif
 #endif
 
-/* Some asm.h files do not have the PTR_ADDIU macro definition.  */
 #ifndef PTR_ADDIU
 # if _MIPS_SIM == _ABIO32
 #  define PTR_ADDIU       addiu
@@ -96,9 +86,6 @@
 # endif
 #endif
 
-/* It might seem better to do the 'beq' instruction between the two 'lbu'
-   instructions so that the nop is not needed but testing showed that this
-   code is actually faster (based on glibc strcmp test).  */
 #define BYTECMP01(OFFSET) \
     lbu $v0, OFFSET($a0); \
     lbu $v1, OFFSET($a1); \
@@ -113,7 +100,6 @@
     nop;    \
     bne $t8, $t9, L(bexit89)
 
-/* Allow the routine to be named something else if desired.  */
 #ifndef STRCMP_NAME
 # define STRCMP_NAME strcmp
 #endif
@@ -140,7 +126,6 @@ L(alignloop): #do by bytes until a1 aligned
 
 L(exitalign):
 
-/* string a1 is NSIZE byte aligned at this point. */
 
     lui $t8, 0x0101
     ori $t8, 0x0101
@@ -280,7 +265,7 @@ L(worddiff):
     and $v1, $v1, 0xff
     j   $ra
     SUBU    $v0, $v0, $v1
-#else /* USE_CLZ */
+#else
 # if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
     andi    $t0, $v0, 0xff
     beq $t0, $zero, L(wexit01)
@@ -300,7 +285,7 @@ L(worddiff):
     SRL $t9, $v1, 56
 #endif
 
-# else /* __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ */
+# else
 #ifdef __mips64
     SRL $t0, $v0, 56
     beq $t0, $zero, L(wexit01)
@@ -321,7 +306,7 @@ L(worddiff):
 
     andi    $t8, $v0, 0xff
     andi    $t9, $v1, 0xff
-# endif /* __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ */
+# endif
 
 L(wexit89):
     j   $ra
@@ -329,7 +314,7 @@ L(wexit89):
 L(wexit01):
     j   $ra
     SUBU    $v0, $t0, $t1
-#endif /* USE_CLZ */
+#endif
 
 L(byteloop):
     BYTECMP01(0)

@@ -8,7 +8,6 @@
 
 namespace melon::audio {
 
-// Android producers supply little-endian interleaved PCM.
 enum class PcmSampleFormat {
   kUnsigned8,
   kSigned16LittleEndian,
@@ -25,9 +24,6 @@ struct PcmSpec {
 using AudioBufferReleaseCallback = void (*)(void* context, const void* data,
                                             std::size_t size_bytes);
 
-// Without a callback Enqueue copies the bytes. With one, a successful Enqueue
-// borrows them until exactly one release callback, including on Clear or
-// Shutdown. On failure the callback is not invoked.
 struct PcmBuffer {
   const void* data = nullptr;
   std::size_t size_bytes = 0;
@@ -39,7 +35,6 @@ Status ValidatePcmSpec(const PcmSpec& spec);
 std::size_t BytesPerSample(PcmSampleFormat format);
 std::size_t BytesPerFrame(const PcmSpec& spec);
 
-// Thread-safe; callers submit source_spec(), and the backend converts it.
 class AudioSink {
  public:
   virtual ~AudioSink() = default;
@@ -48,19 +43,15 @@ class AudioSink {
   virtual Status Enqueue(const PcmBuffer& buffer) = 0;
   virtual Status Pause() = 0;
   virtual Status Resume() = 0;
-  // Zero mutes; one is unity; negative and non-finite values are invalid.
   virtual Status SetGain(float linear_gain) = 0;
   virtual Status Flush() = 0;
   virtual Status Clear() = 0;
   virtual Status GetQueuedBytes(std::size_t* size_bytes) const = 0;
-  // Bytes the output device asked for that were not queued yet.
   virtual std::uint64_t underrun_bytes() const { return 0; }
 
-  // Idempotent. Waits for in-flight calls and borrowed buffers; later calls
-  // fail closed.
   virtual void Shutdown() = 0;
 };
 
-}  // namespace melon::audio
+}
 
-#endif  // MELON_AUDIO_AUDIO_SINK_H_
+#endif

@@ -15,7 +15,6 @@ mod dtoa_test {
     fn normal() {
         assert_eq!(dtoa(6.62607015e-34), "6.62607015e-34");
 
-        // Exact half-ulp tie when rounding to nearest integer.
         assert_eq!(dtoa(5.444310685350916e+14), "544431068535091.6");
     }
 
@@ -72,19 +71,15 @@ mod dtoa_test {
 
     #[test]
     fn shorter() {
-        // A possibly shorter underestimate is picked (u' in Schubfach).
         assert_eq!(dtoa(-4.932096661796888e-226), "-4.932096661796888e-226");
 
-        // A possibly shorter overestimate is picked (w' in Schubfach).
         assert_eq!(dtoa(3.439070283483335e+35), "3.439070283483335e+35");
     }
 
     #[test]
     fn single_candidate() {
-        // Only an underestimate is in the rounding region (u in Schubfach).
         assert_eq!(dtoa(6.606854224493745e-17), "6.606854224493745e-17");
 
-        // Only an overestimate is in the rounding region (w in Schubfach).
         assert_eq!(dtoa(6.079537928711555e+61), "6.079537928711555e+61");
     }
 

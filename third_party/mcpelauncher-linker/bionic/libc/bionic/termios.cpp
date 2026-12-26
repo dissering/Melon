@@ -29,18 +29,14 @@
 #include <termios.h>
 #include <unistd.h>
 
-// Most of termios was missing in the platform until L, but available as inlines in the NDK.
-// We share definitions with the NDK to avoid bugs (https://github.com/android-ndk/ndk/issues/441).
-#define __BIONIC_TERMIOS_INLINE /* Out of line. */
+#define __BIONIC_TERMIOS_INLINE
 #include <bits/termios_inlines.h>
 
-// Actually declared in <unistd.h>, present on all API levels.
 pid_t tcgetpgrp(int fd) {
   pid_t pid;
   return (ioctl(fd, TIOCGPGRP, &pid) == -1) ? -1 : pid;
 }
 
-// Actually declared in <unistd.h>, present on all API levels.
 int tcsetpgrp(int fd, pid_t pid) {
   return ioctl(fd, TIOCSPGRP, &pid);
 }

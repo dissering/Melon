@@ -1,4 +1,3 @@
-/*	$OpenBSD: strpbrk.c,v 1.6 2015/08/31 02:53:57 guenther Exp $ */
 /*
  * Copyright (c) 1985 Regents of the University of California.
  * All rights reserved.
@@ -30,9 +29,6 @@
 
 #include <string.h>
 
-/*
- * Find the first occurrence in s1 of a character in s2 (excluding NUL).
- */
 char *
 strpbrk(const char *s1, const char *s2)
 {

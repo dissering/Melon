@@ -23,13 +23,13 @@
 
 #define TAG "android_reboot"
 
-int android_reboot(unsigned cmd, int /*flags*/, const char* arg) {
+int android_reboot(unsigned cmd, int  , const char* arg) {
     int ret;
     const char* restart_cmd = NULL;
     char* prop_value;
 
     switch (cmd) {
-        case ANDROID_RB_RESTART:  // deprecated
+        case ANDROID_RB_RESTART:
         case ANDROID_RB_RESTART2:
             restart_cmd = "reboot";
             break;

@@ -19,13 +19,11 @@
 #include <stdint.h>
 #include <time.h>
 
-/* struct log_time is a wire-format variant of struct timespec */
 #define NS_PER_SEC 1000000000ULL
 #define US_PER_SEC 1000000ULL
 #define MS_PER_SEC 1000ULL
 
 #define LOG_TIME_SEC(t) ((t)->tv_sec)
-/* next power of two after NS_PER_SEC */
 #define LOG_TIME_NSEC(t) ((t)->tv_nsec & (UINT32_MAX >> 2))
 
 #ifdef __cplusplus
@@ -34,7 +32,7 @@ extern "C" {
 
 struct log_time {
  public:
-  uint32_t tv_sec = 0; /* good to Feb 5 2106 */
+  uint32_t tv_sec = 0;
   uint32_t tv_nsec = 0;
 
   static const uint32_t tv_sec_max = 0xFFFFFFFFUL;
@@ -65,7 +63,6 @@ struct log_time {
               (static_cast<uint32_t>(c[7]) << 24);
   }
 
-  /* timespec */
   bool operator==(const timespec& T) const {
     return (tv_sec == static_cast<uint32_t>(T.tv_sec)) &&
            (tv_nsec == static_cast<uint32_t>(T.tv_nsec));
@@ -101,7 +98,6 @@ struct log_time {
     return local += T;
   }
 
-  /* log_time */
   bool operator==(const log_time& T) const {
     return (tv_sec == T.tv_sec) && (tv_nsec == T.tv_nsec);
   }
@@ -148,16 +144,15 @@ struct log_time {
 
   static const char default_format[];
 
-  /* Add %#q for the fraction of a second to the standard library functions */
   char* strptime(const char* s, const char* format = default_format);
 } __attribute__((__packed__));
 }
 
-#else /* __cplusplus */
+#else
 
 typedef struct log_time {
   uint32_t tv_sec;
   uint32_t tv_nsec;
 } __attribute__((__packed__)) log_time;
 
-#endif /* __cplusplus */
+#endif

@@ -5,9 +5,6 @@ use std::collections::HashSet;
 use syn::punctuated::{Pair, Punctuated};
 use syn::Token;
 
-// Remove the default from every type parameter because in the generated impls
-// they look like associated types: "error: associated type bindings are not
-// allowed here".
 pub fn without_defaults(generics: &syn::Generics) -> syn::Generics {
     syn::Generics {
         params: generics
@@ -82,18 +79,6 @@ pub fn with_where_predicates_from_variants(
     generics
 }
 
-// Puts the given bound on any generic type parameters that are used in fields
-// for which filter returns true.
-//
-// For example, the following struct needs the bound `A: Serialize, B:
-// Serialize`.
-//
-//     struct S<'b, A, B: 'b, C> {
-//         a: A,
-//         b: Option<&'b B>
-//         #[serde(skip_serializing)]
-//         c: C,
-//     }
 pub fn with_bound(
     cont: &Container,
     generics: &syn::Generics,
@@ -101,17 +86,10 @@ pub fn with_bound(
     bound: &syn::Path,
 ) -> syn::Generics {
     struct FindTyParams<'ast> {
-        // Set of all generic type parameters on the current struct (A, B, C in
-        // the example). Initialized up front.
         all_type_params: HashSet<syn::Ident>,
 
-        // Set of generic type parameters used in fields for which filter
-        // returns true (A and B in the example). Filled in as the visitor sees
-        // them.
         relevant_type_params: HashSet<syn::Ident>,
 
-        // Fields whose type is an associated type of one of the generic type
-        // parameters.
         associated_type_usage: Vec<&'ast syn::TypePath>,
     }
 
@@ -130,8 +108,6 @@ pub fn with_bound(
         fn visit_path(&mut self, path: &'ast syn::Path) {
             if let Some(seg) = path.segments.last() {
                 if seg.ident == "PhantomData" {
-                    // Hardcoded exception, because PhantomData<T> implements
-                    // Serialize and Deserialize whether or not T implements it.
                     return;
                 }
             }
@@ -146,7 +122,6 @@ pub fn with_bound(
             }
         }
 
-        // Everything below is simply traversing the syntax tree.
 
         fn visit_type(&mut self, ty: &'ast syn::Type) {
             match ty {
@@ -240,12 +215,6 @@ pub fn with_bound(
             }
         }
 
-        // Type parameter should not be considered used by a macro path.
-        //
-        //     struct TypeMacro<T> {
-        //         mac: T!(),
-        //         marker: PhantomData<T>,
-        //     }
         fn visit_macro(&mut self, _mac: &'ast syn::Macro) {}
     }
 
@@ -288,10 +257,8 @@ pub fn with_bound(
         syn::WherePredicate::Type(syn::PredicateType {
             attrs: Vec::new(),
             lifetimes: None,
-            // the type parameter that is being bounded e.g. T
             bounded_ty: syn::Type::Path(bounded_ty),
             colon_token: <Token![:]>::default(),
-            // the bound e.g. Serialize
             bounds: {
                 let mut punct = Punctuated::new();
                 punct.push(syn::TypeParamBound::Trait(syn::TraitBound {
@@ -338,10 +305,8 @@ pub fn with_self_bound(
         .push(syn::WherePredicate::Type(syn::PredicateType {
             attrs: Vec::new(),
             lifetimes: None,
-            // the type that is being bounded e.g. MyStruct<'a, T>
             bounded_ty: type_of_item(cont),
             colon_token: <Token![:]>::default(),
-            // the bound e.g. Default
             bounds: vec![syn::TypeParamBound::Trait(syn::TraitBound {
                 paren_token: None,
                 lifetimes: None,

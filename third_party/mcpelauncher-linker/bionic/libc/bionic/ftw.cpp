@@ -32,13 +32,11 @@ static int do_nftw(const char* path,
                    int (*nftw_fn)(const char*, const struct stat*, int, FTW*),
                    int nfds,
                    int nftw_flags) {
-  // TODO: nfds is currently unused.
   if (nfds < 1) {
     errno = EINVAL;
     return -1;
   }
 
-  // Translate to fts_open options.
   int fts_options = FTS_LOGICAL | FTS_COMFOLLOW | FTS_NOCHDIR;
   if (nftw_fn) {
     fts_options = FTS_COMFOLLOW | ((nftw_flags & FTW_PHYS) ? FTS_PHYSICAL : FTS_LOGICAL);
@@ -47,27 +45,22 @@ static int do_nftw(const char* path,
   }
   bool postorder = (nftw_flags & FTW_DEPTH) != 0;
 
-  // Call fts_open.
   char* const paths[2] = { const_cast<char*>(path), nullptr };
   FTS* fts = __fts_open(paths, fts_options | FTS_FOR_FTW, nullptr);
   if (fts == nullptr) {
     return -1;
   }
 
-  // Translate fts_read results into ftw/nftw callbacks.
   int error = 0;
   FTSENT* cur;
   while (error == 0 && (cur = fts_read(fts)) != nullptr) {
     int fn_flag;
     switch (cur->fts_info) {
       case FTS_D:
-        // In the postorder case, we'll translate FTS_DP to FTW_DP later.
-        // In the can't-access case, we'll translate FTS_DNR to FTW_DNR later.
         if (postorder || access(cur->fts_path, R_OK) == -1) continue;
         fn_flag = FTW_D;
         break;
       case FTS_DC:
-        // POSIX says nftw "shall not report" directories causing loops (http://b/31152735).
         continue;
       case FTS_DNR:
         fn_flag = FTW_DNR;
@@ -95,7 +88,6 @@ static int do_nftw(const char* path,
         continue;
     }
 
-    // Call the appropriate function.
     if (nftw_fn != nullptr) {
       FTW ftw;
       ftw.base = cur->fts_pathlen - cur->fts_namelen;

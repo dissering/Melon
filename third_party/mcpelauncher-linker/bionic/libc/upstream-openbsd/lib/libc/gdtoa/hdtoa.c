@@ -1,4 +1,3 @@
-/*	$OpenBSD: hdtoa.c,v 1.3 2015/09/14 12:49:33 guenther Exp $	*/
 /*-
  * Copyright (c) 2004, 2005 David Schultz <das@FreeBSD.ORG>
  * All rights reserved.
@@ -33,18 +32,12 @@
 
 #include "gdtoaimp.h"
 
-/* Strings values used by dtoa() */
 #define	INFSTR	"Infinity"
 #define	NANSTR	"NaN"
 
 #define	DBL_ADJ		(DBL_MAX_EXP - 2 + ((DBL_MANT_DIG - 1) % 4))
 #define	LDBL_ADJ	(LDBL_MAX_EXP - 2 + ((LDBL_MANT_DIG - 1) % 4))
 
-/*
- * Round up the given digit string.  If the digit string is fff...f,
- * this procedure sets it to 100...0 and returns 1 to indicate that
- * the exponent needs to be bumped.  Otherwise, 0 is returned.
- */
 static int
 roundup(char *s0, int ndigits)
 {
@@ -61,31 +54,25 @@ roundup(char *s0, int ndigits)
 	return (0);
 }
 
-/*
- * Round the given digit string to ndigits digits according to the
- * current rounding mode.  Note that this could produce a string whose
- * value is not representable in the corresponding floating-point
- * type.  The exponent pointed to by decpt is adjusted if necessary.
- */
 static void
 dorounding(char *s0, int ndigits, int sign, int *decpt)
 {
-	int adjust = 0;	/* do we need to adjust the exponent? */
+	int adjust = 0;
 
 	switch (FLT_ROUNDS) {
-	case 0:		/* toward zero */
-	default:	/* implementation-defined */
+	case 0:
+	default:
 		break;
-	case 1:		/* to nearest, halfway rounds to even */
+	case 1:
 		if ((s0[ndigits] > 8) ||
 		    (s0[ndigits] == 8 && s0[ndigits + 1] & 1))
 			adjust = roundup(s0, ndigits);
 		break;
-	case 2:		/* toward +inf */
+	case 2:
 		if (sign == 0)
 			adjust = roundup(s0, ndigits);
 		break;
-	case 3:		/* toward -inf */
+	case 3:
 		if (sign != 0)
 			adjust = roundup(s0, ndigits);
 		break;
@@ -95,30 +82,6 @@ dorounding(char *s0, int ndigits, int sign, int *decpt)
 		*decpt += 4;
 }
 
-/*
- * This procedure converts a double-precision number in IEEE format
- * into a string of hexadecimal digits and an exponent of 2.  Its
- * behavior is bug-for-bug compatible with dtoa() in mode 2, with the
- * following exceptions:
- *
- * - An ndigits < 0 causes it to use as many digits as necessary to
- *   represent the number exactly.
- * - The additional xdigs argument should point to either the string
- *   "0123456789ABCDEF" or the string "0123456789abcdef", depending on
- *   which case is desired.
- * - This routine does not repeat dtoa's mistake of setting decpt
- *   to 9999 in the case of an infinity or NaN.  INT_MAX is used
- *   for this purpose instead.
- *
- * Note that the C99 standard does not specify what the leading digit
- * should be for non-zero numbers.  For instance, 0x1.3p3 is the same
- * as 0x2.6p2 is the same as 0x4.cp3.  This implementation chooses the
- * first digit so that subsequent digits are aligned on nibble
- * boundaries (before rounding).
- *
- * Inputs:	d, xdigs, ndigits
- * Outputs:	decpt, sign, rve
- */
 char *
 __hdtoa(double d, const char *xdigs, int ndigits, int *decpt, int *sign,
     char **rve)
@@ -151,28 +114,15 @@ __hdtoa(double d, const char *xdigs, int ndigits, int *decpt, int *sign,
 		abort();
 	}
 
-	/* FP_NORMAL or FP_SUBNORMAL */
 
-	if (ndigits == 0)		/* dtoa() compatibility */
+	if (ndigits == 0)
 		ndigits = 1;
 
-	/*
-	 * For simplicity, we generate all the digits even if the
-	 * caller has requested fewer.
-	 */
 	bufsize = (sigfigs > ndigits) ? sigfigs : ndigits;
 	s0 = rv_alloc(bufsize);
 	if (s0 == NULL)
 		return (NULL);
 
-	/*
-	 * We work from right to left, first adding any requested zero
-	 * padding, then the least significant portion of the
-	 * mantissa, followed by the most significant.  The buffer is
-	 * filled with the byte values 0x0 through 0xf, which are
-	 * converted to xdigs[0x0] through xdigs[0xf] after the
-	 * rounding phase.
-	 */
 	for (s = s0 + bufsize - 1; s > s0 + sigfigs - 1; s--)
 		*s = 0;
 	for (; s > s0 + sigfigs - (DBL_FRACLBITS / 4) - 1 && s > s0; s--) {
@@ -184,15 +134,8 @@ __hdtoa(double d, const char *xdigs, int ndigits, int *decpt, int *sign,
 		p->dbl_frach >>= 4;
 	}
 
-	/*
-	 * At this point, we have snarfed all the bits in the
-	 * mantissa, with the possible exception of the highest-order
-	 * (partial) nibble, which is dealt with by the next
-	 * statement.  We also tack on the implicit normalization bit.
-	 */
 	*s = p->dbl_frach | (1U << ((DBL_MANT_DIG - 1) % 4));
 
-	/* If ndigits < 0, we are expected to auto-size the precision. */
 	if (ndigits < 0) {
 		for (ndigits = sigfigs; s0[ndigits - 1] == 0; ndigits--)
 			;
@@ -214,9 +157,6 @@ DEF_STRONG(__hdtoa);
 
 #if (LDBL_MANT_DIG > DBL_MANT_DIG)
 
-/*
- * This is the long double version of __hdtoa().
- */
 char *
 __hldtoa(long double e, const char *xdigs, int ndigits, int *decpt, int *sign,
     char **rve)
@@ -249,28 +189,15 @@ __hldtoa(long double e, const char *xdigs, int ndigits, int *decpt, int *sign,
 		abort();
 	}
 
-	/* FP_NORMAL or FP_SUBNORMAL */
 
-	if (ndigits == 0)		/* dtoa() compatibility */
+	if (ndigits == 0)
 		ndigits = 1;
 
-	/*
-	 * For simplicity, we generate all the digits even if the
-	 * caller has requested fewer.
-	 */
 	bufsize = (sigfigs > ndigits) ? sigfigs : ndigits;
 	s0 = rv_alloc(bufsize);
 	if (s0 == NULL)
 		return (NULL);
 
-	/*
-	 * We work from right to left, first adding any requested zero
-	 * padding, then the least significant portion of the
-	 * mantissa, followed by the most significant.  The buffer is
-	 * filled with the byte values 0x0 through 0xf, which are
-	 * converted to xdigs[0x0] through xdigs[0xf] after the
-	 * rounding phase.
-	 */
 	for (s = s0 + bufsize - 1; s > s0 + sigfigs - 1; s--)
 		*s = 0;
 	for (; s > s0 + sigfigs - (EXT_FRACLBITS / 4) - 1 && s > s0; s--) {
@@ -294,15 +221,8 @@ __hldtoa(long double e, const char *xdigs, int ndigits, int *decpt, int *sign,
 		p->ext_frach >>= 4;
 	}
 
-	/*
-	 * At this point, we have snarfed all the bits in the
-	 * mantissa, with the possible exception of the highest-order
-	 * (partial) nibble, which is dealt with by the next
-	 * statement.  We also tack on the implicit normalization bit.
-	 */
 	*s = p->ext_frach | (1U << ((LDBL_MANT_DIG - 1) % 4));
 
-	/* If ndigits < 0, we are expected to auto-size the precision. */
 	if (ndigits < 0) {
 		for (ndigits = sigfigs; s0[ndigits - 1] == 0; ndigits--)
 			;
@@ -322,7 +242,7 @@ __hldtoa(long double e, const char *xdigs, int ndigits, int *decpt, int *sign,
 }
 DEF_STRONG(__hldtoa);
 
-#else	/* (LDBL_MANT_DIG == DBL_MANT_DIG) */
+#else
 
 char *
 __hldtoa(long double e, const char *xdigs, int ndigits, int *decpt, int *sign,
@@ -332,4 +252,4 @@ __hldtoa(long double e, const char *xdigs, int ndigits, int *decpt, int *sign,
 }
 DEF_STRONG(__hldtoa);
 
-#endif	/* (LDBL_MANT_DIG == DBL_MANT_DIG) */
+#endif

@@ -14,7 +14,6 @@ namespace runtime {
 
 struct SessionBuildInformation {
   std::string version;
-  // Commits since the latest release tag, or "unknown".
   std::string revision;
   std::string git_commit;
   std::string git_dirty;
@@ -25,12 +24,8 @@ struct SessionBuildInformation {
 
 SessionBuildInformation CurrentSessionBuildInformation();
 
-// "0.4.0 r54 (8bb1521)": version, revision and short commit. Leaves out what
-// the build could not learn, and marks an uncommitted tree as modified.
 std::string FormatBuildVersion(const SessionBuildInformation& build);
 
-// Reads latest.log, the most recent session, for the Settings "Copy log"
-// button. On failure, *error says why in words for the user.
 bool ReadLatestSessionLog(const std::filesystem::path& logs_root,
                           std::string* text, std::string* error);
 
@@ -77,7 +72,7 @@ class SessionLog final {
   std::string warning_;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_SESSION_LOG_H_
+#endif

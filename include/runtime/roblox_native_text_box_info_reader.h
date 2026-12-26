@@ -8,7 +8,6 @@
 namespace melon {
 namespace runtime {
 
-// Host-owned NativeTextBoxInfo copy that outlives the JNI local reference.
 struct RobloxNativeTextBoxInfoSnapshot {
   float x = 0.0F;
   float y = 0.0F;
@@ -37,16 +36,12 @@ struct RobloxNativeTextBoxInfoQueryResult {
 
 using RobloxNativeGetTextBoxInfoFn = jobject (*)(JNIEnv*, jclass);
 
-// Calls NativeGLInterface.nativeGetTextBoxInfo and consumes the returned local
-// reference. A null result without a JNI exception is a successful
-// `available=false` snapshot, matching the Android callback contract when no
-// TextBox currently owns focus.
 Status QueryRobloxNativeTextBoxInfo(
     JNIEnv* env, jclass native_gl_class,
     RobloxNativeGetTextBoxInfoFn native_get_text_box_info,
     RobloxNativeTextBoxInfoQueryResult* result);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_NATIVE_TEXT_BOX_INFO_READER_H_
+#endif

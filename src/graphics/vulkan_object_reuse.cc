@@ -31,8 +31,6 @@ void AppendNames(std::string* key, const char* const* names,
   }
 }
 
-// End of the last field of a known feature struct, so tail padding, which the
-// app may leave uninitialized, never reaches the key.
 #define MELON_FEATURE_END(Type, Struct, last) \
   case Type:                                     \
     return offsetof(Struct, last) + sizeof(Struct::last);
@@ -92,7 +90,7 @@ std::size_t FeatureStructEnd(VkStructureType type) {
 
 #undef MELON_FEATURE_END
 
-}  // namespace
+}
 
 std::string VulkanInstanceKey(const VkInstanceCreateInfo& info) {
   std::string key;
@@ -125,8 +123,6 @@ std::string VulkanDeviceKey(VkPhysicalDevice physical_device,
   if (info.pEnabledFeatures != nullptr) {
     AppendValue(&key, *info.pEnabledFeatures);
   }
-  // A struct this does not know is keyed by type only. The same game build
-  // asks for the same chain each time.
   for (auto* link = static_cast<const VkBaseInStructure*>(info.pNext);
        link != nullptr; link = link->pNext) {
     AppendValue(&key, link->sType);
@@ -141,4 +137,4 @@ std::string VulkanDeviceKey(VkPhysicalDevice physical_device,
   return key;
 }
 
-}  // namespace melon::graphics
+}

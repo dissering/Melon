@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-// LOG_TAG must be unset for android-base's logging to use a default tag.
 #undef LOG_TAG
 
 #include <stdlib.h>
@@ -141,9 +140,6 @@ TEST(liblog_default_tag, generated_default_tag_plus_log_severity) {
     EXPECT_EQ(expected_tag, tag);
   });
 
-  // Even without any calls to SetDefaultTag(), the first message that attempts to log, will
-  // generate a default tag from getprogname() and check log.tag.<default tag> for loggability. This
-  // case checks that we can log a Verbose message when log.tag.<getprogname()> is set to 'V'.
   auto log_tag_property = "log.tag." + expected_tag;
   SetProperty(log_tag_property, "V");
   auto reset_tag_property_guard = make_scope_guard([=] { SetProperty(log_tag_property, ""); });

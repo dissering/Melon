@@ -59,7 +59,6 @@ class SymbolFileParser {
       curr_line_num(0) {
   }
 
-  // Parse the version script and build a symbol map.
   std::optional<SymbolMap> parse() {
     if (!file) {
       return std::nullopt;
@@ -84,7 +83,6 @@ class SymbolFileParser {
   }
 
  private:
-  // Read a non-empty line from the input and split at the first '#' character.
   bool hasNextLine() {
     std::string line;
     while (std::getline(file, line)) {
@@ -104,14 +102,12 @@ class SymbolFileParser {
     return false;
   }
 
-  // Tokenize the tags after the '#' character.
   static std::vector<std::string> parseTags(const std::string& tags_line) {
     std::vector<std::string> tags = android::base::Split(tags_line, " \t");
     tags.erase(std::remove(tags.begin(), tags.end(), ""), tags.end());
     return tags;
   }
 
-  // Parse a version scope.
   std::optional<Version> parseVersion() {
     size_t start_line_num = curr_line_num;
 
@@ -121,11 +117,9 @@ class SymbolFileParser {
            file_path.c_str(), curr_line_num);
     }
 
-    // Record the version name and version tags (before hasNextLine()).
     std::string name = android::base::Trim(curr_line.substr(0, lparen_pos));
     TagList tags = std::move(curr_tags);
 
-    // Read symbol lines.
     SymbolList symbols;
     bool global_scope = true;
     bool cpp_scope = false;
@@ -209,8 +203,6 @@ class SymbolFileParser {
     return NdkSymbolType::function;
   }
 
-  // isInArch() returns true if there is a matching arch-specific tag or there
-  // are no arch-specific tags.
   bool isInArch(const TagList& tags) const {
     bool has_arch_tags = false;
     for (auto&& tag : tags) {
@@ -226,9 +218,6 @@ class SymbolFileParser {
     return !has_arch_tags;
   }
 
-  // isInApi() returns true if the specified API level is equal to the
-  // api-level tag, or the specified API level is greater than or equal to the
-  // introduced tag, or there are no api-level or introduced tags.
   bool isInApi(const TagList& tags) const {
     bool api_level_arch = false;
     bool intro_arch = false;
@@ -236,7 +225,6 @@ class SymbolFileParser {
     std::string intro;
 
     for (const std::string& tag : tags) {
-      // Check api-level tags.
       if (android::base::StartsWith(tag, "api-level=") && !api_level_arch) {
         api_level = tag;
         continue;
@@ -247,7 +235,6 @@ class SymbolFileParser {
         continue;
       }
 
-      // Check introduced tags.
       if (android::base::StartsWith(tag, "introduced=") && !intro_arch) {
         intro = tag;
         continue;
@@ -264,15 +251,12 @@ class SymbolFileParser {
     }
 
     if (!api_level.empty()) {
-      // If an api-level tag is specified, it must be an exact match (mainly
-      // for versioner unit tests).
       return compilation_type.api_level == parseApiLevelValue(api_level);
     }
 
     return compilation_type.api_level >= parseApiLevelValue(intro);
   }
 
-  // Parse the integer API level from api-level or introduced tags.
   int parseApiLevelValue(const std::string& tag) const {
     std::string api_level = tag.substr(tag.find('=') + 1);
     auto it = api_codename_map.find(api_level);
@@ -298,7 +282,7 @@ class SymbolFileParser {
   size_t curr_line_num;
 };
 
-}  // anonymous namespace
+}
 
 
 std::optional<SymbolMap> parseSymbolFile(const std::string& file_path,

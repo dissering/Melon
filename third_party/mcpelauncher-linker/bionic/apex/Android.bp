@@ -1,7 +1,3 @@
-// Runtime (Bionic) APEX module
-//
-// In Q this contained Bionic, ART and Libcore.
-// It keeps the name /apex/com.android.runtime for app compat reasons.
 
 android_app_certificate {
     name: "com.android.runtime.certificate",

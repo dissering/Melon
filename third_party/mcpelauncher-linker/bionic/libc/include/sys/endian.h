@@ -47,7 +47,6 @@
 #define __swap32 __builtin_bswap32
 #define __swap64(x) __BIONIC_CAST(static_cast,uint64_t,__builtin_bswap64(x))
 
-/* glibc compatibility. */
 __BEGIN_DECLS
 uint32_t htonl(uint32_t __x) __attribute_const__ __INTRODUCED_IN(21);
 uint16_t htons(uint16_t __x) __attribute_const__ __INTRODUCED_IN(21);
@@ -60,11 +59,10 @@ __END_DECLS
 #define ntohl(x) __swap32(x)
 #define ntohs(x) __swap16(x)
 
-/* Bionic additions */
 #define htonq(x) __swap64(x)
 #define ntohq(x) __swap64(x)
 
-#if defined(__USE_BSD) || defined(__BIONIC__) /* Historically bionic exposed these. */
+#if defined(__USE_BSD) || defined(__BIONIC__)
 #define LITTLE_ENDIAN _LITTLE_ENDIAN
 #define BIG_ENDIAN _BIG_ENDIAN
 #define PDP_ENDIAN _PDP_ENDIAN
@@ -89,12 +87,6 @@ __END_DECLS
 #define letoh32(x) (x)
 #define letoh64(x) (x)
 
-/*
- * glibc-compatible beXXtoh/leXXtoh synonyms for htobeXX/htoleXX.
- * The BSDs export both sets of names, bionic historically only
- * exported the ones above (or on the rhs here), and glibc only
- * exports these names (on the lhs).
- */
 #define be16toh(x) htobe16(x)
 #define be32toh(x) htobe32(x)
 #define be64toh(x) htobe64(x)

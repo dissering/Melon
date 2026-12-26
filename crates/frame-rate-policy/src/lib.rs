@@ -1,9 +1,3 @@
-//! Frame-rate policy and Roblox GlobalBasicSettings XML writes.
-//! Port of src/runtime/frame_rate_policy.cc with identical semantics and
-//! error strings. The C++ header/API is unchanged; the .cc is a thin FFI
-//! wrapper around this crate. Note: client-settings JSON output keys are
-//! sorted (serde_json BTreeMap) where the C++ used ordered_json insertion
-//! order; the JSON content is equivalent.
 
 use std::ffi::{CStr, CString};
 use std::fs;
@@ -54,7 +48,6 @@ impl Policy {
     }
 }
 
-/// Mirrors std::from_chars full-string i32 parsing (no leading '+').
 fn parse_from_chars_i32(value: &str) -> Option<i32> {
     let bytes = value.as_bytes();
     if bytes.is_empty() {
@@ -143,7 +136,6 @@ pub fn merge_client_settings(policy: &Policy, base_json: &str) -> Result<String,
     Ok(serde_json::Value::Object(overrides).to_string())
 }
 
-// ------------------------------------------------------------ XML writes
 
 fn settings_file(android_data_root: &Path) -> PathBuf {
     android_data_root.join("files/appData/GlobalBasicSettings_13.xml")
@@ -254,7 +246,6 @@ pub fn describe_quality_settings(android_data_root: &Path) -> String {
     description
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr_to_string(p: *const std::os::raw::c_char) -> String {
     if p.is_null() {
@@ -399,15 +390,12 @@ mod tests {
         assert_eq!(v["FFlagGameBasicSettingsFramerateCap5"], "True");
         assert_eq!(v["DFIntTaskSchedulerTargetFps"], "120");
         assert_eq!(v["Other"], "x");
-        // >240 goes through the XML cap instead of the scheduler target.
         let high = Policy { mode: Mode::Fixed, fixed_fps: 300 };
         let merged = merge_client_settings(&high, "{}").unwrap();
         let v: serde_json::Value = serde_json::from_str(&merged).unwrap();
         assert!(v.get("DFIntTaskSchedulerTargetFps").is_none());
-        // Conflict on an existing different value.
         let err = merge_client_settings(&fixed, "{\"FFlagGameBasicSettingsFramerateCap5\":\"False\"}").unwrap_err();
         assert_eq!(err, "frame-rate policy conflicts with FFlagGameBasicSettingsFramerateCap5");
-        // Non-object base rejected; invalid policy rejected.
         assert!(merge_client_settings(&fixed, "[1,2]").is_err());
         assert!(merge_client_settings(&Policy { mode: Mode::Invalid, fixed_fps: 0 }, "{}").is_err());
     }
@@ -424,7 +412,6 @@ mod tests {
     fn xml_writes_and_describe() {
         let appdata = temp_root("xml");
         let root = appdata.parent().unwrap().parent().unwrap();
-        // Missing file: writes are no-ops reporting success (C++ semantics).
         write_quality_level(root, 7).unwrap();
         assert!(!settings_file(root).exists());
         fs::write(
@@ -439,7 +426,6 @@ mod tests {
         assert!(text.contains("<int name=\"GraphicsQualityLevel\">7</int>"), "{text}");
         assert!(text.contains("<int name=\"FramerateCap\">9999</int>"), "{text}");
         assert_eq!(describe_quality_settings(root), "SavedQualityLevel=7 GraphicsQualityLevel=7");
-        // Idempotent second write.
         write_quality_level(root, 7).unwrap();
     }
 }

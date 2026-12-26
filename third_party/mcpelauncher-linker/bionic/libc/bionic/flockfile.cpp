@@ -31,9 +31,6 @@
 
 #include "local.h"
 
-// We can't use the OpenBSD implementation which uses kernel-specific
-// APIs not available on Linux. Instead we use a pthread_mutex_t within
-// struct __sfileext (see fileext.h).
 
 void flockfile(FILE* fp) {
   if (fp != nullptr) {
@@ -42,8 +39,6 @@ void flockfile(FILE* fp) {
 }
 
 int ftrylockfile(FILE* fp) {
-  // The specification for ftrylockfile() says it returns 0 on success,
-  // or non-zero on error. So return an errno code directly on error.
   if (fp == nullptr) {
     return EINVAL;
   }

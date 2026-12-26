@@ -14,7 +14,6 @@ enum class DeviceClass {
   kConsole,
 };
 
-// Admission changes do not change the Android guest ABI.
 struct DeviceProfile {
   std::string name;
   std::string cache_key;
@@ -35,20 +34,17 @@ struct DeviceProfile {
 };
 
 inline constexpr std::string_view kDefaultDeviceProfileName = "pc-windows-11";
-// Transport classifier only; the guest remains GoogleAndroidApp.
 inline constexpr std::string_view kRobloxDesktopHttpUserAgent =
     "Roblox/WinInet";
-// The playability endpoint recognizes this classifier as console.
 inline constexpr std::string_view kRobloxConsoleAdmissionUserAgent =
     "Roblox/XboxOne";
 
-// Accepts canonical names and pc/mobile/console aliases; result is static.
 const DeviceProfile* FindDeviceProfile(std::string_view name);
 bool IsValidDeviceProfileValue(std::string_view value, std::size_t maximum);
 std::string BuildCustomDeviceProfileCacheKey(const DeviceProfile& profile);
 std::string_view DeviceClassName(DeviceClass device_class);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_DEVICE_PROFILE_H_
+#endif

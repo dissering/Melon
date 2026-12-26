@@ -277,7 +277,6 @@ struct AdapterState {
   std::atomic<PFN_vkGetDeviceProcAddr> host_get_device_proc_addr{nullptr};
   std::vector<DeviceDispatch> device_dispatches;
   std::vector<QueueBinding> queue_bindings;
-  // Looked up on every command-buffer call that misses the thread cache.
   std::unordered_map<VkCommandBuffer, CommandBufferBinding>
       command_buffer_bindings;
   PFN_vkGetPhysicalDeviceSurfaceCapabilitiesKHR host_surface_capabilities =
@@ -287,17 +286,10 @@ struct AdapterState {
   VkInstance latest_instance = VK_NULL_HANDLE;
   std::string latest_instance_key;
   size_t active_instance_count = 0;
-  // The game destroys and recreates its device on every rejoin, and the
-  // NVIDIA driver can take 12 s to destroy one that ran a game. Like the Mac
-  // build's one shared device, the host objects are kept and handed back to
-  // the next identical create instead.
   melon::graphics::KeptVulkanObject<VkInstance> kept_instance;
   melon::graphics::KeptVulkanObject<VkDevice> kept_device;
   PFN_vkDestroyDevice kept_device_destroy = nullptr;
-  // The instance the kept device was made from. It is never destroyed while
-  // that device lives, so a stale kept device can still be destroyed later.
   VkInstance kept_device_instance = VK_NULL_HANDLE;
-  // The allocator the kept device was created with, which its destroy needs.
   bool kept_device_has_allocator = false;
   VkAllocationCallbacks kept_device_allocator{};
   struct DeviceRecord {
@@ -308,9 +300,6 @@ struct AdapterState {
     VkAllocationCallbacks allocator{};
   };
   std::vector<DeviceRecord> device_records;
-  // Re-entrant creates by in-process libraries; never adopted into the
-  // app-facing state above. An instance's physical devices tell the library's
-  // device creates apart.
   std::unordered_map<VkInstance, std::vector<VkPhysicalDevice>>
       nested_instances;
   std::unordered_set<VkDevice> nested_devices;
@@ -407,23 +396,12 @@ Function ResolveProcessFunction(const char* name) {
   return reinterpret_cast<Function>(dlsym(RTLD_DEFAULT, name));
 }
 
-// After the window closes the process is about to exit: a real destroy then
-// only delays it (13 s for an OpenXR-created device on NVIDIA), so host
-// objects are left to the exit, as kept ones already are.
 bool AppExiting() {
   static const auto exiting =
       ResolveProcessFunction<bool (*)()>("melon_window_app_exiting");
   return exiting != nullptr && exiting();
 }
 
-// The guest synchronizes its own queue use. An armed OpenXR backend adds
-// another user of the same queue (eye copies, and the runtime inside
-// xrEndFrame), so only then must every queue call be serialized: queue calls
-// share a per-device gate and a per-queue mutex, and device idle takes the
-// gate exclusively. Without VR (or in a build without it) nothing is locked.
-// Latched once the VR backend reports it armed; never cleared, since the
-// runtime may use the queue until the process ends. The backend lives in the
-// executable and arms before this library is loaded, so it is asked here.
 std::atomic<bool> g_queue_sharing{false};
 
 bool QueueSharingActive() {
@@ -457,8 +435,6 @@ std::shared_ptr<std::mutex> QueueCallMutex(VkQueue queue) {
   return mutex;
 }
 
-// Held for one queue call while VR shares the queue; a no-op otherwise.
-// Release it before fence waits and backend callbacks.
 class QueueCallGuard {
 public:
   QueueCallGuard(VkDevice device, VkQueue queue) {
@@ -477,7 +453,6 @@ private:
   std::unique_lock<std::mutex> lock_;
 };
 
-// Exclusive device idle while VR shares the queue; a no-op otherwise.
 class DeviceIdleGuard {
 public:
   explicit DeviceIdleGuard(VkDevice device) {
@@ -670,10 +645,6 @@ PFN_vkVoidFunction HostDeviceProc(VkDevice device, const char* name) {
              : nullptr;
 }
 
-// Device dispatch tables change only when a device comes or goes. Handle to
-// device bindings change far more often (command buffers are freed every
-// frame), so they carry their own generation and leave the per-thread
-// dispatch copies alone.
 static std::atomic<uint64_t> g_device_generation{1};
 static std::atomic<uint64_t> g_binding_generation{1};
 
@@ -684,8 +655,6 @@ struct ThreadDeviceDispatchCache {
 };
 static thread_local ThreadDeviceDispatchCache t_device_cache;
 
-// Direct-mapped, so a thread recording into several command buffers in turn
-// does not evict its own entries.
 template <typename Handle>
 struct ThreadHandleDeviceCache {
   struct Slot {
@@ -704,10 +673,6 @@ static thread_local ThreadHandleDeviceCache<VkQueue> t_queue_devices;
 static thread_local ThreadHandleDeviceCache<VkCommandBuffer>
     t_command_buffer_devices;
 
-// Re-entrancy guard. In-process libraries resolve Vulkan with dlopen, which
-// lands on this adapter: lsfg-vk's frame generator, for example, creates its
-// own instance and device inside the app's first vkCreateSwapchainKHR. Such
-// creates belong to the library and must not touch the app-facing state.
 static thread_local int t_adapter_call_depth = 0;
 
 class AdapterCallScope final {
@@ -979,7 +944,6 @@ void RegisterHostCommandBuffers(VkDevice device, VkCommandPool command_pool,
     rebound |= binding.device != VK_NULL_HANDLE && binding.device != device;
     binding = {device, command_pool};
   }
-  // A fresh handle has no cached entry; only a moved one needs a flush.
   if (rebound) {
     InvalidateHandleBindingCaches();
   }
@@ -1016,8 +980,6 @@ void RemoveHostCommandPoolBindings(VkDevice device,
   InvalidateHandleBindingCaches();
 }
 
-// Drops dispatch state as the game's instance goes. A library's devices can
-// outlive it, so theirs stays. The caller holds the state mutex.
 void ForgetGameDevices(AdapterState* state) {
   const auto games = [state](VkDevice device) {
     return state->nested_devices.count(device) == 0;
@@ -1249,8 +1211,6 @@ PFN_vkVoidFunction AdapterProc(const char* name) {
   return nullptr;
 }
 
-// Loader-level names in AdapterProc. The adapter answers these itself; it
-// hands out any other name only when the driver has it too.
 bool IsLoaderAdapterProc(const char* name) {
   static constexpr const char* kNames[] = {
       "vkCreateInstance",
@@ -1472,7 +1432,6 @@ struct FpsWaitTrace {
   std::atomic<std::uint64_t> total_ns{0};
   std::atomic<std::uint64_t> max_ns{0};
   std::atomic<std::uint64_t> window_start_ns{0};
-  // Longest time between consecutive call starts; for present, a frame time.
   std::atomic<std::uint64_t> max_gap_ns{0};
   std::atomic<std::uint64_t> last_start_ns{0};
 
@@ -1571,7 +1530,6 @@ ObservedHostQueuePresent(VkQueue queue, const VkPresentInfoKHR* present_info) {
     static const auto prepare = ResolveProcessFunction<VkResult (*)(
         VkQueue, VkDevice, const VkPresentInfoKHR *, VkSemaphore *)>(
         "melon_vr_xr_prepare_present");
-    // Mirror/overlay may have replaced waits; use the final dependency list.
     const VkResult prepared =
         prepare ? prepare(queue, HostDispatchForQueue(queue).device,
                           present_info, &ready)
@@ -1580,7 +1538,6 @@ ObservedHostQueuePresent(VkQueue queue, const VkPresentInfoKHR* present_info) {
       return prepared;
     if (prepared == VK_SUCCESS) {
       vr_note_present(queue, HostDispatchForQueue(queue).device);
-      // The waits went to the GPU; present after the semaphore they signal.
       synchronized = *present_info;
       synchronized.waitSemaphoreCount = ready != VK_NULL_HANDLE ? 1 : 0;
       synchronized.pWaitSemaphores = ready != VK_NULL_HANDLE ? &ready : nullptr;
@@ -1606,8 +1563,6 @@ ObservedHostQueuePresent(VkQueue queue, const VkPresentInfoKHR* present_info) {
   return result;
 }
 
-// Samples the time between successive adapter present calls, and the CPU
-// time the presenting thread and the whole process used in it.
 void RecordProfiledFrame(melon::graphics::ChromeTraceWriter* trace,
                          std::uint64_t present_start_ns) {
   static std::atomic<std::uint64_t> previous_start_ns{0};
@@ -1630,8 +1585,6 @@ void RecordProfiledFrame(melon::graphics::ChromeTraceWriter* trace,
   }
 }
 
-// Pipeline and shader creation is wrapped only while profiling, so a normal
-// session calls the host driver directly.
 VkResult VKAPI_CALL ProfiledCreateGraphicsPipelines(
     VkDevice device, VkPipelineCache cache, std::uint32_t count,
     const VkGraphicsPipelineCreateInfo* infos,
@@ -1735,9 +1688,6 @@ VkResult VKAPI_CALL ProfiledAllocateMemory(
   return result;
 }
 
-// Null unless profiling is on and `name` is a profiled device command.
-// These take precedence over the ETC2 wrappers, so a command both wrap is
-// timed inside its adapter function instead.
 PFN_vkVoidFunction ProfileAdapterProc(const char* name) {
   if (name == nullptr || melon::graphics::ActiveProfileTrace() == nullptr) {
     return nullptr;
@@ -1785,7 +1735,6 @@ bool Etc2EmulatedPhysicalDevice(VkPhysicalDevice physical_device) {
 
 void ReleaseEtc2PoolCommandBuffers(VkDevice device,
                                    VkCommandPool command_pool) {
-  // Runs on every pool reset, which the game does each frame per thread.
   if (!State().etc2.HasCommands()) {
     return;
   }
@@ -1805,13 +1754,8 @@ void ReleaseEtc2PoolCommandBuffers(VkDevice device,
   }
 }
 
-// The stage the decoded staging bytes are read at. Every emulated upload is
-// a buffer-to-image copy, so the transfer stage is the earliest point the GPU
-// may touch them.
 constexpr VkPipelineStageFlags kEtc2WaitStage = VK_PIPELINE_STAGE_TRANSFER_BIT;
 
-// Holds the arrays a rewritten submit points at, so they outlive the call.
-// Deques keep earlier elements addressable as later ones are appended.
 struct Etc2SubmitRewrite {
   std::deque<std::vector<VkSemaphore>> wait_semaphores;
   std::deque<std::vector<VkPipelineStageFlags>> wait_stages;
@@ -1825,11 +1769,6 @@ struct Etc2SubmitRewrite {
   std::vector<VkSubmitInfo2> rewritten2;
 };
 
-// Adds each submit's decode wait to its wait list. A submit whose pNext chain
-// already sizes arrays by its own semaphore counts is decoded on this thread
-// instead: a VkTimelineSemaphoreSubmitInfo would have to be rebuilt, and a
-// VkDeviceGroupSubmitInfo's pWaitSemaphoreDeviceIndices would be left one
-// entry short of the grown wait list.
 void FinishEtc2Encoder(VkQueue queue) {
   if (State().etc2.EncoderPending()) {
     State().text_overlay.WithQueue(
@@ -1890,7 +1829,6 @@ const VkSubmitInfo* PrepareEtc2Submit(VkQueue queue, std::uint32_t submit_count,
             original.pWaitDstStageMask,
             original.pWaitDstStageMask + original.waitSemaphoreCount);
     stages.push_back(kEtc2WaitStage);
-    // Binary semaphores ignore their value; only the appended entry is read.
     std::vector<std::uint64_t>& values = rewrite->wait_values.emplace_back(
         original.waitSemaphoreCount, 0);
     values.push_back(wait.value);
@@ -1971,8 +1909,6 @@ const VkSubmitInfo2* PrepareEtc2Submit2(VkQueue queue,
     decoded.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
     decoded.semaphore = wait.semaphore;
     decoded.value = wait.value;
-    // Matches kEtc2WaitStage: the staging bytes are read by transfer
-    // commands, which includes the blits an upscaled upload records.
     decoded.stageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
     waits.push_back(decoded);
 
@@ -1997,8 +1933,6 @@ AdapterState::DeviceRecord TakeDeviceRecord(VkDevice device) {
   return record;
 }
 
-// Keeps an idle host device for the next identical vkCreateDevice instead of
-// destroying it. Returns false when one is already kept.
 bool KeepHostDevice(VkDevice device, AdapterState::DeviceRecord record,
                     PFN_vkDestroyDevice host_destroy) {
   if (record.key.empty()) {
@@ -2028,11 +1962,6 @@ bool KeepHostDevice(VkDevice device, AdapterState::DeviceRecord record,
 
 void PostSwapchainDestroy(const melon::graphics::HeldSwapchain& held);
 
-// Destroys a kept device that a create with a different key could not reuse,
-// in the background, so the slot is free for the device replacing it.
-// Its parent instance stays alive, as every replaced instance does:
-// destroying an older instance after a newer one exists crashes the NVIDIA
-// driver.
 void DestroyStaleKeptDevice(VkDevice device, PFN_vkDestroyDevice host_destroy,
                             bool has_allocator,
                             VkAllocationCallbacks allocator) {
@@ -2068,7 +1997,6 @@ std::vector<VkPhysicalDevice> HostPhysicalDevices(VkInstance instance) {
   return devices;
 }
 
-// The library instance a physical device came from, if any.
 VkInstance NestedInstanceOf(VkPhysicalDevice physical_device) {
   AdapterState& state = State();
   std::lock_guard<std::mutex> lock(state.mutex);
@@ -2081,9 +2009,6 @@ VkInstance NestedInstanceOf(VkPhysicalDevice physical_device) {
   return VK_NULL_HANDLE;
 }
 
-// Forwards a library's device create to the host unmodified, bypassing
-// the adapter's device management while still registering dispatch so
-// the adapter's wrappers continue working for its calls.
 VkResult CreateNestedDevice(VkInstance owner, VkPhysicalDevice physical_device,
                             const VkDeviceCreateInfo* create_info,
                             const VkAllocationCallbacks* allocator,
@@ -2106,7 +2031,6 @@ VkResult CreateNestedDevice(VkInstance owner, VkPhysicalDevice physical_device,
   if (host_create == nullptr || host_get_instance_proc_addr == nullptr) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  // Any create arriving inside this host call is nested as well.
   const AdapterCallScope nested_call;
   const VkResult result =
       host_create(physical_device, create_info, allocator, device);
@@ -2142,8 +2066,6 @@ void PostSwapchainDestroy(const melon::graphics::HeldSwapchain& held) {
   }
   void* const library =
       HoldLibraryOf(reinterpret_cast<const void*>(host_destroy));
-  // Concurrent: a slow destroy must not delay the next one, or a new swapchain
-  // on the same window waits for every queued destroy in turn.
   Teardown().PostConcurrent([held, host_destroy, library] {
     const std::uint64_t start_ns = MonotonicNanos();
     host_destroy(held.device, held.swapchain, held.Allocator());
@@ -2169,7 +2091,6 @@ void PostSwapchainDestroy(const melon::graphics::HeldSwapchain& held) {
   }
   void* const surface_library =
       HoldLibraryOf(reinterpret_cast<const void*>(host_destroy_surface));
-  // Queued, so it runs after the swapchain destroy above.
   Teardown().Post([kept, host_destroy_surface, surface_library] {
     host_destroy_surface(kept.instance, kept.surface, kept.Allocator());
     ReleaseLibrary(surface_library);
@@ -2214,7 +2135,7 @@ void NoteAcquireResult(VkSwapchainKHR swapchain, VkResult result,
   Retirement().NoteResult(swapchain, result);
 }
 
-}  // namespace
+}
 
 extern "C" {
 
@@ -2224,7 +2145,6 @@ vkCreateInstance(const VkInstanceCreateInfo* create_info,
   if (!EnsureInitialized() || create_info == nullptr || instance == nullptr) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  // Captured before the scope below, which marks this call itself.
   const bool reentrant = AdapterCallInProgress();
   const AdapterCallScope call_scope;
   std::vector<std::string> requested;
@@ -2283,8 +2203,6 @@ vkCreateInstance(const VkInstanceCreateInfo* create_info,
   {
     AdapterState& state = State();
     std::lock_guard<std::mutex> lock(state.mutex);
-    // While the game's instance is active, or inside another adapter call,
-    // a create belongs to a library, not the game.
     nested = state.active_instance_count != 0 || reentrant;
   }
   VkResult result = VK_ERROR_INITIALIZATION_FAILED;
@@ -2292,9 +2210,6 @@ vkCreateInstance(const VkInstanceCreateInfo* create_info,
   const auto vr_create_instance =
       State().vr_create_instance.load(std::memory_order_acquire);
   if (!nested && vr_create_instance != nullptr) {
-    // The XR backend creates the instance through xrCreateVulkanInstanceKHR
-    // so the runtime's required instance extensions are enabled on the very
-    // instance Roblox renders with.
     vr_handled =
         vr_create_instance(&host_info, allocator, instance, &result);
   }
@@ -2382,7 +2297,6 @@ vkDestroyInstance(VkInstance instance, const VkAllocationCallbacks* allocator) {
     parent_of_kept_device = state.kept_device.Held() != VK_NULL_HANDLE &&
                             state.kept_device_instance == instance;
   }
-  // A leaked instance leaks its surface too; the next instance makes its own.
   const VkSurfaceKHR window_surface =
       kept ? VK_NULL_HANDLE : WindowSurface().Release(instance);
   if (kept) {
@@ -2469,7 +2383,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateAndroidSurfaceKHR(
                  "Android surface\n");
     return VK_SUCCESS;
   }
-  // SDL alone creates the host surface; the guest's native window is ignored.
   static_cast<void>(create_info);
   if (surface != nullptr) {
     *surface = VK_NULL_HANDLE;
@@ -2506,7 +2419,6 @@ vkDestroySurfaceKHR(VkInstance instance, VkSurfaceKHR surface,
     State().host_wsi.DestroySurface(instance, surface, allocator);
     return;
   }
-  // Its swapchain is still being destroyed in the background.
   const bool has_allocator = allocator != nullptr;
   const VkAllocationCallbacks allocator_copy =
       has_allocator ? *allocator : VkAllocationCallbacks{};
@@ -2631,7 +2543,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(
   if (create_info == nullptr || device == nullptr) {
     return VK_ERROR_INITIALIZATION_FAILED;
   }
-  // Checked before the scope below, so only outer calls count.
   const VkInstance owner = NestedInstanceOf(physical_device);
   if (owner != VK_NULL_HANDLE || AdapterCallInProgress()) {
     return CreateNestedDevice(owner, physical_device, create_info, allocator,
@@ -2680,8 +2591,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(
       host_enabled_features.textureCompressionETC2 = VK_FALSE;
       host_info.pEnabledFeatures = &host_enabled_features;
     }
-    // The feature chain is caller-owned; clear the emulated bit only for the
-    // host call and restore it afterwards.
     requested_features2 = const_cast<VkPhysicalDeviceFeatures2*>(
         reinterpret_cast<const VkPhysicalDeviceFeatures2*>(FindFeature(
             create_info->pNext, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2)));
@@ -2691,9 +2600,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(
       requested_features2->features.textureCompressionETC2 = VK_FALSE;
     }
   }
-  // BC images need textureCompressionBC, which an Android app never asks for.
-  // A GPU that cannot encode BC keeps decoding. With Compress Textures off the
-  // feature stays on, so textures can still be BC once video memory runs low.
   bool bc_textures = false;
   VkBool32 requested_features2_bc = VK_FALSE;
   const bool gpu_bc = melon::graphics::GpuBcTranscodeSupported(properties);
@@ -2766,9 +2672,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(
   const auto vr_create_device =
       State().vr_create_device.load(std::memory_order_acquire);
   if (vr_create_device != nullptr) {
-    // The XR backend creates the device through xrCreateVulkanDeviceKHR and
-    // binds the OpenXR session to it; falling back afterwards would create a
-    // second, XR-incompatible device, so the hook result is final.
     vr_handled = vr_create_device(physical_device, &host_info, allocator,
                                   device, &result);
   }
@@ -2784,7 +2687,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(
     PFN_vkDestroyDevice stale_destroy = nullptr;
     bool stale_has_allocator = false;
     VkAllocationCallbacks stale_allocator{};
-    // A reused device keeps the parent and allocator it was created with.
     {
       AdapterState& state = State();
       std::lock_guard<std::mutex> lock(state.mutex);
@@ -2862,8 +2764,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateDevice(
                               memory_properties, host_get_device_proc_addr,
                               enabled.vulkan12.timelineSemaphore == VK_TRUE,
                               bc_preferred, bc_textures && !bc_preferred);
-  // A physical-device query of a supported device extension needs no
-  // enabling on the device, only Vulkan 1.1.
   const auto host_memory_properties2 =
       reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties2>(
           HostInstanceProc(instance, "vkGetPhysicalDeviceMemoryProperties2"));
@@ -2998,8 +2898,6 @@ vkDestroyDevice(VkDevice device, const VkAllocationCallbacks* allocator) {
   const auto vr_note_device_destroyed =
       State().vr_note_device_destroyed.load(std::memory_order_acquire);
   if (vr_note_device_destroyed != nullptr) {
-    // Runs while the device is still valid so the XR backend can destroy
-    // its session and swapchain resources first.
     vr_note_device_destroyed(device);
   }
   State().text_overlay.DestroyDevice(device);
@@ -3021,13 +2919,12 @@ vkDestroyDevice(VkDevice device, const VkAllocationCallbacks* allocator) {
       ReleaseLibrary(library);
     });
   } else {
-    State().etc2.DestroyDevice(device, /*park_gpu_decoder=*/true);
+    State().etc2.DestroyDevice(device,  true);
     if (KeepHostDevice(device, TakeDeviceRecord(device), host_destroy)) {
       std::fprintf(stderr,
                    "  [vulkan] keeping the host VkDevice for the next "
                    "create\n");
     } else {
-      // A kept device keeps its held swapchain for the next create.
       PostSwapchainDestroy(Retirement().ReleaseIfDevice(device));
       State().etc2.DropParkedGpuDecoder(device);
       if (host_destroy != nullptr && AppExiting()) {
@@ -3040,7 +2937,7 @@ vkDestroyDevice(VkDevice device, const VkAllocationCallbacks* allocator) {
           std::fprintf(stderr,
                        "  [vulkan] waiting for background destroys before "
                        "destroying the device\n");
-          Teardown().Drain();  // Its swapchains may still be on the worker.
+          Teardown().Drain();
         }
         host_destroy(device, allocator);
         const std::uint64_t elapsed_ms = (MonotonicNanos() - start_ns) / 1000000;
@@ -3242,7 +3139,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
           [&](const VkSwapchainCreateInfoKHR& attempt) {
             VkSwapchainCreateInfoKHR info = attempt;
             if (!first_attempt) {
-              info.oldSwapchain = VK_NULL_HANDLE;  // Retired by the failure.
+              info.oldSwapchain = VK_NULL_HANDLE;
             }
             first_attempt = false;
             VkResult created = host_create(device, &info, allocator, swapchain);
@@ -3258,7 +3155,7 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateSwapchainKHR(
             return created;
           });
   if (retires_held) {
-    PostSwapchainDestroy(held);  // Retired even when the create failed.
+    PostSwapchainDestroy(held);
   }
   observation.SetResult(result);
   if (result != VK_SUCCESS) {
@@ -3279,7 +3176,7 @@ vkDestroySwapchainKHR(VkDevice device, VkSwapchainKHR swapchain,
     return;
   }
   if (Retirement().DropReference(swapchain)) {
-    return;  // A reused swapchain the game still holds as its new one.
+    return;
   }
   static const auto record = ResolveProcessFunction<void (*)(
       VkDevice, VkSwapchainKHR, const VkSwapchainCreateInfoKHR*,
@@ -3295,7 +3192,6 @@ vkDestroySwapchainKHR(VkDevice device, VkSwapchainKHR swapchain,
   if (Retirement().Enabled()) {
     return;
   }
-  // A healthy driver finishes in a few ms; the slow NVIDIA case takes ~22 s.
   constexpr std::chrono::milliseconds kInlineBudget{100};
   if (!Teardown().WaitIdleFor(kInlineBudget)) {
     Retirement().Enable();
@@ -3718,10 +3614,6 @@ static std::uint32_t MelonRequestedExtent(const char* name) {
   return static_cast<std::uint32_t>(parsed);
 }
 
-// Renders at the requested pixel size (clamped to the window) and
-// lets the compositor stretch to the window. Unset/0 keeps the
-// window size. Only the reported current extent changes; min/max
-// are clamped around it so any guest request stays valid.
 static void MelonScaleSurfaceCapabilities(VkSurfaceCapabilitiesKHR* capabilities) {
   static const std::uint32_t requested_width = MelonRequestedExtent("MELON_RENDER_WIDTH");
   static const std::uint32_t requested_height = MelonRequestedExtent("MELON_RENDER_HEIGHT");
@@ -3885,7 +3777,6 @@ vkQueuePresentKHR(VkQueue queue, const VkPresentInfoKHR* present_info) {
     const VkResult mirror_result = mirror(queue, present_info, &mirror_ready);
     if (mirror_result < 0) return mirror_result;
     if (mirror_result == VK_SUCCESS) {
-      // The blit consumed the guest's waits and signals mirror_ready.
       mirrored = *present_info;
       mirrored.waitSemaphoreCount = 1;
       mirrored.pWaitSemaphores = &mirror_ready;
@@ -4060,11 +3951,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkGetPhysicalDeviceImageFormatProperties2(
   return host(physical_device, &host_info, properties);
 }
 
-// ---- VR backend resource provenance wrappers -------------------------------
-// Thin pass-throughs to the host dispatch with optional notifications for the
-// experimental OpenXR backend. Creation/destruction calls are rare; the only
-// per-frame entry (vkCmdBeginRenderPass) costs one atomic load and stops
-// doing work once both eye bindings are established.
 
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateImage(
     VkDevice device, const VkImageCreateInfo* create_info,
@@ -4143,7 +4029,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkMapMemory2(VkDevice device,
 
 VKAPI_ATTR void VKAPI_CALL vkUnmapMemory(VkDevice device,
                                          VkDeviceMemory memory) {
-  // Includes waiting for ETC2 decodes that still read this memory.
   melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkUnmapMemory", "memory");
   State().etc2.UnmapMemory(device, memory);
@@ -4157,7 +4042,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkUnmapMemory2(VkDevice device,
 VKAPI_ATTR void VKAPI_CALL vkFreeMemory(
     VkDevice device, VkDeviceMemory memory,
     const VkAllocationCallbacks* allocator) {
-  // Includes waiting for ETC2 decodes that still read this memory.
   melon::graphics::TraceScope scope(melon::graphics::ActiveProfileTrace(),
                                        "vkFreeMemory", "memory");
   State().etc2.FreeMemory(device, memory, allocator);
@@ -4407,8 +4291,6 @@ VKAPI_ATTR VkResult VKAPI_CALL vkCreateCommandPool(
   return result;
 }
 
-// Barriers on the VR desktop mirror are normalized first, then pass through
-// ETC2 emulation so those on upscaled images reach their host levels.
 VKAPI_ATTR void VKAPI_CALL vkCmdPipelineBarrier(
     VkCommandBuffer command, VkPipelineStageFlags src, VkPipelineStageFlags dst,
     VkDependencyFlags flags, uint32_t memory_count,
@@ -4510,5 +4392,5 @@ VKAPI_ATTR void VKAPI_CALL vkCmdSetEvent2(VkCommandBuffer command_buffer,
       event, dependency);
 }
 
-} // extern "C"
+}
 

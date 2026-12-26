@@ -16,9 +16,7 @@
 
 #pragma once
 
-/* A cross-platform equivalent of bionic's <sys/endian.h>. */
 
-/* For __BIONIC__ and __GLIBC__ */
 #include <sys/cdefs.h>
 
 #if defined(__BIONIC__)
@@ -27,17 +25,13 @@
 
 #elif defined(__GLIBC__)
 
-/* glibc's <endian.h> is like bionic's <sys/endian.h>. */
 #include <endian.h>
 
-/* glibc keeps htons and htonl in <netinet/in.h>. */
 #include <netinet/in.h>
 
-/* glibc doesn't have the 64-bit variants. */
 #define htonq(x) htobe64(x)
 #define ntohq(x) be64toh(x)
 
-/* glibc has different names to BSD for these. */
 #define betoh16(x) be16toh(x)
 #define betoh32(x) be32toh(x)
 #define betoh64(x) be64toh(x)
@@ -48,20 +42,16 @@
 #else
 
 #if defined(__APPLE__)
-/* macOS has some of the basics. */
 #include <sys/_endian.h>
 #else
-/* Windows has some of the basics as well. */
 #include <sys/param.h>
 #include <winsock2.h>
-/* winsock2.h *must* be included before the following four macros. */
 #define htons(x) __builtin_bswap16(x)
 #define htonl(x) __builtin_bswap32(x)
 #define ntohs(x) __builtin_bswap16(x)
 #define ntohl(x) __builtin_bswap32(x)
 #endif
 
-/* Neither macOS nor Windows have the rest. */
 
 #define __LITTLE_ENDIAN 1234
 #define __BIG_ENDIAN 4321

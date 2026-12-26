@@ -34,11 +34,6 @@ struct logger_list {
   uint32_t log_mask;
 };
 
-// Format for a 'logger' entry: uintptr_t where only the bottom 32 bits are used.
-// bit 31: Set if this 'logger' is for logd.
-// bit 30: Set if this 'logger' is for pmsg
-// bits 0-2: the decimal value of the log buffer.
-// Other bits are unused.
 
 #define LOGGER_LOGD (1U << 31)
 #define LOGGER_PMSG (1U << 30)

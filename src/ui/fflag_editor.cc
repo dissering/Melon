@@ -25,8 +25,6 @@ enum class View {
 
 struct Editor;
 
-// What a row's signal handlers need. Rows are found again by name, since
-// indexes into a preset move when flags are added or removed.
 struct RowData {
   Editor* editor = nullptr;
   std::string name;
@@ -38,12 +36,9 @@ struct RowData {
 struct Editor {
   FFlagEditorHost host;
   FFlagPresets presets;
-  // The presets file as read or last saved.
   std::string presets_disk;
   bool dirty = false;
-  // Set while widgets are built, so their first values are not changes.
   bool filling = false;
-  // A screen reader can press Cancel again behind an open question.
   bool asking_discard = false;
 
   AdwDialog* dialog = nullptr;
@@ -63,7 +58,6 @@ struct Editor {
   std::string shown;
   std::string group;
   std::vector<std::unique_ptr<RowData>> rows;
-  // Expires with the editor, for callbacks that may outlive it.
   std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 };
 
@@ -81,7 +75,6 @@ std::string FlagMarkup(std::string_view name) {
 
 Preset* Shown(Editor* editor) { return editor->presets.Find(editor->shown); }
 
-// The preset the Add buttons add to: the one last shown, else the active one.
 Preset* Target(Editor* editor) {
   Preset* shown = Shown(editor);
   return shown != nullptr ? shown
@@ -131,8 +124,6 @@ bool SavePresetsFile(Editor* editor, std::string* error) {
   return true;
 }
 
-// fflags.json is written only when its flags change, so a hand-written file
-// keeps its comments and layout otherwise.
 bool SaveAll(Editor* editor) {
   const Preset* active = editor->presets.Find(editor->presets.active);
   std::vector<PresetFlag> disk;
@@ -216,7 +207,6 @@ gboolean RefreshLater(gpointer data) {
   return G_SOURCE_REMOVE;
 }
 
-// The dialog may close before the idle runs.
 void RefreshSoon(Editor* editor) {
   g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, RefreshLater,
                   new RefreshRequest{editor, editor->alive},
@@ -265,7 +255,6 @@ std::string ValueText(const Preset& preset, const PresetRow& row) {
                                : std::string(row.flag->levels[row.level].label);
 }
 
-// Shown only when the row is opened, to keep the list plain.
 GtkWidget* EffectsRow(const CatalogFlag& flag) {
   GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
   gtk_widget_set_margin_start(box, 12);
@@ -370,7 +359,6 @@ void OnUseRecommended(GtkWidget*, gpointer data) {
   RefreshSoon(editor);
 }
 
-// What the row's flags are set to, for values no level stands for.
 std::string CurrentValues(const Preset& preset, const PresetRow& row) {
   std::string text = "Set to ";
   for (std::size_t i = 0; i < row.entries.size(); ++i) {
@@ -393,7 +381,6 @@ void OnRemoveRow(GtkWidget*, gpointer data) {
   }
   RemoveRow(Shown(editor), row);
   Changed(editor);
-  // The row being clicked is rebuilt, so not from inside its own signal.
   RefreshSoon(editor);
 }
 
@@ -463,7 +450,6 @@ GtkWidget* PresetFlagRow(Editor* editor, const Preset& preset,
                           : "Not in Melon's list yet.");
   RowData* row_data = NewRowData(editor, main.name, row.flag);
 
-  // Expander suffixes are shown in the reverse of the order added.
   GtkWidget* toggle = gtk_switch_new();
   gtk_widget_set_valign(toggle, GTK_ALIGN_CENTER);
   gtk_switch_set_active(GTK_SWITCH(toggle), row.on);
@@ -507,7 +493,6 @@ GtkWidget* PresetFlagRow(Editor* editor, const Preset& preset,
     AddLevelRows(editor, expander, row, row_data);
   } else if (row.flag != nullptr && row.flag->levels.empty()) {
     const int current = RowNumber(preset, row, row.flag->default_number);
-    // A hand-set number outside the range is shown as it is, not clamped.
     GtkWidget* number = NewNumberRow(std::min(row.flag->minimum, current),
                                      std::max(row.flag->maximum, current),
                                      row.flag->step);
@@ -598,7 +583,6 @@ void OnAddFlags(GtkWidget*, gpointer data) {
   SelectGroupRow(static_cast<Editor*>(data), 0);
 }
 
-// A centered page for when there is nothing to list.
 GtkWidget* EmptyPage(const char* icon, const char* title,
                      const char* description) {
   GtkWidget* status = adw_status_page_new();
@@ -672,7 +656,6 @@ void SetAction(Editor* editor, const char* name, bool enabled) {
 
 void FillContent(Editor* editor) {
   editor->filling = true;
-  // Handlers of the widgets being replaced may still point here.
   std::vector<std::unique_ptr<RowData>> old = std::move(editor->rows);
   editor->rows.clear();
   GtkWidget* page = nullptr;
@@ -768,7 +751,6 @@ void Refresh(Editor* editor) {
   GtkWidget* create =
       SidebarRow("melon-plus-symbolic", "New Preset", "", true);
   g_object_set_data(G_OBJECT(create), "new", GINT_TO_POINTER(1));
-  // An action, not a page: moving focus onto it must not open the prompt.
   gtk_list_box_row_set_selectable(GTK_LIST_BOX_ROW(create), FALSE);
   gtk_list_box_append(editor->preset_list, create);
   gtk_list_box_select_row(editor->preset_list, selected);
@@ -779,11 +761,9 @@ void Refresh(Editor* editor) {
   FillContent(editor);
 }
 
-// Asks for a preset's name, for a new preset or a rename.
 struct NamePrompt {
   Editor* editor = nullptr;
   GtkEditable* entry = nullptr;
-  // Empty for a new preset.
   std::string old_name;
 };
 
@@ -794,7 +774,6 @@ std::string PromptName(const NamePrompt& prompt) {
   return name;
 }
 
-// Why the typed name can't be used, or empty.
 std::string NameProblem(const NamePrompt& prompt) {
   const std::string name = PromptName(prompt);
   if (name.empty()) {
@@ -806,7 +785,6 @@ std::string NameProblem(const NamePrompt& prompt) {
   return {};
 }
 
-// The prompt stays open on a bad name, so the typing is kept.
 void OnNameTyped(GtkEditable*, gpointer data) {
   auto* prompt = static_cast<NamePrompt*>(data);
   const std::string problem = NameProblem(*prompt);
@@ -882,8 +860,6 @@ void OnPresetSelected(GtkListBox*, GtkListBoxRow* row, gpointer data) {
   ShowContentPane(editor);
 }
 
-// A selected row is not selected again, so on a narrow dialog activation is
-// what goes back to the content.
 void OnPresetActivated(GtkListBox*, GtkListBoxRow* row, gpointer data) {
   auto* editor = static_cast<Editor*>(data);
   if (g_object_get_data(G_OBJECT(row), "new") != nullptr) {
@@ -989,7 +965,6 @@ void OnDelete(GSimpleAction*, GVariant*, gpointer data) {
   adw_dialog_present(question, GTK_WIDGET(editor->dialog));
 }
 
-// fflags.json was saved as text: take it in, and keep the presets with it.
 void OnTextSaved(Editor* editor) {
   std::vector<PresetFlag> flags;
   std::string error;
@@ -1014,8 +989,6 @@ void OnTextSaved(Editor* editor) {
 void OnEditAsText(GtkButton*, gpointer data) {
   auto* editor = static_cast<Editor*>(data);
   const Preset* active = editor->presets.Find(editor->presets.active);
-  // The file itself while it holds these flags, so its comments and layout
-  // stay and Save is not ready for nothing.
   std::string text = editor->host.fflags->Text();
   std::vector<PresetFlag> disk;
   std::string error;
@@ -1033,7 +1006,7 @@ void OnEditAsText(GtkButton*, gpointer data) {
       });
 }
 
-}  // namespace
+}
 
 namespace {
 
@@ -1170,7 +1143,7 @@ GtkWidget* BuildContent(Editor* editor) {
   return toolbar;
 }
 
-}  // namespace
+}
 
 void PresentFFlagEditor(const FFlagEditorHost& host) {
   const runtime::RuntimeConfigText presets_text =
@@ -1182,7 +1155,6 @@ void PresentFFlagEditor(const FFlagEditorHost& host) {
   std::vector<PresetFlag> flags;
   std::string error;
   if (!ParseFFlags(host.fflags->Text(), &flags, &error)) {
-    // Only the text editor can fix a file that is not flags.
     host.show_error(error + ". Fix it as text.");
     host.edit_as_text(host.fflags->Text(), host.parent, nullptr);
     return;
@@ -1254,5 +1226,5 @@ void PresentFFlagEditor(const FFlagEditorHost& host) {
   adw_dialog_present(editor->dialog, host.parent);
 }
 
-}  // namespace ui
-}  // namespace melon
+}
+}

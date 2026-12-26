@@ -9,7 +9,6 @@ use crate::private::{self, InPlaceSeed};
 #[cfg(any(feature = "std", feature = "alloc"))]
 use crate::private::size_hint;
 
-////////////////////////////////////////////////////////////////////////////////
 
 struct UnitVisitor;
 
@@ -48,7 +47,6 @@ impl<'de> Deserialize<'de> for ! {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 struct BoolVisitor;
 
@@ -76,7 +74,6 @@ impl<'de> Deserialize<'de> for bool {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 macro_rules! impl_deserialize_num {
     ($primitive:ident, $nonzero:ident, $deserialize:ident $($method:ident!($($val:ident : $visit:ident)*);)*) => {
@@ -233,7 +230,6 @@ macro_rules! num_as_copysign_self {
 
             #[cfg(feature = "std")]
             {
-                // Preserve sign of NaN. The `as` produces a nondeterministic sign.
                 let sign = if v.is_sign_positive() { 1.0 } else { -1.0 };
                 Ok((v as Self::Value).copysign(sign))
             }
@@ -532,7 +528,6 @@ impl_deserialize_num! {
     num_128!(i128:visit_i128);
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 struct CharVisitor;
 
@@ -574,7 +569,6 @@ impl<'de> Deserialize<'de> for char {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 struct StringVisitor;
@@ -701,7 +695,6 @@ impl<'de> Deserialize<'de> for String {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 struct StrVisitor;
 
@@ -716,7 +709,7 @@ impl<'a> Visitor<'a> for StrVisitor {
     where
         E: Error,
     {
-        Ok(v) // so easy
+        Ok(v)
     }
 
     fn visit_borrowed_bytes<E>(self, v: &'a [u8]) -> Result<Self::Value, E>
@@ -736,7 +729,6 @@ impl<'de: 'a, 'a> Deserialize<'de> for &'a str {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 struct BytesVisitor;
 
@@ -771,7 +763,6 @@ impl<'de: 'a, 'a> Deserialize<'de> for &'a [u8] {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 struct CStringVisitor;
@@ -865,7 +856,6 @@ forwarded_impl! {
     (T), Reverse<T>, Reverse
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 struct OptionVisitor<T> {
     marker: PhantomData<T>,
@@ -926,14 +916,8 @@ where
         })
     }
 
-    // The Some variant's repr is opaque, so we can't play cute tricks with its
-    // tag to have deserialize_in_place build the content in place unconditionally.
-    //
-    // FIXME: investigate whether branching on the old value being Some to
-    // deserialize_in_place the value is profitable (probably data-dependent?)
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 struct PhantomDataVisitor<T: ?Sized> {
     marker: PhantomData<T>,
@@ -973,7 +957,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 macro_rules! seq_impl {
     (
@@ -1054,7 +1037,6 @@ macro_rules! seq_impl {
                         $clear(&mut *self.0);
                         $reserve(&mut *self.0, size_hint::cautious::<T>($access.size_hint()));
 
-                        // FIXME: try to overwrite old values here? (Vec, VecDeque, LinkedList)
                         while let Some(value) = tri!($access.next_element()) {
                             $insert(&mut *self.0, value);
                         }
@@ -1069,7 +1051,6 @@ macro_rules! seq_impl {
     }
 }
 
-// Dummy impl of reserve
 #[cfg(any(feature = "std", feature = "alloc"))]
 fn nop_reserve<T>(_seq: T, _n: usize) {}
 
@@ -1128,7 +1109,6 @@ seq_impl!(
     VecDeque::push_back
 );
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(any(feature = "std", feature = "alloc"))]
 #[cfg_attr(docsrs, doc(cfg(any(feature = "std", feature = "alloc"))))]
@@ -1223,7 +1203,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 struct ArrayVisitor<A> {
     marker: PhantomData<A>,
@@ -1254,7 +1233,6 @@ impl<'de, T> Visitor<'de> for ArrayVisitor<[T; 0]> {
     }
 }
 
-// Does not require T: Deserialize<'de>.
 impl<'de, T> Deserialize<'de> for [T; 0] {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -1377,7 +1355,6 @@ array_impls! {
     32 => (0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31)
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 macro_rules! tuple_impls {
     ($($len:tt => ($($n:tt $name:ident)+))+) => {
@@ -1496,7 +1473,6 @@ tuple_impls! {
     16 => (0 T0 1 T1 2 T2 3 T3 4 T4 5 T5 6 T6 7 T7 8 T8 9 T9 10 T10 11 T11 12 T12 13 T13 14 T14 15 T15)
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 macro_rules! map_impl {
     (
@@ -1570,7 +1546,6 @@ map_impl! {
     HashMap::with_capacity_and_hasher(size_hint::cautious::<(K, V)>(map.size_hint()), S::default()),
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(any(feature = "std", not(no_core_net)))]
 macro_rules! parse_ip_impl {
@@ -1779,7 +1754,6 @@ parse_socket_impl! {
     |(ip, port)| net::SocketAddrV6::new(ip, port, 0, 0),
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(feature = "std")]
 struct PathVisitor;
@@ -1881,12 +1855,7 @@ forwarded_impl! {
     (), Box<Path>, PathBuf::into_boxed_path
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
-// If this were outside of the serde crate, it would just use:
-//
-//    #[derive(Deserialize)]
-//    #[serde(variant_identifier)]
 #[cfg(all(feature = "std", any(unix, windows)))]
 variant_identifier! {
     OsStringKind (Unix; b"Unix"; 0, Windows; b"Windows"; 1)
@@ -1949,7 +1918,6 @@ impl<'de> Deserialize<'de> for OsString {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 forwarded_impl! {
     #[cfg(any(feature = "std", feature = "alloc"))]
@@ -1991,12 +1959,7 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
-/// This impl requires the [`"rc"`] Cargo feature of Serde. The resulting
-/// `Weak<T>` has a reference count of 0 and cannot be upgraded.
-///
-/// [`"rc"`]: https://serde.rs/feature-flags.html#-features-rc
 #[cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))]
 #[cfg_attr(
     docsrs,
@@ -2015,10 +1978,6 @@ where
     }
 }
 
-/// This impl requires the [`"rc"`] Cargo feature of Serde. The resulting
-/// `Weak<T>` has a reference count of 0 and cannot be upgraded.
-///
-/// [`"rc"`]: https://serde.rs/feature-flags.html#-features-rc
 #[cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))]
 #[cfg_attr(
     docsrs,
@@ -2037,7 +1996,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 macro_rules! box_forwarded_impl {
     (
@@ -2061,32 +2019,17 @@ macro_rules! box_forwarded_impl {
 }
 
 box_forwarded_impl! {
-    /// This impl requires the [`"rc"`] Cargo feature of Serde.
-    ///
-    /// Deserializing a data structure containing `Rc` will not attempt to
-    /// deduplicate `Rc` references to the same data. Every deserialized `Rc`
-    /// will end up with a strong count of 1.
-    ///
-    /// [`"rc"`]: https://serde.rs/feature-flags.html#-features-rc
     #[cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))]
     #[cfg_attr(docsrs, doc(cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))))]
     Rc
 }
 
 box_forwarded_impl! {
-    /// This impl requires the [`"rc"`] Cargo feature of Serde.
-    ///
-    /// Deserializing a data structure containing `Arc` will not attempt to
-    /// deduplicate `Arc` references to the same data. Every deserialized `Arc`
-    /// will end up with a strong count of 1.
-    ///
-    /// [`"rc"`]: https://serde.rs/feature-flags.html#-features-rc
     #[cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))]
     #[cfg_attr(docsrs, doc(cfg(all(feature = "rc", any(feature = "std", feature = "alloc")))))]
     Arc
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<'de, T> Deserialize<'de> for Cell<T>
 where
@@ -2116,25 +2059,12 @@ forwarded_impl! {
     (T), RwLock<T>, RwLock::new
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
-// This is a cleaned-up version of the impl generated by:
-//
-//     #[derive(Deserialize)]
-//     #[serde(deny_unknown_fields)]
-//     struct Duration {
-//         secs: u64,
-//         nanos: u32,
-//     }
 impl<'de> Deserialize<'de> for Duration {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
         D: Deserializer<'de>,
     {
-        // If this were outside of the serde crate, it would just use:
-        //
-        //    #[derive(Deserialize)]
-        //    #[serde(field_identifier, rename_all = "lowercase")]
         enum Field {
             Secs,
             Nanos,
@@ -2264,7 +2194,6 @@ impl<'de> Deserialize<'de> for Duration {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(feature = "std")]
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
@@ -2273,7 +2202,6 @@ impl<'de> Deserialize<'de> for SystemTime {
     where
         D: Deserializer<'de>,
     {
-        // Reuse duration
         enum Field {
             Secs,
             Nanos,
@@ -2410,16 +2338,7 @@ impl<'de> Deserialize<'de> for SystemTime {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
-// Similar to:
-//
-//     #[derive(Deserialize)]
-//     #[serde(deny_unknown_fields)]
-//     struct Range<Idx> {
-//         start: Idx,
-//         end: Idx,
-//     }
 impl<'de, Idx> Deserialize<'de> for Range<Idx>
 where
     Idx: Deserialize<'de>,
@@ -2468,10 +2387,6 @@ mod range {
 
     pub const FIELDS: &[&str] = &["start", "end"];
 
-    // If this were outside of the serde crate, it would just use:
-    //
-    //    #[derive(Deserialize)]
-    //    #[serde(field_identifier, rename_all = "lowercase")]
     enum Field {
         Start,
         End,
@@ -2590,15 +2505,7 @@ mod range {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
-// Similar to:
-//
-//     #[derive(Deserialize)]
-//     #[serde(deny_unknown_fields)]
-//     struct RangeFrom<Idx> {
-//         start: Idx,
-//     }
 impl<'de, Idx> Deserialize<'de> for RangeFrom<Idx>
 where
     Idx: Deserialize<'de>,
@@ -2627,10 +2534,6 @@ mod range_from {
 
     pub const FIELDS: &[&str] = &["start"];
 
-    // If this were outside of the serde crate, it would just use:
-    //
-    //    #[derive(Deserialize)]
-    //    #[serde(field_identifier, rename_all = "lowercase")]
     enum Field {
         Start,
     }
@@ -2729,15 +2632,7 @@ mod range_from {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
-// Similar to:
-//
-//     #[derive(Deserialize)]
-//     #[serde(deny_unknown_fields)]
-//     struct RangeTo<Idx> {
-//         end: Idx,
-//     }
 impl<'de, Idx> Deserialize<'de> for RangeTo<Idx>
 where
     Idx: Deserialize<'de>,
@@ -2766,10 +2661,6 @@ mod range_to {
 
     pub const FIELDS: &[&str] = &["end"];
 
-    // If this were outside of the serde crate, it would just use:
-    //
-    //    #[derive(Deserialize)]
-    //    #[serde(field_identifier, rename_all = "lowercase")]
     enum Field {
         End,
     }
@@ -2868,7 +2759,6 @@ mod range_to {
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<'de, T> Deserialize<'de> for Bound<T>
 where
@@ -2975,7 +2865,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 #[cfg(feature = "result")]
 #[cfg_attr(docsrs, doc(cfg(feature = "result")))]
@@ -2988,10 +2877,6 @@ where
     where
         D: Deserializer<'de>,
     {
-        // If this were outside of the serde crate, it would just use:
-        //
-        //    #[derive(Deserialize)]
-        //    #[serde(variant_identifier)]
         enum Field {
             Ok,
             Err,
@@ -3085,7 +2970,6 @@ where
     }
 }
 
-////////////////////////////////////////////////////////////////////////////////
 
 impl<'de, T> Deserialize<'de> for Wrapping<T>
 where

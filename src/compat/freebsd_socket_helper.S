@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 
-/* argv: inherited socket descriptor, IP_DONTFRAG value. */
 
 	.section .note.tag,"a",@note
 	.p2align 2
@@ -72,7 +71,6 @@ _start:
 	syscall
 	jnc .Lsuccess
 
-	/* Retry with IPV6_DONTFRAG for dual-stack sockets. */
 	movl $105, %eax
 	movl $41, %esi
 	movl $62, %edx

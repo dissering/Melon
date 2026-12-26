@@ -32,7 +32,7 @@
 #if defined(__LP64__)
 static void* __bionic_brk;
 #else
-void* __bionic_brk; // Accidentally exported by the NDK.
+void* __bionic_brk;
 #endif
 
 extern "C" void* __brk(void* __addr);
@@ -47,17 +47,14 @@ int brk(void* end_data) {
 }
 
 void* sbrk(ptrdiff_t increment) {
-  // Initialize __bionic_brk if necessary.
   if (__bionic_brk == nullptr) {
     __bionic_brk = __brk(nullptr);
   }
 
-  // Don't ask the kernel if we already know the answer.
   if (increment == 0) {
     return __bionic_brk;
   }
 
-  // Avoid overflow.
   uintptr_t old_brk = reinterpret_cast<uintptr_t>(__bionic_brk);
   if ((increment > 0 && static_cast<uintptr_t>(increment) > (UINTPTR_MAX - old_brk)) ||
       (increment < 0 && static_cast<uintptr_t>(-increment) > old_brk)) {

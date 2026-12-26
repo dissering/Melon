@@ -36,11 +36,6 @@ inline constexpr std::size_t kMaximumRobloxBrowserServicePayloadBytes =
 inline constexpr std::size_t kMaximumRobloxBrowserServiceUrlBytes = 16 * 1024;
 inline constexpr std::size_t kMaximumRobloxBrowserServiceQueuedEvents = 64;
 
-// Owned browser request copied before Callback.onItemSet(String) returns.
-// URL policy and navigation remain the responsibility of the downstream
-// launcher; this boundary validates only the APK contract and bounded input.
-// Raw OpenBrowserWindow leaves every presentation property absent, while the
-// SendCommand open form engages each property with the APK's default value.
 struct RobloxBrowserServiceOpenRequest {
   std::string url;
   std::optional<std::string> title;
@@ -50,8 +45,6 @@ struct RobloxBrowserServiceOpenRequest {
   std::optional<bool> show_domain_as_title;
 };
 
-// BrowserService.SendCommand's config form preserves field absence. The APK
-// changes only properties present in the JSON object.
 struct RobloxBrowserServiceConfigRequest {
   std::optional<std::string> title;
   std::optional<bool> visible;
@@ -124,10 +117,6 @@ struct RobloxBrowserServiceCallbackFactory {
   }
 };
 
-// Host counterpart to the APK's yg.c and gi.a BrowserService bridges. It binds
-// the four expected MemStorage keys. Shutdown disconnects before releasing its
-// callbacks and connections. The platform main thread drains outgoing WebView
-// events without holding JNI references.
 class RobloxBrowserServiceBridge final {
 public:
   RobloxBrowserServiceBridge(JniEnvironmentProvider environment,
@@ -197,7 +186,7 @@ private:
   std::atomic<uint64_t> next_browser_window_generation_{1};
 };
 
-} // namespace runtime
-} // namespace melon
+}
+}
 
-#endif // MELON_RUNTIME_ROBLOX_BROWSER_SERVICE_BRIDGE_H_
+#endif

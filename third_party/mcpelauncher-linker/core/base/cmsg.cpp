@@ -46,7 +46,6 @@ ssize_t SendFileDescriptorVector(borrowed_fd sockfd, const void* data, size_t le
       .msg_iov = &iov,
       .msg_iovlen = 1,
       .msg_control = cmsg_buf,
-      // We can't cast to the actual type of the field, because it's different across platforms.
       .msg_controllen = static_cast<unsigned int>(cmsg_space),
       .msg_flags = 0,
   };
@@ -88,7 +87,6 @@ ssize_t ReceiveFileDescriptorVector(borrowed_fd sockfd, void* data, size_t len, 
       .msg_iov = &iov,
       .msg_iovlen = 1,
       .msg_control = cmsg_buf,
-      // We can't cast to the actual type of the field, because it's different across platforms.
       .msg_controllen = static_cast<unsigned int>(cmsg_space),
       .msg_flags = 0,
   };
@@ -123,12 +121,9 @@ ssize_t ReceiveFileDescriptorVector(borrowed_fd sockfd, void* data, size_t len, 
       continue;
     }
 
-    // There isn't a macro that does the inverse of CMSG_LEN, so hack around it ourselves, with
-    // some asserts to ensure that CMSG_LEN behaves as we expect.
 #if defined(__linux__)
 #define CMSG_ASSERT static_assert
 #else
-// CMSG_LEN is somehow not constexpr on darwin.
 #define CMSG_ASSERT CHECK
 #endif
     CMSG_ASSERT(CMSG_LEN(0) + 1 * sizeof(int) == CMSG_LEN(1 * sizeof(int)));
@@ -146,7 +141,6 @@ ssize_t ReceiveFileDescriptorVector(borrowed_fd sockfd, void* data, size_t len, 
     size_t cmsg_fdcount = static_cast<size_t>(cmsg->cmsg_len - CMSG_LEN(0)) / sizeof(int);
     for (size_t i = 0; i < cmsg_fdcount; ++i) {
 #if !defined(__linux__)
-      // Linux uses MSG_CMSG_CLOEXEC instead of doing this manually.
       fcntl(cmsg_fds[i], F_SETFD, FD_CLOEXEC);
 #endif
       received_fds.emplace_back(cmsg_fds[i]);
@@ -169,5 +163,5 @@ ssize_t ReceiveFileDescriptorVector(borrowed_fd sockfd, void* data, size_t len, 
   return rc;
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

@@ -41,7 +41,6 @@ FRAME_ARG	=	FRAMESZ-2*REGSZ
 FRAME_FN	=	FRAMESZ-3*REGSZ
 #endif
 
-// pid_t __bionic_clone(int flags, void* child_stack, pid_t* parent_tid, void* tls, pid_t* child_tid, int (*fn)(void*), void* arg);
 LEAF(__bionic_clone, FRAMESZ)
 	PTR_SUBU $sp, FRAMESZ			# allocate stack frame
 	SETUP_GP64(FRAME_GP,__bionic_clone)
@@ -83,10 +82,6 @@ LEAF(__bionic_clone, FRAMESZ)
 	PTR_L	$a1,FRAME_ARG($sp)	#  arg
 	LA	$t9,__start_thread
 	RESTORE_GP64
-	/*
-	 * For O32 etc the child stack must have space for a0..a3 to be stored
-	 * For N64 etc, the child stack can be restored to the original value
-	 */
 #if !((_MIPS_SIM == _ABIO32) || (_MIPS_SIM == _ABI32))
 	PTR_ADDU $sp,FRAMESZ
 #endif

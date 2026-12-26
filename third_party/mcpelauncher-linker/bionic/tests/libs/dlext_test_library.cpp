@@ -17,8 +17,7 @@
 class A {
 public:
   virtual int getRandomNumber() {
-    return 4;  // chosen by fair dice roll.
-               // guaranteed to be random.
+    return 4;
   }
 
   virtual ~A() {}
@@ -26,8 +25,6 @@ public:
 
 A a;
 
-// nested macros to make it easy to define a large amount of read-only data
-// which will require relocation.
 #define A_16 &a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a, &a,
 #define A_128 A_16 A_16 A_16 A_16 A_16 A_16 A_16 A_16
 #define A_1024 A_128 A_128 A_128 A_128 A_128 A_128 A_128 A_128
@@ -37,7 +34,5 @@ extern "C" A* const lots_of_relro[] = {
 };
 
 extern "C" int getRandomNumber() {
-  // access the relro section (twice, in fact, once for the pointer, and once
-  // for the vtable of A) to check it's actually there.
   return lots_of_relro[0]->getRandomNumber();
 }

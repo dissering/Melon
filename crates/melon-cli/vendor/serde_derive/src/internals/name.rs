@@ -41,12 +41,10 @@ impl MultiName {
         }
     }
 
-    /// Return the container name for the container when serializing.
     pub fn serialize_name(&self) -> &Name {
         &self.serialize
     }
 
-    /// Return the container name for the container when deserializing.
     pub fn deserialize_name(&self) -> &Name {
         &self.deserialize
     }

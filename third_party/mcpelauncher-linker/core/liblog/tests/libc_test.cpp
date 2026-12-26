@@ -44,9 +44,9 @@ TEST(libc, __pstore_append) {
             "Reboot, ensure string libc.__pstore_append is in "
             "/sys/fs/pstore/pmsg-ramoops-0\n");
   }
-#else  /* NO_PSTORE */
+#else
   GTEST_LOG_(INFO) << "This test does nothing because of NO_PSTORE.\n";
-#endif /* NO_PSTORE */
+#endif
 #else
   GTEST_LOG_(INFO) << "This test does nothing.\n";
 #endif

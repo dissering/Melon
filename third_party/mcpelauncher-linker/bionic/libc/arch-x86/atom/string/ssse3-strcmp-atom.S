@@ -99,7 +99,7 @@ name:					\
 # define RETURN		POP (%ebp); ret; CFI_PUSH (%ebp)
 
 # define UPDATE_STRNCMP_COUNTER				\
-	/* calculate left number to compare */		\
+			\
 	mov	$16, %esi;				\
 	sub	%ecx, %esi;				\
 	cmpl	%esi, %ebp;				\
@@ -264,11 +264,6 @@ L(ashr_less_8):
 	cmpl	$0, %edi
 	je	L(ashr_1)
 
-/*
- * The following cases will be handled by ashr_0
- *  ecx(offset of esi)  eax(offset of edi)  relative offset  corresponding case
- *        n(0~15)            n(0~15)           15(15+ n-n)         ashr_0
- */
 	.p2align 4
 L(ashr_0):
 	mov	$0xffff, %esi
@@ -306,11 +301,6 @@ L(loop_ashr_0):
 	add	$16, %ecx
 	jmp	L(loop_ashr_0)
 
-/*
- * The following cases will be handled by ashr_1
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(15)            n -15            0(15 +(n-15) - n)         ashr_1
- */
 	.p2align 4
 L(ashr_1):
 	mov	$0xffff, %esi
@@ -412,11 +402,6 @@ L(ashr_1_exittail):
 	psrldq	$1, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_2
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(14~15)            n -14            1(15 +(n-14) - n)         ashr_2
- */
 	.p2align 4
 L(ashr_2):
 	mov	$0xffff, %esi
@@ -519,11 +504,6 @@ L(ashr_2_exittail):
 	psrldq	$2, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_3
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(13~15)            n -13            2(15 +(n-13) - n)         ashr_3
- */
 	.p2align 4
 L(ashr_3):
 	mov	$0xffff, %esi
@@ -625,11 +605,6 @@ L(ashr_3_exittail):
 	psrldq	$3, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_4
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(12~15)            n -12            3(15 +(n-12) - n)         ashr_4
- */
 	.p2align 4
 L(ashr_4):
 	mov	$0xffff, %esi
@@ -734,11 +709,6 @@ L(ashr_4_exittail):
 	psrldq	$4, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_5
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(11~15)            n -11            4(15 +(n-11) - n)         ashr_5
- */
 	.p2align 4
 L(ashr_5):
 	mov	$0xffff, %esi
@@ -840,11 +810,6 @@ L(ashr_5_exittail):
 	psrldq	$5, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_6
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(10~15)            n -10            5(15 +(n-10) - n)         ashr_6
- */
 
 	.p2align 4
 L(ashr_6):
@@ -948,11 +913,6 @@ L(ashr_6_exittail):
 	psrldq	$6, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_7
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(9~15)            n - 9            6(15 +(n-9) - n)         ashr_7
- */
 
 	.p2align 4
 L(ashr_7):
@@ -1058,11 +1018,6 @@ L(ashr_7_exittail):
 	psrldq	$7, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_8
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(8~15)            n - 8            7(15 +(n-8) - n)         ashr_8
- */
 	.p2align 4
 L(ashr_8):
 	mov	$0xffff, %esi
@@ -1165,11 +1120,6 @@ L(ashr_8_exittail):
 	psrldq	$8, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_9
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(7~15)            n - 7            8(15 +(n-7) - n)         ashr_9
- */
 	.p2align 4
 L(ashr_9):
 	mov	$0xffff, %esi
@@ -1271,11 +1221,6 @@ L(ashr_9_exittail):
 	psrldq	$9, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_10
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(6~15)            n - 6            9(15 +(n-6) - n)         ashr_10
- */
 	.p2align 4
 L(ashr_10):
 	mov	$0xffff, %esi
@@ -1377,11 +1322,6 @@ L(ashr_10_exittail):
 	psrldq	$10, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_11
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(5~15)            n - 5            10(15 +(n-5) - n)         ashr_11
- */
 	.p2align 4
 L(ashr_11):
 	mov	$0xffff, %esi
@@ -1483,11 +1423,6 @@ L(ashr_11_exittail):
 	psrldq	$11, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_12
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(4~15)            n - 4            11(15 +(n-4) - n)         ashr_12
- */
 	.p2align 4
 L(ashr_12):
 	mov	$0xffff, %esi
@@ -1590,11 +1525,6 @@ L(ashr_12_exittail):
 	psrldq	$12, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_13
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(3~15)            n - 3            12(15 +(n-3) - n)         ashr_13
- */
 	.p2align 4
 L(ashr_13):
 	mov	$0xffff, %esi
@@ -1696,11 +1626,6 @@ L(ashr_13_exittail):
 	psrldq	$13, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_14
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(2~15)            n - 2            13(15 +(n-2) - n)         ashr_14
- */
 	.p2align 4
 L(ashr_14):
 	mov	$0xffff, %esi
@@ -1802,11 +1727,6 @@ L(ashr_14_exittail):
 	psrldq	$14, %xmm3
 	jmp	L(aftertail)
 
-/*
- * The following cases will be handled by ashr_14
- * ecx(offset of esi)  eax(offset of edi)   relative offset   	corresponding case
- *        n(1~15)            n - 1            14(15 +(n-1) - n)         ashr_15
- */
 
 	.p2align 4
 L(ashr_15):

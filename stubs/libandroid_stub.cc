@@ -1,8 +1,3 @@
-// Android NDK compatibility symbols used by libroblox.so on Linux. Asset calls
-// read from an extracted directory.
-//
-// Symbols sourced from Android NDK r28 android/native_activity.h,
-// android/asset_manager.h, android/looper.h, android/configuration.h.
 
 #include "libc_shim/vulkan_etc1_sky_transcoder.h"
 
@@ -33,7 +28,6 @@
 #include <unordered_set>
 #include <vector>
 
-// Read-only asset access
 
 struct AAssetManager {};
 struct AAsset {
@@ -138,7 +132,6 @@ std::string AssetCacheKey(const std::string& root,
   return key;
 }
 
-// Stores a resolved asset, dropping one entry first when the cache is full.
 ResolvedAsset CacheResolvedAsset(const std::string& cache_key,
                                  ResolvedAsset resolved) {
   std::scoped_lock lock(g_asset_lookup_cache.mutex);
@@ -151,7 +144,6 @@ ResolvedAsset CacheResolvedAsset(const std::string& cache_key,
   return resolved;
 }
 
-// Once per file, as Roblox opens some of them every frame.
 void LogOverlayServed(const char* filename, const std::string& path) {
   static std::mutex mutex;
   static std::unordered_set<std::string> logged;
@@ -178,8 +170,6 @@ const char* SkyFormat(const std::vector<unsigned char>& data) {
   return "unknown format";
 }
 
-// Every open, unlike other overlay files, so a log shows whether a game
-// reloads the sky. Capped in case a game reopens it every frame.
 void LogSkyOpen(const char* filename, bool is_overlay,
                 const std::vector<unsigned char>& data) {
   if (std::strstr(filename, "textures/sky/") == nullptr) return;
@@ -217,7 +207,6 @@ ResolvedAsset ResolveAssetPath(const char* filename) {
           ? std::string()
       : overlay_env != nullptr ? overlay_env
                                : "rbx_bin/asset_overlay";
-  // The font picked in Settings, under fonts the user put in the overlay.
   const char* font_overlay_env = GetEnvNonEmpty("MELON_FONT_OVERLAY_DIR");
   const std::string font_overlay =
       overlay.empty() || font_overlay_env == nullptr ? std::string()
@@ -355,8 +344,6 @@ bool MelonUsesDirectVulkan() {
           std::strcmp(backend, "software-vulkan") == 0);
 }
 
-// The transparent stand-in for a stock cursor texture while the desktop
-// draws the cursor, or null.
 const unsigned char* SystemCursorAsset(const char* filename, size_t* size) {
   using Fn = const unsigned char* (*)(const char*, size_t*);
   static Fn cached_fn = nullptr;
@@ -364,7 +351,7 @@ const unsigned char* SystemCursorAsset(const char* filename, size_t* size) {
   return fn != nullptr ? fn(filename, size) : nullptr;
 }
 
-}  // namespace
+}
 
 extern "C" {
 
@@ -376,7 +363,6 @@ AAsset* AAssetManager_open(AAssetManager* mgr, const char* filename,
   size_t cursor_size = 0;
   if (const unsigned char* cursor = SystemCursorAsset(filename, &cursor_size);
       cursor != nullptr) {
-    // No file backs it, so openFileDescriptor finds no path to open.
     auto* asset = new AAsset;
     asset->data.assign(cursor, cursor + cursor_size);
     if (AssetTraceEnabled()) {
@@ -396,8 +382,6 @@ AAsset* AAssetManager_open(AAssetManager* mgr, const char* filename,
   auto* asset = new AAsset;
   asset->path = resolved.path;
   const bool uses_direct_vulkan = MelonUsesDirectVulkan();
-  // A BC1 copy kept on disk from an earlier run is read instead of the ETC1
-  // file, so the sky textures are only transcoded once.
   if (uses_direct_vulkan &&
       libc_shim::LoadKeptSkyTextureForVulkan(resolved.path.c_str(),
                                              &asset->data)) {
@@ -528,7 +512,6 @@ int AAsset_openFileDescriptor(AAsset* asset, off_t* outStart,
   if (asset == nullptr || asset->path.empty()) {
     return -1;
   }
-  // Force buffered reads: files still contain the original ETC1 bytes.
   if (asset->transcoded) {
     return -1;
   }
@@ -559,7 +542,6 @@ AAssetManager* AAssetManager_fromJava(void*, void*) {
   return &g_asset_manager;
 }
 
-// AConfiguration — device configuration query
 
 struct AConfiguration {};
 
@@ -587,7 +569,7 @@ void AConfiguration_getCountry(AConfiguration*, char* out) {
 }
 
 int32_t AConfiguration_getScreenSize(AConfiguration*) {
-  return 2;  // ACONFIGURATION_SCREENSIZE_NORMAL
+  return 2;
 }
 
 int32_t AConfiguration_getScreenWidthDp(AConfiguration*) {
@@ -599,12 +581,11 @@ int32_t AConfiguration_getScreenHeightDp(AConfiguration*) {
 }
 
 int32_t AConfiguration_getNavHidden(AConfiguration*) {
-  return 1;  // ACONFIGURATION_NAVHIDDEN_YES
+  return 1;
 }
 
-}  // extern "C"
+}
 
-// ALooper — high-performance Linux epoll + eventfd event loop
 
 namespace {
 
@@ -678,9 +659,6 @@ struct ALooper {
   uint64_t next_token = 1;
   std::vector<epoll_event> epoll_scratch;
 
-  // Only the associated thread accesses pending_responses.  Entries are
-  // generation-checked before being returned so a concurrent remove/re-add
-  // cannot surface an event for a reused descriptor.
   std::deque<LooperResponse> pending_responses;
 };
 
@@ -755,9 +733,6 @@ int RemoveFdLocked(ALooper* looper, int fd, uint64_t expected_token) {
       ::epoll_ctl(looper->epoll_fd, EPOLL_CTL_DEL, fd, nullptr);
   const int ctl_errno = errno;
 
-  // Closing an fd automatically removes it from epoll.  Treat that as a
-  // successful logical removal.  On a real internal failure, preserve the
-  // registration so poll and a later removal still agree with the kernel.
   if (ctl_result != 0 && ctl_errno != ENOENT && ctl_errno != EBADF) {
     errno = ctl_errno;
     return -1;
@@ -807,7 +782,7 @@ int RemainingPollTimeout(
       millis.count(), std::numeric_limits<int>::max()));
 }
 
-}  // namespace
+}
 
 extern "C" {
 
@@ -1049,8 +1024,6 @@ int ALooper_pollOnce(int timeout_ms, int* out_fd, int* out_events,
     if (invoked_callback) return kPollCallback;
     if (had_wake) return kPollWake;
 
-    // Every event in the batch belonged to a removed or replaced
-    // registration.  Keep waiting without extending the caller's timeout.
     wait_timeout = RemainingPollTimeout(timeout_ms, deadline);
   }
 }
@@ -1066,24 +1039,18 @@ int ALooper_pollAll(int timeout_ms, int* out_fd, int* out_events,
   }
 }
 
-// ANativeWindow — surface / window handle
 
 struct ANativeWindow {};
 
 void ANativeWindow_acquire(ANativeWindow*) {}
 void ANativeWindow_release(ANativeWindow*) {}
 
-// No hardware buffers are ever handed out, so there is nothing to count.
 struct AHardwareBuffer;
 void AHardwareBuffer_acquire(AHardwareBuffer*) {}
 void AHardwareBuffer_release(AHardwareBuffer*) {}
 
 ANativeWindow* ANativeWindow_fromSurface(void* env, void* surface) {
   void* native_window = MelonNativeWindow();
-  // The direct-Vulkan WSI adapter ignores the Android window
-  // member and creates VkSurfaceKHR from SDL_Window. Preserve the Java Surface
-  // token as its opaque ANativeWindow identity so a recreated Surface is not
-  // collapsed back onto the same SDL_Window pointer inside Roblox.
   if (surface != nullptr && MelonUsesDirectVulkan()) {
     if (TraceEnabled()) {
       std::fprintf(stderr,
@@ -1132,4 +1099,4 @@ int32_t ANativeWindow_getHeight(ANativeWindow* window) {
   return height;
 }
 
-}  // extern "C"
+}

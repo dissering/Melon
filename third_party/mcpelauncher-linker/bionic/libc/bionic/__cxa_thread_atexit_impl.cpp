@@ -23,7 +23,7 @@ class thread_local_dtor {
  public:
   void (*func) (void *);
   void *arg;
-  void *dso_handle; // unused...
+  void *dso_handle;
   thread_local_dtor* next;
 };
 

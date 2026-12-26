@@ -194,7 +194,6 @@ std::string Lower(std::string_view text) {
   return lower;
 }
 
-// Roblox reads "True" as true and "12" as 12.
 Json Canonical(std::string_view value) {
   Json json = Json::parse(value, nullptr, false);
   if (!json.is_string()) {
@@ -252,7 +251,6 @@ void SetValue(Preset* preset, std::string_view name, std::string value) {
   preset->flags.push_back({std::string(name), std::move(value), true});
 }
 
-// Takes hand edits of fflags.json into `preset`, which fflags.json holds.
 void TakeIn(Preset* preset, const std::vector<PresetFlag>& fflags) {
   std::vector<PresetFlag> kept;
   for (PresetFlag& flag : preset->flags) {
@@ -275,7 +273,7 @@ void TakeIn(Preset* preset, const std::vector<PresetFlag>& fflags) {
   }
 }
 
-}  // namespace
+}
 
 const std::vector<FlagGroup>& FlagGroups() {
   static const std::vector<FlagGroup> groups = {
@@ -416,7 +414,6 @@ bool LoadPresets(std::string_view text, const std::vector<PresetFlag>& fflags,
         if (name.empty() || IndexOf(preset, name)) {
           continue;
         }
-        // value() throws when "on" is there but not a boolean.
         const bool on = !flag.contains("on") || !flag["on"].is_boolean() ||
                         flag["on"].get<bool>();
         preset.flags.push_back({name, value.dump(), on});
@@ -483,7 +480,6 @@ std::vector<PresetRow> PresetRows(const Preset& preset) {
     }
     const std::string& name = preset.flags[i].name;
     PresetRow row;
-    // A flag set with another one belongs to that one's row.
     for (const CatalogFlag& flag : FlagCatalog()) {
       if (std::find(flag.names.begin(), flag.names.end(), name) !=
               flag.names.end() &&
@@ -604,5 +600,5 @@ std::vector<const CatalogFlag*> FindFlags(std::string_view group,
   return found;
 }
 
-}  // namespace ui
-}  // namespace melon
+}
+}

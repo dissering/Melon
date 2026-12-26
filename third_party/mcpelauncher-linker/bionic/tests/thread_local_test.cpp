@@ -24,7 +24,6 @@ int shared_var = 200;
 static void reset_vars() {
   local_var = 1000;
   shared_var = 2000;
-  // local_var should be reset by threads
 }
 
 typedef void* (*MyThread)(void*);
@@ -57,7 +56,6 @@ TEST(thread_local_storage, shared) {
   ASSERT_EQ(local_var, 1000);
   ASSERT_EQ(shared_var, 2000);
 
-  // Update shared_var, local_var remains 1000.
   ASSERT_EQ(run_one_thread(inc_shared_var), 2001);
   ASSERT_EQ(local_var, 1000);
   ASSERT_EQ(shared_var, 2001);
@@ -76,9 +74,6 @@ TEST(thread_local_storage, local) {
   ASSERT_EQ(local_var, 1000);
   ASSERT_EQ(shared_var, 2000);
 
-  // When a child thread updates its own TLS variable,
-  // this thread's local_var and shared_var are not changed.
-  // TLS local_var is initialized to 100 in a thread.
   ASSERT_EQ(run_one_thread(inc_local_var), 101);
   ASSERT_EQ(local_var, 1000);
   ASSERT_EQ(shared_var, 2000);
@@ -92,7 +87,6 @@ TEST(thread_local_storage, local) {
   ASSERT_EQ(shared_var, 2000);
 }
 
-// Test TLS initialization of more complicated type, array of struct.
 struct Point {
   int x, y;
 };
@@ -128,7 +122,6 @@ TEST(thread_local_storage, shared_triangle) {
   ASSERT_EQ(local_triangle[1].y, 4);
   ASSERT_EQ(shared_triangle[1].y, 3);
 
-  // Update shared_triangle, local_triangle remains 1000.
   ASSERT_EQ(run_one_thread(move_shared_triangle), 4);
   ASSERT_EQ(local_triangle[1].y, 4);
   ASSERT_EQ(shared_triangle[1].y, 4);
@@ -147,8 +140,6 @@ TEST(thread_local_storage, local_triangle) {
   ASSERT_EQ(local_triangle[1].y, 4);
   ASSERT_EQ(shared_triangle[1].y, 3);
 
-  // Update local_triangle, parent thread's
-  // shared_triangle and local_triangle are unchanged.
   ASSERT_EQ(run_one_thread(move_local_triangle), 21);
   ASSERT_EQ(local_triangle[1].y, 4);
   ASSERT_EQ(shared_triangle[1].y, 3);
@@ -162,10 +153,9 @@ TEST(thread_local_storage, local_triangle) {
   ASSERT_EQ(shared_triangle[1].y, 3);
 }
 
-// Test emutls runtime data structures and __emutls_get_address function.
 typedef unsigned int gcc_word __attribute__((mode(word)));
 typedef unsigned int gcc_pointer __attribute__((mode(pointer)));
-struct gcc_emutls_object {  // for libgcc
+struct gcc_emutls_object {
   gcc_word size;
   gcc_word align;
   union {
@@ -175,7 +165,7 @@ struct gcc_emutls_object {  // for libgcc
   void* templ;
 };
 
-typedef struct __emutls_control {  // for clang/llvm
+typedef struct __emutls_control {
   size_t size;
   size_t align;
   union {
@@ -214,30 +204,21 @@ TEST(thread_local_storage, init_value) {
     tls_var[n].align = (1 << n);
   }
   for (size_t n = 0; n < num_saved_values; n++) {
-    // Try to mess up malloc space so that the next malloc will not have the
-    // required alignment, but __emutls_get_address should still return an
-    // aligned address.
     saved_gap[n] = malloc(1);
     void* p = __emutls_get_address(&tls_var[n]);
     saved_p[n] = p;
     ASSERT_TRUE(p != nullptr);
     ASSERT_TRUE(tls_var[n].object.index != 0);
-    // check if p is a new object.
     if (n > 0) {
-      // In single-thread environment, object.address == p.
-      // In multi-threads environment, object.index is increased.
       ASSERT_TRUE(prev_index + 1 == tls_var[n].object.index ||
                   p == tls_var[n].object.address);
       ASSERT_TRUE(p != saved_p[n - 1]);
     }
     prev_index = tls_var[n].object.index;
-    // check if p is aligned
     uintptr_t align = (1 << n);
     uintptr_t address= reinterpret_cast<uintptr_t>(p);
     ASSERT_EQ((address & ~(align - 1)), address);
-    // check if *p is initialized
     ASSERT_STREQ(tls_value1, static_cast<char*>(p));
-    // change value in *p
     memcpy(p, tls_value2, strlen(tls_value2) + 1);
   }
   for (size_t n = 0; n < num_saved_values; n++) {
@@ -246,7 +227,6 @@ TEST(thread_local_storage, init_value) {
   for (size_t n = 0; n < num_saved_values; n++) {
     void* p = __emutls_get_address(&tls_var[n]);
     ASSERT_EQ(p, saved_p[n]);
-    // check if *p has the new value
     ASSERT_STREQ(tls_value2, static_cast<char*>(p));
   }
 }

@@ -67,7 +67,6 @@ ENTRY(strlen_a15)
     ands    r3, r0, #7
     beq     .L_mainloop
 
-    // Align to a double word (64 bits).
     rsb     r3, r3, #8
     lsls    ip, r3, #31
     beq     .L_align_to_32

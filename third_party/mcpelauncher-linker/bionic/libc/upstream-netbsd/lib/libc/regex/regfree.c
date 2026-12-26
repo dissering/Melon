@@ -1,4 +1,3 @@
-/*	$NetBSD: regfree.c,v 1.15 2007/02/09 23:44:18 junyoung Exp $	*/
 
 /*-
  * Copyright (c) 1992, 1993, 1994
@@ -78,7 +77,7 @@ static char sccsid[] = "@(#)regfree.c	8.3 (Berkeley) 3/20/94";
 #else
 __RCSID("$NetBSD: regfree.c,v 1.15 2007/02/09 23:44:18 junyoung Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include "namespace.h"
 #include <sys/types.h>
@@ -95,10 +94,6 @@ __weak_alias(regfree,_regfree)
 #include "utils.h"
 #include "regex2.h"
 
-/*
- - regfree - free everything
- = extern void regfree(regex_t *);
- */
 void
 regfree(
     regex_t *preg)
@@ -108,14 +103,14 @@ regfree(
 	_DIAGASSERT(preg != NULL);
 
 	_DIAGASSERT(preg->re_magic == MAGIC1);
-	if (preg->re_magic != MAGIC1)	/* oops */
-		return;			/* nice to complain, but hard */
+	if (preg->re_magic != MAGIC1)
+		return;
 
 	g = preg->re_g;
-	if (g == NULL || g->magic != MAGIC2)	/* oops again */
+	if (g == NULL || g->magic != MAGIC2)
 		return;
-	preg->re_magic = 0;		/* mark it invalid */
-	g->magic = 0;			/* mark it invalid */
+	preg->re_magic = 0;
+	g->magic = 0;
 
 	if (g->strip != NULL)
 		free(g->strip);

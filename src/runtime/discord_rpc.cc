@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Discord Desktop RPC (IPC socket framing, handshake, activity
-// publishing with rate limiting, and place-metadata caching) lives in
-// the Rust discord-rpc crate (crates/discord-rpc); this file is the
-// thin C++ wrapper behind the unchanged header API. Place-metadata
-// resolution stays a callback to the HTTPS-backed C++ implementation.
 #include "runtime/discord_rpc.h"
 
 #include <atomic>
@@ -84,7 +79,7 @@ nlohmann::json RequestToJson(const RobloxExperienceLaunchRequest& request) {
 
 extern "C" char* DrpcResolveTrampoline(int64_t place_id,
                                        const std::atomic<bool>* cancel,
-                                       void* /*ctx*/) {
+                                       void*  ) {
   const auto metadata = places::ResolvePlaceMetadata(place_id, cancel);
   const nlohmann::json doc = {{"name", metadata.name},
                               {"creator_name", metadata.creator_name},
@@ -92,7 +87,7 @@ extern "C" char* DrpcResolveTrampoline(int64_t place_id,
   return strdup(doc.dump().c_str());
 }
 
-}  // namespace
+}
 
 bool IsPublicDiscordJoin(const RobloxExperienceLaunchRequest& request) {
   return melon_drpc_is_public_join(
@@ -168,7 +163,6 @@ class DiscordRpcSession::Impl final {
     std::string json;
     const char* pointer = nullptr;
     if (request != nullptr) {
-      // Never pass access codes or canonical launch JSON to the worker.
       const nlohmann::json doc = {
           {"place_id", request->place_id},
           {"game_instance_id", request->game_instance_id},
@@ -212,4 +206,4 @@ void DiscordRpcSession::Notify(void* context,
   }
 }
 
-}  // namespace melon::runtime
+}

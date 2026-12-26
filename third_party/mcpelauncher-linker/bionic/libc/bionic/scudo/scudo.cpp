@@ -37,8 +37,6 @@
 
 #include "scudo.h"
 
-// Disable Scudo's mismatch allocation check, as it is being triggered
-// by some third party code.
 extern "C" const char *__scudo_default_options() {
   return "DeallocationTypeMismatch=false";
 }
@@ -158,8 +156,3 @@ void* scudo_valloc(size_t size) {
 }
 #endif
 
-// Do not try and name the scudo maps by overriding __sanitizer::internal_mmap.
-// There is already a function called MmapNamed that names the maps.
-// Unfortunately, there is no easy way to override MmapNamed because
-// too much of the code is not compiled into functions available in the
-// library, and the code is complicated.

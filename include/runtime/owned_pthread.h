@@ -30,11 +30,6 @@ struct OwnedPthreadCancelResult {
   OwnedPthreadWaitResult wait;
 };
 
-// Owns a joinable Linux pthread. There is intentionally no detach operation:
-// context and every dependency reachable by a worker must outlive a physical
-// join. Destroying a still-joinable instance terminates the process without
-// unwinding, preventing a live worker from observing released stack or RAII
-// state.
 class OwnedPthread final {
  public:
   OwnedPthread() = default;
@@ -63,12 +58,9 @@ class OwnedPthread final {
 
 const char* OwnedPthreadWaitStatusName(OwnedPthreadWaitStatus status);
 
-// Runs `work` on a new detached thread. Returns false when the thread cannot
-// be created; std::thread aborts instead, since this builds without
-// exceptions.
 bool StartDetachedThread(std::function<void()> work);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_OWNED_PTHREAD_H_
+#endif

@@ -42,19 +42,14 @@
 
 #ifndef LIBC_STATIC
 #include "bionic/malloc_common_dynamic.h"
-#endif  // LIBC_STATIC
+#endif
 
 static gwp_asan::GuardedPoolAllocator GuardedAlloc;
 static const MallocDispatch* prev_dispatch;
 
 using Options = gwp_asan::options::Options;
 
-// ============================================================================
-// Implementation of gFunctions.
-// ============================================================================
 
-// This function handles initialisation as asked for by MallocInitImpl. This
-// should always be called in a single-threaded context.
 bool gwp_asan_initialize(const MallocDispatch* dispatch, bool*, const char*) {
   prev_dispatch = dispatch;
 
@@ -80,8 +75,6 @@ void gwp_asan_free_malloc_leak_info(uint8_t*) {
 }
 
 ssize_t gwp_asan_malloc_backtrace(void*, uintptr_t*, size_t) {
-  // TODO(mitchp): GWP-ASan might be able to return the backtrace for the
-  // provided address.
   return -1;
 }
 
@@ -95,9 +88,6 @@ void* gwp_asan_gfunctions[] = {
   (void*)gwp_asan_malloc_backtrace,     (void*)gwp_asan_write_malloc_leak_info,
 };
 
-// ============================================================================
-// Implementation of GWP-ASan malloc wrappers.
-// ============================================================================
 
 void* gwp_asan_calloc(size_t n_elements, size_t elem_size) {
   if (__predict_false(GuardedAlloc.shouldSample())) {
@@ -149,8 +139,6 @@ void* gwp_asan_realloc(void* old_mem, size_t bytes) {
 int gwp_asan_malloc_iterate(uintptr_t base, size_t size,
                             void (*callback)(uintptr_t base, size_t size, void* arg), void* arg) {
   if (__predict_false(GuardedAlloc.pointerIsMine(reinterpret_cast<void*>(base)))) {
-    // TODO(mitchp): GPA::iterate() returns void, but should return int.
-    // TODO(mitchp): GPA::iterate() should take uintptr_t, not void*.
     GuardedAlloc.iterate(reinterpret_cast<void*>(base), size, callback, arg);
     return 0;
   }
@@ -190,17 +178,11 @@ static const MallocDispatch gwp_asan_dispatch __attribute__((unused)) = {
   Malloc(malloc_info),
 };
 
-// TODO(mitchp): Turn on GWP-ASan here probabilistically.
 bool ShouldGwpAsanSampleProcess() {
   return false;
 }
 
 bool MaybeInitGwpAsanFromLibc() {
-  // Never initialize the Zygote here. A Zygote chosen for sampling would also
-  // have all of its children sampled. Instead, the Zygote child will choose
-  // whether it samples or not just after the Zygote forks. For
-  // libc_scudo-preloaded executables (like mediaswcodec), the program name
-  // might not be available yet. The zygote never uses dynamic libc_scudo.
   const char* progname = getprogname();
   if (progname && strncmp(progname, "app_process", 11) == 0) {
     return false;
@@ -210,42 +192,24 @@ bool MaybeInitGwpAsanFromLibc() {
 
 static bool GwpAsanInitialized = false;
 
-// Maybe initializes GWP-ASan. Called by android_mallopt() and libc's
-// initialisation. This should always be called in a single-threaded context.
 bool MaybeInitGwpAsan(bool force_init) {
   if (GwpAsanInitialized) {
     error_log("GWP-ASan was already initialized for this process.");
     return false;
   }
 
-  // If the caller hasn't forced GWP-ASan on, check whether we should sample
-  // this process.
   if (!force_init && !ShouldGwpAsanSampleProcess()) {
     return false;
   }
 
-  // GWP-ASan is compatible with heapprofd/malloc_debug/malloc_hooks iff
-  // GWP-ASan was installed first. If one of these other libraries was already
-  // installed, we don't enable GWP-ASan. These libraries are normally enabled
-  // in libc_init after GWP-ASan, but if the new process is a zygote child and
-  // trying to initialize GWP-ASan through mallopt(), one of these libraries may
-  // be installed. It may be possible to change this in future by modifying the
-  // internal dispatch pointers of these libraries at this point in time, but
-  // given that they're all debug-only, we don't really mind for now.
   if (GetDefaultDispatchTable() != nullptr) {
-    // Something else is installed.
     return false;
   }
 
-  // GWP-ASan's initialization is always called in a single-threaded context, so
-  // we can initialize lock-free.
   __libc_globals.mutate([](libc_globals* globals) {
-    // Set GWP-ASan as the malloc dispatch table.
     globals->malloc_dispatch_table = gwp_asan_dispatch;
     atomic_store(&globals->default_dispatch_table, &gwp_asan_dispatch);
 
-    // If malloc_limit isn't installed, we can skip the default_dispatch_table
-    // lookup.
     if (GetDispatchTable() == nullptr) {
       atomic_store(&globals->current_dispatch_table, &gwp_asan_dispatch);
     }
@@ -253,7 +217,7 @@ bool MaybeInitGwpAsan(bool force_init) {
 
 #ifndef LIBC_STATIC
   SetGlobalFunctions(gwp_asan_gfunctions);
-#endif  // LIBC_STATIC
+#endif
 
   GwpAsanInitialized = true;
 

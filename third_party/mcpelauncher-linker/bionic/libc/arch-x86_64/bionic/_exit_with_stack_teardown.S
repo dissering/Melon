@@ -28,14 +28,11 @@
 
 #include <private/bionic_asm.h>
 
-// void _exit_with_stack_teardown(void* stackBase, size_t stackSize)
 ENTRY_PRIVATE(_exit_with_stack_teardown)
   mov $__NR_munmap, %eax
   syscall
-  // If munmap failed, we ignore the failure and exit anyway.
 
   mov $0, %rdi
   mov $__NR_exit, %eax
   syscall
-  // The exit syscall does not return.
 END(_exit_with_stack_teardown)

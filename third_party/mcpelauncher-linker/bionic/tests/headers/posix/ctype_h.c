@@ -63,7 +63,7 @@ static void ctype_h() {
   FUNCTION(toupper, int (*f)(int));
   FUNCTION(toupper_l, int (*f)(int, locale_t));
 
-#if !defined(__BIONIC__) // These are marked obsolescent.
+#if !defined(__BIONIC__)
   #if !defined(_toupper)
     #error _toupper
   #endif

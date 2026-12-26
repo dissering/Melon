@@ -28,7 +28,6 @@ ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
-/* Optimized strlcat with SSSE3 */
 
 #ifndef cfi_startproc
 # define cfi_startproc	.cfi_startproc

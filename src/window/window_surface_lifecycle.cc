@@ -23,7 +23,7 @@ bool ValidAvailableSurface(uintptr_t native_window, uint32_t width,
          height >= kMinimumWindowHeight && dpi_scale > 0.0f;
 }
 
-}  // namespace
+}
 
 Status WindowSurfaceLifecycle::Activate(uintptr_t native_window, uint32_t width,
                                         uint32_t height, float dpi_scale) {
@@ -71,10 +71,6 @@ Status WindowSurfaceLifecycle::Observe(uintptr_t native_window, uint32_t width,
     return InvalidArgument("observed window surface requires a DPI scale");
   }
 
-  // Compositors can report extents below SDL's minimum size during resize
-  // and minimization. Retain the last usable extent: Roblox derives smaller
-  // render targets from it, and a one-pixel axis produces a zero-sized texture.
-  // The native surface lifetime is still tracked independently of its size.
   if (width < kMinimumWindowWidth || height < kMinimumWindowHeight) {
     if (current_.available && native_window != current_.native_window) {
       WindowSurfaceSnapshot destroyed = current_;
@@ -198,5 +194,5 @@ Status WindowSurfaceLifecycle::RestoreLocked(uintptr_t native_window,
   return Status::Ok();
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

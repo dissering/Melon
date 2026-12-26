@@ -251,9 +251,6 @@ TEST_F(zipwriter, WriteCompressedZipWithOneFile) {
 }
 
 TEST_F(zipwriter, WriteCompressedZipFlushFull) {
-  // This exact data will cause the Finish() to require multiple calls
-  // to deflate() because the ZipWriter buffer isn't big enough to hold
-  // the entire compressed data buffer.
   constexpr size_t kBufSize = 10000000;
   std::vector<uint8_t> buffer(kBufSize);
   size_t prev = 1;
@@ -333,7 +330,6 @@ TEST_F(zipwriter, BackupRemovesTheLastFile) {
 
   ASSERT_EQ(0, writer.Finish());
 
-  // Verify that "drop.txt" does not exist.
 
   ASSERT_GE(0, lseek(fd_, 0, SEEK_SET));
 

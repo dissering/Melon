@@ -135,7 +135,6 @@ std::string SanitizeLog(std::string_view raw) {
     if (end == raw.npos) end = raw.size();
     std::string_view line = raw.substr(begin, end - begin);
     if (SafeLogLine(line)) {
-      // Bound individual lines so future guest text cannot inflate a bundle.
       if (line.size() > 1024) line = line.substr(0, 1024);
       output.append(line);
       output.push_back('\n');
@@ -196,7 +195,7 @@ void PruneBundles(const std::filesystem::path& root) {
   }
 }
 
-}  // namespace
+}
 
 SupportBundleCollectionResult CollectFailureSupportBundle(
     const Environment& environment, const RuntimePaths& paths,
@@ -282,4 +281,4 @@ void FailureSupportBundleGuard::SetExitCode(int exit_code) {
 
 void FailureSupportBundleGuard::Disarm() { armed_ = false; }
 
-}  // namespace melon::runtime
+}

@@ -78,7 +78,6 @@ int pthread_attr_getinheritsched(const pthread_attr_t* attr, int* flag) {
   } else if ((attr->flags & PTHREAD_ATTR_FLAG_EXPLICIT) != 0) {
     *flag = PTHREAD_EXPLICIT_SCHED;
   } else {
-    // Historical behavior before P, when pthread_attr_setinheritsched was added.
     *flag = (attr->sched_policy != SCHED_NORMAL) ? PTHREAD_EXPLICIT_SCHED : PTHREAD_INHERIT_SCHED;
   }
   return 0;
@@ -167,10 +166,6 @@ static uintptr_t __get_main_stack_startstack() {
 
   fclose(fp);
 
-  // See man 5 proc. There's no reason comm can't contain ' ' or ')',
-  // so we search backwards for the end of it. We're looking for this field:
-  //
-  //  startstack %lu (28) The address of the start (i.e., bottom) of the stack.
   uintptr_t startstack = 0;
   const char* end_of_comm = strrchr(line, ')');
   if (sscanf(end_of_comm + 1, " %*c "
@@ -192,15 +187,12 @@ static int __pthread_attr_getstack_main_thread(void** stack_base, size_t* stack_
     return errno;
   }
 
-  // If the current RLIMIT_STACK is RLIM_INFINITY, only admit to an 8MiB stack for sanity's sake.
   if (stack_limit.rlim_cur == RLIM_INFINITY) {
     stack_limit.rlim_cur = 8 * 1024 * 1024;
   }
 
-  // Ask the kernel where our main thread's stack started.
   uintptr_t startstack = __get_main_stack_startstack();
 
-  // Hunt for the region that contains that address.
   FILE* fp = fopen("/proc/self/maps", "re");
   if (fp == nullptr) {
     async_safe_fatal("couldn't open /proc/self/maps: %s", strerror(errno));
@@ -243,13 +235,9 @@ __BIONIC_WEAK_FOR_NATIVE_BRIDGE
 int pthread_getattr_np(pthread_t t, pthread_attr_t* attr) {
   pthread_internal_t* thread = reinterpret_cast<pthread_internal_t*>(t);
   *attr = thread->attr;
-  // We prefer reading join_state here to setting thread->attr.flags in pthread_detach.
-  // Because data race exists in the latter case.
   if (atomic_load(&thread->join_state) == THREAD_DETACHED) {
     attr->flags |= PTHREAD_ATTR_FLAG_DETACHED;
   }
-  // The main thread's stack information is not stored in thread->attr, and we need to
-  // collect that at runtime.
   if (thread->tid == getpid()) {
     return __pthread_attr_getstack_main_thread(&attr->stack_base, &attr->stack_size);
   }

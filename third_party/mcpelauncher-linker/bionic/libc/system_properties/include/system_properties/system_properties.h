@@ -43,12 +43,7 @@ class SystemProperties {
  public:
   friend struct LocalPropertyTestState;
   friend class SystemPropertiesTest;
-  // Note that system properties are initialized before libc calls static initializers, so
-  // doing any initialization in this constructor is an error.  Even a Constructor that zero
-  // initializes this class will clobber the previous property initialization.
-  // We rely on the static SystemProperties in libc to be placed in .bss and zero initialized.
   SystemProperties() = default;
-  // Special constructor for testing that also zero initializes the important members.
   explicit SystemProperties(bool initialized) : initialized_(initialized) {
   }
 
@@ -75,9 +70,6 @@ class SystemProperties {
  private:
   uint32_t ReadMutablePropertyValue(const prop_info* pi, char* value);
 
-  // We don't want to use new or malloc in properties (b/31659220), and we don't want to waste a
-  // full page by using mmap(), so we set aside enough space to create any context of the three
-  // contexts.
   static constexpr size_t kMaxContextsAlign =
       MAX(alignof(ContextsSerialized), MAX(alignof(ContextsSplit), alignof(ContextsPreSplit)));
   static constexpr size_t kMaxContextsSize =

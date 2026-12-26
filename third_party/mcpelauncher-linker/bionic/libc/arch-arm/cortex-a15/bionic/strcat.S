@@ -62,33 +62,31 @@
 
     .macro m_push
     push    {r0, r4, r5, lr}
-    .endm // m_push
+    .endm
 
     .macro m_pop
     pop     {r0, r4, r5, pc}
-    .endm // m_pop
+    .endm
 
     .macro m_scan_byte
     ldrb    r3, [r0]
     cbz     r3, .L_strcat_r0_scan_done
     add     r0, #1
-    .endm // m_scan_byte
+    .endm
 
     .macro m_copy_byte reg, cmd, label
     ldrb    \reg, [r1], #1
     strb    \reg, [r0], #1
     \cmd    \reg, \label
-    .endm // m_copy_byte
+    .endm
 
 ENTRY(strcat_a15)
-    // Quick check to see if src is empty.
     ldrb    r2, [r1]
     pld     [r1, #0]
     cbnz    r2, .L_strcat_continue
     bx      lr
 
 .L_strcat_continue:
-    // To speed up really small dst strings, unroll checking the first 4 bytes.
     m_push
     m_scan_byte
     m_scan_byte
@@ -98,7 +96,6 @@ ENTRY(strcat_a15)
     ands    r3, r0, #7
     beq     .L_strcat_mainloop
 
-    // Align to a double word (64 bits).
     rsb     r3, r3, #8
     lsls    ip, r3, #31
     beq     .L_strcat_align_to_32
@@ -129,8 +126,6 @@ ENTRY(strcat_a15)
     b       .L_strcat_mainloop
 
 .L_strcat_r0_scan_done:
-    // For short copies, hard-code checking the first 8 bytes since this
-    // new code doesn't win until after about 8 bytes.
     m_copy_byte reg=r2, cmd=cbz, label=.L_strcpy_finish
     m_copy_byte reg=r3, cmd=cbz, label=.L_strcpy_finish
     m_copy_byte reg=r4, cmd=cbz, label=.L_strcpy_finish
@@ -147,7 +142,6 @@ ENTRY(strcat_a15)
     ands    r3, r0, #7
     beq     .L_strcpy_check_src_align
 
-    // Align to a double word (64 bits).
     rsb     r3, r3, #8
     lsls    ip, r3, #31
     beq     .L_strcpy_align_to_32
@@ -169,8 +163,6 @@ ENTRY(strcat_a15)
 .L_strcpy_align_to_64:
     tst     r3, #4
     beq     .L_strcpy_check_src_align
-    // Read one byte at a time since we don't know the src alignment
-    // and we don't want to read into a different page.
     ldrb    r2, [r1], #1
     strb    r2, [r0], #1
     cbz     r2, .L_strcpy_complete
@@ -185,8 +177,6 @@ ENTRY(strcat_a15)
     cbz     r2, .L_strcpy_complete
 
 .L_strcpy_check_src_align:
-    // At this point dst is aligned to a double word, check if src
-    // is also aligned to a double word.
     ands    r3, r1, #7
     bne     .L_strcpy_unaligned_copy
 
@@ -220,7 +210,6 @@ ENTRY(strcat_a15)
     bne     .L_strcpy_copy3bytes
 
 .L_strcpy_copy4bytes:
-    // Copy 4 bytes to the destiniation.
     str     r2, [r0]
     m_pop
 
@@ -245,7 +234,6 @@ ENTRY(strcat_a15)
     lsls    ip, ip, #1
     bne     .L_strcpy_copy7bytes
 
-    // Copy 8 bytes to the destination.
     strd    r2, r3, [r0]
     m_pop
 
@@ -267,11 +255,6 @@ ENTRY(strcat_a15)
     m_pop
 
 .L_strcpy_unaligned_copy:
-    // Dst is aligned to a double word, while src is at an unknown alignment.
-    // There are 7 different versions of the unaligned copy code
-    // to prevent overreading the src. The mainloop of every single version
-    // will store 64 bits per loop. The difference is how much of src can
-    // be read without potentially crossing a page boundary.
     tbb     [pc, r3]
 .L_strcpy_unaligned_branchtable:
     .byte 0
@@ -284,7 +267,6 @@ ENTRY(strcat_a15)
     .byte ((.L_strcpy_unalign1 - .L_strcpy_unaligned_branchtable)/2)
 
     .p2align 2
-    // Can read 7 bytes before possibly crossing a page.
 .L_strcpy_unalign7:
     ldr     r2, [r1], #4
 
@@ -328,7 +310,6 @@ ENTRY(strcat_a15)
     m_pop
 
     .p2align 2
-    // Can read 6 bytes before possibly crossing a page.
 .L_strcpy_unalign6:
     ldr     r2, [r1], #4
 
@@ -353,7 +334,6 @@ ENTRY(strcat_a15)
     b       .L_strcpy_unalign6
 
     .p2align 2
-    // Can read 5 bytes before possibly crossing a page.
 .L_strcpy_unalign5:
     ldr     r2, [r1], #4
 
@@ -389,7 +369,6 @@ ENTRY(strcat_a15)
     m_pop
 
     .p2align 2
-    // Can read 4 bytes before possibly crossing a page.
 .L_strcpy_unalign4:
     ldr     r2, [r1], #4
 
@@ -410,7 +389,6 @@ ENTRY(strcat_a15)
     b       .L_strcpy_unalign4
 
     .p2align 2
-    // Can read 3 bytes before possibly crossing a page.
 .L_strcpy_unalign3:
     ldrb    r2, [r1]
     cbz     r2, .L_strcpy_unalign3_copy1byte
@@ -451,7 +429,6 @@ ENTRY(strcat_a15)
     m_pop
 
     .p2align 2
-    // Can read 2 bytes before possibly crossing a page.
 .L_strcpy_unalign2:
     ldrb    r2, [r1]
     cbz     r2, .L_strcpy_unalign_copy1byte
@@ -476,7 +453,6 @@ ENTRY(strcat_a15)
     b       .L_strcpy_unalign2
 
     .p2align 2
-    // Can read 1 byte before possibly crossing a page.
 .L_strcpy_unalign1:
     ldrb    r2, [r1]
     cbz     r2, .L_strcpy_unalign_copy1byte
@@ -526,7 +502,6 @@ ENTRY(strcat_a15)
     b       .L_strcat_mainloop
 
 .L_strcat_zero_in_first_register:
-    // Prefetch the src now, it's going to be used soon.
     pld     [r1, #0]
     lsls    lr, ip, #17
     bne     .L_strcat_sub8
@@ -550,7 +525,6 @@ ENTRY(strcat_a15)
     b       .L_strcat_r0_scan_done
 
 .L_strcat_zero_in_second_register:
-    // Prefetch the src now, it's going to be used soon.
     pld     [r1, #0]
     lsls    lr, ip, #17
     bne     .L_strcat_sub4

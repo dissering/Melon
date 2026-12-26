@@ -10,8 +10,6 @@ namespace window {
 
 using PresentObserver = void (*)(void* context, uint64_t frame_serial);
 
-// Serializes successful-present notifications with observer replacement.
-// Callbacks run synchronously and must not mutate their own registration.
 class PresentObserverRegistry final {
  public:
   PresentObserverRegistry() = default;
@@ -50,11 +48,6 @@ class PresentObserverRegistry final {
   void* context_ = nullptr;
 };
 
-// Owns the synchronization boundary between a successful host presentation
-// and window teardown for both Vulkan and EGL/OpenGL ES. The lifecycle mutex
-// is always acquired before the observer registry mutex. A PresentScope keeps
-// the window alive through the callback and post-present SDL access performed
-// by its caller. Callbacks must not re-enter this gate or trigger teardown.
 class PresentLifecycleGate final {
  public:
   class PresentScope final {
@@ -135,7 +128,7 @@ class PresentLifecycleGate final {
   bool active_ = false;
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_PRESENT_OBSERVER_H_
+#endif

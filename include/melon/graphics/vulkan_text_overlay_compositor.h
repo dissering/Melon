@@ -9,8 +9,6 @@
 namespace melon {
 namespace graphics {
 
-// Registered Vulkan objects remain caller-owned and must be unregistered
-// before host destruction. Unsupported registrations fall back cleanly.
 class VulkanTextOverlayCompositor final {
  public:
   VulkanTextOverlayCompositor();
@@ -20,8 +18,6 @@ class VulkanTextOverlayCompositor final {
   VulkanTextOverlayCompositor& operator=(const VulkanTextOverlayCompositor&) =
       delete;
 
-  // enabled_features must match vkCreateDevice. Proc callbacks resolve host
-  // functions directly, bypassing the Android adapter.
   bool RegisterDevice(VkInstance instance, VkPhysicalDevice physical_device,
                       VkDevice device, std::uint32_t api_version,
                       const char* const* enabled_extensions,
@@ -41,7 +37,6 @@ class VulkanTextOverlayCompositor final {
                          const VkImage* images, std::uint32_t image_count);
   void DestroySwapchain(VkDevice device, VkSwapchainKHR swapchain);
 
-  // Adapter operations serialize only queues imported by libplacebo.
   VkResult QueueSubmit(VkQueue queue, std::uint32_t submit_count,
                        const VkSubmitInfo* submits, VkFence fence,
                        PFN_vkQueueSubmit fallback);
@@ -55,7 +50,6 @@ class VulkanTextOverlayCompositor final {
   void WithQueue(VkQueue queue, const std::function<void()>& work);
   VkResult DeviceWaitIdle(VkDevice device, PFN_vkDeviceWaitIdle fallback);
 
-  // After wait collapse, fallback receives only compositor-owned semaphores.
   VkResult QueuePresent(VkQueue queue, const VkPresentInfoKHR* present_info,
                         PFN_vkQueuePresentKHR fallback);
 
@@ -67,7 +61,7 @@ class VulkanTextOverlayCompositor final {
   Impl* impl_ = nullptr;
 };
 
-}  // namespace graphics
-}  // namespace melon
+}
+}
 
-#endif  // MELON_GRAPHICS_VULKAN_TEXT_OVERLAY_COMPOSITOR_H_
+#endif

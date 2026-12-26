@@ -84,7 +84,6 @@ TEST(ziparchive, OpenMissing) {
   ZipArchiveHandle handle;
   ASSERT_NE(0, OpenArchiveWrapper("missing.zip", &handle));
 
-  // Confirm the file descriptor is not going to be mistaken for a valid one.
   ASSERT_EQ(-1, GetFileDescriptor(handle));
 }
 
@@ -146,7 +145,6 @@ TEST(ziparchive, Iteration_std_string_view) {
   std::string_view name;
   while (Next(iteration_cookie, &data, &name) == 0) names.push_back(name);
 
-  // Assert that the names are as expected.
   std::vector<std::string_view> expected_names{"a.txt", "b.txt", "b/", "b/c.txt", "b/d.txt"};
   std::sort(names.begin(), names.end());
   ASSERT_EQ(expected_names, names);
@@ -171,11 +169,9 @@ static void AssertIterationOrder(const std::string_view prefix, const std::strin
     names.push_back(name);
   }
 
-  // End of iteration.
   ASSERT_EQ(-1, Next(iteration_cookie, &data, &name));
   CloseArchive(handle);
 
-  // Assert that the names are as expected.
   std::sort(names.begin(), names.end());
   ASSERT_EQ(expected_names_sorted, names);
 }
@@ -216,7 +212,6 @@ TEST(ziparchive, IterationWithBadPrefixAndSuffix) {
   ZipEntry data;
   std::string name;
 
-  // End of iteration.
   ASSERT_EQ(-1, Next(iteration_cookie, &data, &name));
 
   CloseArchive(handle);
@@ -229,7 +224,6 @@ TEST(ziparchive, FindEntry) {
   ZipEntry data;
   ASSERT_EQ(0, FindEntry(handle, "a.txt", &data));
 
-  // Known facts about a.txt, from zipinfo -v.
   ASSERT_EQ(63, data.offset);
   ASSERT_EQ(kCompressDeflated, data.method);
   ASSERT_EQ(static_cast<uint32_t>(17), data.uncompressed_length);
@@ -237,7 +231,6 @@ TEST(ziparchive, FindEntry) {
   ASSERT_EQ(0x950821c5, data.crc32);
   ASSERT_EQ(static_cast<uint32_t>(0x438a8005), data.mod_time);
 
-  // An entry that doesn't exist. Should be a negative return code.
   ASSERT_LT(FindEntry(handle, "this file does not exist", &data), 0);
 
   CloseArchive(handle);
@@ -302,7 +295,6 @@ TEST(ziparchive, OpenArchiveFdRange) {
                                   valid_content.size(),
                                   static_cast<off64_t>(leading_garbage.size())));
 
-  // An entry that's deflated.
   ZipEntry data;
   ASSERT_EQ(0, FindEntry(handle, "a.txt", &data));
   const uint32_t a_size = data.uncompressed_length;
@@ -311,7 +303,6 @@ TEST(ziparchive, OpenArchiveFdRange) {
   ASSERT_EQ(0, ExtractToMemory(handle, &data, buffer.get(), a_size));
   ASSERT_EQ(0, memcmp(buffer.get(), kATxtContents.data(), a_size));
 
-  // An entry that's stored.
   ASSERT_EQ(0, FindEntry(handle, "b.txt", &data));
   const uint32_t b_size = data.uncompressed_length;
   ASSERT_EQ(b_size, kBTxtContents.size());
@@ -326,7 +317,6 @@ TEST(ziparchive, ExtractToMemory) {
   ZipArchiveHandle handle;
   ASSERT_EQ(0, OpenArchiveWrapper(kValidZip, &handle));
 
-  // An entry that's deflated.
   ZipEntry data;
   ASSERT_EQ(0, FindEntry(handle, "a.txt", &data));
   const uint32_t a_size = data.uncompressed_length;
@@ -336,7 +326,6 @@ TEST(ziparchive, ExtractToMemory) {
   ASSERT_EQ(0, memcmp(buffer, kATxtContents.data(), a_size));
   delete[] buffer;
 
-  // An entry that's stored.
   ASSERT_EQ(0, FindEntry(handle, "b.txt", &data));
   const uint32_t b_size = data.uncompressed_length;
   ASSERT_EQ(b_size, kBTxtContents.size());
@@ -356,9 +345,6 @@ static const uint32_t kEmptyEntriesZip[] = {
     0x706d6500, 0x742e7974, 0x54557478, 0x13030005, 0x7552e25c, 0x01000b78, 0x00428904,
     0x13880400, 0x4b500000, 0x00000605, 0x00010000, 0x004f0001, 0x00430000, 0x00000000};
 
-// This is a zip file containing a single entry (ab.txt) that contains
-// 90072 repetitions of the string "ab\n" and has an uncompressed length
-// of 270216 bytes.
 static const uint16_t kAbZip[] = {
     0x4b50, 0x0403, 0x0014, 0x0000, 0x0008, 0x51d2, 0x4698, 0xc4b0, 0x2cda, 0x011b, 0x0000, 0x1f88,
     0x0004, 0x0006, 0x001c, 0x6261, 0x742e, 0x7478, 0x5455, 0x0009, 0x7c03, 0x3a09, 0x7c55, 0x3a09,
@@ -418,22 +404,17 @@ TEST(ziparchive, EntryLargerThan32K) {
   ASSERT_EQ(0, FindEntry(handle, kAbTxtName, &entry));
   ASSERT_EQ(kAbUncompressedSize, entry.uncompressed_length);
 
-  // Extract the entry to memory.
   std::vector<uint8_t> buffer(kAbUncompressedSize);
   ASSERT_EQ(0, ExtractToMemory(handle, &entry, &buffer[0], static_cast<uint32_t>(buffer.size())));
 
-  // Extract the entry to a file.
   TemporaryFile tmp_output_file;
   ASSERT_NE(-1, tmp_output_file.fd);
   ASSERT_EQ(0, ExtractEntryToFile(handle, &entry, tmp_output_file.fd));
 
-  // Make sure the extracted file size is as expected.
   struct stat stat_buf;
   ASSERT_EQ(0, fstat(tmp_output_file.fd, &stat_buf));
   ASSERT_EQ(kAbUncompressedSize, static_cast<size_t>(stat_buf.st_size));
 
-  // Read the file back to a buffer and make sure the contents are
-  // the same as the memory buffer we extracted directly to.
   std::vector<uint8_t> file_contents(kAbUncompressedSize);
   ASSERT_EQ(0, lseek(tmp_output_file.fd, 0, SEEK_SET));
   ASSERT_TRUE(android::base::ReadFully(tmp_output_file.fd, &file_contents[0], file_contents.size()));
@@ -451,7 +432,6 @@ TEST(ziparchive, TrailerAfterEOCD) {
   TemporaryFile tmp_file;
   ASSERT_NE(-1, tmp_file.fd);
 
-  // Create a file with 8 bytes of random garbage.
   static const uint8_t trailer[] = {'A', 'n', 'd', 'r', 'o', 'i', 'd', 'z'};
   ASSERT_TRUE(android::base::WriteFully(tmp_file.fd, kEmptyEntriesZip, sizeof(kEmptyEntriesZip)));
   ASSERT_TRUE(android::base::WriteFully(tmp_file.fd, trailer, sizeof(trailer)));
@@ -475,19 +455,16 @@ TEST(ziparchive, ExtractToFile) {
   ASSERT_EQ(0, FindEntry(handle, "a.txt", &entry));
   ASSERT_EQ(0, ExtractEntryToFile(handle, &entry, tmp_file.fd));
 
-  // Assert that the first 8 bytes of the file haven't been clobbered.
   uint8_t read_buffer[data_size];
   ASSERT_EQ(0, lseek(tmp_file.fd, 0, SEEK_SET));
   ASSERT_TRUE(android::base::ReadFully(tmp_file.fd, read_buffer, data_size));
   ASSERT_EQ(0, memcmp(read_buffer, data, data_size));
 
-  // Assert that the remainder of the file contains the incompressed data.
   std::vector<uint8_t> uncompressed_data(entry.uncompressed_length);
   ASSERT_TRUE(
       android::base::ReadFully(tmp_file.fd, uncompressed_data.data(), entry.uncompressed_length));
   ASSERT_EQ(0, memcmp(&uncompressed_data[0], kATxtContents.data(), kATxtContents.size()));
 
-  // Assert that the total length of the file is sane
   ASSERT_EQ(static_cast<ssize_t>(data_size + kATxtContents.size()),
             lseek(tmp_file.fd, 0, SEEK_END));
 }
@@ -500,14 +477,12 @@ TEST(ziparchive, OpenFromMemory) {
   struct stat sb;
   ASSERT_EQ(0, fstat(fd, &sb));
 
-  // Memory map the file first and open the archive from the memory region.
   auto file_map{
       android::base::MappedFile::FromFd(fd, 0, static_cast<size_t>(sb.st_size), PROT_READ)};
   ZipArchiveHandle handle;
   ASSERT_EQ(0,
             OpenArchiveFromMemory(file_map->data(), file_map->size(), zip_path.c_str(), &handle));
 
-  // Assert one entry can be found and extracted correctly.
   ZipEntry binary_entry;
   ASSERT_EQ(0, FindEntry(handle, "META-INF/com/google/android/update-binary", &binary_entry));
   TemporaryFile tmp_binary;
@@ -624,26 +599,10 @@ TEST(ziparchive, StreamUncompressedBadCrc) {
   CloseArchive(handle);
 }
 
-// Generated using the following Java program:
-//     public static void main(String[] foo) throws Exception {
-//       FileOutputStream fos = new
-//       FileOutputStream("/tmp/data_descriptor.zip");
-//       ZipOutputStream zos = new ZipOutputStream(fos);
-//       ZipEntry ze = new ZipEntry("name");
-//       ze.setMethod(ZipEntry.DEFLATED);
-//       zos.putNextEntry(ze);
-//       zos.write("abdcdefghijk".getBytes());
-//       zos.closeEntry();
-//       zos.close();
-//     }
-//
-// cat /tmp/data_descriptor.zip | xxd -i
-//
 static const std::vector<uint8_t> kDataDescriptorZipFile{
     0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x08, 0x08, 0x08, 0x00, 0x30, 0x59, 0xce, 0x4a, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x6e, 0x61,
     0x6d, 0x65, 0x4b, 0x4c, 0x4a, 0x49, 0x4e, 0x49, 0x4d, 0x4b, 0xcf, 0xc8, 0xcc, 0xca, 0x06, 0x00,
-    //[sig---------------], [crc32---------------], [csize---------------], [size----------------]
     0x50, 0x4b, 0x07, 0x08, 0x3d, 0x4e, 0x0e, 0xf9, 0x0e, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x00, 0x00,
     0x50, 0x4b, 0x01, 0x02, 0x14, 0x00, 0x14, 0x00, 0x08, 0x08, 0x08, 0x00, 0x30, 0x59, 0xce, 0x4a,
     0x3d, 0x4e, 0x0e, 0xf9, 0x0e, 0x00, 0x00, 0x00, 0x0c, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00,
@@ -651,8 +610,6 @@ static const std::vector<uint8_t> kDataDescriptorZipFile{
     0x6d, 0x65, 0x50, 0x4b, 0x05, 0x06, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x32, 0x00,
     0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-// The offsets of the data descriptor in this file, so we can mess with
-// them later in the test.
 static constexpr uint32_t kDataDescriptorOffset = 48;
 static constexpr uint32_t kCSizeOffset = kDataDescriptorOffset + 8;
 static constexpr uint32_t kSizeOffset = kCSizeOffset + 4;
@@ -665,9 +622,6 @@ static void ExtractEntryToMemory(const std::vector<uint8_t>& zip_data,
   ZipArchiveHandle handle;
   ASSERT_EQ(0, OpenArchiveFd(tmp_file.fd, "ExtractEntryToMemory", &handle, false));
 
-  // This function expects a variant of kDataDescriptorZipFile, for look for
-  // an entry whose name is "name" and whose size is 12 (contents =
-  // "abdcdefghijk").
   ZipEntry entry;
   ASSERT_EQ(0, FindEntry(handle, "name", &entry));
   ASSERT_EQ(static_cast<uint32_t>(12), entry.uncompressed_length);
@@ -714,7 +668,6 @@ TEST(ziparchive, InvalidDataDescriptors_size) {
 TEST(ziparchive, ErrorCodeString) {
   ASSERT_STREQ("Success", ErrorCodeString(0));
 
-  // Out of bounds.
   ASSERT_STREQ("Unknown return code", ErrorCodeString(1));
   ASSERT_STRNE("Unknown return code", ErrorCodeString(kLastErrorCode));
   ASSERT_STREQ("Unknown return code", ErrorCodeString(kLastErrorCode - 1));
@@ -722,44 +675,20 @@ TEST(ziparchive, ErrorCodeString) {
   ASSERT_STREQ("I/O error", ErrorCodeString(kIoError));
 }
 
-// A zip file whose local file header at offset zero is corrupted.
-//
-// ---------------
-// cat foo > a.txt
-// zip a.zip a.txt
-// cat a.zip | xxd -i
-//
-// Manual changes :
-// [2] = 0xff  // Corrupt the LFH signature of entry 0.
-// [3] = 0xff  // Corrupt the LFH signature of entry 0.
 static const std::vector<uint8_t> kZipFileWithBrokenLfhSignature{
-    //[lfh-sig-----------], [lfh contents---------------------------------
     0x50, 0x4b, 0xff, 0xff, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x77, 0x80,
-    //--------------------------------------------------------------------
     0x09, 0x4b, 0xa8, 0x65, 0x32, 0x7e, 0x04, 0x00, 0x00, 0x00, 0x04, 0x00,
-    //-------------------------------]  [file-name-----------------], [---
     0x00, 0x00, 0x05, 0x00, 0x1c, 0x00, 0x61, 0x2e, 0x74, 0x78, 0x74, 0x55,
-    // entry-contents------------------------------------------------------
     0x54, 0x09, 0x00, 0x03, 0x51, 0x24, 0x8b, 0x59, 0x51, 0x24, 0x8b, 0x59,
-    //--------------------------------------------------------------------
     0x75, 0x78, 0x0b, 0x00, 0x01, 0x04, 0x89, 0x42, 0x00, 0x00, 0x04, 0x88,
-    //-------------------------------------], [cd-record-sig-------], [---
     0x13, 0x00, 0x00, 0x66, 0x6f, 0x6f, 0x0a, 0x50, 0x4b, 0x01, 0x02, 0x1e,
-    // cd-record-----------------------------------------------------------
     0x03, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x77, 0x80, 0x09, 0x4b, 0xa8,
-    //--------------------------------------------------------------------
     0x65, 0x32, 0x7e, 0x04, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x05,
-    //--------------------------------------------------------------------
     0x00, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0xa0,
-    //-]  [lfh-file-header-off-], [file-name-----------------], [extra----
     0x81, 0x00, 0x00, 0x00, 0x00, 0x61, 0x2e, 0x74, 0x78, 0x74, 0x55, 0x54,
-    //--------------------------------------------------------------------
     0x05, 0x00, 0x03, 0x51, 0x24, 0x8b, 0x59, 0x75, 0x78, 0x0b, 0x00, 0x01,
-    //-------------------------------------------------------], [eocd-sig-
     0x04, 0x89, 0x42, 0x00, 0x00, 0x04, 0x88, 0x13, 0x00, 0x00, 0x50, 0x4b,
-    //-------], [---------------------------------------------------------
     0x05, 0x06, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x4b, 0x00,
-    //-------------------------------------------]
     0x00, 0x00, 0x43, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 TEST(ziparchive, BrokenLfhSignature) {

@@ -17,8 +17,6 @@ namespace {
 
 using melon::session::PastServer;
 
-// Headless hides the game and skips the launcher, so Home could not undo it;
-// the Play bar has its own skip switch.
 constexpr std::array<std::string_view, 2> kNotQuickSettings = {
     "runtime.headless", kOpenGameDirectlyKey};
 
@@ -47,12 +45,11 @@ std::vector<const Setting*> Pick(const std::vector<std::string_view>& keys) {
   return chosen;
 }
 
-// Days from the local date of `then` to that of `now`.
 int DaysBefore(std::time_t then, std::time_t now) {
   const auto noon = [](std::time_t time) {
     std::tm local{};
     localtime_r(&time, &local);
-    local.tm_hour = 12;  // Noon, so a DST change cannot move the date.
+    local.tm_hour = 12;
     local.tm_min = 0;
     local.tm_sec = 0;
     local.tm_isdst = -1;
@@ -75,7 +72,6 @@ std::string DayLabel(std::time_t then, std::time_t now) {
   if (days <= 0) return "Today";
   if (days == 1) return "Yesterday";
   if (days < 7) return Format(then, "%A");
-  // An older year is named, so last December is not taken for this one.
   const bool same_year = Format(then, "%Y") == Format(now, "%Y");
   std::string date = Format(then, same_year ? "%b %d" : "%b %d, %Y");
   const std::size_t day = date.find(' ') + 1;
@@ -101,7 +97,7 @@ std::string Count(long count, const char* unit) {
   return std::to_string(count) + " " + unit + (count == 1 ? "" : "s") + " ago";
 }
 
-}  // namespace
+}
 
 std::vector<QuickSettingCandidate> QuickSettingCandidates() {
   std::vector<QuickSettingCandidate> candidates;
@@ -167,7 +163,6 @@ GameWatch::Event GameWatch::Update(bool lock_held, std::string_view state, Time 
     running_ = false;
     starting_ = false;
     if (state == melon::runtime::kMelonInstanceClosed) return Event::kClosed;
-    // Without a window yet, it failed to start.
     return state.empty() || restarting ? Event::kNotStarted : Event::kCrashed;
   }
   if (starting_ && now - launched_ >= kStartTimeout) {
@@ -279,7 +274,6 @@ std::string ServerKind(const PastServer& server) {
 }
 
 bool InstallsRobloxNow(const UpdateStripFacts& facts, std::string_view tried) {
-  // No installed Roblox means a first install, which waits for the user.
   return facts.roblox_automatic && !facts.roblox_updating &&
          !facts.game_running && !facts.melon_installing &&
          !facts.roblox_installed.empty() && !facts.roblox_newer.empty() &&
@@ -371,4 +365,4 @@ std::string PlayedAgo(std::int64_t played, std::time_t now) {
   return DayLabel(then, now);
 }
 
-}  // namespace melon::ui
+}

@@ -9,10 +9,10 @@
       "license": "GPL-2.0-only WITH Classpath-exception-2.0",
       "files": {
         "third_party/jni/include/jni.h": {
-          "sha256": "1266aea5b9f5d5db1cb6f8e5c6c43cfa7f80bc4f72d7fe42c6131bb939dc70f4"
+          "sha256": "4f3138023fe9b6598cfbed252bc50b26f2c20eb2b375df85e68cdb3b9c098b63"
         },
         "third_party/jni/include/jni_md.h": {
-          "sha256": "88cb5c33e306900dd35a78d5a439087123b8e91b0986bb5acb42cc9bd2fcc42e"
+          "sha256": "ca90a3c15e3524fba2dd557a7ef8544becda1dcfa52197a9873e922272f86578"
         },
         "third_party/jni/LICENSE": {
           "sha256": "4b9abebc4338048a7c2dc184e9f800deb349366bdf28eb23c2677a77b4c87726"
@@ -60,8 +60,8 @@
       "upstream_tree": "649d698943fc81203494904cc22a1d448a423c56",
       "files": {
         "include/EGL/eglext_angle.h": {
-          "git_blob": "6184c866482e182f9e45b80d48746c58d671c3f0",
-          "sha256": "df92523469632129b6b0c37bcade9fa8cc449e23e487beda2cc130b4e4bd1df5"
+          "git_blob": "89d3183bb5e54d05f0e285b52e8377a00563df86",
+          "sha256": "de16172d4bf61babc982c8b5bef5cae74b9c0db1495ad2ce31e9f31903841e18"
         },
         "LICENSE": {
           "git_blob": "0f65fd60fd68d465a2283378849f16532f5ee4f1",

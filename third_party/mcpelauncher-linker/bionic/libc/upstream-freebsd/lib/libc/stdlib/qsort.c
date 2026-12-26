@@ -31,7 +31,7 @@
 
 #if defined(LIBC_SCCS) && !defined(lint)
 static char sccsid[] = "@(#)qsort.c	8.1 (Berkeley) 6/4/93";
-#endif /* LIBC_SCCS and not lint */
+#endif
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/libc/stdlib/qsort.c 334928 2018-06-10 17:54:44Z kib $");
 
@@ -46,9 +46,6 @@ static inline char	*med3(char *, char *, char *, cmp_t *, void *);
 
 #define	MIN(a, b)	((a) < (b) ? a : b)
 
-/*
- * Qsort routine from Bentley & McIlroy's "Engineering a Sort Function".
- */
 
 static inline void
 swapfunc(char *a, char *b, size_t es)
@@ -148,7 +145,7 @@ loop:
 		pb += es;
 		pc -= es;
 	}
-	if (swap_cnt == 0) {  /* Switch to insertion sort */
+	if (swap_cnt == 0) {
 		for (pm = (char *)a + es; pm < (char *)a + n * es; pm += es)
 			for (pl = pm; 
 			     pl > (char *)a && CMP(thunk, pl - es, pl) > 0;
@@ -166,7 +163,6 @@ loop:
 	d1 = pb - pa;
 	d2 = pd - pc;
 	if (d1 <= d2) {
-		/* Recurse on left partition, then iterate on right partition */
 		if (d1 > es) {
 #ifdef I_AM_QSORT_R
 			qsort_r(a, d1 / es, es, thunk, cmp);
@@ -175,14 +171,11 @@ loop:
 #endif
 		}
 		if (d2 > es) {
-			/* Iterate rather than recurse to save stack space */
-			/* qsort(pn - d2, d2 / es, es, cmp); */
 			a = pn - d2;
 			n = d2 / es;
 			goto loop;
 		}
 	} else {
-		/* Recurse on right partition, then iterate on left partition */
 		if (d2 > es) {
 #ifdef I_AM_QSORT_R
 			qsort_r(pn - d2, d2 / es, es, thunk, cmp);
@@ -191,8 +184,6 @@ loop:
 #endif
 		}
 		if (d1 > es) {
-			/* Iterate rather than recurse to save stack space */
-			/* qsort(a, d1 / es, es, cmp); */
 			n = d1 / es;
 			goto loop;
 		}

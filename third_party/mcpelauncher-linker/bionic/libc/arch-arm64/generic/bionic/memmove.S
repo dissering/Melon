@@ -52,14 +52,9 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-/* Assumptions:
- *
- * ARMv8-a, AArch64, unaligned accesses, wchar_t is 4 bytes
- */
 
 #include <private/bionic_asm.h>
 
-/* Parameters and result.  */
 #define dstin	x0
 #define src	x1
 #define count	x2
@@ -77,11 +72,6 @@
 #define E_l	count
 #define E_h	tmp1
 
-/* All memmoves up to 96 bytes are done by memcpy as it supports overlaps.
-   Larger backwards copies are also handled by memcpy. The only remaining
-   case is forward large copies.  The destination is aligned, and an
-   unrolled loop processes 64 bytes per iteration.
-*/
 
 #if defined(WMEMMOVE)
 ENTRY(wmemmove)
@@ -98,10 +88,6 @@ ENTRY(memmove)
 	add	dstend, dstin, count
 	add	srcend, src, count
 
-	/* Align dstend to 16 byte alignment so that we don't cross cache line
-	   boundaries on both loads and stores.	 There are at least 96 bytes
-	   to copy, so copy 16 bytes unaligned and then align.	The loop
-	   copies 64 bytes per iteration and prefetches one iteration ahead.  */
 
 	and	tmp1, dstend, 15
 	ldp	D_l, D_h, [srcend, -16]
@@ -128,9 +114,6 @@ ENTRY(memmove)
 	subs	count, count, 64
 	b.hi	1b
 
-	/* Write the last full set of 64 bytes.	 The remainder is at most 64
-	   bytes, so it is safe to always copy 64 bytes from the start even if
-	   there is just 1 byte left.  */
 2:
 	ldp	E_l, E_h, [src, 48]
 	stp	A_l, A_h, [dstend, -16]

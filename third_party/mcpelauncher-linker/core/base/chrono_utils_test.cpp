@@ -37,7 +37,6 @@ std::chrono::seconds GetBootTimeSeconds() {
   return std::chrono::duration_cast<std::chrono::seconds>(now_tp.time_since_epoch());
 }
 
-// Tests (at least) the seconds accuracy of the boot_clock::now() method.
 TEST(ChronoUtilsTest, BootClockNowSeconds) {
   auto now = GetBootTimeSeconds();
   auto boot_seconds =
@@ -76,5 +75,5 @@ TEST(ChronoUtilsTest, TimerOstream) {
   ExpectAboutEqual(stop_timer, stop_timer_from_stream);
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

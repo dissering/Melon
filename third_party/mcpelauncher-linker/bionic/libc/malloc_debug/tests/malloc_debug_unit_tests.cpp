@@ -97,7 +97,6 @@ class MallocDebugTest : public ::testing::Test {
     initialized = false;
     resetLogs();
     backtrace_fake_clear_all();
-    // Delete the record data file if it exists.
     unlink(RECORD_ALLOCS_FILE);
   }
 
@@ -162,7 +161,6 @@ std::string ShowDiffs(uint8_t* a, uint8_t* b, size_t size) {
 void VerifyAllocCalls(bool all_options) {
   size_t alloc_size = 1024;
 
-  // Verify debug_malloc.
   uint8_t* pointer = reinterpret_cast<uint8_t*>(debug_malloc(alloc_size));
   ASSERT_TRUE(pointer != nullptr);
   for (size_t i = 0; i < debug_malloc_usable_size(pointer); i++) {
@@ -170,7 +168,6 @@ void VerifyAllocCalls(bool all_options) {
   }
   debug_free(pointer);
 
-  // Verify debug_calloc.
   pointer = reinterpret_cast<uint8_t*>(debug_calloc(1, alloc_size));
   ASSERT_TRUE(pointer != nullptr);
   for (size_t i = 0; i < debug_malloc_usable_size(pointer); i++) {
@@ -191,8 +188,6 @@ void VerifyAllocCalls(bool all_options) {
     ASSERT_EQ(0xeb, pointer[i]) << "Failed at byte " << i;
   }
   memset(pointer, 0xff, alloc_size);
-  // Increase the size, verify the extra length is initialized to 0xeb,
-  // but the rest is 0xff.
   pointer = reinterpret_cast<uint8_t*>(debug_realloc(pointer, alloc_size * 2));
   ASSERT_TRUE(pointer != nullptr);
   for (size_t i = 0; i < alloc_size; i++) {
@@ -202,13 +197,11 @@ void VerifyAllocCalls(bool all_options) {
     ASSERT_EQ(0xeb, pointer[i]) << "Failed at byte " << i;
   }
   memset(pointer, 0xff, debug_malloc_usable_size(pointer));
-  // Shrink the size and verify nothing changes.
   pointer = reinterpret_cast<uint8_t*>(debug_realloc(pointer, alloc_size));
   ASSERT_TRUE(pointer != nullptr);
   for (size_t i = 0; i < debug_malloc_usable_size(pointer); i++) {
     ASSERT_EQ(0xff, pointer[i]) << "Failed at byte " << i;
   }
-  // This should free the pointer.
   pointer = reinterpret_cast<uint8_t*>(debug_realloc(pointer, 0));
   ASSERT_TRUE(pointer == nullptr);
 
@@ -397,7 +390,6 @@ TEST_F(MallocDebugTest, expand_alloc) {
 TEST_F(MallocDebugTest, front_guard) {
   Init("front_guard=32");
 
-  // Create a buffer for doing comparisons.
   std::vector<uint8_t> buffer(32);
   memset(buffer.data(), 0xaa, buffer.size());
 
@@ -408,7 +400,6 @@ TEST_F(MallocDebugTest, front_guard) {
   memset(pointer, 0xff, 100);
   debug_free(pointer);
 
-  // Loop through a bunch alignments.
   for (size_t alignment = 1; alignment <= 256; alignment++) {
     pointer = reinterpret_cast<uint8_t*>(debug_memalign(alignment, 100));
     ASSERT_TRUE(pointer != nullptr);
@@ -493,7 +484,6 @@ TEST_F(MallocDebugTest, front_guard_corrupted) {
 TEST_F(MallocDebugTest, rear_guard) {
   Init("rear_guard=32");
 
-  // Create a buffer for doing comparisons.
   std::vector<uint8_t> buffer(32);
   memset(buffer.data(), 0xbb, buffer.size());
 
@@ -505,7 +495,6 @@ TEST_F(MallocDebugTest, rear_guard) {
   memset(pointer, 0xff, 100);
   debug_free(pointer);
 
-  // Loop through a bunch alignments.
   for (size_t alignment = 1; alignment <= 256; alignment++) {
     pointer = reinterpret_cast<uint8_t*>(debug_memalign(alignment, 100));
     ASSERT_TRUE(pointer != nullptr);
@@ -591,7 +580,6 @@ TEST_F(MallocDebugTest, rear_guard_corrupted_after_realloc_shrink) {
   pointer_shrink[131] = 0x00;
   debug_free(pointer);
 
-  // When shrinking sizes, the same pointer should be returned.
   ASSERT_EQ(pointer, pointer_shrink);
 
   std::string expected_log(DIVIDER);
@@ -626,7 +614,6 @@ TEST_F(MallocDebugTest, tag_corrupted) {
   ASSERT_TRUE(debug_realloc(pointer, 200) == nullptr);
   debug_free(pointer);
 
-  // Fix the pointer and really free it.
   pointer[-get_tag_offset()] = saved;
   debug_free(pointer);
 
@@ -799,7 +786,6 @@ TEST_F(MallocDebugTest, free_track) {
     debug_free(pointers[i]);
   }
 
-  // Large allocations (> 4096) to verify large allocation checks.
   void* pointer = debug_malloc(8192);
   ASSERT_TRUE(pointer != nullptr);
   memset(pointer, 0, 8192);
@@ -825,13 +811,11 @@ TEST_F(MallocDebugTest, free_track_use_after_free) {
     debug_free(pointers[i]);
   }
 
-  // Stomp on the data.
   pointers[0][20] = 0xaf;
   pointers[0][99] = 0x12;
 
   pointers[3][3] = 0x34;
 
-  // Large allocations (> 4096) to verify large allocation checks.
   uint8_t* pointer1_large = reinterpret_cast<uint8_t*>(debug_malloc(8192));
   ASSERT_TRUE(pointer1_large != nullptr);
   memset(pointer1_large, 0, 8192);
@@ -848,7 +832,6 @@ TEST_F(MallocDebugTest, free_track_use_after_free) {
 
   pointer2_large[8200] = 0x78;
 
-  // Do a bunch of alloc and free to verify the above frees are checked.
   for (size_t i = 0; i < 10; i++) {
     void* flush_pointer = debug_malloc(100+i);
     ASSERT_TRUE(flush_pointer != nullptr);
@@ -906,7 +889,6 @@ TEST_F(MallocDebugTest, free_track_use_after_free_finalize) {
 TEST_F(MallocDebugTest, free_track_use_after_free_with_backtrace) {
   Init("free_track=100 rear_guard");
 
-  // Free backtrace.
   backtrace_fake_add(std::vector<uintptr_t> {0xfa, 0xeb, 0xdc});
 
   uint8_t* pointer = reinterpret_cast<uint8_t*>(debug_malloc(200));
@@ -937,9 +919,7 @@ TEST_F(MallocDebugTest, free_track_use_after_free_with_backtrace) {
 TEST_F(MallocDebugTest, free_track_use_after_free_call_realloc) {
   Init("free_track=100 rear_guard");
 
-  // Free backtrace.
   backtrace_fake_add(std::vector<uintptr_t> {0xfa, 0xeb, 0xdc});
-  // Backtrace at realloc.
   backtrace_fake_add(std::vector<uintptr_t> {0x12, 0x22, 0x32, 0x42});
 
   void* pointer = debug_malloc(200);
@@ -947,8 +927,6 @@ TEST_F(MallocDebugTest, free_track_use_after_free_call_realloc) {
   memset(pointer, 0, 200);
   debug_free(pointer);
 
-  // Choose a size that should not trigger a realloc to verify tag is
-  // verified early.
   ASSERT_TRUE(debug_realloc(pointer, 200) == nullptr);
 
   ASSERT_STREQ("", getFakeLogBuf().c_str());
@@ -971,9 +949,7 @@ TEST_F(MallocDebugTest, free_track_use_after_free_call_realloc) {
 TEST_F(MallocDebugTest, free_track_use_after_free_call_free) {
   Init("free_track=100 rear_guard");
 
-  // Free backtrace.
   backtrace_fake_add(std::vector<uintptr_t> {0xfa, 0xeb, 0xdc});
-  // Backtrace at second free.
   backtrace_fake_add(std::vector<uintptr_t> {0x12, 0x22, 0x32, 0x42});
 
   void* pointer = debug_malloc(200);
@@ -1059,7 +1035,6 @@ TEST_F(MallocDebugTest, free_track_pointer_modified_after_free) {
 
   debug_free(pointers[0]);
 
-  // overwrite the whole pointer, only expect errors on the fill bytes we check.
   memset(pointers[0], 0x20, 100);
 
   for (size_t i = 1; i < sizeof(pointers) / sizeof(void*); i++) {
@@ -1153,7 +1128,6 @@ TEST_F(MallocDebugTest, get_malloc_leak_info_empty) {
 TEST_F(MallocDebugTest, get_malloc_leak_info_single) {
   Init("backtrace");
 
-  // Create the expected info buffer.
   size_t individual_size = GetInfoEntrySize(16);
   std::vector<uint8_t> expected_info(individual_size);
   memset(expected_info.data(), 0, individual_size);
@@ -1197,7 +1171,6 @@ TEST_F(MallocDebugTest, get_malloc_leak_info_single) {
 TEST_F(MallocDebugTest, get_malloc_leak_info_multi) {
   Init("backtrace=16");
 
-  // Create the expected info buffer.
   size_t individual_size = GetInfoEntrySize(16);
   std::vector<uint8_t> expected_info(individual_size * 3);
   memset(expected_info.data(), 0, individual_size * 3);
@@ -1208,7 +1181,6 @@ TEST_F(MallocDebugTest, get_malloc_leak_info_multi) {
   InfoEntry* entry2 = reinterpret_cast<InfoEntry*>(
       reinterpret_cast<uintptr_t>(entry1) + individual_size);
 
-  // These values will be in the reverse order that we create.
   entry2->size = 500;
   entry2->num_allocations = 1;
   entry2->frames[0] = 0xf;
@@ -1298,7 +1270,6 @@ TEST_F(MallocDebugTest, get_malloc_backtrace_with_header) {
 
   debug_free(pointer);
 
-  // There should be no pointers that have leaked.
   debug_finalize();
   initialized = false;
 
@@ -1311,7 +1282,6 @@ static std::string SanitizeHeapData(const std::string& data) {
     return data;
   }
 
-  // Remove the map data since it's not consistent.
   std::string sanitized;
   bool skip_map_data = false;
   bool map_data_found = false;
@@ -1369,11 +1339,9 @@ void MallocDebugTest::BacktraceDumpOnSignal(bool trigger_with_alloc) {
   pointers.push_back(debug_malloc(5));
   ASSERT_TRUE(pointers.back() != nullptr);
 
-  // Dump all of the data accumulated so far.
   ASSERT_TRUE(kill(getpid(), SIGRTMAX - 17) == 0);
   sleep(1);
 
-  // This triggers the dumping.
   if (trigger_with_alloc) {
     pointers.push_back(debug_malloc(23));
     ASSERT_TRUE(pointers.back() != nullptr);
@@ -1386,7 +1354,6 @@ void MallocDebugTest::BacktraceDumpOnSignal(bool trigger_with_alloc) {
     debug_free(pointer);
   }
 
-  // Read all of the contents.
   std::string actual;
   std::string name = android::base::StringPrintf("%s.%d.txt", BACKTRACE_DUMP_PREFIX, getpid());
   ASSERT_TRUE(android::base::ReadFileToString(name, &actual));
@@ -1441,14 +1408,12 @@ TEST_F(MallocDebugTest, backtrace_dump_on_exit) {
     pointers.push_back(debug_malloc(400));
     pointers.push_back(debug_malloc(500));
 
-    // Call the exit function manually.
     debug_finalize();
     exit(0);
   }
   ASSERT_NE(-1, pid);
   ASSERT_EQ(pid, TEMP_FAILURE_RETRY(waitpid(pid, nullptr, 0)));
 
-  // Read all of the contents.
   std::string actual;
   std::string name = android::base::StringPrintf("%s.%d.exit.txt", BACKTRACE_DUMP_PREFIX, pid);
   ASSERT_TRUE(android::base::ReadFileToString(name, &actual));
@@ -1490,14 +1455,12 @@ TEST_F(MallocDebugTest, backtrace_dump_on_exit_shared_backtrace) {
     pointers.push_back(debug_malloc(400));
     pointers.push_back(debug_malloc(300));
 
-    // Call the exit function manually.
     debug_finalize();
     exit(0);
   }
   ASSERT_NE(-1, pid);
   ASSERT_EQ(pid, TEMP_FAILURE_RETRY(waitpid(pid, nullptr, 0)));
 
-  // Read all of the contents.
   std::string actual;
   std::string name = android::base::StringPrintf("%s.%d.exit.txt", BACKTRACE_DUMP_PREFIX, pid);
   ASSERT_TRUE(android::base::ReadFileToString(name, &actual));
@@ -1547,14 +1510,12 @@ TEST_F(MallocDebugTest, backtrace_full_dump_on_exit) {
     pointers.push_back(debug_malloc(400));
     pointers.push_back(debug_malloc(500));
 
-    // Call the exit function manually.
     debug_finalize();
     exit(0);
   }
   ASSERT_NE(-1, pid);
   ASSERT_EQ(pid, TEMP_FAILURE_RETRY(waitpid(pid, nullptr, 0)));
 
-  // Read all of the contents.
   std::string actual;
   std::string name = android::base::StringPrintf("%s.%d.exit.txt", BACKTRACE_DUMP_PREFIX, pid);
   ASSERT_TRUE(android::base::ReadFileToString(name, &actual));
@@ -1589,10 +1550,6 @@ END)";
 TEST_F(MallocDebugTest, realloc_usable_size) {
   Init("front_guard");
 
-  // Verify that if the usable size > size of alloc, that realloc
-  // copies the bytes in the usable size not just the size.
-  // This assumes that an allocation of size 1 returns usable size > 1.
-  // If this isn't true, this test is not going to do anything.
   uint8_t* pointer = reinterpret_cast<uint8_t*>(debug_malloc(1));
   ASSERT_TRUE(pointer != nullptr);
   size_t usable_size = debug_malloc_usable_size(pointer);
@@ -1618,7 +1575,6 @@ TEST_F(MallocDebugTest, backtrace_enable_on_signal) {
   backtrace_fake_add(std::vector<uintptr_t> {0x100, 0x200, 0x300, 0x400});
   backtrace_fake_add(std::vector<uintptr_t> {0x500, 0xa00, 0xb00});
 
-  // First allocation should not actually attempt to get the backtrace.
   void* pointer = debug_malloc(10);
   ASSERT_TRUE(pointer != nullptr);
 
@@ -1638,7 +1594,6 @@ TEST_F(MallocDebugTest, backtrace_enable_on_signal) {
 
   debug_free_malloc_leak_info(info);
 
-  // Send the signal to enable.
   ASSERT_TRUE(kill(getpid(), SIGRTMAX - 19) == 0);
   sleep(1);
 
@@ -1663,7 +1618,6 @@ TEST_F(MallocDebugTest, backtrace_enable_on_signal) {
 
   debug_free_malloc_leak_info(info);
 
-  // Send the signal to disable.
   ASSERT_TRUE(kill(getpid(), SIGRTMAX - 19) == 0);
   sleep(1);
 
@@ -1951,7 +1905,6 @@ TEST_F(MallocDebugTest, overflow) {
 
   void* realloc_pointer = debug_realloc(pointer, SIZE_MAX);
   ASSERT_TRUE(realloc_pointer == nullptr);
-  // Verify the pointer was not freed.
   for (size_t i = 0; i < 100; i++) {
     ASSERT_EQ(0xd0, reinterpret_cast<uint8_t*>(pointer)[i]) << "Failed checking byte " << i;
   }
@@ -1988,7 +1941,6 @@ static void VerifyZygoteSet(size_t memory_bytes) {
 }
 
 TEST_F(MallocDebugTest, zygote_set) {
-  // Set all of the options.
   Init("guard fill backtrace leak_track free_track=2");
 
   zygote_child = true;
@@ -2188,16 +2140,13 @@ void VerifyRecordAllocs() {
   expected += android::base::StringPrintf("%d: free %p\n", getpid(), pointer);
 #endif
 
-  // Dump all of the data accumulated so far.
   ASSERT_TRUE(kill(getpid(), SIGRTMAX - 18) == 0);
   sleep(1);
 
-  // This triggers the dumping.
   pointer = debug_malloc(110);
   ASSERT_TRUE(pointer != nullptr);
   expected += android::base::StringPrintf("%d: malloc %p 110\n", getpid(), pointer);
 
-  // Read all of the contents.
   std::string actual;
   ASSERT_TRUE(android::base::ReadFileToString(RECORD_ALLOCS_FILE, &actual));
   ASSERT_EQ(0, unlink(RECORD_ALLOCS_FILE));
@@ -2244,15 +2193,12 @@ TEST_F(MallocDebugTest, record_allocs_max) {
   expected += android::base::StringPrintf("%d: malloc %p 1024\n", getpid(), pointer);
   debug_free(pointer);
 
-  // Dump all of the data accumulated so far.
   ASSERT_TRUE(kill(getpid(), SIGRTMAX - 18) == 0);
   sleep(1);
 
-  // This triggers the dumping.
   pointer = debug_malloc(110);
   ASSERT_TRUE(pointer != nullptr);
 
-  // Read all of the contents.
   std::string actual;
   ASSERT_TRUE(android::base::ReadFileToString(RECORD_ALLOCS_FILE, &actual));
   ASSERT_EQ(0, unlink(RECORD_ALLOCS_FILE));
@@ -2282,16 +2228,13 @@ TEST_F(MallocDebugTest, record_allocs_thread_done) {
   expected += android::base::StringPrintf("%d: free %p\n", tid, pointer);
   expected += android::base::StringPrintf("%d: thread_done 0x0\n", tid);
 
-  // Dump all of the data accumulated so far.
   ASSERT_TRUE(kill(getpid(), SIGRTMAX - 18) == 0);
   sleep(1);
 
-  // This triggers the dumping.
   pointer = debug_malloc(23);
   ASSERT_TRUE(pointer != nullptr);
   expected += android::base::StringPrintf("%d: malloc %p 23\n", getpid(), pointer);
 
-  // Read all of the contents.
   std::string actual;
   ASSERT_TRUE(android::base::ReadFileToString(RECORD_ALLOCS_FILE, &actual));
   ASSERT_EQ(0, unlink(RECORD_ALLOCS_FILE));
@@ -2307,8 +2250,6 @@ TEST_F(MallocDebugTest, record_allocs_thread_done) {
 TEST_F(MallocDebugTest, record_allocs_file_name_fail) {
   Init("record_allocs=5");
 
-  // Delete the special.txt file and create a symbolic link there to
-  // make sure the create file will fail.
   unlink(RECORD_ALLOCS_FILE);
 
   ASSERT_EQ(0, symlink("/data/local/tmp/does_not_exist", RECORD_ALLOCS_FILE));
@@ -2321,27 +2262,21 @@ TEST_F(MallocDebugTest, record_allocs_file_name_fail) {
   debug_free(pointer);
   expected += android::base::StringPrintf("%d: free %p\n", getpid(), pointer);
 
-  // Dump all of the data accumulated so far.
   ASSERT_TRUE(kill(getpid(), SIGRTMAX - 18) == 0);
   sleep(1);
 
-  // This triggers the dumping.
   pointer = debug_malloc(110);
   ASSERT_TRUE(pointer != nullptr);
   expected += android::base::StringPrintf("%d: malloc %p 110\n", getpid(), pointer);
 
-  // Read all of the contents.
   std::string actual;
   ASSERT_FALSE(android::base::ReadFileToString(RECORD_ALLOCS_FILE, &actual));
 
-  // Unlink the file so the next dump passes.
   ASSERT_EQ(0, unlink(RECORD_ALLOCS_FILE));
 
-  // Dump all of the data accumulated so far.
   ASSERT_TRUE(kill(getpid(), SIGRTMAX - 18) == 0);
   sleep(1);
 
-  // This triggers the dumping.
   debug_free(pointer);
   expected += android::base::StringPrintf("%d: free %p\n", getpid(), pointer);
 
@@ -2490,8 +2425,6 @@ TEST_F(MallocDebugTest, malloc_info_no_pointer_tracking) {
   auto root = doc.FirstChildElement();
   ASSERT_TRUE(root != nullptr);
   ASSERT_STREQ("malloc", root->Name());
-  // Don't care what the underyling implementation says, just that it's
-  // not generated by debug malloc.
   ASSERT_STRNE("debug-malloc-1", root->Attribute("version"));
 }
 

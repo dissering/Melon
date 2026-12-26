@@ -3,14 +3,8 @@
 
 include_guard(GLOBAL)
 
-# VR support has been removed from Melon: no OpenXR/headset code is
-# built. MELON_ENABLE_VR is always OFF; the melon_vr library below is
-# the upstream "VR disabled" stub surface only, so existing call sites
-# (command line, settings model, input) keep linking unchanged and
-# `--vr` reports that VR is not supported in this build.
 set(MELON_ENABLE_VR OFF)
 
-# Runtime manifest lookup, shared with the settings window.
 add_library(melon_vr_manifests STATIC src/vr/runtime_manifests.cc)
 target_include_directories(melon_vr_manifests PUBLIC "${CMAKE_SOURCE_DIR}/include")
 target_link_libraries(melon_vr_manifests PRIVATE nlohmann_json::nlohmann_json)
@@ -34,7 +28,6 @@ target_include_directories(melon_vr PUBLIC "${CMAKE_SOURCE_DIR}/include")
 target_include_directories(melon_vr PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(melon_vr PUBLIC Vulkan::Headers melon_vr_manifests
   PRIVATE nlohmann_json::nlohmann_json)
-# shm_open for the desktop eye mirror lives in librt on glibc.
 find_library(MELON_RT_LIBRARY rt)
 if(MELON_RT_LIBRARY)
   target_link_libraries(melon_vr PUBLIC ${MELON_RT_LIBRARY})

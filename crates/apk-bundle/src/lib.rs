@@ -1,11 +1,3 @@
-//! APK bundle preparation: snapshot provider archives, inspect
-//! candidates against the expected identity, verify signing
-//! certificates against the trust manifest, extract the guest
-//! libraries and assets, validate the ELF, and write payload metadata.
-//! Rust port of src/update/apk_bundle.cc. Zip listing/extraction and
-//! manifest parsing go through callbacks (the C++ wrappers are backed
-//! by the Rust zip-archive/android-manifest crates); signature
-//! verification stays a C++ callback (APK Sig Scheme v2/v3).
 
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -235,7 +227,6 @@ fn copy_regular(source: &Path, destination: &Path) -> Result<(), String> {
     if std::fs::hard_link(source, destination).is_ok() {
         return Ok(());
     }
-    // copy_file(none) semantics: refuse to overwrite an existing file.
     if std::fs::symlink_metadata(destination).is_ok() {
         return Err("cannot snapshot APK candidate".to_string());
     }
@@ -244,7 +235,6 @@ fn copy_regular(source: &Path, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
-// ------------------------------------------------------------- callbacks --
 
 pub type ListEntriesFn =
     unsafe extern "C" fn(*const c_char, *mut std::ffi::c_void) -> *mut c_char;
@@ -654,7 +644,6 @@ fn common_trusted_certificates(
     Ok(accepted)
 }
 
-// ------------------------------------------------------------------- ELF --
 
 struct ElfReader {
     file: std::fs::File,
@@ -698,7 +687,6 @@ impl ElfReader {
         Some(buf)
     }
     fn cstr_at(&self, offset: u64, limit: u64) -> Option<String> {
-        // Read until NUL or limit bytes, whichever first.
         let mut out = Vec::new();
         let mut chunk = [0u8; 256];
         let mut pos = 0u64;
@@ -731,7 +719,6 @@ struct Section {
 }
 
 fn elf_sections(reader: &ElfReader, header: &[u8]) -> Option<Vec<Section>> {
-    // header is the 64-byte ELF header already validated by caller.
     let get_u16 = |off: usize| -> Option<u16> {
         let s = header.get(off..off + 2)?;
         Some(if reader.little {
@@ -930,7 +917,6 @@ pub fn validate_elf(path: &Path, guest_machine: u16, guest_abi: &str) -> Result<
     Ok(build_id)
 }
 
-// ------------------------------------------------------------ prepare --
 
 #[derive(Clone, Debug, Default)]
 pub struct PreparedOutcome {
@@ -1257,7 +1243,6 @@ fn extract_zip_prefix(
     }
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -1411,8 +1396,6 @@ mod tests {
     }
 
     fn build_elf(machine: u16, exports: &[&str], build_id_byte: u8) -> Vec<u8> {
-        // Sections: 0 null, 1 .note.android.ident, 2 .dynsym, 3 .dynstr,
-        // 4 .note.gnu.build-id, 5 .shstrtab
         let mut dynstr: Vec<u8> = vec![0];
         let mut name_offsets: Vec<u32> = Vec::new();
         for name in exports {
@@ -1420,17 +1403,17 @@ mod tests {
             dynstr.extend_from_slice(name.as_bytes());
             dynstr.push(0);
         }
-        let mut dynsym: Vec<u8> = vec![0u8; 24]; // null symbol
+        let mut dynsym: Vec<u8> = vec![0u8; 24];
         for off in &name_offsets {
             let mut sym = vec![0u8; 24];
             sym[0..4].copy_from_slice(&off.to_le_bytes());
-            sym[6..8].copy_from_slice(&1u16.to_le_bytes()); // st_shndx=1 (defined)
+            sym[6..8].copy_from_slice(&1u16.to_le_bytes());
             dynsym.extend_from_slice(&sym);
         }
         let mut android_note = Vec::new();
-        android_note.extend_from_slice(&0u32.to_le_bytes()); // namesz
-        android_note.extend_from_slice(&0u32.to_le_bytes()); // descsz
-        android_note.extend_from_slice(&0u32.to_le_bytes()); // type
+        android_note.extend_from_slice(&0u32.to_le_bytes());
+        android_note.extend_from_slice(&0u32.to_le_bytes());
+        android_note.extend_from_slice(&0u32.to_le_bytes());
         let mut build_note = Vec::new();
         build_note.extend_from_slice(&4u32.to_le_bytes());
         build_note.extend_from_slice(&20u32.to_le_bytes());
@@ -1451,24 +1434,24 @@ mod tests {
         let shoff = shstr_off + shstrtab.len();
         let mut out: Vec<u8> = Vec::new();
         out.extend_from_slice(b"\x7fELF");
-        out.push(2); // 64-bit
-        out.push(1); // LE
+        out.push(2);
+        out.push(1);
         out.push(1);
         out.push(0);
         out.extend_from_slice(&[0u8; 8]);
-        out.extend_from_slice(&3u16.to_le_bytes()); // ET_DYN
+        out.extend_from_slice(&3u16.to_le_bytes());
         out.extend_from_slice(&machine.to_le_bytes());
         out.extend_from_slice(&1u32.to_le_bytes());
-        out.extend_from_slice(&0u64.to_le_bytes()); // entry
-        out.extend_from_slice(&0u64.to_le_bytes()); // phoff
+        out.extend_from_slice(&0u64.to_le_bytes());
+        out.extend_from_slice(&0u64.to_le_bytes());
         out.extend_from_slice(&(shoff as u64).to_le_bytes());
-        out.extend_from_slice(&0u32.to_le_bytes()); // flags
-        out.extend_from_slice(&64u16.to_le_bytes()); // ehsize
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&64u16.to_le_bytes());
         out.extend_from_slice(&0u16.to_le_bytes());
         out.extend_from_slice(&0u16.to_le_bytes());
-        out.extend_from_slice(&64u16.to_le_bytes()); // shentsize
-        out.extend_from_slice(&6u16.to_le_bytes()); // shnum
-        out.extend_from_slice(&5u16.to_le_bytes()); // shstrndx
+        out.extend_from_slice(&64u16.to_le_bytes());
+        out.extend_from_slice(&6u16.to_le_bytes());
+        out.extend_from_slice(&5u16.to_le_bytes());
         assert_eq!(out.len(), ehdr_size);
         out.extend_from_slice(&android_note);
         out.extend_from_slice(&dynsym);
@@ -1510,14 +1493,12 @@ mod tests {
         std::fs::write(&good, build_elf(62, &all_exports(), 0xab)).unwrap();
         let id = validate_elf(&good, 62, "x86_64").unwrap();
         assert_eq!(id, "ab".repeat(20));
-        // Wrong machine.
         let wrong = dir.join("wrong.so");
         std::fs::write(&wrong, build_elf(183, &all_exports(), 0xab)).unwrap();
         assert_eq!(
             validate_elf(&wrong, 62, "x86_64").unwrap_err(),
             "libroblox.so is not a x86_64 ELF"
         );
-        // Missing one export.
         let missing = dir.join("missing.so");
         let mut exports = all_exports();
         exports.retain(|e| *e != "JNI_OnLoad");
@@ -1526,7 +1507,6 @@ mod tests {
             validate_elf(&missing, 62, "x86_64").unwrap_err(),
             "libroblox.so is missing required export: JNI_OnLoad"
         );
-        // Not ELF at all.
         let text = dir.join("text.so");
         std::fs::write(&text, b"hello").unwrap();
         assert_eq!(
@@ -1535,7 +1515,6 @@ mod tests {
         );
     }
 
-    // ----- fake callbacks backed by the real zip crate -----
 
     unsafe extern "C" fn fake_list(path: *const c_char, _ctx: *mut std::ffi::c_void) -> *mut c_char {
         let p = unsafe { CStr::from_ptr(path) }.to_string_lossy().to_string();
@@ -1694,7 +1673,6 @@ mod tests {
     unsafe extern "C" fn fake_manifest(data: *const u8, len: usize, _ctx: *mut std::ffi::c_void) -> *mut c_char {
         let bytes = if data.is_null() { &[][..] } else { unsafe { std::slice::from_raw_parts(data, len) } };
         let text = String::from_utf8_lossy(bytes).to_string();
-        // Toy format used by fixtures: PKG=..;VER=..;CODE=..;SPLIT=..
         let get = |key: &str| -> String {
             for part in text.split(';') {
                 if let Some(v) = part.strip_prefix(key) {
@@ -1839,7 +1817,6 @@ mod tests {
         let meta: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(prepared.join("roblox_payload.json")).unwrap()).unwrap();
         assert_eq!(meta["apk_layout"], "split");
         assert!(meta["sha256"].get("librobloxwebrtc").is_some());
-        // Identity mismatch: wrong expected code.
         let dir2 = temp_root("split-mismatch");
         let expected = ExpectedIdentity { version_name: "2.7".into(), version_code: 999, exact_build_id: None };
         let r = prepare_with_fakes(&dir2, &[base, split], &expected, &cert_sha());
@@ -1850,10 +1827,8 @@ mod tests {
     fn prepare_guards() {
         let dir = temp_root("guards");
         let expected = ExpectedIdentity { version_name: "2.7".into(), version_code: 7, exact_build_id: None };
-        // No archives.
         let r = prepare_with_fakes(&dir, &[], &expected, &cert_sha());
         assert_eq!(r.error, "provider returned no archives");
-        // Non-empty workspace.
         let busy = dir.join("base.apk");
         make_zip(&busy, &[("AndroidManifest.xml", b"PKG=com.roblox.client;VER=2.7;CODE=7;SPLIT=")]);
         let dir2 = temp_root("guards2");

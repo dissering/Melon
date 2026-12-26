@@ -53,27 +53,17 @@ struct LocalPropertyTestState {
     srandom(nprops);
 
     for (int i = 0; i < nprops; i++) {
-      // Make sure the name has at least 10 characters to make
-      // it very unlikely to generate the same random name.
       name_lens[i] = (random() % (PROP_NAME_MAX - 10)) + 10;
       names[i] = new char[PROP_NAME_MAX + 1];
       size_t prop_name_len = sizeof(prop_name_chars) - 1;
       for (int j = 0; j < name_lens[i]; j++) {
         if (j == 0 || names[i][j-1] == '.' || j == name_lens[i] - 1) {
-          // Certain values are not allowed:
-          // - Don't start name with '.'
-          // - Don't allow '.' to appear twice in a row
-          // - Don't allow the name to end with '.'
-          // This assumes that '.' is the last character in the
-          // array so that decrementing the length by one removes
-          // the value from the possible values.
           prop_name_len--;
         }
         names[i][j] = prop_name_chars[random() % prop_name_len];
       }
       names[i][name_lens[i]] = 0;
 
-      // Make sure the value contains at least 1 character.
       value_lens[i] = (random() % (PROP_VALUE_MAX - 1)) + 1;
       values[i] = new char[PROP_VALUE_MAX];
       for (int j = 0; j < value_lens[i]; j++) {
@@ -193,10 +183,6 @@ static void BM_property_serial(benchmark::State& state) {
 }
 BIONIC_BENCHMARK_WITH_ARG(BM_property_serial, "NUM_PROPS");
 
-// This benchmarks find the actual properties currently set on the system and accessible by the
-// user that runs this benchmark (aka this is best run as root).  It is not comparable between
-// devices, nor even boots, but is useful to understand the the real end-to-end speed, including
-// costs to find the correct property file within /dev/__properties__.
 static void BM_property_find_real(benchmark::State& state) {
   std::vector<std::string> properties;
   __system_property_foreach(
@@ -219,4 +205,4 @@ static void BM_property_find_real(benchmark::State& state) {
 }
 BIONIC_BENCHMARK(BM_property_find_real);
 
-#endif  // __BIONIC__
+#endif

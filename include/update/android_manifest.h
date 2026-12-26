@@ -19,6 +19,6 @@ struct AndroidManifestIdentity {
 
 AndroidManifestIdentity ParseAndroidManifest(std::string_view binary_xml);
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_ANDROID_MANIFEST_H_
+#endif

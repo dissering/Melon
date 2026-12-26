@@ -113,15 +113,8 @@ static void ListFree(List** list) {
   }
 }
 
-// The below two functions are duplicated from label_support.c in libselinux.
-// TODO: Find a location suitable for these functions such that both libc and
-// libselinux can share a common source file.
 
-// The read_spec_entries and read_spec_entry functions may be used to
-// replace sscanf to read entries from spec files. The file and
-// property services now use these.
 
-// Read an entry from a spec file (e.g. file_contexts)
 static inline int read_spec_entry(char** entry, char** ptr, int* len) {
   *entry = nullptr;
   char* tmp_buf = nullptr;
@@ -144,12 +137,6 @@ static inline int read_spec_entry(char** entry, char** ptr, int* len) {
   return 0;
 }
 
-// line_buf - Buffer containing the spec entries .
-// num_args - The number of spec parameter entries to process.
-// ...      - A 'char **spec_entry' for each parameter.
-// returns  - The number of items processed.
-//
-// This function calls read_spec_entry() to do the actual string processing.
 static int read_spec_entries(char* line_buf, int num_args, ...) {
   char **spec_entry, *buf_p;
   int len, rc, items, entry_len = 0;
@@ -159,18 +146,13 @@ static int read_spec_entries(char* line_buf, int num_args, ...) {
   if (line_buf[len - 1] == '\n')
     line_buf[len - 1] = '\0';
   else
-    // Handle case if line not \n terminated by bumping
-    // the len for the check below (as the line is NUL
-    // terminated by getline(3))
     len++;
 
   buf_p = line_buf;
   while (isspace(*buf_p)) buf_p++;
 
-  // Skip comment lines and empty lines.
   if (*buf_p == '#' || *buf_p == '\0') return 0;
 
-  // Process the spec file entries
   va_start(ap, num_args);
 
   items = 0;
@@ -231,9 +213,6 @@ bool ContextsSplit::InitializePropertiesFromFile(const char* filename) {
       continue;
     }
 
-    // init uses ctl.* properties as an IPC mechanism and does not write them
-    // to a property file, therefore we do not need to create property files
-    // to store them.
     if (!strncmp(prop_prefix, "ctl.", 4)) {
       free(prop_prefix);
       free(context);
@@ -259,25 +238,17 @@ bool ContextsSplit::InitializePropertiesFromFile(const char* filename) {
 }
 
 bool ContextsSplit::InitializeProperties() {
-  // If we do find /property_contexts, then this is being
-  // run as part of the OTA updater on older release that had
-  // /property_contexts - b/34370523
   if (InitializePropertiesFromFile("/property_contexts")) {
     return true;
   }
 
-  // Use property_contexts from /system & /vendor, fall back to those from /
   if (access("/system/etc/selinux/plat_property_contexts", R_OK) != -1) {
     if (!InitializePropertiesFromFile("/system/etc/selinux/plat_property_contexts")) {
       return false;
     }
-    // Don't check for failure here, so we always have a sane list of properties.
-    // E.g. In case of recovery, the vendor partition will not have mounted and we
-    // still need the system / platform properties to function.
     if (access("/vendor/etc/selinux/vendor_property_contexts", R_OK) != -1) {
       InitializePropertiesFromFile("/vendor/etc/selinux/vendor_property_contexts");
     } else {
-      // Fallback to nonplat_* if vendor_* doesn't exist.
       InitializePropertiesFromFile("/vendor/etc/selinux/nonplat_property_contexts");
     }
   } else {
@@ -287,7 +258,6 @@ bool ContextsSplit::InitializeProperties() {
     if (access("/vendor_property_contexts", R_OK) != -1) {
       InitializePropertiesFromFile("/vendor_property_contexts");
     } else {
-      // Fallback to nonplat_* if vendor_* doesn't exist.
       InitializePropertiesFromFile("/nonplat_property_contexts");
     }
   }
@@ -336,9 +306,6 @@ prop_area* ContextsSplit::GetPropAreaForName(const char* name) {
 
   auto cnode = entry->context;
   if (!cnode->pa()) {
-    // We explicitly do not check no_access_ in this case because unlike the
-    // case of foreach(), we want to generate an selinux audit for each
-    // non-permitted property access in this function.
     cnode->Open(false, nullptr);
   }
   return cnode->pa();

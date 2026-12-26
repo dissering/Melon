@@ -36,8 +36,6 @@ TEST(ifaddrs, freeifaddrs_null) {
   freeifaddrs(nullptr);
 }
 
-// We can't statically say much about what network interfaces are available, but we can be pretty
-// sure there's a loopback interface, and that it has IPv4, IPv6, and AF_PACKET entries.
 TEST(ifaddrs, getifaddrs_lo) {
   ifaddrs* addrs = nullptr;
 
@@ -55,17 +53,14 @@ TEST(ifaddrs, getifaddrs_lo) {
     }
   }
 
-  // Does the IPv4 entry look right?
   ASSERT_TRUE(lo_inet4 != nullptr);
   const sockaddr_in* sa_inet4 = reinterpret_cast<const sockaddr_in*>(lo_inet4->ifa_addr);
   ASSERT_TRUE(ntohl(sa_inet4->sin_addr.s_addr) == INADDR_LOOPBACK);
 
-  // Does the IPv6 entry look right?
   ASSERT_TRUE(lo_inet6 != nullptr);
   const sockaddr_in6* sa_inet6 = reinterpret_cast<const sockaddr_in6*>(lo_inet6->ifa_addr);
   ASSERT_TRUE(IN6_IS_ADDR_LOOPBACK(&sa_inet6->sin6_addr));
 
-  // Does the AF_PACKET entry look right?
   ASSERT_TRUE(lo_packet != nullptr);
   const sockaddr_ll* sa_ll = reinterpret_cast<const sockaddr_ll*>(lo_packet->ifa_addr);
   ASSERT_EQ(6, sa_ll->sll_halen);
@@ -73,7 +68,6 @@ TEST(ifaddrs, getifaddrs_lo) {
   freeifaddrs(addrs);
 }
 
-// Check that getifaddrs sees the same list of interfaces as /sys/class/net.
 TEST(ifaddrs, getifaddrs_interfaces) {
   std::vector<std::string> ifaddrs_socks;
   {
@@ -121,7 +115,6 @@ static void CheckAddressIsInSet(const std::string& if_name, bool unicast,
 
   int request = SIOCGIFADDR;
   if (!unicast) {
-    // For non-unicast, the specific ioctl to use depends on whether the IFF_BROADCAST flag is set.
     ASSERT_EQ(0, ioctl(fd, SIOCGIFFLAGS, &ifr)) << if_name << ' ' << strerror(errno);
     request = ((ifr.ifr_flags & IFF_BROADCAST) != 0) ? SIOCGIFBRDADDR : SIOCGIFDSTADDR;
   }
@@ -139,7 +132,6 @@ TEST(ifaddrs, getifaddrs_INET) {
   std::map<std::string, std::set<in_addr_t>> inet_addrs;
   std::map<std::string, std::set<in_addr_t>> broad_addrs;
 
-  // Collect the IPv4 addresses for each interface.
   ifaddrs* addrs;
   ASSERT_EQ(0, getifaddrs(&addrs));
   for (ifaddrs* addr = addrs; addr != nullptr; addr = addr->ifa_next) {
@@ -154,8 +146,6 @@ TEST(ifaddrs, getifaddrs_INET) {
   }
   freeifaddrs(addrs);
 
-  // Check that the addresses returned by the SIOCGIFADDR and SIOCGIFBRDADDR/SIOCGIFDSTADDR ioctls
-  // are in our collections.
   for (const auto& it : inet_addrs) CheckAddressIsInSet(it.first, true, it.second);
   for (const auto& it : broad_addrs) CheckAddressIsInSet(it.first, false, it.second);
 }
@@ -221,7 +211,6 @@ static std::string FlagsToString(short flags) {
   return result;
 }
 
-// Not really a test, but a useful debugging tool.
 TEST(ifaddrs, dump) {
   ifaddrs* addrs;
   ASSERT_EQ(0, getifaddrs(&addrs));
@@ -259,8 +248,6 @@ TEST(ifaddrs, inet6_scope_ids) {
   for (ifaddrs* ifa = addrs; ifa != nullptr; ifa = ifa->ifa_next) {
     if (ifa->ifa_addr && ifa->ifa_addr->sa_family == AF_INET6) {
       sockaddr_in6* sa6 = reinterpret_cast<sockaddr_in6*>(ifa->ifa_addr);
-      // Any link-local IPv6 address should have a scope id. (http://b/27219454.)
-      // 0 isn't a valid interface index, so that would mean the scope id wasn't set.
       if (IN6_IS_ADDR_LINKLOCAL(&sa6->sin6_addr) || IN6_IS_ADDR_MC_LINKLOCAL(&sa6->sin6_addr)) {
         ASSERT_NE(sa6->sin6_scope_id, 0U);
       }
@@ -271,10 +258,6 @@ TEST(ifaddrs, inet6_scope_ids) {
 }
 
 TEST(ifaddrs, kernel_bug_31038971) {
-  // Some kernels had a bug that would lead to an NLMSG_ERROR response,
-  // but bionic wasn't setting errno based on the value in the message.
-  // This is the test for the kernel bug, but on a device with a bad
-  // kernel this test was also useful for testing the bionic errno fix.
   std::vector<std::thread*> threads;
   for (size_t i = 0; i < 128; ++i) {
     threads.push_back(new std::thread([]() {

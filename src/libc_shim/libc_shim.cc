@@ -25,8 +25,6 @@ namespace libc_shim {
 namespace {
 
 std::unordered_map<std::string, std::string> g_path_mappings;
-// g_path_mappings ordered longest Android prefix first, so the first match
-// is the most specific one. Rebuilt whenever the mappings change.
 std::vector<std::pair<std::string, std::string>> g_ordered_mappings;
 std::vector<std::string> g_ca_bundle_aliases;
 
@@ -159,7 +157,7 @@ void EnsureDefaultDataLayout(const std::string& data_root) {
   EnsureDirectory(data_root + "/sdcard/Android/data/com.roblox.client/cache");
 }
 
-}  // namespace
+}
 
 void ConfigureGuestAllocator(GuestAllocator allocator) noexcept {
   g_guest_allocator.store(allocator, std::memory_order_release);
@@ -319,7 +317,7 @@ void ClearPathMappings() {
   g_ca_bundle_aliases.clear();
 }
 
-}  // namespace libc_shim
+}
 
 namespace {
 
@@ -330,7 +328,6 @@ const char* HostPath(const char* path, std::string* storage) {
   return libc_shim::TranslatePathInto(path, storage) ? storage->c_str() : path;
 }
 
-// Read once: the guest calls these shims on every file operation.
 bool PathTraceEnabled() {
   static const bool enabled = [] {
     const char* value = std::getenv("MELON_PATH_TRACE");
@@ -365,7 +362,7 @@ void TracePathCallPtr(const char* name, const char* path,
   std::fprintf(stderr, " result=%p errno=%d\n", result, result ? 0 : errno);
 }
 
-}  // namespace
+}
 
 extern "C" int melon_open(const char* path, int flags, ...) {
   std::string translated;
@@ -499,8 +496,6 @@ extern "C" ssize_t melon_readlink(const char* path, char* buf,
 
 extern "C" ssize_t melon___readlink_chk(const char* path, char* buf,
                                             size_t len, size_t buf_len) {
-  // Bionic treats impossible ssize_t results and proven overruns as fatal;
-  // returning EINVAL would continue after a detected buffer overflow.
   if (len > static_cast<size_t>(SSIZE_MAX)) {
     std::fprintf(stderr,
                  "FORTIFY: readlink: size %zu > SSIZE_MAX\n", len);

@@ -159,11 +159,6 @@ class Config {
     return target_sdk_version_;
   }
 
-  // note that this is one time event and therefore there is no need to
-  // read every section of the config. Every linker instance needs at
-  // most one configuration.
-  // Returns false in case of an error. If binary config was not found
-  // sets *config = nullptr.
   static bool read_binary_config(const char* ld_config_file_path,
                                  const char* binary_realpath,
                                  bool is_asan,

@@ -49,7 +49,6 @@ static void sys_msg_h() {
   STRUCT_MEMBER(struct msqid_ds, time_t, msg_rtime);
   STRUCT_MEMBER(struct msqid_ds, time_t, msg_ctime);
 #else
-  // Starting at kernel v4.19, 32 bit changed these to unsigned values.
   STRUCT_MEMBER(struct msqid_ds, unsigned long, msg_stime);
   STRUCT_MEMBER(struct msqid_ds, unsigned long, msg_rtime);
   STRUCT_MEMBER(struct msqid_ds, unsigned long, msg_ctime);

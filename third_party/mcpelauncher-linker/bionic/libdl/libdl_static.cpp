@@ -18,7 +18,7 @@
 #include <link.h>
 #include <stdlib.h>
 
-void* dlopen(const char* /*filename*/, int /*flag*/) {
+void* dlopen(const char*  , int  ) {
   return nullptr;
 }
 
@@ -26,18 +26,18 @@ char* dlerror() {
   return const_cast<char*>("libdl.a is a stub --- use libdl.so instead");
 }
 
-void* dlsym(void* /*handle*/, const char* /*symbol*/) {
+void* dlsym(void*  , const char*  ) {
   return nullptr;
 }
 
-void* dlvsym(void* /*handle*/, const char* /*symbol*/, const char* /*version*/) {
+void* dlvsym(void*  , const char*  , const char*  ) {
   return nullptr;
 }
 
-int dladdr(const void* /*addr*/, Dl_info* /*info*/) {
+int dladdr(const void*  , Dl_info*  ) {
   return 0;
 }
 
-int dlclose(void* /*handle*/) {
+int dlclose(void*  ) {
   return -1;
 }

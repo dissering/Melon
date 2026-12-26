@@ -34,7 +34,7 @@
 using namespace std::chrono_literals;
 
 static int SIGNAL_MIN() {
-  return 1; // Signals start at 1 (SIGHUP), not 0.
+  return 1;
 }
 
 template <typename SigSetT>
@@ -44,13 +44,11 @@ static int SIGNAL_MAX(SigSetT* set) {
 
 template <typename SigSetT>
 static void TestSigSet1(int (fn)(SigSetT*)) {
-  // nullptr sigset_t*/sigset64_t*.
   SigSetT* set_ptr = nullptr;
   errno = 0;
   ASSERT_EQ(-1, fn(set_ptr));
   ASSERT_EQ(EINVAL, errno);
 
-  // Non-nullptr.
   SigSetT set = {};
   errno = 0;
   ASSERT_EQ(0, fn(&set));
@@ -59,7 +57,6 @@ static void TestSigSet1(int (fn)(SigSetT*)) {
 
 template <typename SigSetT>
 static void TestSigSet2(int (fn)(SigSetT*, int)) {
-  // nullptr sigset_t*/sigset64_t*.
   SigSetT* set_ptr = nullptr;
   errno = 0;
   ASSERT_EQ(-1, fn(set_ptr, SIGSEGV));
@@ -67,17 +64,14 @@ static void TestSigSet2(int (fn)(SigSetT*, int)) {
 
   SigSetT set = {};
 
-  // Bad signal number: too small.
   errno = 0;
   ASSERT_EQ(-1, fn(&set, 0));
   ASSERT_EQ(EINVAL, errno);
 
-  // Bad signal number: too high.
   errno = 0;
   ASSERT_EQ(-1, fn(&set, SIGNAL_MAX(&set) + 1));
   ASSERT_EQ(EINVAL, errno);
 
-  // Good signal numbers, low and high ends of range.
   errno = 0;
   ASSERT_EQ(0, fn(&set, SIGNAL_MIN()));
   ASSERT_EQ(0, errno);
@@ -197,7 +191,6 @@ static int g_sigsuspend_signal_handler_call_count = 0;
 TEST(signal, sigsuspend_sigpending) {
   SignalMaskRestorer smr;
 
-  // Block SIGALRM.
   sigset_t just_SIGALRM;
   sigemptyset(&just_SIGALRM);
   sigaddset(&just_SIGALRM, SIGALRM);
@@ -205,7 +198,6 @@ TEST(signal, sigsuspend_sigpending) {
 
   ScopedSignalHandler ssh(SIGALRM, [](int) { ++g_sigsuspend_signal_handler_call_count; });
 
-  // There should be no pending signals.
   sigset_t pending;
   sigemptyset(&pending);
   ASSERT_EQ(0, sigpending(&pending));
@@ -213,24 +205,20 @@ TEST(signal, sigsuspend_sigpending) {
     EXPECT_FALSE(sigismember(&pending, i)) << i;
   }
 
-  // Raise SIGALRM and check our signal handler wasn't called.
   raise(SIGALRM);
   ASSERT_EQ(0, g_sigsuspend_signal_handler_call_count);
 
-  // We should now have a pending SIGALRM but nothing else.
   sigemptyset(&pending);
   ASSERT_EQ(0, sigpending(&pending));
   for (int i = SIGNAL_MIN(); i <= SIGNAL_MAX(&pending); ++i) {
     EXPECT_EQ((i == SIGALRM), sigismember(&pending, i));
   }
 
-  // Use sigsuspend to block everything except SIGALRM...
   sigset_t not_SIGALRM;
   sigfillset(&not_SIGALRM);
   sigdelset(&not_SIGALRM, SIGALRM);
   ASSERT_EQ(-1, sigsuspend(&not_SIGALRM));
   ASSERT_EQ(EINTR, errno);
-  // ...and check that we now receive our pending SIGALRM.
   ASSERT_EQ(1, g_sigsuspend_signal_handler_call_count);
 }
 
@@ -239,7 +227,6 @@ static int g_sigsuspend64_signal_handler_call_count = 0;
 TEST(signal, sigsuspend64_sigpending64) {
   SignalMaskRestorer smr;
 
-  // Block SIGRTMIN.
   sigset64_t just_SIGRTMIN;
   sigemptyset64(&just_SIGRTMIN);
   sigaddset64(&just_SIGRTMIN, SIGRTMIN);
@@ -247,7 +234,6 @@ TEST(signal, sigsuspend64_sigpending64) {
 
   ScopedSignalHandler ssh(SIGRTMIN, [](int) { ++g_sigsuspend64_signal_handler_call_count; });
 
-  // There should be no pending signals.
   sigset64_t pending;
   sigemptyset64(&pending);
   ASSERT_EQ(0, sigpending64(&pending));
@@ -255,24 +241,20 @@ TEST(signal, sigsuspend64_sigpending64) {
     EXPECT_FALSE(sigismember64(&pending, i)) << i;
   }
 
-  // Raise SIGRTMIN and check our signal handler wasn't called.
   raise(SIGRTMIN);
   ASSERT_EQ(0, g_sigsuspend64_signal_handler_call_count);
 
-  // We should now have a pending SIGRTMIN but nothing else.
   sigemptyset64(&pending);
   ASSERT_EQ(0, sigpending64(&pending));
   for (int i = SIGNAL_MIN(); i <= SIGNAL_MAX(&pending); ++i) {
     EXPECT_EQ((i == SIGRTMIN), sigismember64(&pending, i));
   }
 
-  // Use sigsuspend64 to block everything except SIGRTMIN...
   sigset64_t not_SIGRTMIN;
   sigfillset64(&not_SIGRTMIN);
   sigdelset64(&not_SIGRTMIN, SIGRTMIN);
   ASSERT_EQ(-1, sigsuspend64(&not_SIGRTMIN));
   ASSERT_EQ(EINTR, errno);
-  // ...and check that we now receive our pending SIGRTMIN.
   ASSERT_EQ(1, g_sigsuspend64_signal_handler_call_count);
 }
 
@@ -280,13 +262,8 @@ template <typename SigActionT, typename SigSetT>
 static void TestSigAction(int (sigaction_fn)(int, const SigActionT*, SigActionT*),
                           int (sigaddset_fn)(SigSetT*, int),
                           int sig) {
-  // Both bionic and glibc set SA_RESTORER when talking to the kernel on arm,
-  // arm64, x86, and x86-64. The version of glibc we're using also doesn't
-  // define SA_RESTORER, but luckily it's the same value everywhere, and mips
-  // doesn't use the bit for anything.
   static const unsigned sa_restorer = 0x4000000;
 
-  // See what's currently set for this signal.
   SigActionT original_sa = {};
   ASSERT_EQ(0, sigaction_fn(sig, nullptr, &original_sa));
   ASSERT_TRUE(original_sa.sa_handler == nullptr);
@@ -296,7 +273,6 @@ static void TestSigAction(int (sigaction_fn)(int, const SigActionT*, SigActionT*
   ASSERT_EQ(bool(original_sa.sa_flags & sa_restorer), bool(original_sa.sa_restorer));
 #endif
 
-  // Set a traditional sa_handler signal handler.
   auto no_op_signal_handler = [](int) {};
   SigActionT sa = {};
   sigaddset_fn(&sa.sa_mask, sig);
@@ -304,7 +280,6 @@ static void TestSigAction(int (sigaction_fn)(int, const SigActionT*, SigActionT*
   sa.sa_handler = no_op_signal_handler;
   ASSERT_EQ(0, sigaction_fn(sig, &sa, nullptr));
 
-  // Check that we can read it back.
   sa = {};
   ASSERT_EQ(0, sigaction_fn(sig, nullptr, &sa));
   ASSERT_TRUE(sa.sa_handler == no_op_signal_handler);
@@ -314,7 +289,6 @@ static void TestSigAction(int (sigaction_fn)(int, const SigActionT*, SigActionT*
   ASSERT_EQ(bool(sa.sa_flags & sa_restorer), bool(sa.sa_restorer));
 #endif
 
-  // Set a new-style sa_sigaction signal handler.
   auto no_op_sigaction = [](int, siginfo_t*, void*) {};
   sa = {};
   sigaddset_fn(&sa.sa_mask, sig);
@@ -322,7 +296,6 @@ static void TestSigAction(int (sigaction_fn)(int, const SigActionT*, SigActionT*
   sa.sa_sigaction = no_op_sigaction;
   ASSERT_EQ(0, sigaction_fn(sig, &sa, nullptr));
 
-  // Check that we can read it back.
   sa = {};
   ASSERT_EQ(0, sigaction_fn(sig, nullptr, &sa));
   ASSERT_TRUE(sa.sa_sigaction == no_op_sigaction);
@@ -332,7 +305,6 @@ static void TestSigAction(int (sigaction_fn)(int, const SigActionT*, SigActionT*
   ASSERT_EQ(bool(sa.sa_flags & sa_restorer), bool(sa.sa_restorer));
 #endif
 
-  // Put everything back how it was.
   ASSERT_EQ(0, sigaction_fn(sig, &original_sa, nullptr));
 }
 
@@ -375,10 +347,8 @@ static void TestSignalMaskFiltered(uint64_t sigset) {
   for (int signo = __SIGRTMIN; signo < SIGRTMIN; ++signo) {
     bool signal_blocked = sigset & (1ULL << (signo - 1));
     if (signo == __SIGRTMIN) {
-      // TIMER_SIGNAL must be blocked.
       EXPECT_EQ(true, signal_blocked) << "signal " << signo;
     } else {
-      // The other reserved signals must not be blocked.
       EXPECT_EQ(false, signal_blocked) << "signal " << signo;
     }
   }
@@ -403,10 +373,8 @@ TEST(signal, sigaction_filter) {
   sigaction(SIGUSR1, &sa, nullptr);
   raise(SIGUSR1);
 
-  // On LP32, struct sigaction::sa_mask is only 32-bits wide.
   unsigned long expected_sigset = ~0UL;
 
-  // SIGKILL and SIGSTOP are always blocked.
   expected_sigset &= ~(1UL << (SIGKILL - 1));
   expected_sigset &= ~(1UL << (SIGSTOP - 1));
 
@@ -425,7 +393,6 @@ TEST(signal, sigaction64_filter) {
 
   uint64_t expected_sigset = ~0ULL;
 
-  // SIGKILL and SIGSTOP are always blocked.
   expected_sigset &= ~(1ULL << (SIGKILL - 1));
   expected_sigset &= ~(1ULL << (SIGSTOP - 1));
 
@@ -540,7 +507,6 @@ TEST(signal, pthread_sigmask64_unblock_filter) {
   });
 }
 
-// glibc filters out signals via sigfillset, not the actual underlying functions.
 TEST(signal, sigset_filter) {
 #if defined(__BIONIC__)
   TestSignalMaskFunction([]() {
@@ -562,7 +528,6 @@ TEST(signal, sighold_filter) {
 }
 
 #if defined(__BIONIC__)
-// Not exposed via headers, but the symbols are available if you declare them yourself.
 extern "C" int sigblock(int);
 extern "C" int sigsetmask(int);
 #endif
@@ -598,20 +563,16 @@ TEST(signal, sys_siglist) {
 }
 
 TEST(signal, limits) {
-  // This comes from the kernel.
   ASSERT_EQ(32, __SIGRTMIN);
 
-  // We reserve a non-zero number at the bottom for ourselves.
   ASSERT_GT(SIGRTMIN, __SIGRTMIN);
 
-  // MIPS has more signals than everyone else.
 #if defined(__mips__)
   ASSERT_EQ(128, __SIGRTMAX);
 #else
   ASSERT_EQ(64, __SIGRTMAX);
 #endif
 
-  // We don't currently reserve any at the top.
   ASSERT_EQ(SIGRTMAX, __SIGRTMAX);
 }
 
@@ -674,18 +635,15 @@ TEST(signal, pthread_sigqueue_other) {
 TEST(signal, sigwaitinfo) {
   SignalMaskRestorer smr;
 
-  // Block SIGALRM.
   sigset_t just_SIGALRM;
   sigemptyset(&just_SIGALRM);
   sigaddset(&just_SIGALRM, SIGALRM);
   ASSERT_EQ(0, sigprocmask(SIG_BLOCK, &just_SIGALRM, nullptr));
 
-  // Raise SIGALRM.
   sigval_t sigval;
   sigval.sival_int = 1;
   ASSERT_EQ(0, sigqueue(getpid(), SIGALRM, sigval));
 
-  // Get pending SIGALRM.
   siginfo_t info;
   errno = 0;
   ASSERT_EQ(SIGALRM, sigwaitinfo(&just_SIGALRM, &info));
@@ -697,18 +655,15 @@ TEST(signal, sigwaitinfo) {
 TEST(signal, sigwaitinfo64_SIGRTMIN) {
   SignalMaskRestorer smr;
 
-  // Block SIGRTMIN.
   sigset64_t just_SIGRTMIN;
   sigemptyset64(&just_SIGRTMIN);
   sigaddset64(&just_SIGRTMIN, SIGRTMIN);
   ASSERT_EQ(0, sigprocmask64(SIG_BLOCK, &just_SIGRTMIN, nullptr));
 
-  // Raise SIGRTMIN.
   sigval_t sigval;
   sigval.sival_int = 1;
   ASSERT_EQ(0, sigqueue(getpid(), SIGRTMIN, sigval));
 
-  // Get pending SIGRTMIN.
   siginfo_t info;
   errno = 0;
   ASSERT_EQ(SIGRTMIN, sigwaitinfo64(&just_SIGRTMIN, &info));
@@ -720,17 +675,14 @@ TEST(signal, sigwaitinfo64_SIGRTMIN) {
 TEST(signal, sigtimedwait) {
   SignalMaskRestorer smr;
 
-  // Block SIGALRM.
   sigset_t just_SIGALRM;
   sigemptyset(&just_SIGALRM);
   sigaddset(&just_SIGALRM, SIGALRM);
   ASSERT_EQ(0, sigprocmask(SIG_BLOCK, &just_SIGALRM, nullptr));
 
-  // Raise SIGALRM.
   sigval_t sigval = { .sival_int = 1 };
   ASSERT_EQ(0, sigqueue(getpid(), SIGALRM, sigval));
 
-  // Get pending SIGALRM.
   siginfo_t info;
   timespec timeout = { .tv_sec = 2, .tv_nsec = 0 };
   errno = 0;
@@ -741,17 +693,14 @@ TEST(signal, sigtimedwait) {
 TEST(signal, sigtimedwait64_SIGRTMIN) {
   SignalMaskRestorer smr;
 
-  // Block SIGRTMIN.
   sigset64_t just_SIGRTMIN;
   sigemptyset64(&just_SIGRTMIN);
   sigaddset64(&just_SIGRTMIN, SIGRTMIN);
   ASSERT_EQ(0, sigprocmask64(SIG_BLOCK, &just_SIGRTMIN, nullptr));
 
-  // Raise SIGALRM.
   sigval_t sigval = { .sival_int = 1 };
   ASSERT_EQ(0, sigqueue(getpid(), SIGRTMIN, sigval));
 
-  // Get pending SIGALRM.
   siginfo_t info;
   timespec timeout = { .tv_sec = 2, .tv_nsec = 0 };
   errno = 0;
@@ -760,14 +709,12 @@ TEST(signal, sigtimedwait64_SIGRTMIN) {
 }
 
 TEST(signal, sigtimedwait_timeout) {
-  // Block SIGALRM.
   sigset_t just_SIGALRM;
   sigemptyset(&just_SIGALRM);
   sigaddset(&just_SIGALRM, SIGALRM);
   sigset_t original_set;
   ASSERT_EQ(0, sigprocmask(SIG_BLOCK, &just_SIGALRM, &original_set));
 
-  // Wait timeout.
   auto t0 = std::chrono::steady_clock::now();
   siginfo_t info;
   timespec timeout = { .tv_sec = 0, .tv_nsec = 1000000 };
@@ -782,8 +729,6 @@ TEST(signal, sigtimedwait_timeout) {
 
 #if defined(__BIONIC__)
 TEST(signal, rt_tgsigqueueinfo) {
-  // Test whether rt_tgsigqueueinfo allows sending arbitrary si_code values to self.
-  // If this fails, your kernel needs commit 66dd34a to be backported.
   static constexpr char error_msg[] =
     "\nPlease ensure that the following kernel patch has been applied:\n"
     "* https://git.kernel.org/cgit/linux/kernel/git/torvalds/linux.git/commit/?id=66dd34ad31e5963d72a700ec3f2449291d322921\n";
@@ -815,9 +760,6 @@ TEST(signal, rt_tgsigqueueinfo) {
 #endif
 
 TEST(signal, sigset_size) {
-  // The setjmp implementations for ARM, AArch64, x86, and x86_64 assume that sigset_t can fit in a
-  // long. This is true because ARM and x86 have broken rt signal support, and AArch64 and x86_64
-  // both have a SIGRTMAX defined as 64.
 #if defined(__arm__) || defined(__aarch64__) || defined(__i386__) || defined(__x86_64__)
 #if defined(__BIONIC__)
   static_assert(sizeof(sigset_t) <= sizeof(long), "sigset_t doesn't fit in a long");
@@ -873,30 +815,24 @@ static void TestSigholdSigpauseSigrelse(int sig) {
   SignalMaskRestorer mask_restorer;
   sigset_t set;
 
-  // sighold(SIGALRM/SIGRTMIN) should add SIGALRM/SIGRTMIN to the signal mask ...
   ASSERT_EQ(0, sighold(sig));
   ASSERT_EQ(0, sigprocmask(SIG_SETMASK, nullptr, &set));
   EXPECT_TRUE(sigismember(&set, sig));
 
-  // ... preventing our SIGALRM/SIGRTMIN handler from running ...
   raise(sig);
   ASSERT_EQ(0, signal_handler_call_count);
-  // ... until sigpause(SIGALRM/SIGRTMIN) temporarily unblocks it.
   ASSERT_EQ(-1, sigpause(sig));
   ASSERT_EQ(EINTR, errno);
   ASSERT_EQ(1, signal_handler_call_count);
 
   if (sig >= SIGRTMIN && sizeof(void*) == 8) {
-    // But sigpause(SIGALRM/SIGRTMIN) shouldn't permanently unblock SIGALRM/SIGRTMIN.
     ASSERT_EQ(0, sigprocmask(SIG_SETMASK, nullptr, &set));
     EXPECT_TRUE(sigismember(&set, sig));
 
-    // Whereas sigrelse(SIGALRM/SIGRTMIN) should.
     ASSERT_EQ(0, sigrelse(sig));
     ASSERT_EQ(0, sigprocmask(SIG_SETMASK, nullptr, &set));
     EXPECT_FALSE(sigismember(&set, sig));
   } else {
-    // sigismember won't work for SIGRTMIN on LP32.
   }
 }
 
@@ -944,7 +880,6 @@ TEST(signal, sigset) {
   raise(SIGALRM);
   ASSERT_EQ(1, signal_handler_call_count);
 
-  // Block SIGALRM so the next sigset(SIGARLM) call will return SIG_HOLD.
   sigset_t set;
   sigemptyset(&set);
   sigaddset(&set, SIGALRM);
@@ -969,8 +904,6 @@ TEST(signal, sigset) {
 }
 
 TEST(signal, killpg_EINVAL) {
-  // POSIX leaves pgrp <= 1 undefined, but glibc fails with EINVAL for < 0
-  // and passes 0 through to kill(2).
   errno = 0;
   ASSERT_EQ(-1, killpg(-1, SIGKILL));
   ASSERT_EQ(EINVAL, errno);

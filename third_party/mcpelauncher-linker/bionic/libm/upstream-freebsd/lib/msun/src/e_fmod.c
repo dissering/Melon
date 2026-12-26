@@ -1,5 +1,4 @@
 
-/* @(#)e_fmod.c 1.3 95/01/18 */
 /*
  * ====================================================
  * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -14,11 +13,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/src/e_fmod.c 336663 2018-07-24 10:10:16Z bde $");
 
-/* 
- * __ieee754_fmod(x,y)
- * Return x mod y in exact arithmetic
- * Method: shift and subtract
- */
 
 #include <float.h>
 
@@ -35,22 +29,20 @@ __ieee754_fmod(double x, double y)
 
 	EXTRACT_WORDS(hx,lx,x);
 	EXTRACT_WORDS(hy,ly,y);
-	sx = hx&0x80000000;		/* sign of x */
-	hx ^=sx;		/* |x| */
-	hy &= 0x7fffffff;	/* |y| */
+	sx = hx&0x80000000;
+	hx ^=sx;
+	hy &= 0x7fffffff;
 
-    /* purge off exception values */
-	if((hy|ly)==0||(hx>=0x7ff00000)||	/* y=0,or x not finite */
-	  ((hy|((ly|-ly)>>31))>0x7ff00000))	/* or y is NaN */
+	if((hy|ly)==0||(hx>=0x7ff00000)||
+	  ((hy|((ly|-ly)>>31))>0x7ff00000))
 	    return nan_mix_op(x, y, *)/nan_mix_op(x, y, *);
 	if(hx<=hy) {
-	    if((hx<hy)||(lx<ly)) return x;	/* |x|<|y| return x */
+	    if((hx<hy)||(lx<ly)) return x;
 	    if(lx==ly) 
-		return Zero[(u_int32_t)sx>>31];	/* |x|=|y| return x*0*/
+		return Zero[(u_int32_t)sx>>31];
 	}
 
-    /* determine ix = ilogb(x) */
-	if(hx<0x00100000) {	/* subnormal x */
+	if(hx<0x00100000) {
 	    if(hx==0) {
 		for (ix = -1043, i=lx; i>0; i<<=1) ix -=1;
 	    } else {
@@ -58,8 +50,7 @@ __ieee754_fmod(double x, double y)
 	    }
 	} else ix = (hx>>20)-1023;
 
-    /* determine iy = ilogb(y) */
-	if(hy<0x00100000) {	/* subnormal y */
+	if(hy<0x00100000) {
 	    if(hy==0) {
 		for (iy = -1043, i=ly; i>0; i<<=1) iy -=1;
 	    } else {
@@ -67,10 +58,9 @@ __ieee754_fmod(double x, double y)
 	    }
 	} else iy = (hy>>20)-1023;
 
-    /* set up {hx,lx}, {hy,ly} and align y to x */
 	if(ix >= -1022) 
 	    hx = 0x00100000|(0x000fffff&hx);
-	else {		/* subnormal x, shift x to normal */
+	else {
 	    n = -1022-ix;
 	    if(n<=31) {
 	        hx = (hx<<n)|(lx>>(32-n));
@@ -82,7 +72,7 @@ __ieee754_fmod(double x, double y)
 	}
 	if(iy >= -1022) 
 	    hy = 0x00100000|(0x000fffff&hy);
-	else {		/* subnormal y, shift y to normal */
+	else {
 	    n = -1022-iy;
 	    if(n<=31) {
 	        hy = (hy<<n)|(ly>>(32-n));
@@ -93,13 +83,12 @@ __ieee754_fmod(double x, double y)
 	    }
 	}
 
-    /* fix point fmod */
 	n = ix - iy;
 	while(n--) {
 	    hz=hx-hy;lz=lx-ly; if(lx<ly) hz -= 1;
 	    if(hz<0){hx = hx+hx+(lx>>31); lx = lx+lx;}
 	    else {
-	    	if((hz|lz)==0) 		/* return sign(x)*0 */
+	    	if((hz|lz)==0)
 		    return Zero[(u_int32_t)sx>>31];
 	    	hx = hz+hz+(lz>>31); lx = lz+lz;
 	    }
@@ -107,17 +96,16 @@ __ieee754_fmod(double x, double y)
 	hz=hx-hy;lz=lx-ly; if(lx<ly) hz -= 1;
 	if(hz>=0) {hx=hz;lx=lz;}
 
-    /* convert back to floating value and restore the sign */
-	if((hx|lx)==0) 			/* return sign(x)*0 */
+	if((hx|lx)==0)
 	    return Zero[(u_int32_t)sx>>31];
-	while(hx<0x00100000) {		/* normalize x */
+	while(hx<0x00100000) {
 	    hx = hx+hx+(lx>>31); lx = lx+lx;
 	    iy -= 1;
 	}
-	if(iy>= -1022) {	/* normalize output */
+	if(iy>= -1022) {
 	    hx = ((hx-0x00100000)|((iy+1023)<<20));
 	    INSERT_WORDS(x,hx|sx,lx);
-	} else {		/* subnormal output */
+	} else {
 	    n = -1022 - iy;
 	    if(n<=20) {
 		lx = (lx>>n)|((u_int32_t)hx<<(32-n));
@@ -128,9 +116,9 @@ __ieee754_fmod(double x, double y)
 		lx = hx>>(n-32); hx = sx;
 	    }
 	    INSERT_WORDS(x,hx|sx,lx);
-	    x *= one;		/* create necessary signal */
+	    x *= one;
 	}
-	return x;		/* exact output */
+	return x;
 }
 
 #if (LDBL_MANT_DIG == 53)

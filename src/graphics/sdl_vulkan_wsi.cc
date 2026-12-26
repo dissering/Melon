@@ -17,7 +17,7 @@ Status SdlVulkanError(const char* operation) {
   return Status::Error(StatusCode::kPlatformError, std::move(detail));
 }
 
-}  // namespace
+}
 
 SdlVulkanWsi::~SdlVulkanWsi() { Shutdown(); }
 
@@ -104,5 +104,5 @@ void SdlVulkanWsi::DestroySurface(
   SDL_Vulkan_DestroySurface(instance, surface, allocator);
 }
 
-}  // namespace graphics
-}  // namespace melon
+}
+}

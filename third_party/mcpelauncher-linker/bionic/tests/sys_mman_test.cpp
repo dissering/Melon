@@ -99,7 +99,6 @@ TEST(sys_mman, mmap_file_read_at_offset) {
   TemporaryFile tf;
   size_t pagesize = sysconf(_SC_PAGESIZE);
 
-  // Create the file with three pages worth of data.
   ASSERT_EQ(STR_SSIZE(PAGE0_MSG), write(tf.fd, PAGE0_MSG, sizeof(PAGE0_MSG)));
   ASSERT_NE(-1, lseek(tf.fd, pagesize, SEEK_SET));
   ASSERT_EQ(STR_SSIZE(PAGE1_MSG), write(tf.fd, PAGE1_MSG, sizeof(PAGE1_MSG)));
@@ -135,7 +134,6 @@ TEST(sys_mman, mmap_file_write_at_offset) {
   TemporaryFile tf;
   size_t pagesize = sysconf(_SC_PAGESIZE);
 
-  // Create the file with three pages worth of data.
   ASSERT_EQ(STR_SSIZE(PAGE0_MSG), write(tf.fd, PAGE0_MSG, sizeof(PAGE0_MSG)));
   ASSERT_NE(-1, lseek(tf.fd, pagesize, SEEK_SET));
   ASSERT_EQ(STR_SSIZE(PAGE1_MSG), write(tf.fd, PAGE1_MSG, sizeof(PAGE1_MSG)));
@@ -179,12 +177,10 @@ TEST(sys_mman, posix_madvise) {
   size_t pagesize = sysconf(_SC_PAGESIZE);
   char buf[pagesize];
 
-  // Prepare environment.
   ASSERT_EQ(static_cast<ssize_t>(pagesize), write(tempfile.fd, buf, pagesize));
   void* map = mmap(nullptr, pagesize, PROT_READ | PROT_WRITE, MAP_SHARED, tempfile.fd, 0);
   ASSERT_NE(MAP_FAILED, map);
 
-  // Verify different options of posix_madvise.
   ASSERT_EQ(0, posix_madvise(map, pagesize, POSIX_MADV_NORMAL));
   ASSERT_EQ(0, posix_madvise(map, pagesize, POSIX_MADV_SEQUENTIAL));
   ASSERT_EQ(0, posix_madvise(map, pagesize, POSIX_MADV_RANDOM));
@@ -193,9 +189,6 @@ TEST(sys_mman, posix_madvise) {
   ASSERT_EQ(0, munmap(map, pagesize));
 }
 
-// Verify that memory can still access after posix_madvise(POSIX_MADV_DONTNEED).
-// We should test on MAP_ANONYMOUS memory to verify whether the memory is discarded,
-// because the content of non MAP_ANONYMOUS memory can be reread from file.
 TEST(sys_mman, posix_madvise_POSIX_MADV_DONTNEED) {
   size_t pagesize = sysconf(_SC_PAGESIZE);
 
@@ -239,7 +232,6 @@ TEST(sys_mman, mremap_PTRDIFF_MAX) {
 TEST(sys_mman, mmap_bug_27265969) {
   char* base = reinterpret_cast<char*>(mmap(nullptr, PAGE_SIZE * 2, PROT_EXEC | PROT_READ,
                                             MAP_ANONYMOUS | MAP_PRIVATE, -1, 0));
-  // Some kernels had bugs that would cause segfaults here...
   __builtin___clear_cache(base, base + (PAGE_SIZE * 2));
 }
 
@@ -247,7 +239,6 @@ TEST(sys_mman, mlock) {
   void* map = mmap(nullptr, PAGE_SIZE, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   ASSERT_NE(MAP_FAILED, map);
 
-  // Not really anything we can assert about this.
   mlock(map, PAGE_SIZE);
 
   ASSERT_EQ(0, munmap(map, PAGE_SIZE));
@@ -260,7 +251,6 @@ TEST(sys_mman, mlock2) {
   void* map = mmap(nullptr, PAGE_SIZE, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
   ASSERT_NE(MAP_FAILED, map);
 
-  // Not really anything we can assert about this.
   mlock2(map, PAGE_SIZE, MLOCK_ONFAULT);
 
   ASSERT_EQ(0, munmap(map, PAGE_SIZE));
@@ -271,7 +261,6 @@ TEST(sys_mman, memfd_create) {
 #if defined(__GLIBC__)
   GTEST_SKIP() << "needs glibc 2.27";
 #else
-  // Is the MFD_CLOEXEC flag obeyed?
   errno = 0;
   int fd = memfd_create("doesn't matter", 0);
   if (fd == -1) {
@@ -289,7 +278,6 @@ TEST(sys_mman, memfd_create) {
   ASSERT_NE(-1, f);
   ASSERT_TRUE(f & FD_CLOEXEC);
 
-  // Can we read and write?
   std::string expected("hello, world!");
   ASSERT_TRUE(android::base::WriteStringToFd(expected, fd));
   ASSERT_EQ(0, lseek(fd, 0, SEEK_SET));

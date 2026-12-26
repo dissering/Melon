@@ -71,8 +71,6 @@ void SysResourceTest::CheckResourceLimits() {
   }
 }
 
-// Force rlim_max to be bigger than a constant so we can continue following test.
-// Change resource limit setting with "ulimit -Hc" in the shell if this test fails.
 TEST_F(SysResourceTest, RLIMIT_CORE_rlim_max_not_zero) {
   ASSERT_TRUE(l32_.rlim_max == RLIM_INFINITY || l32_.rlim_max >= 456U) <<
     "RLIMIT_CORE rlim_max = " << l32_.rlim_max;

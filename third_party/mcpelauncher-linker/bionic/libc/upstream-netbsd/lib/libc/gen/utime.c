@@ -1,4 +1,3 @@
-/*	$NetBSD: utime.c,v 1.14 2012/06/25 22:32:44 abs Exp $	*/
 
 /*-
  * Copyright (c) 1990, 1993
@@ -36,7 +35,7 @@ static char sccsid[] = "@(#)utime.c	8.1 (Berkeley) 6/4/93";
 #else
 __RCSID("$NetBSD: utime.c,v 1.14 2012/06/25 22:32:44 abs Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include "namespace.h"
 #include <sys/time.h>

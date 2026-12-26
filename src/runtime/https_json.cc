@@ -74,7 +74,6 @@ size_t ReadCsrfToken(char* data, size_t size, size_t count, void* user_data) {
   return bytes;
 }
 
-// A request with the shared limits, proxy and CA bundle, or null.
 CURL* NewRequest(const std::string& url, BoundedResponse* response) {
   EnsureCurlInitialized();
   if (g_curl_init_status != CURLE_OK) {
@@ -113,7 +112,7 @@ CURL* NewRequest(const std::string& url, BoundedResponse* response) {
   return curl;
 }
 
-}  // namespace
+}
 
 CURLcode PerformCurl(CURL* curl, const std::atomic<bool>* cancel) {
   if (cancel == nullptr) {
@@ -123,7 +122,6 @@ CURLcode PerformCurl(CURL* curl, const std::atomic<bool>* cancel) {
   if (multi == nullptr) {
     return CURLE_OUT_OF_MEMORY;
   }
-  // Otherwise a cancelled request still waits for a stuck DNS lookup.
   curl_easy_setopt(curl, CURLOPT_QUICK_EXIT, 1L);
 #if CURL_AT_LEAST_VERSION(8, 20, 0)
   curl_multi_setopt(multi, CURLMOPT_QUICK_EXIT, 1L);
@@ -226,7 +224,6 @@ std::optional<HttpsReply> PostHttpsJson(const std::string& url,
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &reply.status);
   }
   curl_easy_cleanup(curl);
-  // The list holds its own copy of the cookie header.
   for (curl_slist* item = headers; item != nullptr; item = item->next) {
     volatile char* copy = item->data;
     for (std::size_t i = 0; copy[i] != '\0'; ++i) copy[i] = '\0';
@@ -241,4 +238,4 @@ std::optional<HttpsReply> PostHttpsJson(const std::string& url,
   return reply;
 }
 
-}  // namespace melon::runtime
+}

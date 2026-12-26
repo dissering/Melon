@@ -1,6 +1,3 @@
-// Fake object/status semantics are available only when
-// MELON_ENABLE_TEST_GRAPHICS_STUBS=1. Production must resolve every GLES
-// symbol from a real ANGLE or system implementation.
 
 #include <cstddef>
 #include <cstdint>
@@ -95,7 +92,7 @@ void CopyString(const char* source, GLsizei buf_size, GLsizei* length,
   info_log[copy_length] = '\0';
 }
 
-}  // namespace
+}
 
 extern "C" {
 
@@ -436,4 +433,4 @@ void glVertexAttribPointer(GLuint, GLint, GLenum,
   RequireTestGraphicsStub();
 }
 
-}  // extern "C"
+}

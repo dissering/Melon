@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Host-memory detection, texture budget sizing, and the video-memory
-// override merge live in the Rust client-settings-policies crate
-// (crates/client-settings-policies); this file is the thin C++ wrapper
-// behind the unchanged header API.
 #include "runtime/texture_memory_policy.h"
 
 #include <cstdint>
@@ -53,5 +49,5 @@ bool MergeTextureMemoryClientSettingsOverrides(uint64_t budget_bytes,
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

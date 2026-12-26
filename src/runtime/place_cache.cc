@@ -16,7 +16,7 @@ std::filesystem::path EntryPath(const std::filesystem::path& dir,
   return dir / (std::to_string(place_id) + extension);
 }
 
-}  // namespace
+}
 
 std::filesystem::path PlaceCacheDir(const std::filesystem::path& cache_root) {
   return cache_root / "places";
@@ -47,7 +47,6 @@ std::optional<CachedPlace> ReadCachedPlace(const std::filesystem::path& dir,
 }
 
 bool NeedsRefresh(const std::optional<CachedPlace>& place, std::int64_t now) {
-  // A stamp from the future is read from a bad file or a clock that stepped.
   if (!place || place->fetched_at > now) return true;
   const std::int64_t age = place->name.empty() ? kFailedLookupAge : kPlaceInfoAge;
   return place->fetched_at <= now - age;
@@ -76,8 +75,6 @@ bool StoreCachedPlace(const std::filesystem::path& dir, std::int64_t place_id,
   if (kept.empty()) {
     if (const auto cached = ReadCachedPlace(dir, place_id)) kept = cached->name;
   }
-  // A lookup that lost the name or the icon keeps what was cached and is
-  // tried again as soon as a failed one.
   const std::int64_t fetched = !kept.empty() && (name.empty() || !png)
                                    ? now - (kPlaceInfoAge - kFailedLookupAge)
                                    : now;
@@ -89,4 +86,4 @@ bool StoreCachedPlace(const std::filesystem::path& dir, std::int64_t place_id,
       {"place cache", std::to_string(place_id) + ".json", ".place-"}, error);
 }
 
-}  // namespace melon::places
+}

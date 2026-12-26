@@ -25,7 +25,6 @@
 #include <android-base/file.h>
 #include <android-base/stringprintf.h>
 
-// Glibc v2.19 doesn't include these in fcntl.h so host builds will fail without.
 #if !defined(FALLOC_FL_PUNCH_HOLE) || !defined(FALLOC_FL_KEEP_SIZE)
 #include <linux/falloc.h>
 #include <linux/magic.h>
@@ -103,8 +102,6 @@ TEST(fcntl, posix_fadvise) {
 TEST(fcntl, fallocate_EINVAL) {
   TemporaryFile tf;
 
-  // fallocate/fallocate64 set errno.
-  // posix_fallocate/posix_fallocate64 return an errno value.
 
   errno = 0;
   ASSERT_EQ(-1, fallocate(tf.fd, 0, 0, -1));
@@ -233,17 +230,14 @@ TEST(fcntl, tee) {
   int in = open("/proc/version", O_RDONLY);
   ASSERT_NE(in, -1);
 
-  // Write /proc/version into pipe1.
   ssize_t bytes_read = splice(in, nullptr, pipe1[1], nullptr, 8*1024, SPLICE_F_MORE | SPLICE_F_MOVE);
   ASSERT_NE(bytes_read, -1);
   close(pipe1[1]);
 
-  // Tee /proc/version from pipe1 into pipe2.
   ssize_t bytes_teed = tee(pipe1[0], pipe2[1], SIZE_MAX, 0);
   ASSERT_EQ(bytes_read, bytes_teed);
   close(pipe2[1]);
 
-  // The out fds of both pipe1 and pipe2 should now contain /proc/version.
   char buf1[BUFSIZ];
   FILE* fp1 = fdopen(pipe1[0], "r");
   ASSERT_TRUE(fp1 != nullptr);
@@ -261,14 +255,12 @@ TEST(fcntl, tee) {
 }
 
 TEST(fcntl, readahead) {
-  // Just check that the function is available.
   errno = 0;
   ASSERT_EQ(-1, readahead(-1, 0, 123));
   ASSERT_EQ(EBADF, errno);
 }
 
 TEST(fcntl, sync_file_range) {
-  // Just check that the function is available.
   errno = 0;
   ASSERT_EQ(-1, sync_file_range(-1, 0, 0, 0));
   ASSERT_EQ(EBADF, errno);
@@ -276,8 +268,6 @@ TEST(fcntl, sync_file_range) {
   TemporaryFile tf;
   ASSERT_EQ(0, sync_file_range(tf.fd, 0, 0, 0));
 
-  // The arguments to the underlying system call are in a different order on 32-bit ARM.
-  // Check that the `flags` argument gets passed to the kernel correctly.
   errno = 0;
   ASSERT_EQ(-1, sync_file_range(tf.fd, 0, 0, ~0));
   ASSERT_EQ(EINVAL, errno);
@@ -291,12 +281,6 @@ static bool parse_kernel_release(long* const major, long* const minor) {
   return sscanf(buf.release, "%ld.%ld", major, minor) == 2;
 }
 
-/*
- * b/28760453:
- * Kernels older than 4.1 should have ext4 FALLOC_FL_PUNCH_HOLE disabled due to CVE-2015-8839.
- * Devices that fail this test should cherry-pick the following commit:
- * https://android.googlesource.com/kernel/msm/+/bdba352e898cbf57c8620ad68c8abf749c784d1f
- */
 TEST(fcntl, falloc_punch) {
   long major = 0, minor = 0;
   ASSERT_TRUE(parse_kernel_release(&major, &minor));
@@ -313,24 +297,19 @@ TEST(fcntl, falloc_punch) {
 }
 
 TEST(fcntl, open_O_TMPFILE_mode) {
-#if __BIONIC__ // Our glibc is too old for O_TMPFILE.
+#if __BIONIC__
   TemporaryDir dir;
-  // Without O_EXCL, we're allowed to give this a name later.
-  // (This is unrelated to the O_CREAT interaction with O_EXCL.)
   const mode_t perms = S_IRUSR | S_IWUSR;
   int fd = open(dir.path, O_TMPFILE | O_RDWR, perms);
 
-  // Ignore kernels without O_TMPFILE support (< 3.11).
   if (fd == -1 && (errno == EISDIR || errno == EINVAL || errno == EOPNOTSUPP)) return;
 
   ASSERT_TRUE(fd != -1) << strerror(errno);
 
-  // Does the fd claim to have the mode we set?
   struct stat sb = {};
   ASSERT_EQ(0, fstat(fd, &sb));
   ASSERT_EQ(perms, (sb.st_mode & ~S_IFMT));
 
-  // On Android if we're not root, we won't be able to create links anyway...
   if (getuid() != 0) return;
 
   std::string final_path = android::base::StringPrintf("%s/named_now", dir.path);
@@ -339,11 +318,9 @@ TEST(fcntl, open_O_TMPFILE_mode) {
                       AT_SYMLINK_FOLLOW));
   ASSERT_EQ(0, close(fd));
 
-  // Does the resulting file claim to have the mode we set?
   ASSERT_EQ(0, stat(final_path.c_str(), &sb));
   ASSERT_EQ(perms, (sb.st_mode & ~S_IFMT));
 
-  // With O_EXCL, you're not allowed to add a name later.
   fd = open(dir.path, O_TMPFILE | O_RDWR | O_EXCL, S_IRUSR | S_IWUSR);
   ASSERT_TRUE(fd != -1) << strerror(errno);
   errno = 0;

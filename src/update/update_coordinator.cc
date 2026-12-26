@@ -180,9 +180,6 @@ void Progress(int descriptor, std::string_view message) {
   (void)send(descriptor, packet.data(), packet.size(), MSG_NOSIGNAL);
 }
 
-// A first install downloads, verifies, canaries, and promotes several hundred
-// MiB. Without a per-stage breakdown there is no way to tell which stage owns
-// the wall-clock time, so the timer reports one line per stage on request.
 class StageTimer final {
  public:
   explicit StageTimer(std::string name)
@@ -207,7 +204,6 @@ class StageTimer final {
   std::chrono::steady_clock::time_point start_;
 };
 
-// The update lock is held, so no live run owns one of these.
 void RemoveStaleWorkspaces(const std::filesystem::path& parent) {
   melon_uc_remove_stale_workspaces(parent.c_str());
 }
@@ -345,7 +341,7 @@ extern "C" char* UcStageTrampoline(const char* prepared_dir, void* ctx) {
   return strdup(StoreResultJson(staged).dump().c_str());
 }
 
-extern "C" char* UcInspectTrampoline(const char* dir, void* /*ctx*/) {
+extern "C" char* UcInspectTrampoline(const char* dir, void*  ) {
   const auto payload =
       InspectPreparedPayload(dir != nullptr ? dir : std::filesystem::path());
   return strdup(IntegrityJson(payload).dump().c_str());
@@ -353,14 +349,14 @@ extern "C" char* UcInspectTrampoline(const char* dir, void* /*ctx*/) {
 
 extern "C" char* UcVerifyPreparedTrampoline(const char* path,
                                              const char* digest_dir,
-                                             void* /*ctx*/) {
+                                             void*  ) {
   const auto payload = VerifyPreparedPayload(
       path != nullptr ? path : std::filesystem::path(),
       digest_dir != nullptr ? digest_dir : std::filesystem::path());
   return strdup(IntegrityJson(payload).dump().c_str());
 }
 
-extern "C" char* UcListZipTrampoline(const char* path, void* /*ctx*/) {
+extern "C" char* UcListZipTrampoline(const char* path, void*  ) {
   const auto listed =
       ListZipEntries(path != nullptr ? path : std::filesystem::path());
   nlohmann::json entries = nlohmann::json::array();
@@ -377,7 +373,7 @@ extern "C" char* UcPrepareTrampoline(const char* archives_json,
                                      const char* identity_json,
                                      const char* trust_manifest,
                                      const char* workspace,
-                                     const char* source, void* /*ctx*/) {
+                                     const char* source, void*  ) {
   const auto archives_blob =
       nlohmann::json::parse(archives_json != nullptr ? archives_json : "",
                             nullptr, false);
@@ -414,18 +410,18 @@ extern "C" char* UcPrepareTrampoline(const char* archives_json,
 }
 
 extern "C" char* UcHashTextTrampoline(const char* text, size_t maximum,
-                                      void* /*ctx*/) {
+                                      void*  ) {
   return strdup(HashText(text != nullptr ? text : "", maximum).c_str());
 }
 
-extern "C" char* UcHashFileTrampoline(const char* path, void* /*ctx*/) {
+extern "C" char* UcHashFileTrampoline(const char* path, void*  ) {
   return strdup(HashRegularFile(path != nullptr
                                     ? path
                                     : std::filesystem::path())
                     .c_str());
 }
 
-extern "C" char* UcSidecarIdentityTrampoline(const char* path, void* /*ctx*/) {
+extern "C" char* UcSidecarIdentityTrampoline(const char* path, void*  ) {
   const auto identity = ReadHostAbiSidecarIdentity(
       path != nullptr ? path : std::filesystem::path());
   const nlohmann::json doc = {{"ok", static_cast<bool>(identity)},
@@ -434,7 +430,7 @@ extern "C" char* UcSidecarIdentityTrampoline(const char* path, void* /*ctx*/) {
 }
 
 extern "C" int UcWriteStateTrampoline(const char* path, const char* text,
-                                      void* /*ctx*/) {
+                                      void*  ) {
   const auto document = nlohmann::json::parse(
       text != nullptr ? text : "", nullptr, false);
   return WriteStateFile(path != nullptr ? path : std::filesystem::path(),
@@ -577,8 +573,6 @@ struct ReferenceProfile {
   std::filesystem::path library;
   std::filesystem::path profile;
   std::vector<std::filesystem::path> compatibility_manifests;
-  // libroblox.so of the shipped reference payload when the reference is a
-  // different, machine-derived payload. Empty when it is not staged.
   std::filesystem::path runtime_fallback_library;
   std::string error;
 
@@ -587,9 +581,6 @@ struct ReferenceProfile {
   }
 };
 
-// Library and sidecar are one unit: choosing the library by catalog order
-// let the two drift apart as soon as a newer profile was added, and the pair
-// then failed every derivation.
 ReferenceProfile ResolveReference(
     const UpdatePaths& paths, const PayloadStoreResult& installed,
     const std::vector<SupportedPayloadProfile>& profiles,
@@ -783,7 +774,7 @@ extern "C" char* UcResolveRefTrampoline(const char* workspace, void* ctx) {
   return strdup(doc.dump().c_str());
 }
 
-extern "C" char* UcDeriveTrampoline(const char* options_json, void* /*ctx*/) {
+extern "C" char* UcDeriveTrampoline(const char* options_json, void*  ) {
   const auto parsed =
       nlohmann::json::parse(options_json != nullptr ? options_json : "",
                             nullptr, false);
@@ -818,7 +809,7 @@ extern "C" char* UcDeriveTrampoline(const char* options_json, void* /*ctx*/) {
 }
 
 extern "C" char* UcLaunchUnsafeTrampoline(const char* options_json,
-                                          void* /*ctx*/) {
+                                          void*  ) {
   const auto parsed =
       nlohmann::json::parse(options_json != nullptr ? options_json : "",
                             nullptr, false);
@@ -883,8 +874,8 @@ UpdateResult RunUnsafeLatest(
 }
 
 struct TestLaunch {
-  std::string problem;  // why a run did not pass
-  bool failed = false;  // the build ran and failed, not just went untested
+  std::string problem;
+  bool failed = false;
 };
 
 PayloadStoreResult PromoteCandidate(const UpdatePaths& paths,
@@ -934,13 +925,12 @@ PayloadStoreResult PromoteCandidate(const UpdatePaths& paths,
   return promoted;
 }
 
-}  // namespace
+}
 
 std::optional<CatalogReference> ResolveReferenceProfile(
     const std::vector<CatalogReference>& references,
     const std::vector<SupportedPayloadProfile>& profiles,
     const std::filesystem::path& payloads) {
-  // Selection logic lives in the Rust update-state crate.
   nlohmann::json references_json = nlohmann::json::array();
   for (const auto& reference : references) {
     references_json.push_back(
@@ -974,7 +964,6 @@ std::vector<UpdateCandidatePlan> PlanUpdateCandidates(
     const std::vector<SupportedPayloadProfile>& profiles,
     const SupportedPayloadProfile& preferred, const ProviderVersion* latest,
     const PayloadStoreResult& current, const PayloadStoreResult& installed) {
-  // Planning logic lives in the Rust update-state crate.
   nlohmann::json profiles_json = nlohmann::json::array();
   for (const auto& profile : profiles) {
     profiles_json.push_back({{"version_name", profile.version_name},
@@ -1277,7 +1266,7 @@ extern "C" char* RuPromoteCandidateTrampoline(const char* input_json,
 
 extern "C" char* RuNewNativeLibsTrampoline(const char* reference_dir,
                                            const char* candidate_dir,
-                                           void* /*ctx*/) {
+                                           void*  ) {
   const nlohmann::json input = {
       {"reference_payload", reference_dir != nullptr ? reference_dir : ""},
       {"candidate_payload", candidate_dir != nullptr ? candidate_dir : ""},
@@ -1311,7 +1300,7 @@ extern "C" char* RuRejectionKeyTrampoline(const char* staged_json, int backend,
                     .c_str());
 }
 
-extern "C" char* RuRuntimeIdTrampoline(const char* path, void* /*ctx*/) {
+extern "C" char* RuRuntimeIdTrampoline(const char* path, void*  ) {
   const compat::BuildIdResult runtime =
       compat::ReadElfBuildId(path != nullptr ? path : "");
   const nlohmann::json doc = {{"ok", static_cast<bool>(runtime)},
@@ -1319,7 +1308,7 @@ extern "C" char* RuRuntimeIdTrampoline(const char* path, void* /*ctx*/) {
   return strdup(doc.dump().c_str());
 }
 
-extern "C" int RuNeedsRepairTrampoline(const char* current_json, void* /*ctx*/) {
+extern "C" int RuNeedsRepairTrampoline(const char* current_json, void*  ) {
   const nlohmann::json input = {
       {"current",
        nlohmann::json::parse(current_json != nullptr ? current_json : "",
@@ -1331,7 +1320,7 @@ extern "C" int RuNeedsRepairTrampoline(const char* current_json, void* /*ctx*/) 
                                UcAddressOf(&UcListZipTrampoline), nullptr);
 }
 
-extern "C" int RuLacksFmodTrampoline(const char* path, void* /*ctx*/) {
+extern "C" int RuLacksFmodTrampoline(const char* path, void*  ) {
   return LacksFmodBridge(path != nullptr ? path : std::filesystem::path())
              ? 1
              : 0;
@@ -1494,4 +1483,4 @@ UpdateResult RunUpdate(const UpdatePaths& paths, const UpdateRequest& request,
   return result;
 }
 
-}  // namespace melon::update
+}

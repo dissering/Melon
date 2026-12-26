@@ -31,7 +31,6 @@
 #include "header_checks.h"
 
 static void limits_h() {
-  // These are only defined if they're constants.
 #if !defined(__BIONIC__) && !defined(__GLIBC__)
   MACRO(AIO_LISTIO_MAX);
   MACRO(AIO_MAX);
@@ -97,7 +96,7 @@ static void limits_h() {
   MACRO(NAME_MAX);
   MACRO(PATH_MAX);
   MACRO(PIPE_BUF);
-#if 0 // No libc has these.
+#if 0
   MACRO(POSIX_ALLOC_SIZE_MIN);
   MACRO(POSIX_REC_INCR_XFER_SIZE);
   MACRO(POSIX_REC_MAX_XFER_SIZE);

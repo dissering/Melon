@@ -128,7 +128,6 @@ class ReallocEntry : public MallocEntry {
   BIONIC_DISALLOW_COPY_AND_ASSIGN(ReallocEntry);
 };
 
-// aligned_alloc, posix_memalign, memalign, pvalloc, valloc all recorded with this class.
 class MemalignEntry : public MallocEntry {
  public:
   MemalignEntry(void* pointer, size_t size, size_t alignment);

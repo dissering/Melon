@@ -63,11 +63,11 @@ public:
     PropertiesTest() : mValue() {}
 protected:
     virtual void SetUp() {
-        EXPECT_OK(property_set(PROPERTY_TEST_KEY, /*value*/NULL));
+        EXPECT_OK(property_set(PROPERTY_TEST_KEY,  NULL));
     }
 
     virtual void TearDown() {
-        EXPECT_OK(property_set(PROPERTY_TEST_KEY, /*value*/NULL));
+        EXPECT_OK(property_set(PROPERTY_TEST_KEY,  NULL));
     }
 
     char mValue[PROPERTY_VALUE_MAX];
@@ -80,7 +80,6 @@ protected:
         return ss.str();
     }
 
-    // Return length of property read; value is written into mValue
     int SetAndGetProperty(const char* value, const char* defaultValue = PROPERTY_TEST_VALUE_DEFAULT) {
         EXPECT_OK(property_set(PROPERTY_TEST_KEY, value)) << "value: '" << value << "'";
         return property_get(PROPERTY_TEST_KEY, mValue, defaultValue);
@@ -95,25 +94,19 @@ protected:
 
 TEST_F(PropertiesTest, SetString) {
 
-    // Null key -> unsuccessful set
     {
-        // Null key -> fails
-        EXPECT_GT(0, property_set(/*key*/NULL, PROPERTY_TEST_VALUE_DEFAULT));
+        EXPECT_GT(0, property_set( NULL, PROPERTY_TEST_VALUE_DEFAULT));
     }
 
-    // Null value -> returns default value
     {
-        // Null value -> OK , and it clears the value
-        EXPECT_OK(property_set(PROPERTY_TEST_KEY, /*value*/NULL));
+        EXPECT_OK(property_set(PROPERTY_TEST_KEY,  NULL));
         ResetValue();
 
-        // Since the value is null, default value will be returned
         size_t len = property_get(PROPERTY_TEST_KEY, mValue, PROPERTY_TEST_VALUE_DEFAULT);
         EXPECT_EQ(strlen(PROPERTY_TEST_VALUE_DEFAULT), len);
         EXPECT_STREQ(PROPERTY_TEST_VALUE_DEFAULT, mValue);
     }
 
-    // Trivial case => get returns what was set
     {
         size_t len = SetAndGetProperty("hello_world");
         EXPECT_EQ(strlen("hello_world"), len) << "hello_world key";
@@ -121,7 +114,6 @@ TEST_F(PropertiesTest, SetString) {
         ResetValue();
     }
 
-    // Set to empty string => get returns default always
     {
         const char* EMPTY_STRING_DEFAULT = "EMPTY_STRING";
         size_t len = SetAndGetProperty("", EMPTY_STRING_DEFAULT);
@@ -130,7 +122,6 @@ TEST_F(PropertiesTest, SetString) {
         ResetValue();
     }
 
-    // Set to max length => get returns what was set
     {
         std::string maxLengthString = std::string(PROPERTY_VALUE_MAX-1, 'a');
 
@@ -140,14 +131,12 @@ TEST_F(PropertiesTest, SetString) {
         ResetValue();
     }
 
-    // Set to max length + 1 => set fails
     {
         const char* VALID_TEST_VALUE = "VALID_VALUE";
         ASSERT_OK(property_set(PROPERTY_TEST_KEY, VALID_TEST_VALUE));
 
         std::string oneLongerString = std::string(PROPERTY_VALUE_MAX, 'a');
 
-        // Expect that the value set fails since it's too long
         EXPECT_GT(0, property_set(PROPERTY_TEST_KEY, oneLongerString.c_str()));
         size_t len = property_get(PROPERTY_TEST_KEY, mValue, PROPERTY_TEST_VALUE_DEFAULT);
 
@@ -159,64 +148,54 @@ TEST_F(PropertiesTest, SetString) {
 
 TEST_F(PropertiesTest, GetString) {
 
-    // Try to use a default value that's too long => get truncates the value
     {
         ASSERT_OK(property_set(PROPERTY_TEST_KEY, ""));
 
         std::string maxLengthString = std::string(PROPERTY_VALUE_MAX - 1, 'a');
         std::string oneLongerString = std::string(PROPERTY_VALUE_MAX, 'a');
 
-        // Expect that the value is truncated since it's too long (by 1)
         int len = property_get(PROPERTY_TEST_KEY, mValue, oneLongerString.c_str());
         EXPECT_EQ(PROPERTY_VALUE_MAX - 1, len);
         EXPECT_STREQ(maxLengthString.c_str(), mValue);
         ResetValue();
     }
 
-    // Try to use a default value that's the max length => get succeeds
     {
         ASSERT_OK(property_set(PROPERTY_TEST_KEY, ""));
 
         std::string maxLengthString = std::string(PROPERTY_VALUE_MAX - 1, 'b');
 
-        // Expect that the value matches maxLengthString
         int len = property_get(PROPERTY_TEST_KEY, mValue, maxLengthString.c_str());
         EXPECT_EQ(PROPERTY_VALUE_MAX - 1, len);
         EXPECT_STREQ(maxLengthString.c_str(), mValue);
         ResetValue();
     }
 
-    // Try to use a default value of length one => get succeeds
     {
         ASSERT_OK(property_set(PROPERTY_TEST_KEY, ""));
 
         std::string oneCharString = std::string(1, 'c');
 
-        // Expect that the value matches oneCharString
         int len = property_get(PROPERTY_TEST_KEY, mValue, oneCharString.c_str());
         EXPECT_EQ(1, len);
         EXPECT_STREQ(oneCharString.c_str(), mValue);
         ResetValue();
     }
 
-    // Try to use a default value of length zero => get succeeds
     {
         ASSERT_OK(property_set(PROPERTY_TEST_KEY, ""));
 
         std::string zeroCharString = std::string(0, 'd');
 
-        // Expect that the value matches oneCharString
         int len = property_get(PROPERTY_TEST_KEY, mValue, zeroCharString.c_str());
         EXPECT_EQ(0, len);
         EXPECT_STREQ(zeroCharString.c_str(), mValue);
         ResetValue();
     }
 
-    // Try to use a NULL default value => get returns 0
     {
         ASSERT_OK(property_set(PROPERTY_TEST_KEY, ""));
 
-        // Expect a return value of 0
         int len = property_get(PROPERTY_TEST_KEY, mValue, NULL);
         EXPECT_EQ(0, len);
         ResetValue();
@@ -224,29 +203,20 @@ TEST_F(PropertiesTest, GetString) {
 }
 
 TEST_F(PropertiesTest, GetBool) {
-    /**
-     * TRUE
-     */
     const char *valuesTrue[] = { "1", "true", "y", "yes", "on", };
     for (size_t i = 0; i < arraysize(valuesTrue); ++i) {
         ASSERT_OK(property_set(PROPERTY_TEST_KEY, valuesTrue[i]));
-        bool val = property_get_bool(PROPERTY_TEST_KEY, /*default_value*/false);
+        bool val = property_get_bool(PROPERTY_TEST_KEY,  false);
         EXPECT_TRUE(val) << "Property should've been TRUE for value: '" << valuesTrue[i] << "'";
     }
 
-    /**
-     * FALSE
-     */
     const char *valuesFalse[] = { "0", "false", "n", "no", "off", };
     for (size_t i = 0; i < arraysize(valuesFalse); ++i) {
         ASSERT_OK(property_set(PROPERTY_TEST_KEY, valuesFalse[i]));
-        bool val = property_get_bool(PROPERTY_TEST_KEY, /*default_value*/true);
+        bool val = property_get_bool(PROPERTY_TEST_KEY,  true);
         EXPECT_FALSE(val) << "Property shoud've been FALSE For string value: '" << valuesFalse[i] << "'";
     }
 
-    /**
-     * NEITHER
-     */
     const char *valuesNeither[] = { "x0", "x1", "2", "-2", "True", "False", "garbage", "", " ",
             "+1", "  1  ", "  true", "  true  ", "  y  ", "  yes", "yes  ",
             "+0", "-0", "00", "  00  ", "  false", "false  ",
@@ -254,11 +224,10 @@ TEST_F(PropertiesTest, GetBool) {
     for (size_t i = 0; i < arraysize(valuesNeither); ++i) {
         ASSERT_OK(property_set(PROPERTY_TEST_KEY, valuesNeither[i]));
 
-        // The default value should always be used
-        bool val = property_get_bool(PROPERTY_TEST_KEY, /*default_value*/true);
+        bool val = property_get_bool(PROPERTY_TEST_KEY,  true);
         EXPECT_TRUE(val) << "Property should've been NEITHER (true) for string value: '" << valuesNeither[i] << "'";
 
-        val = property_get_bool(PROPERTY_TEST_KEY, /*default_value*/false);
+        val = property_get_bool(PROPERTY_TEST_KEY,  false);
         EXPECT_FALSE(val) << "Property should've been NEITHER (false) for string value: '" << valuesNeither[i] << "'";
     }
 }
@@ -273,29 +242,19 @@ TEST_F(PropertiesTest, GetInt64) {
     const std::string longStringUnderflow = longMinString + "0";
 
     const char* setValues[] = {
-        // base 10
         "1", "2", "12345", "-1", "-2", "-12345",
-        // base 16
         "0xFF", "0x0FF", "0xC0FFEE",
-        // base 8
         "0", "01234", "07",
-        // corner cases
         "       2", "2      ", "+0", "-0", "  +0   ", longMaxString.c_str(), longMinString.c_str(),
-        // failing cases
         NULL, "", " ", "    ", "hello", "     true     ", "y",
         longStringOverflow.c_str(), longStringUnderflow.c_str(),
     };
 
     int64_t getValues[] = {
-        // base 10
         1, 2, 12345, -1, -2, -12345,
-        // base 16
         0xFF, 0x0FF, 0xC0FFEE,
-        // base 8
         0, 01234, 07,
-        // corner cases
         2, 2, 0, 0, 0, INT64_MAX, INT64_MIN,
-        // failing cases
         DEFAULT_VALUE, DEFAULT_VALUE, DEFAULT_VALUE, DEFAULT_VALUE, DEFAULT_VALUE, DEFAULT_VALUE, DEFAULT_VALUE,
         DEFAULT_VALUE, DEFAULT_VALUE,
     };
@@ -320,29 +279,19 @@ TEST_F(PropertiesTest, GetInt32) {
     const std::string intStringUnderflow = intMinString + "0";
 
     const char* setValues[] = {
-        // base 10
         "1", "2", "12345", "-1", "-2", "-12345",
-        // base 16
         "0xFF", "0x0FF", "0xC0FFEE", "0Xf00",
-        // base 8
         "0", "01234", "07",
-        // corner cases
         "       2", "2      ", "+0", "-0", "  +0   ", intMaxString.c_str(), intMinString.c_str(),
-        // failing cases
         NULL, "", " ", "    ", "hello", "     true     ", "y",
         intStringOverflow.c_str(), intStringUnderflow.c_str(),
     };
 
     int32_t getValues[] = {
-        // base 10
         1, 2, 12345, -1, -2, -12345,
-        // base 16
         0xFF, 0x0FF, 0xC0FFEE, 0Xf00,
-        // base 8
         0, 01234, 07,
-        // corner cases
         2, 2, 0, 0, 0, INT32_MAX, INT32_MIN,
-        // failing cases
         DEFAULT_VALUE, DEFAULT_VALUE, DEFAULT_VALUE, DEFAULT_VALUE, DEFAULT_VALUE, DEFAULT_VALUE, DEFAULT_VALUE,
         DEFAULT_VALUE, DEFAULT_VALUE,
     };
@@ -357,4 +306,4 @@ TEST_F(PropertiesTest, GetInt32) {
     }
 }
 
-} // namespace android
+}

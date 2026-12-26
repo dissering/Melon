@@ -86,9 +86,6 @@ name:	\
 
 	.text
 ENTRY (wcscmp)
-/*
-	* This implementation uses SSE to compare up to 16 bytes at a time.
-*/
 	mov	STR1(%esp), %edx
 	mov	STR2(%esp), %eax
 
@@ -122,11 +119,11 @@ ENTRY (wcscmp)
 
 	mov	%eax, %esi
 	mov	%edx, %edi
-	pxor	%xmm0, %xmm0		/* clear %xmm0 for null char checks */
+	pxor	%xmm0, %xmm0
 	mov	%al, %ch
 	mov	%dl, %cl
-	and	$63, %eax		/* esi alignment in cache line */
-	and	$63, %edx		/* edi alignment in cache line */
+	and	$63, %eax
+	and	$63, %edx
 	and	$15, %cl
 	jz	L(continue_00)
 	cmp	$16, %edx
@@ -174,29 +171,29 @@ L(continue_48_48):
 
 	movdqu	16(%edi), %xmm1
 	movdqu	16(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	movdqu	32(%edi), %xmm1
 	movdqu	32(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_32)
 
 	movdqu	48(%edi), %xmm1
 	movdqu	48(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_48)
 
 	add	$64, %esi
@@ -241,20 +238,20 @@ L(continue_0_48):
 
 	movdqu	16(%edi), %xmm1
 	movdqu	16(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	movdqu	32(%edi), %xmm1
 	movdqu	32(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_32)
 
 	mov	48(%esi), %ecx
@@ -320,27 +317,27 @@ L(continue_00_48):
 	jne	L(nequal)
 
 	movdqu	16(%esi), %xmm2
-	pcmpeqd	%xmm2, %xmm0		/* Any null double_word? */
-	pcmpeqd	16(%edi), %xmm2		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm2		/* packed sub of comparison results*/
+	pcmpeqd	%xmm2, %xmm0
+	pcmpeqd	16(%edi), %xmm2
+	psubb	%xmm0, %xmm2
 	pmovmskb %xmm2, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	movdqu	32(%esi), %xmm2
-	pcmpeqd	%xmm2, %xmm0		/* Any null double_word? */
-	pcmpeqd	32(%edi), %xmm2		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm2		/* packed sub of comparison results*/
+	pcmpeqd	%xmm2, %xmm0
+	pcmpeqd	32(%edi), %xmm2
+	psubb	%xmm0, %xmm2
 	pmovmskb %xmm2, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_32)
 
 	movdqu	48(%esi), %xmm2
-	pcmpeqd	%xmm2, %xmm0		/* Any null double_word? */
-	pcmpeqd	48(%edi), %xmm2		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm2		/* packed sub of comparison results*/
+	pcmpeqd	%xmm2, %xmm0
+	pcmpeqd	48(%edi), %xmm2
+	psubb	%xmm0, %xmm2
 	pmovmskb %xmm2, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_48)
 
 	add	$64, %esi
@@ -410,20 +407,20 @@ L(continue_32_48):
 
 	movdqu	32(%edi), %xmm1
 	movdqu	32(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_32)
 
 	movdqu	48(%edi), %xmm1
 	movdqu	48(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_48)
 
 	add	$64, %esi
@@ -469,11 +466,11 @@ L(continue_16_48):
 
 	movdqu	16(%edi), %xmm1
 	movdqu	16(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	mov	32(%esi), %ecx
@@ -502,11 +499,11 @@ L(continue_16_48):
 
 	movdqu	48(%edi), %xmm1
 	movdqu	48(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_48)
 
 	add	$64, %esi
@@ -516,35 +513,35 @@ L(continue_16_48):
 	.p2align 4
 L(continue_00_00):
 	movdqa	(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	movdqa	16(%edi), %xmm3
-	pcmpeqd	%xmm3, %xmm0		/* Any null double_word? */
-	pcmpeqd	16(%esi), %xmm3		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm3		/* packed sub of comparison results*/
+	pcmpeqd	%xmm3, %xmm0
+	pcmpeqd	16(%esi), %xmm3
+	psubb	%xmm0, %xmm3
 	pmovmskb %xmm3, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	movdqa	32(%edi), %xmm5
-	pcmpeqd	%xmm5, %xmm0		/* Any null double_word? */
-	pcmpeqd	32(%esi), %xmm5		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm5		/* packed sub of comparison results*/
+	pcmpeqd	%xmm5, %xmm0
+	pcmpeqd	32(%esi), %xmm5
+	psubb	%xmm0, %xmm5
 	pmovmskb %xmm5, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_32)
 
 	movdqa	48(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	48(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	48(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_48)
 
 	add	$64, %esi
@@ -554,11 +551,11 @@ L(continue_00_00):
 	.p2align 4
 L(continue_00_32):
 	movdqu	(%esi), %xmm2
-	pcmpeqd	%xmm2, %xmm0		/* Any null double_word? */
-	pcmpeqd	(%edi), %xmm2		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm2		/* packed sub of comparison results*/
+	pcmpeqd	%xmm2, %xmm0
+	pcmpeqd	(%edi), %xmm2
+	psubb	%xmm0, %xmm2
 	pmovmskb %xmm2, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	add	$16, %esi
@@ -568,19 +565,19 @@ L(continue_00_32):
 	.p2align 4
 L(continue_00_16):
 	movdqu	(%esi), %xmm2
-	pcmpeqd	%xmm2, %xmm0		/* Any null double_word? */
-	pcmpeqd	(%edi), %xmm2		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm2		/* packed sub of comparison results*/
+	pcmpeqd	%xmm2, %xmm0
+	pcmpeqd	(%edi), %xmm2
+	psubb	%xmm0, %xmm2
 	pmovmskb %xmm2, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	movdqu	16(%esi), %xmm2
-	pcmpeqd	%xmm2, %xmm0		/* Any null double_word? */
-	pcmpeqd	16(%edi), %xmm2		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm2		/* packed sub of comparison results*/
+	pcmpeqd	%xmm2, %xmm0
+	pcmpeqd	16(%edi), %xmm2
+	psubb	%xmm0, %xmm2
 	pmovmskb %xmm2, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	add	$32, %esi
@@ -590,27 +587,27 @@ L(continue_00_16):
 	.p2align 4
 L(continue_00_0):
 	movdqu	(%esi), %xmm2
-	pcmpeqd	%xmm2, %xmm0		/* Any null double_word? */
-	pcmpeqd	(%edi), %xmm2		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm2		/* packed sub of comparison results*/
+	pcmpeqd	%xmm2, %xmm0
+	pcmpeqd	(%edi), %xmm2
+	psubb	%xmm0, %xmm2
 	pmovmskb %xmm2, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	movdqu	16(%esi), %xmm2
-	pcmpeqd	%xmm2, %xmm0		/* Any null double_word? */
-	pcmpeqd	16(%edi), %xmm2		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm2		/* packed sub of comparison results*/
+	pcmpeqd	%xmm2, %xmm0
+	pcmpeqd	16(%edi), %xmm2
+	psubb	%xmm0, %xmm2
 	pmovmskb %xmm2, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	movdqu	32(%esi), %xmm2
-	pcmpeqd	%xmm2, %xmm0		/* Any null double_word? */
-	pcmpeqd	32(%edi), %xmm2		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm2		/* packed sub of comparison results*/
+	pcmpeqd	%xmm2, %xmm0
+	pcmpeqd	32(%edi), %xmm2
+	psubb	%xmm0, %xmm2
 	pmovmskb %xmm2, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_32)
 
 	add	$48, %esi
@@ -641,27 +638,27 @@ L(continue_48_00):
 	jne	L(nequal)
 
 	movdqu	16(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	16(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	16(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	movdqu	32(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	32(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	32(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_32)
 
 	movdqu	48(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	48(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	48(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_48)
 
 	add	$64, %esi
@@ -671,11 +668,11 @@ L(continue_48_00):
 	.p2align 4
 L(continue_32_00):
 	movdqu	(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	add	$16, %esi
@@ -685,19 +682,19 @@ L(continue_32_00):
 	.p2align 4
 L(continue_16_00):
 	movdqu	(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	movdqu	16(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	16(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	16(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	add	$32, %esi
@@ -707,27 +704,27 @@ L(continue_16_00):
 	.p2align 4
 L(continue_0_00):
 	movdqu	(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	movdqu	16(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	16(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	16(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	movdqu	32(%edi), %xmm1
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	32(%esi), %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	32(%esi), %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_32)
 
 	add	$48, %esi
@@ -738,11 +735,11 @@ L(continue_0_00):
 L(continue_32_32):
 	movdqu	(%edi), %xmm1
 	movdqu	(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	add	$16, %esi
@@ -753,20 +750,20 @@ L(continue_32_32):
 L(continue_16_16):
 	movdqu	(%edi), %xmm1
 	movdqu	(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	movdqu	16(%edi), %xmm3
 	movdqu	16(%esi), %xmm4
-	pcmpeqd	%xmm3, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm4, %xmm3		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm3		/* packed sub of comparison results*/
+	pcmpeqd	%xmm3, %xmm0
+	pcmpeqd	%xmm4, %xmm3
+	psubb	%xmm0, %xmm3
 	pmovmskb %xmm3, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	add	$32, %esi
@@ -777,29 +774,29 @@ L(continue_16_16):
 L(continue_0_0):
 	movdqu	(%edi), %xmm1
 	movdqu	(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	movdqu	16(%edi), %xmm3
 	movdqu	16(%esi), %xmm4
-	pcmpeqd	%xmm3, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm4, %xmm3		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm3		/* packed sub of comparison results*/
+	pcmpeqd	%xmm3, %xmm0
+	pcmpeqd	%xmm4, %xmm3
+	psubb	%xmm0, %xmm3
 	pmovmskb %xmm3, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	movdqu	32(%edi), %xmm1
 	movdqu	32(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_32)
 
 	add	$48, %esi
@@ -810,20 +807,20 @@ L(continue_0_0):
 L(continue_0_16):
 	movdqu	(%edi), %xmm1
 	movdqu	(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	movdqu	16(%edi), %xmm1
 	movdqu	16(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words_16)
 
 	add	$32, %esi
@@ -834,11 +831,11 @@ L(continue_0_16):
 L(continue_0_32):
 	movdqu	(%edi), %xmm1
 	movdqu	(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	add	$16, %esi
@@ -849,11 +846,11 @@ L(continue_0_32):
 L(continue_16_32):
 	movdqu	(%edi), %xmm1
 	movdqu	(%esi), %xmm2
-	pcmpeqd	%xmm1, %xmm0		/* Any null double_word? */
-	pcmpeqd	%xmm2, %xmm1		/* compare first 4 double_words for equality */
-	psubb	%xmm0, %xmm1		/* packed sub of comparison results*/
+	pcmpeqd	%xmm1, %xmm0
+	pcmpeqd	%xmm2, %xmm1
+	psubb	%xmm0, %xmm1
 	pmovmskb %xmm1, %edx
-	sub	$0xffff, %edx		/* if first 4 double_words are same, edx == 0xffff */
+	sub	$0xffff, %edx
 	jnz	L(less4_double_words)
 
 	add	$16, %esi

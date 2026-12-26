@@ -32,8 +32,6 @@
 #include <sys/syscall.h>
 
 int raise(int sig) {
-  // Protect ourselves against stale cached PID/TID values by fetching them via syscall.
-  // http://b/37769298
   pid_t pid = syscall(__NR_getpid);
   pid_t tid = syscall(__NR_gettid);
   return tgkill(pid, tid, sig);

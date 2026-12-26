@@ -3,10 +3,7 @@ use quote::ToTokens;
 use syn::{token, Token};
 
 pub enum Fragment {
-    /// Tokens that can be used as an expression.
     Expr(TokenStream),
-    /// Tokens that can be used inside a block. The surrounding curly braces are
-    /// not part of these tokens.
     Block(TokenStream),
 }
 
@@ -22,8 +19,6 @@ macro_rules! quote_block {
     }
 }
 
-/// Interpolate a fragment in place of an expression. This involves surrounding
-/// Block fragments in curly braces.
 pub struct Expr(pub Fragment);
 impl ToTokens for Expr {
     fn to_tokens(&self, out: &mut TokenStream) {
@@ -36,7 +31,6 @@ impl ToTokens for Expr {
     }
 }
 
-/// Interpolate a fragment as the statements of a block.
 pub struct Stmts(pub Fragment);
 impl ToTokens for Stmts {
     fn to_tokens(&self, out: &mut TokenStream) {
@@ -47,8 +41,6 @@ impl ToTokens for Stmts {
     }
 }
 
-/// Interpolate a fragment as the value part of a `match` expression. This
-/// involves putting a comma after expressions and curly braces around blocks.
 pub struct Match(pub Fragment);
 impl ToTokens for Match {
     fn to_tokens(&self, out: &mut TokenStream) {

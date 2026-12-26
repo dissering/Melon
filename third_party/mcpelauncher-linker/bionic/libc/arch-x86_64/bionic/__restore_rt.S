@@ -28,7 +28,6 @@
 
 #include <private/bionic_asm.h>
 
-// DWARF constants.
 #define DW_CFA_def_cfa_expression 0x0f
 #define DW_CFA_expression 0x10
 #define DW_EH_PE_pcrel 0x10
@@ -37,7 +36,6 @@
 #define DW_OP_breg7 0x77
 #define DW_OP_deref 0x06
 
-// Offsets into struct ucontext_t of uc_mcontext.gregs[x].
 #define OFFSET_R8 40
 #define OFFSET_R9 48
 #define OFFSET_R10 56
@@ -56,7 +54,6 @@
 #define OFFSET_RCX 152
 #define OFFSET_RIP 168
 
-// Non-standard DWARF constants for the x86-64 registers.
 #define DW_x86_64_RAX 0
 #define DW_x86_64_RDX 1
 #define DW_x86_64_RCX 2
@@ -78,23 +75,23 @@
 #define cfi_signal_frame_start(f) \
 .section .eh_frame,"a",@progbits; \
 .L ## f ## _START_EH_FRAME: \
-  .long 2f - 1f; /* CIE length. */ \
-1:.long 0;       /* CIE ID. */ \
-  .byte 1;       /* Version. */ \
-  .string "zRS"; /* Augmentation string. */ \
-  .uleb128 1;    /* Code alignment factor. */ \
-  .sleb128 -8;   /* Data alignment factor. */ \
-  .uleb128 DW_x86_64_RIP;   /* Return address register. */ \
-  .uleb128 1;    /* 1 byte of augmentation data. */ \
-  .byte (DW_EH_PE_pcrel | DW_EH_PE_sdata4); /* FDE encoding. */ \
+  .long 2f - 1f;   \
+1:.long 0;         \
+  .byte 1;         \
+  .string "zRS";   \
+  .uleb128 1;      \
+  .sleb128 -8;     \
+  .uleb128 DW_x86_64_RIP;     \
+  .uleb128 1;      \
+  .byte (DW_EH_PE_pcrel | DW_EH_PE_sdata4);   \
   .align 8; \
 2: \
-  .long .L ## f ## _END_FDE - .L ## f ## _START_FDE;   /* FDE length. */ \
+  .long .L ## f ## _END_FDE - .L ## f ## _START_FDE;     \
 .L ## f ## _START_FDE: \
-  .long .L ## f ## _START_FDE - .L ## f ## _START_EH_FRAME; /* CIE location. */ \
-  .long (.L ## f ## _START - 1) - .;                   /* pcrel start address (see FDE encoding above). */ \
-  .long .L ## f ## _END - (.L ## f ## _START - 1);     /* Function this FDE applies to. */ \
-  .uleb128 0;                                          /* FDE augmentation length. */ \
+  .long .L ## f ## _START_FDE - .L ## f ## _START_EH_FRAME;   \
+  .long (.L ## f ## _START - 1) - .;                     \
+  .long .L ## f ## _END - (.L ## f ## _START - 1);       \
+  .uleb128 0;                                            \
 
 #define cfi_signal_frame_end(f) \
 .L ## f ## _END_FDE: \

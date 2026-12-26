@@ -35,13 +35,9 @@
 __BEGIN_DECLS
 
 typedef struct {
-  /* Pathname of shared object that contains address. */
   const char* dli_fname;
-  /* Address at which shared object is loaded. */
   void* dli_fbase;
-  /* Name of nearest symbol with address lower than addr. */
   const char* dli_sname;
-  /* Exact address of symbol named in dli_sname. */
   void* dli_saddr;
 } Dl_info;
 
@@ -60,7 +56,6 @@ int dladdr(const void* __addr, Dl_info* __info);
 #define RTLD_NODELETE 0x01000
 
 #if !defined(__LP64__)
-/* LP32 is broken for historical reasons. */
 #undef RTLD_NOW
 #define RTLD_NOW      0x00000
 #undef RTLD_GLOBAL

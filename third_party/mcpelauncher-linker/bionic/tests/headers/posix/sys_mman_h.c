@@ -85,7 +85,7 @@ static void sys_mman_h() {
   FUNCTION(posix_typed_mem_get_info, int (*f)(int, struct posix_typed_mem_info*));
   FUNCTION(posix_typed_mem_open, int (*f)(const char*, int, int));
 #endif
-#if !defined(__BIONIC__) // Disallowed by SELinux, so not implemented.
+#if !defined(__BIONIC__)
   FUNCTION(shm_open, int (*f)(const char*, int, mode_t));
   FUNCTION(shm_unlink, int (*f)(const char*));
 #endif

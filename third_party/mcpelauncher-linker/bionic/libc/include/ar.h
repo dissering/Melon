@@ -39,34 +39,20 @@
 
 #pragma once
 
-/**
- * @file ar.h
- * @brief Constants for reading/writing `.a` files.
- */
 
 #include <sys/cdefs.h>
 
-/** The magic at the beginning of a `.a` file. */
 #define ARMAG  "!<arch>\n"
-/** The length of the magic at the beginning of a `.a` file. */
 #define SARMAG  8
 
-/** The contents of every `ar_hdr::ar_fmag` field.*/
 #define	ARFMAG	"`\n"
 
 struct ar_hdr {
-  /* Name. */
   char ar_name[16];
-  /* Modification time. */
   char ar_date[12];
-  /** User id. */
   char ar_uid[6];
-  /** Group id. */
   char ar_gid[6];
-  /** Octal file permissions. */
   char ar_mode[8];
-  /** Size in bytes. */
   char ar_size[10];
-  /** Consistency check. Always contains `ARFMAG`. */
   char ar_fmag[2];
 };

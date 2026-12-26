@@ -73,14 +73,11 @@ static void Exec(const char* test_name, const char* debug_options, pid_t* pid, i
     ASSERT_NE(0, dup2(fds[1], STDERR_FILENO));
 
     std::vector<const char*> args;
-    // Get a copy of this argument so it doesn't disappear on us.
     std::string exec(testing::internal::GetArgvs()[0]);
     args.push_back(exec.c_str());
     args.push_back("--gtest_also_run_disabled_tests");
     std::string filter_arg = std::string("--gtest_filter=") + test_name;
     args.push_back(filter_arg.c_str());
-    // Need this because some code depends on exit codes from the test run
-    // but the isolation runner does not support that.
     args.push_back("--no_isolate");
     args.push_back(nullptr);
     execv(args[0], reinterpret_cast<char* const*>(const_cast<char**>(args.data())));
@@ -158,10 +155,8 @@ static void GetLogStr(pid_t pid, std::string* log_str, log_id log = LOG_ID_MAIN)
     ssize_t actual = android_logger_list_read(list, &msg);
     if (actual < 0) {
       if (actual == -EINTR) {
-        // Interrupted retry.
         continue;
       } else if (actual == -EAGAIN) {
-        // Non-blocking EOF, finished.
         break;
       } else {
         break;
@@ -194,7 +189,6 @@ static void FindStrings(pid_t pid, std::vector<const char*> match_strings,
   while (true) {
     GetLogStr(pid, &log_str);
     missing_match.clear();
-    // Look for the expected strings.
     for (auto str : match_strings) {
       if (log_str.find(str) == std::string::npos) {
         missing_match = str;
@@ -202,7 +196,6 @@ static void FindStrings(pid_t pid, std::vector<const char*> match_strings,
       }
     }
 
-    // Verify the unexpected strings are not present.
     for (auto str : no_match_strings) {
       ASSERT_TRUE(log_str.find(str) == std::string::npos) << "Unexpectedly found '" << str << "' in log output:\n" << log_str;
     }
@@ -226,8 +219,6 @@ TEST(MallocDebugSystemTest, smoke) {
 }
 
 static void SetAllocationLimit() {
-  // Set to a large value, this is only to enable the limit code and
-  // verify that malloc debug is still called properly.
   size_t limit = 500 * 1024 * 1024;
   ASSERT_TRUE(android_mallopt(M_SET_ALLOCATION_LIMIT_BYTES, &limit, sizeof(limit)));
 }
@@ -460,14 +451,11 @@ TEST(MallocTests, DISABLED_exit_while_threads_allocating) {
     malloc_thread.detach();
   }
 
-  // Wait until each thread has done at least one allocation.
   while (thread_mask.load() != 0xffffffff)
     ;
   exit(kExpectedExitCode);
 }
 
-// Verify that exiting while other threads are doing malloc operations,
-// that there are no crashes.
 TEST(MallocDebugSystemTest, exit_while_threads_allocating) {
   for (size_t i = 0; i < 100; i++) {
     SCOPED_TRACE(::testing::Message() << "Run " << i);

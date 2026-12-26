@@ -44,11 +44,6 @@ xdigit (char c) {
     return -1;
 }
 
-/*
- * Convert Ethernet address in the standard hex-digits-and-colons to binary
- * representation.
- * Re-entrant version (GNU extensions)
- */
 struct ether_addr *
 ether_aton_r (const char *asc, struct ether_addr * addr)
 {
@@ -77,10 +72,6 @@ ether_aton_r (const char *asc, struct ether_addr * addr)
     return addr;
 }
 
-/*
- * Convert Ethernet address in the standard hex-digits-and-colons to binary
- * representation.
- */
 struct ether_addr *
 ether_aton (const char *asc)
 {

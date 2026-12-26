@@ -17,4 +17,4 @@ SoftwareRendering UseSoftwareRendering() {
   return rendering;
 }
 
-}  // namespace melon
+}

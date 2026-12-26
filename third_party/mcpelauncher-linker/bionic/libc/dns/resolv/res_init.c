@@ -1,4 +1,3 @@
-/*	$NetBSD: res_init.c,v 1.8 2006/03/19 03:10:08 christos Exp $	*/
 
 /*
  * Copyright (c) 1985, 1989, 1993
@@ -78,7 +77,7 @@ static const char rcsid[] = "Id: res_init.c,v 1.9.2.5.4.2 2004/03/16 12:34:18 ma
 #else
 __RCSID("$NetBSD: res_init.c,v 1.8 2006/03/19 03:10:08 christos Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 
 
@@ -101,9 +100,8 @@ __RCSID("$NetBSD: res_init.c,v 1.8 2006/03/19 03:10:08 christos Exp $");
 #ifdef ANDROID_CHANGES
 #include <errno.h>
 #include <fcntl.h>
-#endif /* ANDROID_CHANGES */
+#endif
 
-/* ensure that sockaddr_in6 and IN6ADDR_ANY_INIT are declared / defined */
 #ifdef ANDROID_CHANGES
 #include "resolv_netid.h"
 #include "resolv_private.h"
@@ -113,7 +111,6 @@ __RCSID("$NetBSD: res_init.c,v 1.8 2006/03/19 03:10:08 christos Exp $");
 
 #include "res_private.h"
 
-/* Options.  Should all be left alone. */
 #ifndef DEBUG
 #define DEBUG
 #endif
@@ -126,35 +123,11 @@ static const char sort_mask[] = "/&";
 static uint32_t net_mask(struct in_addr);
 #endif
 
-#if !defined(isascii)	/* XXX - could be a function */
+#if !defined(isascii)
 # define isascii(c) (!(c & 0200))
 #endif
 
-/*
- * Resolver state default settings.
- */
 
-/*
- * Set up default settings.  If the configuration file exist, the values
- * there will have precedence.  Otherwise, the server address is set to
- * INADDR_ANY and the default domain name comes from the gethostname().
- *
- * An interrim version of this code (BIND 4.9, pre-4.4BSD) used 127.0.0.1
- * rather than INADDR_ANY ("0.0.0.0") as the default name server address
- * since it was noted that INADDR_ANY actually meant ``the first interface
- * you "ifconfig"'d at boot time'' and if this was a SLIP or PPP interface,
- * it had to be "up" in order for you to reach your own name server.  It
- * was later decided that since the recommended practice is to always
- * install local static routes through 127.0.0.1 for all your network
- * interfaces, that we could solve this problem without a code change.
- *
- * The configuration file should always be used, since it is the only way
- * to specify a default domain.  If you are running a server on your local
- * machine, you should say "nameserver 0.0.0.0" or "nameserver 127.0.0.1"
- * in the configuration file.
- *
- * Return 0 if completes successfully, -1 on error
- */
 int
 res_ninit(res_state statp) {
 	extern int __res_vinit(res_state, int);
@@ -162,7 +135,6 @@ res_ninit(res_state statp) {
 	return (__res_vinit(statp, 0));
 }
 
-/* This function has to be reachable by res_data.c but not publicly. */
 int
 __res_vinit(res_state statp, int preinit) {
 #if !defined(__BIONIC__)
@@ -173,7 +145,7 @@ __res_vinit(res_state statp, int preinit) {
 	register int n;
 #endif
 	char buf[BUFSIZ];
-	int nserv = 0;    /* number of nameserver records read from file */
+	int nserv = 0;
 #if !defined(__BIONIC__)
 	int haveenv = 0;
 #endif
@@ -243,26 +215,17 @@ __res_vinit(res_state statp, int preinit) {
 	res_setservers(statp, u, nserv);
 
 #if defined(__BIONIC__)
-	/* Ignore the environment. */
 #else
-	/* Allow user to override the local domain definition */
 	if ((cp = getenv("LOCALDOMAIN")) != NULL) {
 		(void)strncpy(statp->defdname, cp, sizeof(statp->defdname) - 1);
 		statp->defdname[sizeof(statp->defdname) - 1] = '\0';
 		haveenv++;
 
-		/*
-		 * Set search list to be blank-separated strings
-		 * from rest of env value.  Permits users of LOCALDOMAIN
-		 * to still have a search list, and anyone to set the
-		 * one that they want to use as an individual (even more
-		 * important now that the rfc1535 stuff restricts searches)
-		 */
 		cp = statp->defdname;
 		pp = statp->dnsrch;
 		*pp++ = cp;
 		for (n = 0; *cp && pp < statp->dnsrch + MAXDNSRCH; cp++) {
-			if (*cp == '\n')	/* silly backwards compat */
+			if (*cp == '\n')
 				break;
 			else if (*cp == ' ' || *cp == '\t') {
 				*cp = 0;
@@ -273,7 +236,6 @@ __res_vinit(res_state statp, int preinit) {
 				havesearch = 1;
 			}
 		}
-		/* null terminate last domain if there are excess */
 		while (*cp != '\0' && *cp != ' ' && *cp != '\t' && *cp != '\n')
 			cp++;
 		*cp = '\0';
@@ -283,7 +245,7 @@ __res_vinit(res_state statp, int preinit) {
 		statp->nscount = nserv;
 #endif
 
-#ifndef ANDROID_CHANGES /* !ANDROID_CHANGES - IGNORE resolv.conf in Android */
+#ifndef ANDROID_CHANGES
 #define	MATCH(line, name) \
 	(!strncmp(line, name, sizeof(name) - 1) && \
 	(line[sizeof(name) - 1] == ' ' || \
@@ -291,14 +253,11 @@ __res_vinit(res_state statp, int preinit) {
 
 	nserv = 0;
 	if ((fp = fopen(_PATH_RESCONF, "re")) != NULL) {
-	    /* read the config file */
 	    while (fgets(buf, sizeof(buf), fp) != NULL) {
-		/* skip comments */
 		if (*buf == ';' || *buf == '#')
 			continue;
-		/* read default domain name */
 		if (MATCH(buf, "domain")) {
-		    if (haveenv)	/* skip if have from environ */
+		    if (haveenv)
 			    continue;
 		    cp = buf + sizeof("domain") - 1;
 		    while (*cp == ' ' || *cp == '\t')
@@ -312,9 +271,8 @@ __res_vinit(res_state statp, int preinit) {
 		    havesearch = 0;
 		    continue;
 		}
-		/* set search list */
 		if (MATCH(buf, "search")) {
-		    if (haveenv)	/* skip if have from environ */
+		    if (haveenv)
 			    continue;
 		    cp = buf + sizeof("search") - 1;
 		    while (*cp == ' ' || *cp == '\t')
@@ -325,10 +283,6 @@ __res_vinit(res_state statp, int preinit) {
 		    statp->defdname[sizeof(statp->defdname) - 1] = '\0';
 		    if ((cp = strchr(statp->defdname, '\n')) != NULL)
 			    *cp = '\0';
-		    /*
-		     * Set search list to be blank-separated strings
-		     * on rest of line.
-		     */
 		    cp = statp->defdname;
 		    pp = statp->dnsrch;
 		    *pp++ = cp;
@@ -341,7 +295,6 @@ __res_vinit(res_state statp, int preinit) {
 				    n = 0;
 			    }
 		    }
-		    /* null terminate last domain if there are excess */
 		    while (*cp != '\0' && *cp != ' ' && *cp != '\t')
 			    cp++;
 		    *cp = '\0';
@@ -349,7 +302,6 @@ __res_vinit(res_state statp, int preinit) {
 		    havesearch = 1;
 		    continue;
 		}
-		/* read nameservers to query */
 		if (MATCH(buf, "nameserver") && nserv < MAXNS) {
 		    struct addrinfo hints, *ai;
 		    char sbuf[NI_MAXSERV];
@@ -363,7 +315,7 @@ __res_vinit(res_state statp, int preinit) {
 		    if ((*cp != '\0') && (*cp != '\n')) {
 			memset(&hints, 0, sizeof(hints));
 			hints.ai_family = PF_UNSPEC;
-			hints.ai_socktype = SOCK_DGRAM;	/*dummy*/
+			hints.ai_socktype = SOCK_DGRAM;
 			hints.ai_flags = AI_NUMERICHOST;
 			sprintf(sbuf, "%u", NAMESERVER_PORT);
 			if (getaddrinfo(cp, sbuf, &hints, &ai) == 0 &&
@@ -436,11 +388,7 @@ __res_vinit(res_state statp, int preinit) {
 	    statp->nsort = nsort;
 	    (void) fclose(fp);
 	}
-#endif /* !ANDROID_CHANGES */
-/*
- * Last chance to get a nameserver.  This should not normally
- * be necessary
- */
+#endif
 #ifdef NO_RESOLV_CONF
 	if(nserv == 0)
 		nserv = get_nameservers(statp);
@@ -451,7 +399,6 @@ __res_vinit(res_state statp, int preinit) {
 	    (cp = strchr(buf, '.')) != NULL)
 		strcpy(statp->defdname, cp + 1);
 
-	/* find components of local domain that might be searched */
 	if (havesearch == 0) {
 		pp = statp->dnsrch;
 		*pp++ = statp->defdname;
@@ -465,7 +412,7 @@ __res_vinit(res_state statp, int preinit) {
 		while (pp < statp->dnsrch + MAXDFLSRCH) {
 			if (dots < LOCALDOMAINPARTS)
 				break;
-			cp = strchr(cp, '.') + 1;    /* we know there is one */
+			cp = strchr(cp, '.') + 1;
 			*pp++ = cp;
 			dots--;
 		}
@@ -502,10 +449,8 @@ res_setoptions(res_state statp, const char *options, const char *source)
 		       options, source);
 #endif
 	while (*cp) {
-		/* skip leading and inner runs of spaces */
 		while (*cp == ' ' || *cp == '\t')
 			cp++;
-		/* search for and process individual options */
 		if (!strncmp(cp, "ndots:", sizeof("ndots:") - 1)) {
 			i = atoi(cp + sizeof("ndots:") - 1);
 			if (i <= RES_MAXNDOTS)
@@ -584,7 +529,6 @@ res_setoptions(res_state statp, const char *options, const char *source)
 		}
 		else if (!strncmp(cp, "v6revmode:", sizeof("v6revmode:") - 1)) {
 			cp += sizeof("v6revmode:") - 1;
-			/* "nibble" and "bitstring" used to be valid */
 			if (!strncmp(cp, "single", sizeof("single") - 1)) {
 				statp->options |= RES_NO_NIBBLE2;
 			} else if (!strncmp(cp, "both", sizeof("both") - 1)) {
@@ -593,19 +537,16 @@ res_setoptions(res_state statp, const char *options, const char *source)
 			}
 		}
 		else {
-			/* XXX - print a warning here? */
 		}
    skip:
-		/* skip to next run of spaces */
 		while (*cp && *cp != ' ' && *cp != '\t')
 			cp++;
 	}
 }
 
 #ifdef RESOLVSORT
-/* XXX - should really support CIDR which means explicit masks always. */
 static uint32_t
-net_mask(struct in_addr in)	/*!< XXX - should really use system's version of this */
+net_mask(struct in_addr in)
 {
 	register uint32_t i = ntohl(in.s_addr);
 
@@ -617,13 +558,6 @@ net_mask(struct in_addr in)	/*!< XXX - should really use system's version of thi
 }
 #endif
 
-/*%
- * This routine is for closing the socket if a virtual circuit is used and
- * the program wants to close it.  This provides support for endhostent()
- * which expects to close the socket.
- *
- * This routine is not expected to be user visible.
- */
 void
 res_nclose(res_state statp)
 {
@@ -674,10 +608,8 @@ res_setservers(res_state statp, const union res_sockaddr_union *set, int cnt)
 	int i, nserv;
 	size_t size;
 
-	/* close open servers */
 	res_nclose(statp);
 
-	/* cause rtt times to be forgotten */
 	statp->_u._ext.nscount = 0;
 
 	nserv = 0;
@@ -780,4 +712,4 @@ void res_setnetcontext(res_state statp, const struct android_net_context *netcon
 	}
 }
 
-#endif /* ANDROID_CHANGES */
+#endif

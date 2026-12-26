@@ -43,13 +43,8 @@ pid_t waitpid(pid_t __pid, int* __status, int __options);
 #if __ANDROID_API__ >= 18
 pid_t wait4(pid_t __pid, int* __status, int __options, struct rusage* __rusage) __INTRODUCED_IN(18);
 #else
-// Implemented as a static inline before 18.
 #endif
 
-/* Posix states that idtype_t should be an enumeration type, but
- * the kernel headers define P_ALL, P_PID and P_PGID as constant macros
- * instead.
- */
 typedef int idtype_t;
 
 int waitid(idtype_t __type, id_t __id, siginfo_t* __info, int __options);

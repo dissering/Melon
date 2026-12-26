@@ -192,15 +192,12 @@ fn test_union() {
 #[cfg(feature = "full")]
 fn test_enum() {
     let input = quote! {
-        /// See the std::result module documentation for details.
         #[must_use]
         pub enum Result<T, E> {
             Ok(T),
             Err(E),
             Surprise = 0isize,
 
-            // Smuggling data into a proc_macro_derive,
-            // in the style of https://github.com/dtolnay/proc-macro-hack
             ProcMacroHack = (0, "data").0
         }
     };
@@ -415,7 +412,6 @@ fn test_attr_with_mod_style_path_with_self() {
 
 #[test]
 fn test_pub_restricted() {
-    // Taken from tests/rust/src/test/ui/resolve/auxiliary/privacy-struct-ctor.rs
     let input = quote! {
         pub(in m) struct Z(pub(in m::n) u8);
     };
@@ -763,7 +759,6 @@ fn test_fields_on_tuple_struct() {
 #[test]
 fn test_ambiguous_crate() {
     let input = quote! {
-        // The field type is `(crate::X)` not `crate (::X)`.
         struct S(crate::X);
     };
 

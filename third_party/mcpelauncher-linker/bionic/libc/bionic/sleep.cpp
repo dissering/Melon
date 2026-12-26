@@ -32,7 +32,6 @@
 
 unsigned sleep(unsigned s) {
 #if !defined(__LP64__)
-  // `s` is `unsigned`, but tv_sec is `int` on LP32.
   if (s > INT_MAX) return s - INT_MAX + sleep(INT_MAX);
 #endif
 

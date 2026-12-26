@@ -1,4 +1,3 @@
-/* from: FreeBSD: head/lib/msun/ld128/s_expl.c 251345 2013-06-03 20:09:22Z kargl */
 
 /*-
  * SPDX-License-Identifier: BSD-2-Clause-FreeBSD
@@ -33,41 +32,18 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/ld128/k_expl.h 336545 2018-07-20 12:42:24Z bde $");
 
-/*
- * ld128 version of k_expl.h.  See ../ld80/s_expl.c for most comments.
- *
- * See ../src/e_exp.c and ../src/k_exp.h for precision-independent comments
- * about the secondary kernels.
- */
 
 #define	INTERVALS	128
 #define	LOG2_INTERVALS	7
 #define	BIAS	(LDBL_MAX_EXP - 1)
 
 static const double
-/*
- * ln2/INTERVALS = L1+L2 (hi+lo decomposition for multiplication).  L1 must
- * have at least 22 (= log2(|LDBL_MIN_EXP-extras|) + log2(INTERVALS)) lowest
- * bits zero so that multiplication of it by n is exact.
- */
-INV_L = 1.8466496523378731e+2,		/*  0x171547652b82fe.0p-45 */
-L2 = -1.0253670638894731e-29;		/* -0x1.9ff0342542fc3p-97 */
+INV_L = 1.8466496523378731e+2,
+L2 = -1.0253670638894731e-29;
 static const long double
-/* 0x1.62e42fefa39ef35793c768000000p-8 */
 L1 =  5.41521234812457272982212595914567508e-3L;
 
-/*
- * XXX values in hex in comments have been lost (or were never present)
- * from here.
- */
 static const long double
-/*
- * Domain [-0.002708, 0.002708], range ~[-2.4021e-38, 2.4234e-38]:
- * |exp(x) - p(x)| < 2**-124.9
- * (0.002708 is ln2/(2*INTERVALS) rounded up a little).
- *
- * XXX the coeffs aren't very carefully rounded, and I get 3.6 more bits.
- */
 A2  =  0.5,
 A3  =  1.66666666666666666666666666651085500e-1L,
 A4  =  4.16666666666666666666666666425885320e-2L,
@@ -75,29 +51,12 @@ A5  =  8.33333333333333333334522877160175842e-3L,
 A6  =  1.38888888888888888889971139751596836e-3L;
 
 static const double
-A7  =  1.9841269841269470e-4,		/*  0x1.a01a01a019f91p-13 */
-A8  =  2.4801587301585286e-5,		/*  0x1.71de3ec75a967p-19 */
-A9  =  2.7557324277411235e-6,		/*  0x1.71de3ec75a967p-19 */
-A10 =  2.7557333722375069e-7;		/*  0x1.27e505ab56259p-22 */
+A7  =  1.9841269841269470e-4,
+A8  =  2.4801587301585286e-5,
+A9  =  2.7557324277411235e-6,
+A10 =  2.7557333722375069e-7;
 
 static const struct {
-	/*
-	 * hi must be rounded to at most 106 bits so that multiplication
-	 * by r1 in expm1l() is exact, but it is rounded to 88 bits due to
-	 * historical accidents.
-	 *
-	 * XXX it is wasteful to use long double for both hi and lo.  ld128
-	 * exp2l() uses only float for lo (in a very differently organized
-	 * table; ld80 exp2l() is different again.  It uses 2 doubles in a
-	 * table organized like this one.  1 double and 1 float would
-	 * suffice).  There are different packing/locality/alignment/caching
-	 * problems with these methods.
-	 *
-	 * XXX C's bad %a format makes the bits unreadable.  They happen
-	 * to all line up for the hi values 1 before the point and 88
-	 * in 22 nybbles, but for the low values the nybbles are shifted
-	 * randomly.
-	 */
 	long double	hi;
 	long double	lo;
 } tbl[INTERVALS] = {
@@ -231,11 +190,6 @@ static const struct {
 	0x1.fd3c22b8f71f10975ba4b2p0L, 0x1.2bcf3a5e12d269d8ad7c1a4a8875p-88L
 };
 
-/*
- * Kernel for expl(x).  x must be finite and not tiny or huge.
- * "tiny" is anything that would make us underflow (|A6*x^6| < ~LDBL_MIN).
- * "huge" is anything that would make fn*L1 inexact (|x| > ~2**17*ln2).
- */
 static inline void
 __k_expl(long double x, long double *hip, long double *lop, int *kp)
 {
@@ -243,17 +197,14 @@ __k_expl(long double x, long double *hip, long double *lop, int *kp)
 	double dr, fn, r2;
 	int n, n2;
 
-	/* Reduce x to (k*ln2 + endpoint[n2] + r1 + r2). */
 	fn = rnint((double)x * INV_L);
 	n = irint(fn);
 	n2 = (unsigned)n % INTERVALS;
-	/* Depend on the sign bit being propagated: */
 	*kp = n >> LOG2_INTERVALS;
 	r1 = x - fn * L1;
 	r2 = fn * -L2;
 	r = r1 + r2;
 
-	/* Evaluate expl(endpoint[n2] + r1 + r2) = tbl[n2] * expl(r1 + r2). */
 	dr = r;
 	q = r2 + r * r * (A2 + r * (A3 + r * (A4 + r * (A5 + r * (A6 +
 	    dr * (A7 + dr * (A8 + dr * (A9 + dr * A10))))))));
@@ -262,11 +213,6 @@ __k_expl(long double x, long double *hip, long double *lop, int *kp)
 	*lop = tbl[n2].lo + t * (q + r1);
 }
 
-/*
- * XXX: the rest of the functions are identical for ld80 and ld128.
- * However, we should use scalbnl() for ld128, since long double
- * multiplication is very slow on the only supported ld128 arch (sparc64).
- */
 
 static inline void
 k_hexpl(long double x, long double *hip, long double *lop)
@@ -293,9 +239,6 @@ hexpl(long double x)
 }
 
 #ifdef _COMPLEX_H
-/*
- * See ../src/k_exp.c for details.
- */
 static inline long double complex
 __ldexp_cexpl(long double complex z, int expt)
 {
@@ -319,4 +262,4 @@ __ldexp_cexpl(long double complex z, int expt)
 	return (CMPLXL(cos(y) * exp_x * scale1 * scale2,
 	    sinl(y) * exp_x * scale1 * scale2));
 }
-#endif /* _COMPLEX_H */
+#endif

@@ -1,9 +1,6 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 
-// Decodes each ETC2/EAC block in registers and writes it as BC7 (colour),
-// BC4 (R11) or BC5 (RG11). Blocks are written tightly, row by row, one layer
-// after another.
 
 layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 
@@ -19,7 +16,6 @@ struct Job {
   uint src_layer_blocks;
   uint dst_offset;
   uint dst_layer_words;
-  // Bit 0: fast encode, one fit per mode and fewer modes.
   uint flags;
 };
 Job job;
@@ -44,24 +40,12 @@ const uint kAnchor2[64] = uint[64](
     6u, 2u, 6u, 8u, 15u, 15u, 2u, 2u, 15u, 15u, 15u, 15u, 15u, 2u, 2u, 15u);
 
 const uint kInvalid = 0xFFFFFFFFu;
-// Whether this pipeline encodes RGBA8 texels, one word each, as BC7, or
-// ETC2 and EAC blocks. One pipeline for both takes the driver twice as long
-// to compile.
 layout(constant_id = 0) const bool kMelonTexels = false;
-// Opaque error below which mode 6 is not tried: an RMS of 2 levels per
-// channel over the block (16 texels x weight 256 x 3 channels x 2^2).
 const uint kGoodEnough = 16u * 256u * 12u;
 
-// Decoded texels of the block in BC order (i = y * 4 + x), RGBA8 packed.
 uint g_px[16];
-// Every texel with alpha below 128 must stay below 128, and every other one
-// at 128 or above, so punch-through cutouts keep their shape.
 bool g_cutout;
-// Every texel has alpha 255; mode 6 then keeps p-bits that decode alpha as
-// 255.
 bool g_opaque;
-// The block is ETC individual or differential, so each half lies on a grey
-// line.
 bool g_halves;
 
 uvec4 g_bits;
@@ -90,8 +74,6 @@ ivec4 Texel(uint i) {
                int(v >> 24u));
 }
 
-// BC7's interpolation weights. As lookup tables they cost NVIDIA up to 40% of
-// the encode.
 int Weight(int bits, int index) {
   return bits == 2 ? index * 21 + (index >> 1)
          : bits == 3 ? index * 9 + (index >> 2) : (index * 273 + 32) >> 6;
@@ -101,7 +83,6 @@ ivec4 Interpolate(ivec4 e0, ivec4 e1, int weight) {
   return ((64 - weight) * e0 + weight * e1 + 32) >> 6;
 }
 
-// Value of an endpoint code of `bits` bits, a trailing p-bit included.
 int Dequantize(int code, int bits) {
   int shifted = code << (8 - bits);
   return (shifted | (shifted >> bits)) & 0xFF;
@@ -116,7 +97,6 @@ void SetIndex(inout uvec2 indices, uint i, uint value) {
   indices[i >> 3u] = (indices[i >> 3u] & ~(15u << shift)) | (value << shift);
 }
 
-// Code of `bits` bits for `value`, with p-bit `p` appended unless p < 0.
 int QuantizeChannel(float value, int bits, int p, out int dequantized) {
   int total = p >= 0 ? bits + 1 : bits;
   int top = (1 << bits) - 1;
@@ -146,7 +126,6 @@ struct Endpoints {
   ivec4 e1;
 };
 
-// abits == 0 stores no alpha, which then decodes as 255.
 float QuantizeEndpoint(vec4 value, int cbits, int abits, int p, out ivec4 q, out ivec4 e) {
   float error = 0.0;
   int d;
@@ -166,7 +145,6 @@ float QuantizeEndpoint(vec4 value, int cbits, int abits, int p, out ivec4 q, out
   return error;
 }
 
-// pmode 0: no p-bits; 1: one p-bit shared by the pair; 2: one per endpoint.
 Endpoints QuantizePair(vec4 lo, vec4 hi, int cbits, int abits, int pmode) {
   Endpoints out_ends;
   out_ends.p0 = -1;
@@ -206,16 +184,10 @@ Endpoints QuantizePair(vec4 lo, vec4 hi, int cbits, int abits, int pmode) {
   return out_ends;
 }
 
-// Picks each texel's palette entry. Colour error is weighted by the
-// reference alpha plus one; `joint` adds alpha error at weight 256 and
-// enforces the cutout rule. Returns kInvalid when a texel has no allowed
-// entry.
 uint Assign(uint mask, ivec4 e0, ivec4 e1, int ibits, bool joint, out uvec2 indices) {
   uint total = 0u;
   indices = uvec2(0u);
   int top = (1 << ibits) - 1;
-  // Outside cutouts only the entries next to the texel's projection onto
-  // the endpoint line can be nearest.
   bool full = joint && g_cutout;
   vec4 axis = vec4(e1 - e0);
   if (!joint) {
@@ -270,7 +242,6 @@ Fit Evaluate(uint mask, vec4 lo, vec4 hi, int cbits, int abits, int pmode, int i
   return fit;
 }
 
-// Least-squares endpoints for the texels of `mask` given their indices.
 bool Refine(uint mask, uvec2 indices, int ibits, bool joint, out vec4 lo, out vec4 hi) {
   float a00 = 0.0, a01 = 0.0, a11 = 0.0;
   vec4 b0 = vec4(0.0), b1 = vec4(0.0);
@@ -376,8 +347,6 @@ AlphaFit FitAlpha(int abits, int ibits) {
   return best;
 }
 
-// Makes the anchor texel's index start with a 0 bit by swapping the
-// endpoints of its subset and mirroring that subset's indices.
 bool NeedsSwap(uvec2 indices, uint anchor, int ibits) {
   return GetIndex(indices, anchor) >= uint(1 << (ibits - 1));
 }
@@ -421,10 +390,6 @@ uint EncodeMode6(out uvec4 bits) {
   return f.error;
 }
 
-// Endpoints at the texels of `mask` with the least and greatest r+g+b, then
-// one least-squares pass. The colours of an ETC half, and of a T or H paint
-// group, differ only along (1,1,1), so these are the ends of the line they
-// lie on; for other texels it is a fast approximation.
 Fit FitExtremes(uint mask, int cbits, int abits, int pmode, int ibits) {
   int lo_sum = 1 << 30, hi_sum = -1;
   uint lo = 0u, hi = 0u;
@@ -454,9 +419,6 @@ Fit FitExtremes(uint mask, int cbits, int abits, int pmode, int ibits) {
   if (g_fast) {
     return fit;
   }
-  // Rounding each endpoint to its nearest code is not the best pair of
-  // codes. On real ETC halves, widening the pair one code along the grey
-  // axis, one endpoint at a time, recovers 80% of an exhaustive code search.
   if (g_halves && abits == 0) {
     int ctop = (1 << cbits) - 1;
     int total = pmode > 0 ? cbits + 1 : cbits;
@@ -485,8 +447,6 @@ Fit FitExtremes(uint mask, int cbits, int abits, int pmode, int ibits) {
   return fit;
 }
 
-// Mode 6 between the two corners furthest apart. A planar block is affine in
-// x and y, so its colours span the corners.
 uint EncodeMode6Corners(out uvec4 bits) {
   const uint corners[4] = uint[4](0u, 3u, 12u, 15u);
   uint lo = 0u, hi = 15u;
@@ -560,8 +520,6 @@ uint EncodeMode1(uint split, out uvec4 bits) {
   return s0.error + s1.error;
 }
 
-// Mode 4 or 5: RGB and alpha with separate indices, no channel rotation.
-// index_select 1 gives mode 4's 3-bit indices to colour instead of alpha.
 uint EncodeMode45(uint mode, uint index_select, out uvec4 bits) {
   int cbits = mode == 4u ? 5 : 7;
   int abits = mode == 4u ? 6 : 8;
@@ -610,9 +568,6 @@ const uint kShapeHalves = 0u;
 const uint kShapeTH = 1u;
 const uint kShapePlanar = 2u;
 
-// ETC2 colour mode of a block. Individual and differential blocks split
-// into the halves of BC7 partition 0 (left/right) or 13 (top/bottom). T and H
-// blocks split by their paint colours, returned as a BC-order mask.
 uint EtcShape(uint word, bool punchthrough, out uint split, out uint ideal) {
   int b0 = Byte(word, 0u), b1 = Byte(word, 1u), b2 = Byte(word, 2u), b3 = Byte(word, 3u);
   int msb = (Byte(word, 4u) << 8) | Byte(word, 5u);
@@ -663,7 +618,6 @@ uvec4 EncodeBc7(uint rgb_word, bool punchthrough) {
   uint best = kInvalid;
   uvec4 best_bits = uvec4(0u);
   uvec4 bits;
-  // Keep takes only a smaller error, so no mode can follow an exact fit.
   if (!opaque) {
     if (!g_fast) {
       Keep(EncodeMode45(4u, 1u, bits), bits, best, best_bits);
@@ -671,7 +625,6 @@ uvec4 EncodeBc7(uint rgb_word, bool punchthrough) {
     if (best != 0u) {
       Keep(EncodeMode45(5u, 0u, bits), bits, best, best_bits);
     }
-    // A cutout that mode 5's alpha cannot keep still needs mode 6.
     if (best != 0u && (!g_fast || best == kInvalid)) {
       Keep(EncodeMode6(bits), bits, best, best_bits);
     }
@@ -694,18 +647,15 @@ uvec4 EncodeBc7(uint rgb_word, bool punchthrough) {
     }
     count = 1u;
   }
-  // One call site keeps the lanes of a warp together whatever their shape.
   for (uint k = 0u; k < count; ++k) {
     Keep(EncodeMode1(split, bits), bits, best, best_bits);
   }
-  // Planar blocks skip mode 1, so they always need this.
   if (best > kGoodEnough && (!g_fast || best == kInvalid)) {
     Keep(EncodeMode6Corners(bits), bits, best, best_bits);
   }
   return best_bits;
 }
 
-// Texels with no ETC2 block behind them, such as an upscaled texture.
 uvec4 EncodeBc7Texels() {
   bool opaque = true;
   for (uint i = 0u; i < 16u; ++i) {
@@ -723,9 +673,6 @@ uvec4 EncodeBc7Texels() {
       Keep(EncodeMode45(5u, 0u, bits), bits, best, best_bits);
     }
   } else {
-    // Mode 1 with the partition nearest to splitting the block between its
-    // two most distant colours: the texel farthest from the mean, and the
-    // one farthest from that.
     ivec3 rgb[16];
     ivec3 sum = ivec3(0);
     for (uint i = 0u; i < 16u; ++i) {
@@ -779,7 +726,6 @@ uvec4 EncodeBc7Texels() {
   return best_bits;
 }
 
-// BC4 level `index` of endpoints r0 > r1, in sevenths of an 8-bit step.
 int Bc4Level(int r0, int r1, uint index) {
   if (index == 0u) {
     return 7 * r0;
@@ -794,7 +740,6 @@ int Bc4Level(int r0, int r1, uint index) {
 const float kBc4Weight[8] = float[8](0.0, 1.0, 1.0 / 7.0, 2.0 / 7.0, 3.0 / 7.0, 4.0 / 7.0,
                                      5.0 / 7.0, 6.0 / 7.0);
 
-// Picks indices for endpoints r0 > r1 and returns the squared 16-bit error.
 float AssignBc4(int values[16], bool is_signed, int r0, int r1, out uint indices[2]) {
   float unit = is_signed ? 32767.0 / (7.0 * 127.0) : 65535.0 / (7.0 * 255.0);
   float total = 0.0;
@@ -836,7 +781,6 @@ void Bc4Endpoints(float lo, float hi, int low, int high, out int r0, out int r1)
   }
 }
 
-// Values are 16-bit unorm, or snorm as signed ints, in BC order.
 uvec2 EncodeBc4(int values[16], bool is_signed) {
   float scale = is_signed ? 127.0 / 32767.0 : 255.0 / 65535.0;
   int low = is_signed ? -127 : 0;

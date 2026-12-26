@@ -38,15 +38,12 @@ std::string ReadProcFile(const std::string& path, bool* read) {
 
 std::string ReadProcLocks() { return ReadProcFile("/proc/locks", nullptr); }
 
-// Runs between fork and exec, so it makes only the system call. A report that
-// cannot be written leaves the parent reading a successful start.
 void ReportStartError(int pipe, int error_number) {
   while (write(pipe, &error_number, sizeof(error_number)) < 0 &&
          errno == EINTR) {
   }
 }
 
-// Every entry of a NUL-separated list, empty ones included.
 std::vector<std::string> SplitNulList(std::string_view list) {
   std::vector<std::string> entries;
   std::size_t start = 0;
@@ -59,7 +56,7 @@ std::vector<std::string> SplitNulList(std::string_view list) {
   return entries;
 }
 
-}  // namespace
+}
 
 std::vector<std::string> ParseProcArguments(std::string_view cmdline) {
   const std::vector<std::string> entries = SplitNulList(cmdline);
@@ -121,8 +118,6 @@ std::optional<pid_t> FindFlockHolder(std::string_view proc_locks,
   std::istringstream lines{std::string(proc_locks)};
   std::string line;
   while (std::getline(lines, line)) {
-    // "<n>: FLOCK  ADVISORY  WRITE <pid> <major>:<minor>:<inode> <start> <end>"
-    // with the numbers of the device in hex. Waiters have "->" after "<n>:".
     std::istringstream fields(line);
     std::string index, type, advisory, mode, pid_text, file;
     fields >> index >> type >> advisory >> mode >> pid_text >> file;
@@ -242,12 +237,8 @@ bool StartDetached(const std::filesystem::path& program, std::string* error,
              std::strerror(error_number);
     return false;
   };
-  // Built before fork: the caller may have other threads, so the child must
-  // not allocate.
   ExecArguments exec(program, command);
   const std::string working_directory = command.working_directory.string();
-  // The grandchild reports a failed exec through this pipe. A successful exec
-  // closes it, so the parent reads nothing.
   int report[2];
   if (pipe2(report, O_CLOEXEC) != 0) {
     return fail(errno);
@@ -264,8 +255,6 @@ bool StartDetached(const std::filesystem::path& program, std::string* error,
     setsid();
     const pid_t grandchild = fork();
     if (grandchild == 0) {
-      // Ignored signals and the signal mask survive exec. A window started
-      // as a shell's background job ignores SIGINT and SIGQUIT.
       struct sigaction default_action {};
       default_action.sa_handler = SIG_DFL;
       for (int signal_number = 1; signal_number < NSIG; ++signal_number) {
@@ -352,5 +341,5 @@ bool ReplaceProcess(const std::filesystem::path& program,
   return false;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

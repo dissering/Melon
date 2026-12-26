@@ -16,7 +16,6 @@
 
 #define LOG_TAG "ZIPARCHIVE"
 
-// Read-only stream access to Zip Archive entries.
 #include <errno.h>
 #include <inttypes.h>
 #include <string.h>
@@ -78,10 +77,6 @@ bool ZipArchiveStreamEntryUncompressed::Init(const ZipEntry& entry) {
 }
 
 const std::vector<uint8_t>* ZipArchiveStreamEntryUncompressed::Read() {
-  // Simple sanity check. The vector should *only* be handled by this code. A caller
-  // should not const-cast and modify the capacity. This may invalidate next_out.
-  //
-  // Note: it would be better to store the results of data() across Read calls.
   CHECK_EQ(data_.capacity(), kBufSize);
 
   if (length_ == 0) {
@@ -138,7 +133,6 @@ class ZipArchiveStreamEntryCompressed : public ZipArchiveStreamEntry {
   uint32_t computed_crc32_ = 0u;
 };
 
-// This method is using libz macros with old-style-casts
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wold-style-cast"
 static inline int zlib_inflateInit2(z_stream* stream, int window_bits) {
@@ -151,7 +145,6 @@ bool ZipArchiveStreamEntryCompressed::Init(const ZipEntry& entry) {
     return false;
   }
 
-  // Initialize the zlib stream struct.
   memset(&z_stream_, 0, sizeof(z_stream_));
   z_stream_.zalloc = Z_NULL;
   z_stream_.zfree = Z_NULL;
@@ -161,8 +154,6 @@ bool ZipArchiveStreamEntryCompressed::Init(const ZipEntry& entry) {
   z_stream_.avail_out = 0;
   z_stream_.data_type = Z_UNKNOWN;
 
-  // Use the undocumented "negative window bits" feature to tell zlib
-  // that there's no zlib header waiting for it.
   int zerr = zlib_inflateInit2(&z_stream_, -MAX_WBITS);
   if (zerr != Z_OK) {
     if (zerr == Z_VERSION_ERROR) {
@@ -200,10 +191,6 @@ bool ZipArchiveStreamEntryCompressed::Verify() {
 }
 
 const std::vector<uint8_t>* ZipArchiveStreamEntryCompressed::Read() {
-  // Simple sanity check. The vector should *only* be handled by this code. A caller
-  // should not const-cast and modify the capacity. This may invalidate next_out.
-  //
-  // Note: it would be better to store the results of data() across Read calls.
   CHECK_EQ(out_.capacity(), kBufSize);
 
   if (z_stream_.avail_out == 0) {
@@ -217,7 +204,7 @@ const std::vector<uint8_t>* ZipArchiveStreamEntryCompressed::Read() {
       if (compressed_length_ == 0) {
         return nullptr;
       }
-      DCHECK_LE(in_.size(), std::numeric_limits<uint32_t>::max());  // Should be buf size = 64k.
+      DCHECK_LE(in_.size(), std::numeric_limits<uint32_t>::max());
       uint32_t bytes = (compressed_length_ > in_.size()) ? static_cast<uint32_t>(in_.size())
                                                          : compressed_length_;
       ZipArchive* archive = reinterpret_cast<ZipArchive*>(handle_);
@@ -252,7 +239,6 @@ const std::vector<uint8_t>* ZipArchiveStreamEntryCompressed::Read() {
     }
     if (zerr == Z_STREAM_END) {
       if (z_stream_.avail_out != 0) {
-        // Resize the vector down to the actual size of the data.
         out_.resize(out_.size() - z_stream_.avail_out);
         computed_crc32_ = static_cast<uint32_t>(
             crc32(computed_crc32_, out_.data(), static_cast<uint32_t>(out_.size())));
@@ -310,7 +296,6 @@ ZipArchiveStreamEntry* ZipArchiveStreamEntry::CreateRaw(ZipArchiveHandle handle,
                                                         const ZipEntry& entry) {
   ZipArchiveStreamEntry* stream = nullptr;
   if (entry.method == kCompressStored) {
-    // Not compressed, don't need to do anything special.
     stream = new ZipArchiveStreamEntryUncompressed(handle);
   } else {
     stream = new ZipArchiveStreamEntryRawCompressed(handle);

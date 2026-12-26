@@ -60,9 +60,6 @@ std::string TakeRcfString(char* text) {
   return result;
 }
 
-// Shared tail of LoadYaml/ParseYaml below: decode the Rust outcome JSON
-// into the caller's map/error. Returns false exactly when Rust reported
-// an error (a missing file is loaded=false with no error and succeeds).
 bool ApplyRcfOutcome(const std::string& contents, ValueMap* values,
                      bool* loaded, std::string* error) {
   const auto blob = nlohmann::json::parse(contents, nullptr, false);
@@ -108,9 +105,6 @@ bool ValidateAndMap(const ValueMap& yaml, ValueMap* environment,
   return error->empty();
 }
 
-// Serializes the resolved config into the JSON shape the Rust
-// runtime-config crate's validity/export planners consume (the same
-// shape its from_environment produces).
 nlohmann::json ConfigToJson(const RuntimeConfig& config) {
   const DeviceProfile& device = config.device_profile();
   const DiscordRpcConfig& discord = config.discord_rpc();
@@ -287,9 +281,6 @@ bool UnsetEnvironmentValue(const char* name, std::string* error) {
 
 RuntimeConfigLoadResult Resolve(const Environment& environment, ValueMap yaml,
                                 RuntimeConfigLoadResult result) {
-  // The culprit-drop validation loop lives in the Rust
-  // runtime-config-file crate; building the RuntimeConfig from the
-  // layered environment and its validity checks stay here.
   nlohmann::json input = nlohmann::json::object();
   for (const auto& [key, value] : yaml) {
     input[key] = value;
@@ -338,7 +329,7 @@ RuntimeConfigLoadResult Resolve(const Environment& environment, ValueMap yaml,
   return result;
 }
 
-}  // namespace
+}
 
 RuntimeConfigLoadResult LoadRuntimeConfig(
     const Environment& environment, const std::filesystem::path& config_file) {
@@ -377,7 +368,7 @@ bool ApplyAssignments(const nlohmann::json& assignments, std::string* error) {
   return true;
 }
 
-}  // namespace
+}
 
 bool ExportRuntimeConfigEnvironment(const RuntimeConfig& config,
                                     std::string* error) {
@@ -421,5 +412,5 @@ bool ExportNetworkProxyEnvironment(const RuntimeConfig& config,
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

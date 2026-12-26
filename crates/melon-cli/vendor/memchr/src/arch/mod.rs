@@ -1,9 +1,4 @@
-/*!
-A module with low-level architecture dependent routines.
 
-These routines are useful as primitives for tasks not covered by the higher
-level crate API.
-*/
 
 pub mod all;
 pub(crate) mod generic;

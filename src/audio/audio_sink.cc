@@ -43,4 +43,4 @@ Status ValidatePcmSpec(const PcmSpec& spec) {
   return Status::Ok();
 }
 
-}  // namespace melon::audio
+}

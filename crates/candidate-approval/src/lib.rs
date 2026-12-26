@@ -1,9 +1,3 @@
-//! Candidate approval: build and validate the probation approval
-//! artifacts (profile/compat copies, canary attestations, receipt)
-//! binding a derived HostAbi profile to exact payload bytes.
-//! Rust port of src/update/candidate_approval.cc with identical error
-//! strings and artifact formats. ELF build-id reading is native
-//! (section/note walk), replacing libelf.
 
 use sha2::{Digest, Sha256};
 use std::ffi::{CStr, CString};
@@ -222,7 +216,6 @@ fn copy_immutable(source: &Path, destination: &Path) -> Result<(), String> {
 }
 
 fn utc_timestamp(epoch_secs: i64) -> String {
-    // Civil-from-days algorithm (Howard Hinnant), UTC.
     let days = epoch_secs.div_euclid(86400);
     let secs = epoch_secs.rem_euclid(86400);
     let (hour, minute, second) = (secs / 3600, (secs % 3600) / 60, secs % 60);
@@ -278,7 +271,6 @@ fn validate_relative_approval_path(
     Ok(canonical)
 }
 
-// ------------------------------------------------------------ ELF build-id --
 
 pub fn read_elf_build_id(path: &Path) -> Result<String, String> {
     if path.as_os_str().is_empty() {
@@ -299,7 +291,7 @@ pub fn read_elf_build_id(path: &Path) -> Result<String, String> {
         return Err(not_elf());
     }
     let is_64 = bytes[4] == 2;
-    let little = bytes[5] != 2; // EI_DATA: 1=LE, 2=BE
+    let little = bytes[5] != 2;
     let u16_at = |off: usize| -> Option<u16> {
         let s = bytes.get(off..off + 2)?;
         Some(if little {
@@ -324,7 +316,6 @@ pub fn read_elf_build_id(path: &Path) -> Result<String, String> {
             u64::from_be_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]])
         })
     };
-    // Section header table location differs by class.
     let (shoff, shentsize, shnum) = if is_64 {
         (
             u64_at(40).ok_or_else(not_elf)? as usize,
@@ -342,7 +333,6 @@ pub fn read_elf_build_id(path: &Path) -> Result<String, String> {
         return Err(format!("{} has no GNU build ID", path.display()));
     }
     let read_sh = |index: usize| -> Option<(u32, u64, u64)> {
-        // (type, offset, size) for both classes.
         let base = shoff.checked_add(index.checked_mul(shentsize)?)?;
         if is_64 {
             Some((
@@ -363,7 +353,7 @@ pub fn read_elf_build_id(path: &Path) -> Result<String, String> {
             continue;
         };
         if sh_type != 7 {
-            continue; // SHT_NOTE
+            continue;
         }
         let start = sh_offset as usize;
         let end = start.saturating_add(sh_size as usize).min(bytes.len());
@@ -393,7 +383,6 @@ pub fn read_elf_build_id(path: &Path) -> Result<String, String> {
     Err(format!("{} has no GNU build ID", path.display()))
 }
 
-// --------------------------------------------------------------- payload --
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PayloadInfo {
@@ -905,7 +894,6 @@ pub fn validate_candidate_approval(
     Ok(approval)
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -1117,8 +1105,6 @@ mod tests {
 
     #[test]
     fn create_then_validate_roundtrip() {
-        // The test binary must carry a GNU build ID for creation to pass;
-        // skip gracefully on linkers that omit it.
         if read_elf_build_id(&std::env::current_exe().unwrap()).is_err() {
             return;
         }
@@ -1144,22 +1130,18 @@ mod tests {
     #[test]
     fn create_guards() {
         let f = fixture("guards");
-        // Payload directory named differently than payload id.
         let mut opts = options(&f);
         opts.payload_directory = f.root.join("payloads/other-id");
         let r = create_candidate_approval(&opts, &f.payload, "x86_64_split_apk");
         assert_eq!(r.error, "candidate approval requires a preverified exact payload");
-        // Same log twice.
         let mut opts = options(&f);
         opts.canary_logs = [f.log1.clone(), f.log1.clone()];
         let r = create_candidate_approval(&opts, &f.payload, "x86_64_split_apk");
         assert_eq!(r.error, "candidate approval requires two distinct canary logs");
-        // Invalid payload.
         let mut bad = f.payload.clone();
         bad.error = "boom".into();
         let r = create_candidate_approval(&options(&f), &bad, "x86_64_split_apk");
         assert_eq!(r.error, "candidate approval requires a preverified exact payload");
-        // Unbound profile (wrong sha).
         let dir = temp_root("guards-profile");
         let f2 = fixture("guards2");
         let mut payload = f2.payload.clone();
@@ -1184,7 +1166,6 @@ mod tests {
                 "compatibility_manifest_path": format!("compatibility_profiles/{id}-{gen}.json"),
             }).to_string()
         };
-        // Wrong generation in references.
         let bad_gen = "0".repeat(40);
         let err = validate_candidate_approval(
             &f.root,
@@ -1193,7 +1174,6 @@ mod tests {
             "x86_64_split_apk",
         ).unwrap_err();
         assert_eq!(err, "approval reference cannot be resolved safely", "{err}");
-        // Escape attempt via ../ in generation path shape.
         let err = validate_candidate_approval(
             &f.root,
             &activation(&created.generation, "../escape"),
@@ -1201,7 +1181,6 @@ mod tests {
             "x86_64_split_apk",
         ).unwrap_err();
         assert_eq!(err, "approved payload manifest has invalid approval references", "{err}");
-        // Tamper with the receipt (make writable, flip a field).
         let receipt_path = Path::new(&created.receipt);
         std::fs::set_permissions(receipt_path, std::fs::Permissions::from_mode(0o644)).unwrap();
         let mut receipt: serde_json::Value =
@@ -1238,36 +1217,30 @@ mod tests {
 
     #[test]
     fn elf_build_id_parsing() {
-        // Synthetic ELF64 LE with one .note.gnu.build-id section.
         let dir = temp_root("elf");
         let mut bytes: Vec<u8> = Vec::new();
-        // e_ident
         bytes.extend_from_slice(b"\x7fELF");
-        bytes.push(2); // 64-bit
-        bytes.push(1); // LE
-        bytes.push(1); // version
-        bytes.push(0); // osabi
+        bytes.push(2);
+        bytes.push(1);
+        bytes.push(1);
+        bytes.push(0);
         bytes.extend_from_slice(&[0u8; 8]);
-        // rest of header (64 bytes total): type, machine, version, entry,
-        // phoff, shoff(placeholder), flags, ehsize, phentsize, phnum,
-        // shentsize=64, shnum=3, shstrndx=2
         let mut header_tail = Vec::new();
-        header_tail.extend_from_slice(&2u16.to_le_bytes()); // ET_DYN
-        header_tail.extend_from_slice(&62u16.to_le_bytes()); // x86-64
+        header_tail.extend_from_slice(&2u16.to_le_bytes());
+        header_tail.extend_from_slice(&62u16.to_le_bytes());
         header_tail.extend_from_slice(&1u32.to_le_bytes());
-        header_tail.extend_from_slice(&0u64.to_le_bytes()); // entry
-        header_tail.extend_from_slice(&0u64.to_le_bytes()); // phoff
-        header_tail.extend_from_slice(&0u64.to_le_bytes()); // shoff (patched below)
-        header_tail.extend_from_slice(&0u32.to_le_bytes()); // flags
-        header_tail.extend_from_slice(&64u16.to_le_bytes()); // ehsize
-        header_tail.extend_from_slice(&0u16.to_le_bytes()); // phentsize
-        header_tail.extend_from_slice(&0u16.to_le_bytes()); // phnum
-        header_tail.extend_from_slice(&64u16.to_le_bytes()); // shentsize
-        header_tail.extend_from_slice(&3u16.to_le_bytes()); // shnum
-        header_tail.extend_from_slice(&2u16.to_le_bytes()); // shstrndx
+        header_tail.extend_from_slice(&0u64.to_le_bytes());
+        header_tail.extend_from_slice(&0u64.to_le_bytes());
+        header_tail.extend_from_slice(&0u64.to_le_bytes());
+        header_tail.extend_from_slice(&0u32.to_le_bytes());
+        header_tail.extend_from_slice(&64u16.to_le_bytes());
+        header_tail.extend_from_slice(&0u16.to_le_bytes());
+        header_tail.extend_from_slice(&0u16.to_le_bytes());
+        header_tail.extend_from_slice(&64u16.to_le_bytes());
+        header_tail.extend_from_slice(&3u16.to_le_bytes());
+        header_tail.extend_from_slice(&2u16.to_le_bytes());
         bytes.extend_from_slice(&header_tail);
         assert_eq!(bytes.len(), 64);
-        // Note: namesz=4 "GNU\0", descsz=20, type=3
         let note_offset = bytes.len();
         let mut note = Vec::new();
         note.extend_from_slice(&4u32.to_le_bytes());
@@ -1276,14 +1249,11 @@ mod tests {
         note.extend_from_slice(b"GNU\0");
         note.extend_from_slice(&[0xabu8; 20]);
         bytes.extend_from_slice(&note);
-        // shstrtab
         let shstr = b"\0.note.gnu.build-id\0.shstrtab\0";
         let shstr_offset = bytes.len();
         bytes.extend_from_slice(shstr);
         let shoff = bytes.len();
-        // patch e_shoff at 40
         bytes[40..48].copy_from_slice(&(shoff as u64).to_le_bytes());
-        // section headers: null, note, shstrtab
         let sh = |name: u32, ty: u32, offset: u64, size: u64| -> Vec<u8> {
             let mut s = Vec::new();
             s.extend_from_slice(&name.to_le_bytes());
@@ -1305,11 +1275,9 @@ mod tests {
         std::fs::write(&path, &bytes).unwrap();
         let id = read_elf_build_id(&path).unwrap();
         assert_eq!(id, "ab".repeat(20));
-        // Not an ELF.
         let junk = dir.join("junk");
         std::fs::write(&junk, b"hello").unwrap();
         assert_eq!(read_elf_build_id(&junk).unwrap_err(), format!("{} is not an ELF object", junk.display()));
-        // Empty path.
         assert_eq!(read_elf_build_id(Path::new("")).unwrap_err(), "ELF path is empty");
     }
 }

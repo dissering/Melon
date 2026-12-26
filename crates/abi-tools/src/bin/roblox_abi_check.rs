@@ -1,11 +1,3 @@
-//! Rust counterpart of `scripts/roblox_abi_check.py`.
-//!
-//! CLI/exit-status contract (argparse):
-//!   --reference-lib REF --reference-profile REFJSON
-//!   [--reference-compatibility MANIFEST]... --candidate-lib LIB
-//!   [--cache-dir CACHE_DIR]   (default ~/.cache/melon/function_index)
-//! Exit 0 agree, 1 differ or one side failed, 2 both failed or a
-//! preflight AnalyzerError (message `roblox-abi-check: error: ...`).
 
 use std::path::{Path, PathBuf};
 
@@ -53,7 +45,6 @@ fn usage_lines(prog: &str) -> Vec<String> {
     ];
     let prefix = format!("usage: {prog} ");
     let indent = " ".repeat(7 + prog.len() + 1);
-    // argparse HelpFormatter width: terminal columns (COLUMNS env) minus 2.
     let columns: usize = std::env::var("COLUMNS")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -106,7 +97,6 @@ fn print_help(prog: &str) -> ! {
 }
 
 fn is_negative_number(token: &str) -> bool {
-    // argparse: ^-\d+$ or ^-\d*\.\d+$
     let rest = match token.strip_prefix('-') {
         Some(r) => r,
         None => return false,

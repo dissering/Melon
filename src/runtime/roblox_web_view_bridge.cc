@@ -37,7 +37,6 @@ constexpr char kNativeGlInterfaceClass[] =
     "com/roblox/engine/jni/NativeGLInterface";
 constexpr char kConnectionPointerField[] = "a";
 constexpr std::size_t kMaximumPendingHostWindowEvents = 256;
-// Digits of the largest signed 64-bit user id.
 constexpr std::size_t kMaximumRobloxUserIdDigits = 19;
 constexpr std::string_view kBrowserLoginUrl = "https://www.roblox.com/login";
 
@@ -99,8 +98,6 @@ bool IsLoginChallengeUrl(std::string_view url) {
   return false;
 }
 
-// A positive decimal that fits a signed 64-bit integer, without sign, spaces
-// or leading zero.
 bool IsRobloxUserId(std::string_view value) {
   constexpr std::string_view kLargest = "9223372036854775807";
   if (value.empty() || value.size() > kLargest.size() || value[0] == '0') {
@@ -212,7 +209,7 @@ Status ParseOptionalWebViewBoolean(const nlohmann::json& document,
   return Status::Ok();
 }
 
-} // namespace
+}
 
 struct RobloxWebViewBridge::RawCallbackTarget {
   std::mutex mutex;
@@ -493,9 +490,6 @@ Status ParseRobloxPurchaseRobuxNotification(const std::string& json,
   if (json.size() > kMaximumRobloxWebViewJsonBytes || HasControlBytes(json)) {
     return Invalid("Robux notification size is invalid");
   }
-  // The APK ignores this notification's data and always opens the canonical
-  // GlobalDist Robux page. Keeping the payload opaque avoids coupling this
-  // route to incidental JSON fields in one Roblox release.
   request->url = "https://www.roblox.com/upgrades/robux?showHeader=true";
   request->title = "Robux";
   return Status::Ok();
@@ -947,15 +941,6 @@ Status RobloxWebViewBridge::Initialize() {
     return finish_failed_initialization(status);
   }
 
-  // This mirrors the APK WebViewProtocol constructor: its MessageBus request
-  // handler and window subscriptions are installed before the native Android
-  // protocol is initialized. Calling the native initializer earlier loses
-  // messages that it can publish synchronously during startup.
-  // Roblox's Android app start holds a WebViewProtocol handle for the process
-  // lifetime. Without one, the protocol is deleted as soon as each caller
-  // releases it, and page callbacks wait for the next Lua WebView call to
-  // recreate it. Taking it before the native initializer keeps the protocol
-  // that initializer configures.
   if (symbols_.acquire_web_view_protocol != nullptr) {
     if (web_view_protocol_handle_.holder() == nullptr) {
       web_view_protocol_handle_ = symbols_.acquire_web_view_protocol();
@@ -1214,9 +1199,6 @@ Status RobloxWebViewBridge::HandleOwnedMutation(std::string message) {
   if (!status.ok()) {
     return status;
   }
-  // Roblox's Android client applies only visibility and display flags from
-  // mutateWindow, never its URL. Loading it restarted challenge pages while
-  // HUMAN's captcha script was still loading, leaving a blank check.
   request.url.reset();
   status = BeginDispatch();
   if (!status.ok()) {
@@ -1267,17 +1249,11 @@ Status RobloxWebViewBridge::DispatchOpenRequest(
   if (!status.ok()) {
     return status;
   }
-  // Native sign-in must keep the original challenge and its return token so
-  // Roblox can finish the in-app login instead of starting a browser login.
   const bool login_challenge = IsLoginChallengeUrl(request.url);
   const bool browser_login_fallback =
       ProcessEnvironment{}.Get("MELON_NATIVE_LOGIN") == "0" &&
       login_challenge;
   if (login_challenge) {
-    // Roblox can preload challenges with isVisible=false and ask to reveal
-    // them only after the page signals readiness. A failed resource load then
-    // leaves the native login waiting behind an inaccessible host window.
-    // Present verification immediately so it can always be seen and closed.
     request.is_visible = true;
     if (request.title.empty()) {
       request.title = "Roblox verification";
@@ -1386,7 +1362,6 @@ Status RobloxWebViewBridge::DrainHostWindowEvents() {
   if (pending_host_window_events_.empty()) {
     return Status::Ok();
   }
-  // A std::deque allocates when constructed, so make it only when needed.
   std::deque<PendingHostWindowEvent> events;
   events.swap(pending_host_window_events_);
   queue_lock.unlock();
@@ -1442,8 +1417,6 @@ Status RobloxWebViewBridge::DrainHostWindowEvents() {
         break;
       }
       case HostWindowEventType::kStartConversationWithUser: {
-        // A failed send is dropped, not retried: the click that asked for
-        // the conversation is stale by the next drain.
         const Status sent = SendStartConversationEvents(env, event.user_id);
         if (sent.ok()) {
           std::fprintf(stderr,
@@ -1527,8 +1500,6 @@ Status RobloxWebViewBridge::HandleDataModelNotification(JNIEnv* env,
     }
     std::fprintf(stderr,
                  "  [app-shell] LAUNCH_CONVERSATION notification received\n");
-    // The engine is inside its notification callback. The reply is sent from
-    // the next host event drain, as Android posts it to its main thread.
     QueueStartConversation(std::move(user_id));
     return Status::Ok();
   }
@@ -1713,9 +1684,6 @@ Status RobloxWebViewBridge::BroadcastDataModelFocus(JNIEnv *env,
   return CheckJniException(env, "broadcast AppInput DataModel focus event");
 }
 
-// Mirrors the Android app shell's reply to LAUNCH_CONVERSATION: switch the
-// Lua app to its Chat destination, then ask Chat to start the conversation
-// once that app reports ready.
 Status RobloxWebViewBridge::SendStartConversationEvents(
     JNIEnv* env, const std::string& user_id) {
   if (env == nullptr || symbols_.send_app_event_on_game_loaded == nullptr ||
@@ -1801,7 +1769,6 @@ void RobloxWebViewBridge::RawMessageCallback(void *context, JNIEnv *env,
       break;
     case SubscriptionKind::kCloseWindow:
       std::fprintf(stderr, "  [webview] closeWindow event received\n");
-      // The APK callback does not inspect the JSONObject at all.
       status = target->bridge->HandleCloseWindow();
       break;
   }
@@ -1962,5 +1929,5 @@ void RobloxWebViewBridge::HostWindowExited(void *context) {
   bridge->QueueHostWindowEvent(close_event, exit_context->generation);
 }
 
-} // namespace runtime
-} // namespace melon
+}
+}

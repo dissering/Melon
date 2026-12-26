@@ -31,11 +31,9 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include <private/bionic_asm.h>
 
 ENTRY(lrint)
-  // LP32 sizeof(long) == 4.
   movsd     0x4(%esp),%xmm0
   cvtsd2si  %xmm0, %eax
   ret
 END(lrint)
 
-// LP32 sizeof(long double) == sizeof(double).
 ALIAS_SYMBOL(lrintl, lrint);

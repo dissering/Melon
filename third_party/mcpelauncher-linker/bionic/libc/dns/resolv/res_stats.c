@@ -25,16 +25,13 @@
 
 #define DBG 0
 
-/* Calculate the round-trip-time from start time t0 and end time t1. */
 int
 _res_stats_calculate_rtt(const struct timespec* t1, const struct timespec* t0) {
-    // Divide ns by one million to get ms, multiply s by thousand to get ms (obvious)
     long ms0 = t0->tv_sec * 1000 + t0->tv_nsec / 1000000;
     long ms1 = t1->tv_sec * 1000 + t1->tv_nsec / 1000000;
     return (int) (ms1 - ms0);
 }
 
-/* Create a sample for calculating server reachability statistics. */
 void
 _res_stats_set_sample(struct __res_sample* sample, time_t now, int rcode, int rtt)
 {
@@ -46,33 +43,24 @@ _res_stats_set_sample(struct __res_sample* sample, time_t now, int rcode, int rt
     sample->rtt = rtt;
 }
 
-/* Clears all stored samples for the given server. */
 void
 _res_stats_clear_samples(struct __res_stats* stats)
 {
     stats->sample_count = stats->sample_next = 0;
 }
 
-/* Aggregates the reachability statistics for the given server based on on the stored samples. */
 void
 android_net_res_stats_aggregate(struct __res_stats* stats, int* successes, int* errors,
         int* timeouts, int* internal_errors, int* rtt_avg, time_t* last_sample_time)
 {
-    int s = 0;   // successes
-    int e = 0;   // errors
-    int t = 0;   // timouts
-    int ie = 0;  // internal errors
+    int s = 0;
+    int e = 0;
+    int t = 0;
+    int ie = 0;
     long rtt_sum = 0;
     time_t last = 0;
     int rtt_count = 0;
     for (int i = 0 ; i < stats->sample_count ; ++i) {
-        // Treat everything as an error that the code in send_dg() already considers a
-        // rejection by the server, i.e. SERVFAIL, NOTIMP and REFUSED. Assume that NXDOMAIN
-        // and NOTAUTH can actually occur for user queries. NOERROR with empty answer section
-        // is not treated as an error here either. FORMERR seems to sometimes be returned by
-        // some versions of BIND in response to DNSSEC or EDNS0. Whether to treat such responses
-        // as an indication of a broken server is unclear, though. For now treat such responses,
-        // as well as unknown codes as errors.
         switch (stats->samples[i].rcode) {
         case NOERROR:
         case NOTAUTH:
@@ -99,13 +87,11 @@ android_net_res_stats_aggregate(struct __res_stats* stats, int* successes, int* 
     *errors = e;
     *timeouts = t;
     *internal_errors = ie;
-    /* If there was at least one successful sample, calculate average RTT. */
     if (rtt_count) {
         *rtt_avg = rtt_sum / rtt_count;
     } else {
         *rtt_avg = -1;
     }
-    /* If we had at least one sample, populate last sample time. */
     if (stats->sample_count > 0) {
         if (stats->sample_next > 0) {
             last = stats->samples[stats->sample_next - 1].at;
@@ -140,13 +126,8 @@ _res_stats_usable_server(const struct __res_params* params, struct __res_stats* 
                                       success_rate);
             }
             if (success_rate < params->success_threshold) {
-                // evNowTime() is used here instead of time() to stay consistent with the rest of
-                // the code base
                 time_t now = evNowTime().tv_sec;
                 if (now - last_sample_time > params->sample_validity) {
-                    // Note: It might be worth considering to expire old servers after their expiry
-                    // date has been reached, however the code for returning the ring buffer to its
-                    // previous non-circular state would induce additional complexity.
                     if (DBG) {
                         async_safe_format_log(ANDROID_LOG_INFO, "libc",
                             "samples stale, retrying server\n");
@@ -176,8 +157,6 @@ android_net_res_stats_get_usable_servers(const struct __res_params* params,
         }
         usable_servers[ns] = usable;
     }
-    // If there are no usable servers, consider all of them usable.
-    // TODO: Explore other possibilities, such as enabling only the best N servers, etc.
     if (usable_servers_found == 0) {
         for (int ns = 0; ns < nscount; ns++) {
             usable_servers[ns] = true;

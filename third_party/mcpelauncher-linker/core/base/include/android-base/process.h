@@ -37,7 +37,6 @@ class AllPids {
     bool operator==(const PidIterator& other) const { return pid_ == other.pid_; }
     bool operator!=(const PidIterator& other) const { return !(*this == other); }
     long operator*() const { return pid_; }
-    // iterator traits
     using difference_type = pid_t;
     using value_type = pid_t;
     using pointer = const pid_t*;
@@ -56,5 +55,5 @@ class AllPids {
   PidIterator end() { return nullptr; }
 };
 
-}  // namespace base
-}  // namespace android
+}
+}

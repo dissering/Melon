@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The HttpClient compatibility settings live in the Rust
-// client-settings-policies crate (crates/client-settings-policies); this
-// file is the thin C++ wrapper behind the unchanged header API.
 #include "runtime/http_client_policy.h"
 
 #include <string>
@@ -34,7 +31,7 @@ bool MergeWith(const std::string& base, std::string* merged_json,
   return true;
 }
 
-}  // namespace
+}
 
 bool MergeHttpClientSettingsOverrides(std::string_view base_json,
                                       std::string* merged_json,
@@ -48,5 +45,5 @@ bool MergeHttpClientSettingsOverrides(std::string_view base_json,
   return MergeWith(std::string(base_json), merged_json, error);
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

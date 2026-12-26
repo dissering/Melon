@@ -69,14 +69,6 @@
 
 #include "private/bionic_fortify.h"
 
-//
-// For more about FORTIFY see:
-//
-//   https://android-developers.googleblog.com/2017/04/fortify-in-android.html
-//
-//   http://gcc.gnu.org/onlinedocs/gcc/Object-Size-Checking.html
-//   http://gcc.gnu.org/ml/gcc-patches/2004-09/msg02055.html
-//
 
 int __FD_ISSET_chk(int fd, const fd_set* set, size_t set_size) {
   __check_fd_set("FD_ISSET", fd, set_size);
@@ -104,7 +96,6 @@ char* __fgets_chk(char* dst, int supplied_size, FILE* stream, size_t dst_len_fro
 size_t __fread_chk(void* buf, size_t size, size_t count, FILE* stream, size_t buf_size) {
   size_t total;
   if (__predict_false(__size_mul_overflow(size, count, &total))) {
-    // overflow: trigger the error path in fread
     return fread(buf, size, count, stream);
   }
   __check_buffer_access("fread", "write into", total, buf_size);
@@ -114,7 +105,6 @@ size_t __fread_chk(void* buf, size_t size, size_t count, FILE* stream, size_t bu
 size_t __fwrite_chk(const void* buf, size_t size, size_t count, FILE* stream, size_t buf_size) {
   size_t total;
   if (__predict_false(__size_mul_overflow(size, count, &total))) {
-    // overflow: trigger the error path in fwrite
     return fwrite(buf, size, count, stream);
   }
   __check_buffer_access("fwrite", "read from", total, buf_size);
@@ -131,18 +121,15 @@ void* __memchr_chk(const void* s, int c, size_t n, size_t actual_size) {
   return const_cast<void*>(memchr(s, c, n));
 }
 
-// Runtime implementation of __builtin____memmove_chk (used directly by compiler, not in headers).
 extern "C" void* __memmove_chk(void* dst, const void* src, size_t len, size_t dst_len) {
   __check_buffer_access("memmove", "write into", len, dst_len);
   return memmove(dst, src, len);
 }
 
-// memcpy is performance-critical enough that we have assembler __memcpy_chk implementations.
-// This function is used to give better diagnostics than we can easily do from assembler.
-extern "C" void* __memcpy_chk_fail(void* /*dst*/, const void* /*src*/, size_t count, size_t dst_len) {
+extern "C" void* __memcpy_chk_fail(void*  , const void*  , size_t count, size_t dst_len) {
   __check_count("memcpy", "count", count);
   __check_buffer_access("memcpy", "write into", count, dst_len);
-  abort(); // One of the above is supposed to have failed, otherwise we shouldn't have been called.
+  abort();
 }
 
 void* __memrchr_chk(const void* s, int c, size_t n, size_t actual_size) {
@@ -150,12 +137,10 @@ void* __memrchr_chk(const void* s, int c, size_t n, size_t actual_size) {
   return memrchr(const_cast<void *>(s), c, n);
 }
 
-// memset is performance-critical enough that we have assembler __memset_chk implementations.
-// This function is used to give better diagnostics than we can easily do from assembler.
-extern "C" void* __memset_chk_fail(void* /*dst*/, int /*byte*/, size_t count, size_t dst_len) {
+extern "C" void* __memset_chk_fail(void*  , int  , size_t count, size_t dst_len) {
   __check_count("memset", "count", count);
   __check_buffer_access("memset", "write into", count, dst_len);
-  abort(); // One of the above is supposed to have failed, otherwise we shouldn't have been called.
+  abort();
 }
 
 int __poll_chk(pollfd* fds, nfds_t fd_count, int timeout, size_t fds_size) {
@@ -232,24 +217,17 @@ ssize_t __sendto_chk(int socket, const void* buf, size_t len, size_t buflen,
   return sendto(socket, buf, len, flags, dest_addr, addrlen);
 }
 
-// Runtime implementation of __builtin____stpcpy_chk (used directly by compiler, not in headers)..
 extern "C" char* __stpcpy_chk(char* dst, const char* src, size_t dst_len) {
-  // TODO: optimize so we don't scan src twice.
   size_t src_len = strlen(src) + 1;
   __check_buffer_access("stpcpy", "write into", src_len, dst_len);
   return stpcpy(dst, src);
 }
 
-// Runtime implementation of __builtin____stpncpy_chk (used directly by compiler, not in headers).
 extern "C" char* __stpncpy_chk(char* dst, const char* src, size_t len, size_t dst_len) {
   __check_buffer_access("stpncpy", "write into", len, dst_len);
   return stpncpy(dst, src, len);
 }
 
-// This is a variant of __stpncpy_chk, but it also checks to make
-// sure we don't read beyond the end of "src". The code for this is
-// based on the original version of stpncpy, but modified to check
-// how much we read from "src" during the copy operation.
 char* __stpncpy_chk2(char* dst, const char* src, size_t n, size_t dst_len, size_t src_len) {
   __check_buffer_access("stpncpy", "write into", n, dst_len);
   if (n != 0) {
@@ -263,7 +241,6 @@ char* __stpncpy_chk2(char* dst, const char* src, size_t n, size_t dst_len, size_
       }
 
       if ((*d++ = *s++) == 0) {
-        // NUL pad the remaining n-1 bytes.
         while (--n != 0) {
           *d++ = 0;
         }
@@ -275,8 +252,6 @@ char* __stpncpy_chk2(char* dst, const char* src, size_t n, size_t dst_len, size_
   return dst;
 }
 
-// strcat is performance-critical enough that we have assembler __strcat_chk implementations.
-// This function is used to give better diagnostics than we can easily do from assembler.
 extern "C" void __strcat_chk_fail(size_t dst_buf_size) {
   __fortify_fatal("strcat: prevented write past end of %zu-byte buffer", dst_buf_size);
 }
@@ -295,8 +270,6 @@ char* __strchr_chk(const char* p, int ch, size_t s_len) {
   }
 }
 
-// strcpy is performance-critical enough that we have assembler __strcpy_chk implementations.
-// This function is used to give better diagnostics than we can easily do from assembler.
 extern "C" void __strcpy_chk_fail(size_t dst_buf_size) {
   __fortify_fatal("strcpy: prevented write past end of %zu-byte buffer", dst_buf_size);
 }
@@ -314,9 +287,6 @@ size_t __strlcpy_chk(char* dst, const char* src,
 }
 
 size_t __strlen_chk(const char* s, size_t s_len) {
-  // TODO: "prevented" here would be a lie because this strlen can run off the end.
-  // strlen is too important to be expensive, so we wanted to be able to call the optimized
-  // implementation, but I think we need to implement optimized assembler __strlen_chk routines.
   size_t ret = strlen(s);
   if (__predict_false(ret >= s_len)) {
     __fortify_fatal("strlen: detected read past end of buffer");
@@ -324,7 +294,6 @@ size_t __strlen_chk(const char* s, size_t s_len) {
   return ret;
 }
 
-// Runtime implementation of __builtin____strncat_chk (used directly by compiler, not in headers).
 extern "C" char* __strncat_chk(char* dst, const char* src, size_t len, size_t dst_buf_size) {
   if (len == 0) {
     return dst;
@@ -351,16 +320,11 @@ extern "C" char* __strncat_chk(char* dst, const char* src, size_t len, size_t ds
   return dst;
 }
 
-// Runtime implementation of __builtin____strncpy_chk (used directly by compiler, not in headers).
 extern "C" char* __strncpy_chk(char* dst, const char* src, size_t len, size_t dst_len) {
   __check_buffer_access("strncpy", "write into", len, dst_len);
   return strncpy(dst, src, len);
 }
 
-// This is a variant of __strncpy_chk, but it also checks to make
-// sure we don't read beyond the end of "src". The code for this is
-// based on the original version of strncpy, but modified to check
-// how much we read from "src" during the copy operation.
 char* __strncpy_chk2(char* dst, const char* src, size_t n, size_t dst_len, size_t src_len) {
   __check_buffer_access("strncpy", "write into", n, dst_len);
   if (n != 0) {
@@ -374,7 +338,6 @@ char* __strncpy_chk2(char* dst, const char* src, size_t n, size_t dst_len, size_
       }
 
       if ((*d++ = *s++) == 0) {
-        // NUL pad the remaining n-1 bytes.
         while (--n != 0) {
           *d++ = 0;
         }
@@ -408,14 +371,12 @@ mode_t __umask_chk(mode_t mode) {
   return umask(mode);
 }
 
-// Runtime implementation of __builtin____vsnprintf_chk (used directly by compiler, not in headers).
-extern "C" int __vsnprintf_chk(char* dst, size_t supplied_size, int /*flags*/,
+extern "C" int __vsnprintf_chk(char* dst, size_t supplied_size, int  ,
                                size_t dst_len_from_compiler, const char* format, va_list va) {
   __check_buffer_access("vsnprintf", "write into", supplied_size, dst_len_from_compiler);
   return vsnprintf(dst, supplied_size, format, va);
 }
 
-// Runtime implementation of __builtin____snprintf_chk (used directly by compiler, not in headers).
 extern "C" int __snprintf_chk(char* dst, size_t supplied_size, int flags,
                               size_t dst_len_from_compiler, const char* format, ...) {
   va_list va;
@@ -425,20 +386,16 @@ extern "C" int __snprintf_chk(char* dst, size_t supplied_size, int flags,
   return result;
 }
 
-// Runtime implementation of __builtin____vsprintf_chk (used directly by compiler, not in headers).
-extern "C" int __vsprintf_chk(char* dst, int /*flags*/,
+extern "C" int __vsprintf_chk(char* dst, int  ,
                               size_t dst_len_from_compiler, const char* format, va_list va) {
-  // The compiler uses SIZE_MAX to mean "no idea", but our vsnprintf rejects sizes that large.
   int result = vsnprintf(dst,
                          dst_len_from_compiler == SIZE_MAX ? SSIZE_MAX : dst_len_from_compiler,
                          format, va);
 
-  // Try to catch failures after the fact...
   __check_buffer_access("vsprintf", "write into", result + 1, dst_len_from_compiler);
   return result;
 }
 
-// Runtime implementation of __builtin____sprintf_chk (used directly by compiler, not in headers).
 extern "C" int __sprintf_chk(char* dst, int flags, size_t dst_len_from_compiler,
                              const char* format, ...) {
   va_list va;
@@ -458,9 +415,8 @@ ssize_t __write_chk(int fd, const void* buf, size_t count, size_t buf_size) {
 #define __STRCAT_CHK __strcat_chk_generic
 #else
 #define __STRCAT_CHK __strcat_chk
-#endif // RENAME___STRCAT_CHK
+#endif
 
-// Runtime implementation of __builtin____strcat_chk (used directly by compiler, not in headers).
 extern "C" char* __STRCAT_CHK(char* dst, const char* src, size_t dst_buf_size) {
   char* save = dst;
   size_t dst_len = __strlen_chk(dst, dst_buf_size);
@@ -482,26 +438,22 @@ extern "C" char* __STRCAT_CHK(char* dst, const char* src, size_t dst_buf_size) {
 #define __STRCPY_CHK __strcpy_chk_generic
 #else
 #define __STRCPY_CHK __strcpy_chk
-#endif // RENAME___STRCPY_CHK
+#endif
 
-// Runtime implementation of __builtin____strcpy_chk (used directly by compiler, not in headers).
 extern "C" char* __STRCPY_CHK(char* dst, const char* src, size_t dst_len) {
-  // TODO: optimize so we don't scan src twice.
   size_t src_len = strlen(src) + 1;
   __check_buffer_access("strcpy", "write into", src_len, dst_len);
   return strcpy(dst, src);
 }
 
 #if !defined(NO___MEMCPY_CHK)
-// Runtime implementation of __memcpy_chk (used directly by compiler, not in headers).
 extern "C" void* __memcpy_chk(void* dst, const void* src, size_t count, size_t dst_len) {
   __check_count("memcpy", "count", count);
   __check_buffer_access("memcpy", "write into", count, dst_len);
   return memcpy(dst, src, count);
 }
-#endif // NO___MEMCPY_CHK
+#endif
 
-// Runtime implementation of __mempcpy_chk (used directly by compiler, not in headers).
 extern "C" void* __mempcpy_chk(void* dst, const void* src, size_t count, size_t dst_len) {
   __check_count("mempcpy", "count", count);
   __check_buffer_access("mempcpy", "write into", count, dst_len);

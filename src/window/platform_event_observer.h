@@ -13,10 +13,6 @@ namespace window {
 using PlatformEventObserver = void (*)(void* context,
                                        const platform::PlatformEvent& event);
 
-// One process-scoped consumer receives events synchronously from the sole SDL
-// polling loop. Clear and Deactivate remove the observer first, then wait for
-// any callback that already copied it. The callback runs without this gate's
-// mutex and must not synchronously clear its own registration.
 class PlatformEventObserverGate final {
  public:
   bool Activate() {
@@ -99,7 +95,7 @@ class PlatformEventObserverGate final {
   bool active_ = false;
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_PLATFORM_EVENT_OBSERVER_H_
+#endif

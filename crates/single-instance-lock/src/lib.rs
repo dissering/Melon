@@ -1,11 +1,3 @@
-//! Flock-based single-instance lock primitive (Rust port of the acquire
-//! path of src/runtime/single_instance_lock.cc).
-//!
-//! Semantics mirrored exactly from the C++ implementation:
-//! open O_RDWR|O_CREAT|O_CLOEXEC|O_NOFOLLOW 0600, require a regular file
-//! owned by the current uid, fchmod 0600, flock(LOCK_EX|LOCK_NB) with
-//! EINTR retry; EWOULDBLOCK/EAGAIN means already running. Error strings
-//! use the C++ format "<operation> <path>: <strerror>".
 
 use std::ffi::{CStr, CString};
 use std::fs::{File, OpenOptions};
@@ -35,7 +27,6 @@ pub enum AcquireError {
 }
 
 fn errno_text(e: &io::Error) -> String {
-    // io::Error Display appends " (os error N)"; the C++ used strerror().
     let text = e.to_string();
     match text.rfind(" (os error ") {
         Some(at) => text[..at].to_string(),
@@ -80,18 +71,15 @@ pub fn try_acquire(path: &Path) -> Result<i32, AcquireError> {
         }
         let e = io::Error::last_os_error();
         if e.raw_os_error() == Some(4) {
-            continue; // EINTR
+            continue;
         }
         if let Some(code) = e.raw_os_error() {
             if code == 11 || code == 35 {
-                // EWOULDBLOCK / EAGAIN
                 return Err(AcquireError::AlreadyRunning);
             }
         }
         return Err(AcquireError::Error(op_error("cannot acquire instance lock", path, &e)));
     }
-    // Leak the File so the fd stays open for the caller (C++ owns closing
-    // via descriptor_ / destructor close()).
     std::mem::forget(file);
     Ok(fd)
 }
@@ -126,7 +114,6 @@ pub fn release(fd: i32) {
     }
 }
 
-// ------------------------------------------------------------- C ABI ----
 
 #[no_mangle]
 pub extern "C" fn melon_lock_try_acquire(path: *const std::os::raw::c_char, err_out: *mut *mut std::os::raw::c_char) -> i32 {

@@ -1,4 +1,3 @@
-/*	$OpenBSD: ldiv.c,v 1.5 2005/08/08 08:05:36 espie Exp $ */
 /*
  * Copyright (c) 1990 Regents of the University of California.
  * All rights reserved.
@@ -31,14 +30,13 @@
  * SUCH DAMAGE.
  */
 
-#include <stdlib.h>		/* ldiv_t */
+#include <stdlib.h>
 
 ldiv_t
 ldiv(long num, long denom)
 {
 	ldiv_t r;
 
-	/* see div.c for comments */
 
 	r.quot = num / denom;
 	r.rem = num % denom;

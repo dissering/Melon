@@ -66,7 +66,6 @@ time_t time(time_t* t) {
     return vdso_time(t);
   }
 
-  // We can't fallback to the time(2) system call because it doesn't exist for most architectures.
   timeval tv;
   if (gettimeofday(&tv, nullptr) == -1) return -1;
   if (t) *t = tv.tv_sec;
@@ -80,14 +79,12 @@ void __libc_init_vdso(libc_globals* globals) {
   vdso[VDSO_GETTIMEOFDAY] = { VDSO_GETTIMEOFDAY_SYMBOL, nullptr };
   vdso[VDSO_TIME] = { VDSO_TIME_SYMBOL, nullptr };
 
-  // Do we have a vdso?
   uintptr_t vdso_ehdr_addr = getauxval(AT_SYSINFO_EHDR);
   ElfW(Ehdr)* vdso_ehdr = reinterpret_cast<ElfW(Ehdr)*>(vdso_ehdr_addr);
   if (vdso_ehdr == nullptr) {
     return;
   }
 
-  // How many symbols does it have?
   size_t symbol_count = 0;
   ElfW(Shdr)* vdso_shdr = reinterpret_cast<ElfW(Shdr)*>(vdso_ehdr_addr + vdso_ehdr->e_shoff);
   for (size_t i = 0; i < vdso_ehdr->e_shnum; ++i) {
@@ -99,7 +96,6 @@ void __libc_init_vdso(libc_globals* globals) {
     return;
   }
 
-  // Where's the dynamic table?
   ElfW(Addr) vdso_addr = 0;
   ElfW(Dyn)* vdso_dyn = nullptr;
   ElfW(Phdr)* vdso_phdr = reinterpret_cast<ElfW(Phdr)*>(vdso_ehdr_addr + vdso_ehdr->e_phoff);
@@ -114,7 +110,6 @@ void __libc_init_vdso(libc_globals* globals) {
     return;
   }
 
-  // Where are the string and symbol tables?
   const char* strtab = nullptr;
   ElfW(Sym)* symtab = nullptr;
   for (ElfW(Dyn)* d = vdso_dyn; d->d_tag != DT_NULL; ++d) {
@@ -128,7 +123,6 @@ void __libc_init_vdso(libc_globals* globals) {
     return;
   }
 
-  // Are there any symbols we want?
   for (size_t i = 0; i < symbol_count; ++i) {
     for (size_t j = 0; j < VDSO_END; ++j) {
       if (strcmp(vdso[j].name, strtab + symtab[i].st_name) == 0) {

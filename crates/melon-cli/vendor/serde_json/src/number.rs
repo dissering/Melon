@@ -17,7 +17,6 @@ use serde::{forward_to_deserialize_any, Deserialize, Deserializer, Serialize, Se
 #[cfg(feature = "arbitrary_precision")]
 pub(crate) const TOKEN: &str = "$serde_json::private::Number";
 
-/// Represents a JSON number, whether integer or floating point.
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Number {
     n: N,
@@ -27,9 +26,7 @@ pub struct Number {
 #[derive(Copy, Clone)]
 enum N {
     PosInt(u64),
-    /// Always less than zero.
     NegInt(i64),
-    /// Always finite.
     Float(f64),
 }
 
@@ -45,7 +42,6 @@ impl PartialEq for N {
     }
 }
 
-// Implementing Eq is fine since any float values are always finite.
 #[cfg(not(feature = "arbitrary_precision"))]
 impl Eq for N {}
 
@@ -57,9 +53,6 @@ impl Hash for N {
             N::NegInt(i) => i.hash(h),
             N::Float(f) => {
                 if f == 0.0f64 {
-                    // There are 2 zero representations, +0 and -0, which
-                    // compare equal but have different bits. We use the +0 hash
-                    // for both so that hash(+0) == hash(-0).
                     0.0f64.to_bits().hash(h);
                 } else {
                     f.to_bits().hash(h);
@@ -73,11 +66,6 @@ impl Hash for N {
 type N = String;
 
 impl Number {
-    /// Returns true if the `Number` is an integer between `i64::MIN` and
-    /// `i64::MAX`.
-    ///
-    /// For any Number on which `is_i64` returns true, `as_i64` is guaranteed to
-    /// return the integer value.
     pub fn is_i64(&self) -> bool {
         #[cfg(not(feature = "arbitrary_precision"))]
         match self.n {
@@ -89,10 +77,6 @@ impl Number {
         self.as_i64().is_some()
     }
 
-    /// Returns true if the `Number` is an integer between zero and `u64::MAX`.
-    ///
-    /// For any Number on which `is_u64` returns true, `as_u64` is guaranteed to
-    /// return the integer value.
     pub fn is_u64(&self) -> bool {
         #[cfg(not(feature = "arbitrary_precision"))]
         match self.n {
@@ -103,13 +87,6 @@ impl Number {
         self.as_u64().is_some()
     }
 
-    /// Returns true if the `Number` can be represented by f64.
-    ///
-    /// For any Number on which `is_f64` returns true, `as_f64` is guaranteed to
-    /// return the floating point value.
-    ///
-    /// Currently this function returns true if and only if both `is_i64` and
-    /// `is_u64` return false but this is not a guarantee in the future.
     pub fn is_f64(&self) -> bool {
         #[cfg(not(feature = "arbitrary_precision"))]
         match self.n {
@@ -127,8 +104,6 @@ impl Number {
         }
     }
 
-    /// If the `Number` is an integer, represent it as i64 if possible. Returns
-    /// None otherwise.
     pub fn as_i64(&self) -> Option<i64> {
         #[cfg(not(feature = "arbitrary_precision"))]
         match self.n {
@@ -146,8 +121,6 @@ impl Number {
         self.n.parse().ok()
     }
 
-    /// If the `Number` is an integer, represent it as u64 if possible. Returns
-    /// None otherwise.
     pub fn as_u64(&self) -> Option<u64> {
         #[cfg(not(feature = "arbitrary_precision"))]
         match self.n {
@@ -158,7 +131,6 @@ impl Number {
         self.n.parse().ok()
     }
 
-    /// Represents the number as f64 if possible. Returns None otherwise.
     pub fn as_f64(&self) -> Option<f64> {
         #[cfg(not(feature = "arbitrary_precision"))]
         match self.n {
@@ -170,16 +142,6 @@ impl Number {
         self.n.parse::<f64>().ok().filter(|float| float.is_finite())
     }
 
-    /// Converts a finite `f64` to a `Number`. Infinite or NaN values are not JSON
-    /// numbers.
-    ///
-    /// ```
-    /// # use serde_json::Number;
-    /// #
-    /// assert!(Number::from_f64(256.0).is_some());
-    ///
-    /// assert!(Number::from_f64(f64::NAN).is_none());
-    /// ```
     pub fn from_f64(f: f64) -> Option<Number> {
         if f.is_finite() {
             let n = {
@@ -198,8 +160,6 @@ impl Number {
         }
     }
 
-    /// If the `Number` is an integer, represent it as i128 if possible. Returns
-    /// None otherwise.
     pub fn as_i128(&self) -> Option<i128> {
         #[cfg(not(feature = "arbitrary_precision"))]
         match self.n {
@@ -211,8 +171,6 @@ impl Number {
         self.n.parse().ok()
     }
 
-    /// If the `Number` is an integer, represent it as u128 if possible. Returns
-    /// None otherwise.
     pub fn as_u128(&self) -> Option<u128> {
         #[cfg(not(feature = "arbitrary_precision"))]
         match self.n {
@@ -223,15 +181,6 @@ impl Number {
         self.n.parse().ok()
     }
 
-    /// Converts an `i128` to a `Number`. Numbers smaller than i64::MIN or
-    /// larger than u64::MAX can only be represented in `Number` if serde_json's
-    /// "arbitrary_precision" feature is enabled.
-    ///
-    /// ```
-    /// # use serde_json::Number;
-    /// #
-    /// assert!(Number::from_i128(256).is_some());
-    /// ```
     pub fn from_i128(i: i128) -> Option<Number> {
         let n = {
             #[cfg(not(feature = "arbitrary_precision"))]
@@ -252,15 +201,6 @@ impl Number {
         Some(Number { n })
     }
 
-    /// Converts a `u128` to a `Number`. Numbers greater than u64::MAX can only
-    /// be represented in `Number` if serde_json's "arbitrary_precision" feature
-    /// is enabled.
-    ///
-    /// ```
-    /// # use serde_json::Number;
-    /// #
-    /// assert!(Number::from_u128(256).is_some());
-    /// ```
     pub fn from_u128(i: u128) -> Option<Number> {
         let n = {
             #[cfg(not(feature = "arbitrary_precision"))]
@@ -279,30 +219,6 @@ impl Number {
         Some(Number { n })
     }
 
-    /// Returns the JSON representation that this Number was parsed from.
-    ///
-    /// When parsing with serde_json's `arbitrary_precision` feature enabled,
-    /// positive exponents are normalized to include an explicit `+` sign so
-    /// that `1e140` becomes `1e+140`.
-    ///
-    /// For numbers constructed not via parsing, such as by `From<i32>`, returns
-    /// the JSON representation that serde\_json would serialize for this
-    /// number.
-    ///
-    /// ```
-    /// # use serde_json::Number;
-    /// for value in [
-    ///     "7",
-    ///     "12.34",
-    ///     "34e-56789",
-    ///     "0.0123456789000000012345678900000001234567890000123456789",
-    ///     "343412345678910111213141516171819202122232425262728293034",
-    ///     "-343412345678910111213141516171819202122232425262728293031",
-    /// ] {
-    ///     let number: Number = serde_json::from_str(value).unwrap();
-    ///     assert_eq!(number.as_str(), value);
-    /// }
-    /// ```
     #[cfg(feature = "arbitrary_precision")]
     #[cfg_attr(docsrs, doc(cfg(feature = "arbitrary_precision")))]
     pub fn as_str(&self) -> &str {
@@ -339,7 +255,6 @@ impl Number {
     }
 }
 
-/// Not public API. Only tests use this.
 #[cfg(feature = "arbitrary_precision")]
 #[doc(hidden)]
 pub trait NumberTestingExt {

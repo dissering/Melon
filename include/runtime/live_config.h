@@ -25,7 +25,6 @@ struct LiveConfigStamp {
 
 LiveConfigStamp LiveConfigStampOf(const std::filesystem::path& file);
 
-// Take before launch exports settings to the environment, or they outrank saves.
 std::shared_ptr<const Environment> CopyProcessEnvironment();
 
 struct LiveConfigChange {
@@ -51,6 +50,6 @@ class LiveConfigReloader final {
   LiveConfigStamp written_;
 };
 
-}  // namespace melon::runtime
+}
 
 #endif

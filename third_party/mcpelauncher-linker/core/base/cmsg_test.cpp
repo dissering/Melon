@@ -128,7 +128,6 @@ TEST_P(CmsgTest, stream_fd_association) {
     return;
   }
 
-  // fds are associated with the first byte of the write.
   ASSERT_EQ(1, TEMP_FAILURE_RETRY(write(send.get(), "a", 1)));
   ASSERT_EQ(2, SendFileDescriptors(send.get(), "bc", 2, fd1.get()));
   ASSERT_EQ(1, SendFileDescriptors(send.get(), "d", 1, fd2.get()));

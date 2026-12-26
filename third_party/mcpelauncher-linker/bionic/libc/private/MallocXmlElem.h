@@ -24,7 +24,6 @@
 
 class MallocXmlElem {
  public:
-  // Name must be valid throughout lifetime of the object.
   explicit MallocXmlElem(int fd, const char* name,
                          const char* attr_fmt = nullptr, ...) : fd_(fd), name_(name) {
     dprintf(fd_, "<%s", name_);

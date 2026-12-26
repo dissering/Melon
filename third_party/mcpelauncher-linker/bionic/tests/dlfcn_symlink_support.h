@@ -40,4 +40,4 @@ class DlfcnSymlink {
   std::string symlink_path_;
 };
 
-#endif /* __DLFCN_SYMLINK_SUPPORT_H__ */
+#endif

@@ -106,7 +106,7 @@ void Shutdown(void* opaque_context) {
   LogRuntimeStats("shutdown", context);
 }
 
-}  // namespace
+}
 
 Status InstallFmodJniAudioBridge(jnivm::VM* vm) {
   if (vm == nullptr) {
@@ -157,10 +157,8 @@ Status ShutdownFmodJniAudioBridge(jnivm::VM* vm) {
     return Status::Error(StatusCode::kInvalidArgument,
                          "FMOD JNI audio bridge requires a VM");
   }
-  // Clear first: the retained bridge context shuts down all sinks and waits
-  // for borrowed SDL buffers before the main thread releases SDL_INIT_AUDIO.
   vm->ClearFmodAudioDeviceCallbacks();
   return ShutdownSdlAudioSubsystem();
 }
 
-}  // namespace melon::audio
+}

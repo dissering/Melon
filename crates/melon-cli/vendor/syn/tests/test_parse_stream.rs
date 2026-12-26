@@ -36,7 +36,6 @@ fn test_peek_punct() {
 
 #[test]
 fn test_peek_lifetime() {
-    // 'static ;
     let tokens = TokenStream::from_iter([
         TokenTree::Punct(Punct::new('\'', Spacing::Joint)),
         TokenTree::Ident(Ident::new("static", Span::call_site())),
@@ -61,7 +60,6 @@ fn test_peek_lifetime() {
 
 #[test]
 fn test_peek_not_lifetime() {
-    // ' static
     let tokens = TokenStream::from_iter([
         TokenTree::Punct(Punct::new('\'', Spacing::Alone)),
         TokenTree::Ident(Ident::new("static", Span::call_site())),
@@ -105,7 +103,6 @@ fn test_peek_ident() {
 
 #[test]
 fn test_peek_groups() {
-    // pub ( :: ) «∅ ! = ∅» static
     let tokens = TokenStream::from_iter([
         TokenTree::Ident(Ident::new("pub", Span::call_site())),
         TokenTree::Group(Group::new(

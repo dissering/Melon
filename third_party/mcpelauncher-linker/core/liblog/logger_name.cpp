@@ -19,9 +19,7 @@
 
 #include <log/log.h>
 
-/* In the future, we would like to make this list extensible */
 static const char* LOG_NAME[LOG_ID_MAX] = {
-    /* clang-format off */
   [LOG_ID_MAIN] = "main",
   [LOG_ID_RADIO] = "radio",
   [LOG_ID_EVENTS] = "events",
@@ -30,7 +28,6 @@ static const char* LOG_NAME[LOG_ID_MAX] = {
   [LOG_ID_STATS] = "stats",
   [LOG_ID_SECURITY] = "security",
   [LOG_ID_KERNEL] = "kernel",
-    /* clang-format on */
 };
 
 const char* android_log_id_to_name(log_id_t log_id) {

@@ -1,4 +1,3 @@
-/*	$OpenBSD: asm.h,v 1.7 2004/10/20 12:49:15 pefo Exp $ */
 
 /*
  * Copyright (c) 2001-2002 Opsycon AB  (www.opsycon.se / www.opsycon.com)
@@ -35,10 +34,10 @@
 #define __bionic_asm_custom_entry(f) .ent f
 #define __bionic_asm_custom_end(f) .end f
 
-#define	_MIPS_ISA_MIPS1	1	/* R2000/R3000 */
-#define	_MIPS_ISA_MIPS2	2	/* R4000/R6000 */
-#define	_MIPS_ISA_MIPS3	3	/* R4000 */
-#define	_MIPS_ISA_MIPS4	4	/* TFP (R1x000) */
+#define	_MIPS_ISA_MIPS1	1
+#define	_MIPS_ISA_MIPS2	2
+#define	_MIPS_ISA_MIPS3	3
+#define	_MIPS_ISA_MIPS4	4
 #define	_MIPS_ISA_MIPS5 5
 #define	_MIPS_ISA_MIPS32 6
 #define	_MIPS_ISA_MIPS64 7
@@ -51,9 +50,6 @@
 	ABICALLS
 #endif
 
-/*
- * Define how to access unaligned data word
- */
 #define LWLO    lwl
 #define LWHI    lwr
 #define	SWLO	swl
@@ -63,9 +59,6 @@
 #define	SDLO	sdl
 #define	SDHI	sdr
 
-/*
- *  Define programming environment for ABI.
- */
 #if defined(ABICALLS) && !defined(_KERNEL) && !defined(_STANDALONE)
 
 #if (_MIPS_SIM == _ABIO32) || (_MIPS_SIM == _ABI32)
@@ -96,41 +89,38 @@
 
 #define	MKFSIZ(narg,locals) (((narg+locals)*REGSZ+31)&(~31))
 
-#else /* defined(ABICALLS) && !defined(_KERNEL) */
+#else
 
 #define	NARGSAVE	4
 #define	SETUP_GP
 #define	SAVE_GP(x)
 
-#define	ALIGNSZ		16	/* Stack layout alignment */
+#define	ALIGNSZ		16
 #define	FRAMESZ(sz)	(((sz) + (ALIGNSZ-1)) & ~(ALIGNSZ-1))
 
 #endif
 
-/*
- *  Basic register operations based on selected ISA
- */
 #if (_MIPS_ISA == _MIPS_ISA_MIPS1 || _MIPS_ISA == _MIPS_ISA_MIPS2 || _MIPS_ISA == _MIPS_ISA_MIPS32)
-#define REGSZ		4	/* 32 bit mode register size */
-#define LOGREGSZ	2	/* log rsize */
+#define REGSZ		4
+#define LOGREGSZ	2
 #define	REG_S	sw
 #define	REG_L	lw
-#define	CF_SZ		24	/* Call frame size */
-#define	CF_ARGSZ	16	/* Call frame arg size */
-#define	CF_RA_OFFS	20	/* Call ra save offset */
+#define	CF_SZ		24
+#define	CF_ARGSZ	16
+#define	CF_RA_OFFS	20
 #endif
 
 #if (_MIPS_ISA == _MIPS_ISA_MIPS3 || _MIPS_ISA == _MIPS_ISA_MIPS4 || _MIPS_ISA == _MIPS_ISA_MIPS64)
-#define REGSZ		8	/* 64 bit mode register size */
-#define LOGREGSZ	3	/* log rsize */
+#define REGSZ		8
+#define LOGREGSZ	3
 #define	REG_S	sd
 #define	REG_L	ld
-#define	CF_SZ		48	/* Call frame size (multiple of ALIGNSZ) */
-#define	CF_ARGSZ	32	/* Call frame arg size */
-#define	CF_RA_OFFS	40	/* Call ra save offset */
+#define	CF_SZ		48
+#define	CF_ARGSZ	32
+#define	CF_RA_OFFS	40
 #endif
 
-#define REGSZ_FP	 8	/* 64 bit FP register size */
+#define REGSZ_FP	 8
 
 #ifndef __LP64__
 #define	PTR_L		lw
@@ -158,11 +148,6 @@
 #define	PTR_VAL		.dword
 #endif
 
-/*
- * LEAF(x, fsize)
- *
- *	Declare a leaf routine.
- */
 #define LEAF(x, fsize)		\
 	.align	3;		\
 	.globl x;		\
@@ -172,11 +157,6 @@ x: ;				\
 	.frame $sp, fsize, $ra;	\
 	SETUP_GP		\
 
-/*
- * NON_LEAF(x)
- *
- *	Declare a non-leaf routine (a routine that makes other C calls).
- */
 #define NON_LEAF(x, fsize, retpc) \
 	.align	3;		\
 	.globl x;		\

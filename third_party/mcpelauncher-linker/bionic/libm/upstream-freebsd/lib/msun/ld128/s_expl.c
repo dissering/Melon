@@ -31,9 +31,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/ld128/s_expl.c 336545 2018-07-20 12:42:24Z bde $");
 
-/*
- * ld128 version of s_expl.c.  See ../ld80/s_expl.c for most comments.
- */
 
 #include <float.h>
 
@@ -42,7 +39,6 @@ __FBSDID("$FreeBSD: head/lib/msun/ld128/s_expl.c 336545 2018-07-20 12:42:24Z bde
 #include "math_private.h"
 #include "k_expl.h"
 
-/* XXX Prevent compilers from erroneously constant folding these: */
 static const volatile long double
 huge = 0x1p10000L,
 tiny = 0x1p-10000L;
@@ -51,10 +47,7 @@ static const long double
 twom10000 = 0x1p-10000L;
 
 static const long double
-/* log(2**16384 - 0.5) rounded towards zero: */
-/* log(2**16384 - 0.5 + 1) rounded towards zero for expm1l() is the same: */
 o_threshold =  11356.523406294143949491931077970763428L,
-/* log(2**(-16381-64-1)) rounded towards zero: */
 u_threshold = -11433.462743336297878837243843452621503L;
 
 long double
@@ -67,22 +60,21 @@ expl(long double x)
 
 	DOPRINT_START(&x);
 
-	/* Filter out exceptional cases. */
 	u.e = x;
 	hx = u.xbits.expsign;
 	ix = hx & 0x7fff;
-	if (ix >= BIAS + 13) {		/* |x| >= 8192 or x is NaN */
+	if (ix >= BIAS + 13) {
 		if (ix == BIAS + LDBL_MAX_EXP) {
-			if (hx & 0x8000)  /* x is -Inf or -NaN */
+			if (hx & 0x8000)
 				RETURNP(-1 / x);
-			RETURNP(x + x);	/* x is +Inf or +NaN */
+			RETURNP(x + x);
 		}
 		if (x > o_threshold)
 			RETURNP(huge * huge);
 		if (x < u_threshold)
 			RETURNP(tiny * tiny);
-	} else if (ix < BIAS - 114) {	/* |x| < 0x1p-114 */
-		RETURN2P(1, x);		/* 1 with inexact iff x != 0 */
+	} else if (ix < BIAS - 114) {
+		RETURN2P(1, x);
 	}
 
 	ENTERI();
@@ -91,8 +83,6 @@ expl(long double x)
 	__k_expl(x, &hi, &lo, &k);
 	t = SUM2P(hi, lo);
 
-	/* Scale by 2**k. */
-	/* XXX sparc64 multiplication is so slow that scalbnl() is faster. */
 	if (k >= LDBL_MIN_EXP) {
 		if (k == LDBL_MAX_EXP)
 			RETURNI(t * 2 * 0x1p16383L);
@@ -104,42 +94,11 @@ expl(long double x)
 	}
 }
 
-/*
- * Our T1 and T2 are chosen to be approximately the points where method
- * A and method B have the same accuracy.  Tang's T1 and T2 are the
- * points where method A's accuracy changes by a full bit.  For Tang,
- * this drop in accuracy makes method A immediately less accurate than
- * method B, but our larger INTERVALS makes method A 2 bits more
- * accurate so it remains the most accurate method significantly
- * closer to the origin despite losing the full bit in our extended
- * range for it.
- *
- * Split the interval [T1, T2] into two intervals [T1, T3] and [T3, T2].
- * Setting T3 to 0 would require the |x| < 0x1p-113 condition to appear
- * in both subintervals, so set T3 = 2**-5, which places the condition
- * into the [T1, T3] interval.
- *
- * XXX we now do this more to (partially) balance the number of terms
- * in the C and D polys than to avoid checking the condition in both
- * intervals.
- *
- * XXX these micro-optimizations are excessive.
- */
 static const double
-T1 = -0.1659,				/* ~-30.625/128 * log(2) */
-T2 =  0.1659,				/* ~30.625/128 * log(2) */
+T1 = -0.1659,
+T2 =  0.1659,
 T3 =  0.03125;
 
-/*
- * Domain [-0.1659, 0.03125], range ~[2.9134e-44, 1.8404e-37]:
- * |(exp(x)-1-x-x**2/2)/x - p(x)| < 2**-122.03
- *
- * XXX none of the long double C or D coeffs except C10 is correctly printed.
- * If you re-print their values in %.35Le format, the result is always
- * different.  For example, the last 2 digits in C3 should be 59, not 67.
- * 67 is apparently from rounding an extra-precision value to 36 decimal
- * places.
- */
 static const long double
 C3  =  1.66666666666666666666666666666666667e-1L,
 C4  =  4.16666666666666666666666666666666645e-2L,
@@ -153,24 +112,13 @@ C11 =  2.50521083854417203619031960151253944e-8L,
 C12 =  2.08767569878679576457272282566520649e-9L,
 C13 =  1.60590438367252471783548748824255707e-10L;
 
-/*
- * XXX this has 1 more coeff than needed.
- * XXX can start the double coeffs but not the double mults at C10.
- * With my coeffs (C10-C17 double; s = best_s):
- * Domain [-0.1659, 0.03125], range ~[-1.1976e-37, 1.1976e-37]:
- * |(exp(x)-1-x-x**2/2)/x - p(x)| ~< 2**-122.65
- */
 static const double
-C14 =  1.1470745580491932e-11,		/*  0x1.93974a81dae30p-37 */
-C15 =  7.6471620181090468e-13,		/*  0x1.ae7f3820adab1p-41 */
-C16 =  4.7793721460260450e-14,		/*  0x1.ae7cd18a18eacp-45 */
-C17 =  2.8074757356658877e-15,		/*  0x1.949992a1937d9p-49 */
-C18 =  1.4760610323699476e-16;		/*  0x1.545b43aabfbcdp-53 */
+C14 =  1.1470745580491932e-11,
+C15 =  7.6471620181090468e-13,
+C16 =  4.7793721460260450e-14,
+C17 =  2.8074757356658877e-15,
+C18 =  1.4760610323699476e-16;
 
-/*
- * Domain [0.03125, 0.1659], range ~[-2.7676e-37, -1.0367e-38]:
- * |(exp(x)-1-x-x**2/2)/x - p(x)| < 2**-121.44
- */
 static const long double
 D3  =  1.66666666666666666666666666666682245e-1L,
 D4  =  4.16666666666666666666666666634228324e-2L,
@@ -184,18 +132,11 @@ D11 =  2.50521083855084570046480450935267433e-8L,
 D12 =  2.08767569819738524488686318024854942e-9L,
 D13 =  1.60590442297008495301927448122499313e-10L;
 
-/*
- * XXX this has 1 more coeff than needed.
- * XXX can start the double coeffs but not the double mults at D11.
- * With my coeffs (D11-D16 double):
- * Domain [0.03125, 0.1659], range ~[-1.1980e-37, 1.1980e-37]:
- * |(exp(x)-1-x-x**2/2)/x - p(x)| ~< 2**-122.65
- */
 static const double
-D14 =  1.1470726176204336e-11,		/*  0x1.93971dc395d9ep-37 */
-D15 =  7.6478532249581686e-13,		/*  0x1.ae892e3D16fcep-41 */
-D16 =  4.7628892832607741e-14,		/*  0x1.ad00Dfe41feccp-45 */
-D17 =  3.0524857220358650e-15;		/*  0x1.D7e8d886Df921p-49 */
+D14 =  1.1470726176204336e-11,
+D15 =  7.6478532249581686e-13,
+D16 =  4.7628892832607741e-14,
+D17 =  3.0524857220358650e-15;
 
 long double
 expm1l(long double x)
@@ -209,27 +150,19 @@ expm1l(long double x)
 
 	DOPRINT_START(&x);
 
-	/* Filter out exceptional cases. */
 	u.e = x;
 	hx = u.xbits.expsign;
 	ix = hx & 0x7fff;
-	if (ix >= BIAS + 7) {		/* |x| >= 128 or x is NaN */
+	if (ix >= BIAS + 7) {
 		if (ix == BIAS + LDBL_MAX_EXP) {
-			if (hx & 0x8000)  /* x is -Inf or -NaN */
+			if (hx & 0x8000)
 				RETURNP(-1 / x - 1);
-			RETURNP(x + x);	/* x is +Inf or +NaN */
+			RETURNP(x + x);
 		}
 		if (x > o_threshold)
 			RETURNP(huge * huge);
-		/*
-		 * expm1l() never underflows, but it must avoid
-		 * unrepresentable large negative exponents.  We used a
-		 * much smaller threshold for large |x| above than in
-		 * expl() so as to handle not so large negative exponents
-		 * in the same way as large ones here.
-		 */
-		if (hx & 0x8000)	/* x <= -128 */
-			RETURN2P(tiny, -1);	/* good for x < -114ln2 - eps */
+		if (hx & 0x8000)
+			RETURN2P(tiny, -1);
 	}
 
 	ENTERI();
@@ -239,8 +172,7 @@ expm1l(long double x)
 		dx = x;
 
 		if (x < T3) {
-			if (ix < BIAS - 113) {	/* |x| < 0x1p-113 */
-				/* x (rounded) with inexact if x != 0: */
+			if (ix < BIAS - 113) {
 				RETURNPI(x == 0 ? x :
 				    (0x1p200 * x + fabsl(x)) * 0x1p-200);
 			}
@@ -267,7 +199,6 @@ expm1l(long double x)
 			RETURN2PI(x, hx2_lo + q + hx2_hi);
 	}
 
-	/* Reduce x to (k*ln2 + endpoint[n2] + r1 + r2). */
 	fn = rnint((double)x * INV_L);
 	n = irint(fn);
 	n2 = (unsigned)n % INTERVALS;
@@ -276,15 +207,10 @@ expm1l(long double x)
 	r2 = fn * -L2;
 	r = r1 + r2;
 
-	/* Prepare scale factor. */
 	v.e = 1;
 	v.xbits.expsign = BIAS + k;
 	twopk = v.e;
 
-	/*
-	 * Evaluate lower terms of
-	 * expl(endpoint[n2] + r1 + r2) = tbl[n2] * expl(r1 + r2).
-	 */
 	dr = r;
 	q = r2 + r * r * (A2 + r * (A3 + r * (A4 + r * (A5 + r * (A6 +
 	    dr * (A7 + dr * (A8 + dr * (A9 + dr * A10))))))));

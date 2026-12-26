@@ -1,11 +1,5 @@
-// Adapted from https://github.com/Alexhuszagh/rust-lexical.
 
-//! Utilities to calculate exponents.
 
-/// Convert usize into i32 without overflow.
-///
-/// This is needed to ensure when adjusting the exponent relative to
-/// the mantissa we do not overflow for comically-long exponents.
 #[inline]
 fn into_i32(value: usize) -> i32 {
     if value > i32::MAX as usize {
@@ -15,11 +9,7 @@ fn into_i32(value: usize) -> i32 {
     }
 }
 
-// EXPONENT CALCULATION
 
-// Calculate the scientific notation exponent without overflow.
-//
-// For example, 0.1 would be -1, and 10 would be 1 in base 10.
 #[inline]
 pub(crate) fn scientific_exponent(
     exponent: i32,
@@ -35,11 +25,6 @@ pub(crate) fn scientific_exponent(
     }
 }
 
-// Calculate the mantissa exponent without overflow.
-//
-// Remove the number of digits that contributed to the mantissa past
-// the dot, and add the number of truncated digits from the mantissa,
-// to calculate the scaling factor for the mantissa from a raw exponent.
 #[inline]
 pub(crate) fn mantissa_exponent(exponent: i32, fraction_digits: usize, truncated: usize) -> i32 {
     if fraction_digits > truncated {

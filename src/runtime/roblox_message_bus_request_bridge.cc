@@ -16,7 +16,6 @@ Status CheckJni(JNIEnv* env) {
   return Unavailable("MessageBus JNI operation failed");
 }
 
-// JNI local references are never retained across callback invocations.
 struct LocalString {
   JNIEnv* env;
   jstring value;
@@ -30,7 +29,7 @@ struct LocalString {
   }
 };
 
-}  // namespace
+}
 
 struct RobloxMessageBusRequestBridge::State {
   struct Endpoint {
@@ -89,7 +88,6 @@ struct RobloxMessageBusRequestBridge::State {
     } finish{state};
 
     const auto response = state->handler(env, message, endpoint->method);
-    // Request bodies and correlation IDs must never be logged.
     std::fprintf(stderr, "  [messagebus] %s method=%s result=%s transport=%s\n",
                  state->protocol_name.c_str(),
                  state->methods[endpoint->method].c_str(), response.outcome,
@@ -102,8 +100,6 @@ struct RobloxMessageBusRequestBridge::State {
       std::fprintf(stderr, "  [messagebus] response allocation failed\n");
       return;
     }
-    // The APK publishes the legacy response even for the newer async API,
-    // then resolves the individual request by its opaque response ID.
     state->symbols.publish_response(env, state->bus, state->protocol,
                                     method.value, body.value, response.code,
                                     telemetry.value);
@@ -243,8 +239,7 @@ Status RobloxMessageBusRequestBridge::ShutdownLocked() {
   JNIEnv* env = nullptr;
   Status status = environment_.Acquire(&env);
   if (!status.ok())
-    return status;  // Keep roots for a later shutdown retry.
-  // Clear any exception from partially failed initialization before cleanup.
+    return status;
   const Status pending = CheckJni(env);
   if (!pending.ok())
     status = pending;
@@ -289,5 +284,5 @@ Status RobloxMessageBusRequestBridge::ShutdownLocked() {
   return status;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

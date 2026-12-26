@@ -2,7 +2,6 @@
 
 use serde_json::{json, Deserializer, Value};
 
-// Rustfmt issue https://github.com/rust-lang-nursery/rustfmt/issues/2740
 #[rustfmt::skip]
 macro_rules! test_stream {
     ($data:expr, $ty:ty, |$stream:ident| $test:block) => {

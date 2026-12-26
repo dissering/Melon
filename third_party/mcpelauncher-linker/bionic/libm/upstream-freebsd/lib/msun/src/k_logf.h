@@ -12,16 +12,12 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/*
- * Float version of k_log.h.  See the latter for most comments.
- */
 
 static const float
-/* |(log(1+s)-log(1-s))/s - Lg(s)| < 2**-34.24 (~[-4.95e-11, 4.97e-11]). */
-Lg1 =      0xaaaaaa.0p-24,	/* 0.66666662693 */
-Lg2 =      0xccce13.0p-25,	/* 0.40000972152 */
-Lg3 =      0x91e9ee.0p-25,	/* 0.28498786688 */
-Lg4 =      0xf89e26.0p-26;	/* 0.24279078841 */
+Lg1 =      0xaaaaaa.0p-24,
+Lg2 =      0xccce13.0p-25,
+Lg3 =      0x91e9ee.0p-25,
+Lg4 =      0xf89e26.0p-26;
 
 static inline float
 k_log1pf(float f)

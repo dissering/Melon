@@ -10,8 +10,6 @@
 
 namespace {
 
-// Bionic encodes the signed count in bits 31:1 and a process-shared flag in
-// bit 0. Waiters park while the count is -1 (all value bits set, shared=0).
 constexpr unsigned kSemValueMask = 0xfffffffeu;
 constexpr unsigned kSemValueShift = 1u;
 constexpr unsigned kSemOne = 1u << kSemValueShift;
@@ -65,7 +63,7 @@ int SemInc(unsigned* count) {
   return SemValue(old_value);
 }
 
-}  // namespace
+}
 
 extern "C" {
 
@@ -124,4 +122,4 @@ int melon_bionic_sem_post(sem_t* semaphore) {
   return 0;
 }
 
-}  // extern "C"
+}

@@ -19,7 +19,6 @@ static int volatile g_initialization_order_code;
 
 void (*g_fini_callback)(const char*) = nullptr;
 
-// These two function are called by local group's constructors and destructors
 extern "C" void record_init(int digit) {
   g_initialization_order_code = g_initialization_order_code*10 + digit;
 }
@@ -28,7 +27,6 @@ extern "C" void record_fini(const char* s) {
   g_fini_callback(s);
 }
 
-// these 2 functions are used by the test
 extern "C" int get_init_order_number() {
   return g_initialization_order_code;
 }

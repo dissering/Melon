@@ -112,7 +112,6 @@ std::string TraceEventFields(const platform::PlatformEventPayload& payload) {
                   e->repeat ? " repeat" : "");
   } else if (std::holds_alternative<platform::TextInputEvent>(payload) ||
              std::holds_alternative<platform::TextEditingEvent>(payload)) {
-    // Typed text stays out of logs.
     std::snprintf(buffer, sizeof(buffer), "text");
   } else if (const auto* e =
                  std::get_if<platform::MouseMotionEvent>(&payload)) {
@@ -167,7 +166,7 @@ platform::SurfaceCoordinateTransform CoordinateTransform(
           viewport.pixel_height, viewport.density_scale};
 }
 
-}  // namespace
+}
 
 AndroidKeyMapping MapSdlKeyToAndroid(uint32_t sdl_scancode,
                                      uint32_t sdl_key) {
@@ -410,7 +409,6 @@ int32_t MapSdlMouseButtonToRoblox(uint8_t sdl_button) {
     case SDL_BUTTON_RIGHT:
       return 1;
     case SDL_BUTTON_MIDDLE:
-      // MouseButton3 is index 2, not BUTTON_TERTIARY (4) minus one.
       return 2;
     case SDL_BUTTON_X1:
       return 7;
@@ -565,8 +563,6 @@ RobloxInputDispatchResult RobloxInputRouter::HandleEventLocked(
   if (const auto* focus =
           std::get_if<platform::WindowFocusEvent>(&event.payload)) {
     if (!focus->focused && snapshot_.focused) {
-      // Keep any focused TextBox: clipboard managers and emoji pickers take
-      // window focus briefly and then paste or type back into it.
       Status status = ReleasePressedInputsLocked(true);
       snapshot_.focused = false;
       if (!status.ok()) {
@@ -639,7 +635,6 @@ RobloxInputDispatchResult RobloxInputRouter::HandleEventLocked(
   }
   if (const auto* key = std::get_if<platform::KeyEvent>(&event.payload)) {
     RobloxTextEditResult text_result = text_editor_.HandleKey(*key);
-    // Roblox saw this key go down before the TextBox took focus.
     const bool releases_held_key =
         !key->pressed &&
         FindKeyIteratorLocked(key->scancode) != active_keys_.end();
@@ -713,12 +708,6 @@ RobloxInputDispatchResult RobloxInputRouter::HandleMouseMotionLocked(
   const float delta_x = transform.HostLogicalToGuestX(event.delta_x);
   const float delta_y = transform.HostLogicalToGuestY(event.delta_y);
 
-  // The pointer holds its captured position while the delta passes through, so
-  // a long camera turn neither parks the reported position at the viewport edge
-  // nor swallows the reversal. Roblox draws its cursor at the held position
-  // when the capture ends, which matches where the host pointer is warped.
-  // Capture is read from the event, not inferred: only X11 zeroes the absolute
-  // coordinates, while Wayland reports a position that accumulates the deltas.
   if (event.relative || (event.x == 0.0f && event.y == 0.0f &&
                          (delta_x != 0.0f || delta_y != 0.0f))) {
     HoldPointerLocked(transform);
@@ -730,9 +719,6 @@ RobloxInputDispatchResult RobloxInputRouter::HandleMouseMotionLocked(
     pointer_anchored_ = true;
   }
 
-  // Raw mouse reports the host's own delta, skipping the guest-surface scale
-  // that otherwise changes look sensitivity when the desktop display scale and
-  // the window's pixel density disagree. The position stays in guest units.
   const float reported_delta_x = raw_mouse_ ? event.delta_x : delta_x;
   const float reported_delta_y = raw_mouse_ ? event.delta_y : delta_y;
 
@@ -759,9 +745,6 @@ RobloxInputDispatchResult RobloxInputRouter::HandleMouseButtonLocked(
       CoordinateTransform(snapshot_.viewport);
   const float max_x = std::max(0.0F, transform.guest_width() - 1.0F);
   const float max_y = std::max(0.0F, transform.guest_height() - 1.0F);
-  // Button events during pointer capture must not move the held position.
-  // Their coordinates are zeroed on X11 and drifted on Wayland, so the capture
-  // flag decides.
   if (!event.relative && (event.x > 0.0f || event.y > 0.0f)) {
     mouse_x_ = std::clamp(transform.HostLogicalToGuestX(event.x), 0.0f, max_x);
     mouse_y_ = std::clamp(transform.HostLogicalToGuestY(event.y), 0.0f, max_y);
@@ -771,7 +754,6 @@ RobloxInputDispatchResult RobloxInputRouter::HandleMouseButtonLocked(
   }
   const float clamped_x = mouse_x_;
   const float clamped_y = mouse_y_;
-  // Let Roblox decide whether a click releases TextBox focus.
   Status status = sink_.mouse_button(sink_.context, clamped_x, clamped_y,
                                      event.pressed, roblox_button);
   if (status.ok()) {
@@ -797,9 +779,6 @@ RobloxInputDispatchResult RobloxInputRouter::HandleMouseWheelLocked(
   }
   const platform::SurfaceCoordinateTransform transform =
       CoordinateTransform(snapshot_.viewport);
-  // Wheel events during pointer capture must not move the held position.
-  // Their coordinates are zeroed on X11 and drifted on Wayland, so the capture
-  // flag decides.
   if (!event.relative && (event.mouse_x > 0.0f || event.mouse_y > 0.0f)) {
     const float max_x = std::max(0.0F, transform.guest_width() - 1.0F);
     const float max_y = std::max(0.0F, transform.guest_height() - 1.0F);
@@ -1083,5 +1062,5 @@ RobloxInputDispatchResult RobloxInputRouter::NativeResultLocked(
   return Result(RobloxInputDispatchState::kDispatched, kind);
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

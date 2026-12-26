@@ -1,6 +1,3 @@
-/* s_finitef.c -- float version of s_finite.c.
- * Conversion to float by Ian Lance Taylor, Cygnus Support, ian@cygnus.com.
- */
 
 /*
  * ====================================================
@@ -16,10 +13,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/*
- * finitef(x) returns 1 is x is finite, else 0;
- * no branching!
- */
 
 #include "math.h"
 #include "math_private.h"

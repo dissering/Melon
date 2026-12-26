@@ -141,7 +141,7 @@ window::TextInputArea ToTextInputArea(const jnivm::RobloxTextBoxInfo& info) {
   return area;
 }
 
-}  // namespace
+}
 
 class ProductionTextInputBackend final
     : public RobloxTextInputJniBridgeBackend {
@@ -273,10 +273,6 @@ struct RobloxTextInputJniBridge::State {
     return true;
   }
 
-  // A duplicate show callback can arrive before SDL drains the first one.
-  // Treat it as the latest snapshot of the same focus request instead of
-  // constructing two editor generations. Any replace callbacks already
-  // queued behind that show are older than the new authoritative snapshot.
   bool CoalescePendingShowLocked(
       const jnivm::RobloxTextInputShowRequest& request,
       const jnivm::RobloxTextBoxInfo& effective_info) {
@@ -348,15 +344,10 @@ struct RobloxTextInputJniBridge::State {
           (same_handle || !request.show_native_input);
       bool inherited_geometry = false;
       if (!HasUsableGeometry(effective_info) && can_reuse_active_geometry) {
-        // Roblox 2.725 reports one logical focus through both
-        // NativeGLJavaInterface and EngineJavaCallback2. A non-native refresh
-        // changes the engine handle but retains the shared RbxKeyboard view.
         PreserveGeometry(active_geometry, &effective_info);
         inherited_geometry = true;
       } else if (!HasUsableGeometry(effective_info) &&
                  request.show_native_input && !same_handle) {
-        // A new native editor with no rectangle must not borrow the previous
-        // TextBox position. A later property callback may supply real bounds.
         active_geometry = {};
         has_active_geometry = false;
       }
@@ -473,11 +464,6 @@ struct RobloxTextInputJniBridge::State {
     commands.push_back(std::move(command));
   }
 
-  // NativeTextBoxInfo can change without an EngineJavaCallback2 property
-  // notification when an ancestor GUI moves or the surface changes size.
-  // Android's RbxKeyboard follows that layout; keep the host overlay attached
-  // by polling only while a TextBox owns focus. Unchanged snapshots are
-  // discarded before they reach SDL or the rasterizer.
   void AppendGeometryRefresh(std::deque<Command>* pending) {
     if (pending == nullptr) {
       return;
@@ -562,8 +548,6 @@ struct RobloxTextInputJniBridge::State {
   }
 
   bool Drain() {
-    // Idle pumps have nothing to do. Return before making the deque below,
-    // which allocates when constructed.
     if (!applied_active) {
       std::lock_guard<std::mutex> lock(mutex);
       if (commands.empty() && terminal_error.empty()) {
@@ -588,9 +572,6 @@ struct RobloxTextInputJniBridge::State {
       return CompleteTerminalOnMainThread("queue");
     }
 
-    // RbxKeyboard hides its own editor after Enter/Escape. The native side
-    // need not echo hideKeyboard, so reconcile the host editor before polling
-    // properties or replaying delayed text updates from that focus session.
     if (applied_active &&
         !backend->IsTextFocusSessionActive(applied_generation)) {
       const uint64_t ended_generation = applied_generation;
@@ -804,9 +785,6 @@ struct RobloxTextInputJniBridge::State {
     return success;
   }
 
-  // Returns false exactly once so the event owner records the transition.
-  // The terminal Status remains latched for readiness/shutdown, but later
-  // pumps become successful no-ops instead of producing one line per frame.
   bool CompleteTerminalOnMainThread(const char* stage) {
     if (terminal_cleanup_completed) {
       return true;
@@ -939,9 +917,6 @@ Status RobloxTextInputJniBridge::CreateForTesting(
                          "unable to allocate text-input bridge");
   }
 
-  // Reserve the exclusive main-thread callback before mutating either the VM
-  // binding or the global SDL text-input owner. A failed registration must not
-  // clear or disable an existing owner's state during local RAII destruction.
   if (!backend->RegisterMainThreadPump(&State::MainThreadPumpCallback,
                                        state.get())) {
     return Status::Error(StatusCode::kFailedPrecondition,
@@ -977,5 +952,5 @@ Status RobloxTextInputJniBridge::Shutdown() {
   return state_ == nullptr ? Status::Ok() : state_->CompletionStatus();
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

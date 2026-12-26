@@ -16,11 +16,9 @@ std::string_view InstallKindName(InstallKind kind);
 struct InstallMethod {
   InstallKind kind = InstallKind::kSource;
   std::filesystem::path appimage;
-  // The system package owning the executable; only "melon" is a release.
   std::string package;
   std::string distro_version;
   bool self_update = false;
-  // What the user runs instead, when Melon cannot update itself.
   std::string command;
   std::string reason;
 };
@@ -31,7 +29,6 @@ struct InstallProbe {
   bool flatpak = false;
   std::string os_id;
   std::string os_version_id;
-  // `manager` is pacman, dpkg or rpm; nullopt when it owns no package there.
   std::function<std::optional<std::string>(std::string_view manager,
                                            const std::filesystem::path& path)>
       owner;
@@ -43,6 +40,6 @@ InstallMethod DetectInstallMethod(const InstallProbe& probe);
 
 InstallProbe SystemInstallProbe();
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_MELON_INSTALL_METHOD_H_
+#endif

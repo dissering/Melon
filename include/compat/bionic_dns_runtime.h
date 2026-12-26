@@ -10,9 +10,6 @@
 namespace melon {
 namespace compat {
 
-// Android x86-64 orders ai_canonname before ai_addr, unlike glibc. Keep the
-// guest layout explicit so DNS results never cross the ABI boundary as a host
-// addrinfo.
 struct BionicAddressInfo {
   int ai_flags = 0;
   int ai_family = 0;
@@ -26,24 +23,20 @@ struct BionicAddressInfo {
 
 constexpr int kBionicAddressInfoNameNotFound = 8;
 
-// Matches only upload infrastructure embedded in the supported Roblox
-// payloads (plus Backtrace's public service suffix). Ordinary Roblox API,
-// asset, auth, and game-session hosts are outside this policy.
 bool IsBlockedCrashReportUploadHost(std::string_view host) noexcept;
 
 int BionicGetAddressInfo(const char* node, const char* service,
                          const BionicAddressInfo* hints,
                          BionicAddressInfo** result) noexcept;
 void BionicFreeAddressInfo(BionicAddressInfo* info) noexcept;
-// Translates Bionic NI_* bits to glibc's and glibc EAI_* codes to Bionic's.
 int HostNameInfoFlags(int bionic_flags) noexcept;
 int BionicGetNameInfo(const sockaddr* address, socklen_t address_length,
                       char* host, socklen_t host_length, char* service,
                       socklen_t service_length, int flags) noexcept;
 hostent* BionicGetHostByName(const char* name) noexcept;
 
-}  // namespace compat
-}  // namespace melon
+}
+}
 
 extern "C" {
 
@@ -58,6 +51,6 @@ int melon_bionic_getnameinfo(const sockaddr* address,
                                 socklen_t service_length, int flags);
 hostent* melon_bionic_gethostbyname(const char* name);
 
-}  // extern "C"
+}
 
-#endif  // MELON_COMPAT_BIONIC_DNS_RUNTIME_H_
+#endif

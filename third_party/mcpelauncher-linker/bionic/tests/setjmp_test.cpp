@@ -26,7 +26,7 @@ TEST(setjmp, setjmp_smoke) {
   jmp_buf jb;
   if ((value = setjmp(jb)) == 0) {
     longjmp(jb, 123);
-    FAIL(); // Unreachable.
+    FAIL();
   } else {
     ASSERT_EQ(123, value);
   }
@@ -37,7 +37,7 @@ TEST(setjmp, _setjmp_smoke) {
   jmp_buf jb;
   if ((value = _setjmp(jb)) == 0) {
     _longjmp(jb, 456);
-    FAIL(); // Unreachable.
+    FAIL();
   } else {
     ASSERT_EQ(456, value);
   }
@@ -48,7 +48,7 @@ TEST(setjmp, sigsetjmp_0_smoke) {
   sigjmp_buf jb;
   if ((value = sigsetjmp(jb, 0)) == 0) {
     siglongjmp(jb, 789);
-    FAIL(); // Unreachable.
+    FAIL();
   } else {
     ASSERT_EQ(789, value);
   }
@@ -59,13 +59,12 @@ TEST(setjmp, sigsetjmp_1_smoke) {
   sigjmp_buf jb;
   if ((value = sigsetjmp(jb, 0)) == 0) {
     siglongjmp(jb, 0xabc);
-    FAIL(); // Unreachable.
+    FAIL();
   } else {
     ASSERT_EQ(0xabc, value);
   }
 }
 
-// Two distinct signal sets.
 struct SigSets {
   SigSets() : one(MakeSigSet(0)), two(MakeSigSet(1)) {
   }
@@ -74,7 +73,6 @@ struct SigSets {
     sigset64_t ss;
     sigemptyset64(&ss);
     sigaddset64(&ss, SIGUSR1 + offset);
-    // TIMER_SIGNAL.
     sigaddset64(&ss, __SIGRTMIN);
     sigaddset64(&ss, SIGRTMIN + offset);
     return ss;
@@ -96,14 +94,13 @@ void AssertSigmaskEquals(const sigset64_t& expected) {
 TEST(setjmp, _setjmp_signal_mask) {
   SignalMaskRestorer smr;
 
-  // _setjmp/_longjmp do not save/restore the signal mask.
   SigSets ss;
   sigprocmask64(SIG_SETMASK, &ss.one, nullptr);
   jmp_buf jb;
   if (_setjmp(jb) == 0) {
     sigprocmask64(SIG_SETMASK, &ss.two, nullptr);
     _longjmp(jb, 1);
-    FAIL(); // Unreachable.
+    FAIL();
   } else {
     AssertSigmaskEquals(ss.two);
   }
@@ -112,22 +109,17 @@ TEST(setjmp, _setjmp_signal_mask) {
 TEST(setjmp, setjmp_signal_mask) {
   SignalMaskRestorer smr;
 
-  // setjmp/longjmp do save/restore the signal mask on bionic, but not on glibc.
-  // This is a BSD versus System V historical accident. POSIX leaves the
-  // behavior unspecified, so any code that cares needs to use sigsetjmp.
   SigSets ss;
   sigprocmask64(SIG_SETMASK, &ss.one, nullptr);
   jmp_buf jb;
   if (setjmp(jb) == 0) {
     sigprocmask64(SIG_SETMASK, &ss.two, nullptr);
     longjmp(jb, 1);
-    FAIL(); // Unreachable.
+    FAIL();
   } else {
 #if defined(__BIONIC__)
-    // bionic behaves like BSD and does save/restore the signal mask.
     AssertSigmaskEquals(ss.one);
 #else
-    // glibc behaves like System V and doesn't save/restore the signal mask.
     AssertSigmaskEquals(ss.two);
 #endif
   }
@@ -136,14 +128,13 @@ TEST(setjmp, setjmp_signal_mask) {
 TEST(setjmp, sigsetjmp_0_signal_mask) {
   SignalMaskRestorer smr;
 
-  // sigsetjmp(0)/siglongjmp do not save/restore the signal mask.
   SigSets ss;
   sigprocmask64(SIG_SETMASK, &ss.one, nullptr);
   sigjmp_buf sjb;
   if (sigsetjmp(sjb, 0) == 0) {
     sigprocmask64(SIG_SETMASK, &ss.two, nullptr);
     siglongjmp(sjb, 1);
-    FAIL(); // Unreachable.
+    FAIL();
   } else {
     AssertSigmaskEquals(ss.two);
   }
@@ -152,14 +143,13 @@ TEST(setjmp, sigsetjmp_0_signal_mask) {
 TEST(setjmp, sigsetjmp_1_signal_mask) {
   SignalMaskRestorer smr;
 
-  // sigsetjmp(1)/siglongjmp does save/restore the signal mask.
   SigSets ss;
   sigprocmask64(SIG_SETMASK, &ss.one, nullptr);
   sigjmp_buf sjb;
   if (sigsetjmp(sjb, 1) == 0) {
     sigprocmask64(SIG_SETMASK, &ss.two, nullptr);
     siglongjmp(sjb, 1);
-    FAIL(); // Unreachable.
+    FAIL();
   } else {
     AssertSigmaskEquals(ss.one);
   }
@@ -196,7 +186,6 @@ TEST(setjmp, sigsetjmp_1_signal_mask) {
     EXPECT_EQ(12.0, GET_FREG(12)); EXPECT_EQ(13.0, GET_FREG(13)); \
     EXPECT_EQ(14.0, GET_FREG(14)); EXPECT_EQ(15.0, GET_FREG(15));
 #else
-/* The other architectures don't save/restore fp registers. */
 #define SET_FREGS
 #define CLEAR_FREGS
 #define CHECK_FREGS
@@ -209,7 +198,7 @@ TEST(setjmp, setjmp_fp_registers) {
   if ((value = setjmp(jb)) == 0) {
     CLEAR_FREGS;
     longjmp(jb, 123);
-    FAIL(); // Unreachable.
+    FAIL();
   } else {
     ASSERT_EQ(123, value);
     CHECK_FREGS;
@@ -236,17 +225,14 @@ TEST(setjmp, setjmp_cookie) {
   ASSERT_EQ(0, value);
 
 #if defined(__mips__) && !defined(__LP64__)
-  // round address to 8-byte boundry
   uintptr_t jb_aligned = reinterpret_cast<uintptr_t>(jb) & ~7L;
   long* sigflag = reinterpret_cast<long*>(jb_aligned) + __JB_SIGFLAG;
 #else
   long* sigflag = reinterpret_cast<long*>(jb) + __JB_SIGFLAG;
 #endif
 
-  // Make sure there's actually a cookie.
   EXPECT_NE(0, *sigflag & ~1);
 
-  // Wipe it out
   *sigflag &= 1;
   EXPECT_DEATH(longjmp(jb, 0), "");
 }
@@ -256,7 +242,6 @@ TEST(setjmp, setjmp_cookie_checksum) {
   int value = setjmp(jb);
 
   if (value == 0) {
-    // Flip a bit.
     reinterpret_cast<long*>(jb)[1] ^= 1;
 
     EXPECT_DEATH(longjmp(jb, 1), "checksum mismatch");

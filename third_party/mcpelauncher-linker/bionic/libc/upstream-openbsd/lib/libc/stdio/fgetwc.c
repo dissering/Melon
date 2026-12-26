@@ -1,5 +1,3 @@
-/*	$OpenBSD: fgetwc.c,v 1.6 2015/12/24 19:55:39 schwarze Exp $	*/
-/* $NetBSD: fgetwc.c,v 1.3 2003/03/07 07:11:36 tshiozak Exp $ */
 
 /*-
  * Copyright (c)2001 Citrus Project,
@@ -49,7 +47,6 @@ __fgetwc_unlock(FILE *fp)
 		return WEOF;
 	}
 
-	/* if there're ungetwc'ed wchars, use them */
 	if (wcio->wcio_ungetwc_inbuf) {
 		wc = wcio->wcio_ungetwc_buf[--wcio->wcio_ungetwc_inbuf];
 

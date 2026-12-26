@@ -82,7 +82,6 @@ __BIONIC_FENV_INLINE int fegetexceptflag(fexcept_t* __flagp, int __excepts) {
 __BIONIC_FENV_INLINE int fesetexceptflag(const fexcept_t* __flagp, int __excepts) {
   fexcept_t __fcsr;
   fegetenv(&__fcsr);
-  /* Ensure that flags are all legal */
   __excepts &= FE_ALL_EXCEPT;
   __fcsr &= ~__excepts;
   __fcsr |= *__flagp & __excepts;
@@ -93,9 +92,7 @@ __BIONIC_FENV_INLINE int fesetexceptflag(const fexcept_t* __flagp, int __excepts
 __BIONIC_FENV_INLINE int feraiseexcept(int __excepts) {
   fexcept_t __fcsr;
   fegetenv(&__fcsr);
-  /* Ensure that flags are all legal */
   __excepts &= FE_ALL_EXCEPT;
-  /* Cause bit needs to be set as well for generating the exception*/
   __fcsr |= __excepts | (__excepts << FCSR_CAUSE_SHIFT);
   fesetenv(&__fcsr);
   return 0;

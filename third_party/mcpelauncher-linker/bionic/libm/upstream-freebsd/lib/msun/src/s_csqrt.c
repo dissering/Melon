@@ -35,7 +35,6 @@ __FBSDID("$FreeBSD: head/lib/msun/src/s_csqrt.c 336488 2018-07-19 15:04:10Z bde 
 
 #include "math_private.h"
 
-/* For avoiding overflow for components >= DBL_MAX / (1 + sqrt(2)). */
 #define	THRESH	0x1.a827999fcef32p+1022
 
 double complex
@@ -47,39 +46,26 @@ csqrt(double complex z)
 	a = creal(z);
 	b = cimag(z);
 
-	/* Handle special cases. */
 	if (z == 0)
 		return (CMPLX(0, b));
 	if (isinf(b))
 		return (CMPLX(INFINITY, b));
 	if (isnan(a)) {
-		t = (b - b) / (b - b);	/* raise invalid if b is not a NaN */
-		return (CMPLX(a + 0.0L + t, a + 0.0L + t)); /* NaN + NaN i */
+		t = (b - b) / (b - b);
+		return (CMPLX(a + 0.0L + t, a + 0.0L + t));
 	}
 	if (isinf(a)) {
-		/*
-		 * csqrt(inf + NaN i)  = inf +  NaN i
-		 * csqrt(inf + y i)    = inf +  0 i
-		 * csqrt(-inf + NaN i) = NaN +- inf i
-		 * csqrt(-inf + y i)   = 0   +  inf i
-		 */
 		if (signbit(a))
 			return (CMPLX(fabs(b - b), copysign(a, b)));
 		else
 			return (CMPLX(a, copysign(b - b, b)));
 	}
 	if (isnan(b)) {
-		t = (a - a) / (a - a);	/* raise invalid */
-		return (CMPLX(b + 0.0L + t, b + 0.0L + t)); /* NaN + NaN i */
+		t = (a - a) / (a - a);
+		return (CMPLX(b + 0.0L + t, b + 0.0L + t));
 	}
 
-	/* Scale to avoid overflow. */
 	if (fabs(a) >= THRESH || fabs(b) >= THRESH) {
-		/*
-		 * Don't scale a or b if this might give (spurious)
-		 * underflow.  Then the unscaled value is an equivalent
-		 * infinitesmal (or 0).
-		 */
 		if (fabs(a) >= 0x1p-1020)
 			a *= 0.25;
 		if (fabs(b) >= 0x1p-1020)
@@ -89,14 +75,12 @@ csqrt(double complex z)
 		scale = 1;
 	}
 
-	/* Scale to reduce inaccuracies when both components are denormal. */
 	if (fabs(a) < 0x1p-1022 && fabs(b) < 0x1p-1022) {
 		a *= 0x1p54;
 		b *= 0x1p54;
 		scale = 0x1p-27;
 	}
 
-	/* Algorithm 312, CACM vol 10, Oct 1967. */
 	if (a >= 0) {
 		t = sqrt((a + hypot(a, b)) * 0.5);
 		rx = scale * t;

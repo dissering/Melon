@@ -43,7 +43,6 @@ void DeferredTeardown::PostConcurrent(std::function<void()> work) {
     work();
     std::lock_guard<std::mutex> done(mutex_);
     --concurrent_;
-    // Notified under the lock so the destructor cannot free them first.
     ready_.notify_all();
     idle_.notify_all();
   }).detach();
@@ -67,8 +66,6 @@ bool DeferredTeardown::WaitIdleFor(std::chrono::milliseconds timeout) {
 void DeferredTeardown::Run() {
   std::unique_lock<std::mutex> lock(mutex_);
   for (;;) {
-    // Queued work waits for earlier concurrent work, so a device is never
-    // destroyed while one of its swapchains still is.
     ready_.wait(lock, [this] {
       return (stopping_ && queue_.empty()) ||
              (!queue_.empty() && concurrent_ == 0);

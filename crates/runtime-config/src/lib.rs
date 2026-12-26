@@ -1,9 +1,3 @@
-//! RuntimeConfig construction from the process environment.
-//! Rust port of src/runtime/runtime_config.cc: FromEnvironment plus the
-//! proxy/deadzone/graphics-backend helpers. The C++ RuntimeConfig class
-//! and header are unchanged; the .cc assigns fields from the JSON this
-//! crate returns. Environment access goes through a callback so the
-//! variable list lives in exactly one place (here).
 
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_void};
@@ -34,7 +28,6 @@ impl Env<'_> {
     }
 }
 
-// ------------------------------------------------------------ helpers --
 
 fn legacy_enabled(env: &Env, name: &str) -> bool {
     matches!(env.get(name), Some(v) if !v.is_empty() && v != "0")
@@ -56,9 +49,6 @@ fn input_enabled(value: Option<&str>) -> Option<bool> {
     value.map(|v| v == "on" || v == "1" || v == "true")
 }
 
-/// std::strtol prefix parse (base 10): skips leading whitespace, takes
-/// an optional sign and digit run, ignores trailing junk. Returns the
-/// saturated long value and whether any digit was consumed.
 fn strtol_prefix(value: &str) -> (i64, bool) {
     let bytes = value.as_bytes();
     let mut i = 0;
@@ -96,13 +86,11 @@ fn read_positive_int(value: Option<&str>, default: i32) -> i32 {
     }
     let (parsed, any) = strtol_prefix(v);
     if !any || parsed == i64::MAX || parsed == i64::MIN || parsed <= 0 || parsed > i32::MAX as i64 {
-        // ERANGE saturation also lands here (strtol returns LONG_MAX).
         return default;
     }
     parsed as i32
 }
 
-/// std::from_chars for i32: optional '-', digits, full consumption.
 fn parse_from_chars_i32(value: &str) -> Option<i32> {
     let bytes = value.as_bytes();
     if bytes.is_empty() {
@@ -138,15 +126,13 @@ fn parse_server_history_limit(value: &str) -> Option<i32> {
 
 pub fn graphics_backend_code(value: &str) -> i32 {
     match value {
-        "" | "auto" => 0, // kAuto
-        // System EGL/GLES, including Zink (Mesa OpenGL ES on Vulkan).
-        "system" | "gles" | "opengl" | "zink" | "opengl-zink" => 1, // kSystem
-        // Direct Vulkan, including Lavapipe (Mesa software Vulkan).
+        "" | "auto" => 0,
+        "system" | "gles" | "opengl" | "zink" | "opengl-zink" => 1,
         "vulkan" | "native-vulkan" | "direct-vulkan" | "lavapipe"
-        | "vulkan-lavapipe" | "software-vulkan" => 2, // kVulkan
+        | "vulkan-lavapipe" | "software-vulkan" => 2,
         "angle-vulkan" => 3,
         "angle-swiftshader" => 4,
-        _ => 5, // kUnknown
+        _ => 5,
     }
 }
 
@@ -169,7 +155,7 @@ fn canonical_device(name: &str) -> &str {
 pub struct DeviceProfile {
     pub name: String,
     pub cache_key: String,
-    pub device_class: i32, // 0 pc, 1 mobile, 2 console
+    pub device_class: i32,
     pub platform_name: String,
     pub display_name: String,
     pub manufacturer: String,
@@ -225,7 +211,6 @@ fn find_device_profile(name: &str) -> Option<DeviceProfile> {
 }
 
 fn custom_cache_key(profile: &DeviceProfile) -> String {
-    // FNV-1a variant from BuildCustomDeviceProfileCacheKey.
     let mut hash: u64 = 14695981039346656037;
     let mut consume = |hash: &mut u64, value: &str| {
         for byte in value.bytes() {
@@ -247,7 +232,6 @@ fn custom_cache_key(profile: &DeviceProfile) -> String {
     format!("{}-custom-{hash:016x}", profile.name)
 }
 
-// --------------------------------------------------------------- proxy --
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct NetworkProxy {
@@ -337,10 +321,6 @@ pub fn build_network_proxy_url(proxy: &NetworkProxy, include_credentials: bool) 
 }
 
 
-// ------------------------------------------- local policy parse helpers --
-// Replicated from crates/performance-policy and crates/frame-rate-policy
-// (see Cargo.toml note on staticlib symbol collisions). Semantics are
-// identical to those crates' parse_policy / parse_frame_rate.
 
 fn detect_physical_core_count() -> i32 {
     extern "C" {
@@ -394,10 +374,6 @@ struct PerfParse {
 }
 
 fn perf_parse(memory_limit_mb: &str, game_mode: &str) -> PerfParse {
-    // Mirrors performance-policy::parse_policy with forced-best values:
-    // multithreaded rendering and physics throughput always on, memory
-    // cap always 0, GameMode always auto; validity flags still computed
-    // from the supplied text.
     let memory_limit_valid = {
         let parsed = if !memory_limit_mb.is_empty()
             && memory_limit_mb.bytes().all(|b| b.is_ascii_digit())
@@ -419,8 +395,6 @@ fn perf_parse(memory_limit_mb: &str, game_mode: &str) -> PerfParse {
     }
 }
 
-/// Mirrors frame-rate-policy::parse_frame_rate. Returns (mode, fixed_fps)
-/// with modes 0 unmanaged, 1 display, 2 fixed, 3 unlimited, 4 invalid.
 fn frame_rate_parse(value: &str) -> (i32, i32) {
     if value.is_empty() || value == "-1" {
         return (0, 0);
@@ -437,7 +411,6 @@ fn frame_rate_parse(value: &str) -> (i32, i32) {
     }
 }
 
-// ---------------------------------------------------------- FromEnvironment --
 
 const VR_OPTION_VARIABLES: &[&str] = &[
     "MELON_VR_RUNTIME",
@@ -485,9 +458,8 @@ pub fn from_environment(env: &Env, bundled_discord_app_id: &str) -> serde_json::
     let headless = legacy_enabled(env, "MELON_HEADLESS");
     put(&mut out, "headless", serde_json::json!(headless));
 
-    // VR enable/mode resolution.
     let mut vr_enabled = false;
-    let mut vr_mode = 0i32; // kOff
+    let mut vr_mode = 0i32;
     let mut vr_valid = true;
     if let Some(enabled) = env.get("MELON_VR_ENABLED") {
         vr_enabled = read_boolean(Some(&enabled), false, &mut vr_valid);
@@ -525,7 +497,6 @@ pub fn from_environment(env: &Env, bundled_discord_app_id: &str) -> serde_json::
     };
     put(&mut out, "server_history", serde_json::json!(server_history));
 
-    // Device profile selection.
     let configured_device = env.get("MELON_DEVICE_PROFILE");
     let has_explicit_device = matches!(&configured_device, Some(v) if !v.is_empty());
     let legacy_playability = env.get("MELON_DESKTOP_PLAYABILITY");
@@ -548,8 +519,6 @@ pub fn from_environment(env: &Env, bundled_discord_app_id: &str) -> serde_json::
     let found_profile = find_device_profile(&selected_device);
     let mut device_profile_valid = found_profile.is_some();
     let mut profile = found_profile.unwrap_or_else(|| device_profiles()[0].clone());
-    // Input capabilities start from the profile unless the legacy
-    // playability switch (without an explicit device) drives them.
     let (mut touch, mut mouse, mut keyboard) = if !has_legacy_playability || has_explicit_device {
         (profile.touch_enabled, profile.mouse_enabled, profile.keyboard_enabled)
     } else {
@@ -571,7 +540,6 @@ pub fn from_environment(env: &Env, bundled_discord_app_id: &str) -> serde_json::
             deadzone = p;
         }
     }
-    // Device profile field overrides (short-circuit like the C++ && chain).
     let mut customized = false;
     let overrides: [(&str, usize, fn(&mut DeviceProfile) -> &mut String); 8] = [
         ("MELON_DEVICE_PLATFORM_NAME", 128, |p| &mut p.platform_name),
@@ -598,9 +566,6 @@ pub fn from_environment(env: &Env, bundled_discord_app_id: &str) -> serde_json::
             *target = value;
         }
     }
-    // NOTE: the C++ initializes device_profile_valid_ before overrides as
-    // (profile found) && chain; a not-found profile keeps the default
-    // profile values but valid=false and no overrides are applied.
     if customized && device_profile_valid {
         profile.cache_key = custom_cache_key(&profile);
     }
@@ -657,7 +622,6 @@ pub fn from_environment(env: &Env, bundled_discord_app_id: &str) -> serde_json::
     put(&mut out, "vr_options", serde_json::Value::Array(vr_options));
     put(&mut out, "vsync_mode", serde_json::json!(env.get_or("MELON_VSYNC", "auto")));
 
-    // strtol-prefix reads for render size (no full-consume requirement).
     let render_dim = |name: &str| -> i32 {
         let text = env.get_or(name, "0");
         let (value, any) = strtol_prefix(&text);
@@ -673,9 +637,6 @@ pub fn from_environment(env: &Env, bundled_discord_app_id: &str) -> serde_json::
         let text = env.get_or("MELON_QUALITY_LEVEL", "0");
         let (value, any) = strtol_prefix(&text);
         let consumed_all = {
-            // *quality_end == '\0' : digits consumed the whole string
-            // (strtol also skips leading whitespace/sign; replicate by
-            // checking the suffix after the numeric prefix is empty).
             let bytes = text.as_bytes();
             let mut i = 0;
             while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r') { i += 1; }
@@ -700,9 +661,6 @@ pub fn from_environment(env: &Env, bundled_discord_app_id: &str) -> serde_json::
         &env.get_or("MELON_MEMORY_LIMIT_MB", "0"),
         &env.get_or("MELON_GAMEMODE", "auto"),
     );
-    // Forced-best values mirror performance-policy::parse_policy: the
-    // multithreaded/physics/game-mode inputs are validated in the
-    // runtime-config-file layer; here only validity flags carry over.
     put(&mut out, "performance", serde_json::json!({
         "multithreaded_rendering": true,
         "physical_core_count": performance.physical_core_count,
@@ -739,7 +697,6 @@ pub fn from_environment(env: &Env, bundled_discord_app_id: &str) -> serde_json::
     };
     put(&mut out, "ca_bundle", serde_json::json!({"present": ca_present, "path": ca_path, "valid": ca_valid}));
 
-    // Discord RPC.
     let mut discord_booleans_valid = true;
     let rb = |name: &str, default: bool, valid: &mut bool| {
         read_boolean(env.get(name).as_deref(), default, valid)
@@ -834,7 +791,6 @@ fn read_network_proxy(env: &Env) -> Option<NetworkProxy> {
     )
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -916,12 +872,6 @@ pub extern "C" fn melon_rc_free_string(p: *mut c_char) {
 }
 
 
-// ------------------------------------------- resolved validity + export --
-//
-// Port of the Resolve() validity chain and the Export*Environment
-// assignment plans from runtime_config_file.cc. Input is the same JSON
-// shape from_environment() produces (the C++ wrapper rebuilds it from
-// the RuntimeConfig getters). Error strings and assignment order match.
 
 fn cfg_bool(cfg: &serde_json::Value, key: &str, default: bool) -> bool {
     cfg.get(key).and_then(|v| v.as_bool()).unwrap_or(default)
@@ -1026,13 +976,11 @@ fn frame_rate_value(policy: &serde_json::Value) -> String {
 fn on_off(b: bool) -> &'static str { if b { "on" } else { "off" } }
 fn one_zero(b: bool) -> &'static str { if b { "1" } else { "0" } }
 
-/// Returns (error, assignments, unsets). Assignments apply in order.
 pub fn export_plan(cfg: &serde_json::Value) -> (String, Vec<(String, String)>, Vec<String>) {
     let mut assignments: Vec<(String, String)> = Vec::new();
     let mut unsets: Vec<String> = Vec::new();
     let perf = cfg.get("performance").cloned().unwrap_or(serde_json::Value::Null);
     let perf_bool = |key: &str| perf.get(key).and_then(|v| v.as_bool()).unwrap_or(false);
-    // Pre-checks, in the C++ order.
     let prechecks: [(bool, &str); 10] = [
         (cfg_bool(cfg, "vr_valid", true), "cannot export an invalid VR configuration"),
         ((0..=7680).contains(&cfg_i64(cfg, "render_width"))
@@ -1247,8 +1195,6 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
 
-    // Test Env backed by a BTreeMap through the same fn-pointer shape the
-    // FFI uses: get copies out a CString the free fn releases.
     unsafe extern "C" fn map_get(name: *const c_char, ctx: *mut c_void) -> *mut c_char {
         let map = unsafe { &*(ctx as *const BTreeMap<String, String>) };
         let key = unsafe { CStr::from_ptr(name) }.to_string_lossy().to_string();
@@ -1311,7 +1257,7 @@ mod tests {
         assert_eq!(v["input_touch"], false);
         assert_eq!(v["input_mouse"], true);
         assert_eq!(v["frame_rate"]["mode"], 0);
-        assert_eq!(v["vr_frame_rate"]["mode"], 3); // unlimited
+        assert_eq!(v["vr_frame_rate"]["mode"], 3);
         assert_eq!(v["discord_rpc"]["application_id"], "1549428231927500843");
         assert_eq!(v["discord_rpc_valid"], true);
         assert_eq!(v["roblox_http_user_agent"], "Roblox/WinInet");
@@ -1329,7 +1275,7 @@ mod tests {
         assert_eq!(v["vr_mode"], 2);
         assert_eq!(v["vr_valid"], true);
         let v = from_map(&[("MELON_VR_MODE", "on"), ("MELON_VR_ENABLED", "off")]);
-        assert_eq!(v["vr_enabled"], false); // ENABLED wins
+        assert_eq!(v["vr_enabled"], false);
         assert_eq!(v["vr_mode"], 0);
     }
 
@@ -1339,16 +1285,12 @@ mod tests {
         assert_eq!(v["device_profile"]["name"], "mobile-pixel-7");
         assert_eq!(v["input_touch"], true);
         assert_eq!(v["input_mouse"], false);
-        // Legacy playability off selects mobile profile but does NOT copy
-        // its input caps (legacy precedence quirk).
         let v = from_map(&[("MELON_DESKTOP_PLAYABILITY", "0")]);
         assert_eq!(v["device_profile"]["name"], "mobile-pixel-7");
         assert_eq!(v["input_touch"], false);
         assert_eq!(v["input_mouse"], true);
-        // Explicit touch mode still applies afterward.
         let v = from_map(&[("MELON_DESKTOP_PLAYABILITY", "0"), ("MELON_TOUCH_MODE", "on")]);
         assert_eq!(v["input_touch"], true);
-        // Unknown device: invalid, default profile retained.
         let v = from_map(&[("MELON_DEVICE_PROFILE", "toaster")]);
         assert_eq!(v["device_profile_valid"], false);
         assert_eq!(v["device_profile"]["name"], "pc-windows-11");
@@ -1365,7 +1307,6 @@ mod tests {
         let key1 = v["device_profile"]["cache_key"].as_str().unwrap().to_string();
         assert!(key1.starts_with("pc-windows-11-custom-"), "key: {key1}");
         assert_eq!(key1.len(), "pc-windows-11-custom-".len() + 16);
-        // Invalid override value invalidates and stops the chain.
         let v = from_map(&[
             ("MELON_DEVICE_NAME", "Ok"),
             ("MELON_DEVICE_BRAND", ""),
@@ -1378,18 +1319,15 @@ mod tests {
 
     #[test]
     fn strtol_quirks() {
-        // ReadPositiveInt: trailing junk ignored (strtol prefix).
         let v = from_map(&[("MELON_WIN_WIDTH", "640abc"), ("MELON_WIN_HEIGHT", " 800")]);
         assert_eq!(v["window_width"], 640);
         assert_eq!(v["window_height"], 800);
         let v = from_map(&[("MELON_WIN_WIDTH", "-5"), ("MELON_WIN_HEIGHT", "0")]);
         assert_eq!(v["window_width"], 1280);
         assert_eq!(v["window_height"], 720);
-        // Render dims: prefix parse, range-checked, junk tolerated.
         let v = from_map(&[("MELON_RENDER_WIDTH", "1280"), ("MELON_RENDER_HEIGHT", "99999")]);
         assert_eq!(v["render_width"], 1280);
         assert_eq!(v["render_height"], 0);
-        // Quality requires full consumption.
         let v = from_map(&[("MELON_QUALITY_LEVEL", "7"), ("MELON_CONTROLLER_DEADZONE", "12")]);
         assert_eq!(v["quality_level"], 7);
         assert_eq!(v["input_deadzone"], 12);
@@ -1410,7 +1348,7 @@ mod tests {
         assert_eq!(v["discord_rpc_valid"], false);
         let v = from_map(&[("MELON_DISCORD_RPC_ENABLED", "maybe")]);
         assert_eq!(v["discord_rpc_valid"], false);
-        assert_eq!(v["discord_rpc"]["enabled"], true); // default retained
+        assert_eq!(v["discord_rpc"]["enabled"], true);
     }
 
     #[test]
@@ -1477,7 +1415,7 @@ mod tests {
         let mut c = default_config();
         mutate(&mut c, &["frame_rate", "mode"], serde_json::json!(4));
         mutate(&mut c, &["quality_level"], serde_json::json!(99));
-        assert_eq!(resolved_validity(&c), "frame-rate policy is invalid"); // order wins
+        assert_eq!(resolved_validity(&c), "frame-rate policy is invalid");
 
         let mut c = default_config();
         mutate(&mut c, &["vr_valid"], serde_json::json!(false));
@@ -1514,7 +1452,6 @@ mod tests {
     fn export_plan_defaults() {
         let (error, assignments, unsets) = export_plan(&default_config());
         assert!(error.is_empty(), "{error}");
-        // 66 base assignments + MELON_USER_AGENT (pc profile UA present).
         assert_eq!(assignments.len(), 67, "{assignments:?}");
         assert_eq!(unsets, vec!["MELON_CA_BUNDLE".to_string()]);
         let get = |name: &str| {
@@ -1529,7 +1466,7 @@ mod tests {
         assert_eq!(get("MELON_GAMEMODE").as_deref(), Some("auto"));
         assert_eq!(get("MELON_USER_AGENT").as_deref(), Some("Roblox/WinInet"));
         assert_eq!(get("MELON_DESKTOP_PLAYABILITY").as_deref(), Some("1"));
-        assert_eq!(assignments[0].0, "MELON_HEADLESS"); // order preserved
+        assert_eq!(assignments[0].0, "MELON_HEADLESS");
     }
 
     #[test]
@@ -1544,7 +1481,6 @@ mod tests {
         let (error, _, _) = export_plan(&c);
         assert_eq!(error, "cannot export an invalid render resolution");
 
-        // vr_options append after base assignments; ca_bundle set not unset.
         let mut c = from_map(&[
             ("MELON_VR_RUNTIME", "wivrn"),
             ("MELON_CA_BUNDLE", "/etc/ssl/cert.pem"),
@@ -1555,7 +1491,6 @@ mod tests {
         assert!(assignments.contains(&("MELON_VR_RUNTIME".into(), "wivrn".into())));
         assert!(assignments.contains(&("MELON_CA_BUNDLE".into(), "/etc/ssl/cert.pem".into())));
         assert!(unsets.is_empty(), "{unsets:?}");
-        // Frame-rate value mapping incl. fallthrough to display.
         assert_eq!(
             frame_rate_value(&serde_json::json!({"mode": 1, "fixed_fps": 0})),
             "display"

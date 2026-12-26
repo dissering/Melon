@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Build melon-core locally in a Fedora 45 Podman container.
-# No GitHub Actions, no sudo: dependencies are installed inside the
-# container, sources come from this checkout (mounted at /src).
-#
-# Usage: scripts/podman-build.sh [build-dir]   (default: build-local)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."

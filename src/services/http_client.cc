@@ -59,7 +59,7 @@ size_t WriteHeader(char* data, size_t size, size_t count, void* user_data) {
   return bytes;
 }
 
-}  // namespace
+}
 
 HttpResponse PerformRequest(const HttpRequest& request,
                             const std::string* post_body) {
@@ -135,8 +135,6 @@ HttpResponse PerformRequest(const HttpRequest& request,
       curl_easy_setopt(handle, CURLOPT_PROXYUSERNAME, proxy->username.c_str());
       curl_easy_setopt(handle, CURLOPT_PROXYPASSWORD, proxy->password.c_str());
     }
-    // A configured application proxy must not be bypassed by an inherited
-    // NO_PROXY entry, including '*' from a desktop launcher.
     curl_easy_setopt(handle, CURLOPT_NOPROXY, "");
   }
   if (headers != nullptr) {
@@ -169,5 +167,5 @@ HttpResponse CurlHttpClient::Post(const HttpRequest& request,
   return PerformRequest(request, &body);
 }
 
-}  // namespace services
-}  // namespace melon
+}
+}

@@ -24,9 +24,6 @@ struct CompatibilityCatalogResult {
   explicit operator bool() const { return error.empty(); }
 };
 
-// The whole catalog document. Every reader goes through this, so the size
-// bound and schema check are the same everywhere. Null on failure, with
-// `error` set.
 nlohmann::json ReadCompatibilityCatalog(const std::filesystem::path& path,
                                         std::string* error);
 
@@ -43,15 +40,12 @@ std::optional<SupportedPayloadProfile> FindSupportedProfile(
 struct CatalogReference {
   SupportedPayloadProfile profile;
   std::string payload_id;
-  // JSON text of the HostAbi sidecar the deriver reads.
   std::string sidecar;
 };
 
-// Every entry for this guest ABI that carries a derivation reference. A
-// malformed one is skipped and named in `error`.
 std::vector<CatalogReference> LoadCatalogReferences(
     const std::filesystem::path& catalog, std::string* error);
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_COMPATIBILITY_CATALOG_H_
+#endif

@@ -1,44 +1,3 @@
-//! [![github]](https://github.com/dtolnay/zmij)&ensp;[![crates-io]](https://crates.io/crates/zmij)&ensp;[![docs-rs]](https://docs.rs/zmij)
-//!
-//! [github]: https://img.shields.io/badge/github-8da0cb?style=for-the-badge&labelColor=555555&logo=github
-//! [crates-io]: https://img.shields.io/badge/crates.io-fc8d62?style=for-the-badge&labelColor=555555&logo=rust
-//! [docs-rs]: https://img.shields.io/badge/docs.rs-66c2a5?style=for-the-badge&labelColor=555555&logo=docs.rs
-//!
-//! <br>
-//!
-//! A double-to-string conversion algorithm based on [Schubfach] and [yy].
-//!
-//! This Rust implementation is a line-by-line port of Victor Zverovich's
-//! implementation in C++, <https://github.com/vitaut/zmij>.
-//!
-//! [Schubfach]: https://fmt.dev/papers/Schubfach4.pdf
-//! [yy]: https://github.com/ibireme/c_numconv_benchmark/blob/master/vendor/yy_double/yy_double.c
-//!
-//! <br>
-//!
-//! # Example
-//!
-//! ```
-//! fn main() {
-//!     let mut buffer = zmij::Buffer::new();
-//!     let printed = buffer.format(1.234);
-//!     assert_eq!(printed, "1.234");
-//! }
-//! ```
-//!
-//! <br>
-//!
-//! ## Performance
-//!
-//! The [dtoa-benchmark] compares this library and other Rust floating point
-//! formatting implementations across a range of precisions. The vertical axis
-//! in this chart shows nanoseconds taken by a single execution of
-//! `zmij::Buffer::new().format_finite(value)` so a lower result indicates a
-//! faster library.
-//!
-//! [dtoa-benchmark]: https://github.com/dtolnay/dtoa-benchmark
-//!
-//! ![performance](https://raw.githubusercontent.com/dtolnay/zmij/master/dtoa-benchmark.png)
 
 #![no_std]
 #![doc(html_root_url = "https://docs.rs/zmij/1.0.23")]
@@ -127,8 +86,6 @@ const NAN: &str = "NaN";
 const INFINITY: &str = "inf";
 const NEG_INFINITY: &str = "-inf";
 
-// Declares struct members that must live in memory on ARM64 but are encoded as
-// immediates in the x64 assembly.
 struct AArch64Mem<const VALUE: u64> {
     #[cfg(target_arch = "aarch64")]
     value: u64,
@@ -163,10 +120,8 @@ struct uint128 {
     lo: u64,
 }
 
-// Use umul128_hi64 for division.
 const USE_UMUL128_HI64: bool = cfg!(target_vendor = "apple");
 
-// Computes 128-bit result of multiplication of two 64-bit unsigned integers.
 const fn umul128(x: u64, y: u64) -> u128 {
     x as u128 * y as u128
 }
@@ -176,7 +131,6 @@ const fn umul128_hi64(x: u64, y: u64) -> u64 {
     (umul128(x, y) >> 64) as u64
 }
 
-// Returns (x * y + c) >> 64.
 #[cfg_attr(feature = "no-panic", no_panic)]
 fn umul128_add_hi64(x: u64, y: u64, c: u64) -> u64 {
     ((u128::from(x) * u128::from(y) + u128::from(c)) >> 64) as u64
@@ -192,29 +146,22 @@ fn umul192_hi128(x_hi: u64, x_lo: u64, y: u64) -> uint128 {
     }
 }
 
-// Returns x / 10 for x <= 2**62.
 #[cfg_attr(feature = "no-panic", no_panic)]
 fn div10(x: u64) -> u64 {
     debug_assert!(x < (1 << 62));
-    // ceil(2**64 / 10) computed as (1 << 63) / 5 + 1 to avoid int128.
     const DIV10_SIG64: u64 = (1 << 63) / 5 + 1;
     umul128_hi64(x, DIV10_SIG64)
 }
 
-// Computes the decimal exponent as floor(log10(2**bin_exp)) if regular or
-// floor(log10(3/4 * 2**bin_exp)) otherwise, without branching.
 const fn compute_dec_exp(bin_exp: i32, regular: bool) -> i32 {
     debug_assert!(bin_exp >= -1334 && bin_exp <= 2620);
-    // log10_3_over_4_sig = -log10(3/4) * 2**log10_2_exp rounded to a power of 2
     const LOG10_3_OVER_4_SIG: i32 = 131_072;
-    // log10_2_sig = round(log10(2) * 2**log10_2_exp)
     const LOG10_2_SIG: i32 = 315_653;
     const LOG10_2_EXP: i32 = 20;
     (bin_exp * LOG10_2_SIG - !regular as i32 * LOG10_3_OVER_4_SIG) >> LOG10_2_EXP
 }
 
 trait FloatTraits: traits::Float {
-    // Note: Rust port uses wider fixed-notation ranges than upstream.
     const FIXED_DEC_EXP: RangeInclusive<i32>;
 
     const NUM_BITS: i32;
@@ -249,9 +196,6 @@ trait FloatTraits: traits::Float {
         (bits << 1u8 >> (Self::NUM_SIG_BITS + 1)).into() as i64
     }
 
-    // Converts a significand to a string, removing trailing zeros. value has up
-    // to 17 decimal digits (16-17 for normals) for f64 and up to 9 digits (8-9
-    // for normals) for f32.
     fn to_digits(value: u64, d: &Data) -> DecDigits<Self>;
 
     unsafe fn write_exp_float_simd(
@@ -266,7 +210,6 @@ trait FloatTraits: traits::Float {
 }
 
 impl FloatTraits for f32 {
-    // Upstream uses -4..=6.
     const FIXED_DEC_EXP: RangeInclusive<i32> = -6..=12;
 
     const NUM_BITS: i32 = 32;
@@ -316,7 +259,6 @@ impl FloatTraits for f32 {
 }
 
 impl FloatTraits for f64 {
-    // Upstream uses -4..=15.
     const FIXED_DEC_EXP: RangeInclusive<i32> = -5..=15;
 
     const NUM_BITS: i32 = 64;
@@ -380,29 +322,29 @@ const POW10_MINOR: [u64; 28] = [
 
 #[rustfmt::skip]
 const POW10_MAJOR: [uint128; 23] = [
-    uint128 { hi: 0xaf8e5410288e1b6f, lo: 0x07ecf0ae5ee44dda }, // -303
-    uint128 { hi: 0xb1442798f49ffb4a, lo: 0x99cd11cfdf41779d }, // -275
-    uint128 { hi: 0xb2fe3f0b8599ef07, lo: 0x861fa7e6dcb4aa15 }, // -247
-    uint128 { hi: 0xb4bca50b065abe63, lo: 0x0fed077a756b53aa }, // -219
-    uint128 { hi: 0xb67f6455292cbf08, lo: 0x1a3bc84c17b1d543 }, // -191
-    uint128 { hi: 0xb84687c269ef3bfb, lo: 0x3d5d514f40eea742 }, // -163
-    uint128 { hi: 0xba121a4650e4ddeb, lo: 0x92f34d62616ce413 }, // -135
-    uint128 { hi: 0xbbe226efb628afea, lo: 0x890489f70a55368c }, // -107
-    uint128 { hi: 0xbdb6b8e905cb600f, lo: 0x5400e987bbc1c921 }, //  -79
-    uint128 { hi: 0xbf8fdb78849a5f96, lo: 0xde98520472bdd034 }, //  -51
-    uint128 { hi: 0xc16d9a0095928a27, lo: 0x75b7053c0f178294 }, //  -23
-    uint128 { hi: 0xc350000000000000, lo: 0x0000000000000000 }, //    5
-    uint128 { hi: 0xc5371912364ce305, lo: 0x6c28000000000000 }, //   33
-    uint128 { hi: 0xc722f0ef9d80aad6, lo: 0x424d3ad2b7b97ef6 }, //   61
-    uint128 { hi: 0xc913936dd571c84c, lo: 0x03bc3a19cd1e38ea }, //   89
-    uint128 { hi: 0xcb090c8001ab551c, lo: 0x5cadf5bfd3072cc6 }, //  117
-    uint128 { hi: 0xcd036837130890a1, lo: 0x36dba887c37a8c10 }, //  145
-    uint128 { hi: 0xcf02b2c21207ef2e, lo: 0x94f967e45e03f4bc }, //  173
-    uint128 { hi: 0xd106f86e69d785c7, lo: 0xe13336d701beba52 }, //  201
-    uint128 { hi: 0xd31045a8341ca07c, lo: 0x1ede48111209a051 }, //  229
-    uint128 { hi: 0xd51ea6fa85785631, lo: 0x552a74227f3ea566 }, //  257
-    uint128 { hi: 0xd732290fbacaf133, lo: 0xa97c177947ad4096 }, //  285
-    uint128 { hi: 0xd94ad8b1c7380874, lo: 0x18375281ae7822bc }, //  313
+    uint128 { hi: 0xaf8e5410288e1b6f, lo: 0x07ecf0ae5ee44dda },
+    uint128 { hi: 0xb1442798f49ffb4a, lo: 0x99cd11cfdf41779d },
+    uint128 { hi: 0xb2fe3f0b8599ef07, lo: 0x861fa7e6dcb4aa15 },
+    uint128 { hi: 0xb4bca50b065abe63, lo: 0x0fed077a756b53aa },
+    uint128 { hi: 0xb67f6455292cbf08, lo: 0x1a3bc84c17b1d543 },
+    uint128 { hi: 0xb84687c269ef3bfb, lo: 0x3d5d514f40eea742 },
+    uint128 { hi: 0xba121a4650e4ddeb, lo: 0x92f34d62616ce413 },
+    uint128 { hi: 0xbbe226efb628afea, lo: 0x890489f70a55368c },
+    uint128 { hi: 0xbdb6b8e905cb600f, lo: 0x5400e987bbc1c921 },
+    uint128 { hi: 0xbf8fdb78849a5f96, lo: 0xde98520472bdd034 },
+    uint128 { hi: 0xc16d9a0095928a27, lo: 0x75b7053c0f178294 },
+    uint128 { hi: 0xc350000000000000, lo: 0x0000000000000000 },
+    uint128 { hi: 0xc5371912364ce305, lo: 0x6c28000000000000 },
+    uint128 { hi: 0xc722f0ef9d80aad6, lo: 0x424d3ad2b7b97ef6 },
+    uint128 { hi: 0xc913936dd571c84c, lo: 0x03bc3a19cd1e38ea },
+    uint128 { hi: 0xcb090c8001ab551c, lo: 0x5cadf5bfd3072cc6 },
+    uint128 { hi: 0xcd036837130890a1, lo: 0x36dba887c37a8c10 },
+    uint128 { hi: 0xcf02b2c21207ef2e, lo: 0x94f967e45e03f4bc },
+    uint128 { hi: 0xd106f86e69d785c7, lo: 0xe13336d701beba52 },
+    uint128 { hi: 0xd31045a8341ca07c, lo: 0x1ede48111209a051 },
+    uint128 { hi: 0xd51ea6fa85785631, lo: 0x552a74227f3ea566 },
+    uint128 { hi: 0xd732290fbacaf133, lo: 0xa97c177947ad4096 },
+    uint128 { hi: 0xd94ad8b1c7380874, lo: 0x18375281ae7822bc },
 ];
 
 #[rustfmt::skip]
@@ -413,7 +355,6 @@ const POW10_FIXUPS: [u32; 20] = [
     0x00000d0d, 0x14042400, 0x53713840, 0x11781db4, 0x00000000,
 ];
 
-// 128-bit significands of powers of 10 rounded down.
 #[repr(C, align(64))]
 struct Pow10SignificandTable {
     data: [u64; if Self::COMPRESS {
@@ -428,7 +369,6 @@ impl Pow10SignificandTable {
     const SPLIT_TABLES: bool = !Self::COMPRESS && cfg!(target_arch = "aarch64");
     const NUM_POW10S: usize = 618;
 
-    // Computes the 128-bit significand of 10**i using method by Dougall Johnson.
     #[inline]
     const fn compute(i: u32) -> uint128 {
         const STRIDE: u32 = POW10_MINOR.len() as u32;
@@ -493,9 +433,6 @@ impl Pow10SignificandTable {
         }
 
         unsafe {
-            // The caller passes -e - 1 as dec_exp, so ~dec_exp recovers e.
-            // Picking the base so that e itself is the index lets both loads
-            // share sxtw addressing.
             #[cfg_attr(
                 not(all(any(target_arch = "x86_64", target_arch = "aarch64"), not(miri))),
                 allow(unused_mut)
@@ -521,25 +458,12 @@ impl Pow10SignificandTable {
     }
 }
 
-// Computes a shift so that, after scaling by a power of 10, the intermediate
-// result always has a fixed 128-bit fractional part (for double).
-//
-// Different binary exponents can map to the same decimal exponent, but place
-// the decimal point at different bit positions. The shift compensates for this.
-//
-// For example, both 3 * 2**59 and 3 * 2**60 have dec_exp = 2, but dividing by
-// 10^dec_exp puts the decimal point in different bit positions:
-//   3 * 2**59 / 100 = 1.72...e+16  (needs shift = 1 + 1)
-//   3 * 2**60 / 100 = 3.45...e+16  (needs shift = 2 + 1)
 #[inline]
 const fn compute_exp_shift(bin_exp: i32, dec_exp: i32) -> u8 {
     debug_assert!(dec_exp >= -350 && dec_exp <= 350);
-    // log2_pow10_sig = round(log2(10) * 2**log2_pow10_exp) + 1
     const LOG2_POW10_SIG: i32 = 217_707;
     const LOG2_POW10_EXP: i32 = 16;
-    // pow10_bin_exp = floor(log2(10**-dec_exp))
     let pow10_bin_exp = (-dec_exp * LOG2_POW10_SIG) >> LOG2_POW10_EXP;
-    // pow10 = ((pow10_hi << 64) | pow10_lo) * 2**(pow10_bin_exp - 127)
     (bin_exp + pow10_bin_exp + 1) as u8
 }
 
@@ -553,8 +477,6 @@ struct ExpShiftTable {
 
 impl ExpShiftTable {
     const ENABLE: bool = cfg!(not(opt_level = "s"));
-    // extra_shift must be >= 3 to keep shift non-negative and <= 11 to fit the
-    // significand into 64 bits after the shift.
     const EXTRA_SHIFT: usize = 6;
 
     const fn new() -> Self {
@@ -580,8 +502,6 @@ impl ExpShiftTable {
     }
 }
 
-// An optional table of precomputed exponent strings for exponential notation.
-// Each entry packs "e+dd" or "e+ddd" into a u64 with the length in byte 7.
 struct ExpStringTable {
     data: [u64; if Self::ENABLE {
         (f64::MAX_10_EXP - Self::MIN_DEC_EXP + 1) as usize
@@ -624,16 +544,6 @@ impl ExpStringTable {
     }
 }
 
-// Shuffle vectors to build strings for exponential notation.
-//
-// Byte positions in the source register assembled by write_exp_float_simd:
-//   bytes [0, exp_pos):              BCD ASCII digits (reversed)
-//   bytes [exp_pos, exp_pos + 4):    exponent string "e±NN"
-//   byte  last_digit_pos:            rounded last digit
-//   byte  point_pos:                 '.'
-//
-// The shuffle length (max 14) is stored in byte 15; the corresponding output
-// byte is past the string and ignored by the caller.
 #[repr(C, align(16))]
 struct ExpFloatShuffleTable {
     data: [u8; if Self::ENABLE { 32 * 16 } else { 0 }],
@@ -686,15 +596,12 @@ impl ExpFloatShuffleTable {
             let out = idx * 16;
             let mut i = 0;
             while i < 16 {
-                data[out + i] = 0x80; // shuffle high bit: output 0
+                data[out + i] = 0x80;
                 i += 1;
             }
             let leading_digit_pos = if has_extra_digit { 7 } else { 6 };
             let mut length = 0;
             if has_last_digit {
-                // Always 8 BCD chars in the significand plus a last-digit char;
-                // for !has_extra_digit the leading '0' of the 8-digit padded
-                // BCD is shown.
                 data[out + length] = leading_digit_pos;
                 length += 1;
                 data[out + length] = Self::POINT_POS;
@@ -712,7 +619,6 @@ impl ExpFloatShuffleTable {
                 length += 1;
             } else {
                 length = num_digits + has_extra_digit as usize;
-                // Drop the '.' for single-digit output: "5e+02", not "5.0e+02".
                 if length == 2 {
                     length = 1;
                 }
@@ -747,23 +653,9 @@ impl ExpFloatShuffleTable {
 ))]
 #[cfg_attr(feature = "no-panic", no_panic)]
 fn count_trailing_nonzeros(x: u64) -> usize {
-    // We count the number of bytes until there are only zeros left.
-    // The code is equivalent to
-    //    8 - x.leading_zeros() / 8
-    // but if the BSR instruction is emitted (as gcc on x64 does with default
-    // settings), subtracting the constant before dividing allows the compiler
-    // to combine it with the subtraction which it inserts due to BSR counting
-    // in the opposite direction.
-    //
-    // Additionally, the BSR instruction requires a zero check. Since the high
-    // bit is unused we can avoid the zero check by shifting the datum left by
-    // one and inserting a sentinel bit at the end. This can be faster than the
-    // automatically inserted range check.
     (70 - ((x.to_le() << 1) | 1).leading_zeros() as usize) / 8
 }
 
-// Align data since unaligned access may be slower when crossing a
-// hardware-specific boundary.
 #[repr(C, align(2))]
 struct Digits2([u8; 200]);
 
@@ -775,8 +667,6 @@ static DIGITS2: Digits2 = Digits2(
        8081828384858687888990919293949596979899",
 );
 
-// Converts value in the range [0, 100) to a string. GCC generates a bit better
-// code when value is pointer-size (https://www.godbolt.org/z/5fEPMT1cc).
 #[cfg_attr(feature = "no-panic", no_panic)]
 unsafe fn digits2(value: usize) -> &'static u16 {
     debug_assert!(value < 100);
@@ -819,7 +709,6 @@ const ZEROS: u64 = 0x0101010101010101 * b'0' as u64;
 #[repr(C, align(64))]
 struct Data {
     threshold: AArch64Mem<1_000_000_000_000_000>,
-    // +6 is needed for boundary cases found by verify.py.
     biased_half: AArch64Mem<{ (1 << 63) + 6 }>,
 
     #[cfg(all(target_arch = "aarch64", target_feature = "neon", not(miri)))]
@@ -831,8 +720,6 @@ struct Data {
     #[cfg(all(target_arch = "aarch64", target_feature = "neon", not(miri)))]
     multipliers16: int16x8_t,
 
-    // Ordered so that the values used to format floats fit in a single cache
-    // line.
     #[cfg(all(target_arch = "x86_64", target_feature = "sse2", not(miri)))]
     div100: u128,
     #[cfg(all(target_arch = "x86_64", target_feature = "sse2", not(miri)))]
@@ -962,13 +849,10 @@ static STATIC_DATA: Data = Data {
     exp_float_shuffles: ExpFloatShuffleTable::new(),
 };
 
-// Converts four numbers < 10000, one in each 32-bit lane, to BCD digits.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon", not(miri)))]
 #[cfg_attr(feature = "no-panic", no_panic)]
 fn to_bcd_4x4(mut efgh_abcd_mnop_ijkl: int32x4_t, d: &Data) -> uint8x16_t {
     unsafe {
-        // Compiler barrier, or clang breaks the subsequent MLA into UADDW +
-        // MUL.
         asm!("/*{:v}*/", inout(vreg) efgh_abcd_mnop_ijkl);
 
         let ef_ab_mn_ij: int32x4_t = vqdmulhq_n_s32(
@@ -992,19 +876,16 @@ fn to_bcd_4x4(mut efgh_abcd_mnop_ijkl: int32x4_t, d: &Data) -> uint8x16_t {
     }
 }
 
-// An optimized version for NEON by Dougall Johnson.
 #[cfg(all(target_arch = "aarch64", target_feature = "neon", not(miri)))]
 #[cfg_attr(feature = "no-panic", no_panic)]
 #[inline]
 fn to_unshuffled_digits(value: u64, d: &Data) -> uint8x16_t {
     let mut hundred_million = d.hundred_million;
 
-    // Compiler barrier, or clang narrows the load to 32-bit and unpairs it.
     unsafe {
         asm!("/*{0}*/", inout(reg) hundred_million);
     }
 
-    // abcdefgh = value / 100000000, ijklmnop = value % 100000000.
     let abcdefgh = (umul128(value, d.mul_const) >> 90) as u64;
     let ijklmnop = value - abcdefgh * hundred_million;
 
@@ -1033,8 +914,6 @@ fn to_unshuffled_digits(value: u64, d: &Data) -> uint8x16_t {
     }
 }
 
-// Converts four numbers < 10000, one in each 32-bit lane, to BCD digits.
-// Digits in each 32-bit lane will be in order for SSE2, reversed for SSE4.1.
 #[cfg(all(target_arch = "x86_64", target_feature = "sse2", not(miri)))]
 #[cfg_attr(feature = "no-panic", no_panic)]
 fn to_bcd_4x4(y: __m128i, d: &Data) -> __m128i {
@@ -1047,7 +926,6 @@ fn to_bcd_4x4(y: __m128i, d: &Data) -> __m128i {
             let neg100 = _mm_load_si128(ptr::addr_of!(d.neg100).cast::<__m128i>());
             let neg10 = _mm_load_si128(ptr::addr_of!(d.neg10).cast::<__m128i>());
 
-            // _mm_mullo_epi32 is SSE 4.1
             let z: __m128i = _mm_add_epi64(
                 y,
                 _mm_mullo_epi32(neg100, _mm_srli_epi32(_mm_mulhi_epu16(y, div100), 3)),
@@ -1088,13 +966,6 @@ struct BcdResult {
 fn to_bcd8(abcdefgh: u64) -> BcdResult {
     #[cfg(not(all(target_arch = "x86_64", target_feature = "sse2", not(miri))))]
     let bcd = {
-        // An optimization from Xiang JunBo.
-        // Three steps BCD. Base 10000 -> base 100 -> base 10.
-        // div and mod are evaluated simultaneously as, e.g.
-        //   (abcdefgh / 10000) << 32 + (abcdefgh % 10000)
-        //      == abcdefgh + (2**32 - 10000) * (abcdefgh / 10000)))
-        // where the division on the RHS is implemented by the usual multiply + shift
-        // trick and the fractional bits are masked away.
         let abcd_efgh =
             abcdefgh + u64::from(NEG10K) * ((abcdefgh * u64::from(DIV10K_SIG)) >> DIV10K_EXP);
         let ab_cd_ef_gh = abcd_efgh
@@ -1108,15 +979,12 @@ fn to_bcd8(abcdefgh: u64) -> BcdResult {
 
     #[cfg(all(target_arch = "x86_64", target_feature = "sse2", not(miri)))]
     let bcd = {
-        // Load constants from memory.
         let mut d = ptr::addr_of!(STATIC_DATA);
         let d = unsafe {
             asm!("/*{0}*/", inout(reg) d);
             &*d
         };
 
-        // Evaluate the 4-digit limbs and arrange them such that we get a
-        // result which is in the correct order.
         let abcd_efgh = (abcdefgh << 32)
             - ((10000u64 << 32) - 1) * ((abcdefgh * u64::from(DIV10K_SIG)) >> DIV10K_EXP);
         let v: __m128i = to_bcd_4x4(_mm_set_epi64x(0, abcd_efgh as i64), d);
@@ -1131,7 +999,6 @@ fn to_bcd8(abcdefgh: u64) -> BcdResult {
 
 struct DecDigits<Float: FloatTraits> {
     digits: Float::DecDigitsType,
-    // `unshuffled` is the byte-reversed BCD vector used by write_exp_float_simd.
     #[cfg(any(
         all(target_arch = "aarch64", target_feature = "neon", not(miri)),
         all(target_arch = "x86_64", target_feature = "sse4.1", not(miri)),
@@ -1200,7 +1067,6 @@ fn to_digits_64(value: u64, #[allow(unused_variables)] d: &Data) -> DecDigits<f6
                 _mm_mul_epu32(neg10k, _mm_srli_epi64(_mm_mul_epu32(x, div10k), DIV10K_EXP)),
             );
 
-            // Shuffle to ensure correctly ordered result from SSE2 path.
             #[cfg(not(target_feature = "sse4.1"))]
             {
                 y = _mm_shuffle_epi32(y, _MM_SHUFFLE(0, 1, 2, 3));
@@ -1210,12 +1076,7 @@ fn to_digits_64(value: u64, #[allow(unused_variables)] d: &Data) -> DecDigits<f6
             let mut bcd: __m128i = to_bcd_4x4(y, d);
             let zeros = _mm_load_si128(ptr::addr_of!(d.zeros).cast::<__m128i>());
 
-            // Computed against current bcd (rather than the post-bswap bcd) so
-            // the mask is derived in parallel with the shuffle on the SSE4.1
-            // path.
             let mask = _mm_movemask_epi8(_mm_cmpgt_epi8(bcd, _mm_setzero_si128())) as u64;
-            // Trailing zeros are in the low bits for SSE4.1, the high bits for
-            // SSE2.
             let len = if cfg!(target_feature = "sse4.1") {
                 16 - mask.trailing_zeros()
             } else {
@@ -1227,7 +1088,7 @@ fn to_digits_64(value: u64, #[allow(unused_variables)] d: &Data) -> DecDigits<f6
                 bcd = _mm_shuffle_epi8(
                     bcd,
                     _mm_load_si128(ptr::addr_of!(d.bswap).cast::<__m128i>()),
-                ); // SSSE3
+                );
             }
 
             DecDigits {
@@ -1245,8 +1106,6 @@ fn to_digits_64(value: u64, #[allow(unused_variables)] d: &Data) -> DecDigits<f6
 fn to_digits_32(value: u64, #[allow(unused_variables)] d: &Data) -> DecDigits<f32> {
     #[cfg(all(target_arch = "x86_64", target_feature = "sse4.1", not(miri)))]
     {
-        // Inline to_bcd8's SSE4.1 body so we can return the unshuffled xmm too;
-        // the exponential-notation path uses it to skip the bswap-via-gpr.
         let abcd_efgh = value + u64::from(NEG10K) * ((value * u64::from(DIV10K_SIG)) >> DIV10K_EXP);
         let bcd_xmm = to_bcd_4x4(_mm_set_epi64x(0, abcd_efgh as i64), d);
         let unshuffled_bcd = unsafe { _mm_cvtsi128_si64(bcd_xmm) } as u64;
@@ -1264,9 +1123,6 @@ fn to_digits_32(value: u64, #[allow(unused_variables)] d: &Data) -> DecDigits<f3
 
     #[cfg(all(target_arch = "aarch64", target_feature = "neon", not(miri)))]
     {
-        // Inline to_bcd8's NEON body so we can return the unshuffled vector
-        // too; the exponential-notation path uses it to skip the
-        // simd->gpr->bswap->simd roundtrip needed to materialize `digits`.
         let abcd_efgh = value + u64::from(NEG10K) * ((value * u64::from(DIV10K_SIG)) >> DIV10K_EXP);
         let unshuffled: uint8x16_t = unsafe {
             let input: int32x4_t =
@@ -1310,10 +1166,6 @@ unsafe fn write_exp_float_simd_32(
     exp_data: u64,
     d: &Data,
 ) -> *mut u8 {
-    // Packed for insertion into lane 1: byte 0 of `tail` lands at register byte
-    // exp_pos (8), so the exp string fills exp_pos..exp_pos+3; the prefix
-    // shifts place '0'+last_digit at last_digit_pos (12) and '.' at point_pos
-    // (13).
     let prefix = (u32::from(b'.') << 8) + u32::from(b'0') + last_digit as u32;
     #[cfg_attr(
         not(any(
@@ -1361,9 +1213,6 @@ struct ToDecimalResult {
     has_last_digit: bool,
 }
 
-// Here be 🐉s.
-// Converts a binary FP number bin_sig * 2**bin_exp to the shortest decimal
-// representation, where bin_exp = raw_exp - exp_offset.
 #[cfg_attr(feature = "no-panic", no_panic)]
 #[inline]
 fn to_decimal<Float, UInt>(bin_sig: UInt, raw_exp: i64, regular: bool, d: &Data) -> ToDecimalResult
@@ -1413,7 +1262,6 @@ where
     #[cfg(not(miri))]
     #[allow(unused_unsafe)]
     unsafe {
-        // Force 32-bit reg for sxtw addressing.
         #[cfg(target_arch = "x86_64")]
         asm!("/*{0:e}*/", inout(reg) dec_exp);
         #[cfg(target_arch = "aarch64")]
@@ -1446,7 +1294,7 @@ where
 
         let mut digit = ((fractional * 10 + (1u64 << (EXTRA_SHIFT - 1))) >> EXTRA_SHIFT) as i32;
         if fractional == (1u64 << (EXTRA_SHIFT - 2)) {
-            digit = 2; // Round 2.5 to 2.
+            digit = 2;
         }
         return ToDecimalResult {
             sig: integral as i64,
@@ -1456,29 +1304,6 @@ where
         };
     }
 
-    // An optimization by Xiang JunBo:
-    // Scale by 10**(-dec_exp-1) to directly produce the shorter candidate
-    // (15-16 digits), deriving the extra digit from the fractional part.
-    // This eliminates div10 from the critical path.
-    //
-    // value = 5.0507837461e-27
-    // next  = 5.0507837461000010e-27
-    //
-    // c = integral.fractional' = 5050783746100000.3153987... (value)
-    //                            5050783746100001.0328635... (next)
-    //                 half_ulp =                0.3587324...
-    //
-    // fractional = fractional' * 2**64 = 5818079786399166407
-    //
-    //    5050783746100000.0       c               upper    5050783746100001.0
-    //             s              l|   L             |               S
-    // ──┬────┬────┼────┬────┬────┼*───┼────┬────┬───*┬────┬────┬────┼─*──┬───
-    //  .8   .9   .0   .1   .2   .3   .4   .5   .6   .7   .8   .9   .0 | .1
-    //           └─────────────────┼─────────────────┘                next
-    //                            1ulp
-    //
-    // s - shorter underestimate, S - shorter overestimate
-    // l - longer underestimate,  L - longer overestimate
     let pow10 = unsafe { d.pow10_significands.get_unchecked(-dec_exp - 1) };
     let p = umul192_hi128(pow10.hi, pow10.lo, (bin_sig << shift).into());
 
@@ -1488,12 +1313,11 @@ where
     let half_ulp = (pow10.hi >> (EXTRA_SHIFT + 1 - shift as usize)) + even.into();
     let round_up = fractional.wrapping_add(half_ulp) < fractional;
     let round_down = half_ulp > fractional;
-    integral += u64::from(round_up); // Compute integral before digit.
+    integral += u64::from(round_up);
 
-    // Derive the extra digit from the fractional part (parallel with rounding).
     let mut digit = umul128_add_hi64(fractional, 10, d.biased_half.get()) as i32;
     if fractional == (1u64 << 62) {
-        digit = 2; // Round 2.5 to 2.
+        digit = 2;
     }
     ToDecimalResult {
         sig: integral as i64,
@@ -1503,17 +1327,14 @@ where
     }
 }
 
-/// Writes the shortest correctly rounded decimal representation of `value` to
-/// `buffer`. `buffer` should point to a buffer of size `buffer_size` or larger.
 #[cfg_attr(feature = "no-panic", no_panic)]
 unsafe fn write<Float>(value: Float, mut buffer: *mut u8) -> *mut u8
 where
     Float: FloatTraits,
 {
     let bits = value.to_bits();
-    // It is beneficial to extract exponent and significand early.
-    let bin_exp = Float::get_exp(bits); // binary exponent
-    let bin_sig = Float::get_sig(bits); // binary significand
+    let bin_exp = Float::get_exp(bits);
+    let bin_sig = Float::get_sig(bits);
 
     unsafe {
         *buffer = b'-';
@@ -1523,7 +1344,6 @@ where
     #[allow(unused_mut)]
     let mut d = ptr::addr_of!(STATIC_DATA);
     let d = unsafe {
-        // Load constants from memory.
         #[cfg(all(any(target_arch = "aarch64", target_arch = "x86_64"), not(miri)))]
         asm!("/*{0}*/", inout(reg) d);
         &*d
@@ -1577,7 +1397,6 @@ where
         dec_exp -= 1;
     }
 
-    // Write significand.
     let dig = Float::to_digits(dec.sig as u64, d);
 
     if Float::NUM_BITS == 32
@@ -1621,7 +1440,6 @@ where
 
     if Float::FIXED_DEC_EXP.contains(&dec_exp) {
         if length as i32 - 1 <= dec_exp {
-            // 1234e7 -> 12340000000.0
             return unsafe {
                 ptr::copy(buffer.add(1), buffer, length);
                 ptr::write_bytes(buffer.add(length), b'0', dec_exp as usize + 3 - length);
@@ -1629,14 +1447,12 @@ where
                 buffer.add(dec_exp as usize + 3)
             };
         } else if 0 <= dec_exp {
-            // 1234e-2 -> 12.34
             return unsafe {
                 ptr::copy(buffer.add(1), buffer, dec_exp as usize + 1);
                 *buffer.add(dec_exp as usize + 1) = b'.';
                 buffer.add(length + 1)
             };
         } else {
-            // 1234e-6 -> 0.001234
             return unsafe {
                 ptr::copy(buffer.add(1), buffer.add((1 - dec_exp) as usize), length);
                 ptr::write_bytes(buffer, b'0', (1 - dec_exp) as usize);
@@ -1647,13 +1463,11 @@ where
     }
 
     unsafe {
-        // 1234e30 -> 1.234e33
         *buffer = *buffer.add(1);
         *buffer.add(1) = b'.';
     }
     buffer = unsafe { buffer.add(length + usize::from(length > 1)) };
 
-    // Write exponent.
     if ExpStringTable::ENABLE {
         let mut exp_data = unsafe {
             *d.exp_strings
@@ -1681,7 +1495,6 @@ where
     dec_exp = if dec_exp >= 0 { dec_exp } else { -dec_exp };
     buffer = unsafe { buffer.add(usize::from(dec_exp >= 10)) };
     if Float::MAX_10_EXP >= 100 {
-        // digit = dec_exp / 100
         let digit = if USE_UMUL128_HI64 {
             umul128_hi64(dec_exp as u64, 0x290000000000000) as u32
         } else {
@@ -1702,22 +1515,11 @@ where
     }
 }
 
-/// Safe API for formatting floating point numbers to text.
-///
-/// ## Example
-///
-/// ```
-/// let mut buffer = zmij::Buffer::new();
-/// let printed = buffer.format_finite(1.234);
-/// assert_eq!(printed, "1.234");
-/// ```
 pub struct Buffer {
     bytes: [MaybeUninit<u8>; BUFFER_SIZE],
 }
 
 impl Buffer {
-    /// This is a cheap operation; you don't need to worry about reusing buffers
-    /// for efficiency.
     #[inline]
     #[cfg_attr(feature = "no-panic", no_panic)]
     pub fn new() -> Self {
@@ -1725,17 +1527,6 @@ impl Buffer {
         Buffer { bytes }
     }
 
-    /// Print a floating point number into this buffer and return a reference to
-    /// its string representation within the buffer.
-    ///
-    /// # Special cases
-    ///
-    /// This function formats NaN as the string "NaN", positive infinity as
-    /// "inf", and negative infinity as "-inf" to match std::fmt.
-    ///
-    /// If your input is known to be finite, you may get better performance by
-    /// calling the `format_finite` method instead of `format` to avoid the
-    /// checks for special cases.
     #[cfg_attr(feature = "no-panic", no_panic)]
     pub fn format<F: Float>(&mut self, f: F) -> &str {
         if f.is_nonfinite() {
@@ -1745,21 +1536,6 @@ impl Buffer {
         }
     }
 
-    /// Print a floating point number into this buffer and return a reference to
-    /// its string representation within the buffer.
-    ///
-    /// # Special cases
-    ///
-    /// This function **does not** check for NaN or infinity. If the input
-    /// number is not a finite float, the printed representation will be some
-    /// correctly formatted but unspecified numerical value.
-    ///
-    /// Please check [`is_finite`] yourself before calling this function, or
-    /// check [`is_nan`] and [`is_infinite`] and handle those cases yourself.
-    ///
-    /// [`is_finite`]: f64::is_finite
-    /// [`is_nan`]: f64::is_nan
-    /// [`is_infinite`]: f64::is_infinite
     #[cfg_attr(feature = "no-panic", no_panic)]
     pub fn format_finite<F: Float>(&mut self, f: F) -> &str {
         unsafe {
@@ -1771,12 +1547,7 @@ impl Buffer {
     }
 }
 
-/// A floating point number, f32 or f64, that can be written into a
-/// [`zmij::Buffer`][Buffer].
-///
-/// This trait is sealed and cannot be implemented for types outside of the
-/// `zmij` crate.
-#[allow(unknown_lints)] // rustc older than 1.74
+#[allow(unknown_lints)]
 #[allow(private_bounds)]
 pub trait Float: private::Sealed {}
 impl Float for f32 {}

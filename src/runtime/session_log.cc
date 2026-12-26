@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Session logging (forked tee process mirroring stdout/stderr to a
-// private session file, build/hardware header, latest-log reading)
-// lives in the Rust session-log crate (crates/session-log); this file
-// is the thin C++ wrapper behind the unchanged header API. The
-// wrapper flushes stdio around the fork and sets the stdout buffer
-// mode after activation, mirroring the original C++ sequencing.
 #include "runtime/session_log.h"
 
 #include <cstdio>
@@ -95,7 +89,7 @@ nlohmann::json BuildToJson(const SessionBuildInformation& build) {
           {"target", build.target}};
 }
 
-}  // namespace
+}
 
 SessionBuildInformation CurrentSessionBuildInformation() {
   SessionBuildInformation information;
@@ -226,5 +220,5 @@ bool ReadLatestSessionLog(const std::filesystem::path& logs_root,
   return false;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

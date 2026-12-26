@@ -1,4 +1,3 @@
-/* @(#)s_nextafter.c 5.1 93/09/24 */
 /*
  * ====================================================
  * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -13,11 +12,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/*
- * We assume that a long double has a 15-bit exponent.  On systems
- * where long double is the same as double, nexttoward() is an alias
- * for nextafter(), so we don't use this routine.
- */
 
 #include <float.h>
 
@@ -38,31 +32,31 @@ nexttoward(double x, long double y)
 	u_int32_t lx;
 
 	EXTRACT_WORDS(hx,lx,x);
-	ix = hx&0x7fffffff;		/* |x| */
+	ix = hx&0x7fffffff;
 	uy.e = y;
 
 	if(((ix>=0x7ff00000)&&((ix-0x7ff00000)|lx)!=0) ||
 	    (uy.bits.exp == 0x7fff &&
 	     ((uy.bits.manh&~LDBL_NBIT)|uy.bits.manl) != 0))
-	   return x+y;	/* x or y is nan */
-	if(x==y) return (double)y;		/* x=y, return y */
+	   return x+y;
+	if(x==y) return (double)y;
 	if(x==0.0) {
-	    INSERT_WORDS(x,uy.bits.sign<<31,1);	/* return +-minsubnormal */
+	    INSERT_WORDS(x,uy.bits.sign<<31,1);
 	    t = x*x;
-	    if(t==x) return t; else return x;	/* raise underflow flag */
+	    if(t==x) return t; else return x;
 	}
-	if(hx>0.0 ^ x < y) {			/* x -= ulp */
+	if(hx>0.0 ^ x < y) {
 	    if(lx==0) hx -= 1;
 	    lx -= 1;
-	} else {				/* x += ulp */
+	} else {
 	    lx += 1;
 	    if(lx==0) hx += 1;
 	}
 	ix = hx&0x7ff00000;
-	if(ix>=0x7ff00000) return x+x;	/* overflow  */
-	if(ix<0x00100000) {		/* underflow */
+	if(ix>=0x7ff00000) return x+x;
+	if(ix<0x00100000) {
 	    t = x*x;
-	    if(t!=x) {		/* raise underflow flag */
+	    if(t!=x) {
 	        INSERT_WORDS(x,hx,lx);
 		return x;
 	    }

@@ -250,7 +250,6 @@ impl<'de> serde::Deserializer<'de> for Map<String, Value> {
                 ));
             }
         };
-        // enums are encoded in json as maps with a single key:value pair
         if iter.next().is_some() {
             return Err(serde::de::Error::invalid_value(
                 Unexpected::Map,
@@ -786,7 +785,6 @@ impl<'de> serde::Deserializer<'de> for &'de Map<String, Value> {
                 ));
             }
         };
-        // enums are encoded in json as maps with a single key:value pair
         if iter.next().is_some() {
             return Err(serde::de::Error::invalid_value(
                 Unexpected::Map,
@@ -1290,7 +1288,6 @@ impl<'de> serde::Deserializer<'de> for MapKeyDeserializer<'de> {
     where
         V: Visitor<'de>,
     {
-        // Map keys cannot be null.
         visitor.visit_some(self)
     }
 

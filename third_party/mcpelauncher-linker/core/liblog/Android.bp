@@ -60,8 +60,6 @@ cc_library_headers {
     },
 }
 
-// Shared and static library for host and device
-// ========================================================
 cc_library {
     name: "liblog",
     host_supported: true,
@@ -74,13 +72,11 @@ cc_library {
         android: {
             version_script: "liblog.map.txt",
             srcs: liblog_target_sources,
-            // AddressSanitizer runtime library depends on liblog.
             sanitize: {
                 address: false,
             },
         },
         android_arm: {
-            // TODO: This is to work around b/24465209. Remove after root cause is fixed
             pack_relocations: false,
             ldflags: ["-Wl,--hash-style=both"],
         },
@@ -110,12 +106,6 @@ cc_library {
         "-Wall",
         "-Werror",
         "-Wextra",
-        // This is what we want to do:
-        //  liblog_cflags := $(shell \
-        //   sed -n \
-        //       's/^\([0-9]*\)[ \t]*liblog[ \t].*/-DLIBLOG_LOG_TAG=\1/p' \
-        //       $(LOCAL_PATH)/event.logtags)
-        // so make sure we do not regret hard-coding it as follows:
         "-DLIBLOG_LOG_TAG=1006",
         "-DSNET_EVENT_LOG_TAG=1397638484",
     ],
@@ -123,11 +113,7 @@ cc_library {
     compile_multilib: "both",
     apex_available: [
         "//apex_available:platform",
-        // liblog is exceptionally available to the runtime APEX
-        // because the dynamic linker has to use it statically.
-        // See b/151051671
         "com.android.runtime",
-        // DO NOT add more apex names here
     ],
 }
 

@@ -154,13 +154,8 @@ struct android_namespace_t {
 
   const soinfo_list_t& soinfo_list() const { return soinfo_list_; }
 
-  // For isolated namespaces - checks if the file is on the search path;
-  // always returns true for not isolated namespace.
   bool is_accessible(const std::string& path);
 
-  // Returns true if si is accessible from this namespace. A soinfo
-  // is considered accessible when it belongs to this namespace
-  // or one of it's parent soinfos belongs to this namespace.
   bool is_accessible(soinfo* si);
 
   soinfo_list_t get_global_group();
@@ -175,10 +170,6 @@ struct android_namespace_t {
   std::vector<std::string> default_library_paths_;
   std::vector<std::string> permitted_paths_;
   std::vector<std::string> whitelisted_libs_;
-  // Loader looks into linked namespace if it was not able
-  // to find a library in this namespace. Note that library
-  // lookup in linked namespaces are limited by the list of
-  // shared sonames.
   std::vector<android_namespace_link_t> linked_namespaces_;
   soinfo_list_t soinfo_list_;
 

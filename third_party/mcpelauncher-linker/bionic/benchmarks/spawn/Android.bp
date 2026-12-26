@@ -66,7 +66,6 @@ cc_benchmark {
         "liblog",
     ],
 
-    // Install these binaries in the same directory as the main benchmark binary.
     data: [
         ":bench_noop",
         ":bench_noop_nostl",
@@ -94,9 +93,6 @@ cc_binary {
     name: "bench_noop",
     srcs: ["noop.cpp"],
 
-    // When this binary is installed to host/linux-x86/bin, its runpath is ${ORIGIN}/../lib64, which
-    // is fine for finding host/linux-x86/lib64/libc++.so. When it's installed to
-    // host/linux-x86/benchmarktest64/bionic-spawn-benchmarks, the runpath needs an extra "..".
     target: {
         linux_glibc_x86_64: {
             ldflags: [

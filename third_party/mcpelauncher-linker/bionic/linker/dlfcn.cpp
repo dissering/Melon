@@ -38,9 +38,7 @@
 #include <string.h>
 #include <android/api-level.h>
 
-// #include <bionic/pthread_internal.h>
 #include "private/bionic_globals.h"
-// #include "private/bionic_tls.h"
 #include "private/ScopedPthreadMutexLocker.h"
 
 #define __LINKER_PUBLIC__ __attribute__((visibility("default")))
@@ -231,7 +229,6 @@ _Unwind_Ptr __loader_dl_unwind_find_exidx(_Unwind_Ptr pc, int* pcount) {
 #endif
 
 void __loader_android_set_application_target_sdk_version(int target) {
-  // lock to avoid modification in the middle of dlopen.
   ScopedPthreadMutexLocker locker(get_dl_mutex());
   set_application_target_sdk_version(target);
 }
@@ -325,14 +322,10 @@ void __loader_remove_thread_local_dtor(void* dso_handle) {
   decrement_dso_handle_reference_counter(dso_handle);
 }
 
-// libc_shared_globals* __loader_shared_globals() {
-//   return __libc_shared_globals();
-// }
 
 static uint8_t __libdl_info_buf[sizeof(soinfo)] __attribute__((aligned(8)));
 static soinfo* __libdl_info = nullptr;
 
-// This is used by the dynamic linker. Every process gets these symbols for free.
 soinfo* get_libdl_info(const soinfo& linker_si) {
   CHECK((linker_si.flags_ & FLAG_GNU_HASH) != 0);
 

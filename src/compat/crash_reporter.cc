@@ -337,7 +337,6 @@ void ResetAndResend(int signal_number, const siginfo_t* info) {
   }
 }
 
-// A second crashing thread would otherwise kill the process mid-report.
 void WaitForReport() {
   constexpr timespec kStep{0, 10'000'000};
   for (int step = 0; step < 200; ++step) {
@@ -510,14 +509,13 @@ class ThreadAltStack {
 }
 
 void InstallThreadCrashStack() {
-  // Freed at thread exit, by return or pthread_exit alike.
   thread_local ThreadAltStack stack;
   (void)stack;
 }
 
 bool IgnoreBrokenPipes() {
   struct sigaction action {};
-  action.sa_handler = IgnoreSignal;  // execve resets a handler; not SIG_IGN.
+  action.sa_handler = IgnoreSignal;
   action.sa_flags = SA_RESTART;
   sigemptyset(&action.sa_mask);
   return sigaction(SIGPIPE, &action, nullptr) == 0;

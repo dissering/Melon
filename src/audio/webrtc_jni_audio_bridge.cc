@@ -70,18 +70,12 @@ bool GetManagerParameters(void* opaque_context,
   if (context == nullptr || parameters == nullptr) return false;
   std::lock_guard<std::mutex> lock(context->mutex);
   if (context->shutting_down) return false;
-  // SDL converts between this WebRTC-facing format and the actual device.
-  // Match WebRtcAudioManager's default mono input/output and 10 ms frames.
-  // Advertising the format never opens a capture device, including when the
-  // microphone is disabled. Recording init remains the permission boundary.
   *parameters = {};
   parameters->sample_rate_hz = 48000;
   parameters->output_channels = 1;
   parameters->input_channels = 1;
   parameters->output_buffer_size_frames = 480;
   parameters->input_buffer_size_frames = 480;
-  // Android hardware effects, low-latency paths and AAudio are not emulated;
-  // WebRTC must retain its software processing and Java audio transport.
   return true;
 }
 
@@ -109,7 +103,6 @@ void DisposeManager(void* opaque_context, const void* identity) {
     std::cout << "  [melon][audio] WebRTC audio manager disposed\n"
               << std::flush;
   }
-  // Record/track objects own their streams and stop them independently.
 }
 
 void SetMicrophoneMute(void* opaque_context, bool muted) {
@@ -351,8 +344,6 @@ void ClosePlayoutSession(const std::shared_ptr<PlayoutSession>& session) {
         session->in_data_callback &&
         session->data_callback_thread == std::this_thread::get_id();
   }
-  // SDL does not permit destroying a stream from its own get callback. The
-  // session stays in the context and is closed by re-init or bridge shutdown.
   if (called_from_callback || session->sink == nullptr) {
     return;
   }
@@ -589,7 +580,7 @@ void Shutdown(void* opaque_context) {
   }
 }
 
-}  // namespace
+}
 
 Status InstallWebRtcJniAudioBridge(jnivm::VM* vm) {
   if (vm == nullptr) {
@@ -662,12 +653,10 @@ Status ShutdownWebRtcJniAudioBridge(jnivm::VM* vm) {
     return Status::Error(StatusCode::kInvalidArgument,
                          "WebRTC JNI audio bridge requires a VM");
   }
-  // Drop dispatch first, then let the recording binding's shared context stop
-  // both playout workers and capture streams.
   vm->ClearWebRtcAudioManagerCallbacks();
   vm->ClearWebRtcAudioTrackCallbacks();
   vm->ClearWebRtcAudioRecordCallbacks();
   return Status::Ok();
 }
 
-}  // namespace melon::audio
+}

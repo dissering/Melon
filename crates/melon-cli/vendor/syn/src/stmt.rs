@@ -10,44 +10,31 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 ast_struct! {
-    /// A braced block containing Rust statements.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct Block {
         pub brace_token: token::Brace,
-        /// Statements in a block
         pub stmts: Vec<Stmt>,
     }
 }
 
 ast_enum! {
-    /// A statement, usually ending in a semicolon.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub enum Stmt {
-        /// A local (let) binding.
         Local(Local),
 
-        /// An item definition.
         Item(Item),
 
-        /// Expression, with or without trailing semicolon.
         Expr(Expr, Option<Token![;]>),
 
-        /// A macro invocation in statement position.
-        ///
-        /// Syntactically it's ambiguous which other kind of statement this
-        /// macro would expand to. It can be any of local variable (`let`),
-        /// item, or expression.
         Macro(StmtMacro),
     }
 }
 
 ast_struct! {
-    /// A local `let` binding: `let x: u64 = s.parse()?;`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct Local {
         pub attrs: Vec<Attribute>,
         pub let_token: Token![let],
-        /// (Non-exhaustive) Additional optional information about a local.
         pub modifiers: LocalModifiers,
         pub pat: Pat,
         pub init: Option<LocalInit>,
@@ -56,11 +43,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// The expression assigned in a local `let` binding, including optional
-    /// diverging `else` block.
-    ///
-    /// `LocalInit` represents `= s.parse()?` in `let x: u64 = s.parse()?` and
-    /// `= r else { return }` in `let Ok(x) = r else { return }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct LocalInit {
         pub eq_token: Token![=],
@@ -70,13 +52,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Additional optional information about a `let` statement.
-    /// This data structure may grow to accommodate future Rust language
-    /// changes, including the following in-progress RFCs:
-    ///
-    /// - [#139076] "Super let"
-    ///
-    /// [#139076]: https://github.com/rust-lang/rust/issues/139076
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub struct LocalModifiers {}
@@ -97,11 +72,6 @@ impl LocalModifiers {
 }
 
 ast_struct! {
-    /// A macro invocation in statement position.
-    ///
-    /// Syntactically it's ambiguous which other kind of statement this macro
-    /// would expand to. It can be any of local variable (`let`), item, or
-    /// expression.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct StmtMacro {
         pub attrs: Vec<Attribute>,
@@ -136,55 +106,6 @@ pub(crate) mod parsing {
     struct AllowNoSemi(bool);
 
     impl Block {
-        /// Parse the body of a block as zero or more statements, possibly
-        /// including one trailing expression.
-        ///
-        /// # Example
-        ///
-        /// ```
-        /// use syn::{braced, token, Attribute, Block, Ident, Result, Stmt, Token};
-        /// use syn::parse::{Parse, ParseStream};
-        ///
-        /// // Parse a function with no generics or parameter list.
-        /// //
-        /// //     fn playground {
-        /// //         let mut x = 1;
-        /// //         x += 1;
-        /// //         println!("{}", x);
-        /// //     }
-        /// struct MiniFunction {
-        ///     attrs: Vec<Attribute>,
-        ///     fn_token: Token![fn],
-        ///     name: Ident,
-        ///     brace_token: token::Brace,
-        ///     stmts: Vec<Stmt>,
-        /// }
-        ///
-        /// impl Parse for MiniFunction {
-        ///     fn parse(input: ParseStream) -> Result<Self> {
-        ///         let outer_attrs = input.call(Attribute::parse_outer)?;
-        ///         let fn_token: Token![fn] = input.parse()?;
-        ///         let name: Ident = input.parse()?;
-        ///
-        ///         let content;
-        ///         let brace_token = braced!(content in input);
-        ///         let inner_attrs = content.call(Attribute::parse_inner)?;
-        ///         let stmts = content.call(Block::parse_within)?;
-        ///
-        ///         Ok(MiniFunction {
-        ///             attrs: {
-        ///                 let mut attrs = outer_attrs;
-        ///                 attrs.extend(inner_attrs);
-        ///                 attrs
-        ///             },
-        ///             fn_token,
-        ///             name,
-        ///             brace_token,
-        ///             stmts,
-        ///         })
-        ///     }
-        /// }
-        /// ```
         #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
         pub fn parse_within(input: ParseStream) -> Result<Vec<Stmt>> {
             let mut stmts = Vec::new();
@@ -238,8 +159,6 @@ pub(crate) mod parsing {
         let attrs = input.call(Attribute::parse_outer)?;
         let attrs_end = input.cursor();
 
-        // brace-style macros; paren and bracket macros get parsed as
-        // expression statements.
         let ahead = input.fork();
         let mut is_item_macro = false;
         if let Ok(path) = ahead.call(Path::parse_mod_style) {

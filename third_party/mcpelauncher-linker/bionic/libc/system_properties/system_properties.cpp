@@ -59,7 +59,6 @@ static bool is_dir(const char* pathname) {
 }
 
 bool SystemProperties::Init(const char* filename) {
-  // This is called from __libc_init_common, and should leave errno at 0 (http://b/37248982).
   ErrnoRestorer errno_restorer;
 
   if (initialized_) {
@@ -118,7 +117,6 @@ uint32_t SystemProperties::AreaSerial() {
     return -1;
   }
 
-  // Make sure this read fulfilled before __system_property_serial
   return atomic_load_explicit(pa->serial(), memory_order_acquire);
 }
 
@@ -141,7 +139,6 @@ static bool is_read_only(const char* name) {
 }
 
 uint32_t SystemProperties::ReadMutablePropertyValue(const prop_info* pi, char* value) {
-  // We assume the memcpy below gets serialized by the acquire fence.
   uint32_t new_serial = load_const_atomic(&pi->serial, memory_order_acquire);
   uint32_t serial;
   unsigned int len;
@@ -149,7 +146,6 @@ uint32_t SystemProperties::ReadMutablePropertyValue(const prop_info* pi, char* v
     serial = new_serial;
     len = SERIAL_VALUE_LEN(serial);
     if (__predict_false(SERIAL_DIRTY(serial))) {
-      // See the comment in the prop_area constructor.
       prop_area* pa = contexts_->GetPropAreaForName(pi->name);
       memcpy(value, pa->dirty_backup_area(), len + 1);
     } else {
@@ -160,12 +156,6 @@ uint32_t SystemProperties::ReadMutablePropertyValue(const prop_info* pi, char* v
     if (__predict_true(serial == new_serial)) {
       break;
     }
-    // We need another fence here because we want to ensure that the memcpy in the
-    // next iteration of the loop occurs after the load of new_serial above. We could
-    // get this guarantee by making the load_const_atomic of new_serial
-    // memory_order_acquire instead of memory_order_relaxed, but then we'd pay the
-    // penalty of the memory_order_acquire even in the overwhelmingly common case
-    // that the serial number didn't change.
     atomic_thread_fence(memory_order_acquire);
   }
   return serial;
@@ -198,8 +188,6 @@ void SystemProperties::ReadCallback(const prop_info* pi,
                                     void (*callback)(void* cookie, const char* name,
                                                      const char* value, uint32_t serial),
                                     void* cookie) {
-  // Read only properties don't need to copy the value to a temporary buffer, since it can never
-  // change.  We use relaxed memory order on the serial load for the same reason.
   if (is_read_only(pi->name)) {
     uint32_t serial = load_const_atomic(&pi->serial, memory_order_relaxed);
     if (pi->is_long()) {
@@ -248,20 +236,14 @@ int SystemProperties::Update(prop_info* pi, const char* value, unsigned int len)
   uint32_t serial = atomic_load_explicit(&pi->serial, memory_order_relaxed);
   unsigned int old_len = SERIAL_VALUE_LEN(serial);
 
-  // The contract with readers is that whenever the dirty bit is set, an undamaged copy
-  // of the pre-dirty value is available in the dirty backup area. The fence ensures
-  // that we publish our dirty area update before allowing readers to see a
-  // dirty serial.
   memcpy(pa->dirty_backup_area(), pi->value, old_len + 1);
   atomic_thread_fence(memory_order_release);
   serial |= 1;
   atomic_store_explicit(&pi->serial, serial, memory_order_relaxed);
   strlcpy(pi->value, value, len + 1);
-  // Now the primary value property area is up-to-date. Let readers know that they should
-  // look at the property value instead of the backup area.
   atomic_thread_fence(memory_order_release);
   atomic_store_explicit(&pi->serial, (len << 24) | ((serial + 1) & 0xffffff), memory_order_relaxed);
-  __futex_wake(&pi->serial, INT32_MAX);  // Fence by side effect
+  __futex_wake(&pi->serial, INT32_MAX);
   atomic_store_explicit(serial_pa->serial(),
                         atomic_load_explicit(serial_pa->serial(), memory_order_relaxed) + 1,
                         memory_order_release);
@@ -300,8 +282,6 @@ int SystemProperties::Add(const char* name, unsigned int namelen, const char* va
     return -1;
   }
 
-  // There is only a single mutator, but we want to make sure that
-  // updates are visible to a reader waiting for the update.
   atomic_store_explicit(serial_pa->serial(),
                         atomic_load_explicit(serial_pa->serial(), memory_order_relaxed) + 1,
                         memory_order_release);
@@ -317,7 +297,6 @@ uint32_t SystemProperties::WaitAny(uint32_t old_serial) {
 
 bool SystemProperties::Wait(const prop_info* pi, uint32_t old_serial, uint32_t* new_serial_ptr,
                             const timespec* relative_timeout) {
-  // Are we waiting on the global serial or a specific serial?
   atomic_uint_least32_t* serial_ptr;
   if (pi == nullptr) {
     if (!initialized_) {

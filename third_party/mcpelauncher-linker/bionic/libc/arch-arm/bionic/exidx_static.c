@@ -28,12 +28,6 @@
 
 #include <link.h>
 
-/* Find the .ARM.exidx section (which in the case of a static executable
- * can be identified through its start and end symbols), and return its
- * beginning and number of entries to the caller.  Note that for static
- * executables we do not need to use the value of the PC to find the
- * EXIDX section.
- */
 
 struct exidx_entry {
   uint32_t key;

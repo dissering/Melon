@@ -33,13 +33,8 @@
     .thumb
     .thumb_func
 
-    // To avoid warning about deprecated instructions, add an explicit
-    // arch. The code generated is exactly the same.
     .arch armv7-a
 
-// Get the length of src string, then get the source of the dst string.
-// Check that the two lengths together don't exceed the threshold, then
-// do a memcpy of the data.
 ENTRY(__strcat_chk_a9)
     pld     [r0, #0]
     push    {r0, lr}
@@ -53,13 +48,10 @@ ENTRY(__strcat_chk_a9)
 
     mov     lr, r2
 
-    // Save the dst register to r5
     mov     r5, r0
 
-    // Zero out r4
     eor     r4, r4, r4
 
-    // r1 contains the address of the string to count.
 .L_strlen_start:
     mov     r0, r1
 
@@ -85,7 +77,6 @@ ENTRY(__strcat_chk_a9)
 
 .L_zero_in_first_register:
     sub     r3, r1, r0
-    // Check for zero in byte 0.
     lsls    r2, ip, #17
     beq     .L_check_byte1_reg1
 
@@ -99,7 +90,6 @@ ENTRY(__strcat_chk_a9)
     b       .L_finish
 
 .L_check_byte2_reg1:
-    // Check for zero in byte 2.
     tst     ip, #0x800000
     it      ne
     subne   r3, r3, #6
@@ -109,7 +99,6 @@ ENTRY(__strcat_chk_a9)
 
 .L_zero_in_second_register:
     sub     r3, r1, r0
-    // Check for zero in byte 0.
     lsls    r2, ip, #17
     beq     .L_check_byte1_reg2
 
@@ -123,7 +112,6 @@ ENTRY(__strcat_chk_a9)
     b       .L_finish
 
 .L_check_byte2_reg2:
-    // Check for zero in byte 2.
     tst     ip, #0x800000
     it      ne
     subne   r3, r3, #2
@@ -132,7 +120,6 @@ ENTRY(__strcat_chk_a9)
     b       .L_finish
 
 .L_align_src:
-    // Align to a double word (64 bits).
     rsb     r3, r3, #8
     lsls    ip, r3, #31
     beq     .L_align_to_32
@@ -167,19 +154,13 @@ ENTRY(__strcat_chk_a9)
     cmp     r4, #0
     bne     .L_strlen_done
 
-    // Time to get the dst string length.
     mov     r1, r5
 
-    // Save the original source address to r5.
     mov     r5, r0
 
-    // Save the current length (adding 1 for the terminator).
     add     r4, r3, #1
     b       .L_strlen_start
 
-    // r0 holds the pointer to the dst string.
-    // r3 holds the dst string length.
-    // r4 holds the src string length + 1.
 .L_strlen_done:
     add     r2, r3, r4
     cmp     r2, lr
@@ -187,14 +168,12 @@ ENTRY(__strcat_chk_a9)
     movhi   r0, lr
     bhi     __strcat_chk_fail
 
-    // Set up the registers for the memcpy code.
     mov     r1, r5
     pld     [r1, #64]
     mov     r2, r4
     add     r0, r0, r3
     pop     {r4, r5}
 
-    // Fall through into the memcpy_base function.
 END(__strcat_chk_a9)
 
 #define MEMCPY_BASE         __strcat_chk_a9_memcpy_base

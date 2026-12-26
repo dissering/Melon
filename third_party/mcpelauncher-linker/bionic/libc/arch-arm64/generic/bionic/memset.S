@@ -52,23 +52,10 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-/* Assumptions:
- *
- * ARMv8-a, AArch64, unaligned accesses
- *
- */
 
 #include <private/bionic_asm.h>
 
-/* By default we assume that the DC instruction can be used to zero
-   data blocks more efficiently.  In some circumstances this might be
-   unsafe, for example in an asymmetric multiprocessor environment with
-   different DC clear lengths (neither the upper nor lower lengths are
-   safe to use).
 
-   If code may be run in a virtualized environment, then define
-   MAYBE_VIRT.  This will cause the code to cache the system register
-   values rather than re-reading them each call.  */
 
 #define dstin		x0
 #define val		x1
@@ -89,7 +76,6 @@ ENTRY(__memset_chk)
   cmp count, dst
   bls memset
 
-  // Preserve for accurate backtrace.
   stp x29, x30, [sp, -16]!
   .cfi_def_cfa_offset 16
   .cfi_rel_offset x29, 0
@@ -109,7 +95,6 @@ ENTRY(memset)
 	b.hs	L(set_medium)
 	mov	val, v0.D[0]
 
-	/* Set 0..15 bytes.  */
 	tbz	count, 3, 1f
 	str	val, [dstin]
 	str	val, [dstend, -8]
@@ -125,7 +110,6 @@ ENTRY(memset)
 	strh	valw, [dstend, -2]
 3:	ret
 
-	/* Set 17..96 bytes.  */
 L(set_medium):
 	str	q0, [dstin]
 	tbnz	count, 6, L(set96)
@@ -136,8 +120,6 @@ L(set_medium):
 1:	ret
 
 	.p2align 4
-	/* Set 64..96 bytes.  Write 64 bytes from the start and
-	   32 bytes from the end.  */
 L(set96):
 	str	q0, [dstin, 16]
 	stp	q0, q0, [dstin, 32]
@@ -154,9 +136,9 @@ L(set_long):
 	ccmp	valw, 0, 0, cs
 	b.eq	L(try_zva)
 L(no_zva):
-	sub	count, dstend, dst	/* Count is 16 too large.  */
+	sub	count, dstend, dst
 	add	dst, dst, 16
-	sub	count, count, 64 + 16	/* Adjust count and bias for loop.  */
+	sub	count, count, 64 + 16
 1:	stp	q0, q0, [dst], 64
 	stp	q0, q0, [dst, -32]
 L(tail64):
@@ -171,20 +153,17 @@ L(try_zva):
 	mrs	tmp1, dczid_el0
 	tbnz	tmp1w, 4, L(no_zva)
 	and	tmp1w, tmp1w, 15
-	cmp	tmp1w, 4	/* ZVA size is 64 bytes.  */
+	cmp	tmp1w, 4
 	b.ne	 L(zva_128)
 
-	/* Write the first and last 64 byte aligned block using stp rather
-	   than using DC ZVA.  This is faster on some cores.
-	 */
 L(zva_64):
 	str	q0, [dst, 16]
 	stp	q0, q0, [dst, 32]
 	bic	dst, dst, 63
 	stp	q0, q0, [dst, 64]
 	stp	q0, q0, [dst, 96]
-	sub	count, dstend, dst	/* Count is now 128 too large.	*/
-	sub	count, count, 128+64+64	/* Adjust count and bias for loop.  */
+	sub	count, dstend, dst
+	sub	count, count, 128+64+64
 	add	dst, dst, 128
 	nop
 1:	dc	zva, dst
@@ -199,7 +178,7 @@ L(zva_64):
 
 	.p2align 3
 L(zva_128):
-	cmp	tmp1w, 5	/* ZVA size is 128 bytes.  */
+	cmp	tmp1w, 5
 	b.ne	L(zva_other)
 
 	str	q0, [dst, 16]
@@ -207,8 +186,8 @@ L(zva_128):
 	stp	q0, q0, [dst, 64]
 	stp	q0, q0, [dst, 96]
 	bic	dst, dst, 127
-	sub	count, dstend, dst	/* Count is now 128 too large.	*/
-	sub	count, count, 128+128	/* Adjust count and bias for loop.  */
+	sub	count, dstend, dst
+	sub	count, count, 128+128
 	add	dst, dst, 128
 1:	dc	zva, dst
 	add	dst, dst, 128
@@ -223,22 +202,22 @@ L(zva_128):
 L(zva_other):
 	mov	tmp2w, 4
 	lsl	zva_lenw, tmp2w, tmp1w
-	add	tmp1, zva_len, 64	/* Max alignment bytes written.	 */
+	add	tmp1, zva_len, 64
 	cmp	count, tmp1
 	blo	L(no_zva)
 
 	sub	tmp2, zva_len, 1
 	add	tmp1, dst, zva_len
 	add	dst, dst, 16
-	subs	count, tmp1, dst	/* Actual alignment bytes to write.  */
-	bic	tmp1, tmp1, tmp2	/* Aligned dc zva start address.  */
+	subs	count, tmp1, dst
+	bic	tmp1, tmp1, tmp2
 	beq	2f
 1:	stp	q0, q0, [dst], 64
 	stp	q0, q0, [dst, -32]
 	subs	count, count, 64
 	b.hi	1b
 2:	mov	dst, tmp1
-	sub	count, dstend, tmp1	/* Remaining bytes to write.  */
+	sub	count, dstend, tmp1
 	subs	count, count, zva_len
 	b.lo	4f
 3:	dc	zva, dst

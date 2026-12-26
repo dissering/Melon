@@ -38,9 +38,6 @@
 
 namespace {
 
-/*
- * this one has size below allocator cap which is 2*sizeof(void*)
- */
 struct test_struct_small {
   char dummy_str[5];
 };
@@ -153,7 +150,6 @@ TEST(bionic_allocator, test_small_smoke) {
 TEST(bionic_allocator, test_huge_smoke) {
   BionicAllocator allocator;
 
-  // this should trigger proxy-to-mmap
   test_struct_huge* ptr1 =
       reinterpret_cast<test_struct_huge*>(allocator.alloc(sizeof(test_struct_huge)));
   test_struct_huge* ptr2 =
@@ -185,7 +181,6 @@ TEST(bionic_allocator, test_large) {
 
   ASSERT_EQ(reinterpret_cast<uintptr_t>(ptr1) + 1024, reinterpret_cast<uintptr_t>(ptr2));
 
-  // let's allocate until we reach the next page.
   size_t n = kPageSize / sizeof(test_struct_large) + 1 - 2;
   test_struct_large* objects[n];
 
@@ -216,19 +211,16 @@ TEST(bionic_allocator, test_memalign_small) {
   BionicAllocator allocator;
   void* ptr;
 
-  // simple case
   ptr = allocator.memalign(0x100, 0x100);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(ptr) % 0x100);
   allocator.free(ptr);
 
-  // small objects are automatically aligned to their size.
   ptr = allocator.alloc(0x200);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(ptr) % 0x200);
   allocator.free(ptr);
 
-  // the size (0x10) is bumped up to the alignment (0x100)
   ptr = allocator.memalign(0x100, 0x10);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(ptr) % 0x100);
@@ -239,20 +231,16 @@ TEST(bionic_allocator, test_memalign_large) {
   BionicAllocator allocator;
   void* ptr;
 
-  // a large object with alignment < PAGE_SIZE
   ptr = allocator.memalign(0x100, 0x2000);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(ptr) % 0x100);
   allocator.free(ptr);
 
-  // a large object with alignment == PAGE_SIZE
   ptr = allocator.memalign(0x1000, 0x2000);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(ptr) % 0x1000);
   allocator.free(ptr);
 
-  // A large object with alignment > PAGE_SIZE is only guaranteed to have page
-  // alignment.
   ptr = allocator.memalign(0x2000, 0x4000);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(ptr) % 0x1000);

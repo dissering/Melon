@@ -3,9 +3,7 @@
 
 namespace melon::legacy {
 
-// Symbols libroblox may import, registered with the Bionic linker at startup.
 inline constexpr const char* kSymbolsToRegister[] = {
-    // Symbols exported by the Android compatibility stubs.
     "AAsset_close",
     "AAsset_getBuffer",
     "AAsset_getLength",
@@ -251,7 +249,6 @@ inline constexpr const char* kSymbolsToRegister[] = {
     "__readlink_chk",
     "__sendto_chk",
     "__sF",
-    // stdio stream pointers — Bionic clients access these as FILE* globals
     "stdin",
     "stdout",
     "stderr",
@@ -273,7 +270,6 @@ inline constexpr const char* kSymbolsToRegister[] = {
     "__system_property_get",
     "__write_chk",
 
-    // pthread functions whose host ABI is already compatible.
     "pthread_once",
     "pthread_self",
     "pthread_equal",
@@ -289,7 +285,6 @@ inline constexpr const char* kSymbolsToRegister[] = {
     "pthread_sigmask",
     "pthread_setname_np",
 
-    // Standard C library functions resolved from host libc.
     "strcmp",
     "strncmp",
     "strcpy",
@@ -458,6 +453,6 @@ inline constexpr const char* kSymbolsToRegister[] = {
     "pthread_spin_unlock",
 };
 
-}  // namespace melon::legacy
+}
 
-#endif  // MELON_LEGACY_REGISTERED_SYMBOLS_H_
+#endif

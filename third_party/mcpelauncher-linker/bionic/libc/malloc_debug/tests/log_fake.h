@@ -23,4 +23,4 @@ void resetLogs();
 std::string getFakeLogBuf();
 std::string getFakeLogPrint();
 
-#endif // MALLOC_DEBUG_TESTS_LOG_FAKE_H
+#endif

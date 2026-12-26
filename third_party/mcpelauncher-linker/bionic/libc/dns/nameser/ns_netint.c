@@ -1,4 +1,3 @@
-/*	$NetBSD: ns_netint.c,v 1.7 2012/03/13 21:13:39 christos Exp $	*/
 
 /*
  * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")
@@ -26,11 +25,9 @@ __RCSID("$NetBSD: ns_netint.c,v 1.7 2012/03/13 21:13:39 christos Exp $");
 #endif
 #endif
 
-/* Import. */
 
 #include <arpa/nameser.h>
 
-/* Public. */
 
 uint16_t
 ns_get16(const u_char *src) {

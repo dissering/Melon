@@ -80,4 +80,4 @@ PlaceMetadata ResolvePlaceMetadata(std::int64_t place_id,
   return metadata;
 }
 
-}  // namespace melon::places
+}

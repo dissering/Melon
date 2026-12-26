@@ -1,4 +1,3 @@
-/*	$NetBSD: ns_ttl.c,v 1.8 2012/03/13 21:13:39 christos Exp $	*/
 
 /*
  * Copyright (c) 2004 by Internet Systems Consortium, Inc. ("ISC")
@@ -26,7 +25,6 @@ __RCSID("$NetBSD: ns_ttl.c,v 1.8 2012/03/13 21:13:39 christos Exp $");
 #endif
 #endif
 
-/* Import. */
 
 #include <arpa/nameser.h>
 
@@ -36,15 +34,12 @@ __RCSID("$NetBSD: ns_ttl.c,v 1.8 2012/03/13 21:13:39 christos Exp $");
 #include <stdio.h>
 #include <string.h>
 
-/* Forward. */
 
 static int	fmt1(int t, char s, char **buf, size_t *buflen);
 
-/* Macros. */
 
 #define T(x) do { if ((x) < 0) return (-1); } while(0)
 
-/* Public. */
 
 int
 ns_format_ttl(u_long src, char *dst, size_t dstlen) {
@@ -116,10 +111,10 @@ ns_parse_ttl(const char *src, u_long *dst) {
 		if (islower(ch))
 			ch = toupper(ch);
 		switch (ch) {
-		case 'W':  tmp *= 7;	/*FALLTHROUGH*/
-		case 'D':  tmp *= 24;	/*FALLTHROUGH*/
-		case 'H':  tmp *= 60;	/*FALLTHROUGH*/
-		case 'M':  tmp *= 60;	/*FALLTHROUGH*/
+		case 'W':  tmp *= 7;
+		case 'D':  tmp *= 24;
+		case 'H':  tmp *= 60;
+		case 'M':  tmp *= 60;
 		case 'S':  break;
 		default:   goto einval;
 		}
@@ -144,7 +139,6 @@ ns_parse_ttl(const char *src, u_long *dst) {
 }
 #endif
 
-/* Private. */
 
 static int
 fmt1(int t, char s, char **buf, size_t *buflen) {

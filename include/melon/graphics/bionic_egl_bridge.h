@@ -1,5 +1,3 @@
-// Loading by SONAME can select host ANGLE instead of the Bionic adapter. This
-// bridge therefore opens the library beside the executable by exact path.
 
 #ifndef MELON_GRAPHICS_BIONIC_EGL_BRIDGE_H_
 #define MELON_GRAPHICS_BIONIC_EGL_BRIDGE_H_
@@ -17,7 +15,6 @@ public:
   BionicEglBridge(const BionicEglBridge &) = delete;
   BionicEglBridge &operator=(const BionicEglBridge &) = delete;
 
-  // The handle stays live because the Bionic linker retains its exports.
   bool Load();
 
   bool IsLoaded() const { return handle_ != nullptr; }
@@ -33,6 +30,6 @@ private:
   std::string error_;
 };
 
-} // namespace melon::graphics
+}
 
-#endif // MELON_GRAPHICS_BIONIC_EGL_BRIDGE_H_
+#endif

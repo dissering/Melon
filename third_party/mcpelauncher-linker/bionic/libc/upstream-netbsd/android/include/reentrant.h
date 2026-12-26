@@ -21,9 +21,6 @@
 #include <pthread.h>
 #include <signal.h>
 
-//
-// Map NetBSD libc internal locking onto regular pthread locking.
-//
 
 #define MUTEX_INITIALIZER PTHREAD_MUTEX_INITIALIZER
 #define mutex_t pthread_mutex_t

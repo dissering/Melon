@@ -3,15 +3,8 @@
 
 #include <cstdint>
 
-// Prefer the Android NDK's authoritative definitions. Desktop distributions
-// generally do not ship them, so the fallback below intentionally describes
-// only the AndroidSimpleBufferQueue ABI used by this adapter. It is not an
-// OpenSL engine implementation and does not advertise unsupported features.
 #if defined(MELON_USE_SYSTEM_OPENSL_HEADERS)
 #if !defined(__ANDROID__) && !defined(SL_API_DEPRECATED)
-// NDK headers annotate deprecation with Clang's Android-only availability
-// syntax. A host compiler consumes the ABI declarations, not Android API
-// availability metadata.
 #define SL_API_DEPRECATED(level)
 #endif
 #include <SLES/OpenSLES.h>
@@ -83,6 +76,6 @@ struct AndroidSimpleBufferQueueTable {
 
 #endif
 
-}  // namespace melon::audio::opensl_abi
+}
 
-#endif  // MELON_AUDIO_OPENSL_ABI_H_
+#endif

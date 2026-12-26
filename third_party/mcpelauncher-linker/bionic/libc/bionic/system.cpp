@@ -37,8 +37,6 @@
 #include "private/ScopedSignalHandler.h"
 
 int system(const char* command) {
-  // "The system() function shall always return non-zero when command is NULL."
-  // http://pubs.opengroup.org/onlinepubs/9699919799/functions/system.html
   if (command == nullptr) return 1;
 
   ScopedSignalBlocker sigchld_blocker(SIGCHLD);

@@ -35,7 +35,6 @@
 #define op_t        unsigned long int
 
 #if !defined(UNALIGNED_INSTR_SUPPORT)
-/* does target have unaligned lw/ld/ualw/uald instructions? */
 #define UNALIGNED_INSTR_SUPPORT 0
 #if __mips_isa_rev < 6 && !__mips1
 #undef UNALIGNED_INSTR_SUPPORT
@@ -44,7 +43,6 @@
 #endif
 
 #if !defined(HW_UNALIGNED_SUPPORT)
-/* Does target have hardware support for unaligned accesses?  */
 #define HW_UNALIGNED_SUPPORT 0
 #if __mips_isa_rev >= 6
 #undef HW_UNALIGNED_SUPPORT
@@ -71,13 +69,11 @@ typedef union
 } bitfields_t;
 
 #if !HW_UNALIGNED_SUPPORT && UNALIGNED_INSTR_SUPPORT
-/* for MIPS GCC, there are no unaligned builtins - so this struct forces
-   the compiler to treat the pointer access as unaligned.  */
 struct ulw
 {
   op_t uli;
 } __attribute__ ((packed));
-#endif /* !HW_UNALIGNED_SUPPORT && UNALIGNED_INSTR_SUPPORT */
+#endif
 
 #define DO_BYTE(i, ptdst) {  \
   *(ptdst+i) = a.b.B##i;     \
@@ -141,7 +137,7 @@ struct ulw
     return ret;                                       \
   }                                                   \
 }
-#endif /* UNALIGNED_INSTR_SUPPORT */
+#endif
 
 #define PROCESS_UNALIGNED_WORDS(a, b) { \
   while (1) {                           \
@@ -153,7 +149,7 @@ struct ulw
     b += 4;                             \
   }                                     \
 }
-#endif /* HW_UNALIGNED_SUPPORT */
+#endif
 
 #define PROCESS_ALIGNED_WORDS(a, b) {  \
   while (1) {                          \

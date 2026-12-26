@@ -33,4 +33,4 @@ ssize_t uevent_kernel_recv(int socket, void *buffer, size_t length, bool require
 }
 #endif
 
-#endif /* __CUTILS_UEVENT_H */
+#endif

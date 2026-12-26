@@ -10,9 +10,6 @@ namespace melon::graphics {
 
 using OverlaySlots = std::array<std::uint32_t, kMelonTextOverlayMaxLayers>;
 
-// A layer keeps the slot already holding its revision, so reordering layers
-// never re-uploads; new revisions take the slots nothing this frame holds.
-// `held` is each slot's cached revision (0 when empty).
 inline OverlaySlots AssignOverlaySlots(
     const std::array<std::uint64_t, kMelonTextOverlayMaxLayers>& held,
     const MelonTextOverlayFrameInfo* frames, std::uint32_t count) {
@@ -39,6 +36,6 @@ inline OverlaySlots AssignOverlaySlots(
   return slots;
 }
 
-}  // namespace melon::graphics
+}
 
 #endif

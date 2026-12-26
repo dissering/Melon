@@ -1,8 +1,5 @@
 #!/usr/bin/env python
 
-# This tool is used to generate the assembler system call stubs,
-# the header files listing all available system calls, and the
-# makefiles used to build all the stubs.
 
 import atexit
 import commands
@@ -24,9 +21,6 @@ ENTRY(%(func)s)
 """
 
 
-#
-# ARM assembler templates for each syscall stub
-#
 
 arm_eabi_call_default = syscall_stub_header + """\
     mov     ip, r7
@@ -63,9 +57,6 @@ END(%(func)s)
 """
 
 
-#
-# Arm64 assembler template for each syscall stub
-#
 
 arm64_call = syscall_stub_header + """\
     mov     x8, %(__NR_name)s
@@ -80,9 +71,6 @@ END(%(func)s)
 """
 
 
-#
-# MIPS assembler template for each syscall stub
-#
 
 mips_call = syscall_stub_header + """\
     .set noreorder
@@ -102,9 +90,6 @@ END(%(func)s)
 """
 
 
-#
-# MIPS64 assembler template for each syscall stub
-#
 
 mips64_call = syscall_stub_header + """\
     .set push
@@ -130,9 +115,6 @@ END(%(func)s)
 """
 
 
-#
-# x86 assembler templates for each syscall stub
-#
 
 x86_registers = [ "ebx", "ecx", "edx", "esi", "edi", "ebp" ]
 
@@ -165,9 +147,6 @@ END(%(func)s)
 """
 
 
-#
-# x86_64 assembler template for each syscall stub
-#
 
 x86_64_call = """\
     movl    $%(__NR_name)s, %%eax
@@ -187,8 +166,6 @@ def param_uses_64bits(param):
     """Returns True iff a syscall parameter description corresponds
        to a 64-bit type."""
     param = param.strip()
-    # First, check that the param type begins with one of the known
-    # 64-bit types.
     if not ( \
        param.startswith("int64_t") or param.startswith("uint64_t") or \
        param.startswith("loff_t") or param.startswith("off64_t") or \
@@ -196,11 +173,9 @@ def param_uses_64bits(param):
        param.startswith("signed long long") ):
            return False
 
-    # Second, check that there is no pointer type here
     if param.find("*") >= 0:
             return False
 
-    # Ok
     return True
 
 
@@ -246,8 +221,6 @@ def count_generic_param_registers64(params):
     return count
 
 
-# This lets us support regular system calls like __NR_write and also weird
-# ones like __ARM_NR_cacheflush, where the NR doesn't come at the start.
 def make__NR_name(name):
     if name.startswith("__ARM_NR_"):
         return name
@@ -256,12 +229,10 @@ def make__NR_name(name):
 
 
 def add_footer(pointer_length, stub, syscall):
-    # Add any aliases for this syscall.
     aliases = syscall["aliases"]
     for alias in aliases:
         stub += "\nALIAS_SYMBOL(%s, %s)\n" % (alias, syscall["func"])
 
-    # Use hidden visibility on LP64 for any functions beginning with underscores.
     if pointer_length == 64 and syscall["func"].startswith("__"):
         stub += '.hidden ' + syscall["func"] + '\n'
 
@@ -319,14 +290,9 @@ def x86_genstub(syscall):
 
 
 def x86_genstub_socketcall(syscall):
-    #   %ebx <--- Argument 1 - The call id of the needed vectored
-    #                          syscall (socket, bind, recv, etc)
-    #   %ecx <--- Argument 2 - Pointer to the rest of the arguments
-    #                          from the original function called (socket())
 
     result = syscall_stub_header % syscall
 
-    # save the regs we need
     result += "    pushl   %ebx\n"
     result += "    .cfi_def_cfa_offset 8\n"
     result += "    .cfi_rel_offset ebx, 0\n"
@@ -337,21 +303,16 @@ def x86_genstub_socketcall(syscall):
 
     result += x86_call_prepare
 
-    # set the call id (%ebx)
     result += "    mov     $%d, %%ebx\n" % syscall["socketcall_id"]
 
-    # set the pointer to the rest of the args into %ecx
     result += "    mov     %esp, %ecx\n"
     result += "    addl    $%d, %%ecx\n" % (stack_bias)
 
-    # now do the syscall code itself
     result += x86_call % syscall
 
-    # now restore the saved regs
     result += "    popl    %ecx\n"
     result += "    popl    %ebx\n"
 
-    # epilog
     result += x86_return % syscall
     return result
 
@@ -360,7 +321,6 @@ def x86_64_genstub(syscall):
     result = syscall_stub_header % syscall
     num_regs = count_generic_param_registers64(syscall["params"])
     if (num_regs > 3):
-        # rcx is used as 4th argument. Kernel wants it at r10.
         result += "    movq    %rcx, %r10\n"
 
     result += x86_64_call % syscall
@@ -409,8 +369,6 @@ class SysCallsTxtParser:
                 E("misplaced colon in '%s'" % line)
                 return
 
-            # now find if there is a socketcall_id for a dispatch-type syscall
-            # after the optional 2nd colon
             pos_colon2 = syscall_func.find(':', pos_colon + 1)
             if pos_colon2 < 0:
                 syscall_name = syscall_func[pos_colon+1:]
@@ -450,7 +408,6 @@ class SysCallsTxtParser:
               "socketcall_id" : socketcall_id
         }
 
-        # Parse the architecture list.
         arch_list = line[pos_rparen+1:].strip()
         if arch_list == "all":
             for arch in SupportedArchitectures:
@@ -468,7 +425,6 @@ class SysCallsTxtParser:
                 if arch in SupportedArchitectures:
                     t[arch] = True
                 elif arch in ['mips', 'mips64']:
-                    # Unused.
                     pass
                 else:
                     E("invalid syscall architecture '%s' in '%s'" % (arch, line))

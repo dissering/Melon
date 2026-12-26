@@ -37,16 +37,12 @@ struct ProbeReport {
   std::string maximum_vulkan_version;
 };
 
-// Native host discovery only. Does not load Roblox, change the active runtime,
-// create a graphics device/session, or claim that VR rendering is implemented.
 ProbeReport ProbeOpenXr();
 std::string FormatProbeReport(const ProbeReport& report);
 int ProbeExitCode(ProbeStatus status);
 
-// False in builds configured without MELON_ENABLE_VR; --vr fails closed
-// early in that case instead of starting Roblox without VR support.
 bool IsOpenXrSupportCompiled();
 
-}  // namespace melon::vr
+}
 
-#endif  // MELON_VR_OPENXR_PROBE_H_
+#endif

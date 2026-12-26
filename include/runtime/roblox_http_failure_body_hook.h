@@ -14,10 +14,6 @@
 namespace melon {
 namespace runtime {
 
-// Roblox's HttpTraceError line gives a failed response's status and body
-// size but not its text. Right after writing it, the trace function reads the
-// body with `lea rdi,[response+0x48]; call getter`. The hook sends that one
-// call through Melon, which logs the body of 4xx and 5xx responses.
 
 struct HttpFailureBodyCall {
   std::uintptr_t call = 0;
@@ -27,7 +23,6 @@ struct HttpFailureBodyCall {
 std::optional<HttpFailureBodyCall> LocateHttpFailureBodyCall(
     const std::vector<CursorHookSegment>& segments, std::string* error);
 
-// Bytes outside printable ASCII escaped, cut at 300, join tickets redacted.
 std::string FormatHttpFailureBody(std::string_view body);
 
 class HttpFailureBodySeen {
@@ -42,7 +37,7 @@ class HttpFailureBodySeen {
 bool InstallRobloxHttpFailureBodyHook(std::uintptr_t image_base,
                                       std::string* error);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
 #endif

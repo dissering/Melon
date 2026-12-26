@@ -1,22 +1,15 @@
-// Adapted from https://github.com/Alexhuszagh/rust-lexical.
 
-//! Cached powers trait for extended-precision floats.
 
 use super::cached_float80;
 use super::float::ExtendedFloat;
 
-// POWERS
 
-/// Precalculated powers that uses two-separate arrays for memory-efficiency.
 #[doc(hidden)]
 pub(crate) struct ExtendedFloatArray {
-    // Pre-calculated mantissa for the powers.
     pub mant: &'static [u64],
-    // Pre-calculated binary exponents for the powers.
     pub exp: &'static [i32],
 }
 
-/// Allow indexing of values without bounds checking
 impl ExtendedFloatArray {
     #[inline]
     pub fn get_extended_float(&self, index: usize) -> ExtendedFloat {
@@ -31,24 +24,16 @@ impl ExtendedFloatArray {
     }
 }
 
-// MODERATE PATH POWERS
 
-/// Precalculated powers of base N for the moderate path.
 #[doc(hidden)]
 pub(crate) struct ModeratePathPowers {
-    // Pre-calculated small powers.
     pub small: ExtendedFloatArray,
-    // Pre-calculated large powers.
     pub large: ExtendedFloatArray,
-    /// Pre-calculated small powers as 64-bit integers
     pub small_int: &'static [u64],
-    // Step between large powers and number of small powers.
     pub step: i32,
-    // Exponent bias for the large powers.
     pub bias: i32,
 }
 
-/// Allow indexing of values without bounds checking
 impl ModeratePathPowers {
     #[inline]
     pub fn get_small(&self, index: usize) -> ExtendedFloat {
@@ -66,11 +51,8 @@ impl ModeratePathPowers {
     }
 }
 
-// CACHED EXTENDED POWERS
 
-/// Cached powers as a trait for a floating-point type.
 pub(crate) trait ModeratePathCache {
-    /// Get cached powers.
     fn get_powers() -> &'static ModeratePathPowers;
 }
 

@@ -39,10 +39,6 @@ static constexpr const char* kNativeTestDir = "nativetest";
 static void BM_linker_relocation(benchmark::State& state) {
   std::string main = test_program("linker_reloc_bench_main");
 
-  // Translate from:
-  //    /data/benchmarktest[64]/linker-reloc-bench    [exe dir]
-  // to:
-  //    /data/nativetest[64]/linker-reloc-bench       [dir with test libs]
   std::string test_lib_dir = 
       android::base::Dirname(android::base::Dirname(android::base::GetExecutableDirectory())) +
       "/" + kNativeTestDir + "/linker-reloc-bench";

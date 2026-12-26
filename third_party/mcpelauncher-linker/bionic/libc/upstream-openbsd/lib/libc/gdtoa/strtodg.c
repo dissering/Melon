@@ -26,8 +26,6 @@ THIS SOFTWARE.
 
 ****************************************************************/
 
-/* Please send bug reports to David M. Gay (dmg at acm dot org,
- * with " at " changed at "@" and " dot " changed to ".").	*/
 
 #include "gdtoaimp.h"
 
@@ -213,11 +211,11 @@ rvOK
 		goto ret;
 		}
 	switch(rd) {
-	  case 1: /* round down (toward -Infinity) */
+	  case 1:
 		goto trunc;
-	  case 2: /* round up (toward +Infinity) */
+	  case 2:
 		break;
-	  default: /* round near */
+	  default:
 		k = bdif - 1;
 		if (k < 0)
 			goto trunc;
@@ -232,7 +230,6 @@ rvOK
 			break;
 		goto trunc;
 	  }
-	/* "break" cases: round up 1 bit, then truncate; bdif > 0 */
 	carry = 1;
  trunc:
 	inex = lostbits = 0;
@@ -353,7 +350,7 @@ strtodg
 	U adj, rv;
 	ULong *b, *be, y, z;
 	Bigint *ab, *bb, *bb1, *bd, *bd0, *bs, *delta, *rvb, *rvb0;
-#ifdef USE_LOCALE /*{{*/
+#ifdef USE_LOCALE
 #ifdef NO_LOCALE_CACHE
 	char *decimalpoint = localeconv()->decimal_point;
 	int dplen = strlen(decimalpoint);
@@ -370,10 +367,10 @@ strtodg
 		dplen = strlen(s0);
 		}
 	decimalpoint = (char*)s0;
-#endif /*NO_LOCALE_CACHE*/
-#else  /*USE_LOCALE}{*/
+#endif
+#else
 #define dplen 1
-#endif /*USE_LOCALE}}*/
+#endif
 
 	irv = STRTOG_Zero;
 	denorm = sign = nz0 = nz = 0;
@@ -383,11 +380,9 @@ strtodg
 	for(s = s00;;s++) switch(*s) {
 		case '-':
 			sign = 1;
-			/* no break */
 		case '+':
 			if (*++s)
 				goto break2;
-			/* no break */
 		case 0:
 			sign = 0;
 			irv = STRTOG_NoNumber;
@@ -473,7 +468,7 @@ strtodg
 				nz = 0;
 				}
 			}
-		}/*}*/
+		}
  dig_done:
 	e = 0;
 	if (c == 'e' || c == 'E') {
@@ -499,10 +494,7 @@ strtodg
 				while((c = *++s) >= '0' && c <= '9')
 					L = 10*L + c - '0';
 				if (s - s1 > 8 || L > 19999)
-					/* Avoid confusion from exponents
-					 * so large that e might overflow.
-					 */
-					e = 19999; /* safe for 16 bit ints */
+					e = 19999;
 				else
 					e = (int)L;
 				if (esign)
@@ -517,7 +509,6 @@ strtodg
 	if (!nd) {
 		if (!nz && !nz0) {
 #ifdef INFNAN_CHECK
-			/* Check for Nan and Infinity */
 			if (!decpt)
 			 switch(c) {
 			  case 'i':
@@ -536,13 +527,13 @@ strtodg
 					irv = STRTOG_NaN;
 					*exp = fpi->emax + 1;
 #ifndef No_Hex_NaN
-					if (*s == '(') /*)*/
+					if (*s == '(')
 						irv = hexnan(&s, fpi, bits);
 #endif
 					goto infnanexp;
 					}
 			  }
-#endif /* INFNAN_CHECK */
+#endif
 			irv = STRTOG_NoNumber;
 			s = s00;
 			}
@@ -563,10 +554,6 @@ strtodg
 		rd = 1 + sign;
 	  }
 
-	/* Now we have nd0 digits, starting at s0, followed by a
-	 * decimal point, followed by nd-nd0 digits.  The number we're
-	 * after is the integer represented by those digits times
-	 * 10**e */
 
 	if (!nd0)
 		nd0 = nd;
@@ -589,7 +576,7 @@ strtodg
 				goto vax_ovfl_check;
 #else
 				i = fivesbits[e] + mantbits(&rv) <= P;
-				/* rv = */ rounded_product(dval(&rv), tens[e]);
+				 rounded_product(dval(&rv), tens[e]);
 				if (rvOK(&rv, fpi, exp, bits, i, rd, &irv)) {
 					if (irv == STRTOG_NoMemory)
 						return (STRTOG_NoMemory);
@@ -601,27 +588,21 @@ strtodg
 				}
 			i = DBL_DIG - nd;
 			if (e <= Ten_pmax + i) {
-				/* A fancier test would sometimes let us do
-				 * this for larger i values.
-				 */
 				e2 = e - i;
 				e1 -= i;
 				dval(&rv) *= tens[i];
 #ifdef VAX
-				/* VAX exponent range is so narrow we must
-				 * worry about overflow here...
-				 */
  vax_ovfl_check:
 				dval(&adj) = dval(&rv);
 				word0(&adj) -= P*Exp_msk1;
-				/* adj = */ rounded_product(dval(&adj), tens[e2]);
+				 rounded_product(dval(&adj), tens[e2]);
 				if ((word0(&adj) & Exp_mask)
 				 > Exp_msk1*(DBL_MAX_EXP+Bias-1-P))
 					goto rv_notOK;
 				word0(&adj) += P*Exp_msk1;
 				dval(&rv) = dval(&adj);
 #else
-				/* rv = */ rounded_product(dval(&rv), tens[e2]);
+				 rounded_product(dval(&rv), tens[e2]);
 #endif
 				if (rvOK(&rv, fpi, exp, bits, 0, rd, &irv)) {
 					if (irv == STRTOG_NoMemory)
@@ -633,7 +614,7 @@ strtodg
 			}
 #ifndef Inaccurate_Divide
 		else if (e >= -Ten_pmax) {
-			/* rv = */ rounded_quotient(dval(&rv), tens[-e]);
+			 rounded_quotient(dval(&rv), tens[-e]);
 			if (rvOK(&rv, fpi, exp, bits, 0, rd, &irv)) {
 				if (irv == STRTOG_NoMemory)
 					return (STRTOG_NoMemory);
@@ -646,7 +627,6 @@ strtodg
  rv_notOK:
 	e1 += nd - k;
 
-	/* Get starting approximation = rv * 10**e1 */
 
 	e2 = 0;
 	if (e1 > 0) {
@@ -693,14 +673,9 @@ strtodg
 			}
 		}
 #ifdef IBM
-	/* e2 is a correction to the (base 2) exponent of the return
-	 * value, reflecting adjustments above to avoid overflow in the
-	 * native arithmetic.  For native IBM (base 16) arithmetic, we
-	 * must multiply e2 by 4 to change from base 16 to 2.
-	 */
 	e2 <<= 2;
 #endif
-	rvb = d2b(dval(&rv), &rve, &rvbits);	/* rv = rvb * 2^rve */
+	rvb = d2b(dval(&rv), &rve, &rvbits);
 	if (rvb == NULL)
 		return (STRTOG_NoMemory);
 	rve += e2;
@@ -709,7 +684,7 @@ strtodg
 		rvbits = nbits;
 		rve += j;
 		}
-	bb0 = 0;	/* trailing zero bits in rvb */
+	bb0 = 0;
 	e2 = rve + rvbits - nbits;
 	if (e2 > fpi->emax + 1)
 		goto huge;
@@ -744,9 +719,7 @@ strtodg
 			goto ufl;
 		}
 
-	/* Now the hard part -- adjusting rv to the correct value.*/
 
-	/* Put digits into bd: true value = bd * 10^e */
 
 	bd0 = s2b(s0, nd0, nd, y, dplen);
 	if (bd0 == NULL)
@@ -782,7 +755,7 @@ strtodg
 		bs2 = bb2;
 		j = nbits + 1 - bbbits;
 		i = bbe + bbbits - nbits;
-		if (i < emin)	/* denormal */
+		if (i < emin)
 			j += i - emin;
 		bb2 += j;
 		bd2 += j;
@@ -865,9 +838,6 @@ strtodg
 			break;
 			}
 		if (i < 0) {
-			/* Error is less than half an ulp -- check for
-			 * special case of mantissa a power of two.
-			 */
 			irv = dsign
 				? STRTOG_Normal | STRTOG_Inexlo
 				: STRTOG_Normal | STRTOG_Inexhi;
@@ -883,10 +853,8 @@ strtodg
 			break;
 			}
 		if (i == 0) {
-			/* exactly half-way between */
 			if (dsign) {
 				if (denorm && all_on(rvb, rvbits)) {
-					/*boundary case -- increment exponent*/
 					rvb->wds = 1;
 					rvb->x[0] = 1;
 					rve = emin + nbits - (rvbits = 1);
@@ -899,7 +867,6 @@ strtodg
 			else if (bbbits == 1) {
 				irv = STRTOG_Normal;
  drop_down:
-				/* boundary case -- decrement exponent */
 				if (rve1 == emin) {
 					irv = STRTOG_Normal | STRTOG_Inexhi;
 					if (rvb->wds == 1 && rvb->x[0] == 1)
@@ -979,8 +946,6 @@ strtodg
 			}
 		y = rve + rvbits;
 
-		/* adj *= ulp(dval(&rv)); */
-		/* if (asub) rv -= adj; else rv += adj; */
 
 		if (!denorm && rvbits < nbits) {
 			rvb = lshift(rvb, j = nbits - rvbits);
@@ -1001,18 +966,16 @@ strtodg
 			}
 		rvb0 = rvb;
 		if (asub) {
-			/* rv -= adj; */
 			j = hi0bits(rvb->x[rvb->wds-1]);
 			rvb = diff(rvb, ab);
 			if (rvb == NULL)
 				return (STRTOG_NoMemory);
 			k = rvb0->wds - 1;
 			if (denorm)
-				/* do nothing */;
+				;
 			else if (rvb->wds <= k
 				|| hi0bits( rvb->x[k]) >
 				   hi0bits(rvb0->x[k])) {
-				/* unlikely; can only have lost 1 high bit */
 				if (rve1 == emin) {
 					--rvbits;
 					denorm = 1;
@@ -1053,8 +1016,7 @@ strtodg
 
 		z = rve + rvbits;
 		if (y == z && L) {
-			/* Can we stop now? */
-			tol = dval(&adj) * 5e-16; /* > max rel error */
+			tol = dval(&adj) * 5e-16;
 			dval(&adj) = adj0 - .5;
 			if (dval(&adj) < -tol) {
 				if (adj0 > tol) {
@@ -1101,7 +1063,6 @@ strtodg
 			if (sign)
 				goto huge;
 		  }
-		/* Round to largest representable magnitude */
 		Bfree(rvb);
 		rvb = 0;
 		irv = STRTOG_Normal | STRTOG_Inexlo;

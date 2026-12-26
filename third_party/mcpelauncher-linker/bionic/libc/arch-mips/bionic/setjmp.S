@@ -120,40 +120,25 @@
 
 #include <private/bionic_asm.h>
 
-/* jmpbuf is declared to users as an array of longs, which is only
- * 4-byte aligned in 32-bit builds.  The Mips jmpbuf begins with a
- * dynamically-sized 0- or 4-byte unused filler so that double-prec FP regs
- * are saved to 8-byte-aligned mem cells.
- * All the following jmpbuf offsets are from the rounded-DOWN base addr.
- */
 
-/* Fields of same size on all MIPS abis: */
-/*     	field:		byte offset:	size:						*/
-/*     	dynam filler	(0*4)		   0-4 bytes of rounddown filler, DON'T TOUCH!!
-						often overlays user storage!!		*/
-#define	SC_FPSR_OFFSET	(1*4)		/* 4 bytes, floating point control/status reg */
-/* following fields are 8-byte aligned */
-#define	SC_FLAG_OFFSET	(2*4)		/* 8 bytes, cookie and savesigs flag, first actual field  */
-#define	SC_MASK_OFFSET	(4*4)		/* 16 bytes, mips32/mips64 version of sigset_t */
-#define	SC_CKSUM_OFFSET	(8*4)		/* 8 bytes, used for checksum */
+#define	SC_FPSR_OFFSET	(1*4)
+#define	SC_FLAG_OFFSET	(2*4)
+#define	SC_MASK_OFFSET	(4*4)
+#define	SC_CKSUM_OFFSET	(8*4)
 
-/* Registers that are 4-byte on mips32 o32, and 8-byte on mips64 n64 abi */
-#define	SC_REGS_OFFSET	(10*4)		/* SC_REGS_BYTES */
-#define	SC_REGS_SAVED	12 /*regs*/	/* ra,s0-s8,gp,sp */
+#define	SC_REGS_OFFSET	(10*4)
+#define	SC_REGS_SAVED	12
 #define	SC_REGS_BYTES   (SC_REGS_SAVED*REGSZ)
 #define	SC_REGS		SC_REGS_OFFSET
 
-/* Double floating pt registers are 8-bytes on all abis,
- * but the number of saved fp regs varies for o32/n32 versus n64 abis:
- */
 
 #ifdef __LP64__
-#define	SC_FPREGS_SAVED	8  /* all  fp regs f24,f25,f26,f27,f28,f29,f30,f31 */
+#define	SC_FPREGS_SAVED	8
 #else
-#define	SC_FPREGS_SAVED	6  /* even fp regs f20,f22,f24,f26,f28,f30 */
+#define	SC_FPREGS_SAVED	6
 #endif
 
-#define	SC_FPREGS_OFFSET (SC_REGS_OFFSET + SC_REGS_BYTES)  /* SC_FPREGS_BYTES */
+#define	SC_FPREGS_OFFSET (SC_REGS_OFFSET + SC_REGS_BYTES)
 #define	SC_FPREGS_BYTES (SC_FPREGS_SAVED*REGSZ_FP)
 #define	SC_FPREGS	SC_FPREGS_OFFSET
 
@@ -175,10 +160,8 @@
 .macro m_calculate_checksum dst, src, scratch
 	REG_L \dst, REGSZ(\src)
 #ifdef __LP64__
-	/* 64 bit: checksum offset is 4 (actual _JBLEN is 25) */
 	.irp i,2,3,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24
 #else
-	/* 32 bit: checksum offset is 8 (actual _JBLEN is 34) */
 	.irp i,2,3,4,5,6,7,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33
 #endif
 		REG_L \scratch, \i*REGSZ(\src)
@@ -186,11 +169,6 @@
 	.endr
 .endm
 
-/*
- *
- *  GPOFF and FRAMESIZE must be the same for all setjmp/longjmp routines
- *
- */
 
 FRAMESZ= MKFSIZ(2,6)
 A1OFF= FRAMESZ-4*REGSZ

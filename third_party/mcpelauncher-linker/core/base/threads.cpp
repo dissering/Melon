@@ -48,8 +48,8 @@ uint64_t GetThreadId() {
 #endif
 }
 
-}  // namespace base
-}  // namespace android
+}
+}
 
 #if defined(__GLIBC__)
 int tgkill(int tgid, int tid, int sig) {

@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// ZIP listing/reading/extraction lives in the Rust zip-archive crate
-// (crates/zip-archive, pure-Rust zip reader); this file is the thin
-// C++ wrapper behind the unchanged header API. (The former libminizip
-// dependency is gone.)
 #include "update/zip_archive.h"
 
 #include <cstdlib>
@@ -43,7 +39,7 @@ bool TakeError(char* error_message, std::string* error) {
   return true;
 }
 
-}  // namespace
+}
 
 bool IsSafeArchivePath(std::string_view path) {
   return melon_zip_is_safe_path(std::string(path).c_str()) != 0;
@@ -131,4 +127,4 @@ bool ExtractZipPrefix(const std::filesystem::path& archive_path,
   return false;
 }
 
-}  // namespace melon::update
+}

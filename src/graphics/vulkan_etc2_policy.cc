@@ -117,7 +117,6 @@ bool Etc2ImageByteCounts(EtcFormat format, const VkExtent3D& extent,
   return true;
 }
 
-// Unset or anything but "0" means on.
 bool OnUnlessZero(const char* value) {
   return value == nullptr || std::strcmp(value, "0") != 0;
 }
@@ -128,9 +127,6 @@ bool Etc2BcTranscodeEnabled(const char* value) { return OnUnlessZero(value); }
 
 bool GpuBcTranscodeSupported(const VkPhysicalDeviceProperties& properties) {
   constexpr std::uint32_t kIntelVendorId = 0x8086;
-  // Ivy Bridge, Haswell and Bay Trail (Mesa's crocus_pci_ids.h), then Cherry
-  // View. Matched by ID: hasvk_report_vk_1_3_version=true makes them report
-  // Vulkan 1.3, and Mesa before 22.0 reports 1.2 on newer Intel GPUs too.
   constexpr std::uint32_t kHangingIntelIds[] = {
       0x0152, 0x0162, 0x0156, 0x0166, 0x015a, 0x016a, 0x0402, 0x0412, 0x0422,
       0x0406, 0x0416, 0x0426, 0x040a, 0x041a, 0x042a, 0x040b, 0x041b, 0x042b,
@@ -205,8 +201,6 @@ void Etc2EncodeBudget::Refill(std::uint64_t now_ns) {
 
 void Etc2EncodeBudget::Charge(double cost_ns, std::uint64_t now_ns) {
   Refill(now_ns);
-  // Charges stop at four bursts of debt, so a long run of fast encodes ends
-  // within 0.64 s of wall time. A deeper debt from one large Take is kept.
   const double floor = std::min(available_ns_, -4 * burst_ns_);
   available_ns_ = std::max(available_ns_ - cost_ns, floor);
 }
@@ -224,4 +218,4 @@ bool Etc2EncodeBudget::Take(double cost_ns, std::uint64_t now_ns) {
   return true;
 }
 
-}  // namespace melon::graphics
+}

@@ -26,19 +26,6 @@
  * SUCH DAMAGE.
  */
 
-/*
- * The algorithm is very close to that in "Implementing the complex arcsine
- * and arccosine functions using exception handling" by T. E. Hull, Thomas F.
- * Fairgrieve, and Ping Tak Peter Tang, published in ACM Transactions on
- * Mathematical Software, Volume 23 Issue 3, 1997, Pages 299-335,
- * http://dl.acm.org/citation.cfm?id=275324.
- *
- * See catrig.c for complete comments.
- *
- * XXX comments were removed automatically, and even short ones on the right
- * of statements were removed (all of them), contrary to normal style.  Only
- * a few comments on the right of declarations remain.
- */
 
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/src/catrigf.c 336362 2018-07-17 07:42:14Z bde $");
@@ -62,16 +49,16 @@ A_crossover =		10,
 B_crossover =		0.6417,
 FOUR_SQRT_MIN =		0x1p-61,
 QUARTER_SQRT_MAX =	0x1p61,
-m_e =			2.7182818285e0,		/*  0xadf854.0p-22 */
-m_ln2 =			6.9314718056e-1,	/*  0xb17218.0p-24 */
-pio2_hi =		1.5707962513e0,		/*  0xc90fda.0p-23 */
+m_e =			2.7182818285e0,
+m_ln2 =			6.9314718056e-1,
+pio2_hi =		1.5707962513e0,
 RECIP_EPSILON =		1 / FLT_EPSILON,
-SQRT_3_EPSILON =	5.9801995673e-4,	/*  0x9cc471.0p-34 */
-SQRT_6_EPSILON =	8.4572793338e-4,	/*  0xddb3d7.0p-34 */
+SQRT_3_EPSILON =	5.9801995673e-4,
+SQRT_6_EPSILON =	8.4572793338e-4,
 SQRT_MIN =		0x1p-63;
 
 static const volatile float
-pio2_lo =		7.5497899549e-8,	/*  0xa22169.0p-47 */
+pio2_lo =		7.5497899549e-8,
 tiny =			0x1p-100;
 
 static float complex clog_for_large_values(float complex z);

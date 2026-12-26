@@ -54,8 +54,6 @@ struct RobloxMessageBusReply {
   const char* outcome = "ok";
 };
 
-// Owns both legacy subscriptions and correlated async request handlers.
-// A policy receives only a request's method index and JNI-local payload.
 class RobloxMessageBusRequestBridge final {
  public:
   using Handler =
@@ -82,6 +80,6 @@ class RobloxMessageBusRequestBridge final {
   std::mutex lifecycle_mutex_;
   std::shared_ptr<State> state_;
 };
-}  // namespace runtime
-}  // namespace melon
+}
+}
 #endif

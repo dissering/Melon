@@ -1,17 +1,6 @@
-// To run: `cargo criterion`
-//
-// This benchmarks each of the different libraries at several ratios of ASCII to
-// non-ASCII content. There is one additional benchmark labeled "baseline" which
-// just iterates over characters in a string, converting UTF-8 to 32-bit chars.
-//
-// Criterion will show a time in milliseconds. The non-baseline bench functions
-// each make one million function calls (2 calls per character, 500K characters
-// in the strings created by gen_string). The "time per call" listed in our
-// readme is computed by subtracting this baseline from the other bench
-// functions' time, then dividing by one million (ms -> ns).
 
 #![allow(
-    clippy::incompatible_msrv, // https://github.com/rust-lang/rust-clippy/issues/12257
+    clippy::incompatible_msrv,
     clippy::needless_pass_by_value,
 )]
 

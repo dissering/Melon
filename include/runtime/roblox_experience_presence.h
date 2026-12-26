@@ -16,8 +16,6 @@ using NotifyRobloxExperiencePresenceFn =
     void (*)(void* context, RobloxExperiencePresencePhase phase,
              const RobloxExperienceLaunchRequest* request);
 
-// Non-owning observer retained by RobloxExperienceComposition. Its owner must
-// outlive the composition. Browsing notifications carry a null request.
 struct RobloxExperiencePresenceObserver {
   void* context = nullptr;
   NotifyRobloxExperiencePresenceFn notify = nullptr;
@@ -25,7 +23,7 @@ struct RobloxExperiencePresenceObserver {
   bool valid() const { return notify != nullptr; }
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_EXPERIENCE_PRESENCE_H_
+#endif

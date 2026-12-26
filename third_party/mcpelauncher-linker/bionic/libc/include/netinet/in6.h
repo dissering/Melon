@@ -101,4 +101,4 @@
 
 #define ipv6mr_interface ipv6mr_ifindex
 
-#endif /* _NETINET_IN6_H */
+#endif

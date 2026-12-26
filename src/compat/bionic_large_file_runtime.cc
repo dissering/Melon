@@ -18,7 +18,7 @@ off_t HostOffset(BionicOff64 offset) noexcept {
   return static_cast<off_t>(offset);
 }
 
-}  // namespace
+}
 
 ssize_t BionicPread64(int fd, void* buffer, size_t count,
                       BionicOff64 offset) noexcept {
@@ -34,7 +34,7 @@ BionicOff64 BionicLseek64(int fd, BionicOff64 offset, int whence) noexcept {
   return static_cast<BionicOff64>(lseek(fd, HostOffset(offset), whence));
 }
 
-}  // namespace melon::compat
+}
 
 extern "C" ssize_t
 melon_bionic_pread64(int fd, void* buffer, size_t count,

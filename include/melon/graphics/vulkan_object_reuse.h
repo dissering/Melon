@@ -8,16 +8,13 @@
 
 namespace melon::graphics {
 
-// Keys that are equal only when two create calls ask for the same object.
 std::string VulkanInstanceKey(const VkInstanceCreateInfo& info);
 std::string VulkanDeviceKey(VkPhysicalDevice physical_device,
                             const VkDeviceCreateInfo& info);
 
-// Holds one host object that the app destroyed, for its next identical create.
 template <typename Handle>
 class KeptVulkanObject final {
  public:
-  // Returns the object this one displaces, which the caller must destroy.
   Handle Keep(Handle handle, std::string key) {
     Handle displaced = handle_;
     handle_ = handle;
@@ -42,6 +39,6 @@ class KeptVulkanObject final {
   std::string key_;
 };
 
-}  // namespace melon::graphics
+}
 
 #endif

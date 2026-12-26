@@ -134,9 +134,6 @@ void SDLCALL OnSdlBufferReleased(void* userdata, const void* data, int size) {
   delete release;
 }
 
-// Opens at the source rate so a device that prefers 44.1 kHz isn't fed audio
-// SDL resampled down and PipeWire resamples back up. Format and channels stay
-// the device's own: left at 0, SDL would open 5.1 and 7.1 outputs as stereo.
 SDL_AudioDeviceID OpenPlaybackDevice(SDL_AudioDeviceID device, int rate_hz) {
   SDL_AudioSpec spec{};
   if (!SDL_GetAudioDeviceFormat(device, &spec, nullptr)) {
@@ -207,9 +204,6 @@ class SdlAudioSink final : public AudioSink {
       queued = SDL_PutAudioStreamData(stream, buffer.data,
                                       static_cast<int>(buffer.size_bytes));
       if (queued) {
-        // Below the lead while playing, return it at once: the producer has
-        // few buffers, so releasing only on pulls caps it at one batch per
-        // pull. Otherwise the device's next pull releases it.
         const int pending = SDL_GetAudioStreamQueued(stream);
         release_now = pending >= 0 &&
                       static_cast<std::size_t>(pending) <= release_lead_bytes_ &&
@@ -334,9 +328,6 @@ class SdlAudioSink final : public AudioSink {
             ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK
             : static_cast<SDL_AudioDeviceID>(physical_device_id);
 
-    // Opening and closing a device can take hundreds of ms on PipeWire or
-    // Pulse, so both happen without mutex_; only the rebind blocks the
-    // playback calls.
     std::lock_guard<std::mutex> switch_lock(switch_mutex_);
     SDL_AudioDeviceID current = 0;
     {
@@ -370,8 +361,6 @@ class SdlAudioSink final : public AudioSink {
       switching_device_ = true;
       shutdown_cv_.wait(
           lock, [this] { return active_calls_ == 0 || shutting_down_; });
-      // A Pause or Resume that ran while the replacement opened changed the
-      // old device after `was_paused` was read.
       const bool paused = !shutting_down_ && stream_ != nullptr &&
                           logical_device_id_ != 0 &&
                           SDL_AudioDevicePaused(logical_device_id_);
@@ -423,8 +412,6 @@ class SdlAudioSink final : public AudioSink {
 
     if (stream != nullptr) {
       SDL_PauseAudioStreamDevice(stream);
-      // SDL releases borrowed buffers (and runs their release callbacks)
-      // before the stream is destroyed.
       SDL_DestroyAudioStream(stream);
       std::deque<HeldBuffer> held = TakeHeld();
       ReleaseHeld(&held);
@@ -450,7 +437,6 @@ class SdlAudioSink final : public AudioSink {
     shutdown_cv_.notify_all();
   }
 
-  // Runs on the device thread before each pull, under the stream's lock.
   static void SDLCALL OnStreamGet(void* userdata, SDL_AudioStream* stream,
                                   int additional_amount, int total_amount) {
     auto* sink = static_cast<SdlAudioSink*>(userdata);
@@ -570,14 +556,12 @@ class SdlAudioSink final : public AudioSink {
 
   const PcmSpec source_spec_;
   const std::size_t release_lead_bytes_;
-  // Leaf lock: SDL is never called while it is held.
   std::mutex held_mutex_;
   std::deque<HeldBuffer> held_;
   std::atomic<bool> started_{false};
   std::atomic<std::uint64_t> underrun_bytes_{0};
   std::atomic<std::uint64_t> underrun_pulls_{0};
   mutable std::mutex mutex_;
-  // Serializes device switches, which open and close devices without mutex_.
   std::mutex switch_mutex_;
   mutable std::condition_variable shutdown_cv_;
   mutable std::size_t active_calls_ = 0;
@@ -592,7 +576,7 @@ class SdlAudioSink final : public AudioSink {
   std::atomic<bool> muted_{false};
 };
 
-}  // namespace
+}
 
 Status InitializeSdlAudioSubsystem() {
   if (!SDL_IsMainThread()) {
@@ -706,7 +690,6 @@ Status ConfigureSdlPlaybackDevice(
   std::uint32_t playback_device_id = 0;
   status = ResolveSdlPlaybackDevice(requested_copy, *available_devices,
                                     &playback_device_id, resolved_name);
-  // An unplugged or renamed device must not stop the game from starting.
   if (status.code() == StatusCode::kUnavailable) {
     std::fprintf(stderr,
                  "[melon][audio] %s; using the default output\n",
@@ -931,4 +914,4 @@ Status CreateSdlAudioSink(const SdlAudioSinkOptions& options,
   return Status::Ok();
 }
 
-}  // namespace melon::audio
+}

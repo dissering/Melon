@@ -1,4 +1,3 @@
-/*	$NetBSD: utmp.c,v 1.10 2011/10/15 23:00:02 christos Exp $	 */
 
 /*-
  * Copyright (c) 2002 The NetBSD Foundation, Inc.
@@ -32,7 +31,7 @@
 
 #if defined(LIBC_SCCS) && !defined(lint)
 __RCSID("$NetBSD: utmp.c,v 1.10 2011/10/15 23:00:02 christos Exp $");
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include "namespace.h"
 #include <sys/types.h>
@@ -65,9 +64,6 @@ getutent(void)
 			return NULL;
 		if (fstat(fileno(ut), &st) == -1)
 			goto out;
-		/*
-		 * If we have a an old version utmp file bail.
-		 */
 		numentries = st.st_size / sizeof(utmp);
 		if ((off_t)(numentries * sizeof(utmp)) != st.st_size)
 			goto out;
@@ -96,7 +92,6 @@ utmpname(const char *fname)
 	if (len >= sizeof(utfile))
 		return 0;
 
-	/* must not end in x! */
 	if (fname[len - 1] == 'x')
 		return 0;
 

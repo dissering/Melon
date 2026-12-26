@@ -35,17 +35,13 @@
 #if 0
 #if defined(LIBC_SCCS) && !defined(lint)
 static char sccsid[] = "@(#)strncpy.c	8.1 (Berkeley) 6/4/93";
-#endif /* LIBC_SCCS and not lint */
+#endif
 #endif
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/libc/string/wcsncpy.c 326025 2017-11-20 19:49:47Z pfg $");
 
 #include <wchar.h>
 
-/*
- * Copy src to dst, truncating or null-padding to always copy n bytes.
- * Return dst.
- */
 wchar_t *
 wcsncpy(wchar_t * __restrict dst, const wchar_t * __restrict src, size_t n)
 {
@@ -55,7 +51,6 @@ wcsncpy(wchar_t * __restrict dst, const wchar_t * __restrict src, size_t n)
 
 		do {
 			if ((*d++ = *s++) == L'\0') {
-				/* NUL pad the remaining n-1 bytes */
 				while (--n != 0)
 					*d++ = L'\0';
 				break;

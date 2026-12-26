@@ -17,18 +17,8 @@ struct VrBridgeTestAccess;
 struct VrAddresses;
 }
 
-// Checks libroblox.so on disk before it loads, so VR is decided up front.
-// kUnsupported names the step and reason. Costs one image-sized scratch
-// copy, freed on return.
 Status CheckRobloxVrSupport(const std::string& library_path);
 
-// Activate checks every machine-code contract before it interposes the
-// state and eye getters; any failure leaves VR off.
-// Resource readiness is checked on the live object during each state call;
-// initialization never dereferences cached guest object/device pointers. The
-// guest owns resource destruction. Recreated objects and reused addresses
-// therefore need no cache invalidation. Initialization happens only on a thread
-// observed presenting.
 class RobloxVrDeviceBridge final {
 public:
   using StateGetterFn = void *(*)(void *result_buffer, void *device_object);
@@ -43,26 +33,16 @@ public:
 
   Status Install(const compat::BuildProfile &profile);
 
-  // Resolves the addresses again at the loaded image base, then interposes
-  // the DebugDeviceVR vtable slots. Called once, after libroblox
-  // relocations and before any guest startup code runs. Returns kUnsupported,
-  // with nothing hooked, when the build's addresses cannot be resolved or
-  // fail validation.
   Status Activate(std::uintptr_t image_base);
 
-  // Restores the interposed vtable slots and disarms. Safe to call twice.
   void Shutdown();
 
   bool installed() const { return installed_; }
   bool active() const { return active_.load(std::memory_order_acquire); }
 
-  // Render-thread notification from the Vulkan adapter's host present path.
   void NoteHostPresent();
 
-  // Guest-side hooks invoked by the interposed vtable stubs.
   void OnHapticsCall(void* device_object, int hand, float amplitude);
-  // HapticService:SetMotor on Gamepad1 LeftHand (0) / RightHand (1); the
-  // level holds until the game sets it again.
   void OnSetMotorCall(int hand, float amplitude);
   void OnPointerFrameCall(void* result, void* service);
   void OnStateGetterCall(void *result_buffer, void *device_object);
@@ -75,7 +55,6 @@ public:
     return original_eye_getter_.load(std::memory_order_acquire);
   }
 
-  // Cumulative initialization diagnostics (not a count of live devices).
   std::uintptr_t image_base() const {
     return image_base_.load(std::memory_order_acquire);
   }
@@ -95,7 +74,6 @@ private:
   bool RestoreVtableLocked();
 
   mutable std::mutex mutex_;
-  // Set by a successful Activate, before any hook is installed.
   std::unique_ptr<internal::VrAddresses> addresses_;
   bool installed_ = false;
   std::atomic<bool> active_{false};
@@ -115,12 +93,8 @@ private:
   mutable std::atomic<std::uint64_t> eye_call_totals_[2] = {};
 };
 
-// Process-wide single active bridge, mirroring the audio output-device
-// bridge ownership model. Install claims the slot; the destructor releases
-// it. legacy_runtime forwards the loaded libroblox image base through
-// NotifyRobloxVrImageLoaded; a successful no-op while no bridge is armed.
 Status NotifyRobloxVrImageLoaded(std::uintptr_t image_base);
 
-} // namespace melon::vr
+}
 
-#endif // MELON_VR_ROBLOX_VR_DEVICE_BRIDGE_H_
+#endif

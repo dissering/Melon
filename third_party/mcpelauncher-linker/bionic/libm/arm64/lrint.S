@@ -28,7 +28,6 @@ ENTRY(lrintf)
   ret
 END(lrintf)
 
-// sizeof(long) and sizeof(long long) are the same for aarch64
 ALIAS_SYMBOL(llrint, lrint);
 
 ALIAS_SYMBOL(llrintf, lrintf);

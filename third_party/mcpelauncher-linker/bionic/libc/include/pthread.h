@@ -127,27 +127,11 @@ int pthread_cond_destroy(pthread_cond_t* __cond);
 int pthread_cond_init(pthread_cond_t* __cond, const pthread_condattr_t* __attr);
 int pthread_cond_signal(pthread_cond_t* __cond);
 int pthread_cond_timedwait(pthread_cond_t* __cond, pthread_mutex_t* __mutex, const struct timespec* __timeout);
-/*
- * Condition variables use CLOCK_REALTIME by default for their timeouts, however that is
- * typically inappropriate, since that clock can change dramatically, causing the timeout to
- * either expire earlier or much later than intended.
- * Condition variables have an initialization option to use CLOCK_MONOTONIC, and in addition,
- * Android provides pthread_cond_timedwait_monotonic_np to use CLOCK_MONOTONIC on a condition
- * variable for this single wait no matter how it was initialized.
- * Note that pthread_cond_clockwait() allows specifying an arbitrary clock and has superseded this
- * function.
- */
 int pthread_cond_timedwait_monotonic_np(pthread_cond_t* __cond, pthread_mutex_t* __mutex,
                                         const struct timespec* __timeout) __INTRODUCED_IN_64(28);
 int pthread_cond_wait(pthread_cond_t* __cond, pthread_mutex_t* __mutex);
 
 #if defined(__clang__)
-/*
- * Disable -Wbuiltin-requires-header because clang confuses this declaration with the one defined in
- * "llvm/tools/clang/include/clang/Basic/Builtins.def", which did not define any formal arguments.
- * It seems to be an upstream bug and the fix (https://reviews.llvm.org/D58531) is still under
- * review. Thus, let's disable the warning for this function declaration.
- */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wbuiltin-requires-header"
 #endif
@@ -193,32 +177,12 @@ int pthread_mutex_lock(pthread_mutex_t* __mutex);
 int pthread_mutex_timedlock(pthread_mutex_t* __mutex, const struct timespec* __timeout)
   __INTRODUCED_IN(21);
 
-/*
- * POSIX historically only supported using pthread_mutex_timedlock() with CLOCK_REALTIME, however
- * that is typically inappropriate, since that clock can change dramatically, causing the timeout to
- * either expire earlier or much later than intended.
- * This function is added to use a timespec based on CLOCK_MONOTONIC that does not suffer
- * from this issue.
- * Note that pthread_mutex_clocklock() allows specifying an arbitrary clock and has superseded this
- * function.
- */
 int pthread_mutex_timedlock_monotonic_np(pthread_mutex_t* __mutex, const struct timespec* __timeout)
     __INTRODUCED_IN(28);
 int pthread_mutex_trylock(pthread_mutex_t* __mutex);
 int pthread_mutex_unlock(pthread_mutex_t* __mutex);
 
 #if __ANDROID_API__ < 21
-/*
- * Cruft for supporting old API levels. Pre-L we didn't have the proper POSIX
- * APIs for things, but instead had some locally grown, artisan equivalents.
- * Keep exposing the old prototypes on old API levels so we don't regress
- * functionality.
- *
- * See the following bugs:
- *  * https://github.com/android-ndk/ndk/issues/420
- *  * https://github.com/android-ndk/ndk/issues/423
- *  * https://stackoverflow.com/q/44580542/632035
- */
 int pthread_mutex_lock_timeout_np(pthread_mutex_t* __mutex, unsigned __timeout_ms);
 int pthread_cond_timeout_np(pthread_cond_t* __cond, pthread_mutex_t* __mutex, unsigned __timeout_ms);
 int pthread_cond_timedwait_relative_np(pthread_cond_t* __cond, pthread_mutex_t* __mutex, const struct timespec* __relative_timeout);
@@ -242,11 +206,9 @@ int pthread_rwlock_destroy(pthread_rwlock_t* __rwlock);
 int pthread_rwlock_init(pthread_rwlock_t* __rwlock, const pthread_rwlockattr_t* __attr);
 int pthread_rwlock_rdlock(pthread_rwlock_t* __rwlock);
 int pthread_rwlock_timedrdlock(pthread_rwlock_t* __rwlock, const struct timespec* __timeout);
-/* See the comment on pthread_mutex_timedlock_monotonic_np for usage of this function. */
 int pthread_rwlock_timedrdlock_monotonic_np(pthread_rwlock_t* __rwlock,
                                             const struct timespec* __timeout) __INTRODUCED_IN(28);
 int pthread_rwlock_timedwrlock(pthread_rwlock_t* __rwlock, const struct timespec* __timeout);
-/* See the comment on pthread_mutex_timedlock_monotonic_np for usage of this function. */
 int pthread_rwlock_timedwrlock_monotonic_np(pthread_rwlock_t* __rwlock,
                                             const struct timespec* __timeout) __INTRODUCED_IN(28);
 int pthread_rwlock_tryrdlock(pthread_rwlock_t* __rwlock);
@@ -280,7 +242,6 @@ pthread_t pthread_self(void) __attribute_const__;
 #if defined(__USE_GNU)
 int pthread_getname_np(pthread_t __pthread, char* __buf, size_t __n) __INTRODUCED_IN(26);
 #endif
-/* TODO: this should be __USE_GNU too. */
 int pthread_setname_np(pthread_t __pthread, const char* __name);
 
 int pthread_setschedparam(pthread_t __pthread, int __policy, const struct sched_param* __param);
@@ -299,12 +260,6 @@ typedef struct __pthread_cleanup_t {
 void __pthread_cleanup_push(__pthread_cleanup_t* c, __pthread_cleanup_func_t, void*);
 void __pthread_cleanup_pop(__pthread_cleanup_t*, int);
 
-/* Believe or not, the definitions of pthread_cleanup_push and
- * pthread_cleanup_pop below are correct. Posix states that these
- * can be implemented as macros that might introduce opening and
- * closing braces, and that using setjmp/longjmp/return/break/continue
- * between them results in undefined behavior.
- */
 #define  pthread_cleanup_push(routine, arg)                      \
     do {                                                         \
         __pthread_cleanup_t  __cleanup;                          \

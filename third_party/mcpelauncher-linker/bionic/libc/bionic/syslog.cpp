@@ -28,13 +28,12 @@ void closelog() {
   syslog_log_tag = nullptr;
 }
 
-void openlog(const char* log_tag, int /*options*/, int /*facility*/) {
+void openlog(const char* log_tag, int  , int  ) {
   syslog_log_tag = log_tag;
 }
 
 int setlogmask(int new_mask) {
   int old_mask = syslog_priority_mask;
-  // 0 is used to query the current mask.
   if (new_mask != 0) {
     syslog_priority_mask = new_mask;
   }
@@ -49,18 +48,15 @@ void syslog(int priority, const char* fmt, ...) {
 }
 
 void vsyslog(int priority, const char* fmt, va_list args) {
-  // Check whether we're supposed to be logging messages of this priority.
   if ((syslog_priority_mask & LOG_MASK(LOG_PRI(priority))) == 0) {
     return;
   }
 
-  // What's our log tag?
   const char* log_tag = syslog_log_tag;
   if (log_tag == nullptr) {
     log_tag = getprogname();
   }
 
-  // What's our Android log priority?
   priority &= LOG_PRIMASK;
   int android_log_priority;
   if (priority <= LOG_ERR) {
@@ -73,8 +69,6 @@ void vsyslog(int priority, const char* fmt, va_list args) {
     android_log_priority = ANDROID_LOG_DEBUG;
   }
 
-  // We can't let async_safe_format_log do the formatting because it doesn't support
-  // all the printf functionality.
   char log_line[1024];
   vsnprintf(log_line, sizeof(log_line), fmt, args);
 

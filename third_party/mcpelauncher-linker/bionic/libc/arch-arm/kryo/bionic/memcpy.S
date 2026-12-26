@@ -31,12 +31,10 @@
 #include <private/bionic_asm.h>
 
 #define PLDOFFS (16)
-#define PLDSIZE (128) /* L2 cache line size */
+#define PLDSIZE (128)
 
         .syntax unified
 
-        // To avoid warning about deprecated instructions, add an explicit
-        // arch. The code generated is exactly the same.
         .arch armv7-a
 
         .code 32
@@ -52,8 +50,6 @@ ENTRY(__memcpy_kryo)
         blt             .Lneon_16
         cmp              r2, #128
         blt              .Lneon_copy_32_a
-        /* Copy blocks of 128-bytes (word-aligned) at a time*/
-        /* Code below is optimized for PLDSIZE=128 only */
         mov             r12, r2, lsr #7
         cmp             r12, #PLDOFFS
         ble             .Lneon_copy_128_loop_nopld
@@ -89,7 +85,6 @@ ENTRY(__memcpy_kryo)
         cmp             r2, #32
         blt             .Lneon_16
         nop
-        /* Copy blocks of 32-bytes (word aligned) at a time*/
 .Lneon_copy_32_a:
         mov             r12, r2, lsr #5
 .Lneon_copy_32_loop_a:

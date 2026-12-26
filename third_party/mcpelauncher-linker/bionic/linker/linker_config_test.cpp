@@ -65,7 +65,6 @@ static const char* config_str =
   "namespace.default.asan.permitted.paths = /data:/vendor\n"
   "namespace.default.links = system\n"
   "namespace.default.links += vndk\n"
-  // irregular whitespaces are added intentionally for testing purpose
   "namespace.default.link.system.shared_libs=  libc.so\n"
   "namespace.default.link.system.shared_libs +=   libm.so:libdl.so\n"
   "namespace.default.link.system.shared_libs   +=libstdc++.so\n"
@@ -77,7 +76,7 @@ static const char* config_str =
   "namespace.system.asan.search.paths = /data:/system/${LIB}\n"
   "namespace.system.asan.permitted.paths = /data:/system\n"
   "namespace.vndk.isolated = tr\n"
-  "namespace.vndk.isolated += ue\n" // should be ignored and return as 'false'.
+  "namespace.vndk.isolated += ue\n"
   "namespace.vndk.search.paths = /system/${LIB}/vndk\n"
   "namespace.vndk.asan.search.paths = /data\n"
   "namespace.vndk.asan.search.paths += /system/${LIB}/vndk\n"
@@ -139,7 +138,6 @@ static void run_linker_config_smoke_test(bool is_asan) {
 
   ASSERT_TRUE(write_version(version_file, 113U)) << strerror(errno);
 
-  // read config
   const Config* config = nullptr;
   std::string error_msg;
   ASSERT_TRUE(Config::read_binary_config(tmp_file.path,
@@ -174,7 +172,6 @@ static void run_linker_config_smoke_test(bool is_asan) {
   auto& ns_configs = config->namespace_configs();
   ASSERT_EQ(4U, ns_configs.size());
 
-  // find second namespace
   const NamespaceConfig* ns_system = nullptr;
   const NamespaceConfig* ns_vndk = nullptr;
   const NamespaceConfig* ns_vndk_in_system = nullptr;
@@ -202,8 +199,8 @@ static void run_linker_config_smoke_test(bool is_asan) {
 
   ASSERT_TRUE(ns_vndk != nullptr) << "vndk namespace was not found";
 
-  ASSERT_FALSE(ns_vndk->isolated()); // malformed bool property
-  ASSERT_FALSE(ns_vndk->visible()); // undefined bool property
+  ASSERT_FALSE(ns_vndk->isolated());
+  ASSERT_FALSE(ns_vndk->visible());
   ASSERT_EQ(kExpectedVndkSearchPath, ns_vndk->search_paths());
 
   const auto& ns_vndk_links = ns_vndk->links();
@@ -226,8 +223,6 @@ TEST(linker_config, asan_smoke) {
 }
 
 TEST(linker_config, ns_link_shared_libs_invalid_settings) {
-  // This unit test ensures an error is emitted when a namespace link in ld.config.txt specifies
-  // both shared_libs and allow_all_shared_libs.
 
   static const char config_str[] =
     "dir.test = /data/local/tmp\n"
@@ -263,8 +258,6 @@ TEST(linker_config, ns_link_shared_libs_invalid_settings) {
 }
 
 TEST(linker_config, dir_path_resolve) {
-  // This unit test ensures the linker resolves paths of dir.${section}
-  // properties to real path.
 
   TemporaryDir tmp_dir;
 

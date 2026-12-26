@@ -29,11 +29,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/src/s_tanl.c 326219 2017-11-26 02:00:33Z pfg $");
 
-/*
- * Limited testing on pseudorandom numbers drawn within [0:4e8] shows
- * an accuracy of <= 1.5 ULP where 247024 values of x out of 40 million
- * possibles resulted in tan(x) that exceeded 0.5 ULP (ie., 0.6%).
- */
 
 #include <float.h>
 #ifdef __i386__
@@ -62,17 +57,14 @@ tanl(long double x)
 	s = z.bits.sign;
 	z.bits.sign = 0;
 
-	/* If x = +-0 or x is subnormal, then tan(x) = x. */
 	if (z.bits.exp == 0)
 		return (x);
 
-	/* If x = NaN or Inf, then tan(x) = NaN. */
 	if (z.bits.exp == 32767)
 		return ((x - x) / (x - x));
 
 	ENTERI();
 
-	/* Optimize the case where x is already within range. */
 	if (z.e < M_PI_4) {
 		hi = __kernel_tanl(z.e, 0, 0);
 		RETURNI(s ? -hi : hi);

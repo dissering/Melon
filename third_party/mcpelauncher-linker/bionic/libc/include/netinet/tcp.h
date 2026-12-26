@@ -111,4 +111,4 @@ enum {
 
 __END_DECLS
 
-#endif /* _NETINET_TCP_H */
+#endif

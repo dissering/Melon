@@ -30,10 +30,6 @@
 #include <sys/types.h>
 #include <net/ethernet.h>
 
-/*
- * Convert Ethernet address to standard hex-digits-and-colons printable form.
- * Re-entrant version (GNU extensions).
- */
 char *
 ether_ntoa_r (const struct ether_addr *addr, char * buf)
 {
@@ -44,9 +40,6 @@ ether_ntoa_r (const struct ether_addr *addr, char * buf)
     return buf;
 }
 
-/*
- * Convert Ethernet address to standard hex-digits-and-colons printable form.
- */
 char *
 ether_ntoa (const struct ether_addr *addr)
 {

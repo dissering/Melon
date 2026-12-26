@@ -1,9 +1,4 @@
-//! A stably addressed token buffer supporting efficient traversal based on a
-//! cheaply copyable cursor.
 
-// This module is heavily commented as it contains most of the unsafe code in
-// Syn, and caution should be used when editing it. The public-facing interface
-// is 100% safe but the implementation is fragile internally.
 
 use crate::ext::TokenStreamExt as _;
 use crate::Lifetime;
@@ -15,26 +10,15 @@ use core::ptr;
 use proc_macro2::extra::DelimSpan;
 use proc_macro2::{Delimiter, Group, Ident, Literal, Punct, Spacing, Span, TokenStream, TokenTree};
 
-/// Internal type which is used instead of `TokenTree` to represent a token tree
-/// within a `TokenBuffer`.
 enum Entry {
-    // Mimicking types from proc-macro.
-    // Group entries contain the offset to the matching End entry.
     Group(Group, usize),
     Ident(Ident),
     Punct(Punct),
     Literal(Literal),
-    // End entries contain the offset (negative) to the start of the buffer, and
-    // offset (negative) to the matching Group entry.
     End(isize, isize),
 }
 
-/// A buffer that can be efficiently traversed multiple times, unlike
-/// `TokenStream` which requires a deep copy in order to traverse more than
-/// once.
 pub struct TokenBuffer {
-    // NOTE: Do not implement clone on this - while the current design could be
-    // cloned, other designs which could be desirable may not be cloneable.
     entries: Box<[Entry]>,
 }
 
@@ -47,7 +31,7 @@ impl TokenBuffer {
                 TokenTree::Literal(literal) => entries.push(Entry::Literal(literal)),
                 TokenTree::Group(group) => {
                     let group_start_index = entries.len();
-                    entries.push(Entry::End(0, 0)); // we replace this below
+                    entries.push(Entry::End(0, 0));
                     Self::recursive_new(entries, group.stream());
                     let group_end_index = entries.len();
                     let group_offset = group_end_index - group_start_index;
@@ -61,16 +45,12 @@ impl TokenBuffer {
         }
     }
 
-    /// Creates a `TokenBuffer` containing all the tokens from the input
-    /// `proc_macro::TokenStream`.
     #[cfg(feature = "proc-macro")]
     #[cfg_attr(docsrs, doc(cfg(feature = "proc-macro")))]
     pub fn new(stream: proc_macro::TokenStream) -> Self {
         Self::new2(stream.into())
     }
 
-    /// Creates a `TokenBuffer` containing all the tokens from the input
-    /// `proc_macro2::TokenStream`.
     pub fn new2(stream: TokenStream) -> Self {
         let mut entries = Vec::new();
         Self::recursive_new(&mut entries, stream);
@@ -80,43 +60,20 @@ impl TokenBuffer {
         }
     }
 
-    /// Creates a cursor referencing the first token in the buffer and able to
-    /// traverse until the end of the buffer.
     pub fn begin(&self) -> Cursor {
         let ptr = self.entries.as_ptr();
         unsafe { Cursor::create(ptr, ptr.add(self.entries.len() - 1)) }
     }
 }
 
-/// A cheaply copyable cursor into a `TokenBuffer`.
-///
-/// This cursor holds a shared reference into the immutable data which is used
-/// internally to represent a `TokenStream`, and can be efficiently manipulated
-/// and copied around.
-///
-/// An empty `Cursor` can be created directly, or one may create a `TokenBuffer`
-/// object and get a cursor to its first token with `begin()`.
 pub struct Cursor<'a> {
-    // The current entry which the `Cursor` is pointing at.
     ptr: *const Entry,
-    // This is the only `Entry::End` object which this cursor is allowed to
-    // point at. All other `End` objects are skipped over in `Cursor::create`.
     scope: *const Entry,
-    // Cursor is covariant in 'a. This field ensures that our pointers are still
-    // valid.
     marker: PhantomData<&'a Entry>,
 }
 
 impl<'a> Cursor<'a> {
-    /// Creates a cursor referencing a static empty TokenStream.
     pub fn empty() -> Self {
-        // It's safe in this situation for us to put an `Entry` object in global
-        // storage, despite it not actually being safe to send across threads
-        // (`Ident` is a reference into a thread-local table). This is because
-        // this entry never includes a `Ident` object.
-        //
-        // This wrapper struct allows us to break the rules and put a `Sync`
-        // object in global storage.
         struct UnsafeSyncEntry(Entry);
         unsafe impl Sync for UnsafeSyncEntry {}
         static EMPTY_ENTRY: UnsafeSyncEntry = UnsafeSyncEntry(Entry::End(0, 0));
@@ -128,14 +85,7 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// This create method intelligently exits non-explicitly-entered
-    /// `None`-delimited scopes when the cursor reaches the end of them,
-    /// allowing for them to be treated transparently.
     unsafe fn create(mut ptr: *const Entry, scope: *const Entry) -> Self {
-        // NOTE: If we're looking at a `End`, we want to advance the cursor
-        // past it, unless `ptr == scope`, which means that we're at the edge of
-        // our cursor's scope. We should only have `ptr != scope` at the exit
-        // from None-delimited groups entered with `ignore_none`.
         while let Entry::End(..) = unsafe { &*ptr } {
             if ptr::eq(ptr, scope) {
                 break;
@@ -150,26 +100,14 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// Get the current entry.
     fn entry(self) -> &'a Entry {
         unsafe { &*self.ptr }
     }
 
-    /// Bump the cursor to point at the next token after the current one. This
-    /// is undefined behavior if the cursor is currently looking at an
-    /// `Entry::End`.
-    ///
-    /// If the cursor is looking at an `Entry::Group`, the bumped cursor will
-    /// point at the first token in the group (with the same scope end).
     unsafe fn bump_ignore_group(self) -> Cursor<'a> {
         unsafe { Cursor::create(self.ptr.add(1), self.scope) }
     }
 
-    /// While the cursor is looking at a `None`-delimited group, move it to look
-    /// at the first token inside instead. If the group is empty, this will move
-    /// the cursor past the `None`-delimited group.
-    ///
-    /// WARNING: This mutates its argument.
     fn ignore_none(&mut self) {
         while let Entry::Group(group, _) = self.entry() {
             if group.delimiter() == Delimiter::None {
@@ -180,15 +118,10 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// Checks whether the cursor is currently pointing at the end of its valid
-    /// scope.
     pub fn eof(self) -> bool {
-        // We're at eof if we're at the end of our scope.
         ptr::eq(self.ptr, self.scope)
     }
 
-    /// If the cursor is pointing at a `Ident`, returns it along with a cursor
-    /// pointing at the next `TokenTree`.
     pub fn ident(mut self) -> Option<(Ident, Cursor<'a>)> {
         self.ignore_none();
         match self.entry() {
@@ -205,8 +138,6 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// If the cursor is pointing at a `Punct`, returns it along with a cursor
-    /// pointing at the next `TokenTree`.
     pub fn punct(mut self) -> Option<(Punct, Cursor<'a>)> {
         self.ignore_none();
         match self.entry() {
@@ -235,8 +166,6 @@ impl<'a> Cursor<'a> {
         false
     }
 
-    /// If the cursor is pointing at a `Literal`, return it along with a cursor
-    /// pointing at the next `TokenTree`.
     pub fn literal(mut self) -> Option<(Literal, Cursor<'a>)> {
         self.ignore_none();
         match self.entry() {
@@ -245,8 +174,6 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// If the cursor is pointing at a `Lifetime`, returns it along with a
-    /// cursor pointing at the next `TokenTree`.
     pub fn lifetime(mut self) -> Option<(Lifetime, Cursor<'a>)> {
         self.ignore_none();
         match self.entry() {
@@ -263,12 +190,7 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// If the cursor is pointing at a `Group` with the given delimiter, returns
-    /// a cursor into that group and one pointing to the next `TokenTree`.
     pub fn group(mut self, delim: Delimiter) -> Option<(Cursor<'a>, DelimSpan, Cursor<'a>)> {
-        // If we're not trying to enter a none-delimited group, we want to
-        // ignore them. We have to make sure to _not_ ignore them when we want
-        // to enter them, of course. For obvious reasons.
         if delim != Delimiter::None {
             self.ignore_none();
         }
@@ -286,8 +208,6 @@ impl<'a> Cursor<'a> {
         None
     }
 
-    /// If the cursor is pointing at a `Group`, returns a cursor into the group
-    /// and one pointing to the next `TokenTree`.
     pub fn any_group(self) -> Option<(Cursor<'a>, Delimiter, DelimSpan, Cursor<'a>)> {
         if let Entry::Group(group, end_offset) = self.entry() {
             let delimiter = group.delimiter();
@@ -311,8 +231,6 @@ impl<'a> Cursor<'a> {
         None
     }
 
-    /// Copies all remaining tokens visible from this cursor into a
-    /// `TokenStream`.
     pub fn token_stream(self) -> TokenStream {
         let mut tokens = TokenStream::new();
         let mut cursor = self;
@@ -323,13 +241,6 @@ impl<'a> Cursor<'a> {
         tokens
     }
 
-    /// If the cursor is pointing at a `TokenTree`, returns it along with a
-    /// cursor pointing at the next `TokenTree`.
-    ///
-    /// Returns `None` if the cursor has reached the end of its stream.
-    ///
-    /// This method does not treat `None`-delimited groups as transparent, and
-    /// will return a `Group(None, ..)` if the cursor is looking at one.
     pub fn token_tree(self) -> Option<(TokenTree, Cursor<'a>)> {
         let (tree, len) = match self.entry() {
             Entry::Group(group, end_offset) => (group.clone().into(), *end_offset),
@@ -343,8 +254,6 @@ impl<'a> Cursor<'a> {
         Some((tree, rest))
     }
 
-    /// Returns the `Span` of the current token, or `Span::call_site()` if this
-    /// cursor points to eof.
     pub fn span(mut self) -> Span {
         match self.entry() {
             Entry::Group(group, _) => group.span(),
@@ -362,8 +271,6 @@ impl<'a> Cursor<'a> {
         }
     }
 
-    /// Returns the `Span` of the token immediately prior to the position of
-    /// this cursor, or of the current token if there is no previous one.
     pub fn prev_span(mut self) -> Span {
         if start_of_buffer(self) < self.ptr {
             self.ptr = unsafe { self.ptr.sub(1) };
@@ -371,17 +278,12 @@ impl<'a> Cursor<'a> {
         self.span()
     }
 
-    /// Skip over the next token that is not a None-delimited group, without
-    /// cloning it. Returns `None` if this cursor points to eof.
-    ///
-    /// This method treats `'lifetimes` as a single token.
     pub(crate) fn skip(mut self) -> Option<Cursor<'a>> {
         self.ignore_none();
 
         let len = match self.entry() {
             Entry::End(..) => return None,
 
-            // Treat lifetimes as a single tt for the purposes of 'skip'.
             Entry::Punct(punct) if punct.as_char() == '\'' && punct.spacing() == Spacing::Joint => {
                 match unsafe { &*self.ptr.add(1) } {
                     Entry::Ident(_) => 2,

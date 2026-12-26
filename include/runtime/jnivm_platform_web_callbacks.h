@@ -8,7 +8,6 @@
 namespace melon {
 namespace runtime {
 
-// The opaque context must be the jnivm::VM owned by startup composition.
 bool SetJnivmPlatformWebCallbacks(
     void* context, std::shared_ptr<void> callback_context,
     void (*on_data_model_notification)(void*, JNIEnv*, jstring, jstring),
@@ -19,7 +18,7 @@ bool SetJnivmPlatformWebCallbacks(
     void (*on_set_cookie)(void*, JNIEnv*, jstring, jstring));
 void ClearJnivmPlatformWebCallbacks(void* context);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_JNIVM_PLATFORM_WEB_CALLBACKS_H_
+#endif

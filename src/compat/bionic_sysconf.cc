@@ -12,7 +12,6 @@ long BionicSysconf(int name) noexcept {
   case BionicSysconfName::kChildMax:
     return ::sysconf(_SC_CHILD_MAX);
   case BionicSysconfName::kClockTicks:
-    // Android/Linux USER_HZ is 100.
     return 100;
   case BionicSysconfName::kOpenMax:
     return ::sysconf(_SC_OPEN_MAX);
@@ -35,7 +34,7 @@ long BionicSysconf(int name) noexcept {
   return -1;
 }
 
-} // namespace melon::compat
+}
 
 extern "C" long melon_bionic_sysconf(int name) {
   return melon::compat::BionicSysconf(name);

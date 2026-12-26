@@ -1,41 +1,3 @@
-//! [![github]](https://github.com/dtolnay/itoa)&ensp;[![crates-io]](https://crates.io/crates/itoa)&ensp;[![docs-rs]](https://docs.rs/itoa)
-//!
-//! [github]: https://img.shields.io/badge/github-8da0cb?style=for-the-badge&labelColor=555555&logo=github
-//! [crates-io]: https://img.shields.io/badge/crates.io-fc8d62?style=for-the-badge&labelColor=555555&logo=rust
-//! [docs-rs]: https://img.shields.io/badge/docs.rs-66c2a5?style=for-the-badge&labelColor=555555&logo=docs.rs
-//!
-//! <br>
-//!
-//! This crate provides a fast conversion of integer primitives to decimal
-//! strings. The implementation comes straight from [libcore] but avoids the
-//! performance penalty of going through [`core::fmt::Formatter`].
-//!
-//! See also [`zmij`] for printing floating point primitives.
-//!
-//! [libcore]: https://github.com/rust-lang/rust/blob/1.92.0/library/core/src/fmt/num.rs#L190-L253
-//! [`zmij`]: https://github.com/dtolnay/zmij
-//!
-//! # Example
-//!
-//! ```
-//! fn main() {
-//!     let mut buffer = itoa::Buffer::new();
-//!     let printed = buffer.format(128u64);
-//!     assert_eq!(printed, "128");
-//! }
-//! ```
-//!
-//! # Performance
-//!
-//! The [itoa-benchmark] compares this library and other Rust integer formatting
-//! implementations across a range of integer sizes. The vertical axis in this
-//! chart shows nanoseconds taken by a single execution of
-//! `itoa::Buffer::new().format(value)` so a lower result indicates a faster
-//! library.
-//!
-//! [itoa-benchmark]: https://github.com/dtolnay/itoa-benchmark
-//!
-//! ![performance](https://raw.githubusercontent.com/dtolnay/itoa/master/itoa-benchmark.png)
 
 #![doc(html_root_url = "https://docs.rs/itoa/1.0.19")]
 #![no_std]
@@ -59,16 +21,6 @@ use core::str;
 #[cfg(feature = "no-panic")]
 use no_panic::no_panic;
 
-/// A correctly sized stack allocation for the formatted integer to be written
-/// into.
-///
-/// # Example
-///
-/// ```
-/// let mut buffer = itoa::Buffer::new();
-/// let printed = buffer.format(1234);
-/// assert_eq!(printed, "1234");
-/// ```
 pub struct Buffer {
     bytes: [MaybeUninit<u8>; i128::MAX_STR_LEN],
 }
@@ -91,8 +43,6 @@ impl Clone for Buffer {
 }
 
 impl Buffer {
-    /// This is a cheap operation; you don't need to worry about reusing buffers
-    /// for efficiency.
     #[inline]
     #[cfg_attr(feature = "no-panic", no_panic)]
     pub fn new() -> Buffer {
@@ -100,8 +50,6 @@ impl Buffer {
         Buffer { bytes }
     }
 
-    /// Print an integer into this buffer and return a reference to its string
-    /// representation within the buffer.
     #[cfg_attr(feature = "no-panic", no_panic)]
     pub fn format<I: Integer>(&mut self, i: I) -> &str {
         let buf_ptr = self.bytes.as_mut_ptr().cast::<I::Buffer>();
@@ -113,16 +61,10 @@ impl Buffer {
     }
 }
 
-/// An integer that can be written into an [`itoa::Buffer`][Buffer].
-///
-/// This trait is sealed and cannot be implemented for types outside of itoa.
 pub trait Integer: private::Sealed {
-    /// The maximum length of string that formatting an integer of this type can
-    /// produce on the current target platform.
     const MAX_STR_LEN: usize;
 }
 
-// Seal to prevent downstream implementations of the Integer trait.
 mod private {
     #[doc(hidden)]
     pub trait Sealed: Copy {
@@ -151,7 +93,6 @@ macro_rules! impl_Integer {
             #[cfg_attr(feature = "no-panic", no_panic)]
             fn write(self, buf: &mut Self::Buffer) -> &str {
                 let offset = Unsigned::fmt(self, buf);
-                // SAFETY: Starting from `offset`, all elements of the slice have been set.
                 unsafe { slice_buffer_to_str(buf, offset) }
             }
         }
@@ -175,7 +116,6 @@ macro_rules! impl_Integer {
                     offset -= 1;
                     unsafe { buf.get_unchecked_mut(offset).write(b'-') };
                 }
-                // SAFETY: Starting from `offset`, all elements of the slice have been set.
                 unsafe { slice_buffer_to_str(buf, offset) }
             }
         }
@@ -218,7 +158,6 @@ impl_Integer_size!(usize as u64 #[cfg(target_pointer_width = "64")]);
 #[repr(C, align(2))]
 struct DecimalPairs([u8; 200]);
 
-// The string of all two-digit numbers in range 00..99 is used as a lookup table.
 static DECIMAL_PAIRS: DecimalPairs = DecimalPairs(
     *b"0001020304050607080910111213141516171819\
        2021222324252627282930313233343536373839\
@@ -227,28 +166,17 @@ static DECIMAL_PAIRS: DecimalPairs = DecimalPairs(
        8081828384858687888990919293949596979899",
 );
 
-// Returns {value / 100, value % 100} correct for values of up to 4 digits.
 fn divmod100(value: u32) -> (u32, u32) {
     debug_assert!(value < 10_000);
-    const EXP: u32 = 19; // 19 is faster or equal to 12 even for 3 digits.
+    const EXP: u32 = 19;
     const SIG: u32 = (1 << EXP) / 100 + 1;
-    let div = (value * SIG) >> EXP; // value / 100
+    let div = (value * SIG) >> EXP;
     (div, value - div * 100)
 }
 
-/// This function converts a slice of ascii characters into a `&str` starting
-/// from `offset`.
-///
-/// # Safety
-///
-/// `buf` content starting from `offset` index MUST BE initialized and MUST BE
-/// ascii characters.
 #[cfg_attr(feature = "no-panic", no_panic)]
 unsafe fn slice_buffer_to_str(buf: &[MaybeUninit<u8>], offset: usize) -> &str {
-    // SAFETY: `offset` is always included between 0 and `buf`'s length.
     let written = unsafe { buf.get_unchecked(offset..) };
-    // SAFETY: (`assume_init_ref`) All buf content since offset is set.
-    // SAFETY: (`from_utf8_unchecked`) Writes use ASCII from the lookup table exclusively.
     unsafe { str::from_utf8_unchecked(&*(written as *const [MaybeUninit<u8>] as *const [u8])) }
 }
 
@@ -261,13 +189,9 @@ macro_rules! impl_Unsigned {
         impl Unsigned for $Unsigned {
             #[cfg_attr(feature = "no-panic", no_panic)]
             fn fmt(self, buf: &mut Self::Buffer) -> usize {
-                // Count the number of bytes in buf that are not initialized.
                 let mut offset = buf.len();
-                // Consume the least-significant decimals from a working copy.
                 let mut remain = self;
 
-                // Format per four digits from the lookup table.
-                // Four digits need a 16-bit $Unsigned or wider.
                 while mem::size_of::<Self>() > 1
                     && remain
                         > 999
@@ -276,7 +200,6 @@ macro_rules! impl_Unsigned {
                 {
                     offset -= 4;
 
-                    // pull two pairs
                     let scale: Self = 1_00_00
                         .try_into()
                         .expect("branch is not hit for types that cannot fit 1E4 (u8)");
@@ -295,7 +218,6 @@ macro_rules! impl_Unsigned {
                     }
                 }
 
-                // Format per two digits from the lookup table.
                 if remain > 9 {
                     offset -= 2;
 
@@ -309,15 +231,11 @@ macro_rules! impl_Unsigned {
                     }
                 }
 
-                // Format the last remaining digit, if any.
                 if remain != 0 || self == 0 {
                     offset -= 1;
 
-                    // Either the compiler sees that remain < 10, or it prevents
-                    // a boundary check up next.
                     let last = remain as u8 & 15;
                     unsafe { buf.get_unchecked_mut(offset).write(b'0' + last) };
-                    // not used: remain = 0;
                 }
 
                 offset
@@ -334,38 +252,29 @@ impl_Unsigned!(u64);
 impl Unsigned for u128 {
     #[cfg_attr(feature = "no-panic", no_panic)]
     fn fmt(self, buf: &mut Self::Buffer) -> usize {
-        // Optimize common-case zero, which would also need special treatment due to
-        // its "leading" zero.
         if self == 0 {
             let offset = buf.len() - 1;
             buf[offset].write(b'0');
             return offset;
         }
-        // Take the 16 least-significant decimals.
         let (quot_1e16, mod_1e16) = div_rem_1e16(self);
         let (mut remain, mut offset) = if quot_1e16 == 0 {
             (mod_1e16, u128::MAX_STR_LEN)
         } else {
-            // Write digits at buf[23..39].
             enc_16lsd::<{ u128::MAX_STR_LEN - 16 }>(buf, mod_1e16);
 
-            // Take another 16 decimals.
             let (quot2, mod2) = div_rem_1e16(quot_1e16);
             if quot2 == 0 {
                 (mod2, u128::MAX_STR_LEN - 16)
             } else {
-                // Write digits at buf[7..23].
                 enc_16lsd::<{ u128::MAX_STR_LEN - 32 }>(buf, mod2);
-                // Quot2 has at most 7 decimals remaining after two 1e16 divisions.
                 (quot2 as u64, u128::MAX_STR_LEN - 32)
             }
         };
 
-        // Format per four digits from the lookup table.
         while remain > 999 {
             offset -= 4;
 
-            // pull two pairs
             let quad = remain % 1_00_00;
             remain /= 1_00_00;
             let (pair1, pair2) = divmod100(quad as u32);
@@ -381,7 +290,6 @@ impl Unsigned for u128 {
             }
         }
 
-        // Format per two digits from the lookup table.
         if remain > 9 {
             offset -= 2;
 
@@ -395,29 +303,21 @@ impl Unsigned for u128 {
             }
         }
 
-        // Format the last remaining digit, if any.
         if remain != 0 {
             offset -= 1;
 
-            // Either the compiler sees that remain < 10, or it prevents
-            // a boundary check up next.
             let last = remain as u8 & 15;
             unsafe { buf.get_unchecked_mut(offset).write(b'0' + last) };
-            // not used: remain = 0;
         }
         offset
     }
 }
 
-// Encodes the 16 least-significant decimals of n into `buf[OFFSET..OFFSET + 16]`.
 #[cfg_attr(feature = "no-panic", no_panic)]
 fn enc_16lsd<const OFFSET: usize>(buf: &mut [MaybeUninit<u8>], n: u64) {
-    // Consume the least-significant decimals from a working copy.
     let mut remain = n;
 
-    // Format per four digits from the lookup table.
     for quad_index in (1..4).rev() {
-        // pull two pairs
         let quad = remain % 1_00_00;
         remain /= 1_00_00;
         let (pair1, pair2) = divmod100(quad as u32);
@@ -433,7 +333,6 @@ fn enc_16lsd<const OFFSET: usize>(buf: &mut [MaybeUninit<u8>], n: u64) {
         }
     }
 
-    // final two pairs
     let (pair1, pair2) = divmod100(remain as u32);
     unsafe {
         buf[OFFSET + 0].write(*DECIMAL_PAIRS.0.get_unchecked(pair1 as usize * 2 + 0));
@@ -443,29 +342,16 @@ fn enc_16lsd<const OFFSET: usize>(buf: &mut [MaybeUninit<u8>], n: u64) {
     }
 }
 
-// Euclidean division plus remainder with constant 1E16 basically consumes 16
-// decimals from n.
-//
-// The integer division algorithm is based on the following paper:
-//
-//   T. Granlund and P. Montgomery, “Division by Invariant Integers Using Multiplication”
-//   in Proc. of the SIGPLAN94 Conference on Programming Language Design and
-//   Implementation, 1994, pp. 61–72
-//
 #[cfg_attr(feature = "no-panic", no_panic)]
 fn div_rem_1e16(n: u128) -> (u128, u64) {
     const D: u128 = 1_0000_0000_0000_0000;
-    // The check inlines well with the caller flow.
     if n < D {
         return (0, n as u64);
     }
 
-    // These constant values are computed with the CHOOSE_MULTIPLIER procedure
-    // from the Granlund & Montgomery paper, using N=128, prec=128 and d=1E16.
     const M_HIGH: u128 = 76624777043294442917917351357515459181;
     const SH_POST: u8 = 51;
 
-    // n.widening_mul(M_HIGH).1 >> SH_POST
     let quot = u128_ext::mulhi(n, M_HIGH) >> SH_POST;
     let rem = n - quot * D;
     (quot, rem as u64)

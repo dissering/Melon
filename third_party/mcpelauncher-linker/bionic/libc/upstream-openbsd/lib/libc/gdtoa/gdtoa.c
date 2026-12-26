@@ -26,8 +26,6 @@ THIS SOFTWARE.
 
 ****************************************************************/
 
-/* Please send bug reports to David M. Gay (dmg at acm dot org,
- * with " at " changed at "@" and " dot " changed to ".").	*/
 
 #include "gdtoaimp.h"
 
@@ -76,39 +74,6 @@ bitstob(ULong *bits, int nbits, int *bbits)
 	return b;
 	}
 
-/* dtoa for IEEE arithmetic (dmg): convert double to ASCII string.
- *
- * Inspired by "How to Print Floating-Point Numbers Accurately" by
- * Guy L. Steele, Jr. and Jon L. White [Proc. ACM SIGPLAN '90, pp. 112-126].
- *
- * Modifications:
- *	1. Rather than iterating, we use a simple numeric overestimate
- *	   to determine k = floor(log10(d)).  We scale relevant
- *	   quantities using O(log2(k)) rather than O(k) multiplications.
- *	2. For some modes > 2 (corresponding to ecvt and fcvt), we don't
- *	   try to generate digits strictly left to right.  Instead, we
- *	   compute with fewer bits and propagate the carry if necessary
- *	   when rounding the final digit up.  This is often faster.
- *	3. Under the assumption that input will be rounded nearest,
- *	   mode 0 renders 1e23 as 1e23 rather than 9.999999999999999e22.
- *	   That is, we allow equality in stopping tests when the
- *	   round-nearest rule will give the same floating-point value
- *	   as would satisfaction of the stopping test with strict
- *	   inequality.
- *	4. We remove common factors of powers of 2 from relevant
- *	   quantities.
- *	5. When converting floating-point integers less than 1e16,
- *	   we use floating-point arithmetic rather than resorting
- *	   to multiple-precision integers.
- *	6. When asked to produce fewer than 15 digits, we first try
- *	   to get by with floating-point arithmetic; we resort to
- *	   multiple-precision integer arithmetic only if we cannot
- *	   guarantee that the floating-point calculation has given
- *	   the correctly rounded result.  For k requested digits and
- *	   "uniformly" distributed input, the probability is
- *	   something like 10^(k-15) that we must resort to the Long
- *	   calculation.
- */
 
  char *
 gdtoa
@@ -120,40 +85,9 @@ gdtoa
 	(FPI *fpi, int be, ULong *bits, int *kindp, int mode, int ndigits, int *decpt, char **rve)
 #endif
 {
- /*	Arguments ndigits and decpt are similar to the second and third
-	arguments of ecvt and fcvt; trailing zeros are suppressed from
-	the returned string.  If not null, *rve is set to point
-	to the end of the return value.  If d is +-Infinity or NaN,
-	then *decpt is set to 9999.
-	be = exponent: value = (integer represented by bits) * (2 to the power of be).
 
-	mode:
-		0 ==> shortest string that yields d when read in
-			and rounded to nearest.
-		1 ==> like 0, but with Steele & White stopping rule;
-			e.g. with IEEE P754 arithmetic , mode 0 gives
-			1e23 whereas mode 1 gives 9.999999999999999e22.
-		2 ==> max(1,ndigits) significant digits.  This gives a
-			return value similar to that of ecvt, except
-			that trailing zeros are suppressed.
-		3 ==> through ndigits past the decimal point.  This
-			gives a return value similar to that from fcvt,
-			except that trailing zeros are suppressed, and
-			ndigits can be negative.
-		4-9 should give the same return values as 2-3, i.e.,
-			4 <= mode <= 9 ==> same return as mode
-			2 + (mode & 1).  These modes are mainly for
-			debugging; often they run slower but sometimes
-			faster than modes 2-3.
-		4,5,8,9 ==> left-to-right digit generation.
-		6-9 ==> don't try fast floating-point estimate
-			(if applicable).
 
-		Values of mode other than 0-9 are treated as mode 0.
 
-		Sufficient space is allocated to the return value
-		to hold the suppressed trailing zeros.
-	*/
 
 	int bbits, b2, b5, be0, dig, i, ieps, ilim, ilim0, ilim1, inex;
 	int j, j1, k, k0, k_check, kind, leftright, m2, m5, nbits;
@@ -212,34 +146,12 @@ gdtoa
 		dval(&d) /= 1 << j;
 #endif
 
-	/* log(x)	~=~ log(1.5) + (x-1.5)/1.5
-	 * log10(x)	 =  log(x) / log(10)
-	 *		~=~ log(1.5)/log(10) + (x-1.5)/(1.5*log(10))
-	 * log10(&d) = (i-Bias)*log(2)/log(10) + log10(d2)
-	 *
-	 * This suggests computing an approximation k to log10(&d) by
-	 *
-	 * k = (i - Bias)*0.301029995663981
-	 *	+ ( (d2-1.5)*0.289529654602168 + 0.176091259055681 );
-	 *
-	 * We want k to be too large rather than too small.
-	 * The error in the first-order Taylor series approximation
-	 * is in our favor, so we just round up the constant enough
-	 * to compensate for any error in the multiplication of
-	 * (i - Bias) by 0.301029995663981; since |i - Bias| <= 1077,
-	 * and 1077 * 0.30103 * 2^-52 ~=~ 7.2e-14,
-	 * adding 1e-13 to the constant term more than suffices.
-	 * Hence we adjust the constant term to 0.1760912590558.
-	 * (We could get a more accurate k by invoking log10,
-	 *  but this is probably not worthwhile.)
-	 */
 #ifdef IBM
 	i <<= 2;
 	i += j;
 #endif
 	ds = (dval(&d)-1.5)*0.289529654602168 + 0.1760912590558 + i*0.301029995663981;
 
-	/* correct assumption about exponent range */
 	if ((j = i) < 0)
 		j = -j;
 	if ((j -= 1077) > 0)
@@ -247,7 +159,7 @@ gdtoa
 
 	k = (int)ds;
 	if (ds < 0. && ds != k)
-		k--;	/* want k = floor(ds) */
+		k--;
 	k_check = 1;
 #ifdef IBM
 	j = be + bbits - 1;
@@ -291,8 +203,7 @@ gdtoa
 	else if (i >= -4 - Emin || i < Emin)
 		try_quick = 0;
 	leftright = 1;
-	ilim = ilim1 = -1;	/* Values for cases 0 and 1; done here to */
-				/* silence erroneous "gcc -Wall" warning. */
+	ilim = ilim1 = -1;
 	switch(mode) {
 		case 0:
 		case 1:
@@ -301,7 +212,6 @@ gdtoa
 			break;
 		case 2:
 			leftright = 0;
-			/* no break */
 		case 4:
 			if (ndigits <= 0)
 				ndigits = 1;
@@ -309,7 +219,6 @@ gdtoa
 			break;
 		case 3:
 			leftright = 0;
-			/* no break */
 		case 5:
 			i = ndigits + k + 1;
 			ilim = i;
@@ -328,7 +237,6 @@ gdtoa
 			rdir = 3 - rdir;
 		}
 
-	/* Now rdir = 0 ==> round near, 1 ==> round up, 2 ==> round down. */
 
 	if (ilim >= 0 && ilim <= Quick_max && try_quick && !rdir
 #ifndef IMPRECISE_INEXACT
@@ -336,7 +244,6 @@ gdtoa
 #endif
 								) {
 
-		/* Try to get by with floating-point arithmetic. */
 
 		i = 0;
 		d2 = dval(&d);
@@ -346,12 +253,11 @@ gdtoa
 #endif
 		k0 = k;
 		ilim0 = ilim;
-		ieps = 2; /* conservative */
+		ieps = 2;
 		if (k > 0) {
 			ds = tens[k&0xf];
 			j = k >> 4;
 			if (j & Bletch) {
-				/* prevent overflows */
 				j &= Bletch - 1;
 				dval(&d) /= bigtens[n_bigtens-1];
 				ieps++;
@@ -394,9 +300,6 @@ gdtoa
 			}
 #ifndef No_leftright
 		if (leftright) {
-			/* Use Steele & White method of only
-			 * generating digits needed.
-			 */
 			dval(&eps) = ds*0.5/tens[ilim-1] - dval(&eps);
 			for(i = 0;;) {
 				L = (Long)(dval(&d)/ds);
@@ -417,7 +320,6 @@ gdtoa
 			}
 		else {
 #endif
-			/* Generate ilim digits, then fix them up. */
 			dval(&eps) *= tens[ilim-1];
 			for(i = 1;; i++, dval(&d) *= 10.) {
 				if ( (L = (Long)(dval(&d)/ds)) !=0)
@@ -445,10 +347,8 @@ gdtoa
 		ilim = ilim0;
 		}
 
-	/* Do we have a "small" integer? */
 
 	if (be >= 0 && k <= Int_max) {
-		/* Yes. */
 		ds = tens[k];
 		if (ndigits < 0 && ilim <= 0) {
 			S = mhi = 0;
@@ -460,7 +360,6 @@ gdtoa
 			L = dval(&d) / ds;
 			dval(&d) -= L*ds;
 #ifdef Check_FLT_ROUNDS
-			/* If FLT_ROUNDS == 2, L will usually be high by 1 */
 			if (dval(&d) < 0) {
 				L--;
 				dval(&d) += ds;
@@ -511,7 +410,6 @@ gdtoa
 	if (leftright) {
 		i = nbits - bbits;
 		if (be - i++ < fpi->emin && mode != 3 && mode != 5) {
-			/* denormal */
 			i = be - fpi->emin + 1;
 			if (mode >= 2 && ilim > 0 && ilim < i)
 				goto small_ilim;
@@ -576,25 +474,16 @@ gdtoa
 			return (NULL);
 		}
 
-	/* Check for special case that d is a normalized power of 2. */
 
 	spec_case = 0;
 	if (mode < 2) {
 		if (bbits == 1 && be0 > fpi->emin + 1) {
-			/* The special case */
 			b2++;
 			s2++;
 			spec_case = 1;
 			}
 		}
 
-	/* Arrange for convenient computation of quotients:
-	 * shift left if necessary so divisor has 4 leading 0 bits.
-	 *
-	 * Perhaps we should just compute leading 28 bits of S once
-	 * and for all and pass them and a shift to quorem, so it
-	 * can do shifts and ors to compute the numerator for q.
-	 */
 	i = ((s5 ? hi0bits(S->x[S->wds-1]) : ULbits - 1) - s2 - 4) & kmask;
 	m2 += i;
 	if ((b2 += i) > 0) {
@@ -610,7 +499,7 @@ gdtoa
 	if (k_check) {
 		if (cmp(b,S) < 0) {
 			k--;
-			b = multadd(b, 10, 0);	/* we botched the k estimate */
+			b = multadd(b, 10, 0);
 			if (b == NULL)
 				return (NULL);
 			if (leftright) {
@@ -626,7 +515,6 @@ gdtoa
 		if (S == NULL)
 			return (NULL);
 		if (ilim < 0 || cmp(b,S) <= 0) {
-			/* no digits, fcvt style */
  no_digits:
 			k = -1 - ndigits;
 			inex = STRTOG_Inexlo;
@@ -645,9 +533,6 @@ gdtoa
 				return (NULL);
 			}
 
-		/* Compute mlo -- check for special case
-		 * that d is a normalized power of 2.
-		 */
 
 		mlo = mhi;
 		if (spec_case) {
@@ -662,9 +547,6 @@ gdtoa
 
 		for(i = 1;;i++) {
 			dig = quorem(b,S) + '0';
-			/* Do we yet have the shortest decimal string
-			 * that will round to d?
-			 */
 			j = cmp(b, mlo);
 			delta = diff(S, mhi);
 			if (delta == NULL)
@@ -721,7 +603,7 @@ gdtoa
 						return (NULL);
 					j1 = cmp(b, S);
 #ifdef ROUND_BIASED
-					if (j1 >= 0 /*)*/
+					if (j1 >= 0
 #else
 					if ((j1 > 0 || (j1 == 0 && dig & 1))
 #endif
@@ -736,7 +618,7 @@ gdtoa
 				goto ret;
 				}
 			if (j1 > 0 && rdir != 2) {
-				if (dig == '9') { /* possible if i == 1 */
+				if (dig == '9') {
  round_9_up:
 					*s++ = '9';
 					inex = STRTOG_Inexhi;
@@ -777,7 +659,6 @@ gdtoa
 				return (NULL);
 			}
 
-	/* Round off last digit */
 
 	if (rdir) {
 		if (rdir == 2 || (b->wds <= 1 && !b->x[0]))

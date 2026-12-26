@@ -3,7 +3,6 @@
 #include <sys/prctl.h>
 #include <unistd.h>
 #include <fontconfig/fontconfig.h>
-// After fontconfig.h, which defines its types.
 #include <fontconfig/fcfreetype.h>
 
 #include <algorithm>
@@ -80,15 +79,8 @@ using melon::ui::SettingsPage;
 
 using melon::platform::kApplicationId;
 
-// Night theme: always dark, truly accentless: the accent variables take
-// the normal card/button colours, so nothing is colour-highlighted.
-// Dialogs read the same variables, so they match.
 constexpr char kWindowStyle[] = R"(
-/* GTK sets symbolic stroke width from this weight, not the SVG; 400 reads
-   faint at 16 px next to the labels. */
 image { -gtk-icon-weight: 700; }
-/* Toggles: filled highlight when on (window foreground fill, dark knob),
-   soft translucent track when off. No accent colour involved. */
 switch { background-color: alpha(@window_fg_color, 0.16); }
 switch slider { background-color: var(--window-fg-color); }
 switch:checked, row switch:checked { background-color: var(--window-fg-color); }
@@ -109,7 +101,6 @@ switch:checked slider, row switch:checked slider { background-color: #1f1f23; }
 .navigation-sidebar > row:selected {
   background-color: var(--accent-bg-color); color: var(--window-fg-color);
 }
-/* Every card: one fill, one edge, one radius. */
 list.boxed-list, .card, .shelf-empty {
   box-shadow: inset 0 0 0 1px alpha(@window_fg_color, 0.07);
 }
@@ -161,11 +152,7 @@ banner.update-strip.urgent > revealer > widget {
 .status-badge.error {
   background-color: alpha(@error_color, 0.2); color: @error_color;
 }
-/* Launcher: one corner radius, 12px, for every card, tile, picture and
-   button; only switches and the round Rejoin buttons differ. */
 headerbar.over-banner { background: none; box-shadow: none; }
-/* Home: compact hero with the Melon wordmark, Stable line, Play/Join pills
-   and tilted artwork. */
 .home-banner { min-height: 0; }
 .home-content { min-height: 190px; }
 .home-hero { min-height: 180px; }
@@ -198,8 +185,6 @@ button.join-pill:hover { background-color: #32323a; }
 button.join-go {
   border-radius: 12px; padding: 0 18px; font-weight: 600;
 }
-/* The Settings button matches the header bar's window controls: a round
-   filled icon, same size and colors as minimize/maximize/close. */
 button.header-icon-button { min-width: 24px; min-height: 24px; padding: 5px; }
 button.header-icon-button > image {
   background-color: color-mix(in srgb, currentColor 10%, transparent);
@@ -294,24 +279,14 @@ struct Row {
   SettingsWindow* window = nullptr;
   const Setting* setting = nullptr;
   GtkWidget* widget = nullptr;
-  // The custom frames-per-second row. Only a kFrameRate row has one.
   GtkWidget* custom = nullptr;
-  // The button that puts the row back to its default. Shown only while the
-  // row is changed.
   GtkWidget* reset = nullptr;
-  // The button that opens a file picker. Only a kFile row has one.
   GtkWidget* pick = nullptr;
-  // Whether `widget` is an expander row whose own switch is this toggle.
   bool expander_switch = false;
-  // A value the file holds that the row does not list. It is shown as one
-  // more choice so opening the window never changes it.
   std::string unlisted;
   std::string default_label;
-  // Whether the choices have been put in the drop-down yet.
   bool choices_set = false;
   std::vector<DeviceChoice> devices;
-  // The text a kText row was last filled with. A field that holds anything
-  // else has an edit that is not saved yet.
   std::string shown;
   GtkWidget* sound_play = nullptr;
   GtkWidget* sound_clear = nullptr;
@@ -333,31 +308,21 @@ struct SettingsWindow {
   AdwToast* last_toast = nullptr;
   std::vector<std::string> output_devices;
   std::vector<std::string> input_devices;
-  // The card under the settings that says when changes take effect.
   GtkRevealer* notice = nullptr;
   GtkLabel* notice_label = nullptr;
-  // The button on that card that restarts a running Melon.
   GtkWidget* restart = nullptr;
-  // Both empty when the window was not started by `melon-core --settings`.
   std::filesystem::path instance_lock;
   std::filesystem::path restart_program;
   std::filesystem::path logs_root;
-  // The restart question is asked once per window.
   bool asked_restart = false;
   bool restarting = false;
-  // A change saved while the restart ran may not reach the new Melon.
   bool saved_while_restarting = false;
   bool needs_restart = false;
-  // Set once the window is destroyed, after which its widgets are gone.
   bool closed = false;
-  // The button on that card that takes the last saved change back.
   GtkWidget* undo = nullptr;
-  // Set while rows are filled from the file, so that filling one is not
-  // taken for a change by the user.
   bool refreshing = false;
   Row* stepped = nullptr;
   guint stepped_timer = 0;
-  // Hides the saved notice when nothing is left to do about it.
   guint notice_timer = 0;
   bool notice_hovered = false;
   std::filesystem::path android_data_root;
@@ -368,7 +333,6 @@ struct SettingsWindow {
   GtkWidget* melon_button = nullptr;
   GtkWidget* melon_command = nullptr;
   bool melon_can_install = false;
-  // The newest release, once a check has found one; empty before.
   std::string melon_latest;
   GtkWidget* version_pill = nullptr;
   GtkLabel* version_pill_label = nullptr;
@@ -378,7 +342,6 @@ struct SettingsWindow {
   std::filesystem::path font_dir;
   GtkWidget* font_clear = nullptr;
   GtkWidget* font_preview = nullptr;
-  // Font files already added to Pango for the preview, by path and mtime.
   std::vector<std::string> font_previews;
   bool font_shown = false;
   std::array<GtkWidget*, melon::ui::kCursorSlots.size()> cursor_images{};
@@ -386,29 +349,21 @@ struct SettingsWindow {
   melon::ui::CursorSlot cursor_slot = melon::ui::CursorSlot::kArrow;
   bool cursor_shown = false;
   GtkMediaStream* sound_player = nullptr;
-  // What Play and Rejoin start; empty when `melon-core` did not open the window.
   std::filesystem::path play_program;
   melon::ui::GameWatch game;
-  // Set while a game started here is open. This process then outlives its
-  // window, for gamescope, Steam and shells, which take its end for the game's.
   bool launched = false;
   bool stopping = false;
-  // launcher.after_play closed the window, so the game's end may reopen it.
   bool closed_after_play = false;
   bool reopened_after_crash = false;
   std::unique_ptr<melon::ui::TrayIcon> tray;
   melon::SoftwareRendering rendering;
-  // Opened by `melon-core --settings`: the settings window, not the launcher.
   bool start_on_settings = false;
-  // Page requested with `--page`; "settings" means the first settings page.
   std::string start_page;
   std::filesystem::path data_root;
   std::filesystem::path config_root;
   std::filesystem::path state_root;
   std::filesystem::path cache_root;
-  // Instances as accounts (Elixir-style profiles): one sign-in per instance.
   std::vector<melon::runtime::InstanceProfile> instances;
-  // Unique accounts: instances signed in to the same account merged.
   std::vector<melon::runtime::InstanceProfile> accounts;
   std::string selected_instance = "default";
   bool payload_share_started = false;
@@ -418,7 +373,6 @@ struct SettingsWindow {
   GtkWidget* account_label = nullptr;
   GtkWidget* account_popover = nullptr;
   GtkWidget* account_list = nullptr;
-  // Versions page: Roblox builds and Melon releases, fetched from GitHub.
   AdwPreferencesGroup* roblox_versions_group = nullptr;
   AdwPreferencesGroup* melon_versions_group = nullptr;
   std::vector<GtkWidget*> roblox_version_rows;
@@ -428,17 +382,14 @@ struct SettingsWindow {
   std::atomic<bool> avatar_cancel{false};
   std::atomic<bool> avatar_done{false};
   guint avatar_timer = 0;
-  // The options `melon-core` was started with, passed on to Play and joins.
   std::vector<std::string> game_options;
   std::filesystem::path servers_file;
   std::filesystem::path links_marker;
   std::filesystem::path place_cache;
   std::vector<GtkWidget*> tile_rows;
   GtkWidget* launch_bar = nullptr;
-  // Translucent fills for launcher.window_opacity; empty while it is 100.
   GtkCssProvider* opacity_style = nullptr;
   int opacity_shown = 100;
-  // Home's banner runs under this header bar.
   AdwToolbarView* content_toolbar = nullptr;
   AdwHeaderBar* content_header = nullptr;
   std::function<void()> launcher_refresh;
@@ -451,7 +402,6 @@ struct SettingsWindow {
   std::function<void(const std::string& version)> launcher_roblox_version;
   guint game_timer = 0;
   guint tray_copy_timer = 0;
-  // Over Home while Roblox or Melon is out of date.
   AdwBanner* update_strip = nullptr;
   melon::ui::UpdateStripFacts strip_facts;
   melon::ui::UpdateStripAction strip_action = melon::ui::UpdateStripAction::kNone;
@@ -459,7 +409,6 @@ struct SettingsWindow {
   std::string runtime_build_id;
   std::string automatic_roblox_tried;
   std::filesystem::path automatic_roblox_marker;
-  // The mirror's newest, so an install pass offers what the check found.
   melon::runtime::LatestRoblox latest_roblox;
   std::uint64_t roblox_download_bytes = 0;
 };
@@ -556,7 +505,6 @@ void SetRowText(GtkWidget* widget, std::string_view title,
                 std::string_view subtitle);
 std::filesystem::path PickedPath(Row* row, GFile* file, GError* error);
 
-// The family name in a font file, or empty when it is not a font.
 std::string FontFamily(const std::filesystem::path& file) {
   int count = 0;
   FcPattern* pattern = FcFreeTypeQuery(
@@ -571,7 +519,6 @@ std::string FontFamily(const std::filesystem::path& file) {
   return name;
 }
 
-// Lets the preview draw in `font`, which is not installed on the system.
 bool LoadPreviewFont(SettingsWindow* window, const std::filesystem::path& font) {
   std::error_code error;
   const auto stamp = std::filesystem::last_write_time(font, error);
@@ -661,8 +608,6 @@ void RefreshSoundRow(Row* row) {
   gtk_widget_set_visible(row->sound_clear, custom);
 }
 
-// Shows the file's value in `row`. With `keep_edit`, text typed into the row
-// and not saved yet is left alone.
 void RefreshRow(Row* row, bool keep_edit) {
   const Setting& setting = *row->setting;
   const std::string value = row->window->document.Value(setting.key);
@@ -736,7 +681,6 @@ void RefreshRow(Row* row, bool keep_edit) {
       const std::string current =
           gtk_editable_get_text(GTK_EDITABLE(row->widget));
       if (!keep_edit || current == row->shown) {
-        // Setting the same text again would mark the field as edited.
         if (text != current) {
           gtk_editable_set_text(GTK_EDITABLE(row->widget), text.c_str());
         }
@@ -748,7 +692,6 @@ void RefreshRow(Row* row, bool keep_edit) {
       RefreshDeviceRow(row, value);
       break;
     case SettingKind::kFont:
-      // Reading the font file costs too much for every save.
       if (!row->window->font_shown) RefreshFontRow(row);
       break;
     case SettingKind::kCursor:
@@ -769,8 +712,6 @@ void RefreshRow(Row* row, bool keep_edit) {
   }
 }
 
-// Shows the reset button of each row that differs from its default. Rows a
-// switched-off block leaves without effect are greyed out.
 void ShowChanged(SettingsWindow* window) {
   for (Row& row : window->rows) {
     gtk_widget_set_sensitive(
@@ -782,8 +723,6 @@ void ShowChanged(SettingsWindow* window) {
   }
 }
 
-// Only the window's own fills turn translucent; text, controls, popovers and
-// dialogs stay solid.
 void ApplyWindowOpacity(SettingsWindow* window) {
   const int percent = melon::ui::WindowOpacityInUse(
       window->document.Value(melon::ui::kWindowOpacityKey),
@@ -814,8 +753,6 @@ void ApplyWindowOpacity(SettingsWindow* window) {
   std::cerr << "  [launcher] window opacity " << percent << "%\n";
 }
 
-// Shows every row as the file has it. Text typed into a row and not saved
-// yet stays, except in `saved_row`, whose text was just saved.
 void RefreshRows(SettingsWindow* window, const Row* saved_row = nullptr) {
   window->refreshing = true;
   for (Row& row : window->rows) {
@@ -851,15 +788,12 @@ void StopNoticeTimer(SettingsWindow* window) {
 
 gboolean OnNoticeTimeout(gpointer user_data) {
   auto* window = static_cast<SettingsWindow*>(user_data);
-  // Waits while the pointer is on it, so Undo can still be reached.
   if (window->notice_hovered) return G_SOURCE_CONTINUE;
   window->notice_timer = 0;
   gtk_revealer_set_reveal_child(window->notice, FALSE);
   return G_SOURCE_REMOVE;
 }
 
-// A notice that needs nothing more goes away a few seconds after the last
-// save. One asking for a restart stays.
 void HideNoticeLater(SettingsWindow* window) {
   StopNoticeTimer(window);
   window->notice_timer =
@@ -874,8 +808,6 @@ struct RestartJob {
 
 void RunRestart(GTask* task, gpointer, gpointer task_data, GCancellable*) {
   auto* job = static_cast<RestartJob*>(task_data);
-  // Long enough for Roblox to finish closing. Past it, Melon may still
-  // close on the SIGTERM it was sent, and nothing starts it again.
   const bool restarted = melon::runtime::RestartRunningInstance(
       job->instance_lock, job->restart_program, std::chrono::minutes(2),
       &job->error);
@@ -888,8 +820,6 @@ void OnRestartDone(GObject*, GAsyncResult* result, gpointer user_data) {
   const auto* job = static_cast<const RestartJob*>(g_task_get_task_data(task));
   window->restarting = false;
   const bool restarted = g_task_propagate_boolean(task, nullptr);
-  // Closing the window while the restart ran must not end the process
-  // between closing Melon and starting it again.
   g_application_release(g_application_get_default());
   if (window->closed) {
     return;
@@ -954,9 +884,6 @@ void AskRestart(SettingsWindow* window) {
   adw_dialog_present(question, window->widget);
 }
 
-// Shows the saved card, and while Melon runs, offers to restart it.
-// `here` is a change this window has already applied on screen, which needs
-// no card at all.
 void OnChangeSaved(SettingsWindow* window, bool live, bool here = false) {
   if (here) return;
   gtk_revealer_set_reveal_child(window->notice, TRUE);
@@ -965,7 +892,6 @@ void OnChangeSaved(SettingsWindow* window, bool live, bool here = false) {
     window->saved_while_restarting = true;
     return;
   }
-  // An empty lock path finds nothing running.
   const melon::runtime::RunningInstance instance =
       melon::runtime::FindRunningInstance(window->instance_lock);
   if (live && instance.running && !window->needs_restart) {
@@ -988,8 +914,6 @@ void OnChangeSaved(SettingsWindow* window, bool live, bool here = false) {
   }
 }
 
-// Shows how saving `row` went, then shows every row as the file now has it.
-// `before` is the document's count of saved changes from before the save.
 void ShowSaved(Row* row, std::size_t before, bool saved,
                const std::string& error) {
   SettingsWindow* window = row->window;
@@ -999,8 +923,6 @@ void ShowSaved(Row* row, std::size_t before, bool saved,
     OnChangeSaved(window, row->setting->live, row->setting->applies_here);
   }
   gtk_widget_set_visible(window->undo, window->document.CanUndo());
-  // On failure the rows go back to what the file holds. A text that was
-  // refused stays in its field, so it can be corrected.
   RefreshRows(window, saved ? row : nullptr);
 }
 
@@ -1083,7 +1005,6 @@ void OnSteppedValueChanged(GObject*, GParamSpec*, gpointer user_data) {
   if (window->refreshing) {
     return;
   }
-  // Shown the moment it changes, so each step saves at once.
   if (row->setting->applies_here) {
     SaveStepped(window);
     window->stepped = row;
@@ -1100,7 +1021,6 @@ void OnSteppedValueChanged(GObject*, GParamSpec*, gpointer user_data) {
       500,
       [](gpointer data) -> gboolean {
         auto* stepped_window = static_cast<SettingsWindow*>(data);
-        // The source ends when this returns, so it is not removed again.
         stepped_window->stepped_timer = 0;
         SaveStepped(stepped_window);
         return G_SOURCE_REMOVE;
@@ -1125,8 +1045,6 @@ void OnSliderChanged(GtkRange* range, gpointer user_data) {
   OnSteppedValueChanged(nullptr, nullptr, user_data);
 }
 
-// A spin button keeps typed text until Enter or focus loss; rows that change
-// this window commit it as soon as it is a number in range.
 void OnNumberTextChanged(GtkEditable* editable, gpointer user_data) {
   Row* row = static_cast<Row*>(user_data);
   if (row->window->refreshing) return;
@@ -1168,8 +1086,6 @@ bool ApplyText(Row* row) {
   std::string error;
   const std::size_t before = document.saved_changes();
   const std::string_view text = gtk_editable_get_text(GTK_EDITABLE(row->widget));
-  // A field with no default left empty means unset, not an empty text the
-  // loader would refuse.
   const bool saved = text.empty() && row->setting->default_value.empty()
                          ? document.Set(row->setting->key, text, &error)
                          : document.SetText(row->setting->key, text, &error);
@@ -1207,7 +1123,6 @@ void OnConfirmOffResponse(AdwAlertDialog*, const char* response,
   if (g_strcmp0(response, "off") == 0) {
     Apply(row, "false");
   } else {
-    // The switch already moved; put it back to what the file holds.
     RefreshRows(row->window);
   }
 }
@@ -1233,10 +1148,6 @@ void OnToggleChanged(GObject* object, GParamSpec*, gpointer user_data) {
   Apply(row, active ? "true" : "false");
 }
 
-// Shows what the desktop did, which may not be what was asked: off leaves
-// Melon on when no other app takes Roblox links. Setting the switch here
-// notifies again after `refreshing` is cleared, and that second call must not
-// reset the user's links, so a switch that already matches does nothing.
 void OnLinkHandlerChanged(GObject* object, GParamSpec*, gpointer user_data) {
   Row* row = static_cast<Row*>(user_data);
   const bool wanted = adw_switch_row_get_active(ADW_SWITCH_ROW(object));
@@ -1326,7 +1237,6 @@ void OnChoiceChanged(GObject* object, GParamSpec*, gpointer user_data) {
   Row* row = static_cast<Row*>(user_data);
   const guint selected = adw_combo_row_get_selected(ADW_COMBO_ROW(object));
   if (selected >= row->setting->choices.size()) {
-    // The unlisted value is already what the file holds.
     return;
   }
   Apply(row, Text(row->setting->choices[selected].value));
@@ -1338,7 +1248,6 @@ void OnDeviceChanged(GObject* object, GParamSpec*, gpointer user_data) {
   if (selected >= row->devices.size()) {
     return;
   }
-  // Apply fills the rows again, which replaces row->devices.
   const std::string value = row->devices[selected].value;
   Apply(row, value);
 }
@@ -1352,7 +1261,6 @@ void OnFrameRateModeChanged(GObject*, GParamSpec*, gpointer user_data) {
   Apply(row, SteppedValue(*row));
 }
 
-// The dialog that edits fflags.json as text.
 struct FFlagsEditor {
   SettingsWindow* window = nullptr;
   AdwDialog* dialog = nullptr;
@@ -1360,11 +1268,9 @@ struct FFlagsEditor {
   GtkTextBuffer* buffer = nullptr;
   AdwBanner* problem = nullptr;
   GtkWidget* save = nullptr;
-  // Runs after a save.
   std::function<void()> done;
 };
 
-// Closing asks first while there is unsaved text. See OnFFlagsCloseAttempt.
 void OnFFlagsCancel(GtkButton*, gpointer user_data) {
   adw_dialog_close(static_cast<FFlagsEditor*>(user_data)->dialog);
 }
@@ -1382,12 +1288,10 @@ void SaveFFlags(FFlagsEditor* editor) {
   g_free(characters);
   std::string error;
   if (editor->window->fflags.Save(text, &error)) {
-    // Undo cannot take back a save of fflags.json.
     editor->window->document.ForgetUndo();
     gtk_widget_set_visible(editor->window->undo, FALSE);
     SettingsWindow* window = editor->window;
     std::function<void()> done = std::move(editor->done);
-    // The dialog owns `editor` and may free it on close.
     adw_dialog_force_close(editor->dialog);
     OnChangeSaved(window, false);
     if (done) {
@@ -1395,7 +1299,6 @@ void SaveFFlags(FFlagsEditor* editor) {
     }
     return;
   }
-  // The dialog stays open with the text, so nothing typed is lost.
   adw_banner_set_title(editor->problem, error.c_str());
   adw_banner_set_revealed(editor->problem, TRUE);
   if (const auto fault = melon::ui::JsonSyntaxFault(text)) {
@@ -1420,8 +1323,6 @@ gboolean OnFFlagsSaveShortcut(GtkWidget*, GVariant*, gpointer user_data) {
   return TRUE;
 }
 
-// Save has work to do, and closing needs a question, only while the text
-// differs from what was opened.
 void OnFFlagsModifiedChanged(GtkTextBuffer* buffer, gpointer user_data) {
   auto* editor = static_cast<FFlagsEditor*>(user_data);
   const gboolean modified = gtk_text_buffer_get_modified(buffer);
@@ -1429,7 +1330,6 @@ void OnFFlagsModifiedChanged(GtkTextBuffer* buffer, gpointer user_data) {
   adw_dialog_set_can_close(editor->dialog, !modified);
 }
 
-// A problem shown for the text as it was says nothing about the text now.
 void OnFFlagsChanged(GtkTextBuffer*, gpointer user_data) {
   adw_banner_set_revealed(static_cast<FFlagsEditor*>(user_data)->problem,
                           FALSE);
@@ -1442,7 +1342,6 @@ void OnFFlagsDiscardResponse(AdwAlertDialog*, const char* response,
   }
 }
 
-// Runs when the dialog is asked to close with unsaved text in it.
 void OnFFlagsCloseAttempt(AdwDialog* dialog, gpointer user_data) {
   AdwDialog* question = melon::ui::NewAlertDialog(
       "Discard changes?", "Your changes to fflags.json are not saved.", "keep",
@@ -1452,8 +1351,6 @@ void OnFFlagsCloseAttempt(AdwDialog* dialog, gpointer user_data) {
   adw_dialog_present(question, GTK_WIDGET(dialog));
 }
 
-// `text` may differ from the file, such as flags not saved yet in the FFlag
-// editor; Save is then ready at once.
 void OpenFFlagsTextEditor(SettingsWindow* window, GtkWidget* parent,
                           const std::string& text,
                           std::function<void()> done) {
@@ -1506,7 +1403,6 @@ void OpenFFlagsTextEditor(SettingsWindow* window, GtkWidget* parent,
                                  -1);
   editor->view = GTK_TEXT_VIEW(view);
   editor->buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(view));
-  // Undo must not go back past the file's own text.
   gtk_text_buffer_begin_irreversible_action(editor->buffer);
   gtk_text_buffer_set_text(editor->buffer, text.c_str(), -1);
   gtk_text_buffer_end_irreversible_action(editor->buffer);
@@ -1547,7 +1443,6 @@ void OnFFlagsActivated(AdwActionRow*, gpointer user_data) {
     ShowError(window, message);
   };
   host.saved = [window] {
-    // Undo cannot take back a save of fflags.json.
     window->document.ForgetUndo();
     gtk_widget_set_visible(window->undo, FALSE);
     OnChangeSaved(window, false);
@@ -1869,7 +1764,6 @@ void Toast(SettingsWindow* window, const std::string& message) {
   adw_toast_overlay_add_toast(window->toasts, toast);
 }
 
-// The picked path, or empty when the dialog was closed or failed.
 std::filesystem::path PickedPath(Row* row, GFile* file, GError* error) {
   SettingsWindow* window = row->window;
   if (file == nullptr) {
@@ -1892,7 +1786,6 @@ void SetRowText(GtkWidget* widget, std::string_view title,
   adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(widget), FALSE);
   adw_preferences_row_set_title(ADW_PREFERENCES_ROW(widget),
                                 Text(title).c_str());
-  // A text row shows its title inside the field and has no subtitle.
   if (ADW_IS_ACTION_ROW(widget)) {
     adw_action_row_set_subtitle(ADW_ACTION_ROW(widget),
                                 Text(subtitle).c_str());
@@ -2008,7 +1901,6 @@ void StartCacheJob(SettingsWindow* window, bool clear) {
 struct MelonJob {
   enum Action { kShow, kCheck, kInstall };
   Action action = kShow;
-  // updates.melon: "off" keeps the window from asking GitHub by itself.
   std::string mode;
   melon::runtime::MelonUpdaterStatus status;
   std::string install_error;
@@ -2019,7 +1911,6 @@ void RunMelonJob(GTask* task, gpointer, gpointer task_data, GCancellable*) {
   const melon::runtime::ProcessEnvironment environment;
   const auto paths = melon::runtime::RuntimePaths::FromEnvironment(environment);
   using melon::runtime::MelonCheck;
-  // Every launcher start and game close asks GitHub, unless that is off.
   MelonCheck check = job->mode == "off" ? MelonCheck::kOffline
                                            : MelonCheck::kForce;
   if (job->action == MelonJob::kCheck) check = MelonCheck::kForce;
@@ -2077,7 +1968,6 @@ void ShowUpdateStrip(SettingsWindow* window) {
 
 struct RobloxJob {
   bool install = false;
-  // A second pass, so a slow mirror does not hold back what is known locally.
   bool ask_mirror = false;
   std::string previous_name;
   std::filesystem::path catalog;
@@ -2118,9 +2008,7 @@ void RunRobloxJob(GTask* task, gpointer, gpointer task_data, GCancellable*) {
 void StartRobloxJob(SettingsWindow* window, bool install,
                     bool ask_mirror = false);
 
-// Installs what `updates.automatic` should, once per release.
 void InstallRobloxIfAutomatic(SettingsWindow* window) {
-  // The switch may have been turned off while the mirror was asked.
   if (!window->document.IsActive("updates.automatic") ||
       !melon::ui::InstallsRobloxNow(window->strip_facts,
                                        window->automatic_roblox_tried)) {
@@ -2158,7 +2046,6 @@ void OnRobloxJobDone(GObject*, GAsyncResult* result, gpointer user_data) {
   if (!job->error.empty()) {
     ShowError(window, "Roblox could not update: " + job->error);
   } else if (job->install) {
-    // The updater also succeeds when it keeps the build it had.
     Toast(window, job->offer.installed_name != job->previous_name
                       ? "Roblox " + job->offer.installed_name + " is installed."
                       : "Roblox stayed on " + job->offer.installed_name + ".");
@@ -2210,7 +2097,6 @@ void OnUpdateStripClicked(AdwBanner*, gpointer user_data) {
   }
 }
 
-// Beside Home's wordmark: this version, or the release waiting for the user.
 void ShowVersionPill(SettingsWindow* window,
                      const melon::runtime::MelonUpdaterStatus& status) {
   if (window->version_pill == nullptr) return;
@@ -2391,8 +2277,6 @@ void AddRow(SettingsWindow* window, GtkWidget* container,
                        G_CALLBACK(OnSteppedValueChanged), &row);
       break;
     case SettingKind::kSlider: {
-      // The row itself is an action row; the slider sits in its suffix so
-      // the title, subtitle and reset button work like every other row.
       GtkWidget* row_widget = adw_action_row_new();
       GtkWidget* box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
       gtk_widget_set_size_request(box, 260, -1);
@@ -2425,7 +2309,6 @@ void AddRow(SettingsWindow* window, GtkWidget* container,
                          G_CALLBACK(OnNumberTextChanged), &row);
       }
       if (!setting.zero_label.empty()) {
-        // A numeric spin button drops the label's letters.
         GtkSpinButton* spin = SpinOf(row.widget);
         gtk_spin_button_set_numeric(spin, FALSE);
         g_signal_connect(spin, "output", G_CALLBACK(OnNumberOutput), &row);
@@ -2448,7 +2331,6 @@ void AddRow(SettingsWindow* window, GtkWidget* container,
         SetAccessibleLabel(row.pick, "Choose a file for " + Text(setting.title));
         gtk_widget_set_valign(row.pick, GTK_ALIGN_CENTER);
         gtk_widget_add_css_class(row.pick, "flat");
-        // The picker stands in for the pencil.
         HideDescendant(row.widget, "edit-icon");
         adw_entry_row_add_suffix(ADW_ENTRY_ROW(row.widget), row.pick);
         g_signal_connect(row.pick, "clicked", G_CALLBACK(OnPickFile), &row);
@@ -2499,7 +2381,6 @@ void AddRow(SettingsWindow* window, GtkWidget* container,
       gtk_widget_set_margin_end(window->font_preview, 12);
       gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row.custom),
                                  window->font_preview);
-      // The preview row hides with its label.
       g_object_bind_property(window->font_preview, "visible", row.custom,
                              "visible", G_BINDING_SYNC_CREATE);
       break;
@@ -2632,7 +2513,6 @@ void AddRow(SettingsWindow* window, GtkWidget* container,
       setting.kind != SettingKind::kLinkHandler) {
     row.reset = NewResetButton(&row);
     adw_action_row_add_suffix(ADW_ACTION_ROW(row.widget), row.reset);
-    // Before the row's own control, so the control stays at the edge.
     if (GtkWidget* suffixes = gtk_widget_get_parent(row.reset);
         GTK_IS_BOX(suffixes)) {
       gtk_box_reorder_child_after(GTK_BOX(suffixes), row.reset, nullptr);
@@ -2644,8 +2524,6 @@ void AddRow(SettingsWindow* window, GtkWidget* container,
     StartMelonJob(window, MelonJob::kShow);
   }
   AddToContainer(container, row.widget);
-  // The slider's custom widget is the scale inside its row's suffix,
-  // already parented there, so it is not a row of its own.
   if (row.custom != nullptr && setting.kind != SettingKind::kSlider) {
     AddToContainer(container, row.custom);
   }
@@ -2658,7 +2536,6 @@ struct SidebarEntry {
   std::string_view section;
 };
 
-// The launcher's own pages come first; the settings pages follow.
 const std::vector<SidebarEntry>& SidebarEntries() {
   static const std::vector<SidebarEntry> settings = [] {
     std::vector<SidebarEntry> entries;
@@ -2677,16 +2554,10 @@ const std::vector<SidebarEntry>& SidebarEntries() {
 }
 
 
-// Puts a section name above the first sidebar row of each section.
 
 
-// On a narrow window the sidebar and the settings take turns.
 
-// KDE's layout adds the window icon to each header bar, doubling the artwork.
-// Empty when the layout has no icon.
 
-// The Melon artwork beside the name. The artwork is built in, so it shows
-// whether or not the icon theme has Melon's icon installed.
 GtkWidget* NewLogo(int size, const char* css_class) {
   GtkWidget* image = nullptr;
   GBytes* bytes = g_bytes_new_static(
@@ -2815,7 +2686,6 @@ void OnCopyLog(GtkButton* button, gpointer user_data) {
   }
   gdk_clipboard_set_text(gtk_widget_get_clipboard(GTK_WIDGET(button)),
                          text.c_str());
-  // GNOME has no clipboard manager, so the copy dies with this window.
   AdwToast* toast =
       adw_toast_new("Copied the log. Paste it before closing Settings.");
   adw_toast_set_timeout(toast, 3);
@@ -2957,11 +2827,9 @@ void RaiseLauncher(SettingsWindow* window, const std::string& activation_token =
 
 void StopGame(SettingsWindow* window) {
   const pid_t pid = melon::runtime::FindRunningInstance(window->instance_lock).pid;
-  // Melon takes it as closing its window.
   window->stopping = pid > 0 && kill(pid, SIGTERM) == 0;
 }
 
-// One name for each install, so a launcher only raises its own.
 std::string TrayBusName(const std::filesystem::path& instance_lock) {
   std::string name = instance_lock.filename().string();
   for (char& c : name) {
@@ -2970,8 +2838,6 @@ std::string TrayBusName(const std::filesystem::path& instance_lock) {
   return std::string(kApplicationId) + ".tray_" + name;
 }
 
-// Wayland cancels a copy made after this window lost focus when something else
-// was copied since its last click. The Servers page's own button still works.
 gboolean OnTrayCopySettled(gpointer user_data) {
   auto* window = static_cast<SettingsWindow*>(user_data);
   window->tray_copy_timer = 0;
@@ -2995,7 +2861,6 @@ void HideLauncher(SettingsWindow* window) {
   GdkTexture* picture = options.picture;
   options.menu = {
       {"Open launcher", nullptr, [window] { RaiseLauncher(window); }},
-      // While the game runs, the last server is the one it may be in.
       {"Rejoin last server",
        [window] {
          return !window->game.running() && !window->game.starting() &&
@@ -3024,7 +2889,6 @@ void HideLauncher(SettingsWindow* window) {
       {"Close launcher", nullptr,
        [window] {
          gtk_window_close(GTK_WINDOW(window->widget));
-         // Text not applied yet: the question is in the window.
          if (!window->closed) RaiseLauncher(window);
        }},
   };
@@ -3054,7 +2918,6 @@ bool ReopensAfterGame(const SettingsWindow& window) {
       std::getenv(melon::ui::kReopenAfterGameVariable));
 }
 
-// May destroy the window.
 void LeaveToGame(SettingsWindow* window) {
   switch (AfterPlayChoice(*window)) {
     case melon::ui::AfterPlay::kKeep:
@@ -3072,7 +2935,6 @@ void LeaveToGame(SettingsWindow* window) {
 constexpr char kGameCrashedText[] = "Roblox closed unexpectedly. About has its log.";
 
 melon::ui::GameWatch::Event UpdateGame(SettingsWindow* window) {
-  // A restart from here is closing or starting the game.
   const bool running =
       window->restarting ||
       melon::runtime::FindRunningInstance(window->instance_lock).running;
@@ -3085,7 +2947,6 @@ melon::ui::GameWatch::Event UpdateGame(SettingsWindow* window) {
   return event;
 }
 
-// May destroy the window.
 void FollowGame(SettingsWindow* window) {
   using Event = melon::ui::GameWatch::Event;
   const Event event = UpdateGame(window);
@@ -3098,8 +2959,6 @@ void FollowGame(SettingsWindow* window) {
   } else if (event != Event::kNone) {
     window->launched = false;
     window->stopping = false;
-    // What came out while it ran. A check finishing first would offer the
-    // install again.
     if (!window->strip_facts.melon_installing) {
       StartMelonJob(window, MelonJob::kShow);
     }
@@ -3118,8 +2977,6 @@ gboolean OnGameTimer(gpointer user_data) {
   return G_SOURCE_CONTINUE;
 }
 
-// Lets the game's window take focus from this one, which stays open. Wayland
-// only: SDL never ends an X11 startup, which leaves a busy cursor.
 std::string ActivationToken() {
   GdkDisplay* display = gdk_display_get_default();
   if (std::string_view(G_OBJECT_TYPE_NAME(display)) != "GdkWaylandDisplay") return {};
@@ -3136,12 +2993,6 @@ std::string ActivationToken() {
   return token;
 }
 
-// ------------------------------------------------------- instances/accounts --
-//
-// Melon instances are accounts (Elixir-style Roblox profiles): the default
-// uses the normal XDG roots, named instances live under
-// <state>/melon/instances/<name> with their own config, Roblox data and
-// sign-in, and share the downloaded Roblox payloads.
 
 const melon::runtime::InstanceProfile* FindSelectedInstance(
     const SettingsWindow* window) {
@@ -3192,9 +3043,6 @@ void SetLaunchEnvironment(std::vector<std::string>* environment,
   if (!value.empty()) environment->push_back(prefix + value);
 }
 
-// Isolated instances get their own XDG roots (config, data, state); the
-// default instance clears any inherited overrides so it always uses the
-// normal ones.
 void ApplyInstanceEnvironment(const melon::runtime::InstanceProfile& instance,
                                std::vector<std::string>* environment) {
   for (const char* name : {"MELON_MULTI_INSTANCE", "MELON_CONFIG_ROOT",
@@ -3216,10 +3064,6 @@ void ApplyInstanceEnvironment(const melon::runtime::InstanceProfile& instance,
 void RefreshAccountButton(SettingsWindow* window);
 void RefreshAccountMenu(SettingsWindow* window);
 
-// Picks the instance to start for Play/Join. When the selected account's
-// instance is already running (or a new instance was asked for), the next
-// free instance is prepared: shared payloads and the Melon config, with its
-// own data directory, so it can sign in to another account and save it.
 bool ResolveLaunchInstance(SettingsWindow* window, bool request_new_instance,
                             melon::runtime::InstanceProfile* target,
                             std::string* error) {
@@ -3263,7 +3107,6 @@ bool StartMelon(SettingsWindow* window, const std::string& link, bool vr,
     return false;
   }
   std::vector<std::string> options = window->game_options;
-  // Last, so it beats a --no-vr the window was started with.
   if (vr) options.emplace_back("--vr");
   melon::launcher::PlayCommand play = melon::launcher::BuildPlayCommand(
       window->play_program.string(), options, link, environ, window->rendering);
@@ -3281,10 +3124,8 @@ bool StartMelon(SettingsWindow* window, const std::string& link, bool vr,
   return true;
 }
 
-// Whether the game started or needs nothing more. The window may be gone.
 bool TryLaunchGame(SettingsWindow* window, const std::string& link, bool vr,
                     bool request_new_instance = false) {
-  // The game may have opened since the last check.
   FollowGame(window);
   if (window->closed) return true;
   if (window->game.starting()) {
@@ -3295,13 +3136,11 @@ bool TryLaunchGame(SettingsWindow* window, const std::string& link, bool vr,
     Toast(window, "Roblox is updating. Play once it is done.");
     return false;
   }
-  // Mid-restart there is no game holding the lock to send a join to yet.
   if (window->restarting) {
     Toast(window, "Melon is restarting. Join once it is back.");
     return false;
   }
   SaveStepped(window);
-  // Play counts as applying text typed into a field.
   for (Row& row : window->rows) {
     if (TextEdited(row) && !ApplyText(&row)) return false;
   }
@@ -3317,7 +3156,6 @@ bool TryLaunchGame(SettingsWindow* window, const std::string& link, bool vr,
   }
   if (!StartMelon(window, link, vr, target)) return false;
   if (window->last_toast != nullptr) adw_toast_dismiss(window->last_toast);
-  // The new instance shows as running in the account menu right away.
   RefreshInstances(window);
   RefreshAccountButton(window);
   RefreshAccountMenu(window);
@@ -3326,7 +3164,6 @@ bool TryLaunchGame(SettingsWindow* window, const std::string& link, bool vr,
     window->game.Launched(std::chrono::steady_clock::now());
     FollowGame(window);
   } else {
-    // Another instance runs in its own roots; this launcher stays as it is.
     LeaveToGame(window);
   }
   return true;
@@ -3334,7 +3171,6 @@ bool TryLaunchGame(SettingsWindow* window, const std::string& link, bool vr,
 
 void LaunchGame(SettingsWindow* window, const std::string& link, bool vr = false,
                  bool request_new_instance = false) {
-  // From the tray, what went wrong is only in the window.
   if (!TryLaunchGame(window, link, vr, request_new_instance) &&
       window->tray != nullptr) {
     RaiseLauncher(window);
@@ -3387,7 +3223,6 @@ void AddLauncherPages(SettingsWindow* window) {
     std::string error;
     if (!EditDocument(window).Set(key, value, &error)) {
       ShowError(window, error);
-      // The document now holds what is on disk.
       RefreshRows(window);
     }
   };
@@ -3420,16 +3255,11 @@ void AddLauncherPages(SettingsWindow* window) {
   }
 }
 
-// Settings pages are fixed destinations, not closable documents:
-// veto every close request (tab button, middle click, Ctrl+W).
-gboolean VetoTabClose(AdwTabView* /*view*/, AdwTabPage* /*page*/,
-                      gpointer /*user_data*/) {
+gboolean VetoTabClose(AdwTabView*  , AdwTabPage*  ,
+                      gpointer  ) {
   return TRUE;
 }
 
-// Recent libadwaita has no property to hide the tab close button (the old
-// show-close-buttons was removed) and GTK CSS has no display property, so
-// hide the internal button widget itself.
 void HideTabCloseButtons(GtkWidget* widget) {
   for (GtkWidget* child = gtk_widget_get_first_child(widget);
        child != nullptr; child = gtk_widget_get_next_sibling(child)) {
@@ -3446,21 +3276,15 @@ gboolean HideTabCloseButtonsIdle(gpointer data) {
   return G_SOURCE_REMOVE;
 }
 
-void OnTabBarMap(GtkWidget* tab_bar, gpointer /*user_data*/) {
+void OnTabBarMap(GtkWidget* tab_bar, gpointer  ) {
   HideTabCloseButtons(tab_bar);
 }
 
-void OnTabPageAttached(AdwTabView* /*view*/, AdwTabPage* /*page*/,
-                       int /*position*/, gpointer tab_bar) {
-  // The tab widget may be created after this signal runs; hide on the
-  // next main-loop turn, and again once it is mapped.
+void OnTabPageAttached(AdwTabView*  , AdwTabPage*  ,
+                       int  , gpointer tab_bar) {
   g_idle_add(HideTabCloseButtonsIdle, tab_bar);
 }
 
-// -------------------------------------------------------- versions page --
-//
-// Elixir-style version lists: the Roblox builds published on GitHub and the
-// Melon releases. Fetched in the background the first time the page is shown.
 
 constexpr char kRobloxReleasesUrl[] =
     "https://api.github.com/repos/Roblox-DeployHistory-Updates/android-runner/"
@@ -3685,13 +3509,10 @@ GtkWidget* BuildPages(SettingsWindow* window) {
   g_signal_connect(window->tabs, "close-page", G_CALLBACK(VetoTabClose),
                    nullptr);
   if (!window->start_on_settings) {
-    // Launcher window: only Home; settings open in their own window.
     AddLauncherPages(window);
     return tabs;
   }
   for (const SettingsPage& page : melon::ui::SettingsPages()) {
-    // A clamp of our own instead of AdwPreferencesPage, whose fixed 600 px
-    // clamp leaves wide empty gutters.
     GtkWidget* groups = gtk_box_new(GTK_ORIENTATION_VERTICAL, 24);
     gtk_widget_set_margin_top(groups, melon::ui::kPageMarginTop);
     gtk_widget_set_margin_bottom(groups, melon::ui::kPageMarginTop);
@@ -3743,7 +3564,6 @@ GtkWidget* BuildPages(SettingsWindow* window) {
           GtkWidget* more = adw_expander_row_new();
           SetRowText(more, "More", {});
           adw_preferences_group_add(ADW_PREFERENCES_GROUP(group_widget), more);
-          // Open, so a changed setting inside is not hidden.
           for (std::size_t inner = index; inner < group.settings.size();
                ++inner) {
             if (window->document.IsChanged(group.settings[inner])) {
@@ -3767,7 +3587,6 @@ GtkWidget* BuildPages(SettingsWindow* window) {
   return tabs;
 }
 
-// Home's banner runs under a clear header bar; the other pages keep theirs.
 void OnVisiblePage(GObject*, GParamSpec*, gpointer user_data) {
   auto* window = static_cast<SettingsWindow*>(user_data);
   const bool home = g_strcmp0(CurrentPageName(window), "home") == 0;
@@ -3789,9 +3608,6 @@ void OnVisiblePage(GObject*, GParamSpec*, gpointer user_data) {
   }
 }
 
-// Blox7-style layout: a tab bar across the top, the chosen page below it.
-// KDE's layout adds the window icon to each header bar, doubling the
-// artwork beside the in-window logo. Empty when the layout has no icon.
 std::string DecorationLayoutWithoutIcon() {
   gchar* layout = nullptr;
   g_object_get(gtk_settings_get_default(), "gtk-decoration-layout", &layout,
@@ -3805,8 +3621,6 @@ std::string DecorationLayoutWithoutIcon() {
   return text;
 }
 
-// The settings window program: the MELON_SETTINGS_HELPER override, or this
-// same executable (the window we are in is melon_settings).
 std::filesystem::path SettingsWindowProgram() {
   const char* override_path = std::getenv("MELON_SETTINGS_HELPER");
   if (override_path != nullptr && override_path[0] == '/') {
@@ -3822,8 +3636,6 @@ std::filesystem::path SettingsWindowProgram() {
   return self;
 }
 
-// Opens the settings window in its own process, so the launcher window
-// stays a simple home screen and the settings keep their own window.
 void OpenSettingsWindow(SettingsWindow* window, const char* page) {
   const std::filesystem::path helper = SettingsWindowProgram();
   if (helper.empty()) {
@@ -3854,7 +3666,6 @@ GtkWidget* BuildSettingsButton(SettingsWindow* window) {
   return button;
 }
 
-// ---------------------------------------------------- account picker (UI) --
 
 void SetAccountAvatar(GtkImage* image, SettingsWindow* window,
                       const melon::runtime::InstanceProfile* profile,
@@ -3981,8 +3792,6 @@ gboolean OnAvatarTick(gpointer user_data) {
   return G_SOURCE_REMOVE;
 }
 
-// Fetches the Roblox headshots of the signed-in accounts in the background;
-// the menu picks them up from the cache on the next rebuild.
 void StartAvatarFetch(SettingsWindow* window) {
   if (window->avatar_fetcher.joinable() || window->cache_root.empty()) return;
   std::vector<std::string> wanted;
@@ -4049,8 +3858,6 @@ gboolean OnPayloadShared(gpointer user_data) {
   return G_SOURCE_REMOVE;
 }
 
-// Converts any instance that still holds its own copy of the Roblox payloads
-// into a symlink to the default instance's shared payloads (storage saving).
 void StartPayloadShare(SettingsWindow* window) {
   if (window->payload_share_started || window->state_root.empty()) return;
   window->payload_share_started = true;
@@ -4128,7 +3935,6 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
     adw_header_bar_set_title_widget(window->content_header,
                                     GTK_WIDGET(window->content_title));
   } else {
-    // Launcher window: account picker on the left, Settings on the right.
     adw_header_bar_pack_start(window->content_header,
                               BuildAccountButton(window));
     adw_header_bar_pack_end(window->content_header,
@@ -4145,15 +3951,12 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
   OnVisiblePage(nullptr, nullptr, window);
   StartRobloxJob(window, false);
   if (!window->start_on_settings) {
-    // The launcher checks for a newer Melon (and Roblox) on every open.
     StartMelonJob(window, MelonJob::kShow);
   }
   adw_toolbar_view_add_bottom_bar(ADW_TOOLBAR_VIEW(toolbar),
                                   BuildNotice(window));
   adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(toolbar), toasts);
 
-  // The toolbar view holds the page content; it must take the window's
-  // height or a scrolled settings page collapses to its minimum.
   gtk_widget_set_vexpand(toolbar, TRUE);
   GtkWidget* outer = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
   if (window->start_on_settings) {
@@ -4169,8 +3972,6 @@ GtkWidget* BuildTabsView(SettingsWindow* window,
   }
   gtk_box_append(GTK_BOX(outer), toolbar);
 
-  // The launcher's four-tile rows go to two a line before tiles get too
-  // narrow. The last matching breakpoint wins, so the narrow one repeats it.
   GValue two = G_VALUE_INIT;
   g_value_init(&two, G_TYPE_UINT);
   g_value_set_uint(&two, 2);
@@ -4227,7 +4028,6 @@ void OnDiscardTextResponse(AdwAlertDialog*, const char* response,
   }
 }
 
-// Closing asks first while a text row holds text that is not applied.
 gboolean OnCloseRequest(GtkWindow*, gpointer user_data) {
   auto* window = static_cast<SettingsWindow*>(user_data);
   SaveStepped(window);
@@ -4280,7 +4080,6 @@ void OnWindowDestroy(GtkWidget*, gpointer user_data) {
   }
 }
 
-// Melon's own icons, the same on every desktop whatever its icon theme.
 void RegisterMelonIcons() {
   GBytes* bytes = g_bytes_new_static(
       melon::ui::internal::kMelonIconResource,
@@ -4322,10 +4121,8 @@ void OnActivate(GtkApplication* application, gpointer user_data) {
   window->widget = window_widget;
   gtk_window_set_title(GTK_WINDOW(window_widget), "Melon");
   if (window->start_on_settings) {
-    // Settings open in their own compact window.
     gtk_window_set_default_size(GTK_WINDOW(window_widget), 760, 600);
   } else {
-    // Compact launcher: hero, Play/Join and that is it.
     gtk_window_set_default_size(GTK_WINDOW(window_widget), 700, 380);
   }
   gtk_widget_set_size_request(window_widget, 340, 320);
@@ -4361,7 +4158,6 @@ void OnActivate(GtkApplication* application, gpointer user_data) {
 
 constexpr char kAfterGameOption[] = "--after-game";
 constexpr char kGameCrashedOption[] = "--game-crashed";
-// Locks beside the game's, so its end brings back one launcher at most.
 constexpr char kReopenerSuffix[] = ".reopener";
 constexpr char kOpenLauncherSuffix[] = ".launcher";
 
@@ -4372,8 +4168,6 @@ std::vector<char*> CStrings(std::vector<std::string>& texts) {
   return list;
 }
 
-// Keeps the descriptors open: an AppImage stays mounted only while one is.
-// There the command line also starts with the ELF loader and its options.
 int StartOver(int argc, const std::vector<std::string>& options) {
   std::optional<melon::runtime::LaunchCommand> command =
       melon::runtime::ReadLaunchCommand(getpid());
@@ -4395,16 +4189,12 @@ int StartOver(int argc, const std::vector<std::string>& options) {
   return EXIT_FAILURE;
 }
 
-// What is left of a launcher closed while its game runs, before GTK loads its
-// data: `program --after-game reopen|quit open|starting <the launcher's own
-// arguments>`.
 int WaitForGame(int argc, char* argv[]) {
   using melon::ui::GameWatch;
   const char* lock = std::getenv(melon::runtime::kInstanceLockVariable);
   if (lock == nullptr) return EXIT_FAILURE;
   using melon::runtime::SingleInstanceLock;
   bool reopen = std::string_view(argv[2]) == "reopen";
-  // A launcher opened and closed again during the same game waits too.
   std::optional<SingleInstanceLock> only_reopener;
   if (reopen) {
     only_reopener.emplace(SingleInstanceLock::Acquire(std::string(lock) + kReopenerSuffix));
@@ -4412,7 +4202,6 @@ int WaitForGame(int argc, char* argv[]) {
   }
   GameWatch game;
   if (std::string_view(argv[3]) == "open") {
-    // It may have ended since, which is no slow start to wait out.
     game.Update(true, {}, std::chrono::steady_clock::now());
   } else {
     game.Launched(std::chrono::steady_clock::now());
@@ -4433,10 +4222,9 @@ int WaitForGame(int argc, char* argv[]) {
   return StartOver(argc, options);
 }
 
-}  // namespace
+}
 
 int main(int argc, char* argv[]) {
-  // StartOver leaves it named "exe".
   prctl(PR_SET_NAME, program_invocation_short_name);
   if (argc >= 4 && std::string_view(argv[1]) == kAfterGameOption) return WaitForGame(argc, argv);
   const melon::SoftwareRendering rendering = melon::UseSoftwareRendering();
@@ -4485,7 +4273,6 @@ int main(int argc, char* argv[]) {
         std::filesystem::read_symlink("/proc/self/exe", error),
         MELON_DEFAULT_COMPATIBILITY_MANIFEST);
   }
-  // The updater records a failed build against the game's binary.
   const std::filesystem::path runtime_binary =
       absolute_path("MELON_UPDATE_RUNTIME_BINARY");
   if (const melon::compat::BuildIdResult runtime = melon::compat::ReadElfBuildId(
@@ -4500,7 +4287,6 @@ int main(int argc, char* argv[]) {
   window.strip_facts.roblox_newer = offer.newer_name;
   window.strip_facts.melon_version =
       melon::runtime::CurrentSessionBuildInformation().version;
-  // `melon-core` passes these; GApplication must not see them.
   int options = 1;
   if (argc >= 2 && std::string_view(argv[1]) == kGameCrashedOption) {
     window.reopened_after_crash = true;
@@ -4525,23 +4311,18 @@ int main(int argc, char* argv[]) {
     }
   }
 
-  // Held while this window is open; StartOver drops it.
   std::optional<melon::runtime::SingleInstanceLock> open_launcher;
   if (!window.instance_lock.empty()) {
     open_launcher.emplace(melon::runtime::SingleInstanceLock::Acquire(
         window.instance_lock.string() + kOpenLauncherSuffix));
   }
 
-  // The application ID matches the desktop entry so the window gets
-  // Melon's icon. Melon itself does not own the name on the session
-  // bus, and neither does this window.
   AdwApplication* application =
       adw_application_new(kApplicationId, G_APPLICATION_NON_UNIQUE);
   g_signal_connect(application, "activate", G_CALLBACK(OnActivate), &window);
   const int status = g_application_run(G_APPLICATION(application), 1, argv);
   g_object_unref(application);
   const bool reopen = window.closed_after_play && ReopensAfterGame(window);
-  // A join may have gone to a game that was not started here.
   if (!window.launched && !(reopen && window.game.running())) return status;
   std::vector<std::string> wait_options = {kAfterGameOption, reopen ? "reopen" : "quit",
                                            window.game.running() ? "open" : "starting"};

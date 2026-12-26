@@ -33,13 +33,10 @@
 #include "platform/bionic/page.h"
 
 #include <sys/mman.h>
-// #include <sys/prctl.h>
 #include <sys/types.h>
 #include <cstdint>
 #include <cstring>
 
-// Update shadow without making it writable by preparing the data on the side and mremap-ing it in
-// place.
 class ShadowWrite {
   char* shadow_start;
   char* shadow_end;
@@ -70,11 +67,6 @@ class ShadowWrite {
   }
 
   ~ShadowWrite() {
-    // size_t size = aligned_end - aligned_start;
-    // mprotect(tmp_start, size, PROT_READ | PROT_WRITE);
-    // void* res = mremap(tmp_start, size, size, MREMAP_MAYMOVE | MREMAP_FIXED,
-    //                    reinterpret_cast<void*>(aligned_start));
-    // CHECK(res != MAP_FAILED);
   }
 };
 
@@ -101,9 +93,6 @@ void CFIShadowWriter::AddInvalid(uintptr_t begin, uintptr_t end) {
 void CFIShadowWriter::Add(uintptr_t begin, uintptr_t end, uintptr_t cfi_check) {
   CHECK((cfi_check & (kCfiCheckAlign - 1)) == 0);
 
-  // Don't fill anything below cfi_check. We can not represent those addresses
-  // in the shadow, and must make sure at codegen to place all valid call
-  // targets above cfi_check.
   begin = std::max(begin, cfi_check) & ~(kShadowAlign - 1);
   uint16_t* shadow_begin = MemToShadow(begin);
   uint16_t* shadow_end = MemToShadow(end - 1) + 1;
@@ -111,21 +100,13 @@ void CFIShadowWriter::Add(uintptr_t begin, uintptr_t end, uintptr_t cfi_check) {
   ShadowWrite sw(shadow_begin, shadow_end);
   uint16_t sv_begin = ((begin + kShadowAlign - cfi_check) >> kCfiCheckGranularity) + kRegularShadowMin;
 
-  // With each step of the loop below, __cfi_check address computation base is increased by
-  // 2**ShadowGranularity.
-  // To compensate for that, each next shadow value must be increased by 2**ShadowGranularity /
-  // 2**CfiCheckGranularity.
   uint16_t sv_step = 1 << (kShadowGranularity - kCfiCheckGranularity);
   uint16_t sv = sv_begin;
   for (uint16_t& s : sw) {
     if (sv < sv_begin) {
-      // If shadow value wraps around, also fall back to unchecked. This means the binary is too
-      // large. FIXME: consider using a (slow) resolution function instead.
       s = kUncheckedShadow;
       continue;
     }
-    // If there is something there already, fall back to unchecked. This may happen in rare cases
-    // with MAP_FIXED libraries. FIXME: consider using a (slow) resolution function instead.
     s = (s == kInvalidShadow) ? sv : kUncheckedShadow;
     sv += sv_step;
   }
@@ -176,7 +157,6 @@ bool CFIShadowWriter::AddLibrary(soinfo* si) {
   INFO("[ CFI add 0x%zx + 0x%zx %s: 0x%zx ]", static_cast<uintptr_t>(si->base),
        static_cast<uintptr_t>(si->size), si->get_soname(), cfi_check);
 #ifdef __arm__
-  // Require Thumb encoding.
   if ((cfi_check & 1UL) != 1UL) {
     DL_ERR("__cfi_check in not a Thumb function in the library \"%s\"", si->get_soname());
     return false;
@@ -191,8 +171,6 @@ bool CFIShadowWriter::AddLibrary(soinfo* si) {
   return true;
 }
 
-// Pass the shadow mapping address to libdl.so. In return, we get an pointer to the location
-// libdl.so uses to store the address.
 bool CFIShadowWriter::NotifyLibDl(soinfo* solist, uintptr_t p) {
   soinfo* libdl = find_libdl(solist);
   if (libdl == nullptr) {
@@ -205,18 +183,14 @@ bool CFIShadowWriter::NotifyLibDl(soinfo* solist, uintptr_t p) {
   shadow_start = reinterpret_cast<uintptr_t* (*)(uintptr_t)>(cfi_init)(p);
   CHECK(shadow_start != nullptr);
   CHECK(*shadow_start == p);
-  //mprotect(shadow_start, PAGE_SIZE, PROT_READ | PROT_WRITE);
   return true;
 }
 
 bool CFIShadowWriter::MaybeInit(soinfo* new_si, soinfo* solist) {
   CHECK(initial_link_done);
   CHECK(shadow_start == nullptr);
-  // Check if CFI shadow must be initialized at this time.
   bool found = false;
   if (new_si == nullptr) {
-    // This is the case when we've just completed the initial link. There may have been earlier
-    // calls to MaybeInit that were skipped. Look though the entire solist.
     for (soinfo* si = solist; si != nullptr; si = si->next) {
       if (soinfo_find_cfi_check(si)) {
         found = true;
@@ -224,16 +198,13 @@ bool CFIShadowWriter::MaybeInit(soinfo* new_si, soinfo* solist) {
       }
     }
   } else {
-    // See if the new library uses CFI.
     found = soinfo_find_cfi_check(new_si);
   }
 
-  // Nothing found.
   if (!found) {
     return true;
   }
 
-  // Init shadow and add all currently loaded libraries (not just the new ones).
   if (!NotifyLibDl(solist, MapShadow()))
     return false;
   for (soinfo* si = solist; si != nullptr; si = si->next) {
@@ -246,7 +217,6 @@ bool CFIShadowWriter::MaybeInit(soinfo* new_si, soinfo* solist) {
 
 bool CFIShadowWriter::AfterLoad(soinfo* si, soinfo* solist) {
   if (!initial_link_done) {
-    // Too early.
     return true;
   }
 
@@ -254,7 +224,6 @@ bool CFIShadowWriter::AfterLoad(soinfo* si, soinfo* solist) {
     return MaybeInit(si, solist);
   }
 
-  // Add the new library to the CFI shadow.
   if (!AddLibrary(si))
     return false;
   FixupVmaName();
@@ -276,9 +245,6 @@ bool CFIShadowWriter::InitialLinkDone(soinfo* solist) {
   return MaybeInit(nullptr, solist);
 }
 
-// Find __cfi_check in the caller and let it handle the problem. Since caller_pc is likely not a
-// valid CFI target, we can not use CFI shadow for lookup. This does not need to be fast, do the
-// regular symbol lookup.
 void CFIShadowWriter::CfiFail(uint64_t CallSiteTypeId, void* Ptr, void* DiagData, void* CallerPc) {
   soinfo* si = find_containing_library(CallerPc);
   if (!si) {

@@ -25,4 +25,4 @@ int partition_wiped(const char* source);
 
 __END_DECLS
 
-#endif /* __CUTILS_PARTITION_WIPED_H__ */
+#endif

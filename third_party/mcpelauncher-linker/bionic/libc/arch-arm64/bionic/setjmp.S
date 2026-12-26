@@ -29,29 +29,6 @@
 #include <private/bionic_asm.h>
 #include <private/bionic_constants.h>
 
-// According to AARCH64 PCS document we need to save the following
-// registers:
-//
-// Core     x19 - x30, sp (see section 5.1.1)
-// VFP      d8 - d15 (see section 5.1.2)
-//
-// NOTE: All the registers saved here will have 64 bit vales.
-//       AAPCS mandates that the higher part of q registers do not need to
-//       be saved by the callee.
-//
-// The internal structure of a jmp_buf is totally private.
-// Current layout (changes from release to release):
-//
-// word   name            description
-// 0      sigflag/cookie  setjmp cookie in top 31 bits, signal mask flag in low bit
-// 1      sigmask         signal mask (not used with _setjmp / _longjmp)
-// 2      core_base       base of core registers (x18-x30, sp)
-//                        (We only store the low bits of x18 to avoid leaking the
-//                        shadow call stack address into memory.)
-// 16     float_base      base of float registers (d8-d15)
-// 24     checksum        checksum of core registers
-// 25     reserved        reserved entries (room to grow)
-// 32
 
 #define _JB_SIGFLAG     0
 #define _JB_SIGMASK     (_JB_SIGFLAG + 1)
@@ -115,7 +92,6 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(_setjmp)
   b sigsetjmp
 END(_setjmp)
 
-// int sigsetjmp(sigjmp_buf env, int save_signal_mask);
 ENTRY(sigsetjmp)
 __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(sigsetjmp)
   stp x0, x30, [sp, #-16]!
@@ -123,43 +99,34 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(sigsetjmp)
   .cfi_rel_offset x0, 0
   .cfi_rel_offset x30, 8
 
-  // Get the cookie and store it along with the signal flag.
   mov x0, x1
   bl __bionic_setjmp_cookie_get
   mov x1, x0
   ldr x0, [sp, #0]
   str x1, [x0, #(_JB_SIGFLAG * 8)]
 
-  // Do we need to save the signal mask?
   tbz w1, #0, 1f
 
-  // Save the cookie for later.
   stp x1, xzr, [sp, #-16]!
   .cfi_adjust_cfa_offset 16
 
-  // Save current signal mask.
-  // The 'how' argument is ignored if new_mask is NULL.
-  mov x1, #0 // NULL.
-  add x2, x0, #(_JB_SIGMASK * 8) // old_mask.
+  mov x1, #0
+  add x2, x0, #(_JB_SIGMASK * 8)
   bl sigprocmask
 
   ldp x1, xzr, [sp], #16
   .cfi_adjust_cfa_offset -16
 
 1:
-  // Restore original x0 and lr.
   ldp x0, x30, [sp], #16
   .cfi_adjust_cfa_offset -16
   .cfi_restore x0
   .cfi_restore x30
 
-  // Mask off the signal flag bit.
   bic x1, x1, #1
 
-  // Mask off the high bits of the shadow call stack pointer.
   and x3, x18, #SCS_MASK
 
-  // Save core registers.
   mov x10, sp
   m_mangle_registers x1, sp_reg=x10
   stp x30, x10, [x0, #(_JB_X30_SP  * 8)]
@@ -171,14 +138,12 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(sigsetjmp)
   stp x3,  x19, [x0, #(_JB_SCS_X19 * 8)]
   m_unmangle_registers x1, sp_reg=x10
 
-  // Save floating point registers.
   stp d14, d15, [x0, #(_JB_D14_D15 * 8)]
   stp d12, d13, [x0, #(_JB_D12_D13 * 8)]
   stp d10, d11, [x0, #(_JB_D10_D11 * 8)]
   stp d8,  d9,  [x0, #(_JB_D8_D9   * 8)]
 
 #if USE_CHECKSUM
-  // Calculate the checksum.
   m_calculate_checksum x12, x0, x2
   str x12, [x0, #(_JB_CHECKSUM * 8)]
 #endif
@@ -187,11 +152,9 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(sigsetjmp)
   ret
 END(sigsetjmp)
 
-// void siglongjmp(sigjmp_buf env, int value);
 ENTRY(siglongjmp)
 __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(siglongjmp)
 #if USE_CHECKSUM
-  // Check the checksum before doing anything.
   m_calculate_checksum x12, x0, x2
   ldr x2, [x0, #(_JB_CHECKSUM * 8)]
 
@@ -204,24 +167,21 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(siglongjmp)
   .cfi_adjust_cfa_offset 16
   .cfi_rel_offset x0, 0
   .cfi_rel_offset x30, 8
-  mov x19, x1 // Save 'value'.
+  mov x19, x1
 
-  // load and unmangle destination SP
   ldr x2, [x0, #(_JB_SIGFLAG * 8)]
   bic x2, x2, #1
   ldr x0, [x0, #(_JB_X30_SP  * 8 + 8)]
   eor x0, x0, x2
   bl __hwasan_handle_longjmp
 
-  mov x1, x19 // Restore 'value'.
-  // Restore original x0 and lr.
+  mov x1, x19
   ldp x0, x30, [sp], #16
   .cfi_adjust_cfa_offset -16
   .cfi_restore x0
   .cfi_restore x30
 #endif
 
-  // Do we need to restore the signal mask?
   ldr x2, [x0, #(_JB_SIGFLAG * 8)]
   tbz w2, #0, 1f
 
@@ -230,17 +190,15 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(siglongjmp)
   .cfi_rel_offset x0, 0
   .cfi_rel_offset x30, 8
 
-  // Restore signal mask.
-  mov x19, x1 // Save 'value'.
+  mov x19, x1
 
   mov x2, x0
-  mov x0, #2 // SIG_SETMASK
-  add x1, x2, #(_JB_SIGMASK * 8) // new_mask.
-  mov x2, #0 // NULL.
+  mov x0, #2
+  add x1, x2, #(_JB_SIGMASK * 8)
+  mov x2, #0
   bl sigprocmask
-  mov x1, x19 // Restore 'value'.
+  mov x1, x19
 
-  // Restore original x0 and lr.
   ldp x0, x30, [sp], #16
   .cfi_adjust_cfa_offset -16
   .cfi_restore x0
@@ -248,7 +206,6 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(siglongjmp)
 
   ldr x2, [x0, #(_JB_SIGFLAG * 8)]
 1:
-  // Restore core registers.
   bic x2, x2, #1
   ldp x30, x10, [x0, #(_JB_X30_SP  * 8)]
   ldp x28, x29, [x0, #(_JB_X28_X29 * 8)]
@@ -260,7 +217,6 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(siglongjmp)
   m_unmangle_registers x2, sp_reg=x10
   mov sp, x10
 
-  // Restore the low bits of the shadow call stack pointer.
   and x18, x18, #~SCS_MASK
   orr x18, x3, x18
 
@@ -281,13 +237,11 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(siglongjmp)
   .cfi_restore x0
   .cfi_restore x1
 
-  // Restore floating point registers.
   ldp d14, d15, [x0, #(_JB_D14_D15 * 8)]
   ldp d12, d13, [x0, #(_JB_D12_D13 * 8)]
   ldp d10, d11, [x0, #(_JB_D10_D11 * 8)]
   ldp d8,  d9,  [x0, #(_JB_D8_D9   * 8)]
 
-  // Set return value.
   cmp w1, wzr
   csinc w0, w1, wzr, ne
   ret

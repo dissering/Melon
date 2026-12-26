@@ -1,10 +1,3 @@
-//! APKPure metadata scraping: version markers and embedded download
-//! URLs in the binary metadata blob. Rust port of
-//! src/update/apkpure_provider.cc. Everything operates on raw bytes
-//! (the blob is protobuf-flavoured and not valid UTF-8). The trusted-URL
-//! test stays in C++ (libcurl URL parsing) and is invoked through a
-//! callback; with no callback, no URL is trusted (fail closed).
-//! Error strings match the C++ exactly.
 
 use std::ffi::{CStr, CString};
 use std::io::Read;
@@ -14,7 +7,6 @@ use std::path::Path;
 
 pub const MAX_EXACT_CANDIDATES: usize = 4;
 
-/// Returns non-zero when the URL is trusted. `ctx` is opaque to Rust.
 pub type TrustFn = unsafe extern "C" fn(*const c_char, *mut c_void) -> i32;
 
 #[derive(Clone, Copy)]
@@ -214,13 +206,10 @@ pub fn zip_magic(path: &Path) -> bool {
         && matches!(magic[3], 4 | 6 | 8)
 }
 
-/// Mirrors the C++ VersionCharacter predicate (also used by the wrapper
-/// to validate requested version names).
 pub fn version_character_byte(b: u8) -> bool {
     version_character(b)
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -323,7 +312,6 @@ mod tests {
         TrustCheck { func: Some(trust_all), ctx: std::ptr::null_mut() }
     }
 
-    /// `<0x2a, code-len, code, 0x32, name-len, name>:` protobuf-ish record.
     fn record(code: &str, name: &str, rest: &[u8]) -> Vec<u8> {
         let mut v = vec![0x2a, code.len() as u8];
         v.extend_from_slice(code.as_bytes());
@@ -346,10 +334,8 @@ mod tests {
         let markers = version_markers(b"x 2.750.2046: rest 123: a1.5: 9.9");
         assert_eq!(markers.len(), 1);
         assert_eq!(markers[0].value, "2.750.2046");
-        // Token must contain a dot and be followed by ':'.
         assert!(version_markers(b"123:").is_empty());
         assert!(version_markers(b"1.5").is_empty());
-        // Digit preceded by a version character is not a marker start.
         assert!(version_markers(b"v1.5:").is_empty());
     }
 
@@ -359,7 +345,6 @@ mod tests {
         let markers = version_markers(&blob);
         assert_eq!(markers.len(), 1);
         assert_eq!(version_code(&blob, &markers[0]), 25104);
-        // Corrupt the tag byte (after the 5 code digits): no code found.
         let mut bad = blob.clone();
         bad[2 + 5] = 0x33;
         assert_eq!(version_code(&bad, &markers[0]), 0);
@@ -374,14 +359,12 @@ mod tests {
         assert_eq!(got.len(), 2);
         assert_eq!(got[0], ("https://pureapk.com/a.apk".to_string(), false));
         assert_eq!(got[1], ("https://apkpure.com/b.xapk".to_string(), true));
-        // Trust callback filtering.
         let evil = TrustCheck { func: Some(trust_no_evil), ctx: std::ptr::null_mut() };
         let got = downloads_in_record(
             &apk_download("https://evil.pureapk.com/a.apk"),
             evil,
         );
         assert!(got.is_empty());
-        // No callback: fail closed.
         let none = TrustCheck { func: None, ctx: std::ptr::null_mut() };
         assert!(downloads_in_record(&apk_download("https://pureapk.com/a.apk"), none).is_empty());
     }
@@ -394,12 +377,10 @@ mod tests {
         assert!(latest.error.is_empty(), "error: {}", latest.error);
         assert_eq!(latest.version_name, "2.0");
         assert_eq!(latest.version_code, 200);
-        // Higher code without downloads does not win.
         let mut blob2 = record("100", "1.0", &apk_download("https://pureapk.com/old.apk"));
         blob2.extend_from_slice(&record("300", "3.0", b"nothing here"));
         let latest = parse_latest_metadata(&blob2, trust_all_check());
         assert_eq!(latest.version_code, 100);
-        // Nothing usable.
         let latest = parse_latest_metadata(b"plain text", trust_all_check());
         assert_eq!(latest.error, "APKPure metadata contains no downloadable version identity");
     }
@@ -412,10 +393,8 @@ mod tests {
         blob.extend_from_slice(&record("200", "2.0", &apk_download("https://pureapk.com/c.apk")));
         let urls = parse_exact_download_urls(&blob, "1.0", 100, trust_all_check()).unwrap();
         assert_eq!(urls, vec!["https://pureapk.com/a.apk", "https://pureapk.com/b.apk"]);
-        // Code filter excludes.
         let urls = parse_exact_download_urls(&blob, "1.0", 999, trust_all_check()).unwrap_err();
         assert_eq!(urls, "APKPure does not offer the requested exact version");
-        // Too many candidates.
         let mut blob = Vec::new();
         for i in 0..5 {
             blob.extend_from_slice(&record(

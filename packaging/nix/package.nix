@@ -41,8 +41,6 @@
   zlib,
 }:
 let
-  # submodules are not part of the flake source tree
-  # so Vulkan-Headers is fetched from its pinned upstream revision
   vulkanHeadersSrc = fetchFromGitHub {
     owner = "KhronosGroup";
     repo = "Vulkan-Headers";
@@ -50,7 +48,6 @@ let
     hash = "sha256-TovDv0Aj7HI5FtTFfGuLmjlMt79djZsuyKpGG2lsaoU=";
   };
 
-  # The VR renderer needs only SMAA's lookup textures and licence.
   smaaFile =
     path: hash:
     fetchurl {
@@ -91,8 +88,6 @@ stdenv.mkDerivation (finalAttrs: {
     capstone
     curl
     fontconfig
-    # Loaded with dlmopen at runtime. Keeping it here also adds libgamemode.so.0
-    # to the wrapped binaries' and development shell's LD_LIBRARY_PATH.
     gamemode
     glib
     glib-networking
@@ -127,7 +122,6 @@ stdenv.mkDerivation (finalAttrs: {
     install -Dm644 ${smaaLicense} third_party/smaa/LICENSE.txt
   '';
 
-  # nixpkgs installs the header we need under include/libutf8proc
   NIX_CFLAGS_COMPILE = "-I${libutf8proc}/include/libutf8proc";
 
   cmakeFlags = [

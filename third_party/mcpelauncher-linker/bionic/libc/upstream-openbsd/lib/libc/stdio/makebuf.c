@@ -1,4 +1,3 @@
-/*	$OpenBSD: makebuf.c,v 1.10 2019/06/28 13:32:42 deraadt Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -38,13 +37,6 @@
 #include <stdlib.h>
 #include "local.h"
 
-/*
- * Allocate a file buffer, or switch to unbuffered I/O.
- * Per the ANSI C standard, ALL tty devices default to line buffered.
- *
- * As a side effect, we set __SOPT or __SNPT (en/dis-able fseek
- * optimisation) right after the fstat() that finds the buffer size.
- */
 void
 __smakebuf(FILE *fp)
 {
@@ -73,9 +65,6 @@ __smakebuf(FILE *fp)
 	fp->_flags |= flags;
 }
 
-/*
- * Internal routine to determine `proper' buffering for a file.
- */
 int
 __swhatbuf(FILE *fp, size_t *bufsize, int *couldbetty)
 {
@@ -87,18 +76,12 @@ __swhatbuf(FILE *fp, size_t *bufsize, int *couldbetty)
 		return (__SNPT);
 	}
 
-	/* could be a tty iff it is a character device */
 	*couldbetty = S_ISCHR(st.st_mode);
 	if (st.st_blksize == 0) {
 		*bufsize = BUFSIZ;
 		return (__SNPT);
 	}
 
-	/*
-	 * Optimise fseek() only if it is a regular file.  (The test for
-	 * __sseek is mainly paranoia.)  It is safe to set _blksize
-	 * unconditionally; it will only be used if __SOPT is also set.
-	 */
 	*bufsize = st.st_blksize;
 	fp->_blksize = st.st_blksize;
 	return ((st.st_mode & S_IFMT) == S_IFREG && fp->_seek == __sseek ?

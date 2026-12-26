@@ -74,7 +74,6 @@ std::mutex PointerData::free_pointer_mutex_;
 std::deque<FreePointerInfoType> PointerData::free_pointers_ GUARDED_BY(
     PointerData::free_pointer_mutex_);
 
-// Buffer to use for comparison.
 static constexpr size_t kCompareBufferSize = 512 * 1024;
 static std::vector<uint8_t> g_cmp_mem(0);
 
@@ -93,8 +92,6 @@ bool PointerData::Initialize(const Config& config) NO_THREAD_SAFETY_ANALYSIS {
   key_to_index_.clear();
   frames_.clear();
   free_pointers_.clear();
-  // A hash index of kBacktraceEmptyIndex indicates that we tried to get
-  // a backtrace, but there was nothing recorded.
   cur_hash_index_ = kBacktraceEmptyIndex + 1;
 
   backtrace_enabled_ = config.backtrace_enabled();
@@ -211,7 +208,6 @@ void PointerData::Remove(const void* ptr) {
     std::lock_guard<std::mutex> pointer_guard(pointer_mutex_);
     auto entry = pointers_.find(pointer);
     if (entry == pointers_.end()) {
-      // Attempt to remove unknown pointer.
       error_log("No tracked pointer found for 0x%" PRIxPTR, pointer);
       return;
     }
@@ -296,7 +292,6 @@ void PointerData::LogFreeError(const FreePointerInfoType& info, size_t max_cmp_b
 void PointerData::VerifyFreedPointer(const FreePointerInfoType& info) {
   size_t usable_size;
   if (g_debug->HeaderEnabled()) {
-    // Check to see if the tag data has been damaged.
     Header* header = g_debug->GetHeader(reinterpret_cast<const void*>(info.pointer));
     if (header->tag != DEBUG_FREE_TAG) {
       error_log(LOG_DIVIDER);
@@ -307,8 +302,6 @@ void PointerData::VerifyFreedPointer(const FreePointerInfoType& info) {
         abort();
       }
 
-      // Stop processing here, it is impossible to tell how the header
-      // may have been damaged.
       return;
     }
     usable_size = header->usable_size;
@@ -391,11 +384,6 @@ void PointerData::GetList(std::vector<ListInfoType>* list, bool only_with_backtr
     if (hash_index > kBacktraceEmptyIndex) {
       auto frame_entry = frames_.find(hash_index);
       if (frame_entry == frames_.end()) {
-        // Somehow wound up with a pointer with a valid hash_index, but
-        // no frame data. This should not be possible since adding a pointer
-        // occurs after the hash_index and frame data have been added.
-        // When removing a pointer, the pointer is deleted before the frame
-        // data.
         error_log("Pointer 0x%" PRIxPTR " hash_index %zu does not exist.", entry.first, hash_index);
       } else {
         frame_info = &frame_entry->second;
@@ -418,9 +406,7 @@ void PointerData::GetList(std::vector<ListInfoType>* list, bool only_with_backtr
                                     entry.second.ZygoteChildAlloc(), frame_info, backtrace_info});
   }
 
-  // Sort by the size of the allocation.
   std::sort(list->begin(), list->end(), [](const ListInfoType& a, const ListInfoType& b) {
-    // Put zygote child allocations first.
     bool a_zygote_child_alloc = a.zygote_child_alloc;
     bool b_zygote_child_alloc = b.zygote_child_alloc;
     if (a_zygote_child_alloc && !b_zygote_child_alloc) {
@@ -430,10 +416,8 @@ void PointerData::GetList(std::vector<ListInfoType>* list, bool only_with_backtr
       return true;
     }
 
-    // Sort by size, descending order.
     if (a.size != b.size) return a.size > b.size;
 
-    // Put pointers with no backtrace last.
     FrameInfoType* a_frame = a.frame_info;
     FrameInfoType* b_frame = b.frame_info;
     if (a_frame == nullptr && b_frame != nullptr) {
@@ -444,12 +428,10 @@ void PointerData::GetList(std::vector<ListInfoType>* list, bool only_with_backtr
       return a.pointer < b.pointer;
     }
 
-    // Put the pointers with longest backtrace first.
     if (a_frame->frames.size() != b_frame->frames.size()) {
       return a_frame->frames.size() > b_frame->frames.size();
     }
 
-    // Last sort by pointer.
     return a.pointer < b.pointer;
   });
 }
@@ -458,7 +440,6 @@ void PointerData::GetUniqueList(std::vector<ListInfoType>* list, bool only_with_
     REQUIRES(pointer_mutex_, frame_mutex_) {
   GetList(list, only_with_backtrace);
 
-  // Remove duplicates of size/backtraces.
   for (auto iter = list->begin(); iter != list->end();) {
     auto dup_iter = iter + 1;
     bool zygote_child_alloc = iter->zygote_child_alloc;
@@ -493,7 +474,6 @@ void PointerData::LogLeaks() {
       error_log("Backtrace at time of allocation:");
       backtrace_log(list_info.frame_info->frames.data(), list_info.frame_info->frames.size());
     }
-    // Do not bother to free the pointers, we are about to exit any way.
   }
 }
 
@@ -627,8 +607,6 @@ void PointerData::PostForkParent() NO_THREAD_SAFETY_ANALYSIS {
 }
 
 void PointerData::PostForkChild() __attribute__((no_thread_safety_analysis)) {
-  // Make sure that any potential mutexes have been released and are back
-  // to an initial state.
   frame_mutex_.try_lock();
   frame_mutex_.unlock();
   pointer_mutex_.try_lock();

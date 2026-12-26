@@ -73,7 +73,6 @@ bool ParseLaunchLink(const std::string& argument,
     link = resolved;
   }
   const Status status = ParseRobloxLaunchUri(link, request);
-  // The resolved link carries the private server's code.
   SecureErase(resolved.data(), resolved.size());
   if (!status.ok()) {
     *error = "invalid Roblox launch URI: " + status.message();
@@ -82,7 +81,7 @@ bool ParseLaunchLink(const std::string& argument,
   return true;
 }
 
-}  // namespace
+}
 
 CommandLineParseResult ParseCommandLine(int argc, const char* const argv[]) {
   return ParseCommandLine(
@@ -255,7 +254,6 @@ bool ApplyCommandLineEnvironment(const CommandLineOptions& options,
     return false;
   }
   if (!options.profile_trace_path.empty()) {
-    // Absolute, so a later working-directory change cannot move the trace.
     std::error_code absolute_error;
     const std::filesystem::path trace_path =
         std::filesystem::absolute(options.profile_trace_path, absolute_error);
@@ -321,5 +319,5 @@ std::string CommandLineUsage(const std::string& program_name) {
   return usage.str();
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

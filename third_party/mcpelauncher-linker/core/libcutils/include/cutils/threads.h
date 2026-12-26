@@ -29,15 +29,9 @@
 extern "C" {
 #endif
 
-//
-// Deprecated: use android::base::GetThreadId instead, which doesn't truncate on Mac/Windows.
-//
 
 extern pid_t gettid();
 
-//
-// Deprecated: use `_Thread_local` in C or `thread_local` in C++.
-//
 
 #if !defined(_WIN32)
 
@@ -49,7 +43,7 @@ typedef struct {
 
 #define  THREAD_STORE_INITIALIZER  { PTHREAD_MUTEX_INITIALIZER, 0, 0 }
 
-#else // !defined(_WIN32)
+#else
 
 typedef struct {
     int               lock_init;
@@ -60,7 +54,7 @@ typedef struct {
 
 #define  THREAD_STORE_INITIALIZER  { 0, 0, 0, {0, 0, 0, 0, 0, 0} }
 
-#endif // !defined(_WIN32)
+#endif
 
 typedef void  (*thread_store_destruct_t)(void*  value);
 
@@ -74,4 +68,4 @@ extern void   thread_store_set(thread_store_t*          store,
 }
 #endif
 
-#endif /* _LIBS_CUTILS_THREADS_H */
+#endif

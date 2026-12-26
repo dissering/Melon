@@ -72,7 +72,6 @@ void DL_WARN_documented_change(int api_level, const char* doc_link, const char* 
 constexpr ElfW(Versym) kVersymNotNeeded = 0;
 constexpr ElfW(Versym) kVersymGlobal = 1;
 
-// These values are used to call constructors for .init_array && .preinit_array
 extern int g_argc;
 extern char** g_argv;
 extern char** g_envp;
@@ -84,7 +83,6 @@ extern android_namespace_t g_default_namespace;
 
 extern std::unordered_map<uintptr_t, soinfo*> g_soinfo_handles_map;
 
-// Error buffer "variable"
 char* linker_get_error_buffer();
 size_t linker_get_error_buffer_size();
 

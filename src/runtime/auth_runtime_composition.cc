@@ -159,7 +159,6 @@ struct CookiePersistenceContext {
   std::filesystem::path path;
   std::shared_ptr<RobloxSecretStore> secrets;
   std::filesystem::path legacy_webview;
-  // ~VM clears the sink, which joins the worker before the VM goes away.
   jnivm::VM* vm = nullptr;
   std::shared_ptr<services::HttpClient> live_auth_http_client;
   std::mutex mutex;
@@ -716,9 +715,6 @@ bool ClearRejectedCookieFile(const std::filesystem::path& path,
     return fail("Roblox cookie changed while authentication was checked");
   }
 
-  // Invalidate later duplicates before the effective first segment. A crash
-  // before the final marker write therefore leaves the original rejected
-  // credential authoritative; after it, no exact security-cookie name remains.
   constexpr char kRedactionMarker = ' ';
   for (size_t index = ranges.size(); index > 1; --index) {
     const CookieRedactionRange& range = ranges[index - 1];
@@ -840,7 +836,7 @@ void ClearSensitiveString(std::string* value) {
   value->clear();
 }
 
-}  // namespace
+}
 
 std::filesystem::path RobloxCookieJarFile(const RuntimePaths& paths) {
   return paths.cookie_file().parent_path() / "roblox.cookies.json";
@@ -1077,5 +1073,5 @@ AuthRuntimeComposition ComposeAuthRuntime(
   return composition;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

@@ -83,7 +83,6 @@ std::vector<jchar> ModifiedUtf8ToUtf16(const char* input) {
   }
   const auto* bytes = reinterpret_cast<const std::uint8_t*>(input);
   const std::size_t size = std::strlen(input);
-  // Each byte yields at most one UTF-16 unit.
   output.reserve(size);
   for (std::size_t index = 0; index < size;) {
     const std::uint8_t first = bytes[index];
@@ -159,7 +158,7 @@ struct PseudoStringObject : PseudoJavaObject {
   std::string modified_utf8;
 };
 
-}  // namespace
+}
 
 static inline bool IsRawStringPointer(jstring str) {
   const uintptr_t val = reinterpret_cast<uintptr_t>(str);
@@ -172,7 +171,6 @@ static inline bool IsRawStringPointer(jstring str) {
   return true;
 }
 
-// Fallback classes are never freed, so one lookup serves every string.
 static std::shared_ptr<Class> StringClass() {
   static const std::shared_ptr<Class> cls =
       FallbackClassForName("java/lang/String");
@@ -241,7 +239,6 @@ std::string JavaStringUtf8Bytes(const std::vector<jchar>& utf16) {
       code_point =
           0x10000 + ((code_point - 0xd800) << 10) + (utf16[++index] - 0xdc00);
     } else if (code_point >= 0xd800 && code_point <= 0xdfff) {
-      // CharsetEncoder replaces each malformed UTF-16 unit with '?'.
       output.push_back('?');
       continue;
     }
@@ -386,9 +383,8 @@ void CopyStringModifiedUtf8Region(jstring str, jsize start, jsize length,
                string_object->chars.size() - static_cast<std::size_t>(start));
   const std::string encoded = Utf16ToModifiedUtf8(
       string_object->chars, static_cast<std::size_t>(start), count);
-  // ART terminates the region, including an empty one at the end.
   std::memcpy(output, encoded.data(), encoded.size());
   output[encoded.size()] = '\0';
 }
 
-}  // namespace jnivm::internal
+}

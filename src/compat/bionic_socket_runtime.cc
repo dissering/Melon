@@ -275,7 +275,7 @@ int ApplyFreeBsdPathMtuDiscovery(int socket, int discovery_mode) noexcept {
   return 0;
 }
 
-}  // namespace
+}
 
 int BionicSetsockopt(int socket, int level, int option_name,
                      const void *option_value,
@@ -369,7 +369,7 @@ ssize_t BionicSendmsg(int socket, const msghdr *message, int flags) noexcept {
   return static_cast<ssize_t>(sent_total);
 }
 
-}  // namespace melon::compat
+}
 
 extern "C" int melon_bionic_setsockopt(int socket, int level,
                                           int option_name,
@@ -395,7 +395,6 @@ void NotifyDatagram(bool outgoing, const struct sockaddr *peer,
   errno = saved_errno;
 }
 
-// SO_TYPE first: a TCP read stops after one syscall.
 void NotifyConnected(bool outgoing, int socket, ssize_t bytes,
                      const char *call) {
   if (bytes < 0 ||

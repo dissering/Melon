@@ -7,10 +7,6 @@
 namespace melon {
 namespace window {
 
-// The Android CoreScript calls GuiService.ToggleFullscreen, but the Android
-// engine has no desktop window owner. Its cyclic selector error is the only
-// observable boundary emitted by the current payload. Coalesce the recursive
-// burst into one main-thread host toggle and suppress its trailing messages.
 class RobloxFullscreenMenuRequestGate final {
  public:
   bool RequestFromAndroidLog(const char* tag, const char* message,
@@ -25,7 +21,7 @@ class RobloxFullscreenMenuRequestGate final {
   bool pending_ = false;
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_ROBLOX_FULLSCREEN_MENU_REQUEST_GATE_H_
+#endif

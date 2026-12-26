@@ -1,21 +1,6 @@
-/*	$NetBSD: sha1.c,v 1.6 2009/11/06 20:31:18 joerg Exp $	*/
-/*	$OpenBSD: sha1.c,v 1.9 1997/07/23 21:12:32 kstailey Exp $	*/
 
-/*
- * SHA-1 in C
- * By Steve Reid <steve@edmweb.com>
- * 100% Public Domain
- *
- * Test Vectors (from FIPS PUB 180-1)
- * "abc"
- *   A9993E36 4706816A BA3E2571 7850C26C 9CD0D89D
- * "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
- *   84983E44 1C3BD26E BAAE4AA1 F95129E5 E54670F1
- * A million repetitions of "a"
- *   34AA973C D4C4DAA4 F61EEB2B DBAD2731 6534016F
- */
 
-#define SHA1HANDSOFF		/* Copies data before messing with it. */
+#define SHA1HANDSOFF
 
 #include <sys/cdefs.h>
 
@@ -28,7 +13,7 @@ __KERNEL_RCSID(0, "$NetBSD: sha1.c,v 1.6 2009/11/06 20:31:18 joerg Exp $");
 
 #if defined(LIBC_SCCS) && !defined(lint)
 __RCSID("$NetBSD: sha1.c,v 1.6 2009/11/06 20:31:18 joerg Exp $");
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include "namespace.h"
 #include <assert.h>
@@ -48,10 +33,6 @@ __RCSID("$NetBSD: sha1.c,v 1.6 2009/11/06 20:31:18 joerg Exp $");
 
 #define rol(value, bits) (((value) << (bits)) | ((value) >> (32 - (bits))))
 
-/*
- * blk0() and blk() perform the initial expand.
- * I got the idea of expanding during the round function from SSLeay
- */
 #if BYTE_ORDER == LITTLE_ENDIAN
 # define blk0(i) (block->l[i] = (rol(block->l[i],24)&0xFF00FF00) \
     |(rol(block->l[i],8)&0x00FF00FF))
@@ -61,9 +42,6 @@ __RCSID("$NetBSD: sha1.c,v 1.6 2009/11/06 20:31:18 joerg Exp $");
 #define blk(i) (block->l[i&15] = rol(block->l[(i+13)&15]^block->l[(i+8)&15] \
     ^block->l[(i+2)&15]^block->l[i&15],1))
 
-/*
- * (R0+R1), R2, R3, R4 are the different operations (rounds) used in SHA1
- */
 #define R0(v,w,x,y,z,i) z+=((w&(x^y))^y)+blk0(i)+0x5A827999+rol(v,5);w=rol(w,30);
 #define R1(v,w,x,y,z,i) z+=((w&(x^y))^y)+blk(i)+0x5A827999+rol(v,5);w=rol(w,30);
 #define R2(v,w,x,y,z,i) z+=(w^x^y)+blk(i)+0x6ED9EBA1+rol(v,5);w=rol(w,30);
@@ -85,7 +63,6 @@ typedef union {
     uint32_t l[16];
 } CHAR64LONG16;
 
-/* old sparc64 gcc could not compile this */
 #undef SPARC64_GCC_WORKAROUND
 #if defined(__sparc64__) && defined(__GNUC__) && __GNUC__ < 3
 #define SPARC64_GCC_WORKAROUND
@@ -144,9 +121,6 @@ do_R4(uint32_t *a, uint32_t *b, uint32_t *c, uint32_t *d, uint32_t *e, CHAR64LON
 }
 #endif
 
-/*
- * Hash a single 512-bit block. This is the core of the algorithm.
- */
 void SHA1Transform(uint32_t state[5], const uint8_t buffer[64])
 {
     uint32_t a, b, c, d, e;
@@ -166,7 +140,6 @@ void SHA1Transform(uint32_t state[5], const uint8_t buffer[64])
     block = (CHAR64LONG16 *)(void *)buffer;
 #endif
 
-    /* Copy context->state[] to working vars */
     a = state[0];
     b = state[1];
     c = state[2];
@@ -179,7 +152,6 @@ void SHA1Transform(uint32_t state[5], const uint8_t buffer[64])
     do_R3(&a, &b, &c, &d, &e, block);
     do_R4(&a, &b, &c, &d, &e, block);
 #else
-    /* 4 rounds of 20 operations each. Loop unrolled. */
     R0(a,b,c,d,e, 0); R0(e,a,b,c,d, 1); R0(d,e,a,b,c, 2); R0(c,d,e,a,b, 3);
     R0(b,c,d,e,a, 4); R0(a,b,c,d,e, 5); R0(e,a,b,c,d, 6); R0(d,e,a,b,c, 7);
     R0(c,d,e,a,b, 8); R0(b,c,d,e,a, 9); R0(a,b,c,d,e,10); R0(e,a,b,c,d,11);
@@ -202,27 +174,21 @@ void SHA1Transform(uint32_t state[5], const uint8_t buffer[64])
     R4(e,a,b,c,d,76); R4(d,e,a,b,c,77); R4(c,d,e,a,b,78); R4(b,c,d,e,a,79);
 #endif
 
-    /* Add the working vars back into context.state[] */
     state[0] += a;
     state[1] += b;
     state[2] += c;
     state[3] += d;
     state[4] += e;
 
-    /* Wipe variables */
     a = b = c = d = e = 0;
 }
 
 
-/*
- * SHA1Init - Initialize new context
- */
 void SHA1Init(SHA1_CTX *context)
 {
 
     _DIAGASSERT(context != 0);
 
-    /* SHA1 initialization constants */
     context->state[0] = 0x67452301;
     context->state[1] = 0xEFCDAB89;
     context->state[2] = 0x98BADCFE;
@@ -232,9 +198,6 @@ void SHA1Init(SHA1_CTX *context)
 }
 
 
-/*
- * Run your data through this.
- */
 void SHA1Update(SHA1_CTX *context, const uint8_t *data, unsigned int len)
 {
     unsigned int i, j;
@@ -259,9 +222,6 @@ void SHA1Update(SHA1_CTX *context, const uint8_t *data, unsigned int len)
 }
 
 
-/*
- * Add padding and return the message digest.
- */
 void SHA1Final(uint8_t digest[20], SHA1_CTX *context)
 {
     unsigned int i;
@@ -272,12 +232,12 @@ void SHA1Final(uint8_t digest[20], SHA1_CTX *context)
 
     for (i = 0; i < 8; i++) {
 	finalcount[i] = (uint8_t)((context->count[(i >= 4 ? 0 : 1)]
-	 >> ((3-(i & 3)) * 8) ) & 255);	 /* Endian independent */
+	 >> ((3-(i & 3)) * 8) ) & 255);
     }
     SHA1Update(context, (const uint8_t *)"\200", 1);
     while ((context->count[0] & 504) != 448)
 	SHA1Update(context, (const uint8_t *)"\0", 1);
-    SHA1Update(context, finalcount, 8);  /* Should cause a SHA1Transform() */
+    SHA1Update(context, finalcount, 8);
 
     if (digest) {
 	for (i = 0; i < 20; i++)
@@ -286,4 +246,4 @@ void SHA1Final(uint8_t digest[20], SHA1_CTX *context)
     }
 }
 
-#endif /* HAVE_SHA1_H */
+#endif

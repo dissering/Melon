@@ -1,4 +1,3 @@
-/*	$OpenBSD: vfprintf.c,v 1.71 2016/01/04 15:47:47 schwarze Exp $	*/
 /*-
  * Copyright (c) 1990 The Regents of the University of California.
  * All rights reserved.
@@ -45,66 +44,47 @@
 int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
   int caller_errno = errno;
   int n, n2;
-  CHAR_TYPE* cp;            /* handy char pointer (short term usage) */
-  CHAR_TYPE sign;           /* sign prefix (' ', '+', '-', or \0) */
-  int flags;           /* flags as above */
-  int ret;             /* return value accumulator */
-  int width;           /* width from format (%8d), or 0 */
-  int prec;            /* precision from format; <0 for N/A */
-  /*
-   * We can decompose the printed representation of floating
-   * point numbers into several parts, some of which may be empty:
-   *
-   * [+|-| ] [0x|0X] MMM . NNN [e|E|p|P] [+|-] ZZ
-   *    A       B     ---C---      D       E   F
-   *
-   * A:	'sign' holds this value if present; '\0' otherwise
-   * B:	ox[1] holds the 'x' or 'X'; '\0' if not hexadecimal
-   * C:	cp points to the string MMMNNN.  Leading and trailing
-   *	zeros are not in the string and must be added.
-   * D:	expchar holds this character; '\0' if no exponent, e.g. %f
-   * F:	at least two digits for decimal, at least one digit for hex
-   */
+  CHAR_TYPE* cp;
+  CHAR_TYPE sign;
+  int flags;
+  int ret;
+  int width;
+  int prec;
   char* decimal_point = nullptr;
-  int signflag; /* true if float is negative */
-  union {       /* floating point arguments %[aAeEfFgG] */
+  int signflag;
+  union {
     double dbl;
     long double ldbl;
   } fparg;
-  int expt;                   /* integer value of exponent */
-  char expchar;               /* exponent character: [eEpP\0] */
-  char* dtoaend;              /* pointer to end of converted digits */
-  int expsize;                /* character count for expstr */
-  int lead;                   /* sig figs before decimal or group sep */
-  int ndig;                   /* actual number of digits returned by dtoa */
-  CHAR_TYPE expstr[MAXEXPDIG + 2]; /* buffer for exponent string: e+ZZZ */
+  int expt;
+  char expchar;
+  char* dtoaend;
+  int expsize;
+  int lead;
+  int ndig;
+  CHAR_TYPE expstr[MAXEXPDIG + 2];
   char* dtoaresult = nullptr;
 
-  uintmax_t _umax;             /* integer arguments %[diouxX] */
-  enum { OCT, DEC, HEX } base; /* base for %[diouxX] conversion */
-  int dprec;                   /* a copy of prec if %[diouxX], 0 otherwise */
-  int realsz;                  /* field size expanded by dprec */
-  int size;                    /* size of converted field or string */
-  const char* xdigs;           /* digits for %[xX] conversion */
+  uintmax_t _umax;
+  enum { OCT, DEC, HEX } base;
+  int dprec;
+  int realsz;
+  int size;
+  const char* xdigs;
 #define NIOV 8
-  struct __suio uio;       /* output information: summary */
-  struct __siov iov[NIOV]; /* ... and individual io vectors */
-  struct __siov* iovp; /* for PRINT macro */
-  CHAR_TYPE buf[BUF];           /* buffer with space for digits of uintmax_t */
-  CHAR_TYPE ox[2];              /* space for 0x; ox[1] is either x, X, or \0 */
-  union arg* argtable;     /* args, built due to positional arg */
+  struct __suio uio;
+  struct __siov iov[NIOV];
+  struct __siov* iovp;
+  CHAR_TYPE buf[BUF];
+  CHAR_TYPE ox[2];
+  union arg* argtable;
   union arg statargtable[STATIC_ARG_TBL_SIZE];
   size_t argtablesiz;
-  int nextarg;   /* 1-based argument index */
-  va_list orgap; /* original argument pointer */
-  CHAR_TYPE* convbuf; /* buffer for wide/multibyte conversion */
+  int nextarg;
+  va_list orgap;
+  CHAR_TYPE* convbuf;
 
-  /*
-   * Choose PADSIZE to trade efficiency vs. size.  If larger printf
-   * fields occur frequently, increase PADSIZE and make the initialisers
-   * below longer.
-   */
-#define PADSIZE 16 /* pad chunk size */
+#define PADSIZE 16
   static CHAR_TYPE blanks[PADSIZE] = {
     ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '
   };
@@ -135,13 +115,11 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
 
   _SET_ORIENTATION(fp, CHAR_TYPE_ORIENTATION);
 
-  // Writing "" to a read only file returns EOF, not 0.
   if (cantwrite(fp)) {
     errno = EBADF;
     return EOF;
   }
 
-  // Optimize writes to stderr and other unbuffered files).
   if ((fp->_flags & (__SNBF | __SWR | __SRW)) == (__SNBF | __SWR) && fp->_file >= 0) {
     return (__sbprintf(fp, fmt0, ap));
   }
@@ -156,9 +134,6 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
   ret = 0;
   convbuf = nullptr;
 
-  /*
-   * Scan the format for conversions (`%' character).
-   */
   for (;;) {
     int ch;
     for (cp = fmt; (ch = *fmt) != '\0' && ch != '%'; fmt++) continue;
@@ -169,7 +144,7 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
       ret += m;
     }
     if (ch == '\0') goto done;
-    fmt++; /* skip over '%' */
+    fmt++;
 
     flags = 0;
     dprec = 0;
@@ -183,26 +158,14 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
   reswitch:
     switch (ch) {
       case ' ':
-        /*
-         * ``If the space and + flags both appear, the space
-         * flag will be ignored.''
-         *	-- ANSI X3J11
-         */
         if (!sign) sign = ' ';
         goto rflag;
       case '#':
         flags |= ALT;
         goto rflag;
       case '\'':
-        /* grouping not implemented */
         goto rflag;
       case '*':
-        /*
-         * ``A negative field width argument is taken as a
-         * - flag followed by a positive field width.''
-         *	-- ANSI X3J11
-         * They don't exclude field widths read from args.
-         */
         GETASTER(width);
         if (width >= 0) goto rflag;
         if (width == INT_MIN) goto overflow;
@@ -239,11 +202,6 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
         prec = n;
         goto reswitch;
       case '0':
-        /*
-         * ``Note that 0 is taken as a flag, not as the
-         * beginning of a field width.''
-         *	-- ANSI X3J11
-         */
         flags |= ZEROPAD;
         goto rflag;
       case '1':
@@ -372,7 +330,7 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
       case 'e':
       case 'E':
         expchar = ch;
-        if (prec < 0) /* account for digit before decpt */
+        if (prec < 0)
           prec = DEFPREC + 1;
         else
           prec++;
@@ -406,7 +364,7 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
         }
       fp_common:
         if (signflag) sign = '-';
-        if (expt == INT_MAX) { /* inf or nan */
+        if (expt == INT_MAX) {
           if (*cp == 'N') {
             cp = const_cast<CHAR_TYPE*>((ch >= 'a') ? CHAR_TYPE_nan : CHAR_TYPE_NAN);
           } else {
@@ -420,7 +378,6 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
         ndig = dtoaend - cp;
         if (ch == 'g' || ch == 'G') {
           if (expt > -4 && expt <= prec) {
-            /* Make %[gG] smell like %[fF] */
             expchar = '\0';
             if (flags & ALT)
               prec -= expt;
@@ -428,10 +385,6 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
               prec = ndig - expt;
             if (prec < 0) prec = 0;
           } else {
-            /*
-             * Make %[gG] smell like %[eE], but
-             * trim trailing zeroes if no # flag.
-             */
             if (!(flags & ALT)) prec = ndig;
           }
         }
@@ -440,12 +393,10 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
           size = expsize + prec;
           if (prec > 1 || flags & ALT) ++size;
         } else {
-          /* space for digits before decimal point */
           if (expt > 0)
             size = expt;
-          else /* "0" */
+          else
             size = 1;
-          /* space for decimal pt and following digits */
           if (prec || flags & ALT) size += prec + 1;
           lead = expt;
         }
@@ -463,13 +414,6 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
         base = OCT;
         goto nosign;
       case 'p':
-        /*
-         * ``The argument shall be a pointer to void.  The
-         * value of the pointer is converted to a sequence
-         * of printable characters, in an implementation-
-         * defined manner.''
-         *	-- ANSI X3J11
-         */
         _umax = (u_long)GETARG(void*);
         base = HEX;
         xdigs = xdigs_lower;
@@ -523,44 +467,25 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
       hex:
         _umax = UARG();
         base = HEX;
-        /* leading 0x/X only if non-zero */
         if (flags & ALT && _umax != 0) ox[1] = ch;
 
-        /* unsigned conversions */
       nosign:
         sign = '\0';
-        /*
-         * ``... diouXx conversions ... if a precision is
-         * specified, the 0 flag will be ignored.''
-         *	-- ANSI X3J11
-         */
       number:
         if ((dprec = prec) >= 0) flags &= ~ZEROPAD;
 
-        /*
-         * ``The result of converting a zero value with an
-         * explicit precision of zero is no characters.''
-         *	-- ANSI X3J11
-         */
         cp = buf + BUF;
         if (_umax != 0 || prec != 0) {
-          /*
-           * Unsigned mod is hard, and unsigned mod
-           * by a constant is easier than that by
-           * a variable; hence this switch.
-           */
           switch (base) {
             case OCT:
               do {
                 *--cp = to_char(_umax & 7);
                 _umax >>= 3;
               } while (_umax);
-              /* handle octal leading 0 */
               if (flags & ALT && *cp != '0') *--cp = '0';
               break;
 
             case DEC:
-              /* many numbers are 1 digit */
               while (_umax >= 10) {
                 *--cp = to_char(_umax % 10);
                 _umax /= 10;
@@ -580,11 +505,10 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
           }
         }
         size = buf + BUF - cp;
-        if (size > BUF) abort(); /* should never happen */
+        if (size > BUF) abort();
         break;
-      default: /* "%?" prints ?, unless ? is NUL */
+      default:
         if (ch == '\0') goto done;
-        /* pretend it was %c with argument ch */
         cp = buf;
         *cp = ch;
         size = 1;
@@ -592,51 +516,31 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
         break;
     }
 
-    /*
-     * All reasonable formats wind up here.  At this point, `cp'
-     * points to a string which (if not flags&LADJUST) should be
-     * padded out to `width' places.  If flags&ZEROPAD, it should
-     * first be prefixed by any sign or other prefix; otherwise,
-     * it should be blank padded before the prefix is emitted.
-     * After any left-hand padding and prefixing, emit zeroes
-     * required by a decimal %[diouxX] precision, then print the
-     * string proper, then emit zeroes required by any leftover
-     * floating precision; finally, if LADJUST, pad with blanks.
-     *
-     * Compute actual size, so we know how much to pad.
-     * size excludes decimal prec; realsz includes it.
-     */
     realsz = dprec > size ? dprec : size;
     if (sign) realsz++;
     if (ox[1]) realsz += 2;
 
-    /* right-adjusting blank padding */
     if ((flags & (LADJUST | ZEROPAD)) == 0) PAD(width - realsz, blanks);
 
-    /* prefix */
     if (sign) PRINT(&sign, 1);
-    if (ox[1]) { /* ox[1] is either x, X, or \0 */
+    if (ox[1]) {
       ox[0] = '0';
       PRINT(ox, 2);
     }
 
-    /* right-adjusting zero padding */
     if ((flags & (LADJUST | ZEROPAD)) == ZEROPAD) PAD(width - realsz, zeroes);
 
-    /* leading zeroes from decimal precision */
     PAD(dprec - size, zeroes);
 
-    /* the string or number proper */
     if ((flags & FPT) == 0) {
       PRINT(cp, size);
-    } else { /* glue together f_p fragments */
+    } else {
       if (decimal_point == nullptr) decimal_point = nl_langinfo(RADIXCHAR);
-      if (!expchar) { /* %[fF] or sufficiently short %[gG] */
+      if (!expchar) {
         if (expt <= 0) {
           PRINT(zeroes, 1);
           if (prec || flags & ALT) PRINT(decimal_point, 1);
           PAD(-expt, zeroes);
-          /* already handled initial 0's */
           prec += expt;
         } else {
           PRINTANDPAD(cp, dtoaend, lead, zeroes);
@@ -644,28 +548,26 @@ int FUNCTION_NAME(FILE* fp, const CHAR_TYPE* fmt0, va_list ap) {
           if (prec || flags & ALT) PRINT(decimal_point, 1);
         }
         PRINTANDPAD(cp, dtoaend, prec, zeroes);
-      } else { /* %[eE] or sufficiently long %[gG] */
+      } else {
         if (prec > 1 || flags & ALT) {
           buf[0] = *cp++;
           buf[1] = *decimal_point;
           PRINT(buf, 2);
           PRINT(cp, ndig - 1);
           PAD(prec - ndig, zeroes);
-        } else { /* XeYYY */
+        } else {
           PRINT(cp, 1);
         }
         PRINT(expstr, expsize);
       }
     }
-    /* left-adjusting padding (always blank) */
     if (flags & LADJUST) PAD(width - realsz, blanks);
 
-    /* finally, adjust ret */
     if (width < realsz) width = realsz;
     if (width > INT_MAX - ret) goto overflow;
     ret += width;
 
-    FLUSH(); /* copy out the I/O vectors */
+    FLUSH();
   }
 done:
   FLUSH();

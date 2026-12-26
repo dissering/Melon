@@ -33,8 +33,6 @@
 
 #include "local.h"
 
-// See http://pubs.opengroup.org/onlinepubs/9699919799/functions/fmemopen.html
-// and http://man7.org/linux/man-pages/man3/fmemopen.3.html for documentation.
 
 struct fmemopen_cookie {
   char* buf;
@@ -60,17 +58,12 @@ static int fmemopen_read(void* cookie, char* buf, int n) {
 static int fmemopen_write(void* cookie, const char* buf, int n) {
   fmemopen_cookie* ck = static_cast<fmemopen_cookie*>(cookie);
 
-  // We don't need to add the trailing NUL if there's already a trailing NUL
-  // in the data we're writing.
   size_t space_for_null = (n > 0 && buf[n - 1] != '\0') ? 1 : 0;
 
-  // Undo any seeking/reading on an append-only stream.
   if (ck->append) ck->offset = ck->size;
 
-  // How much can we actually fit?
   if (static_cast<size_t>(n) + space_for_null > ck->capacity - ck->offset) {
     n = ck->capacity - ck->offset - space_for_null;
-    // Give up if we don't even have room for one byte of userdata.
     if (n <= 0) {
       errno = ENOSPC;
       return -1;
@@ -80,7 +73,6 @@ static int fmemopen_write(void* cookie, const char* buf, int n) {
   if (n > 0) {
     memmove(ck->buf + ck->offset, buf, n);
     ck->offset += n;
-    // Is this the furthest we've ever been?
     if (ck->offset >= ck->size) {
       if (buf[n - 1] != '\0') ck->buf[ck->offset] = '\0';
       ck->size = ck->offset;

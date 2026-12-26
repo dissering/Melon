@@ -19,7 +19,6 @@ find_package(Threads REQUIRED)
 
 set(MELON_BUILD_GIT_COMMIT "unknown")
 set(MELON_BUILD_GIT_DIRTY "unknown")
-# Commits since the latest release tag; stays unknown without tags, as in a shallow clone.
 set(MELON_BUILD_REVISION "unknown")
 find_package(Git QUIET)
 if(Git_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
@@ -65,9 +64,6 @@ if(Git_FOUND AND EXISTS "${CMAKE_SOURCE_DIR}/.git")
   endif()
 endif()
 
-# Unique build version: the base version plus the git commit hash, e.g.
-# 0.7.3+g5bb3147. Every build gets its own version string, and the base
-# version still parses as X.Y.Z for update comparisons.
 set(MELON_VERSION "${PROJECT_VERSION}")
 if(MELON_BUILD_GIT_COMMIT MATCHES "^[0-9a-f]+$")
   string(SUBSTRING "${MELON_BUILD_GIT_COMMIT}" 0 7 MELON_BUILD_GIT_SHORT)
@@ -102,7 +98,6 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Per target, so vendored code keeps its own exception and warning flags.
 add_library(melon_compile_options INTERFACE)
 target_compile_options(melon_compile_options INTERFACE
   "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Wno-unused-parameter;-fno-exceptions;-g>"
@@ -155,7 +150,6 @@ foreach(audio_target IN ITEMS
 endforeach()
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
    CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16)
-  # GCC 16 reports a false array-bounds warning in this translation unit.
   target_compile_options(melon_audio_opensl_adapter PRIVATE
     -Wno-array-bounds
   )
@@ -175,7 +169,6 @@ endif()
 
 include(${CMAKE_SOURCE_DIR}/cmake/MelonElfCompatibility.cmake)
 
-# Bionic stdio symbols must exist before the linker target.
 add_library(melon_bionic_stdio_runtime STATIC
   src/compat/bionic_stdio_runtime.cc
 )
@@ -270,7 +263,6 @@ add_library(melon_legacy_jnivm STATIC
 add_library(Melon::LegacyJni ALIAS melon_legacy_jnivm)
 target_include_directories(melon_legacy_jnivm PUBLIC include)
 melon_apply_compile_options(melon_legacy_jnivm)
-# A JDK is not required for these ABI-only headers.
 set(MELON_JNI_INCLUDE_DIRS
   ${CMAKE_SOURCE_DIR}/third_party/jni/include
 )
@@ -384,7 +376,6 @@ set_property(SOURCE src/runtime/session_log.cc APPEND PROPERTY
 melon_apply_compile_options(melon_runtime)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
    CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 16)
-  # GCC 16 reports a false array-bounds warning in nlohmann::json::dump().
   set_property(SOURCE src/runtime/roblox_launch_uri.cc APPEND PROPERTY
     COMPILE_OPTIONS -Wno-array-bounds
   )
@@ -751,8 +742,6 @@ add_custom_command(
 add_custom_target(melon_self_update_rust DEPENDS "${MELON_MSU_LIB}")
 add_dependencies(melon_update melon_self_update_rust)
 target_link_libraries(melon_update PRIVATE "${MELON_MSU_LIB}")
-# The Rust http_download archive uses libcurl. Link it after the Rust
-# archives so linkers using --as-needed (the Flatpak SDK) keep it.
 target_link_libraries(melon_update PRIVATE CURL::libcurl)
 set(MELON_CLI_LIB
     "${CMAKE_BINARY_DIR}/updater-cli-rust/libupdater_cli.a")
@@ -939,7 +928,6 @@ target_link_libraries(melon_runtime PRIVATE
   ${CMAKE_DL_LIBS}
 )
 
-# Keep GTK out of the process that loads Android libraries.
 add_library(melon_failure_dialog_runtime STATIC
   src/runtime/failure_dialog.cc
   src/runtime/failure_reason.cc
@@ -1100,7 +1088,6 @@ target_link_libraries(melon_linker PUBLIC
   melon_bionic_abi_exports
 )
 melon_apply_compile_options(melon_linker)
-# The Bionic linker expects IPLT boundaries that host executables do not have.
 target_link_options(melon_linker INTERFACE
   -Wl,--defsym=__rela_iplt_start=0
   -Wl,--defsym=__rela_iplt_end=0
@@ -1197,7 +1184,6 @@ target_link_libraries(melon_experience_runtime PUBLIC
 )
 melon_apply_compile_options(melon_experience_runtime)
 
-# Compatibility exports still used by the old startup path.
 add_library(melon_bionic_abi_exports STATIC
   src/compat/bionic_abi_exports.cc
   src/compat/http_client_spin_guard.cc
@@ -1207,12 +1193,6 @@ target_include_directories(melon_bionic_abi_exports
   PRIVATE src
 )
 melon_apply_compile_options(melon_bionic_abi_exports)
-# These exported Bionic FORTIFY symbols intentionally overlap glibc's
-# __*_chk entry points.  When the bridge is visible to whole-program LTO,
-# GCC can fold a fortified host call back into its own compatibility wrapper
-# and turn the resulting tail recursion into an infinite loop.  Keep this
-# translation unit opaque to interprocedural optimization and make its calls
-# to the host C library explicit external calls.
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   set_property(SOURCE src/compat/bionic_abi_exports.cc APPEND PROPERTY
     COMPILE_OPTIONS
@@ -1245,7 +1225,6 @@ add_library(melon_legacy_runtime STATIC
 target_include_directories(melon_legacy_runtime PRIVATE include src)
 melon_apply_compile_options(melon_legacy_runtime)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  # Diagnostics from signal handlers cannot handle a failed write.
   set_property(SOURCE src/legacy/legacy_runtime.cc APPEND PROPERTY
     COMPILE_OPTIONS -Wno-unused-result
   )
@@ -1289,14 +1268,10 @@ target_link_libraries(melon PRIVATE
   libc_shim
 )
 
-# Libraries loaded with dlopen() need the stub symbols.
 target_link_options(melon PRIVATE
   -Wl,--export-dynamic
 )
 
-# Native FreeBSD helper for Linuxulator's unsupported DF socket option.
-# The helper is x86-64 assembly; other host architectures have nothing to
-# assemble.
 if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
   set(MELON_BUILD_FREEBSD_SOCKET_HELPER OFF)
 endif()
@@ -1333,8 +1308,6 @@ add_custom_target(melon_freebsd_socket_helper_build ALL
 add_dependencies(melon melon_freebsd_socket_helper_build)
 endif()
 
-# Update approvals are tied to the runtime's build ID. Some toolchains, such as
-# nixpkgs', do not emit one by default.
 target_link_options(melon PRIVATE "LINKER:--build-id=sha1")
 
 set_target_properties(melon PROPERTIES
@@ -1382,9 +1355,6 @@ install(FILES
     config/roblox_signing_certificates.json
   DESTINATION "${MELON_INSTALL_DATA_DIR}/metadata"
 )
-# The installed desktop entry names the binary by its install path, so it
-# launches from sessions whose PATH lacks the install prefix. Uses the prefix
-# given at install time, not the configure-time one.
 install(CODE "
   set(MELON_DESKTOP_BINDIR \"${CMAKE_INSTALL_BINDIR}\")
   if(NOT IS_ABSOLUTE \"\${MELON_DESKTOP_BINDIR}\")
@@ -1418,7 +1388,6 @@ install(CODE "
   file(INSTALL \"${CMAKE_BINARY_DIR}/io.github.dissering.Melon-game.desktop\"
        DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_DATADIR}/applications\")
 ")
-# The AppStream metadata carries the unique build version (MELON_VERSION).
 configure_file(
   "${CMAKE_SOURCE_DIR}/packaging/io.github.dissering.Melon.metainfo.xml"
   "${CMAKE_BINARY_DIR}/io.github.dissering.Melon.metainfo.xml"
@@ -1433,7 +1402,6 @@ install(FILES packaging/io.github.dissering.Melon.svg
 set(MELON_HICOLOR_ICON_SIZES
   16 22 24 32 36 48 64 72 96 128 192 256 512
 )
-# Generated icons are committed, so ImageMagick is not a build dependency.
 foreach(icon_size IN LISTS MELON_HICOLOR_ICON_SIZES)
   install(FILES
       "packaging/icons/hicolor/${icon_size}x${icon_size}/apps/io.github.dissering.Melon.png"
@@ -1512,15 +1480,11 @@ set(CPACK_RPM_PACKAGE_LICENSE "Apache-2.0")
 set(CPACK_RPM_PACKAGE_GROUP "Amusements/Games")
 set(CPACK_RPM_PACKAGE_AUTOREQPROV ON)
 
-# libmediandk opens libavcodec at runtime, which the automatic dependency
-# scans cannot see. The major must match the headers it was built with.
 if(MELON_LIBAVCODEC_MAJOR)
   set(CPACK_DEBIAN_PACKAGE_DEPENDS "libavcodec${MELON_LIBAVCODEC_MAJOR} | libavcodec-extra${MELON_LIBAVCODEC_MAJOR}")
   set(CPACK_RPM_PACKAGE_REQUIRES "libavcodec.so.${MELON_LIBAVCODEC_MAJOR}()(64bit)")
 endif()
 
-# Every variant installs the same /usr/bin/melon-core and /usr/share/melon,
-# so only one of them can be present at a time.
 set(MELON_PACKAGE_SIBLINGS ${MELON_PACKAGE_NAMES})
 list(REMOVE_ITEM MELON_PACKAGE_SIBLINGS "${MELON_PACKAGE_NAME}")
 string(JOIN ", " MELON_PACKAGE_CONFLICTS ${MELON_PACKAGE_SIBLINGS})

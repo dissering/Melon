@@ -26,7 +26,7 @@
  * SUCH DAMAGE.
  */
 
-#define __BIONIC_CTYPE_INLINE /* Out of line. */
+#define __BIONIC_CTYPE_INLINE
 #include <bits/ctype_inlines.h>
 
 #include <ctype.h>

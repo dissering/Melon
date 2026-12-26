@@ -40,16 +40,9 @@
 #include "bionic/pthread_internal.h"
 #endif
 
-// Access libtest_elftls_shared_var.so's TLS variable using an IE access.
 __attribute__((tls_model("initial-exec"))) extern "C" __thread int elftls_shared_var;
 
 TEST(elftls_dl, dlopen_shared_var_ie) {
-  // libtest_elftls_shared_var_ie.so can be dlopen'ed, even though it contains a
-  // TLS IE access, because its IE access references a TLS variable from
-  // libtest_elftls_shared_var.so, which is DT_NEEDED by the executable. This
-  // pattern appears in sanitizers, which use TLS IE instrumentation in shared
-  // objects to access special variables exported from the executable or from a
-  // preloaded solib.
   void* lib = dlopen("libtest_elftls_shared_var_ie.so", RTLD_LOCAL | RTLD_NOW);
   ASSERT_NE(nullptr, lib);
 
@@ -75,18 +68,15 @@ TEST(elftls_dl, dlopen_ie_error) {
       "dlerror: dlopen failed: TLS symbol \"elftls_shared_var\" in dlopened \"" + dst_path + "\" " +
       "referenced from \"" + src_path + "\" using IE access model\n";
 #else
-  // glibc will reserve some surplus static TLS memory, allowing this test to pass.
   std::string error = "success\n";
 #endif
 
-  chmod(helper.c_str(), 0755); // TODO: "x" lost in CTS, b/34945607
+  chmod(helper.c_str(), 0755);
   ExecTestHelper eth;
   eth.SetArgs({ helper.c_str(), nullptr });
   eth.Run([&]() { execve(helper.c_str(), eth.GetArgs(), eth.GetEnv()); }, 0, error.c_str());
 }
 
-// Use a GD access (__tls_get_addr or TLSDESC) to modify a variable in static
-// TLS memory.
 TEST(elftls_dl, access_static_tls) {
   void* lib = dlopen("libtest_elftls_dynamic.so", RTLD_LOCAL | RTLD_NOW);
   ASSERT_NE(nullptr, lib);
@@ -118,11 +108,6 @@ TEST(elftls_dl, bump_local_vars) {
 
 extern "C" int* missing_weak_tls_addr();
 
-// The Bionic linker resolves a TPREL relocation to an unresolved weak TLS
-// symbol to 0, which is added to the thread pointer. N.B.: A TPREL relocation
-// in a static executable is resolved by the static linker instead, and static
-// linker behavior varies (especially with bfd and gold). See
-// https://bugs.llvm.org/show_bug.cgi?id=40570.
 TEST(elftls_dl, tprel_missing_weak) {
   ASSERT_EQ(static_cast<void*>(__get_tls()), missing_weak_tls_addr());
   std::thread([] {
@@ -130,10 +115,6 @@ TEST(elftls_dl, tprel_missing_weak) {
   }).join();
 }
 
-// The behavior of accessing an unresolved weak TLS symbol using a dynamic TLS
-// relocation depends on which kind of implementation the target uses. With
-// TLSDESC, the result is NULL. With __tls_get_addr, the result is the
-// generation count (or maybe undefined behavior)? This test only tests TLSDESC.
 TEST(elftls_dl, tlsdesc_missing_weak) {
 #if defined(__aarch64__)
   void* lib = dlopen("libtest_elftls_dynamic.so", RTLD_LOCAL | RTLD_NOW);
@@ -164,39 +145,26 @@ TEST(elftls_dl, dtv_resize) {
   static_assert(sizeof(TlsDtv) == 3 * sizeof(void*),
                 "This test assumes that the Dtv has a 3-word header");
 
-  // Initially there are 4 modules:
-  //  - the main test executable
-  //  - libc
-  //  - libtest_elftls_shared_var
-  //  - libtest_elftls_tprel
 
-  // The initial DTV is an empty DTV with no generation and a size of 0.
   TlsDtv* zero_dtv = dtv();
   ASSERT_EQ(0u, zero_dtv->count);
   ASSERT_EQ(nullptr, zero_dtv->next);
   ASSERT_EQ(kTlsGenerationNone, zero_dtv->generation);
 
-  // Load the fifth module.
   auto func1 = LOAD_LIB("libtest_elftls_dynamic_filler_1.so");
   ASSERT_EQ(101, func1());
 
-  // After loading one module, the DTV should be initialized to the next
-  // power-of-2 size (including the header).
   TlsDtv* initial_dtv = dtv();
   ASSERT_EQ(5u, initial_dtv->count);
   ASSERT_EQ(zero_dtv, initial_dtv->next);
   ASSERT_LT(0u, initial_dtv->generation);
 
-  // Load module 6.
   auto func2 = LOAD_LIB("libtest_elftls_dynamic_filler_2.so");
   ASSERT_EQ(102, func1());
 
 #if defined(__aarch64__)
-  // The arm64 TLSDESC resolver doesn't update the DTV if it is new enough for
-  // the given access.
   ASSERT_EQ(5u, dtv()->count);
 #else
-  // __tls_get_addr updates the DTV anytime the generation counter changes.
   ASSERT_EQ(13u, dtv()->count);
 #endif
 
@@ -206,7 +174,6 @@ TEST(elftls_dl, dtv_resize) {
   ASSERT_EQ(initial_dtv, new_dtv->next);
   ASSERT_EQ(13u, new_dtv->count);
 
-  // Load module 7.
   auto func3 = LOAD_LIB("libtest_elftls_dynamic_filler_3.so");
   ASSERT_EQ(103, func1());
   ASSERT_EQ(202, func2());
@@ -220,8 +187,6 @@ TEST(elftls_dl, dtv_resize) {
 #endif
 }
 
-// Verify that variables are reset to their initial values after the library
-// containing them is closed.
 TEST(elftls_dl, dlclose_resets_values) {
   for (int round = 0; round < 2; ++round) {
     void* lib = dlopen("libtest_elftls_dynamic.so", RTLD_LOCAL | RTLD_NOW);
@@ -237,9 +202,6 @@ TEST(elftls_dl, dlclose_resets_values) {
   }
 }
 
-// Calling dlclose should remove the entry for the solib from the global list of
-// ELF TLS modules. Test that repeatedly loading and unloading a library doesn't
-// increase the DTV size.
 TEST(elftls_dl, dlclose_removes_entry) {
 #if defined(__BIONIC__)
   auto dtv = []() -> TlsDtv* { return __get_tcb_dtv(__get_bionic_tcb()); };
@@ -247,8 +209,6 @@ TEST(elftls_dl, dlclose_removes_entry) {
   bool first = true;
   size_t count = 0;
 
-  // Use a large number of rounds in case the DTV is initially larger than
-  // expected.
   for (int round = 0; round < 32; ++round) {
     void* lib = dlopen("libtest_elftls_dynamic.so", RTLD_LOCAL | RTLD_NOW);
     ASSERT_NE(nullptr, lib);
@@ -271,8 +231,6 @@ TEST(elftls_dl, dlclose_removes_entry) {
 #endif
 }
 
-// Use dlsym to get the address of a TLS variable in static TLS and compare it
-// against the ordinary address of the variable.
 TEST(elftls_dl, dlsym_static_tls) {
   void* lib = dlopen("libtest_elftls_shared_var.so", RTLD_LOCAL | RTLD_NOW);
   ASSERT_NE(nullptr, lib);
@@ -286,8 +244,6 @@ TEST(elftls_dl, dlsym_static_tls) {
   }).join();
 }
 
-// Use dlsym to get the address of a TLS variable in dynamic TLS and compare it
-// against the ordinary address of the variable.
 TEST(elftls_dl, dlsym_dynamic_tls) {
   void* lib = dlopen("libtest_elftls_dynamic.so", RTLD_LOCAL | RTLD_NOW);
   ASSERT_NE(nullptr, lib);
@@ -303,22 +259,17 @@ TEST(elftls_dl, dlsym_dynamic_tls) {
   }).join();
 }
 
-// Calling dladdr on a TLS variable's address doesn't find anything.
 TEST(elftls_dl, dladdr_on_tls_var) {
   Dl_info info;
 
-  // Static TLS variable
   ASSERT_EQ(0, dladdr(&elftls_shared_var, &info));
 
-  // Dynamic TLS variable
   void* lib = dlopen("libtest_elftls_dynamic.so", RTLD_LOCAL | RTLD_NOW);
   ASSERT_NE(nullptr, lib);
   int* var_addr = static_cast<int*>(dlsym(lib, "large_tls_var"));
   ASSERT_EQ(0, dladdr(var_addr, &info));
 }
 
-// Verify that dladdr does not misinterpret a TLS symbol's value as a virtual
-// address.
 TEST(elftls_dl, dladdr_skip_tls_symbol) {
   void* lib = dlopen("libtest_elftls_dynamic.so", RTLD_LOCAL | RTLD_NOW);
 
@@ -354,8 +305,6 @@ TEST(elftls_dl, dl_iterate_phdr) {
     auto callback = [](dl_phdr_info* info, size_t, void* data) {
       TlsInfo& tls_info = *static_cast<TlsInfo*>(data);
 
-      // This test is also run with glibc, where dlpi_name may have relative path components, so
-      // examine just the basename when searching for the library.
       if (strcmp(basename(info->dlpi_name), "libtest_elftls_dynamic.so") != 0) return 0;
 
       tls_info.found = true;
@@ -375,9 +324,6 @@ TEST(elftls_dl, dl_iterate_phdr) {
     return result;
   };
 
-  // The executable has a TLS segment, so it will use module ID #1, and the DSO's ID will be larger
-  // than 1. Initially, the data field is nullptr, because this thread's instance hasn't been
-  // allocated yet.
   TlsInfo tls_info = get_tls_info();
   ASSERT_TRUE(tls_info.found);
   ASSERT_GT(tls_info.modid, static_cast<size_t>(1));
@@ -385,7 +331,6 @@ TEST(elftls_dl, dl_iterate_phdr) {
 
   void* var_addr = get_var_addr();
 
-  // Verify that dl_iterate_phdr returns a range of memory covering the allocated TLS variable.
   tls_info = get_tls_info();
   ASSERT_TRUE(tls_info.found);
   ASSERT_GE(var_addr, tls_info.data);

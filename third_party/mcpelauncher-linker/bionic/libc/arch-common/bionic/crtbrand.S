@@ -30,14 +30,14 @@
   .balign 4
   .type abitag, %object
 abitag:
-  .long 2f-1f                 // int32_t namesz
-  .long 3f-2f                 // int32_t descsz
-  .long 1                     // int32_t type
+  .long 2f-1f
+  .long 3f-2f
+  .long 1
 #ifdef __ANDROID__
-1:.ascii "Android\0"          // char name[]
-2:.long PLATFORM_SDK_VERSION  // int32_t android_api
+1:.ascii "Android\0"
+2:.long PLATFORM_SDK_VERSION
 #else
-1:.ascii "LinuxBionic\0"      // char name[]
+1:.ascii "LinuxBionic\0"
 2:
 #endif
 3:

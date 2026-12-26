@@ -7,8 +7,6 @@
 
 namespace melon::compat {
 
-// Android LP64 exposes a POSIX sigaction layout that differs
-// from both the Linux kernel and glibc layouts.
 struct BionicSigaction {
   int flags = 0;
   int padding = 0;
@@ -26,10 +24,10 @@ static_assert(sizeof(BionicSigaction) == 32,
 int BionicSigactionCall(int signal_number, const BionicSigaction* action,
                         BionicSigaction* old_action) noexcept;
 
-}  // namespace melon::compat
+}
 
 extern "C" int melon_bionic_sigaction(
     int signal_number, const melon::compat::BionicSigaction* action,
     melon::compat::BionicSigaction* old_action);
 
-#endif  // MELON_COMPAT_BIONIC_SIGNAL_RUNTIME_H_
+#endif

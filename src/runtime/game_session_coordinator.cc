@@ -29,7 +29,7 @@ bool ValidSurface(const GameSurface& surface) {
          surface.width != 0 && surface.height != 0;
 }
 
-}  // namespace
+}
 
 bool GameSessionCapabilities::complete() const {
   return set_game_foreground != nullptr && start_game != nullptr &&
@@ -337,8 +337,6 @@ GameSessionUpdateResult GameSessionCoordinator::SurfaceDestroyed(
         "conflicting SurfaceDestroyed generation");
   }
 
-  // Host surface destruction is a fact before the guest PauseGame callback.
-  // A failed callback must never resurrect an invalid native window.
   active_surface_available_ = false;
   surface_created_ = false;
   prepared_surface_generation_ = 0;
@@ -383,7 +381,6 @@ GameSessionUpdateResult GameSessionCoordinator::RecordGamePresent(
       defer_until_native_success = matches_pending;
       break;
     case GameSessionState::kUpdatingSurface:
-      // A same-generation resize is still pending until UpdateSurface succeeds.
       defer_until_native_success = matches_pending;
       immediate_observation = !defer_until_native_success && matches_active &&
                               active_surface_available_;
@@ -393,9 +390,6 @@ GameSessionUpdateResult GameSessionCoordinator::RecordGamePresent(
       break;
     case GameSessionState::kPausing:
     case GameSessionState::kPaused:
-      // A queued render-thread present can arrive after host destruction. It is
-      // valid historical evidence for the last active surface, not a
-      // transition.
       immediate_observation = matches_active;
       break;
     case GameSessionState::kCreated:
@@ -739,5 +733,5 @@ const char* GameSessionStateName(GameSessionState state) {
   return "Unknown";
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

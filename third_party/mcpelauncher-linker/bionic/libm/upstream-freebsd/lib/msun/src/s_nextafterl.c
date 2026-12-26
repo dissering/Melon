@@ -1,4 +1,3 @@
-/* @(#)s_nextafter.c 5.1 93/09/24 */
 /*
  * ====================================================
  * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -13,12 +12,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/* IEEE functions
- *	nextafter(x,y)
- *	return the next machine floating-point number of x in the
- *	direction toward y.
- *   Special cases:
- */
 
 #include <float.h>
 
@@ -43,23 +36,23 @@ nextafterl(long double x, long double y)
 	     ((ux.bits.manh&~LDBL_NBIT)|ux.bits.manl) != 0) ||
 	    (uy.bits.exp == 0x7fff &&
 	     ((uy.bits.manh&~LDBL_NBIT)|uy.bits.manl) != 0))
-	   return x+y;	/* x or y is nan */
-	if(x==y) return y;		/* x=y, return y */
+	   return x+y;
+	if(x==y) return y;
 	if(x==0.0) {
-	    ux.bits.manh = 0;			/* return +-minsubnormal */
+	    ux.bits.manh = 0;
 	    ux.bits.manl = 1;
 	    ux.bits.sign = uy.bits.sign;
 	    t = ux.e*ux.e;
-	    if(t==ux.e) return t; else return ux.e; /* raise underflow flag */
+	    if(t==ux.e) return t; else return ux.e;
 	}
-	if(x>0.0 ^ x<y) {			/* x -= ulp */
+	if(x>0.0 ^ x<y) {
 	    if(ux.bits.manl==0) {
 		if ((ux.bits.manh&~LDBL_NBIT)==0)
 		    ux.bits.exp -= 1;
 		ux.bits.manh = (ux.bits.manh - 1) | (ux.bits.manh & LDBL_NBIT);
 	    }
 	    ux.bits.manl -= 1;
-	} else {				/* x += ulp */
+	} else {
 	    ux.bits.manl += 1;
 	    if(ux.bits.manl==0) {
 		ux.bits.manh = (ux.bits.manh + 1) | (ux.bits.manh & LDBL_NBIT);
@@ -67,11 +60,11 @@ nextafterl(long double x, long double y)
 		    ux.bits.exp += 1;
 	    }
 	}
-	if(ux.bits.exp==0x7fff) return x+x;	/* overflow  */
-	if(ux.bits.exp==0) {			/* underflow */
+	if(ux.bits.exp==0x7fff) return x+x;
+	if(ux.bits.exp==0) {
 	    mask_nbit_l(ux);
 	    t = ux.e * ux.e;
-	    if(t!=ux.e)			/* raise underflow flag */
+	    if(t!=ux.e)
 		return ux.e;
 	}
 	return ux.e;

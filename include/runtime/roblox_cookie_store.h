@@ -42,6 +42,6 @@ StoredCookie LoadManagedRobloxCookie(const std::filesystem::path& path,
                                      RobloxSecretStore& secrets);
 bool RemoveLegacyWebViewCookies(const std::filesystem::path& directory);
 
-}  // namespace melon::runtime
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_COOKIE_STORE_H_
+#endif

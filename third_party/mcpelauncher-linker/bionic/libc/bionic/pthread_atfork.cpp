@@ -114,14 +114,8 @@ static pthread_mutex_t g_atfork_list_mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER
 static atfork_list_t g_atfork_list;
 
 void __bionic_atfork_run_prepare() {
-  // We lock the atfork list here, unlock it in the parent, and reset it in the child.
-  // This ensures that nobody can modify the handler array between the calls
-  // to the prepare and parent/child handlers.
   pthread_mutex_lock(&g_atfork_list_mutex);
 
-  // Call pthread_atfork() prepare handlers. POSIX states that the prepare
-  // handlers should be called in the reverse order of the parent/child
-  // handlers, so we iterate backwards.
   g_atfork_list.walk_backwards([](atfork_t* it) {
     if (it->prepare != nullptr) {
       it->prepare();
@@ -151,7 +145,6 @@ void __bionic_atfork_run_parent() {
   pthread_mutex_unlock(&g_atfork_list_mutex);
 }
 
-// __register_atfork is the name used by glibc
 extern "C" int __register_atfork(void (*prepare)(void), void (*parent)(void),
                                  void(*child)(void), void* dso) {
   atfork_t* entry = reinterpret_cast<atfork_t*>(malloc(sizeof(atfork_t)));

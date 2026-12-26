@@ -33,7 +33,7 @@
 static void pthread_h() {
   MACRO(PTHREAD_BARRIER_SERIAL_THREAD);
 
-#if !defined(__BIONIC__) // No thread cancellation on Android.
+#if !defined(__BIONIC__)
   MACRO(PTHREAD_CANCEL_ASYNCHRONOUS);
   MACRO(PTHREAD_CANCEL_ENABLE);
   MACRO(PTHREAD_CANCEL_DEFERRED);
@@ -50,7 +50,7 @@ static void pthread_h() {
   MACRO(PTHREAD_MUTEX_NORMAL);
   MACRO(PTHREAD_MUTEX_RECURSIVE);
 
-#if !defined(__BIONIC__) // No robust mutexes on Android.
+#if !defined(__BIONIC__)
   MACRO(PTHREAD_MUTEX_ROBUST);
   MACRO(PTHREAD_MUTEX_STALLED);
 #endif
@@ -112,7 +112,7 @@ static void pthread_h() {
   FUNCTION(pthread_barrierattr_getpshared, int (*f)(const pthread_barrierattr_t*, int*));
   FUNCTION(pthread_barrierattr_init, int (*f)(pthread_barrierattr_t*));
   FUNCTION(pthread_barrierattr_setpshared, int (*f)(pthread_barrierattr_t*, int));
-#if !defined(__BIONIC__) // No thread cancellation on Android.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_cancel, int (*f)(pthread_t));
 #endif
   FUNCTION(pthread_cond_broadcast, int (*f)(pthread_cond_t*));
@@ -131,7 +131,7 @@ static void pthread_h() {
   FUNCTION(pthread_detach, int (*f)(pthread_t));
   FUNCTION(pthread_equal, int (*f)(pthread_t, pthread_t));
   FUNCTION(pthread_exit, void (*f)(void*));
-#if !defined(__BIONIC__) // Marked obsolescent.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_getconcurrency, int (*f)(void));
 #endif
   FUNCTION(pthread_getcpuclockid, int (*f)(pthread_t, clockid_t*));
@@ -140,38 +140,38 @@ static void pthread_h() {
   FUNCTION(pthread_join, int (*f)(pthread_t, void**));
   FUNCTION(pthread_key_create, int (*f)(pthread_key_t*, void (*)(void*)));
   FUNCTION(pthread_key_delete, int (*f)(pthread_key_t));
-#if !defined(__BIONIC__) // No robust mutexes on Android.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_mutex_consistent, int (*f)(pthread_mutex_t*));
 #endif
   FUNCTION(pthread_mutex_destroy, int (*f)(pthread_mutex_t*));
-#if !defined(__BIONIC__) // No robust mutexes on Android.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_mutex_getprioceiling, int (*f)(const pthread_mutex_t*, int*));
 #endif
   FUNCTION(pthread_mutex_init, int (*f)(pthread_mutex_t*, const pthread_mutexattr_t*));
   FUNCTION(pthread_mutex_lock, int (*f)(pthread_mutex_t*));
-#if !defined(__BIONIC__) // No robust mutexes on Android.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_mutex_setprioceiling, int (*f)(pthread_mutex_t*, int, int*));
 #endif
   FUNCTION(pthread_mutex_timedlock, int (*f)(pthread_mutex_t*, const struct timespec*));
   FUNCTION(pthread_mutex_trylock, int (*f)(pthread_mutex_t*));
   FUNCTION(pthread_mutex_unlock, int (*f)(pthread_mutex_t*));
   FUNCTION(pthread_mutexattr_destroy, int (*f)(pthread_mutexattr_t*));
-#if !defined(__BIONIC__) // No robust mutexes on Android.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_mutexattr_getprioceiling, int (*f)(const pthread_mutexattr_t*, int*));
 #endif
   FUNCTION(pthread_mutexattr_getprotocol, int (*f)(const pthread_mutexattr_t*, int*));
   FUNCTION(pthread_mutexattr_getpshared, int (*f)(const pthread_mutexattr_t*, int*));
-#if !defined(__BIONIC__) // No robust mutexes on Android.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_mutexattr_getrobust, int (*f)(const pthread_mutexattr_t*, int*));
 #endif
   FUNCTION(pthread_mutexattr_gettype, int (*f)(const pthread_mutexattr_t*, int*));
   FUNCTION(pthread_mutexattr_init, int (*f)(pthread_mutexattr_t*));
-#if !defined(__BIONIC__) // No robust mutexes on Android.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_mutexattr_setprioceiling, int (*f)(pthread_mutexattr_t*, int));
 #endif
   FUNCTION(pthread_mutexattr_setprotocol, int (*f)(pthread_mutexattr_t*, int));
   FUNCTION(pthread_mutexattr_setpshared, int (*f)(pthread_mutexattr_t*, int));
-#if !defined(__BIONIC__) // No robust mutexes on Android.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_mutexattr_setrobust, int (*f)(pthread_mutexattr_t*, int));
 #endif
   FUNCTION(pthread_mutexattr_settype, int (*f)(pthread_mutexattr_t*, int));
@@ -190,11 +190,11 @@ static void pthread_h() {
   FUNCTION(pthread_rwlockattr_init, int (*f)(pthread_rwlockattr_t*));
   FUNCTION(pthread_rwlockattr_setpshared, int (*f)(pthread_rwlockattr_t*, int));
   FUNCTION(pthread_self, pthread_t (*f)(void));
-#if !defined(__BIONIC__) // No thread cancellation on Android.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_setcancelstate, int (*f)(int, int*));
   FUNCTION(pthread_setcanceltype, int (*f)(int, int*));
 #endif
-#if !defined(__BIONIC__) // Marked obsolescent.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_setconcurrency, int (*f)(int));
 #endif
   FUNCTION(pthread_setschedparam, int (*f)(pthread_t, int, const struct sched_param*));
@@ -205,7 +205,7 @@ static void pthread_h() {
   FUNCTION(pthread_spin_lock, int (*f)(pthread_spinlock_t*));
   FUNCTION(pthread_spin_trylock, int (*f)(pthread_spinlock_t*));
   FUNCTION(pthread_spin_unlock, int (*f)(pthread_spinlock_t*));
-#if !defined(__BIONIC__) // No thread cancellation on Android.
+#if !defined(__BIONIC__)
   FUNCTION(pthread_testcancel, void (*f)(void));
 #endif
 
@@ -217,8 +217,6 @@ static void pthread_h() {
 #endif
 }
 
-// POSIX: "Inclusion of the <pthread.h> header shall make symbols defined in the
-// headers <sched.h> and <time.h> visible."
 
 #define DO_NOT_INCLUDE_SCHED_H
 #include "sched_h.c"

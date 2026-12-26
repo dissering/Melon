@@ -24,9 +24,6 @@ struct RobloxMouseLock {
   bool reports_current_position = false;
 };
 
-// Owns the JNI class references used by the exported NativeInputInterface and
-// NativeGLInterface entrypoints. Every operation acquires a thread-local JNIEnv
-// synchronously and rejects calls after Release.
 class RobloxInputNativeAdapter final {
  public:
   RobloxInputNativeAdapter(JniEnvironmentProvider environment,
@@ -101,9 +98,6 @@ class RobloxInputNativeAdapter final {
   bool initialized_ = false;
 };
 
-// Production owner used by the shared SDL event observer. Text input remains
-// fail-closed until gameActivity_showKeyboard supplies the real
-// focused TextBox handle required by nativePassText.
 class RobloxInputRuntime final {
  public:
   RobloxInputRuntime(JniEnvironmentProvider environment,
@@ -150,7 +144,7 @@ class RobloxInputRuntime final {
   bool logged_gamepad_ = false;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_INPUT_NATIVE_ADAPTER_H_
+#endif

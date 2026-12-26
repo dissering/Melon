@@ -32,9 +32,6 @@ extern const fs_path_config* __for_testing_only__android_dirs;
 extern const fs_path_config* __for_testing_only__android_files;
 extern bool (*__for_testing_only__fs_config_cmp)(bool, const char*, size_t, const char*, size_t);
 
-// Maximum entries in system/core/libcutils/fs_config.cpp:android_* before we
-// hit a nullptr termination, before we declare the list is just too big or
-// could be missing the nullptr.
 static constexpr size_t max_idx = 4096;
 
 static const struct fs_config_cmp_test {
@@ -43,7 +40,6 @@ static const struct fs_config_cmp_test {
     const char* path;
     bool match;
 } fs_config_cmp_tests[] = {
-        // clang-format off
     { true,  "system/lib",             "system/lib/hw",           true  },
     { true,  "vendor/lib",             "system/vendor/lib/hw",    true  },
     { true,  "system/vendor/lib",      "vendor/lib/hw",           false },
@@ -71,7 +67,6 @@ static const struct fs_config_cmp_test {
     { false, "foo/*/bar/*.so",         "foo/1/bar/2.so",          true  },
     { false, "foo/*/bar/*.so",         "foo/1/bar/2/3.so",        true  },
     { false, NULL,                     NULL,                      false },
-        // clang-format on
 };
 
 static bool check_unique(std::vector<const char*>& paths, const std::string& config_name,
@@ -83,7 +78,6 @@ static bool check_unique(std::vector<const char*>& paths, const std::string& con
     for (size_t idx = 0; idx < paths.size(); ++idx) {
         size_t second;
         std::string path(paths[idx]);
-        // check if there are multiple identical paths
         for (second = idx + 1; second < paths.size(); ++second) {
             if (path == paths[second]) {
                 GTEST_LOG_(ERROR) << "duplicate paths in " << config_name << ": " << paths[idx];
@@ -92,9 +86,7 @@ static bool check_unique(std::vector<const char*>& paths, const std::string& con
             }
         }
 
-        // check if path is <partition>/
         if (android::base::StartsWith(path, prefix)) {
-            // rebuild path to be system/<partition>/... to check for alias
             path = alternate + path.substr(prefix.size());
             for (second = 0; second < paths.size(); ++second) {
                 if (path == paths[second]) {
@@ -108,9 +100,7 @@ static bool check_unique(std::vector<const char*>& paths, const std::string& con
             continue;
         }
 
-        // check if path is system/<partition>/
         if (android::base::StartsWith(path, alternate)) {
-            // rebuild path to be <partition>/... to check for alias
             path = prefix + path.substr(alternate.size());
             for (second = 0; second < paths.size(); ++second) {
                 if (path == paths[second]) break;

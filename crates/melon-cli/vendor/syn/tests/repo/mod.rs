@@ -15,13 +15,10 @@ use std::path::{Path, PathBuf};
 use tar::Archive;
 use walkdir::{DirEntry, WalkDir};
 
-// nightly-2026-07-18
 const REVISION: &str = "b6839f4d0e2bd63b960bbff8619c6fdea27d81e5";
 
 #[rustfmt::skip]
 static EXCLUDE_FILES: &[&str] = &[
-    // TODO: unsafe fields: `struct S { unsafe field: T }`
-    // https://github.com/dtolnay/syn/issues/1792
     "src/tools/clippy/tests/ui/derive.rs",
     "src/tools/clippy/tests/ui/doc_unsafe.rs",
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/record_field_list.rs",
@@ -30,16 +27,12 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/unsafe-binders/unsafe-binders-debuginfo.rs",
     "tests/ui/unsafe-fields/auxiliary/unsafe-fields-crate-dep.rs",
 
-    // TODO: guard patterns: `match expr { (A if f()) | (B if g()) => {} }`
-    // https://github.com/dtolnay/syn/issues/1793
     "src/tools/rustfmt/tests/target/guard_patterns.rs",
     "tests/ui/lint/unused/unused_parens/parens-around-guard-patterns-not-unused.rs",
     "tests/ui/pattern/rfc-3637-guard-patterns/liveness-ice-issue-146445.rs",
     "tests/ui/pattern/rfc-3637-guard-patterns/only-gather-locals-once.rs",
     "tests/ui/reachable/guard_read_for_never.rs",
 
-    // TODO: final associated functions: `final fn`
-    // https://github.com/dtolnay/syn/issues/1981
     "library/core/src/clone.rs",
     "library/core/src/io/size_hint.rs",
     "src/tools/rustfmt/tests/target/final-kw.rs",
@@ -47,8 +40,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/traits/final/dyn-compat.rs",
     "tests/ui/traits/final/works.rs",
 
-    // TODO: return type notation: `where T: Trait<method(): Send>` and `where T::method(..): Send`
-    // https://github.com/dtolnay/syn/issues/1434
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/return_type_syntax_in_path.rs",
     "src/tools/rustfmt/tests/target/return-type-notation.rs",
     "tests/rustdoc-html/jump-to-def/assoc-items-extra.rs",
@@ -72,8 +63,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/borrowck/alias-liveness/rtn-static.rs",
     "tests/ui/feature-gates/feature-gate-return_type_notation.rs",
 
-    // TODO: gen blocks and functions
-    // https://github.com/dtolnay/syn/issues/1526
     "compiler/rustc_codegen_cranelift/example/gen_block_iterate.rs",
     "compiler/rustc_hir_analysis/src/collect/resolve_bound_vars.rs",
     "compiler/rustc_metadata/src/rmeta/decoder.rs",
@@ -95,8 +84,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/higher-ranked/builtin-closure-like-bounds.rs",
     "tests/ui/sanitizer/cfi/coroutine.rs",
 
-    // TODO: coroutines (static closure)
-    // https://github.com/dtolnay/syn/issues/2019
     "src/tools/clippy/tests/ui/redundant_locals.rs",
     "src/tools/miri/tests/fail/coroutine-pinned-moved.rs",
     "src/tools/miri/tests/pass/stacked_borrows/coroutine-self-referential.rs",
@@ -117,8 +104,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/coroutine/static-reference-across-yield.rs",
     "tests/ui/expr/weird-exprs.rs",
 
-    // TODO: `!` as a pattern
-    // https://github.com/dtolnay/syn/issues/1546
     "tests/mir-opt/building/match/never_patterns.rs",
     "tests/pretty/never-pattern.rs",
     "tests/ui/reachable/never-pattern-closure-param-array.rs",
@@ -126,8 +111,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/rfcs/rfc-0000-never_patterns/diverges.rs",
     "tests/ui/rfcs/rfc-0000-never_patterns/use-bindings.rs",
 
-    // TODO: async trait bounds: `impl async Fn()`
-    // https://github.com/dtolnay/syn/issues/1628
     "src/tools/miri/tests/pass/async-closure-captures.rs",
     "src/tools/miri/tests/pass/async-closure-drop.rs",
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/async_trait_bound.rs",
@@ -164,14 +147,10 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/async-await/async-fn/project.rs",
     "tests/ui/async-await/async-fn/sugar.rs",
 
-    // TODO: mutable by-reference bindings (mut ref)
-    // https://github.com/dtolnay/syn/issues/1629
     "src/tools/rustfmt/tests/source/mut_ref.rs",
     "src/tools/rustfmt/tests/target/mut_ref.rs",
     "tests/ui/mut/mut-ref.rs",
 
-    // TODO: postfix match
-    // https://github.com/dtolnay/syn/issues/1630
     "src/tools/clippy/tests/ui/unnecessary_semicolon.rs",
     "src/tools/rustfmt/tests/source/postfix-match/pf-match.rs",
     "src/tools/rustfmt/tests/target/postfix-match/pf-match.rs",
@@ -180,13 +159,9 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/match/postfix-match/pf-match-chain.rs",
     "tests/ui/match/postfix-match/postfix-match.rs",
 
-    // TODO: postfix yield
-    // https://github.com/dtolnay/syn/issues/1890
     "tests/pretty/postfix-yield.rs",
     "tests/ui/coroutine/postfix-yield.rs",
 
-    // TODO: delegation: `reuse Trait::bar { Box::new(self.0) }`
-    // https://github.com/dtolnay/syn/issues/1580
     "src/tools/rustfmt/tests/target/issue_6513.rs",
     "tests/incremental/delegation-ice-155729.rs",
     "tests/pretty/delegation/delegation.rs",
@@ -241,19 +216,13 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/delegation/self-mapping-arguments.rs",
     "tests/ui/delegation/target-expression-removal-pass.rs",
 
-    // TODO: for await
-    // https://github.com/dtolnay/syn/issues/1631
     "tests/ui/async-await/for-await-2015.rs",
     "tests/ui/async-await/for-await-passthrough.rs",
     "tests/ui/async-await/for-await.rs",
 
-    // TODO: unparenthesized half-open range pattern inside slice pattern: `[1..]`
-    // https://github.com/dtolnay/syn/issues/1769
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/range_pat.rs",
     "tests/ui/consts/miri_unleashed/const_refers_to_static_cross_crate.rs",
 
-    // TODO: pinned type sugar: `&pin const Self`
-    // https://github.com/dtolnay/syn/issues/1770
     "src/tools/rustfmt/tests/source/pin_sugar.rs",
     "src/tools/rustfmt/tests/target/pin_sugar.rs",
     "tests/pretty/pin-ergonomics-hir.rs",
@@ -267,15 +236,11 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/pin-ergonomics/sugar.rs",
     "tests/ui/pin-ergonomics/user-type-projection.rs",
 
-    // TODO: super let
-    // https://github.com/dtolnay/syn/issues/1889
     "library/std/src/macros/tests.rs",
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/let_stmt.rs",
     "tests/ui/drop/if-let-super-let.rs",
     "tests/ui/drop/super-let-tail-expr-drop-order.rs",
 
-    // TODO: "ergonomic clones": `f(obj.use)`, `thread::spawn(use || f(obj))`, `async use`
-    // https://github.com/dtolnay/syn/issues/1802
     "src/tools/clippy/tests/ui/redundant_closure_call_early.rs",
     "src/tools/clippy/tests/ui/redundant_closure_call_fixable.rs",
     "src/tools/rustfmt/tests/source/ergonomic_clones.rs",
@@ -292,8 +257,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/ergonomic-clones/dotuse/basic.rs",
     "tests/ui/ergonomic-clones/dotuse/block.rs",
 
-    // TODO: move expression
-    // https://github.com/dtolnay/syn/issues/1983
     "tests/ui/move-expr/borrow-only.rs",
     "tests/ui/move-expr/copy-type.rs",
     "tests/ui/move-expr/name-resolution.rs",
@@ -302,15 +265,11 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/move-expr/parse-ambiguity.rs",
     "tests/ui/move-expr/plain-closure.rs",
 
-    // TODO: contracts
-    // https://github.com/dtolnay/syn/issues/1892
     "tests/ui/contracts/internal_machinery/contract-ast-extensions-nest.rs",
     "tests/ui/contracts/internal_machinery/contract-ast-extensions-tail.rs",
     "tests/ui/contracts/internal_machinery/contracts-lowering-ensures-is-not-inherited-when-nesting.rs",
     "tests/ui/contracts/internal_machinery/contracts-lowering-requires-is-not-inherited-when-nesting.rs",
 
-    // TODO: frontmatter
-    // https://github.com/dtolnay/syn/issues/1893
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/frontmatter.rs",
     "src/tools/rustfmt/tests/source/frontmatter_compact.rs",
     "src/tools/rustfmt/tests/source/frontmatter_escaped.rs",
@@ -336,8 +295,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/include-macros/auxiliary/shebang-expr.rs",
     "tests/ui/unpretty/frontmatter.rs",
 
-    // TODO: `type const` associated items
-    // https://github.com/dtolnay/syn/issues/1984
     "src/tools/clippy/tests/ui/crashes/mgca-16691.rs",
     "src/tools/clippy/tests/ui/trait_duplication_in_bounds_assoc_const_eq.rs",
     "src/tools/rustfmt/tests/source/direct_const_arg.rs",
@@ -389,13 +346,9 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/supertrait-shadowing/out-of-scope.rs",
     "tests/ui/supertrait-shadowing/type-dependent.rs",
 
-    // TODO: const block in path argument: `T: Trait<const { ... }>`
-    // https://github.com/dtolnay/syn/issues/1985
     "tests/ui/const-generics/mgca/higher-ranked-lts-good.rs",
     "tests/ui/traits/associated_type_bound/generic-const-args-default.rs",
 
-    // TODO: item-level const blocks
-    // https://github.com/dtolnay/syn/issues/1986
     "src/tools/rustfmt/tests/source/const-block-items.rs",
     "src/tools/rustfmt/tests/target/const-block-items.rs",
     "tests/ui/consts/const-block-items/assert-pass.rs",
@@ -404,51 +357,38 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/parser/const-block-items/mod-in-fn.rs",
     "tests/ui/parser/const-block-items/pub.rs",
 
-    // TODO: mut-restricted fields
-    // https://github.com/dtolnay/syn/issues/1987
     "src/tools/rustfmt/tests/source/mut-restriction.rs",
     "src/tools/rustfmt/tests/target/mut-restriction.rs",
     "tests/pretty/hir-mut-restriction.rs",
     "tests/ui/mut-restriction/auxiliary/external-mut-restriction.rs",
 
-    // TODO: heterogeneous try-blocks: `try bikeshed Option<_>`
-    // https://github.com/dtolnay/syn/issues/1988
     "src/tools/rustfmt/tests/source/try_blocks_heterogeneous.rs",
     "src/tools/rustfmt/tests/target/try_blocks_heterogeneous.rs",
     "tests/pretty/try-blocks.rs",
     "tests/ui/try-block/try-block-heterogeneous.rs",
 
-    // TODO: `|| .. .method()`
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/closure_range_method_call.rs",
     "src/tools/rustfmt/tests/source/issue-4808.rs",
 
-    // Compile-fail expr parameter in const generic position: `f::<1 + 2>()`
     "tests/ui/const-generics/early/closing-args-token.rs",
     "tests/ui/const-generics/early/const-expression-parameter.rs",
 
-    // Compile-fail variadics in not the last position of a function parameter list
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/fn_def_param.rs",
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/param_list_vararg.rs",
     "tests/ui/parser/variadic-ffi-syntactic-pass.rs",
 
-    // Need at least one trait in impl Trait, no such type as impl 'static
     "tests/ui/type-alias-impl-trait/generic_type_does_not_live_long_enough.rs",
 
-    // Negative polarity trait bound: `where T: !Copy`
     "src/tools/rustfmt/tests/target/negative-bounds.rs",
     "tests/ui/traits/negative-bounds/supertrait.rs",
 
-    // Outdated const impl syntax: `impl const Trait for Type`
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/impl_item_const.rs",
     "src/tools/rust-analyzer/crates/test-utils/src/minicore.rs",
 
-    // Const impl that is not a trait impl: `impl ~const T {}`
     "tests/ui/traits/const-traits/syntax.rs",
 
-    // Lifetimes and types out of order in angle bracketed path arguments
     "tests/ui/parser/constraints-before-generic-args-syntactic-pass.rs",
 
-    // Deprecated anonymous parameter syntax in traits
     "src/tools/rustfmt/tests/source/trait.rs",
     "src/tools/rustfmt/tests/target/trait.rs",
     "tests/pretty/hir-fn-params.rs",
@@ -459,7 +399,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/proc-macro/trait-fn-args-2015.rs",
     "tests/ui/trait-bounds/anonymous-parameters-13775.rs",
 
-    // Deprecated where-clause location
     "src/tools/rustfmt/tests/source/issue_4257.rs",
     "src/tools/rustfmt/tests/source/issue_4911.rs",
     "src/tools/rustfmt/tests/target/issue_4257.rs",
@@ -467,13 +406,11 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/pretty/gat-bounds.rs",
     "tests/ui/where-clauses/cfg-attr-issue-138010-1.rs",
 
-    // Dual where-clauses on the same type alias.
     "src/tools/rustfmt/tests/source/type-alias-where-clauses-with-comments.rs",
     "src/tools/rustfmt/tests/source/type-alias-where-clauses.rs",
     "src/tools/rustfmt/tests/target/type-alias-where-clauses-with-comments.rs",
     "src/tools/rustfmt/tests/target/type-alias-where-clauses.rs",
 
-    // Deprecated trait object syntax with parenthesized generic arguments and no dyn keyword
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/path_fn_trait_args.rs",
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/typepathfn_with_coloncolon.rs",
     "src/tools/rustfmt/tests/source/attrib.rs",
@@ -506,7 +443,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/lifetimes/bare-trait-object.rs",
     "tests/ui/parser/bounds-obj-parens.rs",
 
-    // Various extensions to Rust syntax made up by rust-analyzer
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/asm_piece_attr.rs",
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/assoc_type_bound.rs",
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/const_param_default_path.rs",
@@ -541,7 +477,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "src/tools/rust-analyzer/crates/syntax/test_data/parser/validation/dangling_impl_reference.rs",
     "src/tools/rust-analyzer/crates/syntax/test_data/parser/validation/impl_trait_lifetime_only.rs",
 
-    // Placeholder syntax for "throw expressions"
     "compiler/rustc_expand/src/module.rs",
     "compiler/rustc_trait_selection/src/error_reporting/infer/need_type_info.rs",
     "src/tools/clippy/tests/ui/needless_return.rs",
@@ -551,8 +486,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/try-trait/yeet-for-option.rs",
     "tests/ui/try-trait/yeet-for-result.rs",
 
-    // Edition 2015 code using identifiers that are now keywords
-    // TODO: some of these we should probably parse
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/ok/dyn_trait_type_weak.rs",
     "src/tools/rustfmt/tests/source/configs/indent_style/block_call.rs",
     "src/tools/rustfmt/tests/source/configs/use_try_shorthand/false.rs",
@@ -573,10 +506,8 @@ static EXCLUDE_FILES: &[&str] = &[
     "tests/ui/parser/extern-crate-async.rs",
     "tests/ui/try-block/try-is-identifier-edition2015.rs",
 
-    // Excessive nesting
     "tests/ui/expr/if/expr-stack-overflow.rs",
 
-    // Testing tools on invalid syntax
     "src/tools/clippy/tests/ui/non_expressive_names_error_recovery.rs",
     "src/tools/rustfmt/tests/coverage/target/comments.rs",
     "src/tools/rustfmt/tests/parser/issue-4126/invalid.rs",
@@ -597,7 +528,6 @@ static EXCLUDE_FILES: &[&str] = &[
     "src/tools/rustfmt/tests/target/unsafe_extern_blocks.rs",
     "tests/ui/generics/issue-94432-garbage-ice.rs",
 
-    // Not actually test cases
     "tests/ui/lint/expansion-time-include.rs",
     "tests/ui/macros/auxiliary/macro-comma-support.rs",
     "tests/ui/macros/auxiliary/macro-include-items-expr.rs",
@@ -608,23 +538,17 @@ static EXCLUDE_FILES: &[&str] = &[
 
 #[rustfmt::skip]
 static EXCLUDE_DIRS: &[&str] = &[
-    // Inputs that intentionally do not parse
     "src/tools/rust-analyzer/crates/parser/test_data/parser/err",
     "src/tools/rust-analyzer/crates/parser/test_data/parser/inline/err",
 
-    // Inputs that lex but do not necessarily parse
     "src/tools/rust-analyzer/crates/parser/test_data/lexer",
 
-    // Inputs that used to crash rust-analyzer, but aren't necessarily supposed to parse
     "src/tools/rust-analyzer/crates/syntax/test_data/parser/fuzz-failures",
     "src/tools/rust-analyzer/crates/syntax/test_data/reparse/fuzz-failures",
 
-    // Inputs that crash rustc, making no claim about whether they are valid Rust
     "tests/crashes",
 ];
 
-// Directories in which a .stderr implies the corresponding .rs is not expected
-// to work.
 static UI_TEST_DIRS: &[&str] = &["tests/ui", "tests/rustdoc-ui"];
 
 pub fn for_each_rust_file(for_each: impl Fn(&Path) + Sync + Send) {

@@ -82,5 +82,5 @@ TEST(TestUtilsTest, CaptureStderr_smoke) {
   ASSERT_EQ("Only this will be captured.\n", cap.str());
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

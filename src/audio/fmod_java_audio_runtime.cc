@@ -128,7 +128,7 @@ class ScopedApiCall final {
   std::size_t* const active_calls_;
 };
 
-Status DefaultSinkFactory(void* /*factory_context*/, const PcmSpec& source_spec,
+Status DefaultSinkFactory(void*  , const PcmSpec& source_spec,
                           std::unique_ptr<AudioSink>* sink) {
   SdlAudioSinkOptions options;
   options.source_spec = source_spec;
@@ -137,8 +137,6 @@ Status DefaultSinkFactory(void* /*factory_context*/, const PcmSpec& source_spec,
 }
 
 bool IsFmodChannelCount(int channels) {
-  // Mirrors AudioDevice.fetchChannelConfigFromCount() from the APK. Android
-  // rejects every other value before constructing AudioTrack.
   return channels == 1 || channels == 2 || channels == 6 || channels == 8;
 }
 
@@ -147,8 +145,8 @@ bool SameSpec(const PcmSpec& left, const PcmSpec& right) {
          left.channels == right.channels && left.format == right.format;
 }
 
-void ReleaseOwnedBuffer(void* context, const void* /*data*/,
-                        std::size_t /*size_bytes*/) {
+void ReleaseOwnedBuffer(void* context, const void*  ,
+                        std::size_t  ) {
   auto* const slot = static_cast<BufferSlot*>(context);
   if (slot == nullptr || slot->device == nullptr) {
     return;
@@ -159,9 +157,6 @@ void ReleaseOwnedBuffer(void* context, const void* /*data*/,
   std::size_t released_bytes = 0;
   {
     std::lock_guard<std::mutex> lock(device->mutex);
-    // AudioSink promises exactly one callback after a successful Enqueue().
-    // Still ignore a callback in any other state so counters and pool
-    // ownership cannot underflow during shutdown diagnostics.
     if (slot->state != BufferSlotState::kPending) {
       return;
     }
@@ -217,9 +212,6 @@ Status CloseDevice(const std::shared_ptr<DeviceState>& device) {
     std::lock_guard<std::mutex> lock(device->mutex);
     device->closing = true;
   }
-  // A Write() may be sleeping at the bounded-capacity gate while retaining
-  // operation_mutex. Wake it before waiting for that mutex so shutdown cannot
-  // deadlock behind a producer whose queue will never gain capacity.
   device->capacity_cv.notify_all();
 
   std::lock_guard<std::mutex> operation_lock(device->operation_mutex);
@@ -243,7 +235,7 @@ Status CloseDevice(const std::shared_ptr<DeviceState>& device) {
   return Status::Ok();
 }
 
-}  // namespace
+}
 
 struct FmodJavaAudioRuntime::State {
   explicit State(FmodJavaAudioRuntimeOptions configured_options)
@@ -731,4 +723,4 @@ void FmodJavaAudioRuntime::Shutdown() {
   state->shutdown_cv.notify_all();
 }
 
-}  // namespace melon::audio
+}

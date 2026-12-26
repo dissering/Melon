@@ -14,41 +14,24 @@ use crate::op::BinOp;
 use crate::ty::ReturnType;
 use core::cmp::Ordering;
 
-// Reference: https://doc.rust-lang.org/reference/expressions.html#expression-precedence
 pub(crate) enum Precedence {
-    // return, break, closures
     Jump,
-    // = += -= *= /= %= &= |= ^= <<= >>=
     Assign,
-    // .. ..=
     Range,
-    // ||
     Or,
-    // &&
     And,
-    // let
     #[cfg(feature = "printing")]
     Let,
-    // == != < > <= >=
     Compare,
-    // |
     BitOr,
-    // ^
     BitXor,
-    // &
     BitAnd,
-    // << >>
     Shift,
-    // + -
     Sum,
-    // * / %
     Product,
-    // as
     Cast,
-    // unary - * ! & &mut
     #[cfg(feature = "printing")]
     Prefix,
-    // paths, loops, function calls, array indexing, field expressions, method calls
     #[cfg(feature = "printing")]
     Unambiguous,
 }

@@ -28,7 +28,6 @@ ref="${1:-${GITHUB_REF_NAME:-}}"
 version="${ref#v}"
 
 if [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  # Add the commit hash so every build has a unique version.
   commit="$(git rev-parse --short=7 HEAD 2>/dev/null || true)"
   if [[ -n "${commit}" ]]; then
     printf '%s+g%s\n' "${version}" "${commit}"

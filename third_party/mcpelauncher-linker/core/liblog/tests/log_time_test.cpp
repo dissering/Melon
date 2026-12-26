@@ -17,7 +17,6 @@
 #include <time.h>
 
 #include <gtest/gtest.h>
-// Test the APIs in this standalone include file
 #include <log/log_time.h>
 
 TEST(liblog, log_time) {

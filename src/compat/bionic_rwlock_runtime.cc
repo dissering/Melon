@@ -11,11 +11,6 @@
 
 namespace {
 
-// Bionic rwlock state word:
-//   bit 31     writer owns
-//   bits 30-2  reader count
-//   bit 1      pending writers
-//   bit 0      pending readers
 constexpr int kRwlockWriterFlag = 1 << 31;
 constexpr int kRwlockPendingWritersFlag = 1 << 1;
 constexpr int kRwlockPendingReadersFlag = 1 << 0;
@@ -82,12 +77,12 @@ int TryWrlock(pthread_rwlock_t* rwlock) {
   return EBUSY;
 }
 
-}  // namespace
+}
 
 extern "C" {
 
 int melon_bionic_pthread_rwlock_init(
-    pthread_rwlock_t* rwlock, const pthread_rwlockattr_t* /*attr*/) {
+    pthread_rwlock_t* rwlock, const pthread_rwlockattr_t*  ) {
   if (rwlock == nullptr ||
       reinterpret_cast<uintptr_t>(rwlock) < 4096) {
     return EINVAL;
@@ -191,4 +186,4 @@ int melon_bionic_pthread_rwlock_unlock(pthread_rwlock_t* rwlock) {
   return 0;
 }
 
-}  // extern "C"
+}

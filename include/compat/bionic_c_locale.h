@@ -7,9 +7,6 @@
 
 namespace melon::compat {
 
-// Android's libc reads and writes numbers in the C locale whatever the user's
-// language, and treats text as UTF-8. glibc follows the host locale, where a
-// comma decimal reads "0.2" as 0 (#79).
 inline locale_t BionicCLocale() noexcept {
   static const locale_t locale = [] {
     const locale_t utf8 = ::newlocale(LC_ALL_MASK, "C.UTF-8", nullptr);
@@ -18,7 +15,6 @@ inline locale_t BionicCLocale() noexcept {
   return locale;
 }
 
-// Keeps errno as the call inside the scope set it.
 class ScopedBionicCLocale {
  public:
   ScopedBionicCLocale() noexcept {
@@ -44,4 +40,4 @@ class ScopedBionicCLocale {
 
 }
 
-#endif  // MELON_COMPAT_BIONIC_C_LOCALE_H_
+#endif

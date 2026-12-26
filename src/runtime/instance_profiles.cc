@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Instance/account discovery and creation for the launcher lives in the
-// Rust instance-profiles crate (crates/instance-profiles); this file is
-// the thin C++ wrapper behind the header API.
 #include "runtime/instance_profiles.h"
 
 #include <string>
@@ -77,7 +74,7 @@ nlohmann::json ProfileToJson(const InstanceProfile& profile) {
           {"user_id", profile.user_id}};
 }
 
-}  // namespace
+}
 
 std::string ParseRobloxCookieIdentity(const std::string& cookie,
                                       std::string* user_id) {
@@ -163,5 +160,5 @@ bool SelectMelonInstance(const std::string& state_root, const std::string& name,
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

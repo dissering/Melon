@@ -38,5 +38,5 @@ void ClearJnivmPlatformWebCallbacks(void* context) {
   }
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

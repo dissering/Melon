@@ -1,6 +1,4 @@
 
-/* @(#)e_asin.c 1.3 95/01/18 */
-/* FreeBSD: head/lib/msun/src/e_asin.c 176451 2008-02-22 02:30:36Z das */
 /*
  * ====================================================
  * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -15,10 +13,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/*
- * See comments in e_asin.c.
- * Converted to long double by David Schultz <das@FreeBSD.ORG>.
- */
 
 #include <float.h>
 
@@ -39,14 +33,13 @@ asinl(long double x)
 	u.e = x;
 	expsign = u.xbits.expsign;
 	expt = expsign & 0x7fff;
-	if(expt >= BIAS) {		/* |x|>= 1 */
+	if(expt >= BIAS) {
 		if(expt==BIAS && ((u.bits.manh&~LDBL_NBIT)|u.bits.manl)==0)
-		    /* asin(1)=+-pi/2 with inexact */
 		    return x*pio2_hi+x*pio2_lo;	
-	    return (x-x)/(x-x);		/* asin(|x|>1) is NaN */   
-	} else if (expt<BIAS-1) {	/* |x|<0.5 */
-	    if(expt<ASIN_LINEAR) {	/* if |x| is small, asinl(x)=x */
-		if(huge+x>one) return x;/* return x with inexact if x!=0*/
+	    return (x-x)/(x-x);
+	} else if (expt<BIAS-1) {
+	    if(expt<ASIN_LINEAR) {
+		if(huge+x>one) return x;
 	    }
 	    t = x*x;
 	    p = P(t);
@@ -54,13 +47,12 @@ asinl(long double x)
 	    w = p/q;
 	    return x+x*w;
 	}
-	/* 1> |x|>= 0.5 */
 	w = one-fabsl(x);
 	t = w*0.5;
 	p = P(t);
 	q = Q(t);
 	s = sqrtl(t);
-	if(u.bits.manh>=THRESH) { 	/* if |x| is close to 1 */
+	if(u.bits.manh>=THRESH) {
 	    w = p/q;
 	    t = pio2_hi-(2.0*(s+s*w)-pio2_lo);
 	} else {

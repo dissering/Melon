@@ -26,8 +26,6 @@ THIS SOFTWARE.
 
 ****************************************************************/
 
-/* Please send bug reports to David M. Gay (dmg at acm dot org,
- * with " at " changed at "@" and " dot " changed to ".").	*/
 
 #include "gdtoaimp.h"
 
@@ -117,7 +115,7 @@ gethex( CONST char **sp, FPI *fpi, Long *exp, Bigint **bp, int sign)
 #endif
 		while(hexdig[*s])
 			s++;
-		}/*}*/
+		}
 	if (decpt)
 		e = -(((Long)(s-decpt)) << 2);
  pcheck:
@@ -129,7 +127,6 @@ gethex( CONST char **sp, FPI *fpi, Long *exp, Bigint **bp, int sign)
 		switch(*++s) {
 		  case '-':
 			esign = 1;
-			/* no break */
 		  case '+':
 			s++;
 		  }

@@ -28,18 +28,7 @@
 
 #include <cutils/sockets.h>
 
-// https://msdn.microsoft.com/en-us/library/windows/desktop/ms741549(v=vs.85).aspx
-// claims WSACleanup() should be called before program exit, but general
-// consensus seems to be that it hasn't actually been necessary for a long time,
-// likely since Windows 3.1. Additionally, trying to properly use WSACleanup()
-// can be extremely tricky and cause deadlock when using threads or atexit().
-//
-// Both adb (1) and Chrome (2) purposefully avoid WSACleanup() with no issues.
-// (1) https://android.googlesource.com/platform/system/core.git/+/master/adb/sysdeps_win32.cpp
-// (2) https://code.google.com/p/chromium/codesearch#chromium/src/net/base/winsock_init.cc
 bool initialize_windows_sockets() {
-    // There's no harm in calling WSAStartup() multiple times but no benefit
-    // either, we may as well skip it after the first.
     static bool init_success = false;
 
     if (!init_success) {
@@ -63,9 +52,6 @@ ssize_t socket_send_buffers(cutils_socket_t sock,
 
     WSABUF wsa_buffers[SOCKET_SEND_BUFFERS_MAX_BUFFERS];
     for (size_t i = 0; i < num_buffers; ++i) {
-        // It's safe to cast away const here; WSABUF declares non-const
-        // void* because it's used for both send and receive, but since
-        // we're only sending, the data won't be modified.
         wsa_buffers[i].buf =
                 reinterpret_cast<char*>(const_cast<void*>(buffers[i].data));
         wsa_buffers[i].len = buffers[i].length;

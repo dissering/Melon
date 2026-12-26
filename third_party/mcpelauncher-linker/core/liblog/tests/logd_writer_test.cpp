@@ -25,8 +25,6 @@
 using android::base::StringPrintf;
 using android::base::unique_fd;
 
-// logd_writer takes advantage of the fact that connect() can be called multiple times for a DGRAM
-// socket.  This tests for that behavior.
 TEST(liblog, multi_connect_dgram_socket) {
 #ifdef __ANDROID__
   if (getuid() != 0) {
@@ -50,10 +48,8 @@ TEST(liblog, multi_connect_dgram_socket) {
                                       sizeof(server_sockaddr))));
   };
 
-  // Open the server socket.
   open_server_socket();
 
-  // Open the client socket.
   auto client_socket =
       unique_fd{TEMP_FAILURE_RETRY(socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0))};
   ASSERT_TRUE(client_socket.ok());
@@ -64,7 +60,6 @@ TEST(liblog, multi_connect_dgram_socket) {
             TEMP_FAILURE_RETRY(connect(client_socket, reinterpret_cast<sockaddr*>(&client_sockaddr),
                                        sizeof(client_sockaddr))));
 
-  // Ensure that communication works.
   constexpr static char kSmoke[] = "smoke test";
   ssize_t smoke_len = sizeof(kSmoke);
   ASSERT_EQ(smoke_len, TEMP_FAILURE_RETRY(write(client_socket, kSmoke, sizeof(kSmoke))));
@@ -72,24 +67,19 @@ TEST(liblog, multi_connect_dgram_socket) {
   ASSERT_EQ(smoke_len, TEMP_FAILURE_RETRY(read(server_socket, read_buf, sizeof(read_buf))));
   ASSERT_STREQ(kSmoke, read_buf);
 
-  // Close the server socket.
   server_socket.reset();
   ASSERT_EQ(0, unlink(socket_path.c_str())) << strerror(errno);
 
-  // Ensure that write() from the client returns an error since the server is closed.
   ASSERT_EQ(-1, TEMP_FAILURE_RETRY(write(client_socket, kSmoke, sizeof(kSmoke))));
   ASSERT_EQ(errno, ECONNREFUSED) << strerror(errno);
 
-  // Open the server socket again.
   open_server_socket();
 
-  // Reconnect the same client socket.
   ASSERT_EQ(0,
             TEMP_FAILURE_RETRY(connect(client_socket, reinterpret_cast<sockaddr*>(&client_sockaddr),
                                        sizeof(client_sockaddr))))
       << strerror(errno);
 
-  // Ensure that communication works.
   ASSERT_EQ(smoke_len, TEMP_FAILURE_RETRY(write(client_socket, kSmoke, sizeof(kSmoke))));
   ASSERT_EQ(smoke_len, TEMP_FAILURE_RETRY(read(server_socket, read_buf, sizeof(read_buf))));
   ASSERT_STREQ(kSmoke, read_buf);

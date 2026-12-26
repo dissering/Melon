@@ -34,10 +34,6 @@
 
 BENCHMARK_MAIN();
 
-// enhanced version of LOG_FAILURE_RETRY to add support for EAGAIN and
-// non-syscall libs. Since we are benchmarking, or using this in the emergency
-// signal to stuff a terminating code, we do NOT want to introduce
-// a syscall or usleep on EAGAIN retry.
 #define LOG_FAILURE_RETRY(exp)                                           \
   ({                                                                     \
     typeof(exp) _rc;                                                     \
@@ -48,11 +44,6 @@ BENCHMARK_MAIN();
     _rc;                                                                 \
   })
 
-/*
- *	Measure the fastest rate we can reliabley stuff print messages into
- * the log at high pressure. Expect this to be less than double the process
- * wakeup time (2ms?)
- */
 static void BM_log_maximum_retry(benchmark::State& state) {
   while (state.KeepRunning()) {
     LOG_FAILURE_RETRY(__android_log_print(ANDROID_LOG_INFO, "BM_log_maximum_retry", "%" PRIu64,
@@ -61,11 +52,6 @@ static void BM_log_maximum_retry(benchmark::State& state) {
 }
 BENCHMARK(BM_log_maximum_retry);
 
-/*
- *	Measure the fastest rate we can stuff print messages into the log
- * at high pressure. Expect this to be less than double the process wakeup
- * time (2ms?)
- */
 static void BM_log_maximum(benchmark::State& state) {
   while (state.KeepRunning()) {
     __android_log_print(ANDROID_LOG_INFO, "BM_log_maximum", "%" PRIu64, state.iterations());
@@ -73,17 +59,6 @@ static void BM_log_maximum(benchmark::State& state) {
 }
 BENCHMARK(BM_log_maximum);
 
-/*
- *	Measure the time it takes to collect the time using
- * discrete acquisition (state.PauseTiming() to state.ResumeTiming())
- * under light load. Expect this to be a syscall period (2us) or
- * data read time if zero-syscall.
- *
- * vdso support in the kernel and the library can allow
- * clock_gettime to be zero-syscall, but there there does remain some
- * benchmarking overhead to pause and resume; assumptions are both are
- * covered.
- */
 static void BM_clock_overhead(benchmark::State& state) {
   while (state.KeepRunning()) {
     state.PauseTiming();
@@ -151,9 +126,6 @@ static void BM_time_time(benchmark::State& state) {
 }
 BENCHMARK(BM_time_time);
 
-/*
- * Measure the time it takes to submit the android logging data to pstore
- */
 static void BM_pmsg_short(benchmark::State& state) {
   int pstore_fd = TEMP_FAILURE_RETRY(open("/dev/pmsg0", O_WRONLY | O_CLOEXEC));
   if (pstore_fd < 0) {
@@ -161,25 +133,6 @@ static void BM_pmsg_short(benchmark::State& state) {
     return;
   }
 
-  /*
-   *  struct {
-   *      // what we provide to pstore
-   *      android_pmsg_log_header_t pmsg_header;
-   *      // what we provide to socket
-   *      android_log_header_t header;
-   *      // caller provides
-   *      union {
-   *          struct {
-   *              char     prio;
-   *              char     payload[];
-   *          } string;
-   *          struct {
-   *              uint32_t tag
-   *              char     payload[];
-   *          } binary;
-   *      };
-   *  };
-   */
 
   struct timespec ts;
   clock_gettime(android_log_clockid(), &ts);
@@ -226,10 +179,6 @@ static void BM_pmsg_short(benchmark::State& state) {
 }
 BENCHMARK(BM_pmsg_short);
 
-/*
- * Measure the time it takes to submit the android logging data to pstore
- * best case aligned single block.
- */
 static void BM_pmsg_short_aligned(benchmark::State& state) {
   int pstore_fd = TEMP_FAILURE_RETRY(open("/dev/pmsg0", O_WRONLY | O_CLOEXEC));
   if (pstore_fd < 0) {
@@ -237,25 +186,6 @@ static void BM_pmsg_short_aligned(benchmark::State& state) {
     return;
   }
 
-  /*
-   *  struct {
-   *      // what we provide to pstore
-   *      android_pmsg_log_header_t pmsg_header;
-   *      // what we provide to socket
-   *      android_log_header_t header;
-   *      // caller provides
-   *      union {
-   *          struct {
-   *              char     prio;
-   *              char     payload[];
-   *          } string;
-   *          struct {
-   *              uint32_t tag
-   *              char     payload[];
-   *          } binary;
-   *      };
-   *  };
-   */
 
   struct timespec ts;
   clock_gettime(android_log_clockid(), &ts);
@@ -301,10 +231,6 @@ static void BM_pmsg_short_aligned(benchmark::State& state) {
 }
 BENCHMARK(BM_pmsg_short_aligned);
 
-/*
- * Measure the time it takes to submit the android logging data to pstore
- * best case aligned single block.
- */
 static void BM_pmsg_short_unaligned1(benchmark::State& state) {
   int pstore_fd = TEMP_FAILURE_RETRY(open("/dev/pmsg0", O_WRONLY | O_CLOEXEC));
   if (pstore_fd < 0) {
@@ -312,25 +238,6 @@ static void BM_pmsg_short_unaligned1(benchmark::State& state) {
     return;
   }
 
-  /*
-   *  struct {
-   *      // what we provide to pstore
-   *      android_pmsg_log_header_t pmsg_header;
-   *      // what we provide to socket
-   *      android_log_header_t header;
-   *      // caller provides
-   *      union {
-   *          struct {
-   *              char     prio;
-   *              char     payload[];
-   *          } string;
-   *          struct {
-   *              uint32_t tag
-   *              char     payload[];
-   *          } binary;
-   *      };
-   *  };
-   */
 
   struct timespec ts;
   clock_gettime(android_log_clockid(), &ts);
@@ -376,10 +283,6 @@ static void BM_pmsg_short_unaligned1(benchmark::State& state) {
 }
 BENCHMARK(BM_pmsg_short_unaligned1);
 
-/*
- * Measure the time it takes to submit the android logging data to pstore
- * best case aligned single block.
- */
 static void BM_pmsg_long_aligned(benchmark::State& state) {
   int pstore_fd = TEMP_FAILURE_RETRY(open("/dev/pmsg0", O_WRONLY | O_CLOEXEC));
   if (pstore_fd < 0) {
@@ -387,25 +290,6 @@ static void BM_pmsg_long_aligned(benchmark::State& state) {
     return;
   }
 
-  /*
-   *  struct {
-   *      // what we provide to pstore
-   *      android_pmsg_log_header_t pmsg_header;
-   *      // what we provide to socket
-   *      android_log_header_t header;
-   *      // caller provides
-   *      union {
-   *          struct {
-   *              char     prio;
-   *              char     payload[];
-   *          } string;
-   *          struct {
-   *              uint32_t tag
-   *              char     payload[];
-   *          } binary;
-   *      };
-   *  };
-   */
 
   struct timespec ts;
   clock_gettime(android_log_clockid(), &ts);
@@ -449,10 +333,6 @@ static void BM_pmsg_long_aligned(benchmark::State& state) {
 }
 BENCHMARK(BM_pmsg_long_aligned);
 
-/*
- * Measure the time it takes to submit the android logging data to pstore
- * best case aligned single block.
- */
 static void BM_pmsg_long_unaligned1(benchmark::State& state) {
   int pstore_fd = TEMP_FAILURE_RETRY(open("/dev/pmsg0", O_WRONLY | O_CLOEXEC));
   if (pstore_fd < 0) {
@@ -460,25 +340,6 @@ static void BM_pmsg_long_unaligned1(benchmark::State& state) {
     return;
   }
 
-  /*
-   *  struct {
-   *      // what we provide to pstore
-   *      android_pmsg_log_header_t pmsg_header;
-   *      // what we provide to socket
-   *      android_log_header_t header;
-   *      // caller provides
-   *      union {
-   *          struct {
-   *              char     prio;
-   *              char     payload[];
-   *          } string;
-   *          struct {
-   *              uint32_t tag
-   *              char     payload[];
-   *          } binary;
-   *      };
-   *  };
-   */
 
   struct timespec ts;
   clock_gettime(android_log_clockid(), &ts);
@@ -522,12 +383,6 @@ static void BM_pmsg_long_unaligned1(benchmark::State& state) {
 }
 BENCHMARK(BM_pmsg_long_unaligned1);
 
-/*
- *	Measure the time it takes to form sprintf plus time using
- * discrete acquisition under light load. Expect this to be a syscall period
- * (2us) or sprintf time if zero-syscall time.
- */
-/* helper function */
 static void test_print(const char* fmt, ...) {
   va_list ap;
   char buf[1024];
@@ -537,10 +392,9 @@ static void test_print(const char* fmt, ...) {
   va_end(ap);
 }
 
-#define logd_yield() sched_yield()  // allow logd to catch up
-#define logd_sleep() usleep(50)     // really allow logd to catch up
+#define logd_yield() sched_yield()
+#define logd_sleep() usleep(50)
 
-/* performance test */
 static void BM_sprintf_overhead(benchmark::State& state) {
   while (state.KeepRunning()) {
     test_print("BM_sprintf_overhead:%" PRIu64, state.iterations());
@@ -551,11 +405,6 @@ static void BM_sprintf_overhead(benchmark::State& state) {
 }
 BENCHMARK(BM_sprintf_overhead);
 
-/*
- *	Measure the time it takes to submit the android printing logging call
- * using discrete acquisition discrete acquisition under light load. Expect
- * this to be a dozen or so syscall periods (40us) plus time to run *printf
- */
 static void BM_log_print_overhead(benchmark::State& state) {
   while (state.KeepRunning()) {
     __android_log_print(ANDROID_LOG_INFO, "BM_log_overhead", "%" PRIu64, state.iterations());
@@ -566,14 +415,8 @@ static void BM_log_print_overhead(benchmark::State& state) {
 }
 BENCHMARK(BM_log_print_overhead);
 
-/*
- *	Measure the time it takes to submit the android event logging call
- * using discrete acquisition under light load. Expect this to be a long path
- * to logger to convert the unknown tag (0) into a tagname (less than 200us).
- */
 static void BM_log_event_overhead(benchmark::State& state) {
   for (int64_t i = 0; state.KeepRunning(); ++i) {
-    // log tag number 0 is not known, nor shall it ever be known
     __android_log_btwrite(0, EVENT_TYPE_LONG, &i, sizeof(i));
     state.PauseTiming();
     logd_yield();
@@ -582,19 +425,8 @@ static void BM_log_event_overhead(benchmark::State& state) {
 }
 BENCHMARK(BM_log_event_overhead);
 
-/*
- *	Measure the time it takes to submit the android event logging call
- * using discrete acquisition under light load with a known logtag.  Expect
- * this to be a dozen or so syscall periods (less than 40us)
- */
 static void BM_log_event_overhead_42(benchmark::State& state) {
   for (int64_t i = 0; state.KeepRunning(); ++i) {
-    // In system/core/logcat/event.logtags:
-    // # These are used for testing, do not modify without updating
-    // # tests/framework-tests/src/android/util/EventLogFunctionalTest.java.
-    // # system/core/liblog/tests/liblog_benchmark.cpp
-    // # system/core/liblog/tests/liblog_test.cpp
-    // 42    answer (to life the universe etc|3)
     __android_log_btwrite(42, EVENT_TYPE_LONG, &i, sizeof(i));
     state.PauseTiming();
     logd_yield();
@@ -603,10 +435,6 @@ static void BM_log_event_overhead_42(benchmark::State& state) {
 }
 BENCHMARK(BM_log_event_overhead_42);
 
-/*
- *	Measure the time it takes to submit the android event logging call
- * using discrete acquisition under very-light load (<1% CPU utilization).
- */
 static void BM_log_light_overhead(benchmark::State& state) {
   for (int64_t i = 0; state.KeepRunning(); ++i) {
     __android_log_btwrite(0, EVENT_TYPE_LONG, &i, sizeof(i));
@@ -617,7 +445,7 @@ static void BM_log_light_overhead(benchmark::State& state) {
 }
 BENCHMARK(BM_log_light_overhead);
 
-static void caught_latency(int /*signum*/) {
+static void caught_latency(int  ) {
   unsigned long long v = 0xDEADBEEFA55A5AA5ULL;
 
   LOG_FAILURE_RETRY(__android_log_btwrite(0, EVENT_TYPE_LONG, &v, sizeof(v)));
@@ -637,13 +465,6 @@ static unsigned long long caught_convert(char* cp) {
 
 static const int alarm_time = 3;
 
-/*
- *	Measure the time it takes for the logd posting call to acquire the
- * timestamp to place into the internal record.  Expect this to be less than
- * 4 syscalls (3us).  This test uses manual injection of timing because it is
- * comparing the timestamp at send, and then picking up the corresponding log
- * end-to-end long path from logd to see what actual timestamp was submitted.
- */
 static void BM_log_latency(benchmark::State& state) {
   pid_t pid = getpid();
 
@@ -659,7 +480,7 @@ static void BM_log_latency(benchmark::State& state) {
   alarm(alarm_time);
 
   for (size_t j = 0; state.KeepRunning() && j < 10 * state.iterations(); ++j) {
-  retry:  // We allow transitory errors (logd overloaded) to be retried.
+  retry:
     log_time ts;
     LOG_FAILURE_RETRY((ts = log_time(CLOCK_REALTIME),
                        android_btWriteLog(0, EVENT_TYPE_LONG, &ts, sizeof(ts))));
@@ -705,20 +526,14 @@ static void BM_log_latency(benchmark::State& state) {
 
   android_logger_list_free(logger_list);
 }
-// Default gets out of hand for this test, so we set a reasonable number of
-// iterations for a timely result.
 BENCHMARK(BM_log_latency)->UseManualTime()->Iterations(200);
 
-static void caught_delay(int /*signum*/) {
+static void caught_delay(int  ) {
   unsigned long long v = 0xDEADBEEFA55A5AA6ULL;
 
   LOG_FAILURE_RETRY(__android_log_btwrite(0, EVENT_TYPE_LONG, &v, sizeof(v)));
 }
 
-/*
- *	Measure the time it takes for the logd posting call to make it into
- * the logs. Expect this to be less than double the process wakeup time (2ms).
- */
 static void BM_log_delay(benchmark::State& state) {
   pid_t pid = getpid();
 
@@ -778,9 +593,6 @@ static void BM_log_delay(benchmark::State& state) {
 }
 BENCHMARK(BM_log_delay);
 
-/*
- *	Measure the time it takes for __android_log_is_loggable.
- */
 static void BM_is_loggable(benchmark::State& state) {
   static const char logd[] = "logd";
 
@@ -791,9 +603,6 @@ static void BM_is_loggable(benchmark::State& state) {
 }
 BENCHMARK(BM_is_loggable);
 
-/*
- *	Measure the time it takes for android_log_clockid.
- */
 static void BM_clockid(benchmark::State& state) {
   while (state.KeepRunning()) {
     android_log_clockid();
@@ -801,9 +610,6 @@ static void BM_clockid(benchmark::State& state) {
 }
 BENCHMARK(BM_clockid);
 
-/*
- *	Measure the time it takes for __android_log_security.
- */
 static void BM_security(benchmark::State& state) {
   while (state.KeepRunning()) {
     __android_log_security();
@@ -811,7 +617,6 @@ static void BM_security(benchmark::State& state) {
 }
 BENCHMARK(BM_security);
 
-// Keep maps around for multiple iterations
 static std::unordered_set<uint32_t> set;
 static EventTagMap* map;
 
@@ -832,9 +637,6 @@ static bool prechargeEventMap() {
   return true;
 }
 
-/*
- *	Measure the time it takes for android_lookupEventTag_len
- */
 static void BM_lookupEventTag(benchmark::State& state) {
   prechargeEventMap();
 
@@ -849,9 +651,6 @@ static void BM_lookupEventTag(benchmark::State& state) {
 }
 BENCHMARK(BM_lookupEventTag);
 
-/*
- *	Measure the time it takes for android_lookupEventTag_len
- */
 static uint32_t notTag = 1;
 
 static void BM_lookupEventTag_NOT(benchmark::State& state) {
@@ -872,9 +671,6 @@ static void BM_lookupEventTag_NOT(benchmark::State& state) {
 }
 BENCHMARK(BM_lookupEventTag_NOT);
 
-/*
- *	Measure the time it takes for android_lookupEventFormat_len
- */
 static void BM_lookupEventFormat(benchmark::State& state) {
   prechargeEventMap();
 
@@ -889,9 +685,6 @@ static void BM_lookupEventFormat(benchmark::State& state) {
 }
 BENCHMARK(BM_lookupEventFormat);
 
-/*
- *	Measure the time it takes for android_lookupEventTagNum plus above
- */
 static void BM_lookupEventTagNum(benchmark::State& state) {
   prechargeEventMap();
 
@@ -913,7 +706,6 @@ static void BM_lookupEventTagNum(benchmark::State& state) {
 }
 BENCHMARK(BM_lookupEventTagNum);
 
-// Must be functionally identical to liblog internal SendLogdControlMessage()
 static void send_to_control(char* buf, size_t len) {
   int sock =
       socket_local_client("logd", ANDROID_SOCKET_NAMESPACE_RESERVED, SOCK_STREAM | SOCK_CLOEXEC);
@@ -946,7 +738,6 @@ static void BM_lookupEventTagNum_logd_new(benchmark::State& state) {
   fprintf(stderr,
           "WARNING: "
           "This test can cause logd to grow in size and hit DOS limiter\n");
-  // Make copies
   static const char empty_event_log_tags[] = "# content owned by logd\n";
   static const char dev_event_log_tags_path[] = "/dev/event-log-tags";
   std::string dev_event_log_tags;
@@ -977,7 +768,6 @@ static void BM_lookupEventTagNum_logd_new(benchmark::State& state) {
     state.PauseTiming();
   }
 
-  // Restore copies (logd still know about them, until crash or reboot)
   if (dev_event_log_tags.length() &&
       !android::base::WriteStringToFile(dev_event_log_tags,
                                         dev_event_log_tags_path)) {

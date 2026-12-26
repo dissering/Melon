@@ -1,4 +1,3 @@
-/*	$OpenBSD: open_memstream.c,v 1.6 2015/08/31 02:53:57 guenther Exp $	*/
 
 /*
  * Copyright (c) 2011 Martin Pieuchot <mpi@openbsd.org>
@@ -27,12 +26,12 @@
 #define	MINIMUM(a, b)	(((a) < (b)) ? (a) : (b))
 
 struct state {
-	char		 *string;	/* actual stream */
-	char		**pbuf;		/* point to the stream */
-	size_t		 *psize;	/* point to min(pos, len) */
-	size_t		  pos;		/* current position */
-	size_t		  size;		/* number of allocated char */
-	size_t		  len;		/* length of the data */
+	char		 *string;
+	char		**pbuf;
+	size_t		 *psize;
+	size_t		  pos;
+	size_t		  size;
+	size_t		  len;
 };
 
 static int
@@ -45,7 +44,6 @@ memstream_write(void *v, const char *b, int l)
 	end = (st->pos + l);
 
 	if (end >= st->size) {
-		/* 1.6 is (very) close to the golden ratio. */
 		size_t	sz = st->size * 8 / 5;
 
 		if (sz < end + 1)

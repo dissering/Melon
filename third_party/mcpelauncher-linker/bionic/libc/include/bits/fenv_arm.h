@@ -32,21 +32,10 @@
 
 __BEGIN_DECLS
 
-/*
- * The ARM Cortex-A75 registers are described here:
- *
- * AArch64:
- *  FPCR: http://infocenter.arm.com/help/topic/com.arm.doc.100403_0200_00_en/lau1442502503726.html
- *  FPSR: http://infocenter.arm.com/help/topic/com.arm.doc.100403_0200_00_en/lau1442502526288.html
- * AArch32:
- *  FPSCR: http://infocenter.arm.com/help/topic/com.arm.doc.100403_0200_00_en/lau1442504290459.html
- */
 
 #if defined(__LP64__)
 typedef struct {
-  /* FPCR, Floating-point Control Register. */
   __uint32_t __control;
-  /* FPSR, Floating-point Status Register. */
   __uint32_t __status;
 } fenv_t;
 
@@ -56,7 +45,6 @@ typedef __uint32_t fenv_t;
 
 typedef __uint32_t fexcept_t;
 
-/* Exception flags. */
 #define FE_INVALID    0x01
 #define FE_DIVBYZERO  0x02
 #define FE_OVERFLOW   0x04
@@ -65,7 +53,6 @@ typedef __uint32_t fexcept_t;
 #define FE_DENORMAL   0x80
 #define FE_ALL_EXCEPT (FE_DIVBYZERO | FE_INEXACT | FE_INVALID | FE_OVERFLOW | FE_UNDERFLOW | FE_DENORMAL)
 
-/* Rounding modes. */
 #define FE_TONEAREST  0x0
 #define FE_UPWARD     0x1
 #define FE_DOWNWARD   0x2

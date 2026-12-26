@@ -1,4 +1,3 @@
-/*	$OpenBSD: inet_ntoa.c,v 1.6 2005/08/06 20:30:03 espie Exp $ */
 /*
  * Copyright (c) 1983, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -28,10 +27,6 @@
  * SUCH DAMAGE.
  */
 
-/*
- * Convert network-format internet address
- * to base 256 d.d.d.d representation.
- */
 #include <sys/types.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>

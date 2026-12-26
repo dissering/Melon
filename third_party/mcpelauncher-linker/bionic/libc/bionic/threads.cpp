@@ -28,5 +28,5 @@
 
 #include <threads.h>
 
-#define __BIONIC_THREADS_INLINE /* Out of line. */
+#define __BIONIC_THREADS_INLINE
 #include <bits/threads_inlines.h>

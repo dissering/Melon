@@ -41,4 +41,4 @@ void RunCmpBufferOverreadTest(
     void (*test_cmp_func)(uint8_t*, uint8_t*, size_t),
     void (*test_miscmp_func)(uint8_t*, uint8_t*, size_t, size_t));
 
-#endif // _BIONIC_TESTS_BUFFER_TESTS_H
+#endif

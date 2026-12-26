@@ -1,4 +1,3 @@
-// Redirects Android logging calls to stderr on the host.
 
 #include <atomic>
 #include <cstdarg>
@@ -11,7 +10,6 @@
 #include "melon/platform/android_log_observer.h"
 #include "melon/platform/log_redaction.h"
 
-// Android log priorities
 enum AndroidLogPriority {
   ANDROID_LOG_UNKNOWN = 0,
   ANDROID_LOG_DEFAULT,
@@ -56,7 +54,7 @@ int Emit(int priority, const char* tag, const char* text) {
                  tag ? tag : "?", redacted.c_str());
 }
 
-}  // namespace
+}
 
 extern "C" {
 
@@ -135,4 +133,4 @@ int __android_log_buf_write(int, int prio, const char* tag,
   return __android_log_write(prio, tag, text);
 }
 
-}  // extern "C"
+}

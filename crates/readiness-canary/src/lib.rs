@@ -1,10 +1,3 @@
-//! Graphics readiness canary: launch the runtime against a candidate
-//! payload in an isolated root, watch readiness markers in its log,
-//! and classify the outcome (passed / failed / teardown crash).
-//! Rust port of src/update/readiness_canary.cc. Spawning uses
-//! std::process::Command by default (posix_spawnfile actions replaced
-//! by stdout/stderr redirection to the log file) or a caller-supplied
-//! spawn callback with posix_spawn semantics.
 
 use std::ffi::{CStr, CString};
 use std::io::{Read, Write};
@@ -466,7 +459,6 @@ fn build_environment(options: &CanaryOptions, isolated: &Path) -> Vec<(String, S
 }
 
 fn wait_status_word(status: i32) -> (bool, i32, bool, i32) {
-    // (exited, exit_code, signaled, signal)
     let signal_part = status & 0x7f;
     if signal_part == 0 {
         (true, (status >> 8) & 0xff, false, 0)
@@ -694,8 +686,6 @@ pub fn run_readiness_canary(options: &CanaryOptions) -> CanaryResult {
 }
 
 fn remove_tree_best_effort(path: &Path) {
-    // remove_all semantics via the shared helper in update-state is not
-    // available here; do a plain recursive removal ignoring errors.
     fn rec(p: &Path) {
         if let Ok(meta) = std::fs::symlink_metadata(p) {
             if meta.is_dir() && !meta.file_type().is_symlink() {
@@ -717,7 +707,6 @@ fn remove_tree_best_effort(path: &Path) {
     rec(path);
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -880,33 +869,27 @@ mod tests {
     #[test]
     fn readiness_log_rules() {
         assert!(validate_readiness_log(0, GOOD_VULKAN_LOG).is_ok());
-        // Missing stopped marker.
         let no_stop = GOOD_VULKAN_LOG.replace("[main] Roblox lifecycle shutdown: Stopped\n", "");
         assert_eq!(
             validate_readiness_log(0, &no_stop).unwrap_err(),
             "graphics readiness marker is missing: [main] Roblox lifecycle shutdown: Stopped"
         );
-        // Missing queue evidence.
         let no_queue = GOOD_VULKAN_LOG.replace("[window] vkQueuePresentKHR #42\n", "[window] vkQueuePresentKHR #0\n");
         assert_eq!(
             validate_readiness_log(0, &no_queue).unwrap_err(),
             "Vulkan readiness marker is missing: real queue present"
         );
-        // Fatal marker present.
         let fatal = format!("{GOOD_VULKAN_LOG}[FATAL] boom\n");
         assert_eq!(
             validate_readiness_log(0, &fatal).unwrap_err(),
             "graphics readiness log contains a fatal process failure"
         );
-        // Dropped library named.
         let dlopen_fail = format!("{GOOD_VULKAN_LOG}dlopen failed: library \"libfoo.so\" missing\n");
         assert_eq!(
             validate_readiness_log(0, &dlopen_fail).unwrap_err(),
             "Roblox could not load libfoo.so"
         );
-        // Teardown variant passes without stopped/shutdown markers.
         assert!(validate_teardown_crash_log(0, GOOD_TEARDOWN_LOG).is_ok());
-        // EGL backend requires its own markers.
         let egl_log = "\
 [compat] legacy binary patches: disabled\n\
 [compat] signal-recovery handler disabled\n\
@@ -923,7 +906,6 @@ mod tests {
     #[test]
     fn audio_evidence_rules() {
         let base = format!("{GOOD_VULKAN_LOG}[melon][audio] OpenSL playback activity: submitted_buffers=10\n");
-        // Submitted but never consumed -> error (readiness requires clean).
         assert_eq!(
             validate_readiness_log(0, &base).unwrap_err(),
             "graphics canary submitted OpenSL audio without clean consumption"
@@ -978,7 +960,6 @@ mod tests {
         assert!(result.error.is_empty(), "{}", result.error);
         assert!(result.ok(), "{result:?}");
         assert!(Path::new(&result.log_path).exists());
-        // Isolated roots cleaned up.
         let cache_entries = std::fs::read_dir(f.dir.join("cache")).map(|rd| rd.count()).unwrap_or(0);
         assert_eq!(cache_entries, 0);
         options.timeout_seconds = 0;
@@ -996,14 +977,12 @@ mod tests {
 
     #[test]
     fn run_canary_exit_paths() {
-        // Nonzero exit with a fatalline in the log appends the reason.
         let script = format!("#!/bin/sh\nprintf '[FATAL] exploded badly\\n'\nexit 7\n");
         let (_f, options) = fixture("run-exit7", &script);
         let result = run_readiness_canary(&options);
         assert_eq!(result.exit_code, 7);
         assert_eq!(result.error, "graphics canary exited with status 7; exploded badly");
         assert!(!result.teardown_crash);
-        // SIGSEGV after teardown markers still passes as teardown crash.
         let script = format!("#!/bin/sh\ncat <<'LOG'\n{}LOG\nkill -SEGV $$\n", GOOD_TEARDOWN_LOG);
         let (_f, options) = fixture("run-segv", &script);
         let result = run_readiness_canary(&options);
@@ -1051,7 +1030,6 @@ mod tests {
         assert_eq!(get("PATH").as_deref(), Some("/usr/bin:/bin"));
         assert_eq!(get("MELON_GRAPHICS_BACKEND").as_deref(), Some("direct-vulkan"));
         assert!(get("MELON_CLIENT_SETTINGS_OVERRIDES_JSON").unwrap().contains("4318"));
-        // Vulkan overrides must not leak into the EGL branch.
         options.graphics_backend = 1;
         options.host_abi_profile = PathBuf::new();
         let env = build_environment(&options, isolated);

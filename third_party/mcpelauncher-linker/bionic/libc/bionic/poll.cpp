@@ -49,7 +49,6 @@ int poll(pollfd* fds, nfds_t fd_count, int ms) {
 }
 
 int ppoll(pollfd* fds, nfds_t fd_count, const timespec* ts, const sigset_t* ss) {
-  // The underlying `__ppoll` system call only takes `sigset64_t`.
   SigSetConverter set;
   sigset64_t* ss_ptr = nullptr;
   if (ss != nullptr) {
@@ -61,7 +60,6 @@ int ppoll(pollfd* fds, nfds_t fd_count, const timespec* ts, const sigset_t* ss) 
 }
 
 int ppoll64(pollfd* fds, nfds_t fd_count, const timespec* ts, const sigset64_t* ss) {
-  // The underlying __ppoll system call modifies its `struct timespec` argument.
   timespec mutable_ts;
   timespec* mutable_ts_ptr = nullptr;
   if (ts != nullptr) {
@@ -98,7 +96,6 @@ int select(int fd_count, fd_set* read_fds, fd_set* write_fds, fd_set* error_fds,
 
 int pselect(int fd_count, fd_set* read_fds, fd_set* write_fds, fd_set* error_fds,
             const timespec* ts, const sigset_t* ss) {
-  // The underlying `__pselect6` system call only takes `sigset64_t`.
   SigSetConverter set;
   sigset64_t* ss_ptr = nullptr;
   if (ss != nullptr) {
@@ -111,7 +108,6 @@ int pselect(int fd_count, fd_set* read_fds, fd_set* write_fds, fd_set* error_fds
 
 int pselect64(int fd_count, fd_set* read_fds, fd_set* write_fds, fd_set* error_fds,
               const timespec* ts, const sigset64_t* ss) {
-  // The underlying __pselect6 system call modifies its `struct timespec` argument.
   timespec mutable_ts;
   timespec* mutable_ts_ptr = nullptr;
   if (ts != nullptr) {
@@ -126,8 +122,6 @@ int pselect64(int fd_count, fd_set* read_fds, fd_set* write_fds, fd_set* error_f
     mutable_ss_ptr = &mutable_ss;
   }
 
-  // The Linux kernel only handles 6 arguments and this system call really needs 7,
-  // so the last argument is a void* pointing to:
   struct pselect6_extra_data_t {
     uintptr_t ss_addr;
     size_t ss_len;

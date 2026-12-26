@@ -20,6 +20,6 @@ bool HasExpectedFmodOutputDeviceVtable(
 std::string MakeOutputDeviceGuid(std::uint32_t playback_device_id,
                                  std::string_view name);
 
-}  // namespace melon::audio::internal
+}
 
-#endif  // MELON_AUDIO_ROBLOX_OUTPUT_DEVICE_BRIDGE_INTERNAL_H_
+#endif

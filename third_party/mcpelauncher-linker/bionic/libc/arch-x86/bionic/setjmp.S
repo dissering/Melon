@@ -32,20 +32,6 @@
 
 #include <private/bionic_asm.h>
 
-// The internal structure of a jmp_buf is totally private.
-// Current layout (changes from release to release):
-//
-// word   name            description
-// 0      edx             registers
-// 1      ebx
-// 2      esp
-// 3      ebp
-// 4      esi
-// 5      edi
-// 6      sigmask         64-bit signal mask (not used with _setjmp / _longjmp)
-// 7      "               "
-// 8      sigflag/cookie  setjmp cookie in top 31 bits, signal mask flag in low bit
-// 9      checksum        checksum of the core registers, to give better error messages.
 
 #define _JB_EDX 0
 #define _JB_EBX 1
@@ -103,31 +89,26 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(sigsetjmp)
   addl $4,%esp
   PIC_EPILOGUE
 
-  // Record the setjmp cookie and whether or not we're saving the signal mask.
   movl %eax,(_JB_SIGFLAG * 4)(%ecx)
 
-  // Do we need to save the signal mask?
   testl $1,%eax
   jz 1f
 
-  // Save the current signal mask.
   pushl %ecx
   PIC_PROLOGUE
   leal (_JB_SIGMASK * 4)(%ecx),%eax
   pushl %eax
-  pushl $0 // NULL
-  pushl $2 // SIG_SETMASK
+  pushl $0
+  pushl $2
   call PIC_PLT(sigprocmask64)
   addl $12,%esp
   PIC_EPILOGUE
   popl %ecx
 
 1:
-  // Fetch the setjmp cookie and clear the signal flag bit.
   movl (_JB_SIGFLAG * 4)(%ecx),%eax
   andl $-2,%eax
 
-  // Save the callee-save registers.
   movl 0(%esp),%edx
   m_mangle_registers %eax
   movl %edx,(_JB_EDX * 4)(%ecx)
@@ -149,28 +130,24 @@ ENTRY(siglongjmp)
 __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(siglongjmp)
   movl 4(%esp),%edx
 
-  // Check the checksum before doing anything.
   m_calculate_checksum %eax, %edx
   xorl (_JB_CHECKSUM * 4)(%edx), %eax
   jnz 3f
 
-  // Do we have a signal mask to restore?
   movl (_JB_SIGFLAG * 4)(%edx), %eax
   testl $1,%eax
   jz 1f
 
-  // Restore the signal mask.
   leal (_JB_SIGMASK * 4)(%edx),%eax
   PIC_PROLOGUE
-  pushl $0 // NULL
+  pushl $0
   pushl %eax
-  pushl $2 // SIG_SETMASK
+  pushl $2
   call PIC_PLT(sigprocmask64)
   addl $12,%esp
   PIC_EPILOGUE
 
 1:
-  // Restore the callee-save registers.
   movl 4(%esp),%edx
   movl 8(%esp),%eax
 

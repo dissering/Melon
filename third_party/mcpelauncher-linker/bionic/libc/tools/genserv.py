@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-#
 
 import sys, os, string, re
 
@@ -39,7 +38,7 @@ class Service:
         return result
 
 def parse(f):
-    result = []  # list of Service objects
+    result = []
     for line in f.xreadlines():
         if len(line) > 0 and line[-1] == "\n":
             line = line[:-1]

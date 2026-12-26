@@ -89,7 +89,6 @@ struct DeclarationAvailability {
     return !(*this == rhs);
   }
 
-  // Returns false if the availability declarations conflict.
   bool merge(const DeclarationAvailability& other);
 };
 

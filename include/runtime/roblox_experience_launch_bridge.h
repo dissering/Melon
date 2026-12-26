@@ -18,8 +18,6 @@ namespace runtime {
 
 inline constexpr std::size_t kMaximumExperienceLaunchJsonBytes = 64 * 1024;
 
-// Owned equivalent of the APK ug.l launch contract. Strings are copied before
-// the MessageBus RawCallback returns, so no JNI local reference escapes.
 struct RobloxExperienceLaunchRequest {
   int64_t place_id = 0;
   int64_t user_id = 0;
@@ -91,12 +89,6 @@ struct RobloxExperienceMessageBusObjects {
   }
 };
 
-// API-first adapter for JNIExperienceProtocol + MessageBus.doSubscribeRaw.
-//
-// The pseudo-JVM must route RawCallback.run(String) to HandleRawMessage. It
-// must also preserve Connection.<init>(J)'s f10205a field; Initialize rejects a
-// connection whose native shared_ptr handle cannot be recovered, because such
-// a subscription cannot be released safely.
 class RobloxExperienceLaunchBridge final {
 public:
   RobloxExperienceLaunchBridge(JniEnvironmentProvider environment,
@@ -112,11 +104,8 @@ public:
   Status Initialize();
   Status Shutdown();
 
-  // Entry point for the pseudo-JVM RawCallback.run(String) shim.
   Status HandleRawMessage(JNIEnv *env, jstring message);
 
-  // Owned entry point used by tests and by alternative upstream MessageBus
-  // adapters. It follows the same bounded parser and dispatch path.
   Status HandleOwnedMessage(std::string message);
 
   Status ReadLastLaunch(RobloxExperienceLaunchRequest *request, bool *found);
@@ -152,7 +141,7 @@ private:
   bool accepting_messages_ = false;
 };
 
-} // namespace runtime
-} // namespace melon
+}
+}
 
-#endif // MELON_RUNTIME_ROBLOX_EXPERIENCE_LAUNCH_BRIDGE_H_
+#endif

@@ -30,5 +30,4 @@
 
 #include <errno.h>
 
-// Some GNU source likes to declare errno itself for some reason.
 extern "C" int errno;

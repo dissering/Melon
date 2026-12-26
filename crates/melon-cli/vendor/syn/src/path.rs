@@ -10,7 +10,6 @@ use crate::ty::{NamedArg, ReturnType, Type};
 use alloc::boxed::Box;
 
 ast_struct! {
-    /// A path at which a named item is exported (e.g. `alloc::collections::HashMap`).
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct Path {
         pub leading_colon: Option<Token![::]>,
@@ -33,34 +32,6 @@ where
 }
 
 impl Path {
-    /// Determines whether this is a path of length 1 equal to the given
-    /// ident.
-    ///
-    /// For them to compare equal, it must be the case that:
-    ///
-    /// - the path has no leading colon,
-    /// - the number of path segments is 1,
-    /// - the first path segment has no angle bracketed or parenthesized
-    ///   path arguments, and
-    /// - the ident of the first path segment is equal to the given one.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// use proc_macro2::TokenStream;
-    /// use syn::{Attribute, Error, Meta, Result};
-    ///
-    /// fn get_serde_meta_item(attr: &Attribute) -> Result<Option<&TokenStream>> {
-    ///     if attr.path().is_ident("serde") {
-    ///         match &attr.meta {
-    ///             Meta::List(meta) => Ok(Some(&meta.tokens)),
-    ///             bad => Err(Error::new_spanned(bad, "unrecognized attribute")),
-    ///         }
-    ///     } else {
-    ///         Ok(None)
-    ///     }
-    /// }
-    /// ```
     pub fn is_ident<I>(&self, ident: &I) -> bool
     where
         I: ?Sized,
@@ -72,14 +43,6 @@ impl Path {
         }
     }
 
-    /// If this path consists of a single ident, returns the ident.
-    ///
-    /// A path is considered an ident if:
-    ///
-    /// - the path has no leading colon,
-    /// - the number of path segments is 1, and
-    /// - the first path segment has no angle bracketed or parenthesized
-    ///   path arguments.
     pub fn get_ident(&self) -> Option<&Ident> {
         if self.leading_colon.is_none()
             && self.segments.len() == 1
@@ -91,7 +54,6 @@ impl Path {
         }
     }
 
-    /// An error if this path is not a single ident, as defined in `get_ident`.
     #[cfg(feature = "parsing")]
     #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
     pub fn require_ident(&self) -> Result<&Ident> {
@@ -106,7 +68,6 @@ impl Path {
 }
 
 ast_struct! {
-    /// A segment of a path together with any path arguments on that segment.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct PathSegment {
         pub ident: Ident,
@@ -127,21 +88,10 @@ where
 }
 
 ast_enum! {
-    /// Angle bracketed or parenthesized arguments of a path segment.
-    ///
-    /// ## Angle bracketed
-    ///
-    /// The `<'a, T>` in `core::slice::iter<'a, T>`.
-    ///
-    /// ## Parenthesized
-    ///
-    /// The `(A, B) -> C` in `Fn(A, B) -> C`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub enum PathArguments {
         None,
-        /// The `<'a, T>` in `core::slice::iter<'a, T>`.
         AngleBracketed(AngleBracketedGenericArguments),
-        /// The `(A, B) -> C` in `Fn(A, B) -> C`.
         Parenthesized(ParenthesizedGenericArguments),
     }
 }
@@ -170,33 +120,19 @@ impl PathArguments {
 }
 
 ast_enum! {
-    /// An individual generic argument, like `'a`, `T`, or `Item = T`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     #[non_exhaustive]
     pub enum GenericArgument {
-        /// A lifetime argument.
         Lifetime(Lifetime),
-        /// A type argument.
         Type(Type),
-        /// A const expression. Must be inside of a block.
-        ///
-        /// NOTE: Identity expressions are represented as Type arguments, as
-        /// they are indistinguishable syntactically.
         Const(Expr),
-        /// A binding (equality constraint) on an associated type: the `Item =
-        /// u8` in `Iterator<Item = u8>`.
         AssocType(AssocType),
-        /// An equality constraint on an associated constant: the `PANIC =
-        /// false` in `Trait<PANIC = false>`.
         AssocConst(AssocConst),
-        /// An associated type bound: `Iterator<Item: Display>`.
         Constraint(Constraint),
     }
 }
 
 ast_struct! {
-    /// Angle bracketed arguments of a path segment: the `<K, V>` in `HashMap<K,
-    /// V>`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct AngleBracketedGenericArguments {
         pub colon2_token: Option<Token![::]>,
@@ -207,8 +143,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A binding (equality constraint) on an associated type: the `Item = u8`
-    /// in `Iterator<Item = u8>`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct AssocType {
         pub ident: Ident,
@@ -219,8 +153,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An equality constraint on an associated constant: the `PANIC = false` in
-    /// `Trait<PANIC = false>`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct AssocConst {
         pub ident: Ident,
@@ -231,7 +163,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An associated type bound: `Iterator<Item: Display>`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct Constraint {
         pub ident: Ident,
@@ -242,35 +173,15 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Arguments of a function path segment: the `(A, B) -> C` in `Fn(A,B) ->
-    /// C`.
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct ParenthesizedGenericArguments {
         pub paren_token: token::Paren,
-        /// `(A, B)`
         pub inputs: Punctuated<NamedArg, Token![,]>,
-        /// `C`
         pub output: ReturnType,
     }
 }
 
 ast_struct! {
-    /// The explicit Self type in a qualified path: the `T` in `<T as
-    /// Display>::fmt`.
-    ///
-    /// The actual path, including the trait and the associated item, is stored
-    /// separately. The `position` field represents the index of the associated
-    /// item qualified with this Self type.
-    ///
-    /// ```text
-    /// <Vec<T> as a::b::Trait>::AssociatedItem
-    ///  ^~~~~~    ~~~~~~~~~~~~~~^
-    ///  ty        position = 3
-    ///
-    /// <Vec<T>>::AssociatedItem
-    ///  ^~~~~~   ^
-    ///  ty       position = 0
-    /// ```
     #[cfg_attr(docsrs, doc(cfg(any(feature = "full", feature = "derive"))))]
     pub struct QSelf {
         pub lt_token: Token![<],
@@ -444,10 +355,6 @@ pub(crate) mod parsing {
     }
 
     impl AngleBracketedGenericArguments {
-        /// Parse `::<…>` with mandatory leading `::`.
-        ///
-        /// The ordinary [`Parse`] impl for `AngleBracketedGenericArguments`
-        /// parses optional leading `::`.
         #[cfg(feature = "full")]
         #[cfg_attr(docsrs, doc(cfg(all(feature = "parsing", feature = "full"))))]
         pub fn parse_turbofish(input: ParseStream) -> Result<Self> {
@@ -551,36 +458,6 @@ pub(crate) mod parsing {
     }
 
     impl Path {
-        /// Parse a `Path` containing no path arguments on any of its segments.
-        ///
-        /// # Example
-        ///
-        /// ```
-        /// use syn::{Path, Result, Token};
-        /// use syn::parse::{Parse, ParseStream};
-        ///
-        /// // A simplified single `use` statement like:
-        /// //
-        /// //     use alloc::collections::HashMap;
-        /// //
-        /// // Note that generic parameters are not allowed in a `use` statement
-        /// // so the following must not be accepted.
-        /// //
-        /// //     use a::<b>::c;
-        /// struct SingleUse {
-        ///     use_token: Token![use],
-        ///     path: Path,
-        /// }
-        ///
-        /// impl Parse for SingleUse {
-        ///     fn parse(input: ParseStream) -> Result<Self> {
-        ///         Ok(SingleUse {
-        ///             use_token: input.parse()?,
-        ///             path: input.call(Path::parse_mod_style)?,
-        ///         })
-        ///     }
-        /// }
-        /// ```
         #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
         pub fn parse_mod_style(input: ParseStream) -> Result<Self> {
             Ok(Path {
@@ -814,8 +691,6 @@ pub(crate) mod printing {
         conditionally_print_turbofish(tokens, &arguments.colon2_token, style);
         arguments.lt_token.to_tokens(tokens);
 
-        // Print lifetimes before types/consts/bindings, regardless of their
-        // order in args.
         let mut trailing_or_empty = true;
         for param in arguments.args.pairs() {
             match param.value() {

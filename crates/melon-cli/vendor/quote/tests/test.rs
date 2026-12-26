@@ -97,7 +97,7 @@ fn test_array() {
     let ref_slice: &[u8] = &[0; 40];
     let _ = quote!(#(#ref_slice #ref_slice)*);
 
-    let array: [X; 2] = [X, X]; // !Copy
+    let array: [X; 2] = [X, X];
     let _ = quote!(#(#array #array)*);
 
     let ref_array: &[X; 2] = &[X, X];
@@ -371,8 +371,6 @@ fn test_btreeset_repetition() {
 
 #[test]
 fn test_variable_name_conflict() {
-    // The implementation of `#(...),*` uses the variable `_i` but it should be
-    // fine, if a little confusing when debugging.
     let _i = vec!['a', 'b'];
     let tokens = quote! { #(#_i),* };
     let expected = "'a' , 'b'";
@@ -469,7 +467,6 @@ fn test_format_ident_strip_raw() {
 #[test]
 fn test_outer_line_comment() {
     let tokens = quote! {
-        /// doc
     };
     let expected = "# [doc = r\" doc\"]";
     assert_eq!(expected, tokens.to_string());
@@ -478,7 +475,6 @@ fn test_outer_line_comment() {
 #[test]
 fn test_inner_line_comment() {
     let tokens = quote! {
-        //! doc
     };
     let expected = "# ! [doc = r\" doc\"]";
     assert_eq!(expected, tokens.to_string());
@@ -487,7 +483,6 @@ fn test_inner_line_comment() {
 #[test]
 fn test_outer_block_comment() {
     let tokens = quote! {
-        /** doc */
     };
     let expected = "# [doc = r\" doc \"]";
     assert_eq!(expected, tokens.to_string());
@@ -496,7 +491,6 @@ fn test_outer_block_comment() {
 #[test]
 fn test_inner_block_comment() {
     let tokens = quote! {
-        /*! doc */
     };
     let expected = "# ! [doc = r\" doc \"]";
     assert_eq!(expected, tokens.to_string());
@@ -520,7 +514,6 @@ fn test_inner_attr() {
     assert_eq!(expected, tokens.to_string());
 }
 
-// https://github.com/dtolnay/quote/issues/130
 #[test]
 fn test_star_after_repetition() {
     let c = vec!['0', '1'];

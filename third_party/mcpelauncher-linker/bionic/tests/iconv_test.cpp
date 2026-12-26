@@ -33,15 +33,12 @@ TEST(iconv, iconv_open_EINVAL) {
 }
 
 TEST(iconv, iconv_open_comparator) {
-  // Examples from http://www.unicode.org/reports/tr22/#Charset_Alias_Matching:
-  // "For example, the following names should match: "UTF-8", "utf8", "u.t.f-008", ..."
   iconv_t c;
   ASSERT_NE(INVALID_ICONV_T, c = iconv_open("UTF-8", "utf8"));
   ASSERT_EQ(0, iconv_close(c));
   ASSERT_NE(INVALID_ICONV_T, c = iconv_open("UTF-8", "u.t.f-008"));
   ASSERT_EQ(0, iconv_close(c));
 
-  // "...but not "utf-80" or "ut8"."
   errno = 0;
   ASSERT_EQ(INVALID_ICONV_T, iconv_open("UTF-8", "utf-80"));
   ASSERT_EQ(EINVAL, errno);
@@ -51,7 +48,7 @@ TEST(iconv, iconv_open_comparator) {
 }
 
 TEST(iconv, iconv_smoke) {
-  const char* utf8 = "a٦ᄀ"; // U+0666 ٦ 0xd9 0xa6 // U+1100 ᄀ 0xe1 0x84 0x80
+  const char* utf8 = "a٦ᄀ";
   char buf[BUFSIZ] = {};
 
   iconv_t c = iconv_open("UTF-32LE", "UTF-8");
@@ -71,13 +68,13 @@ TEST(iconv, iconv_smoke) {
   EXPECT_EQ(L'ᄀ', utf16[2]);
   EXPECT_EQ(L'\0', utf16[3]);
   EXPECT_EQ(0U, in_bytes);
-  EXPECT_EQ(sizeof(buf) - (3 /* chars */ * 4 /* bytes each */), out_bytes);
+  EXPECT_EQ(sizeof(buf) - (3   * 4  ), out_bytes);
 
   ASSERT_EQ(0, iconv_close(c));
 }
 
 TEST(iconv, iconv_lossy_TRANSLIT) {
-  const char* utf8 = "a٦ᄀz"; // U+0666 ٦ 0xd9 0xa6 // U+1100 ᄀ 0xe1 0x84 0x80
+  const char* utf8 = "a٦ᄀz";
   char buf[BUFSIZ] = {};
 
   iconv_t c = iconv_open("ASCII//TRANSLIT", "UTF-8");
@@ -89,9 +86,6 @@ TEST(iconv, iconv_lossy_TRANSLIT) {
   char* out = buf;
   size_t out_bytes = sizeof(buf);
 
-  // Two of the input characters (5 input bytes) aren't representable as ASCII.
-  // With "//TRANSLIT", we use a replacement character, and report the number
-  // of replacements.
   EXPECT_EQ(2U, iconv(c, &in, &in_bytes, &out, &out_bytes));
 
   EXPECT_EQ('a', buf[0]);
@@ -106,7 +100,7 @@ TEST(iconv, iconv_lossy_TRANSLIT) {
 }
 
 TEST(iconv, iconv_lossy_IGNORE) {
-  const char* utf8 = "a٦ᄀz"; // U+0666 ٦ 0xd9 0xa6 // U+1100 ᄀ 0xe1 0x84 0x80
+  const char* utf8 = "a٦ᄀz";
   char buf[BUFSIZ] = {};
 
   iconv_t c = iconv_open("ASCII//IGNORE", "UTF-8");
@@ -118,8 +112,6 @@ TEST(iconv, iconv_lossy_IGNORE) {
   char* out = buf;
   size_t out_bytes = sizeof(buf);
 
-  // Two of the input characters (5 input bytes) aren't representable as ASCII.
-  // With "//IGNORE", we just skip them (but return failure).
   errno = 0;
   EXPECT_EQ(static_cast<size_t>(-1), iconv(c, &in, &in_bytes, &out, &out_bytes));
   EXPECT_EQ(EILSEQ, errno);
@@ -134,7 +126,7 @@ TEST(iconv, iconv_lossy_IGNORE) {
 }
 
 TEST(iconv, iconv_lossy) {
-  const char* utf8 = "a٦ᄀz"; // U+0666 ٦ 0xd9 0xa6 // U+1100 ᄀ 0xe1 0x84 0x80
+  const char* utf8 = "a٦ᄀz";
   char buf[BUFSIZ] = {};
 
   iconv_t c = iconv_open("ASCII", "UTF-8");
@@ -146,21 +138,20 @@ TEST(iconv, iconv_lossy) {
   char* out = buf;
   size_t out_bytes = sizeof(buf);
 
-  // The second input character isn't representable as ASCII, so we stop there.
   errno = 0;
   EXPECT_EQ(static_cast<size_t>(-1), iconv(c, &in, &in_bytes, &out, &out_bytes));
   EXPECT_EQ(EILSEQ, errno);
 
   EXPECT_EQ('a', buf[0]);
   EXPECT_EQ(0, buf[1]);
-  EXPECT_EQ(6U, in_bytes); // Two bytes for ٦, three bytes for ᄀ, and one byte for z.
+  EXPECT_EQ(6U, in_bytes);
   EXPECT_EQ(sizeof(buf) - 1, out_bytes);
 
   ASSERT_EQ(0, iconv_close(c));
 }
 
 TEST(iconv, iconv_malformed_sequence_EILSEQ) {
-  const char* utf8 = "a\xd9z"; // 0xd9 is the first byte of the two-byte U+0666 ٦.
+  const char* utf8 = "a\xd9z";
   char buf[BUFSIZ] = {};
 
   iconv_t c = iconv_open("UTF-8", "UTF-8");
@@ -172,11 +163,10 @@ TEST(iconv, iconv_malformed_sequence_EILSEQ) {
   char* out = buf;
   size_t out_bytes = sizeof(buf);
 
-  // The second input byte is a malformed character, so we stop there.
   errno = 0;
   EXPECT_EQ(static_cast<size_t>(-1), iconv(c, &in, &in_bytes, &out, &out_bytes));
   EXPECT_EQ(EILSEQ, errno);
-  EXPECT_EQ('\xd9', *in); // *in is left pointing to the start of the invalid sequence.
+  EXPECT_EQ('\xd9', *in);
   ++in;
   --in_bytes;
   errno = 0;
@@ -193,7 +183,7 @@ TEST(iconv, iconv_malformed_sequence_EILSEQ) {
 }
 
 TEST(iconv, iconv_incomplete_sequence_EINVAL) {
-  const char* utf8 = "a\xd9"; // 0xd9 is the first byte of the two-byte U+0666 ٦.
+  const char* utf8 = "a\xd9";
   char buf[BUFSIZ] = {};
 
   iconv_t c = iconv_open("UTF-8", "UTF-8");
@@ -205,11 +195,10 @@ TEST(iconv, iconv_incomplete_sequence_EINVAL) {
   char* out = buf;
   size_t out_bytes = sizeof(buf);
 
-  // The second input byte is just the start of a character, and we don't have any more bytes.
   errno = 0;
   EXPECT_EQ(static_cast<size_t>(-1), iconv(c, &in, &in_bytes, &out, &out_bytes));
   EXPECT_EQ(EINVAL, errno);
-  EXPECT_EQ('\xd9', *in); // *in is left pointing to the start of the incomplete sequence.
+  EXPECT_EQ('\xd9', *in);
 
   EXPECT_EQ('a', buf[0]);
   EXPECT_EQ(0, buf[1]);
@@ -232,7 +221,6 @@ TEST(iconv, iconv_E2BIG) {
   char* out = buf;
   size_t out_bytes = 1;
 
-  // We need three bytes, so one isn't enough (but we will make progress).
   out_bytes = 1;
   errno = 0;
   EXPECT_EQ(static_cast<size_t>(-1), iconv(c, &in, &in_bytes, &out, &out_bytes));
@@ -240,7 +228,6 @@ TEST(iconv, iconv_E2BIG) {
   EXPECT_EQ(2U, in_bytes);
   EXPECT_EQ(0U, out_bytes);
 
-  // Two bytes left, so zero isn't enough (and we can't even make progress).
   out_bytes = 0;
   errno = 0;
   EXPECT_EQ(static_cast<size_t>(-1), iconv(c, &in, &in_bytes, &out, &out_bytes));
@@ -248,7 +235,6 @@ TEST(iconv, iconv_E2BIG) {
   EXPECT_EQ(2U, in_bytes);
   EXPECT_EQ(0U, out_bytes);
 
-  // Two bytes left, so one isn't enough (but we will make progress).
   out_bytes = 1;
   errno = 0;
   EXPECT_EQ(static_cast<size_t>(-1), iconv(c, &in, &in_bytes, &out, &out_bytes));
@@ -256,7 +242,6 @@ TEST(iconv, iconv_E2BIG) {
   EXPECT_EQ(1U, in_bytes);
   EXPECT_EQ(0U, out_bytes);
 
-  // One byte left, so one byte is now enough.
   out_bytes = 1;
   errno = 0;
   EXPECT_EQ(0U, iconv(c, &in, &in_bytes, &out, &out_bytes));
@@ -289,8 +274,7 @@ TEST(iconv, iconv_close_invalid_converter_EBADF) {
 }
 
 static void RoundTrip(const char* dst_enc, const char* expected_bytes, size_t n) {
-  // Examples from https://en.wikipedia.org/wiki/UTF-16.
-  const char* utf8 = "$€𐐷"; // U+0024, U+20AC, U+10437.
+  const char* utf8 = "$€𐐷";
 
   iconv_t c = iconv_open(dst_enc, "UTF-8");
   ASSERT_NE(INVALID_ICONV_T, c) << dst_enc;
@@ -302,14 +286,12 @@ static void RoundTrip(const char* dst_enc, const char* expected_bytes, size_t n)
   size_t out_bytes = sizeof(buf);
   size_t replacement_count = iconv(c, &in, &in_bytes, &out, &out_bytes);
 
-  // Check we got the bytes we were expecting.
   for (size_t i = 0; i < n; ++i) {
     EXPECT_EQ(expected_bytes[i], buf[i]) << i << ' '<< dst_enc;
   }
 
   ASSERT_EQ(0, iconv_close(c));
 
-  // We can't round-trip if there were replacements.
   if (strstr(dst_enc, "ascii")) {
     GTEST_LOG_(INFO) << "can't round-trip " << dst_enc << "\n";
     return;
@@ -373,15 +355,15 @@ static void Check(int expected_errno, const char* src_enc, const char* src, size
 }
 
 TEST(iconv, iconv_EILSEQ_ascii) {
-  Check(EILSEQ, "ASCII", "\xac", 1); // > 0x7f, so not ASCII.
+  Check(EILSEQ, "ASCII", "\xac", 1);
 }
 
 TEST(iconv, iconv_EILSEQ_utf8_initial) {
-  Check(EILSEQ, "utf8", "\x82", 1); // Invalid initial byte.
+  Check(EILSEQ, "utf8", "\x82", 1);
 }
 
 TEST(iconv, iconv_EILSEQ_utf8_non_initial) {
-  Check(EILSEQ, "utf8", "\xe2\xe2\x82", 3); // Invalid second byte.
+  Check(EILSEQ, "utf8", "\xe2\xe2\x82", 3);
 }
 
 TEST(iconv, iconv_EILSEQ_utf16be_low_surrogate_first) {
@@ -393,11 +375,11 @@ TEST(iconv, iconv_EILSEQ_utf16le_low_surrogate_first) {
 }
 
 TEST(iconv, iconv_EINVAL_utf8_short) {
-  Check(EINVAL, "utf8", "\xe2\x82", 2); // Missing final byte of 3-byte sequence.
+  Check(EINVAL, "utf8", "\xe2\x82", 2);
 }
 
 TEST(iconv, iconv_EINVAL_utf16be_short) {
-  Check(EINVAL, "utf16be", "\x00", 1); // Missing second byte.
+  Check(EINVAL, "utf16be", "\x00", 1);
 }
 
 TEST(iconv, iconv_EINVAL_utf16be_missing_low_surrogate) {
@@ -409,7 +391,7 @@ TEST(iconv, iconv_EINVAL_utf16be_half_low_surrogate) {
 }
 
 TEST(iconv, iconv_EINVAL_utf16le_short) {
-  Check(EINVAL, "utf16le", "\x24", 1); // Missing second byte.
+  Check(EINVAL, "utf16le", "\x24", 1);
 }
 
 TEST(iconv, iconv_EINVAL_utf16le_missing_low_surrogate) {
@@ -421,17 +403,14 @@ TEST(iconv, iconv_EINVAL_utf16le_half_low_surrogate) {
 }
 
 TEST(iconv, iconv_EINVAL_utf32be_short) {
-  Check(EINVAL, "utf32be", "\x00\x00\x00", 3); // Missing final byte.
+  Check(EINVAL, "utf32be", "\x00\x00\x00", 3);
 }
 
 TEST(iconv, iconv_EINVAL_utf32le_short) {
-  Check(EINVAL, "utf32le", "\x24\x00\x00", 3); // Missing final byte.
+  Check(EINVAL, "utf32le", "\x24\x00\x00", 3);
 }
 
 TEST(iconv, iconv_initial_shift_state) {
-  // POSIX: "For state-dependent encodings, the conversion descriptor
-  // cd is placed into its initial shift state by a call for which inbuf
-  // is a null pointer, or for which inbuf points to a null pointer."
   iconv_t c = iconv_open("utf8", "utf8");
   char* in = nullptr;
   size_t in_bytes = 0;
@@ -439,13 +418,11 @@ TEST(iconv, iconv_initial_shift_state) {
   size_t out_bytes = sizeof(out_buf);
   char* out = reinterpret_cast<char*>(out_buf);
 
-  // Points to a null pointer...
   errno = 0;
   ASSERT_EQ(static_cast<size_t>(0), iconv(c, &in, &in_bytes, &out, &out_bytes));
   EXPECT_EQ(0, errno);
   EXPECT_EQ(sizeof(out_buf), out_bytes);
 
-  // Is a null pointer...
   errno = 0;
   ASSERT_EQ(static_cast<size_t>(0), iconv(c, nullptr, &in_bytes, &out, &out_bytes));
   EXPECT_EQ(0, errno);

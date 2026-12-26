@@ -46,10 +46,8 @@ namespace {
 using melon::session::PastServer;
 
 constexpr int kShelfArtHeight = 150;
-// A custom picture is decoded no larger than this, whatever the file's size.
 constexpr int kBannerPictureWidth = 1920;
 constexpr int kBannerPictureHeight = 1080;
-// Places looked up per start; the rest wait for the next one.
 constexpr std::size_t kPlaceLookupsPerStart = 30;
 constexpr std::size_t kIconBytesMaximum = 1024 * 1024;
 
@@ -57,7 +55,6 @@ struct Launcher {
   LauncherHost host;
   GtkWidget* roblox_version_label = nullptr;
   GtkWidget* melon_version_label = nullptr;
-  // Home's banner, and its scene and picture layers.
   GtkWidget* banner = nullptr;
   GtkWidget* picture = nullptr;
   GtkWidget* version_slot = nullptr;
@@ -70,11 +67,8 @@ struct Launcher {
   bool updating = false;
   bool filling = false;
   guint refresh_source = 0;
-  // The tiles shown, so a refresh can update them in place and keep focus.
-  // Place names and icons from the cache, and the thread that fills it.
   std::map<std::int64_t, melon::places::CachedPlace> places;
   std::map<std::int64_t, GdkTexture*> icons;
-  // The Rejoin server check in flight; `checked_link` is read once it is done.
   std::thread checker;
   std::atomic<bool> cancel_check{false};
   std::atomic<bool> checked{false};
@@ -83,18 +77,13 @@ struct Launcher {
   std::thread fetcher;
   std::atomic<bool> cancel_fetch{false};
   std::atomic<bool> fetch_done{false};
-  // Places the fetcher stored since the last tick; only they are redrawn.
   std::mutex landed_mutex;
   std::vector<std::int64_t> landed;
   guint fetch_timer = 0;
-  // Each card and row shown, so arriving names and icons fill them in place
-  // and keep keyboard focus.
   struct PlaceView {
     PastServer server;
     GtkWidget* art = nullptr;
-    // The shelf card's overlay or the list's row.
     GtkWidget* holder = nullptr;
-    // The shelf card's name; null for a row, whose title is the name.
     GtkWidget* name = nullptr;
     bool large = false;
     bool has_icon = false;
@@ -113,7 +102,6 @@ void RemoveChildren(GtkWidget* box) {
   }
 }
 
-// The server with its place's name from the cache when the history has none.
 PastServer Shown(const Launcher* launcher, PastServer server) {
   if (server.place_name.empty()) {
     const auto found = launcher->places.find(server.place_id);
@@ -187,16 +175,12 @@ std::string Initials(const PastServer& server) {
   return initials;
 }
 
-// The game's icon, or a coloured square with its initials until the icon is
-// cached. Large art is a shelf card's; small art a list row's.
 GtkWidget* ServerArt(Launcher* launcher, const PastServer& server, bool large) {
   GtkWidget* art = nullptr;
   if (GdkTexture* icon = PlaceIcon(launcher, server.place_id)) {
     GtkWidget* picture = gtk_picture_new_for_paintable(GDK_PAINTABLE(icon));
     gtk_picture_set_content_fit(GTK_PICTURE(picture), GTK_CONTENT_FIT_COVER);
     gtk_picture_set_can_shrink(GTK_PICTURE(picture), TRUE);
-    // As an overlay the picture fills the art's size without setting it, and
-    // the frame rounds its corners.
     GtkWidget* overlay = gtk_overlay_new();
     GtkWidget* space = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_set_hexpand(space, TRUE);
@@ -207,7 +191,6 @@ GtkWidget* ServerArt(Launcher* launcher, const PastServer& server, bool large) {
     gtk_widget_add_css_class(frame, large ? "server-art" : "server-art-small");
     gtk_widget_set_overflow(frame, GTK_OVERFLOW_HIDDEN);
     gtk_box_append(GTK_BOX(frame), overlay);
-    // Set explicitly so the spacer's expand doesn't widen a list row's icon.
     gtk_widget_set_hexpand(frame, large);
     gtk_widget_set_vexpand(frame, FALSE);
     if (!large) {
@@ -250,8 +233,6 @@ std::string PlayedTime(std::int64_t played) {
 }
 
 void Launch(Launcher* launcher, const std::string& link) {
-  // Multi-instance: launching while one is running starts another instance;
-  // the host decides which instance to use.
   launcher->host.launch(link);
 }
 
@@ -260,7 +241,6 @@ gboolean OnCheckTick(gpointer user_data) {
   if (!launcher->checked) return G_SOURCE_CONTINUE;
   launcher->checker.join();
   launcher->check_timer = 0;
-  // Launching may close the window, and the launcher with it.
   const std::string link = std::move(launcher->checked_link);
   Launch(launcher, link);
   return G_SOURCE_REMOVE;
@@ -331,9 +311,6 @@ const Setting* SettingOf(gpointer object) {
 
 gboolean OnRefreshIdle(gpointer user_data);
 
-// A dropdown's choices for `value`, with the one it shows in `selected`.
-// Sets a shown tile to the saved value. False when its dropdown's choices
-// changed, which needs a new tile.
 ;
 
 std::string UpdatedDateText(const std::filesystem::path& data_root) {
@@ -383,7 +360,6 @@ void OnAllServers(GtkButton*, gpointer user_data) {
   static_cast<Launcher*>(user_data)->host.open_page("servers");
 }
 
-// The page's width and margins, the same on every launcher and settings page.
 GtkWidget* Clamped(GtkWidget* content) {
   gtk_widget_add_css_class(content, "launcher-page");
   gtk_widget_set_margin_top(content, kPageMarginTop);
@@ -405,7 +381,6 @@ GtkWidget* Scrolled(GtkWidget* child) {
   return scrolled;
 }
 
-// Full width and under the window's header bar, which Home makes clear.
 void OnPlay(GtkButton*, gpointer user_data);
 void OnJoin(GtkWidget* source, gpointer user_data);
 
@@ -456,8 +431,6 @@ GtkWidget* BuildBanner(Launcher* launcher) {
   gtk_widget_add_css_class(content, "home-content");
   gtk_widget_set_margin_start(content, kPageMargin + 24);
   gtk_widget_set_margin_end(content, kPageMargin + 24);
-  // Below the header bar (the toolbar view extends content to the top edge), so
-  // the artwork never sits under the settings button.
   gtk_widget_set_margin_top(content, 54);
   gtk_widget_set_margin_bottom(content, 4);
 
@@ -622,7 +595,6 @@ void FillServers(Launcher* launcher) {
   }
 }
 
-// Fills in `changed` places' names and icons; never replaces a focusable widget.
 void UpdatePlaceViews(Launcher* launcher, std::vector<Launcher::PlaceView>* views,
                       const std::set<std::int64_t>& changed) {
   for (Launcher::PlaceView& view : *views) {
@@ -639,7 +611,6 @@ void UpdatePlaceViews(Launcher* launcher, std::vector<Launcher::PlaceView>* view
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(view.holder), name.c_str());
       }
     }
-    // Rebuilt whenever there is an icon: a landed place's file may be new.
     const bool has_icon = PlaceIcon(launcher, server.place_id) != nullptr;
     if (!has_icon && !view.has_icon) continue;
     view.has_icon = has_icon;
@@ -656,7 +627,6 @@ void UpdatePlaceViews(Launcher* launcher, std::vector<Launcher::PlaceView>* view
 
 gboolean OnLookupTick(gpointer user_data) {
   auto* launcher = static_cast<Launcher*>(user_data);
-  // Read before taking the list: once done, nothing more lands after it.
   const bool done = launcher->fetch_done.load();
   std::vector<std::int64_t> landed;
   {
@@ -675,8 +645,6 @@ gboolean OnLookupTick(gpointer user_data) {
   return G_SOURCE_CONTINUE;
 }
 
-// Looks up the names and icons the cache lacks on one thread, newest servers
-// first. The cards are redrawn from the cache on the main loop as they land.
 void StartPlaceLookups(Launcher* launcher) {
   if (launcher->fetcher.joinable() || launcher->host.place_cache.empty()) return;
   const std::int64_t now = std::time(nullptr);
@@ -684,7 +652,6 @@ void StartPlaceLookups(Launcher* launcher) {
   std::set<std::int64_t> seen;
   for (const PastServer& server :
        melon::session::ReadServerHistory(launcher->host.servers_file)) {
-    // Home and Servers list no others, so their places need no lookup.
     if (server.place_id <= 0 || !melon::session::CanRejoin(server) ||
         !seen.insert(server.place_id).second) {
       continue;
@@ -807,15 +774,11 @@ std::string Env(const char* name) {
 
 
 
-// Why Play is grayed, or null. A running game no longer blocks Play: it
-// starts another instance instead.
 const char* PlayBlocked(const Launcher& launcher) {
   if (launcher.game_starting) return "Roblox is starting";
   return launcher.updating ? "Roblox is updating" : nullptr;
 }
 
-// Asked on hover, so it follows a runtime starting or stopping. GTK asks again
-// on every pointer move; the check scans /proc, so reuse it for a second.
 
 
 gboolean OnRefreshIdle(gpointer user_data) {
@@ -826,7 +789,7 @@ gboolean OnRefreshIdle(gpointer user_data) {
   return G_SOURCE_REMOVE;
 }
 
-}  // namespace
+}
 
 LauncherPages BuildLauncherPages(LauncherHost host) {
   auto* launcher = new Launcher;
@@ -836,14 +799,12 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
   pages.version_slot = launcher->version_slot;
   launcher->filling = true;
   launcher->filling = false;
-  // The home page lives as long as the window, so it owns the state.
   g_object_set_data_full(G_OBJECT(pages.home), "launcher", launcher,
                          [](gpointer data) {
                            auto* owned = static_cast<Launcher*>(data);
                            if (owned->refresh_source != 0) {
                              g_source_remove(owned->refresh_source);
                            }
-                           // A check or lookup in flight stops within one poll.
                            owned->cancel_check = true;
                            if (owned->checker.joinable()) owned->checker.join();
                            if (owned->check_timer != 0) {
@@ -901,4 +862,4 @@ LauncherPages BuildLauncherPages(LauncherHost host) {
   return pages;
 }
 
-}  // namespace melon::ui
+}

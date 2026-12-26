@@ -36,16 +36,8 @@
 
 #include <private/bionic_malloc_dispatch.h>
 
-// ------------------------------------------------------------------------
-// Global Data
-// ------------------------------------------------------------------------
 const MallocDispatch* g_dispatch;
-// ------------------------------------------------------------------------
 
-// ------------------------------------------------------------------------
-// Use C style prototypes for all exported functions. This makes it easy
-// to do dlsym lookups during libc initialization when hooks are enabled.
-// ------------------------------------------------------------------------
 __BEGIN_DECLS
 
 bool hooks_initialize(const MallocDispatch* malloc_dispatch, bool* zygote_child,
@@ -95,7 +87,6 @@ static void* default_memalign_hook(size_t alignment, size_t bytes, const void*) 
 }
 
 __END_DECLS
-// ------------------------------------------------------------------------
 
 bool hooks_initialize(const MallocDispatch* malloc_dispatch, bool*, const char*) {
   g_dispatch = malloc_dispatch;
@@ -232,7 +223,6 @@ void* hooks_pvalloc(size_t bytes) {
   size_t pagesize = getpagesize();
   size_t size = __BIONIC_ALIGN(bytes, pagesize);
   if (size < bytes) {
-    // Overflow
     errno = ENOMEM;
     return nullptr;
   }

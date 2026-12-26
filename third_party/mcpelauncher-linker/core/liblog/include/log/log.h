@@ -16,11 +16,10 @@
 
 #pragma once
 
-/* Too many in the ecosystem assume these are included */
 #if !defined(_WIN32)
 #include <pthread.h>
 #endif
-#include <stdint.h> /* uint16_t, int32_t */
+#include <stdint.h>
 #include <stdio.h>
 #include <time.h>
 #include <unistd.h>
@@ -38,23 +37,11 @@
 extern "C" {
 #endif
 
-/*
- * LOG_TAG is the local tag used for the following simplified
- * logging macros.  You can change this preprocessor definition
- * before using the other macros to change the tag.
- */
 
 #ifndef LOG_TAG
 #define LOG_TAG NULL
 #endif
 
-/*
- * Normally we strip the effects of ALOGV (VERBOSE messages),
- * LOG_FATAL and LOG_FATAL_IF (FATAL assert messages) from the
- * release builds be defining NDEBUG.  You can modify this (for
- * example with "#define LOG_NDEBUG 0" at the top of your source
- * file) to change that behavior.
- */
 
 #ifndef LOG_NDEBUG
 #ifdef NDEBUG
@@ -64,13 +51,7 @@ extern "C" {
 #endif
 #endif
 
-/*
- * Event logging.
- */
 
-/*
- * The following should not be used directly.
- */
 
 int __android_log_bwrite(int32_t tag, const void* payload, size_t len);
 int __android_log_btwrite(int32_t tag, char type, const void* payload,
@@ -84,19 +65,14 @@ int __android_log_stats_bwrite(int32_t tag, const void* payload, size_t len);
 #define android_btWriteLog(tag, type, payload, len) \
   __android_log_btwrite(tag, type, payload, len)
 
-/*
- * Event log entry types.
- */
 #ifndef __AndroidEventLogType_defined
 #define __AndroidEventLogType_defined
 typedef enum {
-  /* Special markers for android_log_list_element type */
-  EVENT_TYPE_LIST_STOP = '\n', /* declare end of list  */
-  EVENT_TYPE_UNKNOWN = '?',    /* protocol error       */
+  EVENT_TYPE_LIST_STOP = '\n',
+  EVENT_TYPE_UNKNOWN = '?',
 
-  /* must match with declaration in java/android/android/util/EventLog.java */
-  EVENT_TYPE_INT = 0,  /* int32_t */
-  EVENT_TYPE_LONG = 1, /* int64_t */
+  EVENT_TYPE_INT = 0,
+  EVENT_TYPE_LONG = 1,
   EVENT_TYPE_STRING = 2,
   EVENT_TYPE_LIST = 3,
   EVENT_TYPE_FLOAT = 4,
@@ -136,19 +112,9 @@ typedef enum {
 
 clockid_t android_log_clockid(void);
 
-#endif /* __linux__ */
+#endif
 
-/* --------------------------------------------------------------------- */
 
-/*
- * Release any logger resources (a new log write will immediately re-acquire)
- *
- * This is specifically meant to be used by Zygote to close open file descriptors after fork()
- * and before specialization.  O_CLOEXEC is used on file descriptors, so they will be closed upon
- * exec() in normal use cases.
- *
- * Note that this is not safe to call from a multi-threaded program.
- */
 void __android_log_close(void);
 
 #ifdef __cplusplus

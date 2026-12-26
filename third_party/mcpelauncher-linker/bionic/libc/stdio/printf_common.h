@@ -82,27 +82,21 @@ union arg {
   wchar_t* pwchararg;
 };
 
-// Helper function for `fprintf to unbuffered unix file': creates a
-// temporary buffer.  We only work on write-only files; this avoids
-// worries about ungetc buffers and so forth.
 static int __sbprintf(FILE* fp, const CHAR_TYPE* fmt, va_list ap) {
   FILE fake;
   struct __sfileext fakeext;
   unsigned char buf[BUFSIZ];
 
   _FILEEXT_SETUP(&fake, &fakeext);
-  /* copy the important variables */
   fake._flags = fp->_flags & ~__SNBF;
   fake._file = fp->_file;
   fake._cookie = fp->_cookie;
   fake._write = fp->_write;
 
-  /* set up the buffer */
   fake._bf._base = fake._p = buf;
   fake._bf._size = fake._w = sizeof(buf);
-  fake._lbfsize = 0; /* not actually used, but Just In Case */
+  fake._lbfsize = 0;
 
-  /* do the work, then copy any error status */
   int ret = FUNCTION_NAME(&fake, fmt, ap);
   if (ret >= 0 && __sflush(&fake)) ret = EOF;
   if (fake._flags & __SERR) fp->_flags |= __SERR;
@@ -136,14 +130,8 @@ static int exponent(CharT* p0, int exp, int fmtch) {
       *--t = to_char(exp % 10);
     } while ((exp /= 10) > 9);
     *--t = to_char(exp);
-    for (; t < expbuf + MAXEXPDIG; *p++ = *t++) /* nothing */;
+    for (; t < expbuf + MAXEXPDIG; *p++ = *t++)  ;
   } else {
-    /*
-     * Exponents for decimal floating point conversions
-     * (%[eEgG]) must be at least two characters long,
-     * whereas exponents for hexadecimal conversions can
-     * be only one character long.
-     */
     if (fmtch == 'e' || fmtch == 'E') *p++ = '0';
     *p++ = to_char(exp);
   }
@@ -169,36 +157,23 @@ static int exponent(CharT* p0, int exp, int fmtch) {
     PAD((len) - (n2 > 0 ? n2 : 0), (with)); \
   } while (0)
 
-/*
- * The size of the buffer we use as scratch space for integer
- * conversions, among other things.  Technically, we would need the
- * most space for base 10 conversions with thousands' grouping
- * characters between each pair of digits.  100 bytes is a
- * conservative overestimate even for a 128-bit uintmax_t.
- */
 #define BUF 100
 
-#define STATIC_ARG_TBL_SIZE 8 /* Size of static argument table. */
+#define STATIC_ARG_TBL_SIZE 8
 
-/*
- * Flags used during conversion.
- */
-#define ALT 0x0001      /* alternate form */
-#define LADJUST 0x0004  /* left adjustment */
-#define LONGDBL 0x0008  /* long double */
-#define LONGINT 0x0010  /* long integer */
-#define LLONGINT 0x0020 /* long long integer */
-#define SHORTINT 0x0040 /* short integer */
-#define ZEROPAD 0x0080  /* zero (as opposed to blank) pad */
-#define FPT 0x0100      /* Floating point number */
-#define PTRINT 0x0200   /* (unsigned) ptrdiff_t */
-#define SIZEINT 0x0400  /* (signed) size_t */
-#define CHARINT 0x0800  /* 8 bit integer */
-#define MAXINT 0x1000   /* largest integer size (intmax_t) */
+#define ALT 0x0001
+#define LADJUST 0x0004
+#define LONGDBL 0x0008
+#define LONGINT 0x0010
+#define LLONGINT 0x0020
+#define SHORTINT 0x0040
+#define ZEROPAD 0x0080
+#define FPT 0x0100
+#define PTRINT 0x0200
+#define SIZEINT 0x0400
+#define CHARINT 0x0800
+#define MAXINT 0x1000
 
-/*
- * Type ids for argument type table.
- */
 #define T_UNUSED 0
 #define T_SHORT 1
 #define T_U_SHORT 2
@@ -229,8 +204,6 @@ static int exponent(CharT* p0, int exp, int fmtch) {
 #define T_WINT 27
 #define TP_WCHAR 28
 
-// To extend shorts properly, we need both signed and unsigned
-// argument extraction methods.
 #define SARG()                                                                               \
   ((intmax_t)(flags & MAXINT                                                                 \
                   ? GETARG(intmax_t)                                                         \
@@ -253,7 +226,7 @@ static int exponent(CharT* p0, int exp, int fmtch) {
                          ? GETARG(unsigned long long)                                         \
                          : flags & LONGINT                                                    \
                                ? GETARG(unsigned long)                                        \
-                               : flags & PTRINT ? (uintptr_t)GETARG(ptrdiff_t) : /* XXX */    \
+                               : flags & PTRINT ? (uintptr_t)GETARG(ptrdiff_t) :      \
                                      flags & SIZEINT                                          \
                                          ? GETARG(size_t)                                     \
                                          : flags & SHORTINT                                   \
@@ -261,7 +234,6 @@ static int exponent(CharT* p0, int exp, int fmtch) {
                                                : flags & CHARINT ? (unsigned char)GETARG(int) \
                                                                  : GETARG(unsigned int)))
 
-// Append a digit to a value and check for overflow.
 #define APPEND_DIGIT(val, dig)                            \
   do {                                                    \
     if ((val) > INT_MAX / 10) goto overflow;              \
@@ -270,8 +242,6 @@ static int exponent(CharT* p0, int exp, int fmtch) {
     (val) += to_digit((dig));                             \
   } while (0)
 
-// Get * arguments, including the form *nn$.  Preserve the nextarg
-// that the argument can be gotten once the type is determined.
 #define GETASTER(val)                                                     \
   n2 = 0;                                                                 \
   cp = fmt;                                                               \
@@ -296,35 +266,21 @@ static int exponent(CharT* p0, int exp, int fmtch) {
     val = GETARG(int);                                                    \
   }
 
-// Get the argument indexed by nextarg.   If the argument table is
-// built, use it to get the argument.  If its not, get the next
-// argument (and arguments must be gotten sequentially).
 #define GETARG(type) \
   ((argtable != NULL) ? *((type*)(&argtable[nextarg++])) : (nextarg++, va_arg(ap, type)))
 
-/*
- * Find all arguments when a positional parameter is encountered.  Returns a
- * table, indexed by argument number, of pointers to each arguments.  The
- * initial argument table should be an array of STATIC_ARG_TBL_SIZE entries.
- * It will be replaced with a mmap-ed one if it overflows (malloc cannot be
- * used since we are attempting to make snprintf thread safe, and alloca is
- * problematic since we have nested functions..)
- */
 static int __find_arguments(const CHAR_TYPE* fmt0, va_list ap, union arg** argtable,
                             size_t* argtablesiz) {
-  int ch;                   /* character from fmt */
-  int n, n2;                /* handy integer (short term usage) */
-  int flags;                /* flags as above */
-  unsigned char* typetable; /* table of types */
+  int ch;
+  int n, n2;
+  int flags;
+  unsigned char* typetable;
   unsigned char stattypetable[STATIC_ARG_TBL_SIZE];
-  int tablesize; /* current size of type table */
-  int tablemax;  /* largest used index in table */
-  int nextarg;   /* 1-based argument index */
-  int ret = 0;   /* return value */
+  int tablesize;
+  int tablemax;
+  int nextarg;
+  int ret = 0;
 
-  /*
-   * Add an argument type to the table, expanding if necessary.
-   */
 #define ADDTYPE(type)                                                      \
   ((nextarg >= tablesize) ? __grow_type_table(&typetable, &tablesize) : 0, \
    (nextarg > tablemax) ? tablemax = nextarg : 0, typetable[nextarg++] = type)
@@ -360,9 +316,6 @@ static int __find_arguments(const CHAR_TYPE* fmt0, va_list ap, union arg** argta
                                           : ((flags & CHARINT) ? ADDTYPE(T_U_CHAR) \
                                                                : ADDTYPE(T_U_INT))))))))
 
-  /*
-   * Add * arguments to the type array.
-   */
 #define ADDASTER()         \
   n2 = 0;                  \
   cp = fmt;                \
@@ -387,13 +340,10 @@ static int __find_arguments(const CHAR_TYPE* fmt0, va_list ap, union arg** argta
   nextarg = 1;
   memset(typetable, T_UNUSED, STATIC_ARG_TBL_SIZE);
 
-  /*
-   * Scan the format for conversions (`%' character).
-   */
   for (;;) {
     for (cp = fmt; (ch = *fmt) != '\0' && ch != '%'; fmt++) continue;
     if (ch == '\0') goto done;
-    fmt++; /* skip over '%' */
+    fmt++;
 
     flags = 0;
 
@@ -526,15 +476,12 @@ static int __find_arguments(const CHAR_TYPE* fmt0, va_list ap, union arg** argta
       case 'x':
         ADDUARG();
         break;
-      default: /* "%?" prints ?, unless ? is NUL */
+      default:
         if (ch == '\0') goto done;
         break;
     }
   }
 done:
-  /*
-   * Build the argument table.
-   */
   if (tablemax >= STATIC_ARG_TBL_SIZE) {
     *argtablesiz = sizeof(union arg) * (tablemax + 1);
     *argtable = static_cast<arg*>(mmap(nullptr, *argtablesiz,
@@ -638,9 +585,6 @@ finish:
   return (ret);
 }
 
-/*
- * Increase the size of the type table.
- */
 static int __grow_type_table(unsigned char** typetable, int* tablesize) {
   unsigned char* old_table = *typetable;
   int new_size = *tablesize * 2;
@@ -669,8 +613,6 @@ static int __grow_type_table(unsigned char** typetable, int* tablesize) {
 }
 
 struct helpers {
-  // Flush out all the vectors defined by the given uio,
-  // then reset it so that it can be reused.
   static int sprint(FILE* fp, struct __suio* uio) {
     if (uio->uio_resid == 0) {
       uio->uio_iovcnt = 0;
@@ -682,10 +624,6 @@ struct helpers {
     return result;
   }
 
-  // Convert a wide character string argument for the %ls format to a multibyte
-  // string representation. If not -1, prec specifies the maximum number of
-  // bytes to output, and also means that we can't assume that the wide char
-  // string is null-terminated.
   static char* wcsconv(wchar_t* wcsarg, int prec) {
     mbstate_t mbs;
     char buf[MB_LEN_MAX];
@@ -693,16 +631,12 @@ struct helpers {
     char* convbuf;
     size_t clen, nbytes;
 
-    // Allocate space for the maximum number of bytes we could output.
     if (prec < 0) {
       memset(&mbs, 0, sizeof(mbs));
       p = wcsarg;
       nbytes = wcsrtombs(nullptr, (const wchar_t**)&p, 0, &mbs);
       if (nbytes == (size_t)-1) return nullptr;
     } else {
-      // Optimisation: if the output precision is small enough,
-      // just allocate enough memory for the maximum instead of
-      // scanning the string.
       if (prec < 128) {
         nbytes = prec;
       } else {
@@ -719,7 +653,6 @@ struct helpers {
     }
     if ((convbuf = static_cast<char*>(malloc(nbytes + 1))) == nullptr) return nullptr;
 
-    // Fill the output buffer.
     p = wcsarg;
     memset(&mbs, 0, sizeof(mbs));
     if ((nbytes = wcsrtombs(convbuf, (const wchar_t**)&p, nbytes, &mbs)) == (size_t)-1) {
@@ -730,8 +663,6 @@ struct helpers {
     return convbuf;
   }
 
-  // Like __fputwc_unlock, but handles fake string (__SSTR) files properly.
-  // File must already be locked.
   static wint_t xfputwc(wchar_t wc, FILE* fp) {
     if ((fp->_flags & __SSTR) == 0) return __fputwc_unlock(wc, fp);
 
@@ -754,13 +685,6 @@ struct helpers {
     return (__sfvwrite(fp, &uio) != EOF ? (wint_t)wc : WEOF);
   }
 
-  // Convert a multibyte character string argument for the %s format to a wide
-  // string representation. ``prec'' specifies the maximum number of bytes
-  // to output. If ``prec'' is greater than or equal to zero, we can't assume
-  // that the multibyte character string ends in a null character.
-  //
-  // Returns NULL on failure.
-  // To find out what happened check errno for ENOMEM, EILSEQ and EINVAL.
   static wchar_t* mbsconv(char* mbsarg, int prec) {
     mbstate_t mbs;
     const char* p;
@@ -768,9 +692,7 @@ struct helpers {
 
     if (mbsarg == nullptr) return nullptr;
 
-    // Supplied argument is a multibyte string; convert it to wide characters first.
     if (prec >= 0) {
-      // String is not guaranteed to be NUL-terminated. Find the number of characters to print.
       p = mbsarg;
       insize = nchars = nconv = 0;
       bzero(&mbs, sizeof(mbs));
@@ -786,9 +708,6 @@ struct helpers {
       insize = strlen(mbsarg);
     }
 
-    // Allocate buffer for the result and perform the conversion,
-    // converting at most `size' bytes of the input multibyte string to
-    // wide characters for printing.
     wchar_t* convbuf = static_cast<wchar_t*>(calloc(insize + 1, sizeof(*convbuf)));
     if (convbuf == nullptr) return nullptr;
     wchar_t* wcp = convbuf;

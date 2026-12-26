@@ -87,7 +87,6 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-# If no --cc is specified, use gcc because that's likely available.
 if [ "$cc" == "" ]; then
   cc='gcc -ldl -pthread'
 fi
@@ -106,7 +105,6 @@ case "$time_cmd" in
     ;;
 esac
 
-# Generate the JSON file as a side effect of regenerating the benchmark.
 json_file=$top/tmp/libandroid_servers_arm64.json
 if [ ! -e $json_file ]; then
   $top/gen_bench.sh --keep-tmp-dir --skip-gen-bench
@@ -135,11 +133,9 @@ if [ "$linker" != "" ]; then
 fi
 main_cmd+=( $target_dir/linker_reloc_bench_main )
 
-# Run the program once to warm the cache.
 echo "+ ${env_setup[@]}" "${main_cmd[@]}"
        "${env_setup[@]}" "${main_cmd[@]}"
 
-# Run the benchmark proper.
 run_cmd=()
 if [ $cpu_mask -ne 0 ]; then
   run_cmd+=( taskset $cpu_mask )

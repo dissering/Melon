@@ -38,9 +38,6 @@ struct VulkanPresentStallReport {
   uint64_t oldest_active_call_elapsed_ns = 0;
 };
 
-// Transfers host-present progress from the Vulkan render thread to the SDL
-// event thread. This gate is diagnostic only: a blocked vkQueuePresentKHR
-// cannot be cancelled safely while the guest still owns the same VkQueue.
 class VulkanPresentProgressGate final {
  public:
   static constexpr uint64_t kStallThresholdNs = 5000000000ULL;
@@ -98,11 +95,6 @@ class VulkanPresentProgressGate final {
     host_present_in_flight_.store(false, std::memory_order_release);
   }
 
-  // Records a potentially blocking host Vulkan call without serializing the
-  // caller. The returned sequence must be passed to NotifyCallEnd. A fixed
-  // slot table is sufficient because only threads currently inside a tracked
-  // call occupy a slot; exhaustion drops diagnostics but never changes Vulkan
-  // behavior.
   uint64_t NotifyCallBegin(const char* call_name, uint64_t now_ticks_ns,
                            uint64_t thread_id) {
     if (call_name == nullptr || !IsActive()) {
@@ -163,9 +155,6 @@ class VulkanPresentProgressGate final {
           last_present_thread_id_.load(std::memory_order_acquire);
       const uint64_t current_lifecycle_epoch =
           lifecycle_epoch_.load(std::memory_order_acquire);
-      // The last-completed record is diagnostic only. A bounded seqlock write
-      // never delays a Vulkan caller. Once a frame identifies the render
-      // thread, unrelated worker completions cannot replace its evidence.
       uint64_t record_version =
           last_call_record_version_.load(std::memory_order_relaxed);
       if (IsActive() &&
@@ -392,8 +381,6 @@ class VulkanPresentProgressGate final {
             ? now_ticks_ns - oldest_active_call_started_ns
             : 0;
 
-    // A successful present can race the watchdog after the initial snapshot.
-    // Reject stale evidence before committing any deduplication key.
     if (!IsActive() ||
         lifecycle_epoch_.load(std::memory_order_acquire) != lifecycle_epoch ||
         last_present_lifecycle_epoch_.load(std::memory_order_acquire) !=
@@ -507,7 +494,7 @@ class VulkanPresentProgressGate final {
   std::array<CallSlot, kCallSlotCount> call_slots_{};
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_VULKAN_PRESENT_PROGRESS_GATE_H_
+#endif

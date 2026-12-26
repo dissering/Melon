@@ -26,7 +26,6 @@
 #include "private/CFIShadow.h"
 #endif
 
-// Private libdl interface.
 extern "C" {
 void __cfi_slowpath(uint64_t CallSiteTypeId, void* Ptr);
 void __cfi_slowpath_diag(uint64_t CallSiteTypeId, void* Ptr, void* DiagData);
@@ -55,8 +54,6 @@ TEST(cfi_test, basic) {
 
   size_t c = get_count();
 
-  // CFI check for code inside the DSO. Can't use just any function address - this is only
-  // guaranteed to work for code addresses above __cfi_check.
   void* code_ptr = reinterpret_cast<char*>(__cfi_check) + 1234;
   void* diag_ptr = reinterpret_cast<void*>(5678);
   __cfi_slowpath_diag(42, code_ptr, diag_ptr);
@@ -65,35 +62,28 @@ TEST(cfi_test, basic) {
   EXPECT_EQ(diag_ptr, get_last_diag());
   EXPECT_EQ(++c, get_count());
 
-  // __cfi_slowpath passes nullptr for the Diag argument.
   __cfi_slowpath(42, code_ptr);
   EXPECT_EQ(42U, get_last_type_id());
   EXPECT_EQ(code_ptr, get_last_address());
   EXPECT_EQ(nullptr, get_last_diag());
   EXPECT_EQ(++c, get_count());
 
-  // CFI check for a data address inside the DSO.
   __cfi_slowpath(43, get_global_address());
   EXPECT_EQ(43U, get_last_type_id());
   EXPECT_EQ(get_global_address(), get_last_address());
   EXPECT_EQ(++c, get_count());
 
-  // CFI check for a function inside _this_ DSO. It either goes to this DSO's __cfi_check,
-  // or (if missing) is simply ignored. Any way, it does not affect the test lib's counters.
   __cfi_slowpath(44, reinterpret_cast<void*>(&f));
   EXPECT_EQ(43U, get_last_type_id());
   EXPECT_EQ(get_global_address(), get_last_address());
   EXPECT_EQ(c, get_count());
 
-  // CFI check for a stack address. This is always invalid and gets the process killed.
   EXPECT_DEATH(__cfi_slowpath(45, reinterpret_cast<void*>(&c)), "");
 
-  // CFI check for a heap address. This is always invalid and gets the process killed.
   void* p = malloc(4096);
   EXPECT_DEATH(__cfi_slowpath(46, p), "");
   free(p);
 
-  // Check all the addresses.
   const size_t bss_size = 1024 * 1024;
   static_assert(bss_size >= kLibraryAlignment * 2, "test range not big enough");
   for (size_t i = 0; i < bss_size; ++i) {
@@ -101,12 +91,10 @@ TEST(cfi_test, basic) {
     EXPECT_EQ(++c, get_count());
   }
 
-  // Load the same library again.
   void* handle2 = dlopen("libcfi-test.so", RTLD_NOW | RTLD_LOCAL);
   ASSERT_TRUE(handle2 != nullptr) << dlerror();
   EXPECT_EQ(handle2, handle);
 
-  // Check that it is still there.
   __cfi_slowpath(43, get_global_address());
   EXPECT_EQ(43U, get_last_type_id());
   EXPECT_EQ(get_global_address(), get_last_address());
@@ -115,8 +103,6 @@ TEST(cfi_test, basic) {
   dlclose(handle);
   dlclose(handle2);
 
-  // CFI check for a function inside the unloaded DSO. This is always invalid and gets the process
-  // killed.
   EXPECT_DEATH(__cfi_slowpath(45, reinterpret_cast<void*>(code_ptr)), "");
 #endif
 }
@@ -132,23 +118,20 @@ TEST(cfi_test, invalid) {
 #endif
 }
 
-// cfi_test_helper exports __cfi_check, which triggers CFI initialization at startup.
 TEST(cfi_test, early_init) {
 #if defined(__BIONIC__)
   std::string helper = GetTestlibRoot() + "/cfi_test_helper/cfi_test_helper";
-  chmod(helper.c_str(), 0755); // TODO: "x" lost in CTS, b/34945607
+  chmod(helper.c_str(), 0755);
   ExecTestHelper eth;
   eth.SetArgs({ helper.c_str(), nullptr });
   eth.Run([&]() { execve(helper.c_str(), eth.GetArgs(), eth.GetEnv()); }, 0, nullptr);
 #endif
 }
 
-// cfi_test_helper2 depends on a library that exports __cfi_check, which triggers CFI initialization
-// at startup.
 TEST(cfi_test, early_init2) {
 #if defined(__BIONIC__)
   std::string helper = GetTestlibRoot() + "/cfi_test_helper2/cfi_test_helper2";
-  chmod(helper.c_str(), 0755); // TODO: "x" lost in CTS, b/34945607
+  chmod(helper.c_str(), 0755);
   ExecTestHelper eth;
   eth.SetArgs({ helper.c_str(), nullptr });
   eth.Run([&]() { execve(helper.c_str(), eth.GetArgs(), eth.GetEnv()); }, 0, nullptr);

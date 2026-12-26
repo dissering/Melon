@@ -64,9 +64,6 @@ cc_defaults {
     ],
 }
 
-// Build benchmarks for the device (with bionic's .so). Run with:
-//   adb shell /data/benchmarktest/bionic-benchmarks/bionic-benchmarks
-//   adb shell /data/benchmarktest64/bionic-benchmarks/bionic-benchmarks
 cc_benchmark {
     name: "bionic-benchmarks",
     defaults: ["bionic-benchmarks-defaults"],
@@ -78,19 +75,12 @@ cc_benchmark {
     include_dirs: ["bionic/libc"],
 }
 
-// We don't build a static benchmark executable because it's not usually
-// useful. If you're trying to run the current benchmarks on an older
-// release, it's (so far at least) always because you want to measure the
-// performance of the old release's libc, and a static benchmark isn't
-// going to let you do that.
 
-// Build benchmarks for the host (against glibc!). Run with:
 cc_benchmark_host {
     name: "bionic-benchmarks-glibc",
     defaults: ["bionic-benchmarks-defaults"],
     target: {
         darwin: {
-            // Only supported on linux systems.
             enabled: false,
         },
     },

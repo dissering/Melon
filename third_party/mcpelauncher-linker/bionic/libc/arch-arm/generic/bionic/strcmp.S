@@ -31,8 +31,6 @@
 
 	.text
 
-        // To avoid warning about deprecated instructions, add an explicit
-        // arch. The code generated is exactly the same.
         .arch armv7-a
 
 #ifdef __ARMEB__
@@ -60,7 +58,6 @@ ENTRY(strcmp_generic)
 	eor	r2, r0, r1
 	tst	r2, #3
 
-	/* Strings not at same byte offset from a word boundary.  */
 	bne	.Lstrcmp_unaligned
 	ands	r2, r0, #3
 	bic	r0, r0, #3
@@ -70,12 +67,6 @@ ENTRY(strcmp_generic)
 	ldreq	r3, [r1], #4
 	beq	1f
 
-	/* Although s1 and s2 have identical initial alignment, they are
-	 * not currently word aligned.  Rather than comparing bytes,
-	 * make sure that any bytes fetched from before the addressed
-	 * bytes are forced to 0xff.  Then they will always compare
-	 * equal.
-	 */
 	eor	r2, r2, #3
 	lsl	r2, r2, #3
 	mvn	r3, #MSB
@@ -84,7 +75,6 @@ ENTRY(strcmp_generic)
 	orr	ip, ip, r2
 	orr	r3, r3, r2
 1:
-	/* Load the 'magic' constant 0x01010101. */
 	str	r4, [sp, #-4]!
 	mov	r4, #1
 	orr	r4, r4, r4, lsl #8
@@ -97,14 +87,12 @@ ENTRY(strcmp_generic)
 	cmp	ip, r3
 	itttt	eq
 
-	/* check for any zero bytes in first word */
 	biceq	r2, r2, ip
 	tsteq	r2, magic2(r4)
 	ldreq	ip, [r0], #4
 	ldreq	r3, [r1], #4
 	beq	4b
 2:
-	/* There's a zero or a different byte in the word */
 	SHFT2MSB	r0, ip, #24
 	SHFT2LSB	ip, ip, #8
 	cmp	r0, #1
@@ -113,19 +101,10 @@ ENTRY(strcmp_generic)
 	it	eq
 	SHFT2LSBEQ r3, r3, #8
 	beq	2b
-	/* On a big-endian machine, r0 contains the desired byte in bits
-	 * 0-7; on a little-endian machine they are in bits 24-31.  In
-	 * both cases the other bits in r0 are all zero.  For r3 the
-	 * interesting byte is at the other end of the word, but the
-	 * other bits are not necessarily zero.  We need a signed result
-	 * representing the differnece in the unsigned bytes, so for the
-	 * little-endian case we can't just shift the interesting bits up.
-	 */
 #ifdef __ARMEB__
 	sub	r0, r0, r3, lsr #24
 #else
 	and	r3, r3, #255
-	/* No RSB instruction in Thumb2 */
 #ifdef __thumb2__
 	lsr	r0, r0, #24
 	sub	r0, r0, r3
@@ -143,9 +122,7 @@ ENTRY(strcmp_generic)
 	w1  .req r4
 	w2  .req r5
 	t1  .req ip
-	@ r3 is scratch
 
-	/* First of all, compare bytes until wp1(sp1) is word-aligned. */
 1:
 	tst	wp1, #3
 	beq	2f
@@ -173,7 +150,6 @@ ENTRY(strcmp_generic)
 	beq	2f
 	bhi	3f
 
-	/* Critical inner Loop: Block with 3 bytes initial overlap */
 	.p2align	2
 1:
 	bic	t1, w1, #MSB
@@ -196,9 +172,6 @@ ENTRY(strcmp_generic)
 
 5:
 #ifdef __ARMEB__
-	/* The syndrome value may contain false ones if the string ends
-	 * with the bytes 0x01 0x00
-	 */
 	tst	w1, #0xff000000
 	itt	ne
 	tstne	w1, #0x00ff0000
@@ -220,7 +193,6 @@ ENTRY(strcmp_generic)
 	and	w2, w2, #LSB
 	b	8f
 
-	/* Critical inner Loop: Block with 2 bytes initial overlap */
 	.p2align	2
 2:
 	SHFT2MSB	t1, w1, #16
@@ -241,9 +213,6 @@ ENTRY(strcmp_generic)
 
 5:
 #ifdef __ARMEB__
-	/* The syndrome value may contain false ones if the string ends
-	 * with the bytes 0x01 0x00
-	 */
 	tst	w1, #0xff000000
 	it	ne
 	tstne	w1, #0x00ff0000
@@ -266,7 +235,6 @@ ENTRY(strcmp_generic)
 	SHFT2LSB	w2, w2, #16
 	b	8f
 
-	/* Critical inner Loop: Block with 1 byte initial overlap */
 	.p2align	2
 3:
 	and	t1, w1, #LSB
@@ -287,9 +255,6 @@ ENTRY(strcmp_generic)
 	SHFT2LSB	w2, w2, #24
 	b	8f
 5:
-	/* The syndrome value may contain false ones if the string ends
-	 * with the bytes 0x01 0x00
-	 */
 	tst	w1, #LSB
 	beq	7f
 	ldr	w2, [wp2], #4

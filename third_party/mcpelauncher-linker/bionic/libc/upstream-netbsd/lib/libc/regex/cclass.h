@@ -1,4 +1,3 @@
-/*	$NetBSD: cclass.h,v 1.7 2003/08/07 16:43:19 agc Exp $	*/
 
 /*-
  * Copyright (c) 1992, 1993, 1994
@@ -71,7 +70,6 @@
  *	@(#)cclass.h	8.3 (Berkeley) 3/20/94
  */
 
-/* character-class table */
 static const struct cclass {
 	const char *name;
 	const char *chars;

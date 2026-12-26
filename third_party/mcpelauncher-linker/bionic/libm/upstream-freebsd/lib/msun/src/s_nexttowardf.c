@@ -28,28 +28,28 @@ nexttowardf(float x, long double y)
 	int32_t hx,ix;
 
 	GET_FLOAT_WORD(hx,x);
-	ix = hx&0x7fffffff;		/* |x| */
+	ix = hx&0x7fffffff;
 	uy.e = y;
 
 	if((ix>0x7f800000) ||
 	   (uy.bits.exp == LDBL_INFNAN_EXP &&
 	    ((uy.bits.manh&~LDBL_NBIT)|uy.bits.manl) != 0))
-	   return x+y;	/* x or y is nan */
-	if(x==y) return (float)y;		/* x=y, return y */
-	if(ix==0) {				/* x == 0 */
-	    SET_FLOAT_WORD(x,(uy.bits.sign<<31)|1);/* return +-minsubnormal */
+	   return x+y;
+	if(x==y) return (float)y;
+	if(ix==0) {
+	    SET_FLOAT_WORD(x,(uy.bits.sign<<31)|1);
 	    t = x*x;
-	    if(t==x) return t; else return x;	/* raise underflow flag */
+	    if(t==x) return t; else return x;
 	}
-	if(hx>=0 ^ x < y)			/* x -= ulp */
+	if(hx>=0 ^ x < y)
 	    hx -= 1;
-	else					/* x += ulp */
+	else
 	    hx += 1;
 	ix = hx&0x7f800000;
-	if(ix>=0x7f800000) return x+x;	/* overflow  */
-	if(ix<0x00800000) {		/* underflow */
+	if(ix>=0x7f800000) return x+x;
+	if(ix<0x00800000) {
 	    t = x*x;
-	    if(t!=x) {		/* raise underflow flag */
+	    if(t!=x) {
 	        SET_FLOAT_WORD(x,hx);
 		return x;
 	    }

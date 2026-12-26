@@ -42,14 +42,7 @@
 using namespace std::string_literals;
 
 static DeclarationAvailability calculateRequiredGuard(const Declaration& declaration) {
-  // To avoid redundant macro guards, the availability calculated by this function is the set
-  // difference of 'targets marked-available' from 'targets the declaration is visible in'.
-  // For example, a declaration that is visible always and introduced in 9 would return introduced
-  // in 9, but the same declaration, except only visible in 9+ would return an empty
-  // DeclarationAvailability.
 
-  // This currently only handles __INTRODUCED_IN.
-  // TODO: Do the same for __REMOVED_IN.
   int global_min_api_visible = 0;
   ArchMap<int> arch_visibility;
 
@@ -136,7 +129,6 @@ static void writeFileLines(const std::string& path, const std::deque<std::string
 using GuardMap = std::map<Location, DeclarationAvailability>;
 
 static std::string generateGuardCondition(const DeclarationAvailability& avail) {
-  // Logically orred expressions that constitute the macro guard.
   std::vector<std::string> expressions;
   static const std::vector<std::pair<std::string, std::set<Arch>>> arch_sets = {
     { "", supported_archs },
@@ -187,7 +179,6 @@ static std::string generateGuardCondition(const DeclarationAvailability& avail) 
 
     int version = avail.arch_availability[*it.second.begin()].introduced;
 
-    // The maximum min_version of the set.
     int max_min_version = 0;
     for (Arch arch : archs) {
       if (arch_min_api[arch] > max_min_version) {
@@ -201,7 +192,6 @@ static std::string generateGuardCondition(const DeclarationAvailability& avail) 
       }
     }
 
-    // If all of the archs in the set have a min_api that satifies version, elide the check.
     if (max_min_version >= version) {
       version = 0;
     }
@@ -237,7 +227,6 @@ static std::string generateGuardCondition(const DeclarationAvailability& avail) 
   return "("s + Join(expressions, ") || (") + ")";
 }
 
-// Assumes that nothing crazy is happening (e.g. having the semicolon be in a macro)
 static FileLocation findNextSemicolon(const std::deque<std::string>& lines, FileLocation start) {
   unsigned current_line = start.line;
   unsigned current_column = start.column;
@@ -260,7 +249,6 @@ static FileLocation findNextSemicolon(const std::deque<std::string>& lines, File
   errx(1, "failed to find semicolon starting from %u:%u", start.line, start.column);
 }
 
-// Merge adjacent blocks with identical guards.
 static void mergeGuards(std::deque<std::string>& file_lines, GuardMap& guard_map) {
   if (guard_map.size() < 2) {
     return;
@@ -277,7 +265,6 @@ static void mergeGuards(std::deque<std::string>& file_lines, GuardMap& guard_map
       continue;
     }
 
-    // Scan from the end of current to the beginning of next.
     bool in_block_comment = false;
     bool valid = true;
 
@@ -297,7 +284,6 @@ static void mergeGuards(std::deque<std::string>& file_lines, GuardMap& guard_map
       }
     };
 
-    // The end location will point to the semicolon, which we don't want to read, so skip it.
     nextCol();
 
     while (current_location < end_location) {
@@ -332,22 +318,18 @@ static void mergeGuards(std::deque<std::string>& file_lines, GuardMap& guard_map
 
         nextCol();
         if (line.length() <= pos + 1) {
-          // Trailing slash at the end of a line?
           D("Trailing slash at end of line\n");
           valid = false;
           break;
         }
 
         if (line[pos + 1] == '/') {
-          // C++ style comment
           nextLine();
         } else if (line[pos + 1] == '*') {
-          // Block comment
           nextCol();
           in_block_comment = true;
           D("In a block comment\n");
         } else {
-          // Garbage?
           D("Unexpected output after /: %s\n", line.substr(pos).c_str());
           valid = false;
           break;
@@ -417,7 +399,6 @@ bool preprocessHeaders(const std::string& dst_dir, const std::string& src_dir,
       const Declaration& decl = decl_it.second;
 
       if (decl.no_guard) {
-        // No guard required.
         continue;
       }
 
@@ -428,7 +409,6 @@ bool preprocessHeaders(const std::string& dst_dir, const std::string& src_dir,
     }
   }
 
-  // Copy over the original headers before preprocessing.
   char* fts_paths[2] = { const_cast<char*>(src_dir.c_str()), nullptr };
   std::unique_ptr<FTS, decltype(&fts_close)> fts(fts_open(fts_paths, FTS_LOGICAL, nullptr),
                                                  fts_close);
@@ -466,8 +446,6 @@ bool preprocessHeaders(const std::string& dst_dir, const std::string& src_dir,
     llvm::StringRef file_path = file_it.first;
     GuardMap& orig_guard_map = file_it.second;
 
-    // The end positions given to us are the end of the declaration, which is some point before the
-    // semicolon. Fix up the end positions by scanning for the next semicolon.
     GuardMap guard_map;
     for (const auto& it : orig_guard_map) {
       Location loc = it.first;
@@ -475,15 +453,12 @@ bool preprocessHeaders(const std::string& dst_dir, const std::string& src_dir,
       guard_map[loc] = it.second;
     }
 
-    // TODO: Make sure that the Locations don't overlap.
-    // TODO: Merge adjacent non-identical guards.
     mergeGuards(file_lines[file_path], guard_map);
 
     if (!file_path.startswith(src_dir)) {
       errx(1, "input file %s is not in %s\n", file_path.str().c_str(), src_dir.c_str());
     }
 
-    // rel_path has a leading slash.
     llvm::StringRef rel_path = file_path.substr(src_dir.size(), file_path.size() - src_dir.size());
     std::string output_path = (llvm::Twine(dst_dir) + rel_path).str();
 

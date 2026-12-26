@@ -16,9 +16,8 @@
 
 #include <cutils/threads.h>
 
-// For gettid.
 #if defined(__APPLE__)
-#include "AvailabilityMacros.h"  // For MAC_OS_X_VERSION_MAX_ALLOWED
+#include "AvailabilityMacros.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <sys/syscall.h>
@@ -31,7 +30,6 @@
 #include <windows.h>
 #endif
 
-// No definition needed for Android because we'll just pick up bionic's copy.
 #ifndef __ANDROID__
 pid_t gettid() {
 #if defined(__APPLE__)
@@ -44,7 +42,7 @@ pid_t gettid() {
   return GetCurrentThreadId();
 #endif
 }
-#endif  // __ANDROID__
+#endif
 
 #if !defined(_WIN32)
 
@@ -73,7 +71,7 @@ extern void   thread_store_set( thread_store_t*          store,
     pthread_setspecific( store->tls, value );
 }
 
-#else /* !defined(_WIN32) */
+#else
 void*  thread_store_get( thread_store_t*  store )
 {
     if (!store->has_tls)
@@ -84,15 +82,14 @@ void*  thread_store_get( thread_store_t*  store )
 
 void   thread_store_set( thread_store_t*          store,
                          void*                    value,
-                         thread_store_destruct_t  /*destroy*/ )
+                         thread_store_destruct_t    )
 {
-    /* XXX: can't use destructor on thread exit */
     if (!store->lock_init) {
         store->lock_init = -1;
         InitializeCriticalSection( &store->lock );
         store->lock_init = -2;
     } else while (store->lock_init != -2) {
-        Sleep(10); /* 10ms */
+        Sleep(10);
     }
 
     EnterCriticalSection( &store->lock );
@@ -108,4 +105,4 @@ void   thread_store_set( thread_store_t*          store,
 
     TlsSetValue( store->tls, value );
 }
-#endif /* !defined(_WIN32) */
+#endif

@@ -1,4 +1,3 @@
-/*	$OpenBSD: vasprintf.c,v 1.19 2015/12/28 22:08:18 mmcc Exp $	*/
 
 /*
  * Copyright (c) 1997 Todd C. Miller <Todd.Miller@courtesan.com>
@@ -36,7 +35,7 @@ vasprintf(char **str, const char *fmt, __va_list ap)
 	f._bf._base = f._p = malloc(128);
 	if (f._bf._base == NULL)
 		goto err;
-	f._bf._size = f._w = 127;		/* Leave room for the NUL */
+	f._bf._size = f._w = 127;
 	ret = __vfprintf(&f, fmt, ap);
 	if (ret == -1)
 		goto err;

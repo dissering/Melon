@@ -33,11 +33,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
-// An inline version of pthread_sigqueue(pthread_self(), ...), to reduce the number of
-// uninteresting stack frames at the top of a crash.
 static inline __always_inline void inline_raise(int sig, void* value = nullptr) {
-  // Protect ourselves against stale cached PID/TID values by fetching them via syscall.
-  // http://b/37769298
   pid_t pid = syscall(__NR_getpid);
   pid_t tid = syscall(__NR_gettid);
   siginfo_t info = {};

@@ -39,8 +39,6 @@
 #include "private/ErrnoRestorer.h"
 
 NetlinkConnection::NetlinkConnection() {
-  // The kernel keeps packets under 8KiB (NLMSG_GOODSIZE),
-  // but that's a bit too large to go on the stack.
   size_ = 8192;
   data_ = new char[size_];
 }
@@ -50,17 +48,13 @@ NetlinkConnection::~NetlinkConnection() {
 }
 
 bool NetlinkConnection::SendRequest(int type) {
-  // Rather than force all callers to check for the unlikely event of being
-  // unable to allocate 8KiB, check here.
   if (data_ == nullptr) return false;
 
-  // Did we open a netlink socket yet?
   if (fd_.get() == -1) {
     fd_.reset(socket(PF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE));
     if (fd_.get() == -1) return false;
   }
 
-  // Construct and send the message.
   struct NetlinkMessage {
     nlmsghdr hdr;
     rtgenmsg msg;
@@ -69,12 +63,11 @@ bool NetlinkConnection::SendRequest(int type) {
   request.hdr.nlmsg_flags = NLM_F_DUMP | NLM_F_REQUEST;
   request.hdr.nlmsg_type = type;
   request.hdr.nlmsg_len = sizeof(request);
-  request.msg.rtgen_family = AF_UNSPEC; // All families.
+  request.msg.rtgen_family = AF_UNSPEC;
   return (TEMP_FAILURE_RETRY(send(fd_.get(), &request, sizeof(request), 0)) == sizeof(request));
 }
 
 bool NetlinkConnection::ReadResponses(void callback(void*, nlmsghdr*), void* context) {
-  // Read through all the responses, handing interesting ones to the callback.
   ssize_t bytes_read;
   while ((bytes_read = TEMP_FAILURE_RETRY(recv(fd_.get(), data_, size_, 0))) > 0) {
     nlmsghdr* hdr = reinterpret_cast<nlmsghdr*>(data_);
@@ -89,6 +82,5 @@ bool NetlinkConnection::ReadResponses(void callback(void*, nlmsghdr*), void* con
     }
   }
 
-  // We only get here if recv fails before we see a NLMSG_DONE.
   return false;
 }

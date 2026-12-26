@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// HTTP transfers (trusted-URL checks, curl transfer loops with resume,
-// retry/redirect handling, progress reporting) live in the Rust
-// http-download crate (crates/http-download), driving libcurl through
-// FFI. This file is the thin C++ wrapper behind the unchanged header API.
 #include "update/http_download.h"
 
 #include <cstdlib>
@@ -50,7 +46,7 @@ nlohmann::json RequestJson(const HttpTransferRequest& request) {
           {"progress_label", request.progress_label}};
 }
 
-}  // namespace
+}
 
 std::string DescribeCurlFailure(int curl_code, std::string_view message) {
   return TakeHttpString(melon_http_describe_failure(
@@ -127,4 +123,4 @@ HttpDownloadResult DownloadFile(const HttpTransferRequest& request,
   return result;
 }
 
-}  // namespace melon::update
+}

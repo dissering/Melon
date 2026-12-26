@@ -22,14 +22,11 @@
 #include "buffer_tests.h"
 #include "utils.h"
 
-// For the comparison buffer tests, the maximum length to test for the
-// miscompare checks.
 #define MISCMP_MAX_LENGTH 512
 
 #define FENCEPOST_LENGTH 8
 
 static int g_single_aligns[][2] = {
-  // Both buffers at same alignment.
   { 1, 0 },
   { 2, 0 },
   { 4, 0 },
@@ -39,7 +36,6 @@ static int g_single_aligns[][2] = {
   { 64, 0 },
   { 128, 0 },
 
-  // General unaligned cases.
   { 4, 1 },
   { 4, 2 },
   { 4, 3 },
@@ -61,10 +57,7 @@ static int g_single_aligns[][2] = {
 
 static const size_t g_single_aligns_len = sizeof(g_single_aligns)/sizeof(int[2]);
 
-// Set of multiple buffer alignment combinations to be used for string/memory
-// testing routines.
 static int g_double_aligns[][4] = {
-  // Both buffers at same alignment.
   { 1, 0, 1, 0 },
   { 2, 0, 2, 0 },
   { 4, 0, 4, 0 },
@@ -74,13 +67,11 @@ static int g_double_aligns[][4] = {
   { 64, 0, 64, 0 },
   { 128, 0, 128, 0 },
 
-  // Different word alignments between buffers.
   { 8, 0, 4, 0 },
   { 4, 0, 8, 0 },
   { 16, 0, 4, 0 },
   { 4, 0, 16, 0 },
 
-  // General unaligned cases.
   { 4, 0, 4, 1 },
   { 4, 0, 4, 2 },
   { 4, 0, 4, 3 },
@@ -192,13 +183,9 @@ static size_t SetIncrement(size_t len) {
   return 1;
 }
 
-// Return a pointer into the current buffer with the specified alignment.
 static void *GetAlignedPtr(void *orig_ptr, int alignment, int or_mask) {
   uint64_t ptr = reinterpret_cast<uint64_t>(orig_ptr);
   if (alignment > 0) {
-      // When setting the alignment, set it to exactly the alignment chosen.
-      // The pointer returned will be guaranteed not to be aligned to anything
-      // more than that.
       ptr += alignment - (ptr & (alignment - 1));
       ptr |= alignment | or_mask;
   }
@@ -228,9 +215,6 @@ static void VerifyFencepost(uint8_t *buffer) {
   }
 }
 
-// Malloc can return a tagged pointer, which is not accepted in mm system calls like mprotect
-// in the preliminary version of the syscall tagging support in the current Pixel 2 kernel.
-// Note: the final version of the kernel patchset may relax this requirement.
 static int MprotectHeap(void* addr, size_t len, int prot) {
   return mprotect(untag_address(addr), len, prot);
 }
@@ -242,8 +226,6 @@ void RunSingleBufferAlignTest(
     set_incr = SetIncrement;
   }
 
-  // Allocate one large buffer with lots of extra space so that we can
-  // guarantee that the all possible alignments will fit.
   uint8_t *buf = new uint8_t[3*max_test_size];
 
   uint8_t *buf_align;
@@ -274,7 +256,6 @@ void RunSrcDstBufferAlignTest(
     set_incr = SetIncrement;
   }
 
-  // Allocate two large buffers for all of the testing.
   uint8_t* src = new uint8_t[3*max_test_size];
   uint8_t* dst = new uint8_t[3*max_test_size];
 
@@ -312,7 +293,6 @@ void RunCmpBufferAlignTest(
     set_incr = SetIncrement;
   }
 
-  // Allocate two large buffers for all of the testing.
   uint8_t* buf1 = new uint8_t[3*max_test_size];
   uint8_t* buf2 = new uint8_t[3*max_test_size];
 
@@ -330,12 +310,10 @@ void RunCmpBufferAlignTest(
           reinterpret_cast<uint8_t*>(GetAlignedPtr(
               buf2, g_double_aligns[i][2], g_double_aligns[i][3]));
 
-      // Check by putting all zeroes after both buffers.
       memset(buf1_align+len, 0, 32);
       memset(buf2_align+len, 0, 32);
       test_cmp_func(buf1_align, buf2_align, len);
 
-      // Check by putting different values after both buffers.
       for (size_t j = 0; j < 32; j++) {
         buf1_align[len+j] = j;
         buf2_align[len+j] = j+1;
@@ -343,8 +321,6 @@ void RunCmpBufferAlignTest(
       test_cmp_func(buf1_align, buf2_align, len);
 
       if (len > 0) {
-        // Change the lengths of the buffers and verify that there are
-        // miscompares.
         for (size_t len2 = len+1; len2 < len+32; len2++) {
           test_miscmp_func(buf1_align, buf2_align, len, len2);
           test_miscmp_func(buf1_align, buf2_align, len2, len);
@@ -357,15 +333,12 @@ void RunCmpBufferAlignTest(
 }
 
 void RunSingleBufferOverreadTest(void (*test_func)(uint8_t*, size_t)) {
-  // In order to verify that functions are not reading past the end of the
-  // src, create data that ends exactly at an unreadable memory boundary.
   size_t pagesize = static_cast<size_t>(sysconf(_SC_PAGE_SIZE));
   uint8_t* memory;
   ASSERT_TRUE(posix_memalign(reinterpret_cast<void**>(&memory), pagesize,
                              2*pagesize) == 0);
   memset(memory, 0x23, 2*pagesize);
 
-  // Make the second page unreadable and unwritable.
   ASSERT_TRUE(MprotectHeap(&memory[pagesize], pagesize, PROT_NONE) == 0);
 
   for (size_t i = 0; i < pagesize; i++) {
@@ -378,19 +351,15 @@ void RunSingleBufferOverreadTest(void (*test_func)(uint8_t*, size_t)) {
 }
 
 void RunSrcDstBufferOverreadTest(void (*test_func)(uint8_t*, uint8_t*, size_t)) {
-  // In order to verify that functions are not reading past the end of the
-  // src, create data that ends exactly at an unreadable memory boundary.
   size_t pagesize = static_cast<size_t>(sysconf(_SC_PAGE_SIZE));
   uint8_t* memory;
   ASSERT_TRUE(posix_memalign(reinterpret_cast<void**>(&memory), pagesize,
                              2*pagesize) == 0);
   memset(memory, 0x23, 2*pagesize);
 
-  // Make the second page unreadable and unwritable.
   ASSERT_TRUE(MprotectHeap(&memory[pagesize], pagesize, PROT_NONE) == 0);
 
   uint8_t* dst_buffer = new uint8_t[2*pagesize];
-  // Change the dst alignment as we change the source.
   for (size_t i = 0; i < 16; i++) {
     uint8_t* dst = &dst_buffer[i];
     for (size_t j = 0; j < pagesize; j++) {
@@ -407,16 +376,12 @@ void RunSrcDstBufferOverreadTest(void (*test_func)(uint8_t*, uint8_t*, size_t)) 
 void RunCmpBufferOverreadTest(
     void (*test_cmp_func)(uint8_t*, uint8_t*, size_t),
     void (*test_miscmp_func)(uint8_t*, uint8_t*, size_t, size_t)) {
-  // In order to verify that functions are not reading past the end of either
-  // of the bufs, create both buffers that end exactly at an unreadable memory
-  // boundary.
   size_t pagesize = static_cast<size_t>(sysconf(_SC_PAGE_SIZE));
   uint8_t* memory1;
   ASSERT_TRUE(posix_memalign(reinterpret_cast<void**>(&memory1), pagesize,
                              2*pagesize) == 0);
   memset(memory1, 0x23, 2*pagesize);
 
-  // Make the second page unreadable and unwritable.
   ASSERT_TRUE(MprotectHeap(&memory1[pagesize], pagesize, PROT_NONE) == 0);
 
   uint8_t* memory2;
@@ -424,7 +389,6 @@ void RunCmpBufferOverreadTest(
                              2*pagesize) == 0);
   memset(memory2, 0x23, 2*pagesize);
 
-  // Make the second page unreadable and unwritable.
   ASSERT_TRUE(MprotectHeap(&memory2[pagesize], pagesize, PROT_NONE) == 0);
 
   for (size_t i = 0; i < pagesize; i++) {
@@ -434,7 +398,6 @@ void RunCmpBufferOverreadTest(
     test_cmp_func(buf1, buf2, i);
   }
 
-  // Don't cycle through pagesize, MISCMP_MAX_LENGTH bytes should be good.
   size_t miscmp_len;
   if (pagesize > MISCMP_MAX_LENGTH) {
     miscmp_len = MISCMP_MAX_LENGTH;

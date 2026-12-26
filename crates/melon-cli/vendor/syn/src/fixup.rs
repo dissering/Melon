@@ -14,143 +14,37 @@ pub(crate) struct FixupContext {
     #[cfg(feature = "full")]
     next_operator: Precedence,
 
-    // Print expression such that it can be parsed back as a statement
-    // consisting of the original expression.
-    //
-    // The effect of this is for binary operators in statement position to set
-    // `leftmost_subexpression_in_stmt` when printing their left-hand operand.
-    //
-    //     (match x {}) - 1;  // match needs parens when LHS of binary operator
-    //
-    //     match x {};  // not when its own statement
-    //
     #[cfg(feature = "full")]
     stmt: bool,
 
-    // This is the difference between:
-    //
-    //     (match x {}) - 1;  // subexpression needs parens
-    //
-    //     let _ = match x {} - 1;  // no parens
-    //
-    // There are 3 distinguishable contexts in which `print_expr` might be
-    // called with the expression `$match` as its argument, where `$match`
-    // represents an expression of kind `ExprKind::Match`:
-    //
-    //   - stmt=false leftmost_subexpression_in_stmt=false
-    //
-    //     Example: `let _ = $match - 1;`
-    //
-    //     No parentheses required.
-    //
-    //   - stmt=false leftmost_subexpression_in_stmt=true
-    //
-    //     Example: `$match - 1;`
-    //
-    //     Must parenthesize `($match)`, otherwise parsing back the output as a
-    //     statement would terminate the statement after the closing brace of
-    //     the match, parsing `-1;` as a separate statement.
-    //
-    //   - stmt=true leftmost_subexpression_in_stmt=false
-    //
-    //     Example: `$match;`
-    //
-    //     No parentheses required.
     #[cfg(feature = "full")]
     leftmost_subexpression_in_stmt: bool,
 
-    // Print expression such that it can be parsed as a match arm.
-    //
-    // This is almost equivalent to `stmt`, but the grammar diverges a tiny bit
-    // between statements and match arms when it comes to braced macro calls.
-    // Macro calls with brace delimiter terminate a statement without a
-    // semicolon, but do not terminate a match-arm without comma.
-    //
-    //     m! {} - 1;  // two statements: a macro call followed by -1 literal
-    //
-    //     match () {
-    //         _ => m! {} - 1,  // binary subtraction operator
-    //     }
-    //
     #[cfg(feature = "full")]
     match_arm: bool,
 
-    // This is almost equivalent to `leftmost_subexpression_in_stmt`, other than
-    // for braced macro calls.
-    //
-    // If we have `m! {} - 1` as an expression, the leftmost subexpression
-    // `m! {}` will need to be parenthesized in the statement case but not the
-    // match-arm case.
-    //
-    //     (m! {}) - 1;  // subexpression needs parens
-    //
-    //     match () {
-    //         _ => m! {} - 1,  // no parens
-    //     }
-    //
     #[cfg(feature = "full")]
     leftmost_subexpression_in_match_arm: bool,
 
-    // This is the difference between:
-    //
-    //     if let _ = (Struct {}) {}  // needs parens
-    //
-    //     match () {
-    //         () if let _ = Struct {} => {}  // no parens
-    //     }
-    //
     #[cfg(feature = "full")]
     condition: bool,
 
-    // This is the difference between:
-    //
-    //     if break Struct {} == (break) {}  // needs parens
-    //
-    //     if break break == Struct {} {}  // no parens
-    //
     #[cfg(feature = "full")]
     rightmost_subexpression_in_condition: bool,
 
-    // This is the difference between:
-    //
-    //     if break ({ x }).field + 1 {}  needs parens
-    //
-    //     if break 1 + { x }.field {}  // no parens
-    //
     #[cfg(feature = "full")]
     leftmost_subexpression_in_optional_operand: bool,
 
-    // This is the difference between:
-    //
-    //     let _ = (return) - 1;  // without paren, this would return -1
-    //
-    //     let _ = return + 1;  // no paren because '+' cannot begin expr
-    //
     #[cfg(feature = "full")]
     next_operator_can_begin_expr: bool,
 
-    // This is the difference between:
-    //
-    //     let _ = 1 + return 1;  // no parens if rightmost subexpression
-    //
-    //     let _ = 1 + (return 1) + 1;  // needs parens
-    //
     #[cfg(feature = "full")]
     next_operator_can_continue_expr: bool,
 
-    // This is the difference between:
-    //
-    //     let _ = x as u8 + T;
-    //
-    //     let _ = (x as u8) < T;
-    //
-    // Without parens, the latter would want to parse `u8<T...` as a type.
     next_operator_can_begin_generics: bool,
 }
 
 impl FixupContext {
-    /// The default amount of fixing is minimal fixing. Fixups should be turned
-    /// on in a targeted fashion where needed.
     pub const NONE: Self = FixupContext {
         #[cfg(feature = "full")]
         previous_operator: Precedence::MIN,
@@ -177,8 +71,6 @@ impl FixupContext {
         next_operator_can_begin_generics: false,
     };
 
-    /// Create the initial fixup for printing an expression in statement
-    /// position.
     #[cfg(feature = "full")]
     pub fn new_stmt() -> Self {
         FixupContext {
@@ -187,8 +79,6 @@ impl FixupContext {
         }
     }
 
-    /// Create the initial fixup for printing an expression as the right-hand
-    /// side of a match arm.
     #[cfg(feature = "full")]
     pub fn new_match_arm() -> Self {
         FixupContext {
@@ -197,10 +87,6 @@ impl FixupContext {
         }
     }
 
-    /// Create the initial fixup for printing an expression as the "condition"
-    /// of an `if` or `while`. There are a few other positions which are
-    /// grammatically equivalent and also use this, such as the iterator
-    /// expression in `for` and the scrutinee in `match`.
     #[cfg(feature = "full")]
     pub fn new_condition() -> Self {
         FixupContext {
@@ -210,17 +96,6 @@ impl FixupContext {
         }
     }
 
-    /// Transform this fixup into the one that should apply when printing the
-    /// leftmost subexpression of the current expression.
-    ///
-    /// The leftmost subexpression is any subexpression that has the same first
-    /// token as the current expression, but has a different last token.
-    ///
-    /// For example in `$a + $b` and `$a.method()`, the subexpression `$a` is a
-    /// leftmost subexpression.
-    ///
-    /// Not every expression has a leftmost subexpression. For example neither
-    /// `-$a` nor `[$a]` have one.
     pub fn leftmost_subexpression_with_operator(
         self,
         expr: &Expr,
@@ -253,10 +128,6 @@ impl FixupContext {
         (fixup.leftmost_subexpression_precedence(expr), fixup)
     }
 
-    /// Transform this fixup into the one that should apply when printing a
-    /// leftmost subexpression followed by a `.` or `?` token, which confer
-    /// different statement boundary rules compared to other leftmost
-    /// subexpressions.
     pub fn leftmost_subexpression_with_dot(self, expr: &Expr) -> (Precedence, Self) {
         let fixup = FixupContext {
             #[cfg(feature = "full")]
@@ -295,17 +166,6 @@ impl FixupContext {
         self.precedence(expr)
     }
 
-    /// Transform this fixup into the one that should apply when printing the
-    /// rightmost subexpression of the current expression.
-    ///
-    /// The rightmost subexpression is any subexpression that has a different
-    /// first token than the current expression, but has the same last token.
-    ///
-    /// For example in `$a + $b` and `-$b`, the subexpression `$b` is a
-    /// rightmost subexpression.
-    ///
-    /// Not every expression has a rightmost subexpression. For example neither
-    /// `[$b]` nor `$a.f($b)` have one.
     pub fn rightmost_subexpression(
         self,
         expr: &Expr,
@@ -355,8 +215,6 @@ impl FixupContext {
         )
     }
 
-    /// Like `rightmost_subexpression_precedence`, but with `scan` false it skips
-    /// the scan of `expr`, for callers that already know it would not consume.
     fn rightmost_subexpression_precedence_impl(
         self,
         expr: &Expr,
@@ -382,8 +240,6 @@ impl FixupContext {
         default_prec
     }
 
-    /// Determine whether parentheses are needed around the given expression to
-    /// head off the early termination of a statement or condition.
     #[cfg(feature = "full")]
     pub fn parenthesize(self, expr: &Expr) -> bool {
         (self.leftmost_subexpression_in_stmt && !classify::requires_semi_to_be_stmt(expr))
@@ -409,14 +265,9 @@ impl FixupContext {
                 && matches!(expr, Expr::Block(expr) if expr.attrs.is_empty() && expr.label.is_none()))
     }
 
-    /// Determines the effective precedence of a subexpression. Some expressions
-    /// have higher or lower precedence when adjacent to particular operators.
     fn precedence(self, expr: &Expr) -> Precedence {
         #[cfg(feature = "full")]
         if self.next_operator_can_begin_expr {
-            // Decrease precedence of value-less jumps when followed by an
-            // operator that would otherwise get interpreted as beginning a
-            // value for the jump.
             if let Expr::Break(ExprBreak { expr: None, .. })
             | Expr::Return(ExprReturn { expr: None, .. })
             | Expr::Yield(ExprYield { expr: None, .. }) = expr
@@ -428,8 +279,6 @@ impl FixupContext {
         #[cfg(feature = "full")]
         if !self.next_operator_can_continue_expr {
             match expr {
-                // Increase precedence of expressions that extend to the end of
-                // current statement or group.
                 Expr::Break(_)
                 | Expr::Closure(_)
                 | Expr::Let(_)

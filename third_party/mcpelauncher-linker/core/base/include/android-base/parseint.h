@@ -27,10 +27,6 @@
 namespace android {
 namespace base {
 
-// Parses the unsigned decimal or hexadecimal integer in the string 's' and sets
-// 'out' to that value if it is specified. Optionally allows the caller to define
-// a 'max' beyond which otherwise valid values will be rejected. Returns boolean
-// success; 'out' is untouched if parsing fails.
 template <typename T>
 bool ParseUint(const char* s, T* out, T max = std::numeric_limits<T>::max(),
                bool allow_suffixes = false) {
@@ -72,7 +68,6 @@ bool ParseUint(const char* s, T* out, T max = std::numeric_limits<T>::max(),
   return true;
 }
 
-// TODO: string_view
 template <typename T>
 bool ParseUint(const std::string& s, T* out, T max = std::numeric_limits<T>::max(),
                bool allow_suffixes = false) {
@@ -84,16 +79,11 @@ bool ParseByteCount(const char* s, T* out, T max = std::numeric_limits<T>::max()
   return ParseUint(s, out, max, true);
 }
 
-// TODO: string_view
 template <typename T>
 bool ParseByteCount(const std::string& s, T* out, T max = std::numeric_limits<T>::max()) {
   return ParseByteCount(s.c_str(), out, max);
 }
 
-// Parses the signed decimal or hexadecimal integer in the string 's' and sets
-// 'out' to that value if it is specified. Optionally allows the caller to define
-// a 'min' and 'max' beyond which otherwise valid values will be rejected. Returns
-// boolean success; 'out' is untouched if parsing fails.
 template <typename T>
 bool ParseInt(const char* s, T* out,
               T min = std::numeric_limits<T>::min(),
@@ -124,7 +114,6 @@ bool ParseInt(const char* s, T* out,
   return true;
 }
 
-// TODO: string_view
 template <typename T>
 bool ParseInt(const std::string& s, T* out,
               T min = std::numeric_limits<T>::min(),
@@ -132,5 +121,5 @@ bool ParseInt(const std::string& s, T* out,
   return ParseInt(s.c_str(), out, min, max);
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

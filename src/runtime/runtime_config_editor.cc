@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Source-preserving YAML config editing (set/unset/get dotted keys
-// with byte-level edits, commented-key handling, and verified
-// re-parse) lives in the Rust runtime-config-editor crate
-// (crates/runtime-config-editor); this file is the thin C++ wrapper
-// behind the unchanged header API.
 #include "runtime/runtime_config_editor.h"
 
 #include <string>
@@ -42,7 +37,7 @@ RuntimeConfigEdit RceEdit(const std::string& contents) {
   return edit;
 }
 
-}  // namespace
+}
 
 RuntimeConfigEdit SetRuntimeConfigString(std::string_view text,
                                          std::string_view key,
@@ -70,5 +65,5 @@ RuntimeConfigValue GetRuntimeConfigValue(std::string_view text,
   return result;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

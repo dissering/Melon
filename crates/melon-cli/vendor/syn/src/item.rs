@@ -22,81 +22,48 @@ use core::mem;
 use proc_macro2::TokenStream;
 
 ast_enum_of_structs! {
-    /// Things that can appear directly inside of a module or scope.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub enum Item {
-        /// A constant item: `const MAX: u16 = 65535`.
         Const(ItemConst),
 
-        /// An enum definition: `enum Foo<A, B> { A(A), B(B) }`.
         Enum(ItemEnum),
 
-        /// An `extern crate` item: `extern crate serde`.
         ExternCrate(ItemExternCrate),
 
-        /// A free-standing function: `fn process(n: usize) -> Result<()> { ...
-        /// }`.
         Fn(ItemFn),
 
-        /// A block of foreign items: `extern "C" { ... }`.
         ForeignMod(ItemForeignMod),
 
-        /// An impl block providing trait or associated items: `impl<A> Trait
-        /// for Data<A> { ... }`.
         Impl(ItemImpl),
 
-        /// A macro invocation, which includes `macro_rules!` definitions.
         Macro(ItemMacro),
 
-        /// A module or module declaration: `mod m` or `mod m { ... }`.
         Mod(ItemMod),
 
-        /// A static item: `static BIKE: Shed = Shed(42)`.
         Static(ItemStatic),
 
-        /// A struct definition: `struct Foo<A> { x: A }`.
         Struct(ItemStruct),
 
-        /// A trait definition: `pub trait Iterator { ... }`.
         Trait(ItemTrait),
 
-        /// A trait alias: `pub trait SharableIterator = Iterator + Sync`.
         TraitAlias(ItemTraitAlias),
 
-        /// A type alias: `type Result<T> = core::result::Result<T, MyError>`.
         Type(ItemType),
 
-        /// A union definition: `union Foo<A, B> { x: A, y: B }`.
         Union(ItemUnion),
 
-        /// A use declaration: `use alloc::collections::HashMap`.
         Use(ItemUse),
 
-        /// Tokens forming an item not interpreted by Syn.
-        ///
-        /// <div class="warning">
-        ///
-        /// Important: see [Compatibility notes][crate#verbatim-variants].
-        ///
-        /// </div>
         Verbatim(TokenStream),
     }
 }
 
 ast_struct! {
-    /// A constant item: `const MAX: u16 = 65535`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemConst {
         pub attrs: Vec<Attribute>,
         pub vis: Visibility,
-        /// (Non-exhaustive) Additional optional information about a const item.
         pub modifiers: ConstModifiers,
         pub const_token: Token![const],
         pub ident: Ident,
@@ -110,15 +77,8 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Additional optional information about a const item.
-    ///
-    /// This data structure may grow to accommodate future Rust language
-    /// changes.
     #[non_exhaustive]
     pub struct ConstModifiers {
-        /// Unstable syntax: [RFC 1210] "Impl specialization"
-        ///
-        /// [RFC 1210]: https://rust-lang.github.io/rfcs/1210-impl-specialization.html
         pub defaultness: Option<Token![default]>,
     }
 }
@@ -143,7 +103,6 @@ impl ConstModifiers {
 }
 
 ast_struct! {
-    /// An enum definition: `enum Foo<A, B> { A(A), B(B) }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemEnum {
         pub attrs: Vec<Attribute>,
@@ -157,7 +116,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An `extern crate` item: `extern crate serde`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemExternCrate {
         pub attrs: Vec<Attribute>,
@@ -171,12 +129,10 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A free-standing function: `fn process(n: usize) -> Result<()> { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemFn {
         pub attrs: Vec<Attribute>,
         pub vis: Visibility,
-        /// (Non-exhaustive) Additional optional information about a function.
         pub modifiers: FnModifiers,
         pub sig: Signature,
         pub block: Box<Block>,
@@ -184,24 +140,9 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Additional optional information about a function.
-    ///
-    /// This data structure may grow to accommodate future Rust language
-    /// changes, including the following in-progress RFCs:
-    ///
-    /// - [RFC 3513] "Generators" (`gen fn`)
-    /// - [RFC 3678] "Trait method impl restrictions" (`final fn`)
-    /// - [#128044] "Contracts"
-    ///
-    /// [RFC 3513]: https://github.com/rust-lang/rust/issues/117078
-    /// [RFC 3678]: https://rust-lang.github.io/rfcs/3678-final.html
-    /// [#128044]: https://github.com/rust-lang/rust/issues/128044
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub struct FnModifiers {
-        /// Unstable syntax: [RFC 1210] "Impl specialization"
-        ///
-        /// [RFC 1210]: https://rust-lang.github.io/rfcs/1210-impl-specialization.html
         pub defaultness: Option<Token![default]>,
     }
 }
@@ -226,7 +167,6 @@ impl FnModifiers {
 }
 
 ast_struct! {
-    /// A block of foreign items: `extern "C" { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemForeignMod {
         pub attrs: Vec<Attribute>,
@@ -238,19 +178,14 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An impl block providing trait or associated items: `impl<A> Trait
-    /// for Data<A> { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemImpl {
         pub attrs: Vec<Attribute>,
-        /// (Non-exhaustive) Additional optional information about an impl.
         pub modifiers: ImplModifiers,
         pub unsafety: Option<Token![unsafe]>,
         pub impl_token: Token![impl],
         pub generics: Generics,
-        /// Trait this impl implements.
         pub trait_: Option<(Path, Token![for])>,
-        /// The Self type of the impl.
         pub self_ty: Box<Type>,
         pub brace_token: token::Brace,
         pub items: Vec<ImplItem>,
@@ -258,25 +193,11 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Additional optional information about an impl.
-    ///
-    /// This data structure may grow to accommodate future Rust language
-    /// changes, including the following in-progress RFCs:
-    ///
-    /// - [RFC 3762] "Make trait methods callable in const contexts" (`const impl`)
-    ///
-    /// [RFC 3762]: https://github.com/rust-lang/rfcs/pull/3762
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub struct ImplModifiers {
-        /// Unstable syntax: [RFC 1210] "Impl specialization"
-        ///
-        /// [RFC 1210]: https://rust-lang.github.io/rfcs/1210-impl-specialization.html
         pub defaultness: Option<Token![default]>,
 
-        /// Unstable syntax: [#68318] "Negative impls"
-        ///
-        /// [#68318]: https://github.com/rust-lang/rust/issues/68318
         pub polarity: Option<Token![!]>,
     }
 }
@@ -311,11 +232,9 @@ impl ImplModifiers {
 }
 
 ast_struct! {
-    /// A macro invocation, which includes `macro_rules!` definitions.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemMacro {
         pub attrs: Vec<Attribute>,
-        /// The `example` in `macro_rules! example { ... }`.
         pub ident: Option<Ident>,
         pub mac: Macro,
         pub semi_token: Option<Token![;]>,
@@ -323,7 +242,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A module or module declaration: `mod m` or `mod m { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemMod {
         pub attrs: Vec<Attribute>,
@@ -337,7 +255,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A static item: `static BIKE: Shed = Shed(42)`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemStatic {
         pub attrs: Vec<Attribute>,
@@ -354,7 +271,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A struct definition: `struct Foo<A> { x: A }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemStruct {
         pub attrs: Vec<Attribute>,
@@ -368,12 +284,10 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A trait definition: `pub trait Iterator { ... }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemTrait {
         pub attrs: Vec<Attribute>,
         pub vis: Visibility,
-        /// (Non-exhaustive) Additional optional information about a trait.
         pub modifiers: TraitModifiers,
         pub unsafety: Option<Token![unsafe]>,
         pub trait_token: Token![trait],
@@ -387,20 +301,9 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Additional optional information about a trait.
-    ///
-    /// This data structure may grow to accommodate future Rust language
-    /// changes, including the following in-progress RFCs:
-    ///
-    /// - [RFC 3762] "Make trait methods callable in const contexts" (`const trait`)
-    ///
-    /// [RFC 3762]: https://github.com/rust-lang/rfcs/pull/3762
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub struct TraitModifiers {
-        /// Unstable syntax: [RFC 127] "Auto traits"
-        ///
-        /// [RFC 127]: https://github.com/rust-lang/rust/issues/13231
         pub auto_token: Option<Token![auto]>,
     }
 }
@@ -425,7 +328,6 @@ impl TraitModifiers {
 }
 
 ast_struct! {
-    /// A trait alias: `pub trait SharableIterator = Iterator + Sync`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemTraitAlias {
         pub attrs: Vec<Attribute>,
@@ -440,12 +342,10 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A type alias: `type Result<T> = core::result::Result<T, MyError>`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemType {
         pub attrs: Vec<Attribute>,
         pub vis: Visibility,
-        /// (Non-exhaustive) Additional optional information about a type alias.
         pub modifiers: TypeModifiers,
         pub type_token: Token![type],
         pub ident: Ident,
@@ -458,16 +358,9 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// Additional optional information about a type alias.
-    ///
-    /// This data structure may grow to accommodate future Rust language
-    /// changes.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub struct TypeModifiers {
-        /// Unstable syntax: [RFC 1210] "Impl specialization"
-        ///
-        /// [RFC 1210]: https://rust-lang.github.io/rfcs/1210-impl-specialization.html
         pub defaultness: Option<Token![default]>,
     }
 }
@@ -492,7 +385,6 @@ impl TypeModifiers {
 }
 
 ast_struct! {
-    /// A union definition: `union Foo<A, B> { x: A, y: B }`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemUnion {
         pub attrs: Vec<Attribute>,
@@ -505,7 +397,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A use declaration: `use alloc::collections::HashMap`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ItemUse {
         pub attrs: Vec<Attribute>,
@@ -622,34 +513,21 @@ impl From<ItemUnion> for DeriveInput {
 }
 
 ast_enum_of_structs! {
-    /// A suffix of an import tree in a `use` item: `Type as Renamed` or `*`.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub enum UseTree {
-        /// A path prefix of imports in a `use` item: `core::...`.
         Path(UsePath),
 
-        /// An identifier imported by a `use` item: `HashMap`.
         Name(UseName),
 
-        /// An renamed identifier imported by a `use` item: `HashMap as Map`.
         Rename(UseRename),
 
-        /// A glob import in a `use` item: `*`.
         Glob(UseGlob),
 
-        /// A braced group of imports in a `use` item: `{A, B, C}`.
         Group(UseGroup),
     }
 }
 
 ast_struct! {
-    /// A path prefix of imports in a `use` item: `core::...`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct UsePath {
         pub ident: Ident,
@@ -659,7 +537,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An identifier imported by a `use` item: `HashMap`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct UseName {
         pub ident: Ident,
@@ -667,7 +544,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An renamed identifier imported by a `use` item: `HashMap as Map`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct UseRename {
         pub ident: Ident,
@@ -677,7 +553,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A glob import in a `use` item: `*`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct UseGlob {
         pub star_token: Token![*],
@@ -685,7 +560,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A braced group of imports in a `use` item: `{A, B, C}`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct UseGroup {
         pub brace_token: token::Brace,
@@ -694,46 +568,26 @@ ast_struct! {
 }
 
 ast_enum_of_structs! {
-    /// An item within an `extern` block.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub enum ForeignItem {
-        /// A foreign function in an `extern` block.
         Fn(ForeignItemFn),
 
-        /// A foreign static item in an `extern` block: `static ext: u8`.
         Static(ForeignItemStatic),
 
-        /// A foreign type in an `extern` block: `type void`.
         Type(ForeignItemType),
 
-        /// A macro invocation within an extern block.
         Macro(ForeignItemMacro),
 
-        /// Tokens in an `extern` block not interpreted by Syn.
-        ///
-        /// <div class="warning">
-        ///
-        /// Important: see [Compatibility notes][crate#verbatim-variants].
-        ///
-        /// </div>
         Verbatim(TokenStream),
     }
 }
 
 ast_struct! {
-    /// A foreign function in an `extern` block.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ForeignItemFn {
         pub attrs: Vec<Attribute>,
         pub vis: Visibility,
-        /// (Non-exhaustive) Additional optional information about a function.
         pub modifiers: FnModifiers,
         pub sig: Signature,
         pub semi_token: Token![;],
@@ -741,7 +595,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A foreign static item in an `extern` block: `static ext: u8`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ForeignItemStatic {
         pub attrs: Vec<Attribute>,
@@ -757,12 +610,10 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A foreign type in an `extern` block: `type void`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ForeignItemType {
         pub attrs: Vec<Attribute>,
         pub vis: Visibility,
-        /// (Non-exhaustive) Additional optional information about a type alias.
         pub modifiers: TypeModifiers,
         pub type_token: Token![type],
         pub ident: Ident,
@@ -772,7 +623,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A macro invocation within an extern block.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ForeignItemMacro {
         pub attrs: Vec<Attribute>,
@@ -782,45 +632,25 @@ ast_struct! {
 }
 
 ast_enum_of_structs! {
-    /// An item declaration within the definition of a trait.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub enum TraitItem {
-        /// An associated constant within the definition of a trait.
         Const(TraitItemConst),
 
-        /// An associated function within the definition of a trait.
         Fn(TraitItemFn),
 
-        /// An associated type within the definition of a trait.
         Type(TraitItemType),
 
-        /// A macro invocation within the definition of a trait.
         Macro(TraitItemMacro),
 
-        /// Tokens within the definition of a trait not interpreted by Syn.
-        ///
-        /// <div class="warning">
-        ///
-        /// Important: see [Compatibility notes][crate#verbatim-variants].
-        ///
-        /// </div>
         Verbatim(TokenStream),
     }
 }
 
 ast_struct! {
-    /// An associated constant within the definition of a trait.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct TraitItemConst {
         pub attrs: Vec<Attribute>,
-        /// (Non-exhaustive) Additional optional information about a const item.
         pub modifiers: ConstModifiers,
         pub const_token: Token![const],
         pub ident: Ident,
@@ -833,11 +663,9 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An associated function within the definition of a trait.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct TraitItemFn {
         pub attrs: Vec<Attribute>,
-        /// (Non-exhaustive) Additional optional information about a function.
         pub modifiers: FnModifiers,
         pub sig: Signature,
         pub default: Option<Block>,
@@ -846,11 +674,9 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An associated type within the definition of a trait.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct TraitItemType {
         pub attrs: Vec<Attribute>,
-        /// (Non-exhaustive) Additional optional information about a type alias.
         pub modifiers: TypeModifiers,
         pub type_token: Token![type],
         pub ident: Ident,
@@ -863,7 +689,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A macro invocation within the definition of a trait.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct TraitItemMacro {
         pub attrs: Vec<Attribute>,
@@ -873,46 +698,26 @@ ast_struct! {
 }
 
 ast_enum_of_structs! {
-    /// An item within an impl block.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub enum ImplItem {
-        /// An associated constant within an impl block.
         Const(ImplItemConst),
 
-        /// An associated function within an impl block.
         Fn(ImplItemFn),
 
-        /// An associated type within an impl block.
         Type(ImplItemType),
 
-        /// A macro invocation within an impl block.
         Macro(ImplItemMacro),
 
-        /// Tokens within an impl block not interpreted by Syn.
-        ///
-        /// <div class="warning">
-        ///
-        /// Important: see [Compatibility notes][crate#verbatim-variants].
-        ///
-        /// </div>
         Verbatim(TokenStream),
     }
 }
 
 ast_struct! {
-    /// An associated constant within an impl block.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ImplItemConst {
         pub attrs: Vec<Attribute>,
         pub vis: Visibility,
-        /// (Non-exhaustive) Additional optional information about a const item.
         pub modifiers: ConstModifiers,
         pub const_token: Token![const],
         pub ident: Ident,
@@ -926,12 +731,10 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An associated function within an impl block.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ImplItemFn {
         pub attrs: Vec<Attribute>,
         pub vis: Visibility,
-        /// (Non-exhaustive) Additional optional information about a function.
         pub modifiers: FnModifiers,
         pub sig: Signature,
         pub block: Block,
@@ -939,12 +742,10 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An associated type within an impl block.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ImplItemType {
         pub attrs: Vec<Attribute>,
         pub vis: Visibility,
-        /// (Non-exhaustive) Additional optional information about a type alias.
         pub modifiers: TypeModifiers,
         pub type_token: Token![type],
         pub ident: Ident,
@@ -956,7 +757,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A macro invocation within an impl block.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct ImplItemMacro {
         pub attrs: Vec<Attribute>,
@@ -966,8 +766,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// A function signature in a trait or implementation: `unsafe fn
-    /// initialize(&self)`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct Signature {
         pub constness: Option<Token![const]>,
@@ -985,7 +783,6 @@ ast_struct! {
 }
 
 impl Signature {
-    /// A method's `self` receiver, such as `&self` or `self: Box<Self>`.
     pub fn receiver(&self) -> Option<&Receiver> {
         let arg = self.inputs.first()?;
         match arg {
@@ -996,14 +793,10 @@ impl Signature {
 }
 
 ast_enum! {
-    /// Safe, unsafe or default.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub enum Safety {
-        /// The item is qualified as `safe`.
         Safe(Token![safe]),
-        /// The item is qualified as `unsafe`.
         Unsafe(Token![unsafe]),
-        /// The item is not qualified either way.
         Default,
     }
 }
@@ -1015,19 +808,15 @@ impl Default for Safety {
 }
 
 ast_enum_of_structs! {
-    /// An argument in a function signature: the `n: usize` in `fn f(n: usize)`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub enum FnArg {
-        /// The `self` argument of an associated method.
         Receiver(Receiver),
 
-        /// A function argument accepted by pattern and type.
         Typed(PatType),
     }
 }
 
 ast_struct! {
-    /// The `self` argument of an associated method.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct Receiver {
         pub attrs: Vec<Attribute>,
@@ -1038,34 +827,17 @@ ast_struct! {
 }
 
 ast_enum! {
-    /// Different shorthand and explicit notations for a method receiver.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub enum ReceiverKind {
-        /// `self` or `mut self`
         Value,
-        /// `&self` or `&mut self`
         Reference(Token![&], Option<Lifetime>, Option<Token![mut]>),
-        /// `self: Box<Self>`
         Typed(Token![:], Box<Type>),
 
-        // TODO: https://github.com/rust-lang/rust/issues/123076
-        // Pin(Token![&], Option<Lifetime>, Token![pin], PointerMutability),
     }
 }
 
 ast_struct! {
-    /// The variadic argument of a foreign function.
-    ///
-    /// ```rust
-    /// # struct c_char;
-    /// # struct c_int;
-    /// #
-    /// extern "C" {
-    ///     fn printf(format: *const c_char, ...) -> c_int;
-    ///     //                               ^^^
-    /// }
-    /// ```
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub struct Variadic {
         pub attrs: Vec<Attribute>,
@@ -1076,7 +848,6 @@ ast_struct! {
 }
 
 ast_enum! {
-    /// The mutability of an `Item::Static` or `ForeignItem::Static`.
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     #[non_exhaustive]
     pub enum StaticMutability {
@@ -1088,35 +859,8 @@ ast_enum! {
 ast_enum! {
     #[cfg_attr(docsrs, doc(cfg(feature = "full")))]
     pub enum WhereClausePlacement {
-        /// `type Ty<T> where T: 'static = T;`
-        ///
-        /// In associated types, this syntax is **deprecated** in favor of the
-        /// late placement.
-        ///
-        /// ```log
-        /// warning: where clause not allowed here
-        ///   --> src/main.rs
-        ///    |
-        ///    | impl Trait for Thing { type Ty<T> where T: 'static = T; }
-        ///    |                                   ^^^^^^^^^^^^^^^^
-        ///    = note: see issue #89122 <https://github.com/rust-lang/rust/issues/89122> for more information
-        ///    = note: `#[warn(deprecated_where_clause_location)]` on by default
-        /// ```
         Early,
 
-        /// `type Ty<T> = T where T: 'static;`
-        ///
-        /// In item-level type aliases, this syntax is **unstable**.
-        ///
-        /// ```log
-        /// error: where clauses are not allowed after the type for type aliases
-        ///  --> src/main.rs
-        ///   |
-        ///   | type Ty<T> = T where T: 'static;
-        ///   |                ^^^^^^^^^^^^^^^^
-        ///   = note: see issue #112792 <https://github.com/rust-lang/rust/issues/112792> for more information
-        ///   = help: add `#![feature(lazy_type_alias)]` to the crate attributes to enable
-        /// ```
         Late,
     }
 }
@@ -1835,18 +1579,6 @@ pub(crate) mod parsing {
 
     #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
     impl Safety {
-        /// Parses `safe`, `unsafe`, or default (neither).
-        ///
-        /// This is appropriate for matching the syntax of `extern` blocks, in
-        /// which functions are unsafe by default and require `safe` otherwise.
-        ///
-        /// ```
-        /// unsafe extern "C" {
-        ///     fn implicitly_unsafe();
-        ///     unsafe fn explicitly_unsafe();
-        ///     safe fn explicitly_safe();
-        /// }
-        /// ```
         pub fn parse_safe_or_unsafe(input: ParseStream) -> Result<Self> {
             if let Some(token) = input.parse::<Option<Token![safe]>>()? {
                 Ok(Safety::Safe(token))
@@ -1855,18 +1587,6 @@ pub(crate) mod parsing {
             }
         }
 
-        /// Parses `unsafe` or default (nothing).
-        ///
-        /// This is appropriate for functions not within an `extern` block,
-        /// which are safe by default and cannot be explicitly marked `safe`.
-        ///
-        /// ```
-        /// fn implicitly_safe() {}
-        /// unsafe fn explicitly_unsafe() {}
-        ///
-        /// // safe fn explicitly_safe() {}
-        /// // ^^^^ ERROR: items outside of `unsafe extern { }` cannot be declared with `safe` safety qualifier
-        /// ```
         pub fn parse_unsafe_only(input: ParseStream) -> Result<Self> {
             if let Some(token) = input.parse::<Option<Token![unsafe]>>()? {
                 Ok(Safety::Unsafe(token))
@@ -1936,9 +1656,6 @@ pub(crate) mod parsing {
             return Ok(FnArgOrVariadic::FnArg(FnArg::Receiver(receiver)));
         }
 
-        // Hack to parse pre-2018 syntax in
-        // test/ui/rfc-2565-param-attrs/param-attrs-pretty.rs
-        // because the rest of the test case is valuable.
         if input.peek(Ident) && input.peek2(Token![<]) {
             let span = input.span();
             return Ok(FnArgOrVariadic::FnArg(FnArg::Typed(PatType {
@@ -2394,11 +2111,6 @@ pub(crate) mod parsing {
             let eq_token = input.parse()?;
             let ty = input.parse()?;
 
-            // For item-level type alias, the "Late" placement is unstable and
-            // gated by #![feature(lazy_type_alias)]. If no where-clause is
-            // present in the input, set placement to "Early" so a macro can
-            // most easily add a where clause into a parsed syntax tree without
-            // triggering unstable syntax.
             let default_placement = WhereClausePlacement::Early;
             let where_clause_placement =
                 parse_late_where_clause(&mut generics, input, default_placement)?;
@@ -3217,9 +2929,6 @@ pub(crate) mod parsing {
         let defaultness: Option<Token![default]> = input.parse()?;
         let sig: Signature = input.parse()?;
 
-        // Accept functions without a body in an impl block because rustc's
-        // *parser* does not reject them (the compilation error is emitted later
-        // than parsing) and it can be useful for macro DSLs.
         if allow_omitted_body && input.parse::<Option<Token![;]>>()?.is_some() {
             return Ok(None);
         }

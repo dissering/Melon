@@ -233,7 +233,7 @@ class HelperSecretStore final : public NotifyingSecretStore {
   std::atomic<bool> available_{true};
 };
 
-}  // namespace
+}
 
 StoredCookie RobloxSecretStore::Load(const std::filesystem::path&) {
   return {StoredCookieStatus::kUnavailable,
@@ -363,4 +363,4 @@ bool RemoveLegacyWebViewCookies(const std::filesystem::path& directory) {
   return removed;
 }
 
-}  // namespace melon::runtime
+}

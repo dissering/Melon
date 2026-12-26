@@ -26,8 +26,6 @@
  * SUCH DAMAGE.
  */
 
-// G++ automatically defines _GNU_SOURCE, which then means that <string.h>
-// gives us the GNU variant.
 #undef _GNU_SOURCE
 
 #include <string.h>
@@ -204,13 +202,12 @@ int strerror_r(int error_number, char* buf, size_t buf_len) {
 }
 
 extern "C" char* __gnu_strerror_r(int error_number, char* buf, size_t buf_len) {
-  ErrnoRestorer errno_restorer; // The glibc strerror_r doesn't set errno if it truncates...
+  ErrnoRestorer errno_restorer;
   strerror_r(error_number, buf, buf_len);
-  return buf; // ...and just returns whatever fit.
+  return buf;
 }
 
 char* strerror(int error_number) {
-  // Just return the original constant in the easy cases.
   char* result = const_cast<char*>(__strerror_lookup(error_number));
   if (result != nullptr) {
     return result;

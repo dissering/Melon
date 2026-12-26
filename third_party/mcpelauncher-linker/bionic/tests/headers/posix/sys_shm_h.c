@@ -50,7 +50,6 @@ static void sys_shm_h() {
   STRUCT_MEMBER(struct shmid_ds, time_t, shm_dtime);
   STRUCT_MEMBER(struct shmid_ds, time_t, shm_ctime);
 #else
-  // Starting at kernel v4.19, 32 bit changed these to unsigned values.
   STRUCT_MEMBER(struct shmid_ds, unsigned long, shm_atime);
   STRUCT_MEMBER(struct shmid_ds, unsigned long, shm_dtime);
   STRUCT_MEMBER(struct shmid_ds, unsigned long, shm_ctime);

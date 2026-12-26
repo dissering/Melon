@@ -13,7 +13,7 @@ Collector& Global() {
   return collector;
 }
 
-}  // namespace
+}
 
 bool Enabled() {
   static const bool enabled = [] {
@@ -222,4 +222,4 @@ void Collector::EmitIfDue(std::uint64_t now_ns, const char* context) {
 
 Collector& ProcessCollector() { return Global(); }
 
-}  // namespace melon::vr::perf
+}

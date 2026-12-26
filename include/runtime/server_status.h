@@ -18,14 +18,12 @@ using PostJoin = std::function<std::optional<melon::runtime::HttpsReply>(
 
 bool NeedsServerCheck(const PastServer& server);
 
-// Without the job id, so Roblox picks another server, unless this one answers.
 std::string CheckedRejoinLink(PastServer server, const PostJoin& post,
                               std::string* answer);
 
-// With the saved sign-in; without one nothing is asked.
 std::string RejoinAfterCheck(const PastServer& server,
                              const std::atomic<bool>* cancel);
 
-}  // namespace melon::session
+}
 
-#endif  // MELON_RUNTIME_SERVER_STATUS_H_
+#endif

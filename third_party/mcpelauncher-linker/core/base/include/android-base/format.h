@@ -16,8 +16,6 @@
 
 #pragma once
 
-// We include fmtlib here as an alias, since libbase will have fmtlib statically linked already.
-// It is accessed through its normal fmt:: namespace.
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wshadow"
 #include <fmt/chrono.h>

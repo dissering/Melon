@@ -23,8 +23,6 @@ bool IsRegistration(const std::string& path) {
              "active_runtime", 0) == 0;
 }
 
-// The manifest's resolved path, runtime name and library, lowercased, so a
-// registration symlink or copy still names the runtime behind it.
 std::string ManifestIdentity(const std::string& path) {
   std::error_code error;
   std::string identity =
@@ -46,9 +44,6 @@ std::string ManifestIdentity(const std::string& path) {
   return identity;
 }
 
-// Reads the kernel's socket table: a leftover socket file alone is not
-// evidence of a listening server, and connecting would create a dummy XR
-// client.
 bool UnixSocketListening(const std::filesystem::path& socket,
                          const std::string& proc_root) {
   const auto wanted = socket.lexically_normal();
@@ -71,8 +66,6 @@ bool UnixSocketListening(const std::filesystem::path& socket,
   return false;
 }
 
-// Restrict process discovery to this user. In particular, never select a
-// root server for a desktop client or another user's SteamVR installation.
 std::vector<std::pair<std::string, std::filesystem::path>> UserVrServers(
     const std::string& proc_root) {
   std::vector<std::pair<std::string, std::filesystem::path>> servers;
@@ -104,7 +97,6 @@ std::vector<std::pair<std::string, std::filesystem::path>> UserVrServers(
   return servers;
 }
 
-// vrserver lives in <SteamVR>/bin/linux64/.
 std::string SteamVrManifestForServer(const std::filesystem::path& vrserver) {
   return (vrserver.parent_path().parent_path().parent_path() /
           "steamxr_linux64.json")
@@ -133,9 +125,6 @@ bool UserProcessRunning(const std::string& proc_root, const std::string& name) {
   return false;
 }
 
-// /proc/net/unix lists only this network namespace's sockets, so under a VPN
-// namespace (vpn-run) a running server is missing from it. Then this user's
-// socket file plus its server process counts.
 bool ServerUp(const std::filesystem::path& socket, const char* process,
               const std::string& proc_root) {
   if (UnixSocketListening(socket, proc_root))
@@ -146,8 +135,6 @@ bool ServerUp(const std::filesystem::path& socket, const char* process,
          UserProcessRunning(proc_root, process);
 }
 
-// Names the runtime behind a manifest. Monado and WiVRn need their server up
-// before xrCreateInstance; SteamVR starts itself.
 VrRuntimeCheck CheckManifest(const std::string& manifest,
                              const std::string& runtime_dir,
                              const std::string& proc_root) {
@@ -174,7 +161,7 @@ VrRuntimeCheck CheckManifest(const std::string& manifest,
   return {"the OpenXR runtime", ""};
 }
 
-}  // namespace
+}
 
 std::vector<std::string> VrRuntimeManifestCandidates(
     const std::string& preference, const std::string& home,
@@ -214,7 +201,6 @@ std::vector<std::string> VrRuntimeManifestCandidates(
     return {"/usr/local/share/openxr/1/openxr_monado.json",
             "/usr/share/openxr/1/openxr_monado.json"};
   }
-  // Flathub WiVRn last: it is the only WiVRn the Melon Flatpak can load.
   const std::string flathub =
       "/app/io.github.wivrn.wivrn/current/active/files/share/openxr/1/"
       "openxr_wivrn.json";
@@ -227,7 +213,7 @@ std::vector<std::string> VrRuntimeManifestCandidates(
   if (preference == "wivrn")
     return wivrn;
   if (preference == "system")
-    return {};  // Use the loader's full discovery rules.
+    return {};
   std::vector<std::string> candidates;
   const auto add_config = [&](const std::string& path) {
     if (path.empty() || path[0] != '/')
@@ -287,7 +273,6 @@ VrRuntimeDiscovery DiscoverVrRuntime(const std::string& preference,
       steam_running = true;
       steam.insert(steam.begin(), SteamVrManifestForServer(executable));
     } else {
-      // Native developer builds keep this manifest at their build root.
       auto directory = executable.parent_path();
       for (int i = 0; i < 3 && directory.has_relative_path();
            ++i, directory = directory.parent_path()) {
@@ -314,7 +299,6 @@ VrRuntimeDiscovery DiscoverVrRuntime(const std::string& preference,
     if (steam_running != wivrn_listening) {
       const std::string runtime_tag = steam_running ? "steamvr" : "wivrn";
       for (const auto& path : registered) {
-        // Only registered entries, not native fallback paths.
         if (!IsRegistration(path))
           continue;
         std::error_code manifest_error;
@@ -365,7 +349,6 @@ VrRuntimeCheck CheckVrRuntime(const std::string& preference,
                               const std::string& config_dirs,
                               const std::string& runtime_dir,
                               const std::string& proc_root) {
-  // Checks the manifest --vr would load, the way the backend picks it.
   std::string selected = manifest;
   if (!selected.empty()) {
     if (!IsFile(selected))
@@ -414,4 +397,4 @@ std::string VrRuntimeMissing(const std::string& preference,
       .missing;
 }
 
-}  // namespace melon::vr
+}

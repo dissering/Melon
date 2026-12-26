@@ -60,4 +60,4 @@ enum {
   VDSO_END
 };
 
-#endif  // _PRIVATE_BIONIC_VDSO_H
+#endif

@@ -15,7 +15,7 @@
 
 namespace jnivm {
 class VM;
-}  // namespace jnivm
+}
 
 namespace melon::legacy {
 
@@ -85,7 +85,6 @@ class RuntimeDependencies final {
   const runtime::SecureRobloxCredential& roblox_credential() const {
     return roblox_credential_;
   }
-  // Credential plus saved roblox.com cookies, for nativeSetMultipleCookies.
   const runtime::SecureRobloxCredential& startup_cookies() const {
     return startup_cookies_;
   }
@@ -105,7 +104,6 @@ class RuntimeDependencies final {
     memory_watchdog_ = watchdog;
   }
 
-  // Roblox's flags when startup already resolved them, else empty.
   const std::optional<services::ClientSettingsResult>& client_settings() const {
     return client_settings_;
   }
@@ -113,8 +111,6 @@ class RuntimeDependencies final {
     client_settings_ = std::move(settings);
   }
 
-  // Transitional teardown boundary. Runtime-owned subsystems release
-  // SDL resources here after guest workers stop and before window shutdown.
   Status ShutdownBeforePlatform() {
     return shutdown_before_platform_ == nullptr
                ? Status::Ok()
@@ -133,10 +129,9 @@ class RuntimeDependencies final {
   std::optional<services::ClientSettingsResult> client_settings_;
 };
 
-// Transitional runtime kept for the reverse-engineered startup path.
 int Run(const runtime::CommandLineOptions& options,
         RuntimeDependencies dependencies);
 
-}  // namespace melon::legacy
+}
 
-#endif  // MELON_LEGACY_LEGACY_RUNTIME_H_
+#endif

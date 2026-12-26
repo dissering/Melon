@@ -42,7 +42,7 @@ Result ToOpenSlResult(const Status& status) {
   return opensl_abi::kResultInternalError;
 }
 
-}  // namespace
+}
 
 struct OpenSlSimpleBufferQueueAdapter::State
     : public std::enable_shared_from_this<
@@ -116,8 +116,6 @@ struct OpenSlSimpleBufferQueueAdapter::State
 
     const PcmBuffer pcm{buffer, static_cast<std::size_t>(size),
                         &State::ReleaseBuffer, ticket};
-    // A successful enqueue may release synchronously. Only a failed enqueue
-    // leaves ownership here; its contract forbids a release callback.
     const Status status = state->sink->Enqueue(pcm);
     if (status.ok()) {
       state->NotifyEvent(OpenSlBufferQueueEvent::kSubmitted,
@@ -192,7 +190,7 @@ struct OpenSlSimpleBufferQueueAdapter::State
     return opensl_abi::kResultSuccess;
   }
 
-  static void ReleaseBuffer(void* context, const void* /*data*/,
+  static void ReleaseBuffer(void* context, const void*  ,
                             std::size_t size_bytes) {
     const std::unique_ptr<ReleaseTicket> ticket(
         static_cast<ReleaseTicket*>(context));
@@ -208,8 +206,6 @@ struct OpenSlSimpleBufferQueueAdapter::State
     bool discarded = false;
     {
       std::lock_guard<std::mutex> lock(state->mutex);
-      // Clear already counted older generations as discarded. Their tickets
-      // remain alive until release without affecting newly enqueued buffers.
       if (ticket->generation != state->generation) {
         return;
       }
@@ -536,4 +532,4 @@ void OpenSlSimpleBufferQueueAdapter::Shutdown() {
   state->shutdown_cv.notify_all();
 }
 
-}  // namespace melon::audio
+}

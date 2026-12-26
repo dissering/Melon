@@ -6,9 +6,6 @@
 
 namespace melon {
 
-// A game's own cursor picture, shown as the desktop cursor. Tightly packed
-// RGBA8 rows, top row first, straight alpha. The hot spot is the pixel that
-// sits under the pointer.
 struct CursorImage {
   std::uint32_t width = 0;
   std::uint32_t height = 0;
@@ -17,6 +14,6 @@ struct CursorImage {
   std::vector<std::uint8_t> rgba;
 };
 
-}  // namespace melon
+}
 
-#endif  // MELON_CURSOR_IMAGE_H_
+#endif

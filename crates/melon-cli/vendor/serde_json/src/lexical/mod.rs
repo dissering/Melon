@@ -8,9 +8,7 @@
 // Dual licensed as MIT and Apache 2.0 just like the rest of serde_json, but
 // copyright Alexander Huszagh.
 
-//! Fast, minimal float-parsing algorithm.
 
-// MODULES
 pub(crate) mod algorithm;
 mod bhcomp;
 mod bignum;
@@ -34,5 +32,4 @@ mod large_powers32;
 #[cfg(fast_arithmetic = "64")]
 mod large_powers64;
 
-// API
 pub use self::parse::{parse_concise_float, parse_truncated_float};

@@ -1,16 +1,3 @@
-// This test does the following for every file in the rust-lang/rust repo:
-//
-// 1. Parse the file using syn into a syn::File.
-// 2. Extract every syn::Expr from the file.
-// 3. Print each expr to a string of source code.
-// 4. Parse the source code using librustc_parse into a rustc_ast::Expr.
-// 5. For both the syn::Expr and rustc_ast::Expr, crawl the syntax tree to
-//    insert parentheses surrounding every subexpression.
-// 6. Serialize the fully parenthesized syn::Expr to a string of source code.
-// 7. Parse the fully parenthesized source code using librustc_parse.
-// 8. Compare the rustc_ast::Expr resulting from parenthesizing using rustc data
-//    structures vs syn data structures, ignoring spans. If they agree, rustc's
-//    parser and syn's parser have identical handling of expression precedence.
 
 #![cfg(not(syn_disable_nightly_tests))]
 #![cfg(not(miri))]
@@ -238,7 +225,6 @@ fn librustc_parenthesize(mut librustc_expr: Box<ast::Expr>) -> Box<ast::Expr> {
 
     fn flat_map_stmt<T: MutVisitor>(stmt: Stmt, vis: &mut T) -> Vec<Stmt> {
         let kind = match stmt.kind {
-            // Don't wrap toplevel expressions in statements.
             StmtKind::Expr(mut e) => {
                 noop_visit_expr(&mut e, vis);
                 StmtKind::Expr(e)
@@ -299,7 +285,6 @@ fn librustc_parenthesize(mut librustc_expr: Box<ast::Expr>) -> Box<ast::Expr> {
             match arg {
                 GenericArg::Lifetime(_lifetime) => {}
                 GenericArg::Type(arg) => self.visit_ty(arg),
-                // Don't wrap unbraced const generic arg as that's invalid syntax.
                 GenericArg::Const(anon_const) => {
                     if let ExprKind::Block(..) = &mut anon_const.value.kind {
                         noop_visit_expr(&mut anon_const.value, self);
@@ -361,9 +346,6 @@ fn librustc_parenthesize(mut librustc_expr: Box<ast::Expr>) -> Box<ast::Expr> {
             }
         }
 
-        // We don't want to look at expressions that might appear in patterns or
-        // types yet. We'll look into comparing those in the future. For now
-        // focus on expressions appearing in other places.
         fn visit_pat(&mut self, pat: &mut Pat) {
             match &pat.kind {
                 PatKind::Expr(..) | PatKind::Range(..) => {}
@@ -436,7 +418,6 @@ fn syn_parenthesize(syn_expr: syn::Expr) -> syn::Expr {
             match arg {
                 GenericArgument::Const(arg) => GenericArgument::Const(match arg {
                     Expr::Block(_) => fold_expr(self, arg),
-                    // Don't wrap unbraced const generic arg as that's invalid syntax.
                     _ => arg,
                 }),
                 _ => fold_generic_argument(self, arg),
@@ -445,7 +426,6 @@ fn syn_parenthesize(syn_expr: syn::Expr) -> syn::Expr {
 
         fn fold_stmt(&mut self, stmt: Stmt) -> Stmt {
             match stmt {
-                // Don't wrap toplevel expressions in statements.
                 Stmt::Expr(Expr::Verbatim(_), Some(_)) => stmt,
                 Stmt::Expr(e, semi) => Stmt::Expr(fold_expr(self, e), semi),
                 s => s,
@@ -453,13 +433,9 @@ fn syn_parenthesize(syn_expr: syn::Expr) -> syn::Expr {
         }
 
         fn fold_meta_name_value(&mut self, meta: MetaNameValue) -> MetaNameValue {
-            // Don't turn #[p = "..."] into #[p = ("...")].
             meta
         }
 
-        // We don't want to look at expressions that might appear in patterns or
-        // types yet. We'll look into comparing those in the future. For now
-        // focus on expressions appearing in other places.
         fn fold_pat(&mut self, pat: Pat) -> Pat {
             match pat {
                 Pat::Range(_) => pat,
@@ -522,7 +498,6 @@ fn make_parens_invisible(expr: syn::Expr) -> syn::Expr {
     folder.fold_expr(expr)
 }
 
-/// Walk through a crate collecting all expressions we can find in it.
 fn collect_exprs(file: syn::File) -> Vec<syn::Expr> {
     use syn::fold::{fold_pat, Fold};
     use syn::{ConstParam, Expr, Pat, Path};
@@ -545,7 +520,6 @@ fn collect_exprs(file: syn::File) -> Vec<syn::Expr> {
         }
 
         fn fold_path(&mut self, path: Path) -> Path {
-            // Skip traversing into const generic path arguments
             path
         }
 

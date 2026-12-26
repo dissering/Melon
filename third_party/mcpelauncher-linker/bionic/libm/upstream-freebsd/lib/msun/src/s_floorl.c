@@ -14,14 +14,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD$");
 
-/*
- * floorl(x)
- * Return x rounded toward -inf to integral value
- * Method:
- *	Bit twiddling.
- * Exception:
- *	Inexact flag raised if x not equal to floorl(x).
- */
 
 #include <float.h>
 #include <math.h>
@@ -58,7 +50,7 @@ floorl(long double x)
 	int e = u.bits.exp - LDBL_MAX_EXP + 1;
 
 	if (e < MANH_SIZE - 1) {
-		if (e < 0) {			/* raise inexact if x != 0 */
+		if (e < 0) {
 			if (huge + x > 0.0)
 				if (u.bits.exp > 0 ||
 				    (u.bits.manh | u.bits.manl) != 0)
@@ -66,7 +58,7 @@ floorl(long double x)
 		} else {
 			uint64_t m = ((1llu << MANH_SIZE) - 1) >> (e + 1);
 			if (((u.bits.manh & m) | u.bits.manl) == 0)
-				return (x);	/* x is integral */
+				return (x);
 			if (u.bits.sign) {
 #ifdef LDBL_IMPLICIT_NBIT
 				if (e == 0)
@@ -75,7 +67,7 @@ floorl(long double x)
 #endif
 				INC_MANH(u, 1llu << (MANH_SIZE - e - 1));
 			}
-			if (huge + x > 0.0) {	/* raise inexact flag */
+			if (huge + x > 0.0) {
 				u.bits.manh &= ~m;
 				u.bits.manl = 0;
 			}
@@ -83,18 +75,18 @@ floorl(long double x)
 	} else if (e < LDBL_MANT_DIG - 1) {
 		uint64_t m = (uint64_t)-1 >> (64 - LDBL_MANT_DIG + e + 1);
 		if ((u.bits.manl & m) == 0)
-			return (x);	/* x is integral */
+			return (x);
 		if (u.bits.sign) {
 			if (e == MANH_SIZE - 1)
 				INC_MANH(u, 1);
 			else {
 				uint64_t o = u.bits.manl;
 				u.bits.manl += 1llu << (LDBL_MANT_DIG - e - 1);
-				if (u.bits.manl < o)	/* got a carry */
+				if (u.bits.manl < o)
 					INC_MANH(u, 1);
 			}
 		}
-		if (huge + x > 0.0)		/* raise inexact flag */
+		if (huge + x > 0.0)
 			u.bits.manl &= ~m;
 	}
 	return (u.e);

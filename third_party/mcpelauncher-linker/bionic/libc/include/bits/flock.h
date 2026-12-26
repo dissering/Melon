@@ -28,10 +28,6 @@
 
 #pragma once
 
-/**
- * @file bits/flock.h
- * @brief struct flock.
- */
 
 #include <sys/cdefs.h>
 #include <sys/types.h>

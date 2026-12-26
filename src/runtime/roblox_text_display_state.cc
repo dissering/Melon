@@ -94,7 +94,7 @@ bool NativeGeometryIntersectsViewport(
          update.area_y < viewport.coordinate_height();
 }
 
-}  // namespace
+}
 
 int RobloxTextOverlayViewport::coordinate_width() const {
   return valid() ? static_cast<int>(
@@ -195,16 +195,9 @@ RobloxTextOverlayGeometry ResolveRobloxTextOverlayGeometry(
     const RobloxTextDisplayUpdate& update,
     const RobloxTextOverlayViewport& viewport) {
   if (!NativeGeometryIntersectsViewport(update, viewport)) {
-    // A guessed bottom-screen editor is visibly detached from Roblox's
-    // TextBox. Missing native geometry stays fail-closed until a later focus
-    // snapshot supplies a real rectangle.
     return {};
   }
 
-  // Keep the native rectangle intact. The compositor clips its destination
-  // against the swapchain and advances the source rectangle by the matching
-  // amount. Cropping here would shrink the layout box and incorrectly
-  // re-align text that is only partially outside the viewport.
   return {update.area_x, update.area_y, update.area_width, update.area_height,
           false};
 }
@@ -341,5 +334,5 @@ Status RobloxTextDisplayState::Apply(const RobloxTextDisplayUpdate& update,
 
 void RobloxTextDisplayState::Reset() { presentation_.ClearSensitive(); }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

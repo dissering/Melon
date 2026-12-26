@@ -13,8 +13,6 @@ fn main() {
         println!("cargo:rustc-check-cfg=cfg(no_diagnostic_namespace)");
     }
 
-    // Support for the `#[diagnostic]` tool attribute namespace
-    // https://blog.rust-lang.org/2024/05/02/Rust-1.78.0.html#diagnostic-attributes
     if minor < 78 {
         println!("cargo:rustc-cfg=no_diagnostic_namespace");
     }

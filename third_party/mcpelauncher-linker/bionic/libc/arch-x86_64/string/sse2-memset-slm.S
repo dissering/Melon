@@ -45,7 +45,6 @@ ENTRY(__memset_chk)
   # %rdi = dst, %rsi = byte, %rdx = n, %rcx = dst_len
   cmp %rcx, %rdx
   ja __memset_chk_fail
-  // Fall through to memset...
 END(__memset_chk)
 
 

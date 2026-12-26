@@ -55,7 +55,7 @@ RobloxExperienceLaunchRequest ExpRequestFromJson(const nlohmann::json& blob) {
   return request;
 }
 
-} // namespace
+}
 
 struct RobloxExperienceLaunchBridge::RawCallbackTarget {
   std::mutex mutex;
@@ -110,9 +110,6 @@ Status RobloxExperienceLaunchBridge::Initialize() {
       return Unavailable(
           "experience launch MessageBus prerequisites are incomplete");
     }
-    // doSubscribeRaw is allowed to invoke RawCallback synchronously. Publish
-    // only the dispatch state here; JNI resources remain local until the
-    // subscription has returned and its ownership contract is validated.
     initializing_ = true;
     accepting_messages_ = true;
   }
@@ -203,10 +200,6 @@ Status RobloxExperienceLaunchBridge::Initialize() {
   env->DeleteLocalRef(local_connection);
   status = CheckJniException(env, "retain ExperienceProtocol connection");
   if (!status.ok() || connection == nullptr || connection_handle == 0) {
-    // If the pseudo-JVM lost Connection.<init>(J), there is no safe value to
-    // pass to deleteSharedPtr. Fail closed and make the missing ownership seam
-    // observable. The pseudo-JVM must preserve the constructor argument before
-    // production composition enables this bridge.
     if (connection != nullptr)
       env->DeleteGlobalRef(connection);
     {
@@ -266,10 +259,6 @@ Status RobloxExperienceLaunchBridge::Shutdown() {
     symbols_.delete_connection(env, connection, handle);
     status = CheckJniException(env, "disconnect ExperienceProtocol launch");
   }
-  // RawMessageCallback acquires the target mutex before BeginDispatch takes
-  // mutex_. Invalidate the target without holding mutex_ so shutdown cannot
-  // form the reverse mutex_ -> target lock order with a callback already in
-  // HandleRawMessage.
   if (raw_callback_target != nullptr) {
     std::lock_guard<std::mutex> target_lock(raw_callback_target->mutex);
     raw_callback_target->bridge = nullptr;
@@ -452,5 +441,5 @@ void RobloxExperienceLaunchBridge::RawMessageCallback(void *context,
   }
 }
 
-} // namespace runtime
-} // namespace melon
+}
+}

@@ -93,7 +93,7 @@ __BEGIN_DECLS
   struct timespec st_ctim; \
   long __pad3[3]; \
 
-#else /* __arm__ || __i386__ */
+#else
 #define __STAT64_BODY \
   unsigned long long st_dev; \
   unsigned char __pad0[4]; \
@@ -119,24 +119,20 @@ struct stat64 { __STAT64_BODY };
 
 #undef __STAT64_BODY
 
-/* Compatibility with older versions of POSIX. */
 #define st_atime st_atim.tv_sec
 #define st_mtime st_mtim.tv_sec
 #define st_ctime st_ctim.tv_sec
-/* Compatibility with glibc. */
 #define st_atimensec st_atim.tv_nsec
 #define st_mtimensec st_mtim.tv_nsec
 #define st_ctimensec st_ctim.tv_nsec
-/* Compatibility with Linux headers and old NDKs. */
 #define st_atime_nsec st_atim.tv_nsec
 #define st_mtime_nsec st_mtim.tv_nsec
 #define st_ctime_nsec st_ctim.tv_nsec
 
 #if defined(__USE_BSD)
-/* Permission macros provided by glibc for compatibility with BSDs. */
-#define ACCESSPERMS (S_IRWXU | S_IRWXG | S_IRWXO) /* 0777 */
-#define ALLPERMS    (S_ISUID | S_ISGID | S_ISVTX | S_IRWXU | S_IRWXG | S_IRWXO) /* 07777 */
-#define DEFFILEMODE (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH) /* 0666 */
+#define ACCESSPERMS (S_IRWXU | S_IRWXG | S_IRWXO)
+#define ALLPERMS    (S_ISUID | S_ISGID | S_ISVTX | S_IRWXU | S_IRWXG | S_IRWXO)
+#define DEFFILEMODE (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH)
 #endif
 
 #if defined(__USE_BSD) || defined(__USE_GNU)
@@ -145,7 +141,6 @@ struct stat64 { __STAT64_BODY };
 #define S_IEXEC S_IXUSR
 #endif
 
-/* POSIX mandates these, but Linux doesn't implement them as distinct file types. */
 #define S_TYPEISMQ(__sb) 0
 #define S_TYPEISSEM(__sb) 0
 #define S_TYPEISSHM(__sb) 0
@@ -174,7 +169,6 @@ mode_t umask(mode_t __mask);
 #if __ANDROID_API__ >= 21
 int mkfifo(const char* __path, mode_t __mode) __INTRODUCED_IN(21);
 #else
-// Implemented as a static inline before 21.
 #endif
 
 int mkfifoat(int __dir_fd, const char* __path, mode_t __mode) __INTRODUCED_IN(23);

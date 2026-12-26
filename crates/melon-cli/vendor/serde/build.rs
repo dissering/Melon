@@ -13,9 +13,6 @@ pub mod __private$$ {
 use serde_core::__private$$ as serde_core_private;
 ";
 
-// The rustc-cfg strings below are *not* public API. Please let us know by
-// opening a GitHub issue if your build environment requires some way to enable
-// these cfgs other than by executing our build script.
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
 
@@ -39,8 +36,6 @@ fn main() {
         println!("cargo:rustc-check-cfg=cfg(no_diagnostic_namespace)");
     }
 
-    // Support for the `#[diagnostic]` tool attribute namespace
-    // https://blog.rust-lang.org/2024/05/02/Rust-1.78.0.html#diagnostic-attributes
     if minor < 78 {
         println!("cargo:rustc-cfg=no_diagnostic_namespace");
     }

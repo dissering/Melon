@@ -28,8 +28,6 @@
 
 #include <math.h>
 
-// Legacy cruft from before we had builtin implementations of the standard macros.
-// No longer declared in our <math.h>.
 
 extern "C" int __signbit(double d) {
   return signbit(d);

@@ -90,12 +90,10 @@ bool soinfo::relocate(const VersionTracker& version_tracker,
       }
 
       if (s == nullptr) {
-        // mips does not support relocation with weak-undefined symbols
         DL_ERR("cannot locate symbol \"%s\" referenced by \"%s\"...",
                sym_name, get_realpath());
         return false;
       } else {
-        // We got a definition.
         sym_addr = lsi->resolve_symbol_address(s);
       }
       count_relocation(kRelocSymbol);
@@ -104,8 +102,6 @@ bool soinfo::relocate(const VersionTracker& version_tracker,
     switch (type) {
       case R_MIPS_REL32:
 #if defined(__LP64__)
-        // MIPS Elf64_Rel entries contain compound relocations
-        // We only handle the R_MIPS_NONE|R_MIPS_64|R_MIPS_REL32 case
         if (ELF64_R_TYPE2(rel->r_info) != R_MIPS_64 ||
             ELF64_R_TYPE3(rel->r_info) != R_MIPS_NONE) {
           DL_ERR("Unexpected compound relocation type:%d type2:%d type3:%d @ %p (%zu)",
@@ -140,25 +136,18 @@ bool soinfo::mips_relocate_got(const VersionTracker& version_tracker,
     return true;
   }
 
-  // got[0] is the address of the lazy resolver function.
-  // got[1] may be used for a GNU extension.
-  // FIXME: maybe this should be in a separate routine?
   if ((flags_ & FLAG_LINKER) == 0) {
     size_t g = 1;
-    // Check for the high bit to determine whether to skip got[1]
     if (reinterpret_cast<intptr_t>(got[g]) < 0) {
       g++;
     }
-    // Relocate the local GOT entries.
     for (; g < mips_local_gotno_; g++) {
       got[g] = reinterpret_cast<ElfW(Addr)*>(reinterpret_cast<uintptr_t>(got[g]) + load_bias);
     }
   }
 
-  // Now for the global GOT entries...
   got = plt_got_ + mips_local_gotno_;
   for (ElfW(Word) sym = mips_gotsym_; sym < mips_symtabno_; sym++, got++) {
-    // This is an undefined reference... try to locate it.
     const ElfW(Sym)* local_sym = symtab_ + sym;
     const char* sym_name = get_string(local_sym->st_name);
     soinfo* lsi = nullptr;
@@ -191,16 +180,12 @@ bool soinfo::mips_relocate_got(const VersionTracker& version_tracker,
     }
 
     if (s == nullptr) {
-      // We only allow an undefined symbol if this is a weak reference.
       if (ELF_ST_BIND(local_sym->st_info) != STB_WEAK) {
         DL_ERR("%s: cannot locate \"%s\"...", get_realpath(), sym_name);
         return false;
       }
       *got = 0;
     } else {
-      // FIXME: is this sufficient?
-      // For reference see NetBSD link loader
-      // http://cvsweb.netbsd.org/bsdweb.cgi/src/libexec/ld.elf_so/arch/mips/mips_reloc.c?rev=1.53&content-type=text/x-cvsweb-markup
       *got = reinterpret_cast<ElfW(Addr)*>(lsi->resolve_symbol_address(s));
     }
   }
@@ -209,41 +194,32 @@ bool soinfo::mips_relocate_got(const VersionTracker& version_tracker,
 
 #if !defined(__LP64__)
 
-// Checks for mips32's various floating point abis.
-// (Mips64 Android has a single floating point abi and doesn't need any checks)
 
-// Linux kernel has declarations similar to the following
-//   in <linux>/arch/mips/include/asm/elf.h,
-// but that non-uapi internal header file will never be imported
-// into bionic's kernel headers.
 
-#define PT_MIPS_ABIFLAGS  0x70000003	// is .MIPS.abiflags segment
+#define PT_MIPS_ABIFLAGS  0x70000003
 
 struct mips_elf_abiflags_v0 {
-  uint16_t version;  // version of this structure
+  uint16_t version;
   uint8_t  isa_level, isa_rev, gpr_size, cpr1_size, cpr2_size;
-  uint8_t  fp_abi;  // mips32 ABI variants for floating point
+  uint8_t  fp_abi;
   uint32_t isa_ext, ases, flags1, flags2;
 };
 
-// Bits of flags1:
-#define MIPS_AFL_FLAGS1_ODDSPREG 1  // Uses odd-numbered single-prec fp regs
+#define MIPS_AFL_FLAGS1_ODDSPREG 1
 
-// Some values of fp_abi:        via compiler flag:
-#define MIPS_ABI_FP_ANY    0  // Not tagged or not using any ABIs affected by the differences.
-#define MIPS_ABI_FP_DOUBLE 1  // -mdouble-float
-#define MIPS_ABI_FP_XX     5  // -mfpxx
-#define MIPS_ABI_FP_64A    7  // -mips32r* -mfp64 -mno-odd-spreg
+#define MIPS_ABI_FP_ANY    0
+#define MIPS_ABI_FP_DOUBLE 1
+#define MIPS_ABI_FP_XX     5
+#define MIPS_ABI_FP_64A    7
 
 #if __mips_isa_rev >= 5
-static bool mips_fre_mode_on = false;  // have set FRE=1 mode for process
+static bool mips_fre_mode_on = false;
 #endif
 
 bool soinfo::mips_check_and_adjust_fp_modes() {
   mips_elf_abiflags_v0* abiflags = nullptr;
   int mips_fpabi;
 
-  // Find soinfo's optional .MIPS.abiflags segment
   for (size_t i = 0; i<phnum; ++i) {
     const ElfW(Phdr)& ph = phdr[i];
     if (ph.p_type == PT_MIPS_ABIFLAGS) {
@@ -256,18 +232,13 @@ bool soinfo::mips_check_and_adjust_fp_modes() {
     }
   }
 
-  // FP ABI-variant compatibility checks for MIPS o32 ABI
   if (abiflags == nullptr) {
-    // Old compilers lack the new abiflags section.
-    // These compilers used -mfp32 -mdouble-float -modd-spreg defaults,
-    //   ie FP32 aka DOUBLE, using odd-numbered single-prec regs
     mips_fpabi = MIPS_ABI_FP_DOUBLE;
   } else {
     mips_fpabi = abiflags->fp_abi;
     if ( (abiflags->flags1 & MIPS_AFL_FLAGS1_ODDSPREG)
          && (mips_fpabi == MIPS_ABI_FP_XX ||
              mips_fpabi == MIPS_ABI_FP_64A   ) ) {
-      // Android supports fewer cases than Linux
       DL_ERR("Unsupported odd-single-prec FloatPt reg uses in \"%s\"",
              get_realpath());
       return false;
@@ -285,50 +256,19 @@ bool soinfo::mips_check_and_adjust_fp_modes() {
   }
 
 #if __mips_isa_rev >= 5
-  // Adjust process's FR Emulation mode, if needed
-  //
-  // On Mips R5 & R6, Android runs continuously in FR=1 64bit-fpreg mode.
-  // NDK mips32 apps compiled with old compilers generate FP32 code
-  //   which expects FR=0 32-bit fp registers.
-  // NDK mips32 apps compiled with newer compilers generate modeless
-  //   FPXX code which runs on both FR=0 and FR=1 modes.
-  // Android itself is compiled in FP64A which requires FR=1 mode.
-  // FP32, FPXX, and FP64A all interlink okay, without dynamic FR mode
-  //   changes during calls.  For details, see
-  //   http://dmz-portal.mips.com/wiki/MIPS_O32_ABI_-_FR0_and_FR1_Interlinking
-  // Processes containing FR32 FR=0 code are run via kernel software assist,
-  //   which maps all odd-numbered single-precision reg refs onto the
-  //   upper half of the paired even-numbered double-precision reg.
-  // FRE=1 triggers traps to the kernel's emulator on every single-precision
-  //   fp op (for both odd and even-numbered registers).
-  // Turning on FRE=1 traps is done at most once per process, simultanously
-  //   for all threads of that process, when dlopen discovers FP32 code.
-  // The kernel repacks threads' registers when FRE mode is turn on or off.
-  //   These asynchronous adjustments are wrong if any thread was executing
-  //   FPXX code using odd-numbered single-precision regs.
-  // Current Android compilers default to the -mno-oddspreg option,
-  //   and this requirement is checked by Android's dlopen.
-  //   So FRE can always be safely turned on for FP32, anytime.
-  // Deferred enhancement: Allow loading of odd-spreg FPXX modules.
 
   if (mips_fpabi == MIPS_ABI_FP_DOUBLE && !mips_fre_mode_on) {
-    // Turn on FRE mode, which emulates mode-sensitive FR=0 code on FR=1
-    //   register files, by trapping to kernel on refs to single-precision regs
     if (prctl(PR_SET_FP_MODE, PR_FP_MODE_FR|PR_FP_MODE_FRE)) {
       DL_ERR("Kernel or cpu failed to set FRE mode required for running \"%s\"",
              get_realpath());
       return false;
     }
     DL_WARN("Using FRE=1 mode to run \"%s\"", get_realpath());
-    mips_fre_mode_on = true;  // Avoid future redundant mode-switch calls
-    // FRE mode is never turned back off.
-    // Deferred enhancement:
-    //   Reset FRE mode when dlclose() removes all FP32 modules
+    mips_fre_mode_on = true;
   }
 #else
-  // Android runs continuously in FR=0 32bit-fpreg mode.
-#endif  // __mips_isa_rev
+#endif
   return true;
 }
 
-#endif  // __LP64___
+#endif

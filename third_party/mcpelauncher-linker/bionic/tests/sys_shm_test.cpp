@@ -37,26 +37,21 @@ TEST(sys_shm, smoke) {
     GTEST_SKIP() << "no <sys/shm.h> support in this kernel";
   }
 
-  // Create a segment.
   TemporaryDir dir;
   key_t key = ftok(dir.path, 1);
   int id = shmget(key, 1234, IPC_CREAT|0666);
   ASSERT_NE(id, -1);
 
-  // Check segment info.
   shmid_ds ds;
   memset(&ds, 0, sizeof(ds));
   ASSERT_EQ(0, shmctl(id, IPC_STAT, &ds));
   ASSERT_EQ(1234U, ds.shm_segsz);
 
-  // Attach.
   void* p = shmat(id, nullptr, SHM_RDONLY);
   ASSERT_NE(p, nullptr);
 
-  // Detach.
   ASSERT_EQ(0, shmdt(p));
 
-  // Destroy the segment.
   ASSERT_EQ(0, shmctl(id, IPC_RMID, nullptr));
 }
 

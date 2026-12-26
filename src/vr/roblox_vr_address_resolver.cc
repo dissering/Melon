@@ -65,8 +65,6 @@ const std::uint8_t* At(const VrImageView& view, std::uintptr_t rva,
   return LoadFor(view, rva, size) != nullptr ? view.bytes + rva : nullptr;
 }
 
-// Function starts from the .eh_frame_hdr search table. A function ends where
-// the next one starts, the last one at the end of its executable segment.
 class FunctionTable {
  public:
   std::string Load(const VrImageView& view) {
@@ -157,7 +155,6 @@ bool Contains(const Function& function, const std::array<std::uint8_t, N>& bytes
   return Find(function.code, function.size, bytes.data(), N) != nullptr;
 }
 
-// lea r64,[rip+disp32] whose target is `target`.
 bool HasRipLea(const Function& function, std::uintptr_t target) {
   for (std::size_t i = 0; i + 7 <= function.size; ++i) {
     const std::uint8_t* p = function.code + i;
@@ -171,7 +168,6 @@ bool HasRipLea(const Function& function, std::uintptr_t target) {
   return false;
 }
 
-// lea r64,[r+disp32] with the given displacement.
 bool HasLeaDisp32(const Function& function, std::uint32_t disp) {
   for (std::size_t i = 0; i + 7 <= function.size; ++i) {
     const std::uint8_t* p = function.code + i;
@@ -183,8 +179,6 @@ bool HasLeaDisp32(const Function& function, std::uint32_t disp) {
   return false;
 }
 
-// Read-only bytes outside code: whole non-executable read-only segments, and
-// an executable segment up to its first function (.rodata in these builds).
 std::vector<std::pair<std::uintptr_t, std::uintptr_t>> ReadOnlyDataRanges(
     const VrImageView& view, const FunctionTable& table) {
   std::vector<std::pair<std::uintptr_t, std::uintptr_t>> ranges;
@@ -200,12 +194,11 @@ std::vector<std::pair<std::uintptr_t, std::uintptr_t>> ReadOnlyDataRanges(
   return ranges;
 }
 
-// The unique NUL-terminated occurrence of `needle` in read-only data.
 std::string FindString(const VrImageView& view,
                        const std::vector<std::pair<std::uintptr_t, std::uintptr_t>>& ranges,
                        std::string_view needle, std::uintptr_t* rva) {
   std::size_t hits = 0;
-  const std::size_t wanted = needle.size() + 1;  // includes the NUL
+  const std::size_t wanted = needle.size() + 1;
   for (const auto& [begin, end] : ranges) {
     const std::uint8_t* base = view.bytes + begin;
     const std::size_t size = end - begin;
@@ -223,8 +216,6 @@ std::string FindString(const VrImageView& view,
   return {};
 }
 
-// RVAs of 8-aligned words in writable segments that hold a relocated pointer
-// to one of `targets`; result[i] lists the words pointing at targets[i].
 std::vector<std::vector<std::uintptr_t>> FindPointers(
     const VrImageView& view, const std::vector<std::uintptr_t>& targets) {
   std::vector<std::vector<std::uintptr_t>> found(targets.size());
@@ -260,8 +251,6 @@ bool ReadPointerTarget(const VrImageView& view, std::uintptr_t rva,
 
 using Slots = std::vector<std::pair<std::size_t, std::uintptr_t>>;
 
-// Slots whose targets are code the function table covers; segment flags
-// alone cannot tell .text from .rodata here.
 bool CollectSlots(const VrImageView& view, const FunctionTable& table,
                   std::uintptr_t vtable, Slots* slots) {
   slots->clear();
@@ -280,8 +269,6 @@ bool CollectSlots(const VrImageView& view, const FunctionTable& table,
   return slots->size() >= kMinVtableSlots;
 }
 
-// Storage of a flag defined in a static table: the live entry holds a
-// relocated name pointer at storage+8 in writable, non-RELRO data.
 std::string StaticFlagStorage(const VrImageView& view,
                               const std::vector<std::uintptr_t>& name_words,
                               std::string_view name, std::uintptr_t* storage) {
@@ -303,8 +290,6 @@ std::string StaticFlagStorage(const VrImageView& view,
   return {};
 }
 
-// mov rX,[rX+disp32] loaded from a vtable (mov rX,[rY]) shortly before and
-// called (call rX) shortly after: the device's createFramebuffer slot.
 std::set<std::uint32_t> FramebufferSlots(const Function& function) {
   std::set<std::uint32_t> slots;
   for (std::size_t i = 0; i + 7 <= function.size; ++i) {
@@ -325,7 +310,6 @@ std::set<std::uint32_t> FramebufferSlots(const Function& function) {
       }
     }
     if (!loaded) continue;
-    // 2.749 puts the argument setup between: call *%rax is 0x28 bytes on.
     for (std::size_t ahead = 7; ahead + 2 <= 64 && i + ahead + 2 <= function.size;
          ++ahead) {
       if (p[ahead] == 0xff && p[ahead + 1] == (0xd0 | reg)) {
@@ -345,8 +329,6 @@ struct PointerGetter {
   std::uint32_t head_scale = 0;
 };
 
-// Pointer getter: UserCFrame row = [rsi + base + selector_index * 0x30]
-// copied as three movups, then workspace(rsi)->camera()->HeadScale.
 bool MatchPointerGetter(const Function& function, std::uint32_t selector,
                         std::uint32_t base, PointerGetter* match) {
   std::array<std::uint8_t, 8> row1 = {0x0f, 0x10, 0x8c, 0x06};
@@ -369,7 +351,6 @@ bool MatchPointerGetter(const Function& function, std::uint32_t selector,
   const std::uintptr_t workspace = static_cast<std::uintptr_t>(
       static_cast<std::int64_t>(function.start + call_end) + I32(call + 4));
 
-  // mov rcx,[rax]; mov rdi,rax; call [rcx+disp32]
   static constexpr std::array<std::uint8_t, 8> kCameraCall = {
       0x48, 0x8b, 0x08, 0x48, 0x89, 0xc7, 0xff, 0x91};
   const std::uint8_t* camera_call = Find(function.code, function.size,
@@ -381,7 +362,6 @@ bool MatchPointerGetter(const Function& function, std::uint32_t selector,
   const std::uint32_t camera = U32(camera_call + 8);
   if (camera <= 0x100) return false;
 
-  // movss xmm,[r+disp32]: exactly one field read at 0x100 or above.
   std::set<std::uint32_t> head_scales;
   for (std::size_t i = 0; i + 8 <= function.size; ++i) {
     const std::uint8_t* p = function.code + i;
@@ -399,7 +379,7 @@ bool MatchPointerGetter(const Function& function, std::uint32_t selector,
   return true;
 }
 
-}  // namespace
+}
 
 bool IsVrImageRange(const VrImageView& view, std::uintptr_t rva,
                     std::size_t size, std::uint32_t flags) {
@@ -478,14 +458,12 @@ std::string ResolveVrAddresses(const VrImageView& view, VrAddresses* out) {
   if (has_haptics_flag) names.push_back(haptics_name);
   const auto name_words = FindPointers(view, names);
 
-  // Itanium RTTI: name <- typeinfo+8; typeinfo <- vtable-8.
   VrAddresses resolved;
   Slots slots;
   bool have_vtable = false;
   for (const std::uintptr_t name_word : name_words[0]) {
     if (name_word < 8) continue;
     const std::uintptr_t typeinfo = name_word - 8;
-    // Named: a range-for over FindPointers(...)[0] dangles before C++23.
     const auto references = FindPointers(view, {typeinfo});
     for (const std::uintptr_t reference : references[0]) {
       const std::uintptr_t vtable = reference + 8;
@@ -510,7 +488,6 @@ std::string ResolveVrAddresses(const VrImageView& view, VrAddresses* out) {
     return "DebugDeviceVR vtable is not a primary vtable";
   }
 
-  // State getter: add rsi,0x14; mov edx,0x138; call memcpy.
   static constexpr std::array<std::uint8_t, 10> kStateCopy = {
       0x48, 0x83, 0xc6, 0x14, 0xba, 0x38, 0x01, 0x00, 0x00, 0xe8};
   static constexpr std::array<std::uint8_t, 4> kShl4 = {0x48, 0xc1, 0xe0, 0x04};
@@ -548,8 +525,6 @@ std::string ResolveVrAddresses(const VrImageView& view, VrAddresses* out) {
       resolved.eye_initializer_vtable_slot = slot;
       ++init_matches;
     }
-    // Slot 3 (+0x18): a lone ret, maybe followed by int3 padding the FDE
-    // covers. Activate hooks only that slot.
     if (!haptic_found && slot == 0x18 && function.size <= 16 &&
         function.code[0] == 0xc3 &&
         std::all_of(function.code + 1, function.code + function.size,
@@ -586,9 +561,6 @@ std::string ResolveVrAddresses(const VrImageView& view, VrAddresses* out) {
   }
   resolved.device_create_framebuffer_vtable_offset = *framebuffer_slots.begin();
 
-  // Constructor: stores the vtable and the "DebugDevice" name, type 6 at
-  // +0x10, and memsets the 0x134-byte state block. Look near the getters
-  // first, then in all code.
   static constexpr std::array<std::uint8_t, 4> kStateMemsetSize = {0x34, 0x01,
                                                                    0x00, 0x00};
   auto find_constructors = [&](std::uintptr_t begin, std::uintptr_t end) {
@@ -666,8 +638,6 @@ std::string ResolveVrAddresses(const VrImageView& view, VrAddresses* out) {
     resolved.vr_haptics_flag_rva = 0;
   }
 
-  // movsxd rax,[rsi+selector]; lea rax,[rax+rax*2]; shl rax,4;
-  // movups xmm0,[rsi+rax+base]
   static constexpr std::array<std::uint8_t, 12> kUserCFrameRow = {
       0x48, 0x8d, 0x04, 0x40, 0x48, 0xc1, 0xe0, 0x04, 0x0f, 0x10, 0x84, 0x06};
   std::vector<std::pair<std::uintptr_t, std::pair<std::uint32_t, std::uint32_t>>>
@@ -727,7 +697,7 @@ std::string ResolveVrAddresses(const VrImageView& view, VrAddresses* out) {
 namespace {
 constexpr std::uint64_t kDtAndroidRela = 0x60000011;
 constexpr std::uint64_t kDtAndroidRelaSize = 0x60000012;
-}  // namespace
+}
 
 VrFileImage::~VrFileImage() {
   if (image_ != nullptr) munmap(image_, image_size_);
@@ -833,7 +803,6 @@ std::string VrFileImage::Relocate(const std::uint8_t* phdr_bytes,
   return rela != 0 ? std::string() : "no dynamic relocations";
 }
 
-// Android packed relocations (bionic's APS2 format).
 std::string VrFileImage::DecodeAps2(std::uint64_t at, std::uint64_t size) {
   if (at + size > image_size_ || size < 4 ||
       std::memcmp(image_ + at, "APS2", 4) != 0) {
@@ -888,4 +857,4 @@ std::string VrFileImage::DecodeAps2(std::uint64_t at, std::uint64_t size) {
   return bad ? "truncated APS2 stream" : "";
 }
 
-}  // namespace melon::vr::internal
+}

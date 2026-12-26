@@ -14,11 +14,6 @@
  * limitations under the License.
  */
 
-// Our goal is to measure the cost of various C++ atomic operations.
-// Android doesn't really control those. But since some of these operations can be quite
-// expensive, this may be useful input for development of higher level code.
-// Expected mappings from C++ atomics to hardware primitives can be found at
-// http://www.cl.cam.ac.uk/~pes20/cpp/cpp0xmappings.html .
 
 #include <atomic>
 #include <mutex>
@@ -26,16 +21,8 @@
 #include <benchmark/benchmark.h>
 #include "util.h"
 
-// We time atomic operations separated by a volatile (not atomic!) increment.  This ensures
-// that the compiler emits memory instructions (e.g. load or store) prior to any fence or the
-// like.  That in turn ensures that the CPU has outstanding memory operations when the fence
-// is executed.
 
-// In most respects, we compute best case values. Since there is only one thread, there are no
-// coherence misses.
 
-// We assume that the compiler is not smart enough to optimize away fences in a single-threaded
-// program. If that changes, we'll need to add a second thread.
 
 static volatile unsigned counter;
 
@@ -110,8 +97,6 @@ static void BM_atomic_fetch_add_seq_cst(benchmark::State& state) {
 }
 BIONIC_BENCHMARK(BM_atomic_fetch_add_seq_cst);
 
-// The fence benchmarks include a relaxed load to make it much harder to optimize away
-// the fence.
 
 static void BM_atomic_acquire_fence(benchmark::State& state) {
   unsigned result = 0;
@@ -135,7 +120,6 @@ static void BM_atomic_seq_cst_fence(benchmark::State& state) {
 }
 BIONIC_BENCHMARK(BM_atomic_seq_cst_fence);
 
-// For comparison, also throw in a critical section version:
 
 static void BM_atomic_fetch_add_cs(benchmark::State& state) {
   unsigned result = 0;

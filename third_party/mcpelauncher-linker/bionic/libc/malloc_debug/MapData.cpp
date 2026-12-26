@@ -39,8 +39,6 @@
 
 #include "MapData.h"
 
-// Format of /proc/<PID>/maps:
-//   6f000000-6f01e000 rwxp 00000000 00:0c 16389419   /system/lib/libcomposer.so
 static MapEntry* parse_line(char* line) {
   uintptr_t start;
   uintptr_t end;
@@ -69,7 +67,6 @@ static MapEntry* parse_line(char* line) {
 
   MapEntry* entry = new MapEntry(start, end, offset, name, name_len, flags);
   if (!(flags & PROT_READ)) {
-    // Any unreadable map will just get a zero load bias.
     entry->load_bias = 0;
     entry->init = true;
     entry->valid = false;
@@ -82,7 +79,6 @@ static inline bool get_val(MapEntry* entry, uintptr_t addr, T* store) {
   if (!(entry->flags & PROT_READ) || addr < entry->start || addr + sizeof(T) > entry->end) {
     return false;
   }
-  // Make sure the address is aligned properly.
   if (addr & (sizeof(T) - 1)) {
     return false;
   }
@@ -173,7 +169,6 @@ MapData::~MapData() {
   entries_.clear();
 }
 
-// Find the containing map info for the PC.
 const MapEntry* MapData::find(uintptr_t pc, uintptr_t* rel_pc) {
   MapEntry pc_entry(pc);
 
@@ -192,8 +187,6 @@ const MapEntry* MapData::find(uintptr_t pc, uintptr_t* rel_pc) {
   init(entry);
 
   if (rel_pc != nullptr) {
-    // Need to check to see if this is a read-execute map and the read-only
-    // map is the previous one.
     if (!entry->valid && it != entries_.begin()) {
       MapEntry* prev_entry = *--it;
       if (prev_entry->flags == PROT_READ && prev_entry->offset < entry->offset &&

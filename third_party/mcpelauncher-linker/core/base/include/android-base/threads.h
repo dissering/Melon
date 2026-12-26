@@ -22,9 +22,8 @@ namespace android {
 namespace base {
 uint64_t GetThreadId();
 }
-}  // namespace android
+}
 
 #if defined(__GLIBC__)
-// bionic has this Linux-specifix call, but glibc doesn't.
 extern "C" int tgkill(int tgid, int tid, int sig);
 #endif

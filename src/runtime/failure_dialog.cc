@@ -150,7 +150,7 @@ bool SendPacket(int socket, char kind, std::string_view payload = {}) {
   return sent == static_cast<ssize_t>(packet.size());
 }
 
-}  // namespace
+}
 
 bool FailureDialogsEnabled(const Environment& environment) {
   if (Enabled(environment, "MELON_DISABLE_FAILURE_DIALOG") ||
@@ -303,5 +303,5 @@ void FailureDialogMonitor::Finish(char disposition) {
   helper_pid_ = -1;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

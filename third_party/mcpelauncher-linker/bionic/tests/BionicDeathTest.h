@@ -28,7 +28,6 @@
 class BionicDeathTest : public testing::Test {
  protected:
   virtual void SetUp() {
-    // Suppress debuggerd stack traces. Too slow.
     for (int signo : { SIGABRT, SIGBUS, SIGSEGV, SIGSYS }) {
       struct sigaction64 action = { .sa_handler = SIG_DFL };
       sigaction64(signo, &action, &previous_);
@@ -45,4 +44,4 @@ class BionicDeathTest : public testing::Test {
   struct sigaction64 previous_;
 };
 
-#endif // BIONIC_TESTS_BIONIC_DEATH_TEST_H_
+#endif

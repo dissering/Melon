@@ -21,17 +21,6 @@
 namespace android {
 namespace base {
 
-// Helpers for converting a variadic template parameter pack to a homogeneous collection.
-// Parameters must be implictly convertible to the contained type (including via move/copy ctors).
-//
-// Use as follows:
-//
-//   template <typename... Args>
-//   std::vector<int> CreateVector(Args&&... args) {
-//     std::vector<int> result;
-//     Append(result, std::forward<Args>(args)...);
-//     return result;
-//   }
 template <typename CollectionType, typename T>
 void Append(CollectionType& collection, T&& arg) {
   collection.push_back(std::forward<T>(arg));
@@ -43,8 +32,6 @@ void Append(CollectionType& collection, T&& arg, Args&&... args) {
   return Append(collection, std::forward<Args>(args)...);
 }
 
-// Assert that all of the arguments in a variadic template parameter pack are of a given type
-// after std::decay.
 template <typename T, typename Arg, typename... Args>
 void AssertType(Arg&&) {
   static_assert(std::is_same<T, typename std::decay<Arg>::type>::value);
@@ -56,5 +43,5 @@ void AssertType(Arg&&, Args&&... args) {
   AssertType<T>(std::forward<Args>(args)...);
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

@@ -20,19 +20,15 @@
 
 #include "libs_utils.h"
 
-// This library is built for all targets, including host tests, so __cfi_slowpath may not be
-// present. But it is only used in the bionic loader tests.
 extern "C" __attribute__((weak)) void __cfi_slowpath(uint64_t, void*);
 
 static int g_count;
 
-// Mock a CFI-enabled library without relying on the compiler.
 extern "C" __attribute__((no_sanitize("hwaddress")))  __attribute__((aligned(4096)))
-void __cfi_check(uint64_t /*CallSiteTypeId*/, void* /*TargetAddr*/, void* /*Diag*/) {
+void __cfi_check(uint64_t  , void*  , void*  ) {
   ++g_count;
 }
 
-// This code runs before hwasan is initialized.
 __attribute__((no_sanitize("hwaddress")))
 void preinit_ctor() {
   CHECK(g_count == 0);

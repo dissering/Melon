@@ -11,8 +11,6 @@
 #define MELON_OPENSL_EXPORT
 #endif
 
-// Process-wide, content-free evidence from the production OpenSL boundary.
-// Counters contain no audio samples, filenames, account data, or device names.
 struct MelonOpenSlRuntimeStats {
   std::uint64_t submitted_buffers;
   std::uint64_t consumed_buffers;
@@ -51,6 +49,6 @@ MELON_OPENSL_EXPORT melon::audio::opensl_abi::Result
 melonOpenSlGetRuntimeStats(MelonOpenSlRuntimeStats* stats,
                               std::uint32_t stats_size);
 
-}  // extern "C"
+}
 
-#endif  // MELON_AUDIO_OPENSL_PLAYBACK_RUNTIME_H_
+#endif

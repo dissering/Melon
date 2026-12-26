@@ -13,7 +13,6 @@ use proc_macro2::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 
-/// Generates `Deserialize::deserialize` body for a `struct Struct {...}`
 pub(super) fn deserialize(
     params: &Parameters,
     fields: &[Field],
@@ -26,9 +25,6 @@ pub(super) fn deserialize(
         params.generics_with_de_lifetime();
     let delife = params.borrowed.de_lifetime();
 
-    // If there are getters (implying private fields), construct the local type
-    // and use an `Into` conversion to get the remote type. If there are no
-    // getters then construct the target type directly.
     let construct = if params.has_getter {
         let local = &params.local;
         quote!(#local)
@@ -55,8 +51,6 @@ pub(super) fn deserialize(
     let deserialized_fields: Vec<_> = fields
         .iter()
         .enumerate()
-        // Skip fields that shouldn't be deserialized or that were flattened,
-        // so they don't appear in the storage in their literal form
         .filter(|&(_, field)| !field.attrs.skip_deserializing() && !field.attrs.flatten())
         .map(|(i, field)| FieldWithAliases {
             ident: field_i(i),
@@ -67,8 +61,6 @@ pub(super) fn deserialize(
     let has_flatten = has_flatten(fields);
     let field_visitor = deserialize_field_identifier(&deserialized_fields, cattrs, has_flatten);
 
-    // untagged struct variants do not get a visit_seq method. The same applies to
-    // structs that only have a map representation.
     let visit_seq = match form {
         StructForm::Untagged(_) => None,
         _ if has_flatten => None,
@@ -203,14 +195,12 @@ fn deserialize_map(
     cattrs: &attr::Container,
     has_flatten: bool,
 ) -> Fragment {
-    // Create the field names for the fields.
     let fields_names: Vec<_> = fields
         .iter()
         .enumerate()
         .map(|(i, field)| (field, field_i(i)))
         .collect();
 
-    // Declare each field that will be deserialized.
     let let_values = fields_names
         .iter()
         .filter(|&&(field, _)| !field.attrs.skip_deserializing() && !field.attrs.flatten())
@@ -221,7 +211,6 @@ fn deserialize_map(
             }
         });
 
-    // Collect contents for flatten fields into a buffer
     let let_collect = if has_flatten {
         Some(quote! {
             let mut __collect = _serde::#private::Vec::<_serde::#private::Option<(
@@ -233,7 +222,6 @@ fn deserialize_map(
         None
     };
 
-    // Match arms to extract a value for a field.
     let value_arms = fields_names
         .iter()
         .filter(|&&(field, _)| !field.attrs.skip_deserializing() && !field.attrs.flatten())
@@ -273,7 +261,6 @@ fn deserialize_map(
             }
         });
 
-    // Visit ignored values to consume them
     let ignored_arm = if has_flatten {
         Some(quote! {
             __Field::__other(__name) => {
@@ -293,8 +280,6 @@ fn deserialize_map(
     let all_skipped = fields.iter().all(|field| field.attrs.skip_deserializing());
     let match_keys = if cattrs.deny_unknown_fields() && all_skipped {
         quote! {
-            // FIXME: Once feature(exhaustive_patterns) is stable:
-            // let _serde::#private::None::<__Field> = _serde::de::MapAccess::next_key(&mut __map)?;
             _serde::#private::Option::map(
                 _serde::de::MapAccess::next_key::<__Field>(&mut __map)?,
                 |__impossible| match __impossible {});
@@ -376,16 +361,10 @@ fn deserialize_map(
         attr::Default::Default => Some(quote!(
             let __default: Self::Value = _serde::#private::Default::default();
         )),
-        // If #path returns wrong type, error will be reported here (^^^^^).
-        // We attach span of the path to the function so it will be reported
-        // on the #[serde(default = "...")]
-        //                          ^^^^^
         attr::Default::Path(path) => Some(quote_spanned!(path.span()=>
             let __default: Self::Value = #path();
         )),
         attr::Default::None => {
-            // We don't need the default value, to prevent an unused variable warning
-            // we'll leave the line empty.
             None
         }
     };
@@ -418,15 +397,12 @@ fn deserialize_map(
     }
 }
 
-/// Generates `Deserialize::deserialize_in_place` body for a `struct Struct {...}`
 #[cfg(feature = "deserialize_in_place")]
 pub(super) fn deserialize_in_place(
     params: &Parameters,
     fields: &[Field],
     cattrs: &attr::Container,
 ) -> Option<Fragment> {
-    // for now we do not support in_place deserialization for structs that
-    // are represented as map.
     if has_flatten(fields) {
         return None;
     }
@@ -520,15 +496,12 @@ fn deserialize_map_in_place(
         "inplace deserialization of maps does not support flatten fields"
     );
 
-    // Create the field names for the fields.
     let fields_names: Vec<_> = fields
         .iter()
         .enumerate()
         .map(|(i, field)| (field, field_i(i)))
         .collect();
 
-    // For deserialize_in_place, declare booleans for each field that will be
-    // deserialized.
     let let_flags = fields_names
         .iter()
         .filter(|&&(field, _)| !field.attrs.skip_deserializing())
@@ -538,7 +511,6 @@ fn deserialize_map_in_place(
             }
         });
 
-    // Match arms to extract a value for a field.
     let value_arms_from = fields_names
         .iter()
         .filter(|&&(field, _)| !field.attrs.skip_deserializing())
@@ -576,7 +548,6 @@ fn deserialize_map_in_place(
             }
         });
 
-    // Visit ignored values to consume them
     let ignored_arm = if cattrs.deny_unknown_fields() {
         None
     } else {
@@ -589,8 +560,6 @@ fn deserialize_map_in_place(
 
     let match_keys = if cattrs.deny_unknown_fields() && all_skipped {
         quote! {
-            // FIXME: Once feature(exhaustive_patterns) is stable:
-            // let _serde::#private::None::<__Field> = _serde::de::MapAccess::next_key(&mut __map)?;
             _serde::#private::Option::map(
                 _serde::de::MapAccess::next_key::<__Field>(&mut __map)?,
                 |__impossible| match __impossible {});
@@ -611,8 +580,6 @@ fn deserialize_map_in_place(
         .filter(|&&(field, _)| !field.attrs.skip_deserializing())
         .map(|(field, name)| {
             let missing_expr = expr_is_missing(field, cattrs);
-            // If missing_expr unconditionally returns an error, don't try
-            // to assign its value to self.place.
             if field.attrs.default().is_none()
                 && cattrs.default().is_none()
                 && field.attrs.deserialize_with().is_some()
@@ -641,16 +608,10 @@ fn deserialize_map_in_place(
         attr::Default::Default => Some(quote!(
             let __default: #this_type #ty_generics = _serde::#private::Default::default();
         )),
-        // If #path returns wrong type, error will be reported here (^^^^^).
-        // We attach span of the path to the function so it will be reported
-        // on the #[serde(default = "...")]
-        //                          ^^^^^
         attr::Default::Path(path) => Some(quote_spanned!(path.span()=>
             let __default: #this_type #ty_generics = #path();
         )),
         attr::Default::None => {
-            // We don't need the default value, to prevent an unused variable warning
-            // we'll leave the line empty.
             None
         }
     };
@@ -668,8 +629,6 @@ fn deserialize_map_in_place(
     }
 }
 
-/// Generates enum and its `Deserialize` implementation that represents each
-/// non-skipped field of the struct
 fn deserialize_field_identifier(
     deserialized_fields: &[FieldWithAliases],
     cattrs: &attr::Container,

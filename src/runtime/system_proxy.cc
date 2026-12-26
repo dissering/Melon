@@ -15,7 +15,7 @@ bool IsDirectProxy(const std::string& candidate) {
   return g_ascii_strcasecmp(candidate.c_str(), "direct://") == 0;
 }
 
-}  // namespace
+}
 
 SystemProxyResult SelectSystemProxy(
     const std::vector<std::string>& candidates) {
@@ -86,5 +86,5 @@ SystemProxyResult ResolveSystemProxy() {
   return SelectSystemProxy(candidates);
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

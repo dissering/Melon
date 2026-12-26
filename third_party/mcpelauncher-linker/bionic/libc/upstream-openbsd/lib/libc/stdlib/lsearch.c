@@ -1,4 +1,3 @@
-/*	$OpenBSD: lsearch.c,v 1.5 2014/07/18 04:16:09 matthew Exp $	*/
 
 /*
  * Copyright (c) 1989, 1993
@@ -63,21 +62,12 @@ linear_base(const void *key, const void *base, size_t *nelp, size_t width,
 
 	end = (const char *)base + *nelp * width;
 	for (element = base; element < end; element += width)
-		if (!compar(key, element))		/* key found */
+		if (!compar(key, element))
 			return((void *)element);
 
-	if (!add_flag)					/* key not found */
+	if (!add_flag)
 		return(NULL);
 
-	/*
-	 * The UNIX System User's Manual, 1986 edition claims that
-	 * a NULL pointer is returned by lsearch with errno set
-	 * appropriately, if there is not enough room in the table
-	 * to add a new item.  This can't be done as none of these
-	 * routines have any method of determining the size of the
-	 * table.  This comment isn't in the 1986-87 System V
-	 * manual.
-	 */
 	++*nelp;
 	memcpy((void *)end, key, width);
 	return((void *)end);

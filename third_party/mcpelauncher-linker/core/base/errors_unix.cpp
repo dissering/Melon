@@ -26,5 +26,5 @@ std::string SystemErrorCodeToString(int error_code) {
   return strerror(error_code);
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

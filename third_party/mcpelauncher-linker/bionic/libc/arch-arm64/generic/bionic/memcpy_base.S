@@ -52,11 +52,6 @@
  * SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-/* Assumptions:
- *
- * ARMv8-a, AArch64, unaligned accesses.
- *
- */
 
 #include <private/bionic_asm.h>
 
@@ -85,14 +80,6 @@
 
 #define L(l) .L ## l
 
-/* Copies are split into 3 main cases: small copies of up to 16 bytes,
-   medium copies of 17..96 bytes which are fully unrolled. Large copies
-   of more than 96 bytes align the destination and use an unrolled loop
-   processing 64 bytes per iteration.
-   Small and medium copies read all data before writing, allowing any
-   kind of overlap, and memmove tailcalls memcpy for these cases as
-   well as non-overlapping copies.
-*/
 
 	prfm    PLDL1KEEP, [src]
 	add	srcend, src, count
@@ -102,7 +89,6 @@
 	cmp	count, 96
 	b.hi	L(copy_long)
 
-	/* Medium copies: 17..96 bytes.  */
 	sub	tmp1, count, 1
 	ldp	A_l, A_h, [src]
 	tbnz	tmp1, 6, L(copy96)
@@ -119,7 +105,6 @@
 
 	.p2align 4
 
-	/* Small copies: 0..16 bytes.  */
 L(copy16):
 	cmp	count, 8
 	b.lo	1f
@@ -137,8 +122,6 @@ L(copy16):
 	str	A_hw, [dstend, -4]
 	ret
 
-	/* Copy 0..3 bytes.  Use a branchless sequence that copies the same
-	   byte 3 times if count==1, or the 2nd byte twice if count==2.  */
 1:
 	cbz	count, 2f
 	lsr	tmp1, count, 1
@@ -151,8 +134,6 @@ L(copy16):
 2:	ret
 
 	.p2align 4
-	/* Copy 64..96 bytes.  Copy 64 bytes from the start and
-	   32 bytes from the end.  */
 L(copy96):
 	ldp	B_l, B_h, [src, 16]
 	ldp	C_l, C_h, [src, 32]
@@ -167,10 +148,6 @@ L(copy96):
 	stp	F_l, F_h, [dstend, -16]
 	ret
 
-	/* Align DST to 16 byte alignment so that we don't cross cache line
-	   boundaries on both loads and stores.	 There are at least 96 bytes
-	   to copy, so copy 16 bytes unaligned and then align.	The loop
-	   copies 64 bytes per iteration and prefetches one iteration ahead.  */
 
 	.p2align 4
 L(copy_long):
@@ -178,13 +155,13 @@ L(copy_long):
 	bic	dst, dstin, 15
 	ldp	D_l, D_h, [src]
 	sub	src, src, tmp1
-	add	count, count, tmp1	/* Count is now 16 too large.  */
+	add	count, count, tmp1
 	ldp	A_l, A_h, [src, 16]
 	stp	D_l, D_h, [dstin]
 	ldp	B_l, B_h, [src, 32]
 	ldp	C_l, C_h, [src, 48]
 	ldp	D_l, D_h, [src, 64]!
-	subs	count, count, 128 + 16	/* Test and readjust count.  */
+	subs	count, count, 128 + 16
 	b.ls	2f
 1:
 	stp	A_l, A_h, [dst, 16]
@@ -198,9 +175,6 @@ L(copy_long):
 	subs	count, count, 64
 	b.hi	1b
 
-	/* Write the last full set of 64 bytes.	 The remainder is at most 64
-	   bytes, so it is safe to always copy 64 bytes from the end even if
-	   there is just 1 byte left.  */
 2:
 	ldp	E_l, E_h, [srcend, -64]
 	stp	A_l, A_h, [dst, 16]

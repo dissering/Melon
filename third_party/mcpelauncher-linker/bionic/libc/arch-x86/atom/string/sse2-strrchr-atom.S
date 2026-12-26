@@ -96,19 +96,15 @@ ENTRY (strrchr)
 	mov	%ecx, %edi
 	punpcklbw %xmm1, %xmm1
 	punpcklbw %xmm1, %xmm1
-	/* ECX has OFFSET. */
 	and	$63, %ecx
 	pshufd	$0, %xmm1, %xmm1
 	cmp	$48, %ecx
 	ja	L(crosscache)
 
-/* unaligned string. */
 	movdqu	(%edi), %xmm0
 	pcmpeqb	%xmm0, %xmm2
 	pcmpeqb	%xmm1, %xmm0
-	/* Find where NULL is.  */
 	pmovmskb %xmm2, %ecx
-	/* Check if there is a match.  */
 	pmovmskb %xmm0, %eax
 	add	$16, %edi
 
@@ -147,18 +143,14 @@ L(unaligned_match1):
 
 	.p2align 4
 L(crosscache):
-/* Hancle unaligned string.  */
 	and	$15, %ecx
 	and	$-16, %edi
 	pxor	%xmm3, %xmm3
 	movdqa	(%edi), %xmm0
 	pcmpeqb	%xmm0, %xmm3
 	pcmpeqb	%xmm1, %xmm0
-	/* Find where NULL is.  */
 	pmovmskb %xmm3, %edx
-	/* Check if there is a match.  */
 	pmovmskb %xmm0, %eax
-	/* Remove the leading bytes.  */
 	shr	%cl, %edx
 	shr	%cl, %eax
 	add	$16, %edi
@@ -189,7 +181,6 @@ L(unaligned_match):
 	mov	%eax, %ebx
 	lea	(%edi, %ecx), %esi
 
-/* Loop start on aligned string.  */
 	.p2align 4
 L(loop):
 	movdqa	(%edi), %xmm0
@@ -597,7 +588,6 @@ L(Exit16):
 	lea	-1(%edi), %eax
 	RETURN
 
-/* Return NULL.  */
 	.p2align 4
 L(return_null):
 	xor	%eax, %eax

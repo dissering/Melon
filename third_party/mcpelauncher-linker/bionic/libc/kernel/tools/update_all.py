@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-#
 import sys, cpp, kernel, glob, os, re, getopt, clean_header, subprocess, shutil
 from defaults import *
 from utils import *
@@ -25,7 +24,6 @@ def Usage():
     sys.exit(0)
 
 def ProcessFiles(updater, original_dir, modified_dir, src_rel_dir, update_rel_dir):
-    # Delete the old headers before updating to the new headers.
     update_dir = os.path.join(get_kernel_dir(), update_rel_dir)
     shutil.rmtree(update_dir)
     os.mkdir(update_dir, 0755)
@@ -43,7 +41,6 @@ def ProcessFiles(updater, original_dir, modified_dir, src_rel_dir, update_rel_di
                 continue
             src_file = os.path.normpath(os.path.join(root, file))
             rel_path = src_file[src_dir_len:]
-            # Check to see if there is a modified header to use instead.
             if os.path.exists(os.path.join(mod_src_dir, rel_path)):
                 src_file = os.path.join(mod_src_dir, rel_path)
                 src_str = os.path.join("<modified>", src_rel_dir, rel_path)
@@ -65,8 +62,6 @@ def ProcessFiles(updater, original_dir, modified_dir, src_rel_dir, update_rel_di
             print "cleaning %s -> %s (%s)" % (src_str, update_path, state)
 
 
-# This lets us support regular system calls like __NR_write and also weird
-# ones like __ARM_NR_cacheflush, where the NR doesn't come at the start.
 def make__NR_name(name):
     if name.startswith('__ARM_NR_'):
         return name
@@ -74,12 +69,9 @@ def make__NR_name(name):
         return '__NR_%s' % (name)
 
 
-# Scan Linux kernel asm/unistd.h files containing __NR_* constants
-# and write out equivalent SYS_* constants for glibc source compatibility.
 def GenerateGlibcSyscallsHeader(updater):
     libc_root = '%s/bionic/libc/' % os.environ['ANDROID_BUILD_TOP']
 
-    # Collect the set of all syscalls for all architectures.
     syscalls = set()
     pattern = re.compile(r'^\s*#\s*define\s*__NR_([a-z_]\S+)')
     for unistd_h in ['kernel/uapi/asm-generic/unistd.h',
@@ -97,10 +89,6 @@ def GenerateGlibcSyscallsHeader(updater):
                 if 'reserved' not in nr_name and 'unused' not in nr_name:
                     syscalls.add(nr_name)
 
-    # Create a single file listing them all.
-    # Note that the input files include #if trickery, so even for a single
-    # architecture we don't know exactly which ones are available.
-    # https://b.corp.google.com/issues/37110151
     content = '/* Generated file. Do not edit. */\n'
     content += '#pragma once\n'
 
@@ -118,7 +106,6 @@ def GenerateGlibcSyscallsHeader(updater):
 try:
     optlist, args = getopt.getopt(sys.argv[1:], '')
 except:
-    # Unrecognized option
     sys.stderr.write("error: unrecognized option\n")
     Usage()
 
@@ -143,15 +130,12 @@ if not os.path.isdir(modified_dir):
 
 updater = BatchFileUpdater()
 
-# Process the original uapi headers first.
 ProcessFiles(updater, original_dir, modified_dir, "uapi", "uapi"),
 
-# Now process the special files.
 ProcessFiles(updater, original_dir, modified_dir, "scsi", os.path.join("android", "scsi", "scsi"))
 
 updater.updateGitFiles()
 
-# Now re-generate the <bits/glibc-syscalls.h> from the new uapi headers.
 updater = BatchFileUpdater()
 GenerateGlibcSyscallsHeader(updater)
 updater.updateGitFiles()

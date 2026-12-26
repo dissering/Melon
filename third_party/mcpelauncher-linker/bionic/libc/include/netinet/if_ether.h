@@ -1,4 +1,3 @@
-/*	$NetBSD: if_ether.h,v 1.34 2007/12/25 18:33:46 perry Exp $	*/
 
 /*
  * Copyright (c) 1982, 1986, 1993
@@ -39,32 +38,22 @@
 
 #if defined(__USE_BSD)
 
-/* pull in Ethernet-specific definitions and packet structures */
 
 #include <linux/if_ether.h>
 
-/* pull in ARP-specific definitions and packet structures */
 
 #include <net/if_arp.h>
 
 #include <net/ethernet.h>
 
-/* ... and define some more which we don't need anymore: */
 
-/*
- * Ethernet Address Resolution Protocol.
- *
- * See RFC 826 for protocol description.  Structure below is not
- * used by our kernel!!! Only for userland programs which are externally
- * maintained and need it.
- */
 
 struct	ether_arp {
-	struct	 arphdr ea_hdr;			/* fixed-size header */
-	u_int8_t arp_sha[ETHER_ADDR_LEN];	/* sender hardware address */
-	u_int8_t arp_spa[4];			/* sender protocol address */
-	u_int8_t arp_tha[ETHER_ADDR_LEN];	/* target hardware address */
-	u_int8_t arp_tpa[4];			/* target protocol address */
+	struct	 arphdr ea_hdr;
+	u_int8_t arp_sha[ETHER_ADDR_LEN];
+	u_int8_t arp_spa[4];
+	u_int8_t arp_tha[ETHER_ADDR_LEN];
+	u_int8_t arp_tpa[4];
 } __packed;
 #define	arp_hrd	ea_hdr.ar_hrd
 #define	arp_pro	ea_hdr.ar_pro
@@ -72,14 +61,9 @@ struct	ether_arp {
 #define	arp_pln	ea_hdr.ar_pln
 #define	arp_op	ea_hdr.ar_op
 
-/*
- * Macro to map an IP multicast address to an Ethernet multicast address.
- * The high-order 25 bits of the Ethernet address are statically assigned,
- * and the low-order 23 bits are taken from the low end of the IP address.
- */
 #define ETHER_MAP_IP_MULTICAST(ipaddr, enaddr)				\
-	/* struct in_addr *ipaddr; */					\
-	/* u_int8_t enaddr[ETHER_ADDR_LEN]; */				\
+						\
+					\
 {									\
 	(enaddr)[0] = 0x01;						\
 	(enaddr)[1] = 0x00;						\
@@ -88,14 +72,9 @@ struct	ether_arp {
 	(enaddr)[4] = ((u_int8_t *)ipaddr)[2];				\
 	(enaddr)[5] = ((u_int8_t *)ipaddr)[3];				\
 }
-/*
- * Macro to map an IP6 multicast address to an Ethernet multicast address.
- * The high-order 16 bits of the Ethernet address are statically assigned,
- * and the low-order 32 bits are taken from the low end of the IP6 address.
- */
 #define ETHER_MAP_IPV6_MULTICAST(ip6addr, enaddr)			\
-	/* struct in6_addr *ip6addr; */					\
-	/* u_int8_t enaddr[ETHER_ADDR_LEN]; */				\
+						\
+					\
 {                                                                       \
 	(enaddr)[0] = 0x33;						\
 	(enaddr)[1] = 0x33;						\
@@ -105,6 +84,6 @@ struct	ether_arp {
 	(enaddr)[5] = ((u_int8_t *)ip6addr)[15];			\
 }
 
-#endif /* __USE_BSD */
+#endif
 
-#endif /* !_NET_IF_ETHER_H_ */
+#endif

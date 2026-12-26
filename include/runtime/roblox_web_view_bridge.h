@@ -32,12 +32,9 @@ inline constexpr char kRobloxOpenCaptchaViewNotification[] =
     "OPEN_CAPTCHA_VIEW";
 inline constexpr char kRobloxViewProfileNotification[] = "VIEW_PROFILE";
 inline constexpr char kRobloxPurchaseRobuxNotification[] = "PURCHASE_ROBUX";
-// Sent with a decimal user id when the app asks for a chat with that user.
 inline constexpr char kRobloxLaunchConversationNotification[] =
     "LAUNCH_CONVERSATION";
 
-// Owned subset of WebViewProtocol's openWindow payload. The URL is copied
-// before the MessageBus RawCallback returns, so no JNI local reference escapes.
 struct RobloxWebViewOpenRequest {
   std::string url;
   std::string title;
@@ -47,14 +44,9 @@ struct RobloxWebViewOpenRequest {
   std::optional<bool> show_domain_as_title;
   std::optional<bool> back_button_visible;
   std::optional<bool> hide_header;
-  // Set by the bridge, never parsed. The host closes an OPEN_CAPTCHA_VIEW
-  // window once its solved captcha has been forwarded, as Android's captcha
-  // activity finishes itself on success.
   bool close_when_challenge_solved = false;
 };
 
-// WebViewProtocol.mutateWindow is a partial update. Field absence must remain
-// distinguishable from an explicitly supplied empty string or false value.
 struct RobloxWebViewMutationRequest {
   std::optional<std::string> url;
   std::optional<std::string> title;
@@ -70,8 +62,6 @@ Status ParseRobloxWebViewMutationJson(const std::string& json,
                                       RobloxWebViewMutationRequest* request);
 Status ParseRobloxCaptchaOpenJson(const std::string& json,
                                   RobloxWebViewOpenRequest* request);
-// True for a page's Navigation.navigateToFeature command reporting a solved
-// verification (see webview::IsRobloxChallengeSolvedFeature).
 bool IsRobloxWebViewChallengeSuccess(std::string_view command);
 Status ParseRobloxProfileViewUrl(const std::string& url,
                                  RobloxWebViewOpenRequest* request);
@@ -118,22 +108,12 @@ using PublishWebViewRawFn = void (*)(JNIEnv *, jobject, jstring, jstring);
 using BroadcastWebViewDataModelFocusFn = void (*)(JNIEnv *, jclass, jstring,
                                                   jstring, jstring);
 using SignalWebViewJavascriptCallbackFn = void (*)(JNIEnv*, jclass, jstring);
-// NativeGLInterface.nativeAppBridgeV2SendAppEventOnGameLoaded(namespace,
-// detail, detailType).
 using SendRobloxAppEventOnGameLoadedFn = void (*)(JNIEnv*, jclass, jstring,
                                                   jstring, jstring);
-// NativeGLInterface.nativeAppBridgeV2SendAppEventOnAppReady(namespace, detail,
-// detailType, appName). The engine holds the event until appName is ready.
 using SendRobloxAppEventOnAppReadyFn = void (*)(JNIEnv*, jclass, jstring,
                                                 jstring, jstring, jstring);
 using UpdateRobloxCookieSetHandlerFn =
     void (*)(JNIEnv*, jobject, jobject);
-// Roblox's counted handle to its Subsystem<IWebViewProtocol>. The protocol,
-// and its handleJavascriptCallback subscriber, exist only while a handle is
-// held. Roblox's handle type is not trivially destructible, so its getter
-// returns it through the caller-supplied result slot (rdi on x86-64, x8 on
-// AArch64). The user-provided destructor gives this type the same calling
-// convention. It does not release the handle.
 class RobloxWebViewProtocolHandle final {
  public:
   RobloxWebViewProtocolHandle() = default;
@@ -151,9 +131,6 @@ class RobloxWebViewProtocolHandle final {
 static_assert(sizeof(RobloxWebViewProtocolHandle) == sizeof(void*));
 static_assert(!std::is_trivially_destructible_v<RobloxWebViewProtocolHandle>);
 
-// Roblox's Subsystem<IWebViewProtocol> getter. It is not exported; the
-// resolver finds it through the first call in
-// WebViewProtocol.initializeAndroidWebViewProtocol.
 using AcquireWebViewProtocolFn = RobloxWebViewProtocolHandle (*)();
 
 struct RobloxWebViewMessageBusSymbols {
@@ -170,15 +147,11 @@ struct RobloxWebViewMessageBusSymbols {
   ClearWebViewRequestHandlerFn clear_request_handler = nullptr;
   PublishWebViewRawFn publish_raw = nullptr;
   BroadcastWebViewDataModelFocusFn broadcast_data_model_focus = nullptr;
-  // Trailing fields preserve source compatibility for existing aggregate
-  // initializers while the native resolver migrates to the complete protocol.
   GetWebViewMutateWindowIdFn get_mutate_window_id = nullptr;
   GetWebViewCloseWindowIdFn get_close_window_id = nullptr;
   SignalWebViewJavascriptCallbackFn signal_javascript_callback = nullptr;
   UpdateRobloxCookieSetHandlerFn update_cookie_set_handler = nullptr;
-  // Optional: found by code contract, not by symbol name.
   AcquireWebViewProtocolFn acquire_web_view_protocol = nullptr;
-  // Optional: without them LAUNCH_CONVERSATION is reported as unavailable.
   SendRobloxAppEventOnGameLoadedFn send_app_event_on_game_loaded = nullptr;
   SendRobloxAppEventOnAppReadyFn send_app_event_on_app_ready = nullptr;
 
@@ -232,9 +205,6 @@ struct RobloxWebViewMessageBusObjects {
   }
 };
 
-// API-first adapter for WebViewProtocol's open, mutate, and close
-// subscriptions. It owns no GUI toolkit: the sink owns the
-// host-window policy.
 class RobloxWebViewBridge final {
 public:
   RobloxWebViewBridge(JniEnvironmentProvider environment,
@@ -290,7 +260,6 @@ private:
  struct PendingHostWindowEvent {
    HostWindowEventType type = HostWindowEventType::kDataModelUnfocused;
    uint64_t generation = 0;
-   // Decimal user id of a kStartConversationWithUser event.
    std::string user_id;
  };
 
@@ -344,9 +313,6 @@ private:
   std::array<std::shared_ptr<RawCallbackTarget>, kSubscriptionCount>
       raw_callback_targets_{};
   std::shared_ptr<HostWindowCloseTarget> host_window_close_target_;
-  // The reference this counts is kept for the process lifetime, as Roblox's
-  // Android app start keeps its own. Neither Shutdown nor destruction
-  // releases it.
   RobloxWebViewProtocolHandle web_view_protocol_handle_;
   std::size_t in_flight_dispatches_ = 0;
   bool initializing_ = false;
@@ -360,7 +326,7 @@ private:
   std::deque<PendingHostWindowEvent> pending_host_window_events_;
 };
 
-} // namespace runtime
-} // namespace melon
+}
+}
 
-#endif // MELON_RUNTIME_ROBLOX_WEB_VIEW_BRIDGE_H_
+#endif

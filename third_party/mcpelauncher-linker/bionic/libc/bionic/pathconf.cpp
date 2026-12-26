@@ -39,13 +39,10 @@ static long __filesizebits(const struct statfs& s) {
     case NCP_SUPER_MAGIC:
       return 32;
   }
-  // There won't be any new 32-bit file systems.
   return 64;
 }
 
 static long __link_max(const struct statfs& s) {
-  // These constant values were taken from kernel headers.
-  // They're not available in uapi headers.
   switch (s.f_type) {
     case EXT2_SUPER_MAGIC:
       return 32000;
@@ -100,7 +97,7 @@ static long __pathconf(const struct statfs& s, int name) {
     case _PC_2_SYMLINKS:
       return __2_symlinks(s);
 
-    case _PC_ALLOC_SIZE_MIN:  /* fall through */
+    case _PC_ALLOC_SIZE_MIN:
     case _PC_REC_XFER_ALIGN:
       return s.f_frsize;
 
@@ -113,7 +110,7 @@ static long __pathconf(const struct statfs& s, int name) {
 #endif
 
     case _PC_SYMLINK_MAX:
-      return -1; /* no limit */
+      return -1;
 
     case _PC_CHOWN_RESTRICTED:
       return _POSIX_CHOWN_RESTRICTED;

@@ -19,7 +19,6 @@
 #include <utility>
 
 extern "C" {
-// Rust single-instance-lock crate (crates/single-instance-lock).
 int melon_lock_try_acquire(const char* path, char** error_out);
 int melon_lock_write_state(int fd, const unsigned char* state, size_t len);
 char* melon_lock_read_state(const char* path);
@@ -115,7 +114,7 @@ bool IsPositiveDecimal(std::string_view value) {
   });
 }
 
-}  // namespace
+}
 
 std::filesystem::path CurrentUserInstanceLockPath() {
   return CurrentUserLockPath();
@@ -134,9 +133,6 @@ std::string ReadMelonInstanceState(const std::filesystem::path& lock_file) {
 
 std::string CurrentExecutableInstanceKey() {
   static const std::string instance_key = []() {
-    // FNV-1a is used only for a compact deterministic namespace. The endpoint
-    // still requires private same-user ownership and peer credential checks;
-    // this value is not an authorization token.
     std::uint64_t hash = 14695981039346656037ULL;
     for (const unsigned char byte : ExecutableIdentityPath()) {
       hash ^= byte;
@@ -207,10 +203,6 @@ SingleInstanceLock SingleInstanceLock::AcquireForCurrentUser() {
 
 SingleInstanceLock SingleInstanceLock::AcquireForLaunch(
     const Environment& environment, const RuntimePaths& paths) {
-  // Multi-instance (the `melon` CLI sets this for isolated instances, each
-  // with its own data root): lock per data root instead of per user, so
-  // instances with distinct roots run side by side while a second launch
-  // into the same profile still reports already-running.
   if (environment.GetOr("MELON_MULTI_INSTANCE", "0") == "1") {
     std::error_code create_error;
     std::filesystem::create_directories(paths.data_root(), create_error);
@@ -256,8 +248,6 @@ SingleInstanceLock SingleInstanceLock::AcquireForLaunch(
 
 SingleInstanceLock SingleInstanceLock::Acquire(
     const std::filesystem::path& lock_file) {
-  // The flock primitive lives in the Rust single-instance-lock crate;
-  // this wrapper only maps its status onto the C++ API.
   char* error_message = nullptr;
   const int descriptor =
       melon_lock_try_acquire(lock_file.c_str(), &error_message);
@@ -276,5 +266,5 @@ SingleInstanceLock SingleInstanceLock::Acquire(
   return SingleInstanceLock(-1, Status::kError, lock_file, message);
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

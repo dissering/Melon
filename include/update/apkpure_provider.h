@@ -44,6 +44,6 @@ class ApkPureProvider final : public ApkProvider {
   Downloader download_;
 };
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_APKPURE_PROVIDER_H_
+#endif

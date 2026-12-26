@@ -26,7 +26,6 @@ fn test_mut_self() {
 
 #[test]
 fn test_macro_variable_type() {
-    // mimics the token stream corresponding to `$ty<T>`
     let tokens = TokenStream::from_iter([
         TokenTree::Group(Group::new(Delimiter::None, quote! { ty })),
         TokenTree::Punct(Punct::new('<', Spacing::Alone)),
@@ -59,7 +58,6 @@ fn test_macro_variable_type() {
     }
     "#);
 
-    // mimics the token stream corresponding to `$ty::<T>`
     let tokens = TokenStream::from_iter([
         TokenTree::Group(Group::new(Delimiter::None, quote! { ty })),
         TokenTree::Punct(Punct::new(':', Spacing::Joint)),
@@ -98,7 +96,6 @@ fn test_macro_variable_type() {
 
 #[test]
 fn test_group_angle_brackets() {
-    // mimics the token stream corresponding to `Option<$ty>`
     let tokens = TokenStream::from_iter([
         TokenTree::Ident(Ident::new("Option", Span::call_site())),
         TokenTree::Punct(Punct::new('<', Spacing::Alone)),
@@ -149,7 +146,6 @@ fn test_group_angle_brackets() {
 
 #[test]
 fn test_group_colons() {
-    // mimics the token stream corresponding to `$ty::Item`
     let tokens = TokenStream::from_iter([
         TokenTree::Group(Group::new(Delimiter::None, quote! { Vec<u8> })),
         TokenTree::Punct(Punct::new(':', Spacing::Joint)),
@@ -285,7 +281,6 @@ fn test_trait_object() {
     }
     "#);
 
-    // None of the following are valid Rust types.
     syn::parse_str::<Type>("for<'a> dyn Trait<'a>").unwrap_err();
     syn::parse_str::<Type>("dyn for<'a> 'a + Trait").unwrap_err();
 }
@@ -364,7 +359,6 @@ fn test_tuple_comma() {
     snapshot!(expr.to_token_stream() as Type, @"Type::Tuple");
 
     expr.elems.push_value(parse_quote!(_));
-    // Must not parse to Type::Paren
     snapshot!(expr.to_token_stream() as Type, @"
     Type::Tuple {
         elems: [

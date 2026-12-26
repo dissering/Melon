@@ -43,35 +43,23 @@ extern "C" int main_global_protected_serial() {
   return 2716057;
 }
 
-// The following functions are defined in DT_NEEDED
-// libdl_preempt_test.so library.
 
-// This one calls main_global_default_serial
 extern "C" int main_global_default_get_serial();
 
-// This one calls main_global_protected_serial
 extern "C" int main_global_protected_get_serial();
 
-// This one calls lib_global_default_serial
 extern "C" int lib_global_default_get_serial();
 
-// This one calls lib_global_protected_serial
 extern "C" int lib_global_protected_get_serial();
 
-// This test verifies that the global default function
-// main_global_default_serial() is preempted by
-// the function defined above.
 TEST(dl, main_preempts_global_default) {
   ASSERT_EQ(3370318, main_global_default_get_serial());
 }
 
-// This one makes sure that the global protected
-// symbols do not get preempted
 TEST(dl, main_does_not_preempt_global_protected) {
   ASSERT_EQ(3370318, main_global_protected_get_serial());
 }
 
-// check same things for lib
 TEST(dl, lib_preempts_global_default) {
   ASSERT_EQ(3370318, lib_global_default_get_serial());
 }
@@ -106,15 +94,13 @@ TEST(dl, lib_does_not_preempt_global_protected) {
 #endif
 
 const char* PathToLinker() {
-  // On the systems with emulated architecture linker would be of different
-  // architecture. Try to use alternate paths first.
   struct stat buffer;
   if (stat(kAlternatePathToLinker, &buffer) == 0) {
     return kAlternatePathToLinker;
   }
   return kPathToLinker;
 }
-#endif  // defined(__BIONIC__)
+#endif
 
 TEST(dl, exec_linker) {
 #if defined(__BIONIC__)
@@ -174,7 +160,7 @@ TEST(dl, preinit_system_calls) {
   SKIP_WITH_HWASAN << "hwasan not initialized in preinit_array, b/124007027";
   std::string helper = GetTestlibRoot() +
       "/preinit_syscall_test_helper/preinit_syscall_test_helper";
-  chmod(helper.c_str(), 0755); // TODO: "x" lost in CTS, b/34945607
+  chmod(helper.c_str(), 0755);
   ExecTestHelper eth;
   eth.SetArgs({ helper.c_str(), nullptr });
   eth.Run([&]() { execve(helper.c_str(), eth.GetArgs(), eth.GetEnv()); }, 0, nullptr);
@@ -186,12 +172,11 @@ TEST(dl, preinit_getauxval) {
   SKIP_WITH_HWASAN << "hwasan not initialized in preinit_array, b/124007027";
   std::string helper = GetTestlibRoot() +
       "/preinit_getauxval_test_helper/preinit_getauxval_test_helper";
-  chmod(helper.c_str(), 0755); // TODO: "x" lost in CTS, b/34945607
+  chmod(helper.c_str(), 0755);
   ExecTestHelper eth;
   eth.SetArgs({ helper.c_str(), nullptr });
   eth.Run([&]() { execve(helper.c_str(), eth.GetArgs(), eth.GetEnv()); }, 0, nullptr);
 #else
-  // Force a failure when not compiled for bionic so the test is considered a pass.
   ASSERT_TRUE(false);
 #endif
 }
@@ -217,24 +202,11 @@ TEST(dl, exec_with_ld_preload) {
   ExecTestHelper eth;
   eth.SetArgs({ helper.c_str(), nullptr });
   eth.SetEnv({ env.c_str(), nullptr });
-  // ld_preload_test_helper calls get_value_from_lib() and returns the value.
-  // The symbol is defined by two libs: ld_preload_test_helper_lib.so and
-  // ld_preloaded_lib.so. The former is DT_NEEDED and the latter is LD_PRELOADED
-  // via this execution. The main executable is linked to the LD_PRELOADED lib
-  // and the value given from the lib is returned.
   eth.Run([&]() { execve(helper.c_str(), eth.GetArgs(), eth.GetEnv()); }, 0, "54321");
 #endif
 }
 
 
-// ld_config_test_helper must fail because it is depending on a lib which is not
-// in the search path
-//
-// Call sequence is...
-// _helper -- (get_value_from_lib()) -->
-//     _lib1.so -- (get_value_from_another_lib()) -->
-//       _lib2.so (returns 12345)
-// The two libs are in ns2/ subdir.
 TEST(dl, exec_without_ld_config_file) {
 #if defined(__BIONIC__)
   std::string error_message =
@@ -274,8 +246,6 @@ static bool is_debuggable_build() {
 }
 #endif
 
-// _lib1.so and _lib2.so are now searchable by having another namespace 'ns2'
-// whose search paths include the 'ns2/' subdir.
 TEST(dl, exec_with_ld_config_file) {
 #if defined(__BIONIC__)
   SKIP_WITH_HWASAN << "libclang_rt.hwasan is not found with custom ld config";
@@ -295,9 +265,6 @@ TEST(dl, exec_with_ld_config_file) {
 #endif
 }
 
-// _lib3.so has same symbol as lib2.so but returns 54321. _lib3.so is
-// LD_PRELOADed. This test is to ensure LD_PRELOADed libs are available to
-// additional namespaces other than the default namespace.
 TEST(dl, exec_with_ld_config_file_with_ld_preload) {
 #if defined(__BIONIC__)
   SKIP_WITH_HWASAN << "libclang_rt.hwasan is not found with custom ld config";
@@ -318,14 +285,9 @@ TEST(dl, exec_with_ld_config_file_with_ld_preload) {
 #endif
 }
 
-// ensures that LD_CONFIG_FILE env var does not work for production builds.
-// The test input is the same as exec_with_ld_config_file, but it must fail in
-// this case.
 TEST(dl, disable_ld_config_file) {
 #if defined(__BIONIC__)
   if (getuid() == 0) {
-    // when executed from the shell (e.g. not as part of CTS), skip the test.
-    // This test is only for CTS.
     GTEST_SKIP() << "test is not supported with root uid";
   }
   if (is_debuggable_build()) {
@@ -350,14 +312,12 @@ TEST(dl, disable_ld_config_file) {
 
 static void RelocationsTest(const char* lib, const char* expectation) {
 #if defined(__BIONIC__)
-  // Does readelf think the .so file looks right?
   const std::string path = GetTestlibRoot() + "/" + lib;
   ExecTestHelper eth;
   eth.SetArgs({ "readelf", "-SW", path.c_str(), nullptr });
   eth.Run([&]() { execvpe("readelf", eth.GetArgs(), eth.GetEnv()); }, 0, nullptr);
   ASSERT_TRUE(eth.GetOutput().find(expectation) != std::string::npos) << eth.GetOutput();
 
-  // Can we load it?
   void* handle = dlopen(lib, RTLD_NOW);
   ASSERT_TRUE(handle != nullptr) << dlerror();
 #else

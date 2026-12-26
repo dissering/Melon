@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Validates that test-only SDL mouse and touch input crossed the real
-# production event path and reached Roblox's exported native entrypoints.
 
 set -euo pipefail
 

@@ -50,6 +50,6 @@ class PinnedApkProvider final : public ApkProvider {
   Downloader download_;
 };
 
-}  // namespace melon::update
+}
 
 #endif

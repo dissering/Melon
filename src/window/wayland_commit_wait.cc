@@ -18,12 +18,10 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// Core protocol request numbers from wayland.xml.
 constexpr std::uint32_t kDisplayGetRegistry = 1;
 constexpr std::uint32_t kSurfaceFrame = 3;
 constexpr std::uint32_t kSurfaceCommit = 6;
 
-// libwayland-client is loaded by SDL, not linked, so it is looked up here too.
 struct WaylandApi {
   void* (*create_queue)(void*) = nullptr;
   void (*destroy_queue)(void*) = nullptr;
@@ -122,7 +120,6 @@ bool CompositorWarpsPointer(const WaylandApi& api, void* display) {
   return found;
 }
 
-// Reads events until `done` or the deadline. False on a connection error.
 bool DispatchUntil(const WaylandApi& api, void* display, void* queue,
                    const bool& done, Clock::time_point deadline) {
   while (!done) {
@@ -158,7 +155,7 @@ bool DispatchUntil(const WaylandApi& api, void* display, void* queue,
   return true;
 }
 
-}  // namespace
+}
 
 bool MelonRunsOnNiri() {
   static const bool niri = [] {
@@ -216,5 +213,5 @@ void MelonWaitForSurfaceCommits(SDL_Window* window,
                done ? "" : " (gave up)");
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

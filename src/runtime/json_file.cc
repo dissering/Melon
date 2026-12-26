@@ -21,7 +21,7 @@ namespace {
 constexpr std::uintmax_t kMaximumJsonBytes = 16U * 1024U * 1024U;
 std::atomic<std::uint64_t> g_temporary_sequence{0};
 
-}  // namespace
+}
 
 JsonFileReadResult ReadJsonObjectFile(const std::filesystem::path& path,
                                       std::string_view label) {
@@ -142,5 +142,5 @@ bool WriteFileAtomically(const std::filesystem::path& path,
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

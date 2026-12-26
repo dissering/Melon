@@ -14,12 +14,6 @@
  * limitations under the License.
  */
 
-// -Werror is on whether we like it or not, and we're intentionally doing awful
-// things in this file. GCC is dumb and doesn't have a specific error class for
-// the fortify failures (it's just -Werror), so we can't use anything more
-// constrained than disabling all the warnings in the file :( It also won't let
-// us use system_header in a .cpp file, so we have to #include this from
-// fortify_test_main.cpp.
 #pragma GCC system_header
 
 #include <gtest/gtest.h>
@@ -42,8 +36,6 @@
 #define ASSERT_FORTIFY(expr) ASSERT_EXIT(expr, testing::KilledBySignal(SIGABRT), "")
 #endif
 
-// Fortify test code needs to run multiple times, so TEST_NAME macro is used to
-// distinguish different tests. TEST_NAME is defined in compilation command.
 #define DEATHTEST_PASTER(name) name##_DeathTest
 #define DEATHTEST_EVALUATOR(name) DEATHTEST_PASTER(name)
 #define DEATHTEST DEATHTEST_EVALUATOR(TEST_NAME)
@@ -67,7 +59,7 @@ TEST_F(DEATHTEST, stpncpy_fortified2) {
 TEST_F(DEATHTEST, stpncpy2_fortified2) {
   foo myfoo;
   memset(&myfoo, 0, sizeof(myfoo));
-  myfoo.one[0] = 'A'; // not null terminated string
+  myfoo.one[0] = 'A';
   ASSERT_FORTIFY(stpncpy(myfoo.b, myfoo.one, sizeof(myfoo.b)));
 }
 
@@ -80,7 +72,7 @@ TEST_F(DEATHTEST, strncpy_fortified2) {
 TEST_F(DEATHTEST, strncpy2_fortified2) {
   foo myfoo;
   memset(&myfoo, 0, sizeof(myfoo));
-  myfoo.one[0] = 'A'; // not null terminated string
+  myfoo.one[0] = 'A';
   ASSERT_FORTIFY(strncpy(myfoo.b, myfoo.one, sizeof(myfoo.b)));
 }
 
@@ -102,7 +94,7 @@ static int vsprintf_helper2(const char *fmt, ...) {
   int result;
 
   va_start(va, fmt);
-  result = vsprintf(myfoo.a, fmt, va); // should crash here
+  result = vsprintf(myfoo.a, fmt, va);
   va_end(va);
   return result;
 }
@@ -122,7 +114,7 @@ static int vsnprintf_helper2(const char *fmt, ...) {
   size_t size = atoi("11");
 
   va_start(va, fmt);
-  result = vsnprintf(myfoo.a, size, fmt, va); // should crash here
+  result = vsnprintf(myfoo.a, size, fmt, va);
   va_end(va);
   return result;
 }
@@ -135,52 +127,48 @@ TEST_F(DEATHTEST, vsnprintf2_fortified2) {
   ASSERT_FORTIFY(vsnprintf_helper2("0123456789"));
 }
 
-// zero sized target with "\0" source (should fail)
 TEST_F(DEATHTEST, stpcpy_fortified2) {
 #if defined(__BIONIC__)
   foo myfoo;
   char* src = strdup("");
   ASSERT_FORTIFY(stpcpy(myfoo.empty, src));
   free(src);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "stpcpy not available";
-#endif // __BIONIC__
+#endif
 }
 
-// zero sized target with "\0" source (should fail)
 TEST_F(DEATHTEST, strcpy_fortified2) {
 #if defined(__BIONIC__)
   foo myfoo;
   char* src = strdup("");
   ASSERT_FORTIFY(strcpy(myfoo.empty, src));
   free(src);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
-// zero sized target with longer source (should fail)
 TEST_F(DEATHTEST, strcpy2_fortified2) {
 #if defined(__BIONIC__)
   foo myfoo;
   char* src = strdup("1");
   ASSERT_FORTIFY(strcpy(myfoo.empty, src));
   free(src);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
-// one byte target with longer source (should fail)
 TEST_F(DEATHTEST, strcpy3_fortified2) {
 #if defined(__BIONIC__)
   foo myfoo;
   char* src = strdup("12");
   ASSERT_FORTIFY(strcpy(myfoo.one, src));
   free(src);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, strchr_fortified2) {
@@ -190,9 +178,9 @@ TEST_F(DEATHTEST, strchr_fortified2) {
   myfoo.b[0] = '\0';
   ASSERT_FORTIFY(printf("%s", strchr(myfoo.a, 'a')));
   ASSERT_FORTIFY(printf("%s", strchr(static_cast<const char*>(myfoo.a), 'a')));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, strrchr_fortified2) {
@@ -202,9 +190,9 @@ TEST_F(DEATHTEST, strrchr_fortified2) {
   memcpy(myfoo.b, "01234", 6);
   ASSERT_FORTIFY(printf("%s", strrchr(myfoo.a, 'a')));
   ASSERT_FORTIFY(printf("%s", strrchr(static_cast<const char*>(myfoo.a), 'a')));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, memchr_fortified2) {
@@ -214,9 +202,9 @@ TEST_F(DEATHTEST, memchr_fortified2) {
   memcpy(myfoo.a, "0123456789", sizeof(myfoo.a));
   ASSERT_FORTIFY(printf("%s", memchr(myfoo.a, 'a', asize)));
   ASSERT_FORTIFY(printf("%s", memchr(static_cast<const void*>(myfoo.a), 'a', asize)));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, memrchr_fortified2) {
@@ -226,9 +214,9 @@ TEST_F(DEATHTEST, memrchr_fortified2) {
   memcpy(myfoo.a, "0123456789", sizeof(myfoo.a));
   ASSERT_FORTIFY(printf("%s", memrchr(myfoo.a, 'a', asize)));
   ASSERT_FORTIFY(printf("%s", memrchr(static_cast<const void*>(myfoo.a), 'a', asize)));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, strlcpy_fortified2) {
@@ -237,9 +225,9 @@ TEST_F(DEATHTEST, strlcpy_fortified2) {
   strcpy(myfoo.a, "01");
   size_t n = strlen(myfoo.a);
   ASSERT_FORTIFY(strlcpy(myfoo.one, myfoo.a, n));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "strlcpy not available";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, strlcat_fortified2) {
@@ -249,14 +237,14 @@ TEST_F(DEATHTEST, strlcat_fortified2) {
   myfoo.one[0] = '\0';
   size_t n = strlen(myfoo.a);
   ASSERT_FORTIFY(strlcat(myfoo.one, myfoo.a, n));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "strlcat not available";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, strncat_fortified2) {
   foo myfoo;
-  size_t n = atoi("10"); // avoid compiler optimizations
+  size_t n = atoi("10");
   strncpy(myfoo.a, "012345678", n);
   ASSERT_FORTIFY(strncat(myfoo.a, "9", n));
 }
@@ -264,15 +252,15 @@ TEST_F(DEATHTEST, strncat_fortified2) {
 TEST_F(DEATHTEST, strncat2_fortified2) {
   foo myfoo;
   myfoo.a[0] = '\0';
-  size_t n = atoi("10"); // avoid compiler optimizations
+  size_t n = atoi("10");
   ASSERT_FORTIFY(strncat(myfoo.a, "0123456789", n));
 }
 
 TEST_F(DEATHTEST, strncat3_fortified2) {
   foo myfoo;
-  memcpy(myfoo.a, "0123456789", sizeof(myfoo.a)); // unterminated string
+  memcpy(myfoo.a, "0123456789", sizeof(myfoo.a));
   myfoo.b[0] = '\0';
-  size_t n = atoi("10"); // avoid compiler optimizations
+  size_t n = atoi("10");
   ASSERT_FORTIFY(strncat(myfoo.b, myfoo.a, n));
 }
 
@@ -286,7 +274,7 @@ TEST_F(DEATHTEST, strcat_fortified2) {
 
 TEST_F(DEATHTEST, strcat2_fortified2) {
   foo myfoo;
-  memcpy(myfoo.a, "0123456789", sizeof(myfoo.a)); // unterminated string
+  memcpy(myfoo.a, "0123456789", sizeof(myfoo.a));
   myfoo.b[0] = '\0';
   ASSERT_FORTIFY(strcat(myfoo.b, myfoo.a));
 }
@@ -305,54 +293,50 @@ TEST_F(DEATHTEST, bzero_fortified2) {
   ASSERT_FORTIFY(bzero(myfoo.b, n));
 }
 
-#endif /* defined(_FORTIFY_SOURCE) && _FORTIFY_SOURCE=2 */
+#endif
 
-// multibyte target where we over fill (should fail)
 TEST_F(DEATHTEST, strcpy_fortified) {
 #if defined(__BIONIC__)
   char buf[10];
   char *orig = strdup("0123456789");
   ASSERT_FORTIFY(strcpy(buf, orig));
   free(orig);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
-// zero sized target with "\0" source (should fail)
 TEST_F(DEATHTEST, strcpy2_fortified) {
 #if defined(__BIONIC__)
   char buf[0];
   char *orig = strdup("");
   ASSERT_FORTIFY(strcpy(buf, orig));
   free(orig);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
-// zero sized target with longer source (should fail)
 TEST_F(DEATHTEST, strcpy3_fortified) {
 #if defined(__BIONIC__)
   char buf[0];
   char *orig = strdup("1");
   ASSERT_FORTIFY(strcpy(buf, orig));
   free(orig);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
-// one byte target with longer source (should fail)
 TEST_F(DEATHTEST, strcpy4_fortified) {
 #if defined(__BIONIC__)
   char buf[1];
   char *orig = strdup("12");
   ASSERT_FORTIFY(strcpy(buf, orig));
   free(orig);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, strlen_fortified) {
@@ -360,9 +344,9 @@ TEST_F(DEATHTEST, strlen_fortified) {
   char buf[10];
   memcpy(buf, "0123456789", sizeof(buf));
   ASSERT_FORTIFY(printf("%zd", strlen(buf)));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, strchr_fortified) {
@@ -370,9 +354,9 @@ TEST_F(DEATHTEST, strchr_fortified) {
   char buf[10];
   memcpy(buf, "0123456789", sizeof(buf));
   ASSERT_FORTIFY(printf("%s", strchr(buf, 'a')));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, strrchr_fortified) {
@@ -380,9 +364,9 @@ TEST_F(DEATHTEST, strrchr_fortified) {
   char buf[10];
   memcpy(buf, "0123456789", sizeof(buf));
   ASSERT_FORTIFY(printf("%s", strrchr(buf, 'a')));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "glibc is broken";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, strlcpy_fortified) {
@@ -392,9 +376,9 @@ TEST_F(DEATHTEST, strlcpy_fortified) {
   strcpy(bufa, "01234567890123");
   size_t n = strlen(bufa);
   ASSERT_FORTIFY(strlcpy(bufb, bufa, n));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "strlcpy not available";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, strlcat_fortified) {
@@ -405,9 +389,9 @@ TEST_F(DEATHTEST, strlcat_fortified) {
   strcpy(bufa, "01234567890123");
   size_t n = strlen(bufa);
   ASSERT_FORTIFY(strlcat(bufb, bufa, n));
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "strlcat not available";
-#endif // __BIONIC__
+#endif
 }
 
 TEST_F(DEATHTEST, sprintf_fortified) {
@@ -418,7 +402,6 @@ TEST_F(DEATHTEST, sprintf_fortified) {
 }
 
 #if !__has_attribute(alloc_size)
-// TODO: remove this after Clang prebuilt rebase.
 #else
 TEST_F(DEATHTEST, sprintf_malloc_fortified) {
   char* buf = (char *) malloc(10);
@@ -440,7 +423,7 @@ static int vsprintf_helper(const char *fmt, ...) {
   int result;
 
   va_start(va, fmt);
-  result = vsprintf(buf, fmt, va); // should crash here
+  result = vsprintf(buf, fmt, va);
   va_end(va);
   return result;
 }
@@ -460,7 +443,7 @@ static int vsnprintf_helper(const char *fmt, ...) {
   size_t size = atoi("11");
 
   va_start(va, fmt);
-  result = vsnprintf(buf, size, fmt, va); // should crash here
+  result = vsnprintf(buf, size, fmt, va);
   va_end(va);
   return result;
 }
@@ -475,7 +458,7 @@ TEST_F(DEATHTEST, vsnprintf2_fortified) {
 
 TEST_F(DEATHTEST, strncat_fortified) {
   char buf[10];
-  size_t n = atoi("10"); // avoid compiler optimizations
+  size_t n = atoi("10");
   strncpy(buf, "012345678", n);
   ASSERT_FORTIFY(strncat(buf, "9", n));
 }
@@ -483,7 +466,7 @@ TEST_F(DEATHTEST, strncat_fortified) {
 TEST_F(DEATHTEST, strncat2_fortified) {
   char buf[10];
   buf[0] = '\0';
-  size_t n = atoi("10"); // avoid compiler optimizations
+  size_t n = atoi("10");
   ASSERT_FORTIFY(strncat(buf, "0123456789", n));
 }
 
@@ -527,7 +510,7 @@ TEST_F(DEATHTEST, stpncpy_fortified) {
 TEST_F(DEATHTEST, stpncpy2_fortified) {
   char dest[11];
   char src[10];
-  memcpy(src, "0123456789", sizeof(src)); // src is not null terminated
+  memcpy(src, "0123456789", sizeof(src));
   ASSERT_FORTIFY(stpncpy(dest, src, sizeof(dest)));
 }
 
@@ -543,7 +526,7 @@ TEST_F(DEATHTEST, strncpy_fortified) {
 TEST_F(DEATHTEST, strncpy2_fortified) {
   char dest[11];
   char src[10];
-  memcpy(src, "0123456789", sizeof(src)); // src is not null terminated
+  memcpy(src, "0123456789", sizeof(src));
   ASSERT_FORTIFY(strncpy(dest, src, sizeof(dest)));
 }
 
@@ -563,24 +546,24 @@ TEST_F(DEATHTEST, bzero_fortified) {
 }
 
 TEST_F(DEATHTEST, umask_fortified) {
-  mode_t mask = atoi("1023");  // 01777 in octal
+  mode_t mask = atoi("1023");
   ASSERT_FORTIFY(umask(mask));
 }
 
 TEST_F(DEATHTEST, recv_fortified) {
-  size_t data_len = atoi("11"); // suppress compiler optimizations
+  size_t data_len = atoi("11");
   char buf[10];
   ASSERT_FORTIFY(recv(0, buf, data_len, 0));
 }
 
 TEST_F(DEATHTEST, send_fortified) {
-  size_t data_len = atoi("11"); // suppress compiler optimizations
+  size_t data_len = atoi("11");
   char buf[10] = {0};
   ASSERT_FORTIFY(send(0, buf, data_len, 0));
 }
 
 TEST_F(DEATHTEST, FD_ISSET_fortified) {
-#if defined(__BIONIC__) // glibc catches this at compile-time.
+#if defined(__BIONIC__)
   fd_set set;
   memset(&set, 0, sizeof(set));
   ASSERT_FORTIFY(FD_ISSET(-1, &set));
@@ -595,13 +578,13 @@ TEST_F(DEATHTEST, FD_ISSET_2_fortified) {
 
 TEST_F(DEATHTEST, getcwd_fortified) {
   char buf[1];
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   ASSERT_FORTIFY(getcwd(buf, ct));
 }
 
 TEST_F(DEATHTEST, pread_fortified) {
   char buf[1];
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   int fd = open("/dev/null", O_RDONLY);
   ASSERT_FORTIFY(pread(fd, buf, ct, 0));
   close(fd);
@@ -609,7 +592,7 @@ TEST_F(DEATHTEST, pread_fortified) {
 
 TEST_F(DEATHTEST, pread64_fortified) {
   char buf[1];
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   int fd = open("/dev/null", O_RDONLY);
   ASSERT_FORTIFY(pread64(fd, buf, ct, 0));
   close(fd);
@@ -617,7 +600,7 @@ TEST_F(DEATHTEST, pread64_fortified) {
 
 TEST_F(DEATHTEST, pwrite_fortified) {
   char buf[1] = {0};
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   int fd = open("/dev/null", O_WRONLY);
   ASSERT_FORTIFY(pwrite(fd, buf, ct, 0));
   close(fd);
@@ -625,7 +608,7 @@ TEST_F(DEATHTEST, pwrite_fortified) {
 
 TEST_F(DEATHTEST, pwrite64_fortified) {
   char buf[1] = {0};
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   int fd = open("/dev/null", O_WRONLY);
   ASSERT_FORTIFY(pwrite64(fd, buf, ct, 0));
   close(fd);
@@ -633,7 +616,7 @@ TEST_F(DEATHTEST, pwrite64_fortified) {
 
 TEST_F(DEATHTEST, read_fortified) {
   char buf[1];
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   int fd = open("/dev/null", O_RDONLY);
   ASSERT_FORTIFY(read(fd, buf, ct));
   close(fd);
@@ -641,7 +624,7 @@ TEST_F(DEATHTEST, read_fortified) {
 
 TEST_F(DEATHTEST, write_fortified) {
   char buf[1] = {0};
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   int fd = open("/dev/null", O_WRONLY);
   ASSERT_EXIT(write(fd, buf, ct), testing::KilledBySignal(SIGABRT), "");
   close(fd);
@@ -649,7 +632,7 @@ TEST_F(DEATHTEST, write_fortified) {
 
 TEST_F(DEATHTEST, fread_fortified) {
   char buf[1];
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   FILE* fp = fopen("/dev/null", "r");
   ASSERT_FORTIFY(fread(buf, 1, ct, fp));
   fclose(fp);
@@ -657,7 +640,7 @@ TEST_F(DEATHTEST, fread_fortified) {
 
 TEST_F(DEATHTEST, fwrite_fortified) {
   char buf[1] = {0};
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   FILE* fp = fopen("/dev/null", "w");
   ASSERT_FORTIFY(fwrite(buf, 1, ct, fp));
   fclose(fp);
@@ -665,13 +648,13 @@ TEST_F(DEATHTEST, fwrite_fortified) {
 
 TEST_F(DEATHTEST, readlink_fortified) {
   char buf[1];
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   ASSERT_FORTIFY(readlink("/dev/null", buf, ct));
 }
 
 TEST_F(DEATHTEST, readlinkat_fortified) {
   char buf[1];
-  size_t ct = atoi("2"); // prevent optimizations
+  size_t ct = atoi("2");
   ASSERT_FORTIFY(readlinkat(AT_FDCWD, "/dev/null", buf, ct));
 }
 
@@ -832,7 +815,7 @@ TEST(TEST_NAME, strcat2) {
 TEST(TEST_NAME, stpncpy) {
   char src[10];
   char dst[10];
-  memcpy(src, "0123456789", sizeof(src)); // non null terminated string
+  memcpy(src, "0123456789", sizeof(src));
   stpncpy(dst, src, sizeof(dst));
   ASSERT_EQ('0', dst[0]);
   ASSERT_EQ('1', dst[1]);
@@ -871,7 +854,7 @@ TEST(TEST_NAME, stpncpy2) {
 TEST(TEST_NAME, strncpy) {
   char src[10];
   char dst[10];
-  memcpy(src, "0123456789", sizeof(src)); // non null terminated string
+  memcpy(src, "0123456789", sizeof(src));
   strncpy(dst, src, sizeof(dst));
   ASSERT_EQ('0', dst[0]);
   ASSERT_EQ('1', dst[1]);
@@ -980,8 +963,6 @@ TEST(TEST_NAME, memcpy_chk_max_int_size) {
   ASSERT_EQ('\0', buf[9]);
 }
 
-// Verify that macro expansion is done properly for sprintf/snprintf (which
-// are defined as macros in stdio.h under clang).
 #define CONTENTS "macro expansion"
 #define BUF_AND_SIZE(A) A, sizeof(A)
 #define BUF_AND_CONTENTS(A) A, CONTENTS
@@ -999,26 +980,23 @@ TEST(TEST_NAME, s_n_printf_macro_expansion) {
 }
 
 TEST_F(DEATHTEST, poll_fortified) {
-  nfds_t fd_count = atoi("2"); // suppress compiler optimizations
+  nfds_t fd_count = atoi("2");
   pollfd buf[1] = {{0, POLLIN, 0}};
-  // Set timeout to zero to prevent waiting in poll when fortify test fails.
   ASSERT_FORTIFY(poll(buf, fd_count, 0));
 }
 
 TEST_F(DEATHTEST, ppoll_fortified) {
-  nfds_t fd_count = atoi("2"); // suppress compiler optimizations
+  nfds_t fd_count = atoi("2");
   pollfd buf[1] = {{0, POLLIN, 0}};
-  // Set timeout to zero to prevent waiting in ppoll when fortify test fails.
   timespec timeout;
   timeout.tv_sec = timeout.tv_nsec = 0;
   ASSERT_FORTIFY(ppoll(buf, fd_count, &timeout, nullptr));
 }
 
 TEST_F(DEATHTEST, ppoll64_fortified) {
-#if __BIONIC__ // glibc doesn't have ppoll64.
-  nfds_t fd_count = atoi("2"); // suppress compiler optimizations
+#if __BIONIC__
+  nfds_t fd_count = atoi("2");
   pollfd buf[1] = {{0, POLLIN, 0}};
-  // Set timeout to zero to prevent waiting in ppoll when fortify test fails.
   timespec timeout;
   timeout.tv_sec = timeout.tv_nsec = 0;
   ASSERT_FORTIFY(ppoll64(buf, fd_count, &timeout, nullptr));
@@ -1026,13 +1004,13 @@ TEST_F(DEATHTEST, ppoll64_fortified) {
 }
 
 TEST_F(DEATHTEST, open_O_CREAT_without_mode_fortified) {
-  int flags = O_CREAT; // Fool the compiler.
+  int flags = O_CREAT;
   ASSERT_FORTIFY(open("", flags));
 }
 
 TEST_F(DEATHTEST, open_O_TMPFILE_without_mode_fortified) {
-#if __BIONIC__ // Our glibc is too old for O_TMPFILE.
-  int flags = O_TMPFILE; // Fool the compiler.
+#if __BIONIC__
+  int flags = O_TMPFILE;
   ASSERT_FORTIFY(open("", flags));
 #endif
 }

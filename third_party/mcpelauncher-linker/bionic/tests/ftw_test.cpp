@@ -53,15 +53,12 @@ void sanity_check_ftw(const char* fpath, const struct stat* sb, int tflag) {
   ASSERT_TRUE(fpath != nullptr);
   ASSERT_TRUE(sb != nullptr);
 
-  // Was it a case where the struct stat we're given is meaningless?
   if (tflag == FTW_NS || tflag == FTW_SLN) {
-    // If so, double-check that we really can't stat.
     struct stat sb;
     EXPECT_EQ(-1, stat(fpath, &sb));
     return;
   }
 
-  // Otherwise check that the struct stat matches the type flag.
   if (S_ISDIR(sb->st_mode)) {
     if (access(fpath, R_OK) == 0) {
       EXPECT_TRUE(tflag == FTW_D || tflag == FTW_DP) << fpath << ' ' << tflag;
@@ -136,8 +133,6 @@ static int bug_28197840_nftw(const char* path, const StatT* sb, int flag, FTW*) 
 }
 
 TEST(ftw, bug_28197840) {
-  // Drop root for this test, because root can still read directories even if
-  // permissions would imply otherwise.
   if (getuid() == 0) {
     passwd* pwd = getpwnam("shell");
     ASSERT_EQ(0, setuid(pwd->pw_uid));

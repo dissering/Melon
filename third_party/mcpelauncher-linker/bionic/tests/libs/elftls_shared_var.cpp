@@ -26,7 +26,5 @@
  * SUCH DAMAGE.
  */
 
-// This shared object merely declares a global TLS variable without accessing
-// it.
 
 extern "C" __thread int elftls_shared_var = 20;

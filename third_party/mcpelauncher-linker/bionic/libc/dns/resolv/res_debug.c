@@ -1,4 +1,3 @@
-/*	$NetBSD: res_debug.c,v 1.13 2012/06/25 22:32:45 abs Exp $	*/
 
 /*
  * Portions Copyright (C) 2004, 2005, 2008, 2009  Internet Systems Consortium, Inc. ("ISC")
@@ -103,7 +102,7 @@ static const char rcsid[] = "Id: res_debug.c,v 1.19 2009/02/26 11:20:20 tbox Exp
 #else
 __RCSID("$NetBSD: res_debug.c,v 1.13 2012/06/25 22:32:45 abs Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 
 
@@ -130,9 +129,6 @@ extern const char * const _res_opcodes[];
 extern const char * const _res_sectioncodes[];
 
 #ifndef _LIBC
-/*
- * Print the current options.
- */
 void
 fp_resstat(const res_state statp, FILE *file) {
 	u_long mask;
@@ -156,9 +152,6 @@ do_section(const res_state statp,
 	ns_opcode opcode;
 	ns_rr rr;
 
-	/*
-	 * Print answer records.
-	 */
 	sflag = (int)(statp->pfcode & pflag);
 	if (statp->pfcode && !sflag)
 		return;
@@ -271,10 +264,6 @@ do_section(const res_state statp,
 		free(buf);
 }
 
-/*
- * Print the contents of a query.
- * This is intended to be primarily a debugging routine.
- */
 void
 res_pquery(const res_state statp, const u_char *msg, int len, FILE *file) {
 	ns_msg handle;
@@ -293,9 +282,6 @@ res_pquery(const res_state statp, const u_char *msg, int len, FILE *file) {
 	nscount = ns_msg_count(handle, ns_s_ns);
 	arcount = ns_msg_count(handle, ns_s_ar);
 
-	/*
-	 * Print header fields.
-	 */
 	if ((!statp->pfcode) || (statp->pfcode & RES_PRF_HEADX) || rcode)
 		fprintf(file,
 			";; ->>HEADER<<- opcode: %s, status: %s, id: %d\n",
@@ -335,9 +321,6 @@ res_pquery(const res_state statp, const u_char *msg, int len, FILE *file) {
 		(RES_PRF_HEADX | RES_PRF_HEAD2 | RES_PRF_HEAD1))) {
 		putc('\n',file);
 	}
-	/*
-	 * Print the various sections.
-	 */
 	do_section(statp, &handle, ns_s_qd, RES_PRF_QUES, file);
 	do_section(statp, &handle, ns_s_an, RES_PRF_ANS, file);
 	do_section(statp, &handle, ns_s_ns, RES_PRF_AUTH, file);
@@ -366,8 +349,6 @@ p_cdname(const u_char *cp, const u_char *msg, FILE *file) {
 	return (p_cdnname(cp, msg, PACKETSZ, file));
 }
 
-/* Return a fully-qualified domain name from a compressed name (with
-   length supplied).  */
 
 const u_char *
 p_fqnname(const u_char *cp, const u_char *msg, int msglen, char *name,
@@ -380,7 +361,7 @@ p_fqnname(const u_char *cp, const u_char *msg, int msglen, char *name,
 		return (NULL);
 	newlen = strlen(name);
 	if (newlen == 0 || name[newlen - 1] != '.') {
-		if ((int)newlen + 1 >= namelen)	/* Lack space for final dot */
+		if ((int)newlen + 1 >= namelen)
 			return (NULL);
 		else
 			strcpy(name + newlen, ".");
@@ -388,7 +369,6 @@ p_fqnname(const u_char *cp, const u_char *msg, int msglen, char *name,
 	return (cp + n);
 }
 
-/* XXX:	the rest of these functions need to become length-limited, too. */
 
 const u_char *
 p_fqname(const u_char *cp, const u_char *msg, FILE *file) {
@@ -402,11 +382,6 @@ p_fqname(const u_char *cp, const u_char *msg, FILE *file) {
 	return (n);
 }
 
-/*
- * Names of RR classes and qclasses.  Classes and qclasses are the same, except
- * that C_ANY is a qclass but not a class.  (You can ask for records of class
- * C_ANY, but you can't have any records of that class in the database.)
- */
 const struct res_sym __p_class_syms[] = {
 	{C_IN,		"IN",		(char *)0},
 	{C_CHAOS,	"CH",		(char *)0},
@@ -418,9 +393,6 @@ const struct res_sym __p_class_syms[] = {
 	{C_IN, 		(char *)0,	(char *)0}
 };
 
-/*
- * Names of message sections.
- */
 static const struct res_sym __p_default_section_syms[] = {
 	{ns_s_qd,	"QUERY",	(char *)0},
 	{ns_s_an,	"ANSWER",	(char *)0},
@@ -455,11 +427,6 @@ const struct res_sym __p_cert_syms[] = {
 	{0,		NULL,		NULL}
 };
 
-/*
- * Names of RR types and qtypes.  Types and qtypes are the same, except
- * that T_ANY is a qtype but not a type.  (You can ask for records of type
- * T_ANY, but you can't have any records of that type in the database.)
- */
 const struct res_sym __p_type_syms[] = {
 	{ns_t_a,	"A",		"address"},
 	{ns_t_ns,	"NS",		"name server"},
@@ -532,9 +499,6 @@ const struct res_sym __p_type_syms[] = {
 	{0, 		NULL,		NULL}
 };
 
-/*
- * Names of DNS rcodes.
- */
 const struct res_sym __p_rcode_syms[] = {
 	{ns_r_noerror,	"NOERROR",		"no error"},
 	{ns_r_formerr,	"FORMERR",		"format error"},
@@ -565,7 +529,7 @@ sym_ston(const struct res_sym *syms, const char *name, int *success) {
 	}
 	if (success)
 		*success = 0;
-	return (syms->number);		/* The default value. */
+	return (syms->number);
 }
 
 const char *
@@ -580,7 +544,7 @@ sym_ntos(const struct res_sym *syms, int number, int *success) {
 		}
 	}
 
-	snprintf(unname, sizeof(unname), "%d", number);		/* XXX nonreentrant */
+	snprintf(unname, sizeof(unname), "%d", number);
 	if (success)
 		*success = 0;
 	return (unname);
@@ -597,15 +561,12 @@ sym_ntop(const struct res_sym *syms, int number, int *success) {
 			return (syms->humanname);
 		}
 	}
-	snprintf(unname, sizeof(unname), "%d", number);		/* XXX nonreentrant */
+	snprintf(unname, sizeof(unname), "%d", number);
 	if (success)
 		*success = 0;
 	return (unname);
 }
 
-/*
- * Return a string for the type.
- */
 const char *
 p_type(int type) {
 	int success;
@@ -621,9 +582,6 @@ p_type(int type) {
 	return (typebuf);
 }
 
-/*
- * Return a string for the type.
- */
 const char *
 p_section(int section, int opcode) {
 	const struct res_sym *symbols;
@@ -639,9 +597,6 @@ p_section(int section, int opcode) {
 	return (sym_ntos(symbols, section, (int *)0));
 }
 
-/*
- * Return a mnemonic for class.
- */
 const char *
 p_class(int class) {
 	int success;
@@ -657,9 +612,6 @@ p_class(int class) {
 	return (classbuf);
 }
 
-/*
- * Return a mnemonic for an option
- */
 const char *
 p_option(u_long option) {
 	static char nbuf[40];
@@ -679,7 +631,7 @@ p_option(u_long option) {
 	case RES_INSECURE2:	return "insecure2";
 	case RES_NOALIASES:	return "noaliases";
 	case RES_USE_INET6:	return "inet6";
-#ifdef RES_USE_EDNS0	/* KAME extension */
+#ifdef RES_USE_EDNS0
 	case RES_USE_EDNS0:	return "edns0";
 #endif
 #ifdef RES_USE_DNAME
@@ -694,35 +646,25 @@ p_option(u_long option) {
 #ifdef RES_NO_NIBBLE2
 	case RES_NO_NIBBLE2:	return "no-nibble2";
 #endif
-				/* XXX nonreentrant */
 	default:		snprintf(nbuf, sizeof(nbuf), "?0x%lx?", (u_long)option);
 				return (nbuf);
 	}
 }
 
-/*
- * Return a mnemonic for a time to live.
- */
 const char *
 p_time(u_int32_t value) {
-	static char nbuf[40];		/* XXX nonreentrant */
+	static char nbuf[40];
 
 	if (ns_format_ttl((u_long)value, nbuf, sizeof nbuf) < 0)
 		snprintf(nbuf, sizeof(nbuf), "%u", value);
 	return (nbuf);
 }
 
-/*
- * Return a string for the rcode.
- */
 const char *
 p_rcode(int rcode) {
 	return (sym_ntos(__p_rcode_syms, rcode, (int *)0));
 }
 
-/*
- * Return a string for a res_sockaddr_union.
- */
 const char *
 p_sockun(union res_sockaddr_union u, char *buf, size_t size) {
 	char ret[sizeof "ffff:ffff:ffff:ffff:ffff:ffff:123.123.123.123"];
@@ -747,20 +689,14 @@ p_sockun(union res_sockaddr_union u, char *buf, size_t size) {
 	return (buf);
 }
 
-/*
- * routines to convert between on-the-wire RR format and zone file format.
- * Does not contain conversion to/from decimal degrees; divide or multiply
- * by 60*60*1000 for that.
- */
 
 static const unsigned int poweroften[10] = {1, 10, 100, 1000, 10000, 100000,
 				      1000000,10000000,100000000,1000000000};
 
-/* takes an XeY precision/size value, returns a string representation. */
 static const char *
 precsize_ntoa(u_int32_t prec)
 {
-	static char retbuf[sizeof "90000000.00"];	/* XXX nonreentrant */
+	static char retbuf[sizeof "90000000.00"];
 	unsigned long val;
 	int mantissa, exponent;
 
@@ -773,7 +709,6 @@ precsize_ntoa(u_int32_t prec)
 	return (retbuf);
 }
 
-/* converts ascii size/precision X * 10**Y(cm) to 0xXY.  moves pointer. */
 static u_int8_t
 precsize_aton(const char **strptr) {
 	unsigned int mval = 0, cmval = 0;
@@ -787,7 +722,7 @@ precsize_aton(const char **strptr) {
 	while (isdigit((unsigned char)*cp))
 		mval = mval * 10 + (*cp++ - '0');
 
-	if (*cp == '.') {		/* centimeters */
+	if (*cp == '.') {
 		cp++;
 		if (isdigit((unsigned char)*cp)) {
 			cmval = (*cp++ - '0') * 10;
@@ -813,7 +748,6 @@ precsize_aton(const char **strptr) {
 	return (retval);
 }
 
-/* converts ascii lat/lon to unsigned encoded 32-bit number.  moves pointer. */
 static u_int32_t
 latlon2ul(const char **latlonstrptr, int *which) {
 	const char *cp;
@@ -843,7 +777,7 @@ latlon2ul(const char **latlonstrptr, int *which) {
 	while (isdigit((unsigned char)*cp))
 		secs = secs * 10 + (*cp++ - '0');
 
-	if (*cp == '.') {		/* decimal seconds */
+	if (*cp == '.') {
 		cp++;
 		if (isdigit((unsigned char)*cp)) {
 			secsfrac = (*cp++ - '0') * 100;
@@ -856,7 +790,7 @@ latlon2ul(const char **latlonstrptr, int *which) {
 		}
 	}
 
-	while (!isspace((unsigned char)*cp))	/* if any trailing garbage */
+	while (!isspace((unsigned char)*cp))
 		cp++;
 
 	while (isspace((unsigned char)*cp))
@@ -877,30 +811,30 @@ latlon2ul(const char **latlonstrptr, int *which) {
 			- secsfrac;
 		break;
 	default:
-		retval = 0;	/* invalid value -- indicates error */
+		retval = 0;
 		break;
 	}
 
 	switch (*cp) {
 	case 'N': case 'n':
 	case 'S': case 's':
-		*which = 1;	/* latitude */
+		*which = 1;
 		break;
 	case 'E': case 'e':
 	case 'W': case 'w':
-		*which = 2;	/* longitude */
+		*which = 2;
 		break;
 	default:
-		*which = 0;	/* error */
+		*which = 0;
 		break;
 	}
 
-	cp++;			/* skip the hemisphere */
+	cp++;
 
-	while (!isspace((unsigned char)*cp))	/* if any trailing garbage */
+	while (!isspace((unsigned char)*cp))
 		cp++;
 
-	while (isspace((unsigned char)*cp))	/* move to next field */
+	while (isspace((unsigned char)*cp))
 		cp++;
 
 	*latlonstrptr = cp;
@@ -908,8 +842,6 @@ latlon2ul(const char **latlonstrptr, int *which) {
 	return (retval);
 }
 
-/* converts a zone file representation in a string to an RDATA on-the-wire
- * representation. */
 int
 loc_aton(const char *ascii, u_char *binary)
 {
@@ -919,9 +851,9 @@ loc_aton(const char *ascii, u_char *binary)
 	u_int32_t latit = 0, longit = 0, alt = 0;
 	u_int32_t lltemp1 = 0, lltemp2 = 0;
 	int altmeters = 0, altfrac = 0, altsign = 1;
-	u_int8_t hp = 0x16;	/* default = 1e6 cm = 10000.00m = 10km */
-	u_int8_t vp = 0x13;	/* default = 1e3 cm = 10.00m */
-	u_int8_t siz = 0x12;	/* default = 1e2 cm = 1.00m */
+	u_int8_t hp = 0x16;
+	u_int8_t vp = 0x13;
+	u_int8_t siz = 0x12;
 	int which1 = 0, which2 = 0;
 
 	cp = ascii;
@@ -932,22 +864,21 @@ loc_aton(const char *ascii, u_char *binary)
 	lltemp2 = latlon2ul(&cp, &which2);
 
 	switch (which1 + which2) {
-	case 3:			/* 1 + 2, the only valid combination */
-		if ((which1 == 1) && (which2 == 2)) { /* normal case */
+	case 3:
+		if ((which1 == 1) && (which2 == 2)) {
 			latit = lltemp1;
 			longit = lltemp2;
-		} else if ((which1 == 2) && (which2 == 1)) { /* reversed */
+		} else if ((which1 == 2) && (which2 == 1)) {
 			longit = lltemp1;
 			latit = lltemp2;
-		} else {	/* some kind of brokenness */
+		} else {
 			return (0);
 		}
 		break;
-	default:		/* we didn't get one of each */
+	default:
 		return (0);
 	}
 
-	/* altitude */
 	if (*cp == '-') {
 		altsign = -1;
 		cp++;
@@ -959,7 +890,7 @@ loc_aton(const char *ascii, u_char *binary)
 	while (isdigit((unsigned char)*cp))
 		altmeters = altmeters * 10 + (*cp++ - '0');
 
-	if (*cp == '.') {		/* decimal meters */
+	if (*cp == '.') {
 		cp++;
 		if (isdigit((unsigned char)*cp)) {
 			altfrac = (*cp++ - '0') * 10;
@@ -971,7 +902,7 @@ loc_aton(const char *ascii, u_char *binary)
 
 	alt = (10000000 + (altsign * (altmeters * 100 + altfrac)));
 
-	while (!isspace((unsigned char)*cp) && (cp < maxcp)) /* if trailing garbage or m */
+	while (!isspace((unsigned char)*cp) && (cp < maxcp))
 		cp++;
 
 	while (isspace((unsigned char)*cp) && (cp < maxcp))
@@ -982,7 +913,7 @@ loc_aton(const char *ascii, u_char *binary)
 
 	siz = precsize_aton(&cp);
 
-	while (!isspace((unsigned char)*cp) && (cp < maxcp))	/* if trailing garbage or m */
+	while (!isspace((unsigned char)*cp) && (cp < maxcp))
 		cp++;
 
 	while (isspace((unsigned char)*cp) && (cp < maxcp))
@@ -993,7 +924,7 @@ loc_aton(const char *ascii, u_char *binary)
 
 	hp = precsize_aton(&cp);
 
-	while (!isspace((unsigned char)*cp) && (cp < maxcp))	/* if trailing garbage or m */
+	while (!isspace((unsigned char)*cp) && (cp < maxcp))
 		cp++;
 
 	while (isspace((unsigned char)*cp) && (cp < maxcp))
@@ -1007,7 +938,7 @@ loc_aton(const char *ascii, u_char *binary)
  defaults:
 
 	bcp = binary;
-	*bcp++ = (u_int8_t) 0;	/* version byte */
+	*bcp++ = (u_int8_t) 0;
 	*bcp++ = siz;
 	*bcp++ = hp;
 	*bcp++ = vp;
@@ -1015,10 +946,9 @@ loc_aton(const char *ascii, u_char *binary)
 	PUTLONG(longit,bcp);
 	PUTLONG(alt,bcp);
 
-	return (16);		/* size of RR in octets */
+	return (16);
 }
 
-/* takes an on-the-wire LOC RR and formats it in a human readable format. */
 const char *
 loc_ntoa(const u_char *binary, char *ascii, size_t bufsiz)
 {
@@ -1063,7 +993,7 @@ loc_ntoa(const u_char *binary, char *ascii, size_t bufsiz)
 	longval = (templ - ((unsigned)1<<31));
 
 	GETLONG(templ, cp);
-	if (templ < referencealt) { /* below WGS 84 spheroid */
+	if (templ < referencealt) {
 		altval = referencealt - templ;
 		altsign = "-";
 	} else {
@@ -1126,26 +1056,20 @@ loc_ntoa(const u_char *binary, char *ascii, size_t bufsiz)
 }
 
 
-/* Return the number of DNS hierarchy levels in the name. */
 int
 dn_count_labels(const char *name) {
 	size_t len, i, count;
 
 	len = strlen(name);
 	for (i = 0, count = 0; i < len; i++) {
-		/* XXX need to check for \. or use named's nlabels(). */
 		if (name[i] == '.')
 			count++;
 	}
 
-	/* don't count initial wildcard */
 	if (name[0] == '*')
 		if (count)
 			count--;
 
-	/* don't count the null label for root. */
-	/* if terminating '.' not found, must adjust */
-	/* count to include last label */
 	if (len > 0 && name[len-1] != '.')
 		count++;
 	_DIAGASSERT(__type_fit(int, count));
@@ -1153,14 +1077,9 @@ dn_count_labels(const char *name) {
 }
 
 
-/*
- * Make dates expressed in seconds-since-Jan-1-1970 easy to read.
- * SIG records are required to be printed like this, by the Secure DNS RFC.
- */
 char *
 p_secstodate (u_long secs) {
-	/* XXX nonreentrant */
-	static char output[15];		/* YYYYMMDDHHMMSS and null */
+	static char output[15];
 	time_t myclock = secs;
 	struct tm *mytime;
 #ifdef HAVE_TIME_R

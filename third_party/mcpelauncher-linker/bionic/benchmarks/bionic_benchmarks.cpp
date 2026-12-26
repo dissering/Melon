@@ -50,11 +50,8 @@ static const std::vector<int> kCommonSizes{
 };
 
 static const std::vector<int> kSmallSizes{
-  // Increment by 1
   1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16,
-  // Increment by 8
   24, 32, 40, 48, 56, 64, 72, 80, 88, 96, 104, 112, 120, 128, 136, 144,
-  // Increment by 16
   160, 176, 192, 208, 224, 240, 256,
 };
 
@@ -114,16 +111,12 @@ void Usage() {
   exit(1);
 }
 
-// This function removes any bionic benchmarks command line arguments by checking them
-// against g_long_options. It fills new_argv with the filtered args.
 void SanitizeOpts(int argc, char** argv, std::vector<char*>* new_argv) {
-  // TO THOSE ADDING OPTIONS: This currently doesn't support optional arguments.
   (*new_argv)[0] = argv[0];
   for (int i = 1; i < argc; ++i) {
     char* optarg = argv[i];
     size_t opt_idx = 0;
 
-    // Iterate through g_long_options until either we hit the end or we have a match.
     for (opt_idx = 0; g_long_options[opt_idx].name &&
                       strncmp(g_long_options[opt_idx].name, optarg + 2,
                               strlen(g_long_options[opt_idx].name)); ++opt_idx) {
@@ -133,8 +126,6 @@ void SanitizeOpts(int argc, char** argv, std::vector<char*>* new_argv) {
       new_argv->push_back(optarg);
     } else {
       if (g_long_options[opt_idx].has_arg == required_argument) {
-        // If the arg was passed in with an =, it spans one char *.
-        // Otherwise, we skip a spot for the argument.
         if (!strchr(optarg, '=')) {
           i++;
         }
@@ -149,7 +140,6 @@ bench_opts_t ParseOpts(int argc, char** argv) {
   int opt;
   int option_index = 0;
 
-  // To make this parser handle the benchmark options silently:
   extern int opterr;
   opterr = 0;
 
@@ -210,12 +200,9 @@ bench_opts_t ParseOpts(int argc, char** argv) {
   return opts;
 }
 
-// This is a wrapper for every function call for per-benchmark cpu pinning.
 void LockAndRun(benchmark::State& state, benchmark_func_t func_to_bench, int cpu_to_lock) {
   if (cpu_to_lock >= 0) LockToCPU(cpu_to_lock);
 
-  // To avoid having to link against Google benchmarks in libutil,
-  // benchmarks are kept without parameter information, necessitating this cast.
   reinterpret_cast<void(*) (benchmark::State&)>(func_to_bench)(state);
 }
 
@@ -223,16 +210,6 @@ static constexpr char kOnebufManualStr[] = "AT_ONEBUF_MANUAL_ALIGN_";
 static constexpr char kTwobufManualStr[] = "AT_TWOBUF_MANUAL_ALIGN1_";
 
 static bool ParseOnebufManualStr(std::string& arg, args_vector_t* to_populate) {
-  // The format of this is:
-  //   AT_ONEBUF_MANUAL_ALIGN_XX_SIZE_YY
-  // Where:
-  //   XX is the alignment
-  //   YY is the size
-  // The YY size can be either a number or a string representing the pre-defined
-  // sets of values:
-  //   SMALL (for values between 1 and 256)
-  //   MEDIUM (for values between 512 and 128KB)
-  //   LARGE (for values between 256KB and 2048KB)
   int64_t align;
   int64_t size;
   char sizes[32] = { 0 };
@@ -248,7 +225,6 @@ static bool ParseOnebufManualStr(std::string& arg, args_vector_t* to_populate) {
     return false;
   }
 
-  // Verify the alignment is powers of 2.
   if (align != 0 && (align & (align - 1)) != 0) {
     return false;
   }
@@ -265,17 +241,6 @@ static bool ParseOnebufManualStr(std::string& arg, args_vector_t* to_populate) {
 }
 
 static bool ParseTwobufManualStr(std::string& arg, args_vector_t* to_populate) {
-  // The format of this is:
-  //   AT_TWOBUF_MANUAL_ALIGN1_XX_ALIGN2_YY_SIZE_ZZ
-  // Where:
-  //   XX is the alignment of the first argument
-  //   YY is the alignment of the second argument
-  //   ZZ is the size
-  // The ZZ size can be either a number or a string representing the pre-defined
-  // sets of values:
-  //   SMALL (for values between 1 and 256)
-  //   MEDIUM (for values between 512 and 128KB)
-  //   LARGE (for values between 256KB and 2048KB)
   int64_t align1;
   int64_t align2;
   int64_t size;
@@ -293,7 +258,6 @@ static bool ParseTwobufManualStr(std::string& arg, args_vector_t* to_populate) {
     return false;
   }
 
-  // Verify the alignments are powers of 2.
   if ((align1 != 0 && (align1 & (align1 - 1)) != 0)
       || (align2 != 0 && (align2 & (align2 - 1)) != 0)) {
     return false;
@@ -312,13 +276,9 @@ static bool ParseTwobufManualStr(std::string& arg, args_vector_t* to_populate) {
 
 args_vector_t* ResolveArgs(args_vector_t* to_populate, std::string args,
                            std::map<std::string, args_vector_t>& args_shorthand) {
-  // args is either a space-separated list of ints, a macro name, or
-  // special free form macro.
-  // To ease formatting in XML files, args is left and right trimmed.
   if (args_shorthand.count(args)) {
     return &args_shorthand[args];
   }
-  // Check for free form macro.
   if (android::base::StartsWith(args, kOnebufManualStr)) {
     if (!ParseOnebufManualStr(args, to_populate)) {
       errx(1, "ERROR: Bad format of macro %s, should be AT_ONEBUF_MANUAL_ALIGN_XX_SIZE_YY",
@@ -376,7 +336,6 @@ void RegisterGoogleBenchmarks(bench_opts_t primary_opts, bench_opts_t secondary_
 
 void RegisterCliBenchmarks(bench_opts_t cmdline_opts,
                            std::map<std::string, args_vector_t>& args_shorthand) {
-  // Register any of the extra benchmarks that were specified in the options.
   args_vector_t arg_vector;
   args_vector_t* run_args = &arg_vector;
   for (const std::string& extra_fn : cmdline_opts.extra_benchmarks) {
@@ -399,24 +358,15 @@ void RegisterCliBenchmarks(bench_opts_t cmdline_opts,
 
 int RegisterXmlBenchmarks(bench_opts_t cmdline_opts,
                           std::map<std::string, args_vector_t>& args_shorthand) {
-  // Structure of the XML file:
-  // - Element "fn"           Function to benchmark.
-  // - - Element "iterations" Number of iterations to run. Leaving this blank uses
-  //                          Google benchmarks' convergence heuristics.
-  // - - Element "cpu"        CPU to isolate to, if any.
-  // - - Element "args"       Whitespace-separated list of per-function integer arguments, or
-  //                          one of the macros defined in util.h.
   tinyxml2::XMLDocument doc;
   if (doc.LoadFile(cmdline_opts.xmlpath.c_str()) != tinyxml2::XML_SUCCESS) {
     doc.PrintError();
     return doc.ErrorID();
   }
 
-  // Read and register the functions.
   tinyxml2::XMLNode* fn = doc.FirstChildElement("fn");
   while (fn) {
     if (fn == fn->ToComment()) {
-      // Skip comments.
       fn = fn->NextSibling();
       continue;
     }
@@ -435,7 +385,6 @@ int RegisterXmlBenchmarks(bench_opts_t cmdline_opts,
                                           xml_args ? android::base::Trim(xml_args->GetText()) : "",
                                           args_shorthand);
 
-    // XML values for CPU and iterations take precedence over those passed in via CLI.
     bench_opts_t xml_opts{};
     auto* num_iterations_elem = fn->FirstChildElement("iterations");
     if (num_iterations_elem) {
@@ -518,8 +467,6 @@ std::map<std::string, args_vector_t> GetShorthand() {
     {"AT_ALIGNED_TWOBUF_LARGE", GetArgs(kLargeSizes, 0, 0)},
     {"AT_ALIGNED_TWOBUF_ALL", GetArgs(all_sizes, 0, 0)},
 
-    // Do not exceed 512. that is about the largest number of properties
-    // that can be created with the current property area size.
     {"NUM_PROPS", args_vector_t{ {1}, {4}, {16}, {64}, {128}, {256}, {512} }},
 
     {"MATH_COMMON", args_vector_t{ {0}, {1}, {2}, {3} }},
@@ -531,7 +478,6 @@ std::map<std::string, args_vector_t> GetShorthand() {
   for (int size : all_sizes) {
     args_onebuf.push_back({size, 0});
     args_twobuf.push_back({size, 0, 0});
-    // Skip alignments on zero sizes.
     if (size == 0) {
       continue;
     }
@@ -571,12 +517,10 @@ int main(int argc, char** argv) {
   SanitizeOpts(argc, argv, &new_argv);
 
   if (opts.xmlpath.empty()) {
-    // Don't add the default xml file if a user is specifying the tests to run.
     if (opts.extra_benchmarks.empty()) {
       RegisterAllBenchmarks(opts, args_shorthand);
     }
   } else if (!FileExists(opts.xmlpath)) {
-    // See if this is a file in the suites directory.
     std::string file(android::base::GetExecutableDirectory() + "/suites/" + opts.xmlpath);
     if (opts.xmlpath[0] == '/' || !FileExists(file)) {
       printf("Cannot find xml file %s: does not exist or is not a file.\n", opts.xmlpath.c_str());
@@ -592,7 +536,6 @@ int main(int argc, char** argv) {
   }
   RegisterCliBenchmarks(opts, args_shorthand);
 
-  // Set the thread priority to the maximum.
   if (setpriority(PRIO_PROCESS, 0, -20)) {
     perror("Failed to raise priority of process. Are you root?\n");
   }

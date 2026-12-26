@@ -98,7 +98,6 @@ void ResampleRgba(const std::uint8_t* source, std::uint32_t source_width,
       source_stride_bytes < static_cast<std::size_t>(source_width) * 4) {
     return;
   }
-  // Source box of destination column x is [columns[2x], columns[2x + 1]).
   thread_local std::vector<std::uint32_t> columns;
   if (columns.size() < static_cast<std::size_t>(width) * 2) {
     columns.resize(static_cast<std::size_t>(width) * 2);
@@ -172,7 +171,6 @@ void ResampleRgba(const std::uint8_t* source, std::uint32_t source_width,
 
 namespace {
 
-// Keys cubic with a = -0.5, the common bicubic kernel.
 float Cubic(float x) {
   x = std::fabs(x);
   if (x < 1) {
@@ -191,7 +189,6 @@ float SourcePosition(std::uint32_t i, std::uint32_t source,
          0.5f;
 }
 
-// Weights over a run of source texels for one output position.
 struct Filter {
   static constexpr int kMaxTaps = 12;
   std::uint32_t first = 0;
@@ -218,9 +215,6 @@ struct Filter {
   }
 };
 
-// Per output position along one axis: the bicubic filter, and the bicubic
-// filter followed by the edge-clamped 7-tap Gaussian of the unsharp mask,
-// folded into one filter over the source.
 void AxisFilters(std::uint32_t source, std::uint32_t size, float sigma,
                  std::vector<Filter>* cubic, std::vector<Filter>* blurred) {
   cubic->assign(size, Filter{});
@@ -252,7 +246,6 @@ void AxisFilters(std::uint32_t source, std::uint32_t size, float sigma,
   }
 }
 
-// Sharpened, clamped premultiplied texel to straight-alpha RGBA8.
 inline void FinishTexel(const float* plain, const float* soft,
                         const float* low, const float* high, float amount,
                         std::uint8_t* out) {
@@ -286,7 +279,7 @@ inline void FinishTexel(const float* plain, const float* soft,
 #endif
 }
 
-}  // namespace
+}
 
 void UpscaleRgba(const std::uint8_t* source, std::uint32_t source_width,
                  std::uint32_t source_height, std::size_t source_stride_bytes,
@@ -301,8 +294,6 @@ void UpscaleRgba(const std::uint8_t* source, std::uint32_t source_width,
   }
   constexpr float kAmount = 1.2f;
   constexpr float kRadius = 1.5f;
-  // Channel distance for "the same flat colour", and the least contrast
-  // that makes two of them an edge rather than a smooth patch.
   constexpr float kFlat = 6;
   constexpr float kEdge = 3 * kFlat;
   const std::uint32_t sw = source_width;
@@ -336,7 +327,6 @@ void UpscaleRgba(const std::uint8_t* source, std::uint32_t source_width,
     return premultiplied.data() + (std::size_t{y} * sw + x) * 4;
   };
 
-  // The unsharp radius follows the scale, as at the default 4x.
   AxisFilters(sw, width,
               kRadius * static_cast<float>(width) / static_cast<float>(sw) / 4,
               &cubic_x, &blurred_x);
@@ -412,8 +402,6 @@ void UpscaleRgba(const std::uint8_t* source, std::uint32_t source_width,
     }
   }
 
-  // Per source texel, the range of the 2x2 texels from it down and right;
-  // sharpening is clamped to it.
   low.resize(premultiplied.size());
   high.resize(premultiplied.size());
   for (std::uint32_t y = 0; y < sh; ++y) {
@@ -432,7 +420,6 @@ void UpscaleRgba(const std::uint8_t* source, std::uint32_t source_width,
     }
   }
 
-  // Left footprint column and nearest column of each output column.
   column.resize(std::size_t{width} * 2);
   for (std::uint32_t x = 0; x < width; ++x) {
     column[2 * std::size_t{x}] = static_cast<std::uint32_t>(
@@ -447,7 +434,6 @@ void UpscaleRgba(const std::uint8_t* source, std::uint32_t source_width,
                    0, static_cast<int>(sh) - 1));
     const std::uint32_t near_y =
         static_cast<std::uint32_t>(std::uint64_t{y} * sh / height);
-    // Rows are filtered whole, which keeps the inner loops contiguous.
     const std::size_t row_floats = std::size_t{width} * 4;
     plain_row.assign(row_floats, 0.0f);
     soft_row.assign(row_floats, 0.0f);
@@ -493,7 +479,6 @@ std::string EnvironmentString(const char* name) {
   return value != nullptr ? value : "";
 }
 
-// Ratio of an override PNG to the texture it replaces, from the PNG header.
 std::uint32_t OverrideUpscale(const std::string& path, std::uint32_t width,
                               std::uint32_t height) {
   png_image png{};
@@ -511,13 +496,11 @@ std::uint32_t OverrideUpscale(const std::string& path, std::uint32_t width,
   return scale;
 }
 
-}  // namespace
+}
 
 TextureOverrides::TextureOverrides(std::string override_dir,
                                    std::string dump_dir)
     : override_dir_(std::move(override_dir)), dump_dir_(std::move(dump_dir)) {
-  // An override costs matching textures their GPU decode and BC storage, so
-  // the folder only counts once it holds a PNG.
   std::error_code error;
   if (!override_dir_.empty()) {
     for (std::filesystem::directory_iterator it(override_dir_, error), end;
@@ -631,4 +614,4 @@ void TextureOverrides::Dump(std::uint64_t hash, std::uint32_t width,
   }
 }
 
-}  // namespace melon::graphics
+}

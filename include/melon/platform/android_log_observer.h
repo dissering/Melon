@@ -9,4 +9,4 @@ extern "C" bool melon_android_log_add_observer(
 extern "C" void melon_android_log_remove_observer(
     MelonAndroidLogObserver observer);
 
-#endif  // MELON_PLATFORM_ANDROID_LOG_OBSERVER_H_
+#endif

@@ -1,4 +1,3 @@
-/*	$NetBSD: erand48.c,v 1.9 2006/03/22 20:52:16 drochner Exp $	*/
 
 /*
  * Copyright (c) 1993 Martin Birgmeier
@@ -16,7 +15,7 @@
 #include <sys/cdefs.h>
 #if defined(LIBC_SCCS) && !defined(lint)
 __RCSID("$NetBSD: erand48.c,v 1.9 2006/03/22 20:52:16 drochner Exp $");
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include "namespace.h"
 

@@ -39,7 +39,6 @@ long double strtold(const char* s, char** end_ptr) {
   __strtorQ(s, end_ptr, FLT_ROUNDS, &result);
   return result;
 #else
-  // This is fine for LP32 where long double is just double.
   return strtod(s, end_ptr);
 #endif
 }

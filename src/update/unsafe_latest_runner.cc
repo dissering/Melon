@@ -1,9 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The one-shot unsafe-latest launch (validation, environment build,
-// spawn, exit reporting) lives in the Rust unsafe-latest-runner crate
-// (crates/unsafe-latest-runner); this file is the thin C++ wrapper
-// behind the unchanged header API.
 #include "update/unsafe_latest_runner.h"
 
 #include <nlohmann/json.hpp>
@@ -47,4 +43,4 @@ UnsafeLatestRunResult RunUnsafeLatestCandidate(
   return result;
 }
 
-}  // namespace melon::update
+}

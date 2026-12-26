@@ -62,7 +62,6 @@ std::optional<std::uint32_t> ParseV4(std::string_view text) {
   return ntohl(parsed.s_addr);
 }
 
-// 2 added each block's STUN flag; an older cache is fetched again.
 constexpr int kCacheFormat = 2;
 
 std::uint32_t Mask(int prefix) {
@@ -77,7 +76,6 @@ std::optional<ServerRange> ParseBlock(std::string_view cidr) {
   int prefix = 0;
   const auto [end, error] =
       std::from_chars(digits.data(), digits.data() + digits.size(), prefix);
-  // Wider than a /8 is no single site.
   if (!network || error != std::errc() || end != digits.data() + digits.size() ||
       prefix < 8 || prefix > 32) {
     return std::nullopt;
@@ -120,7 +118,7 @@ std::vector<std::string_view> Objects(std::string_view text) {
   return out;
 }
 
-}  // namespace
+}
 
 std::string CountryCode(std::string_view country) {
   for (const Country& known : kCountries) {
@@ -280,4 +278,4 @@ void ServerLocationList::Refresh(std::int64_t now, const std::atomic<bool>* canc
   }
 }
 
-}  // namespace melon::servers
+}

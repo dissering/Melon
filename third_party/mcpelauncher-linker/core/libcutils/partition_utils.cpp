@@ -18,7 +18,7 @@
 
 #include <fcntl.h>
 #include <sys/ioctl.h>
-#include <sys/mount.h> /* for BLKGETSIZE */
+#include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -54,12 +54,10 @@ int partition_wiped(const char* source) {
         return 0;
     }
 
-    /* Check for all zeros */
     if (only_one_char(buf, sizeof(buf), 0)) {
        return 1;
     }
 
-    /* Check for all ones */
     if (only_one_char(buf, sizeof(buf), 0xff)) {
        return 1;
     }

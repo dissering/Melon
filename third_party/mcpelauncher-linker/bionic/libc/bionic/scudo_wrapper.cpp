@@ -35,7 +35,6 @@
 
 __LIBC_HIDDEN__ WriteProtected<libc_globals> __libc_globals;
 
-// Call the libc malloc initialisers.
 __attribute__((constructor(1))) static void __scudo_preinit() {
   __libc_globals.mutate(__libc_init_malloc);
 }
@@ -44,11 +43,11 @@ __attribute__((constructor(1))) static void __scudo_preinit() {
 __LIBC_HIDDEN__ void* __libc_sysinfo = reinterpret_cast<void*>(__libc_int0x80);
 #endif
 
-int scudo_mallopt(int /*param*/, int /*value*/) {
+int scudo_mallopt(int  , int  ) {
   return 0;
 }
 
-int scudo_malloc_info(int /*options*/, FILE* /*fp*/) {
+int scudo_malloc_info(int  , FILE*  ) {
   errno = ENOTSUP;
   return -1;
 }

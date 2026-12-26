@@ -29,7 +29,6 @@
 #include <pthread.h>
 #include "private/thread_private.h"
 
-// Some simple glue used to make BSD code thread-safe.
 
 static pthread_mutex_t g_arc4_lock = PTHREAD_MUTEX_INITIALIZER;
 

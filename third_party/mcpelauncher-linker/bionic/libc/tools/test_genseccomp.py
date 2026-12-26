@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-# Unit tests for genseccomp.py
 
 import cStringIO
 import textwrap
@@ -52,7 +51,6 @@ ssize_t     read(int, void*, size_t)        all
     self.assertIn("read", names)
     self.assertIn("read", names64)
 
-    # Blacklist item must be in bionic
     blacklist = cStringIO.StringIO(textwrap.dedent("""\
 int         fchown2:fchown2(int, uid_t, gid_t)    arm64,mips,mips64,x86_64
     """))
@@ -62,7 +60,6 @@ int         fchown2:fchown2(int, uid_t, gid_t)    arm64,mips,mips64,x86_64
     whitelist.seek(0)
     blacklist.seek(0)
 
-    # Test blacklist item is removed
     blacklist = cStringIO.StringIO(textwrap.dedent("""\
 int         fchown:fchown(int, uid_t, gid_t)    arm64,mips,mips64,x86_64
     """))
@@ -73,7 +70,6 @@ int         fchown:fchown(int, uid_t, gid_t)    arm64,mips,mips64,x86_64
     self.assertIn("read", names)
     self.assertNotIn("fchown", names)
 
-    # Blacklist item must not be in whitelist
     whitelist = cStringIO.StringIO(textwrap.dedent("""\
 int         fchown:fchown(int, uid_t, gid_t)    arm64,mips,mips64,x86_64
     """))
@@ -83,7 +79,6 @@ int         fchown:fchown(int, uid_t, gid_t)    arm64,mips,mips64,x86_64
     whitelist.seek(0)
     blacklist.seek(0)
 
-    # No dups in bionic and whitelist
     whitelist = cStringIO.StringIO(textwrap.dedent("""\
 int __llseek:_llseek(int, unsigned long, unsigned long, off64_t*, int) arm,mips,x86
     """))

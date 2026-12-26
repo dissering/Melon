@@ -63,7 +63,6 @@ name:					\
 #define RETURN ret
 	.section .text.sse2,"ax",@progbits
 ENTRY (STRLEN)
-/* end ifndef USE_AS_STRCAT */
 #endif
 	xor	%rax, %rax
 	mov	%edi, %ecx

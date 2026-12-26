@@ -17,7 +17,6 @@ use syn::{Item, ItemTrait};
 
 #[test]
 fn test_macro_variable_attr() {
-    // mimics the token stream corresponding to `$attr fn f() {}`
     let tokens = TokenStream::from_iter([
         TokenTree::Group(Group::new(Delimiter::None, quote! { #[test] })),
         TokenTree::Ident(Ident::new("fn", Span::call_site())),
@@ -109,7 +108,6 @@ fn test_negative_impl() {
 
 #[test]
 fn test_macro_variable_impl() {
-    // mimics the token stream corresponding to `impl $trait for $ty {}`
     let tokens = TokenStream::from_iter([
         TokenTree::Ident(Ident::new("impl", Span::call_site())),
         TokenTree::Group(Group::new(Delimiter::None, quote!(Trait))),
@@ -146,7 +144,6 @@ fn test_macro_variable_impl() {
 
 #[test]
 fn test_supertraits() {
-    // Rustc parses all of the following.
 
     #[rustfmt::skip]
     let tokens = quote!(trait Trait where {});
@@ -320,7 +317,6 @@ fn test_impl_trait_trailing_plus() {
     "#);
 }
 
-// Regression test for issue https://github.com/dtolnay/syn/issues/1967
 #[test]
 fn test_nested_receiver_classification() {
     let tokens = quote! {

@@ -103,7 +103,7 @@ TEST(sys_xattr, fsetxattr_with_opath_toosmall) {
 
 TEST(sys_xattr, flistattr) {
   TemporaryFile tf;
-  char buf[65536];  // 64kB is max possible xattr list size. See "man 7 xattr".
+  char buf[65536];
   ASSERT_EQ(0, fsetxattr(tf.fd, "user.foo", "bar", 4, 0));
   ssize_t result = flistxattr(tf.fd, buf, sizeof(buf));
   ASSERT_TRUE(result >= 9);
@@ -112,7 +112,7 @@ TEST(sys_xattr, flistattr) {
 
 TEST(sys_xattr, flistattr_opath) {
   TemporaryFile tf;
-  char buf[65536];  // 64kB is max possible xattr list size. See "man 7 xattr".
+  char buf[65536];
   ASSERT_EQ(0, fsetxattr(tf.fd, "user.foo", "bar", 4, 0));
   int fd = open(tf.path, O_PATH);
   ASSERT_NE(-1, fd);

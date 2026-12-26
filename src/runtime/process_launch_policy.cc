@@ -25,11 +25,9 @@ void LogLimit(std::ostringstream& log, const char* name, const rlimit& limit,
       << " hard=" << LimitValue(limit.rlim_max) << " units=" << units << '\n';
 }
 
-}  // namespace
+}
 
 std::vector<std::string> ClearHostMimallocEnvironment(std::string* error) {
-  // A launcher's MIMALLOC_ARENA_RESERVE=0 disables the engine's 1 GiB arena
-  // reservation and crashes it during Vulkan startup.
   const char* keep = std::getenv("MELON_KEEP_MIMALLOC_ENV");
   if (keep != nullptr && std::strcmp(keep, "1") == 0) return {};
   std::vector<std::string> names;
@@ -55,9 +53,6 @@ std::vector<std::string> ClearHostMimallocEnvironment(std::string* error) {
 
 std::string ApplyInteractiveProcessLaunchPolicy() {
   std::ostringstream log;
-  // Browser protocol handlers inherit the browser's scheduling policy. A
-  // compute-heavy engine thread running FIFO/RR can exhaust RLIMIT_RTTIME and
-  // receive SIGXCPU even when the ordinary CPU-time limit is unlimited.
   const int policy = sched_getscheduler(0);
   if (policy < 0) {
     log << "  [process] cannot read scheduling policy: " << std::strerror(errno)
@@ -67,7 +62,6 @@ std::string ApplyInteractiveProcessLaunchPolicy() {
     const int base_policy = policy & ~SCHED_RESET_ON_FORK;
     if (base_policy == SCHED_FIFO || base_policy == SCHED_RR) {
       const sched_param parameters{};
-      // Clearing RESET_ON_FORK requires CAP_SYS_NICE, even when demoting.
       const int target_policy = SCHED_OTHER | (policy & SCHED_RESET_ON_FORK);
       if (sched_setscheduler(0, target_policy, &parameters) == 0) {
         log << "  [process] reset inherited real-time scheduler to SCHED_OTHER\n";
@@ -98,8 +92,6 @@ std::string ApplyInteractiveProcessLaunchPolicy() {
     log << "  [process] cannot read RLIMIT_CPU: " << std::strerror(errno) << '\n';
   }
 
-  // Keep the real-time watchdog intact for any threads that deliberately opt
-  // into real-time scheduling later (for example, an audio backend).
   rlimit realtime{};
   if (getrlimit(RLIMIT_RTTIME, &realtime) == 0) {
     LogLimit(log, "RLIMIT_RTTIME", realtime, "microseconds");
@@ -116,4 +108,4 @@ std::string ApplyInteractiveProcessLaunchPolicy() {
   return log.str();
 }
 
-}  // namespace melon::runtime
+}

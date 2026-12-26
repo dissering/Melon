@@ -64,12 +64,6 @@ pub trait CheckHasIterator<const B: bool>: Sized {
 
 impl CheckHasIterator<true> for HasIterator<true> {}
 
-/// Extension traits used by the implementation of `quote!`. These are defined
-/// in separate traits, rather than as a single trait due to ambiguity issues.
-///
-/// These traits expose a `quote_into_iter` method which should allow calling
-/// whichever impl happens to be applicable. Calling that method repeatedly on
-/// the returned value should be idempotent.
 #[doc(hidden)]
 pub mod ext {
     use super::{HasIterator, RepInterp};
@@ -78,7 +72,6 @@ pub mod ext {
     use alloc::vec::Vec;
     use core::slice;
 
-    /// Extension trait providing the `quote_into_iter` method on iterators.
     #[doc(hidden)]
     pub trait RepIteratorExt: Iterator + Sized {
         fn quote_into_iter(self) -> (Self, HasIterator<true>) {
@@ -88,14 +81,8 @@ pub mod ext {
 
     impl<T: Iterator> RepIteratorExt for T {}
 
-    /// Extension trait providing the `quote_into_iter` method for
-    /// non-iterable types. These types interpolate the same value in each
-    /// iteration of the repetition.
     #[doc(hidden)]
     pub trait RepToTokensExt {
-        /// Pretend to be an iterator for the purposes of `quote_into_iter`.
-        /// This allows repeated calls to `quote_into_iter` to continue
-        /// correctly returning HasIterator<false>.
         fn next(&self) -> Option<&Self> {
             Some(self)
         }
@@ -107,8 +94,6 @@ pub mod ext {
 
     impl<T: ToTokens + ?Sized> RepToTokensExt for T {}
 
-    /// Extension trait providing the `quote_into_iter` method for types that
-    /// can be referenced as an iterator.
     #[doc(hidden)]
     pub trait RepAsIteratorExt<'q> {
         type Iter: Iterator;
@@ -173,17 +158,11 @@ pub mod ext {
     }
 }
 
-// Helper type used within interpolations to allow for repeated binding names.
-// Implements the relevant traits, and exports a dummy `next()` method.
 #[derive(Copy, Clone)]
 #[doc(hidden)]
 pub struct RepInterp<T>(pub T);
 
 impl<T> RepInterp<T> {
-    // This method is intended to look like `Iterator::next`, and is called when
-    // a name is bound multiple times, as the previous binding will shadow the
-    // original `Iterator` object. This allows us to avoid advancing the
-    // iterator multiple times per iteration.
     pub fn next(self) -> Option<T> {
         Some(self.0)
     }
@@ -291,7 +270,6 @@ pub fn parse_spanned(tokens: &mut TokenStream, span: Span, s: &str) {
     }
 }
 
-// Token tree with every span replaced by the given one.
 fn respan_token_tree(mut token: TokenTree, span: Span) -> TokenTree {
     match &mut token {
         TokenTree::Group(g) => {
@@ -443,8 +421,6 @@ pub fn push_underscore_spanned(tokens: &mut TokenStream, span: Span) {
     tokens.append(Ident::new("_", span));
 }
 
-// Helper method for constructing identifiers from the `format_ident!` macro,
-// handling `r#` prefixes.
 #[doc(hidden)]
 pub fn mk_ident(id: &str, span: Option<Span>) -> Ident {
     let span = span.unwrap_or_else(Span::call_site);
@@ -459,12 +435,6 @@ fn ident_maybe_raw(id: &str, span: Span) -> Ident {
     }
 }
 
-// Adapts from `IdentFragment` to `fmt::Display` for use by the `format_ident!`
-// macro, and exposes span information from these fragments.
-//
-// This struct also has forwarding implementations of the formatting traits
-// `Octal`, `LowerHex`, `UpperHex`, and `Binary` to allow for their use within
-// `format_ident!`.
 #[derive(Copy, Clone)]
 #[doc(hidden)]
 pub struct IdentFragmentAdapter<T: IdentFragment>(pub T);

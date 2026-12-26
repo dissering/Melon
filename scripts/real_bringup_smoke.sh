@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Progressive real-startup harness for Melon.
-# Tiers A and B are diagnostic modes. Tier C verifies the
-# supported LuaApp graphics path. GAME verifies the local UGCGame graphics
-# path. INPUT adds a real SDL-to-JNI click to that gate. NETWORK verifies an
-# authenticated public-place join without exposing
-# its credential, identifiers, ticket, server address, or raw native log.
 
 set -euo pipefail
 umask 077
@@ -101,7 +95,6 @@ PrepareActiveAssetLink() {
 case "${TIER}" in
   C|GAME|INPUT|RESIZE|NETWORK)
     if [[ "${MELON_SKIP_UPDATE_CHECK:-0}" != 1 ]]; then
-      # An installed melon keeps the updater in its runtime directory.
       updater="$(dirname -- "${BIN}")/melon_updater"
       [[ -x "${updater}" ]] || updater="${ROOT}/build/melon_updater"
       "${updater}" update
@@ -113,9 +106,6 @@ esac
 
 export MELON_VALIDATE_ROBLOX_COOKIE="${MELON_VALIDATE_ROBLOX_COOKIE:-0}"
 if [[ "${MELON_ISOLATED_CANARY:-0}" == 1 ]]; then
-  # Automatic probation must never copy or depend on the user's Roblox
-  # credentials. The LuaApp guest path is enough to prove native startup,
-  # rendering, and controlled lifecycle/audio shutdown.
   unset MELON_COOKIE_FILE MELON_ROBLOX_COOKIES
   export MELON_ALLOW_NO_COOKIE_LUA_APP=1
 fi
@@ -126,15 +116,10 @@ export MELON_ENGINE_TRACE="${MELON_ENGINE_TRACE:-1}"
 export MELON_SKIP_LIBROBLOX_CTORS="${MELON_SKIP_LIBROBLOX_CTORS:-0}"
 export MELON_INIT_CLIENT_SETTINGS="${MELON_INIT_CLIENT_SETTINGS:-1}"
 
-# Roblox 2.725's multithreaded pack loader performs fseek/fread pairs against
-# one shared Android FILE. Host stdio cannot make that two-call transaction
-# atomic, so use Roblox's supported vendor deny policy for NVIDIA (0x10de =
-# 4318) until the loader owns independent positional streams.
 DEFAULT_VULKAN_CLIENT_SETTINGS_OVERRIDES='{"FStringGraphicsVulkanShaderMTDenyPattern":"4318:.*"}'
 
 case "${TIER}" in
   A)
-    # Load + JNI_OnLoad + GlobalInit + real V2Init only
     export MELON_HEADLESS=1
     export MELON_KEEPALIVE_MS="${MELON_KEEPALIVE_MS:-8000}"
     export MELON_STARTUP_THREAD_TIMEOUT_MS="${MELON_STARTUP_THREAD_TIMEOUT_MS:-60000}"
@@ -149,7 +134,6 @@ case "${TIER}" in
     EXTRA=(--allow-unverified-build --headless)
     ;;
   B)
-    # + real StartApp
     export MELON_HEADLESS=1
     export MELON_KEEPALIVE_MS="${MELON_KEEPALIVE_MS:-15000}"
     export MELON_STARTUP_THREAD_TIMEOUT_MS="${MELON_STARTUP_THREAD_TIMEOUT_MS:-90000}"
@@ -162,8 +146,6 @@ case "${TIER}" in
     EXTRA=(--allow-unverified-build --headless)
     ;;
   C)
-    # Minimal real-window LuaApp path through Roblox's native Vulkan backend.
-    # Keep the game surface out until the first app frame is proven.
     export MELON_HEADLESS=0
     export MELON_STARTUP_THREAD_TIMEOUT_MS="${MELON_STARTUP_THREAD_TIMEOUT_MS:-120000}"
     export MELON_CALL_REAL_APP_BRIDGE_START=1
@@ -175,8 +157,6 @@ case "${TIER}" in
     export MELON_POST_CLIENT_SETTINGS="${MELON_POST_CLIENT_SETTINGS:-1}"
     export MELON_STEP_POST_CLIENT_SETTINGS="${MELON_STEP_POST_CLIENT_SETTINGS:-1}"
     export MELON_FETCH_CLIENT_SETTINGS="${MELON_FETCH_CLIENT_SETTINGS:-1}"
-    # ActivityNativeMain.loadDataModel starts LuaApp after V2Init; the surface
-    # callback starts AppBridge only afterwards. Preserve that APK ordering.
     export MELON_START_LUA_APP_DM_AFTER_START_APP="${MELON_START_LUA_APP_DM_AFTER_START_APP:-0}"
     export MELON_START_LUA_APP_DM_INLINE="${MELON_START_LUA_APP_DM_INLINE:-1}"
     export MELON_START_LUA_APP_DM_DELAY_MS="${MELON_START_LUA_APP_DM_DELAY_MS:-0}"
@@ -187,25 +167,14 @@ case "${TIER}" in
     export MELON_MAIN_THREAD_MESSAGE_PUMP=1
     export MELON_GRAPHICS_BACKEND="${MELON_GRAPHICS_BACKEND:-direct-vulkan}"
     export MELON_PRELOAD_VULKAN_SHIM=1
-    # Do not force the broken GLES UBO translator. Roblox selects its native
-    # Vulkan renderer after the adapter advertises VK_KHR_android_surface.
     export MELON_CLIENT_SETTINGS_OVERRIDES_JSON="${MELON_CLIENT_SETTINGS_OVERRIDES_JSON:-${DEFAULT_VULKAN_CLIENT_SETTINGS_OVERRIDES}}"
     export MELON_REQUIRE_REAL_GRAPHICS=1
-    # The gate consumes the present serial from this trace; do not allow a
-    # caller override to silently remove its primary graphics evidence.
     export MELON_WINDOW_TRACE=1
     export MELON_EGL_TRACE="${MELON_EGL_TRACE:-1}"
-    # Keep the smoke deterministic: retain the first real frame long enough to
-    # observe it, then exercise Roblox lifecycle teardown before SDL shutdown.
     export MELON_AUTO_EXIT_AFTER_PRESENT_MS="${MELON_AUTO_EXIT_AFTER_PRESENT_MS:-3000}"
-    # Tier C is the supported readiness path for the exact Build ID in the
-    # compatibility manifest. It must pass the normal fail-closed gate.
     EXTRA=(--windowed)
     ;;
   GAME|INPUT|RESIZE)
-    # Local UGCGame graphics gate after the LuaApp-window tier succeeds.
-    # The APK's first valid surface starts the game directly. Update is only
-    # for an already-running game, and Resume is only for a paused game.
     export MELON_UPDATE_SURFACE_GAME_BEFORE_START_GAME=0
     export MELON_RESUME_GAME_WITH_PLATFORM_PARAMS_AFTER_START_GAME=0
     export MELON_HEADLESS=0
@@ -213,14 +182,12 @@ case "${TIER}" in
     export MELON_CALL_REAL_APP_BRIDGE_START=1
     export MELON_START_LUA_APP_DM=1
     export MELON_START_GAME_WITH_PARAM=1
-    # This event belongs to the app-restoration path, not initial StartGame.
     export MELON_SEND_GAME_LOADED=0
     export MELON_FETCH_CLIENT_SETTINGS="${MELON_FETCH_CLIENT_SETTINGS:-1}"
     export MELON_GRAPHICS_BACKEND="${MELON_GRAPHICS_BACKEND:-direct-vulkan}"
     export MELON_PRELOAD_VULKAN_SHIM=1
     export MELON_CLIENT_SETTINGS_OVERRIDES_JSON="${MELON_CLIENT_SETTINGS_OVERRIDES_JSON:-${DEFAULT_VULKAN_CLIENT_SETTINGS_OVERRIDES}}"
     export MELON_REQUIRE_REAL_GRAPHICS=1
-    # The ordered gate consumes vkQueuePresentKHR serials from this trace.
     export MELON_WINDOW_TRACE=1
     export MELON_AUTO_EXIT_AFTER_PRESENT_MS="${MELON_AUTO_EXIT_AFTER_PRESENT_MS:-4000}"
     if [[ "${TIER}" == "INPUT" ]]; then
@@ -231,13 +198,9 @@ case "${TIER}" in
       export MELON_RESIZE_WIDTH="${MELON_RESIZE_WIDTH:-1024}"
       export MELON_RESIZE_HEIGHT="${MELON_RESIZE_HEIGHT:-640}"
     fi
-    # GAME uses the same exact Build-ID profile and fail-closed policy as C.
     EXTRA=(--windowed)
     ;;
   NETWORK)
-    # Authenticated public-place gate. Unlike GAME, this requires a positive
-    # place ID and an authenticated identity. The public-place contract
-    # excludes private/reserved/follow-user launch selectors.
     place_id="${MELON_PLACE_ID:-}"
     if [[ ! "${place_id}" =~ ^[1-9][0-9]{0,18}$ ]] ||
        { [[ "${#place_id}" -eq 19 ]] &&
@@ -306,8 +269,6 @@ case "${TIER}" in
     export MELON_CALL_REAL_APP_BRIDGE_START=1
     export MELON_START_LUA_APP_DM=1
     export MELON_START_GAME_WITH_PARAM=1
-    # onGameLoaded must arrive from the real joined DataModel, never from the
-    # restoration-only native event used by research paths.
     export MELON_SEND_GAME_LOADED=0
     export MELON_FETCH_CLIENT_SETTINGS="${MELON_FETCH_CLIENT_SETTINGS:-1}"
     export MELON_GRAPHICS_BACKEND="${MELON_GRAPHICS_BACKEND:-direct-vulkan}"
@@ -327,8 +288,6 @@ case "${TIER}" in
       echo "NETWORK requires a smoke timeout of at least 90 seconds" >&2
       exit 2
     fi
-    # No unverified-build escape hatch: NETWORK is valid only for a supported
-    # exact Build-ID profile.
     EXTRA=(--windowed)
     ;;
   *)
@@ -338,17 +297,9 @@ case "${TIER}" in
 esac
 
 echo "tier=${TIER} log=${LOG}"
-# The outer readiness harness owns the raw log and can produce one useful
-# sanitized archive after binary, marker, audio, input, resize, or network
-# failure. Suppress the inner normal-launch guard to avoid duplicate bundles.
 SUPPORT_BUNDLE_DISABLED="${MELON_DISABLE_SUPPORT_BUNDLE:-0}"
 export MELON_DISABLE_SUPPORT_BUNDLE=1
 set +e
-# Roblox may ignore SIGTERM while a native engine thread is
-# active. Bound the smoke run even in that state so the caller gets a
-# deterministic result and no stale window/process is left behind. Tier C with
-# an explicitly disabled present timer is the supported interactive launch,
-# however, and must remain alive until the user closes it.
 if [[ "${TIER}" == "NETWORK" ]]; then
   timeout --kill-after=5s "${MELON_SMOKE_TIMEOUT_S}" \
     "${BIN}" "${EXTRA[@]}" "${USER_ARGUMENTS[@]}" >"${LOG}" 2>&1
@@ -385,8 +336,6 @@ if [[ "${TIER}" == "C" && "${rc}" -eq 0 ]]; then
       rc=1
     fi
   done
-  # Roblox may omit the shader-pack summary even after rendering hundreds of
-  # frames. A numbered queue present is stable, renderer-level evidence.
   if ! rg --quiet '\[window\] vkQueuePresentKHR #[1-9][0-9]*' "${LOG}"; then
     echo "Tier C readiness marker missing: real Vulkan queue present" >&2
     rc=1

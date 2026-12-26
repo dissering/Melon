@@ -19,8 +19,7 @@
 #include <benchmark/benchmark.h>
 #include "util.h"
 
-// Stop GCC optimizing out our pure function.
-/* Must not be static! */ pthread_t (*pthread_self_fp)() = pthread_self;
+ pthread_t (*pthread_self_fp)() = pthread_self;
 
 static void BM_pthread_self(benchmark::State& state) {
   while (state.KeepRunning()) {

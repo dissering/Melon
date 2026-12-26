@@ -16,7 +16,6 @@
 
 #include <stdlib.h>
 
-// This library should never be loaded
 static void __attribute__((constructor)) panic() {
   abort();
 }

@@ -12,8 +12,6 @@
 namespace melon {
 namespace window {
 
-// Restarts the LuaApp on a recreated surface. It must hand the engine a new
-// Surface object: Roblox only rebuilds its framebuffer on a new identity.
 using GuestLuaAppRestartFn = Status (*)(void* context,
                                         const runtime::GameSurface& surface);
 
@@ -22,10 +20,6 @@ using GuestSurfaceClockFn = std::function<GuestSurfaceClock::time_point()>;
 
 inline constexpr std::chrono::milliseconds kGuestSurfaceStableExtent{500};
 
-// Surface recovery for the LuaApp before it has an authenticated session.
-// RobloxExperienceComposition does this for authenticated sessions; without
-// it the login screen keeps presenting into an obsolete swapchain until the
-// window is resized.
 class GuestLuaAppSurfaceRecovery final {
  public:
   GuestLuaAppSurfaceRecovery(void* restart_context,
@@ -42,7 +36,6 @@ class GuestLuaAppSurfaceRecovery final {
   runtime::GameSessionUpdateResult Changed(runtime::GameSurface surface);
   runtime::GameSessionUpdateResult Destroyed(uint64_t generation);
 
-  // The recovery must outlive the returned consumer.
   WindowGameSurfaceConsumer Consumer();
 
   uint64_t engine_surface_generation() const { return engine_generation_; }
@@ -63,7 +56,7 @@ class GuestLuaAppSurfaceRecovery final {
   uint64_t failed_restarts_ = 0;
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_GUEST_LUA_APP_SURFACE_RECOVERY_H_
+#endif

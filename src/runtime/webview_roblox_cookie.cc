@@ -15,7 +15,7 @@ bool IsCookieOctet(unsigned char byte) {
          (byte >= 0x5d && byte <= 0x7e);
 }
 
-}  // namespace
+}
 
 SecureWebViewRobloxCookie::SecureWebViewRobloxCookie(std::string_view value) {
   bytes_.assign(value.begin(), value.end());
@@ -69,5 +69,5 @@ WebViewRobloxCookieResult PrepareWebViewRobloxCookie(
   return {SecureWebViewRobloxCookie(value), {}};
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

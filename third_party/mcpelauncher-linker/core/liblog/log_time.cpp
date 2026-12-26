@@ -24,7 +24,6 @@
 const char log_time::default_format[] = "%m-%d %H:%M:%S.%q";
 const timespec log_time::EPOCH = {0, 0};
 
-// Add %#q for fractional seconds to standard strptime function
 
 char* log_time::strptime(const char* s, const char* format) {
   time_t now;
@@ -121,7 +120,6 @@ char* log_time::strptime(const char* s, const char* format) {
     return ret;
   }
 
-// Upon error, place a known value into the class, the current time.
 #ifdef __linux__
   *this = log_time(CLOCK_REALTIME);
 #else
@@ -133,7 +131,6 @@ char* log_time::strptime(const char* s, const char* format) {
 }
 
 log_time log_time::operator-=(const timespec& T) {
-  // No concept of negative time, clamp to EPOCH
   if (*this <= T) {
     return *this = log_time(EPOCH);
   }
@@ -161,7 +158,6 @@ log_time log_time::operator+=(const timespec& T) {
 }
 
 log_time log_time::operator-=(const log_time& T) {
-  // No concept of negative time, clamp to EPOCH
   if (*this <= T) {
     return *this = log_time(EPOCH);
   }

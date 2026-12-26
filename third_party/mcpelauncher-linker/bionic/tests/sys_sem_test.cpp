@@ -38,13 +38,11 @@ TEST(sys_sem, smoke) {
     GTEST_SKIP() << "no <sys/sem.h> support in this kernel";
   }
 
-  // Create a semaphore.
   TemporaryDir dir;
   key_t key = ftok(dir.path, 1);
   int id = semget(key, 1, IPC_CREAT|0666);
   ASSERT_NE(id, -1);
 
-  // Check semaphore info.
   semid_ds ds;
   memset(&ds, 0, sizeof(ds));
   ASSERT_EQ(0, semctl(id, 0, IPC_STAT, &ds));
@@ -52,12 +50,10 @@ TEST(sys_sem, smoke) {
 
   ASSERT_EQ(0, semctl(id, 0, GETVAL));
 
-  // Increment.
   sembuf ops[] = {{ .sem_num = 0, .sem_op = 1, .sem_flg = 0 }};
   ASSERT_EQ(0, semop(id, ops, 1));
   ASSERT_EQ(1, semctl(id, 0, GETVAL));
 
-  // Test timeouts.
   timespec ts = { .tv_sec = 0, .tv_nsec = 100 };
   ops[0] = { .sem_num = 0, .sem_op = 0, .sem_flg = 0 };
   errno = 0;
@@ -65,12 +61,10 @@ TEST(sys_sem, smoke) {
   ASSERT_EQ(EAGAIN, errno);
   ASSERT_EQ(1, semctl(id, 0, GETVAL));
 
-  // Decrement.
   ops[0] = { .sem_num = 0, .sem_op = -1, .sem_flg = 0 };
   ASSERT_EQ(0, semop(id, ops, 1));
   ASSERT_EQ(0, semctl(id, 0, GETVAL));
 
-  // Destroy the semaphore.
   ASSERT_EQ(0, semctl(id, 0, IPC_RMID));
 }
 
@@ -99,7 +93,6 @@ TEST(sys_sem, semtimedop_failure) {
 }
 
 TEST(sys_sem, union_semun) {
-  // https://github.com/android-ndk/ndk/issues/400
 #if defined(__BIONIC__)
   semun arg;
   semid_ds i1;
@@ -110,6 +103,5 @@ TEST(sys_sem, union_semun) {
   arg.array = a;
   arg.__buf = &i2;
 #else
-  // glibc already mostly removed this cruft (although it's still in <linux/sem.h>).
 #endif
 }

@@ -90,7 +90,7 @@ bool ReadBoolean(const nlohmann::json& object, const char* name, bool* value) {
   return true;
 }
 
-}  // namespace
+}
 
 WindowStartupPresentationPlan PlanWindowStartupPresentation(
     const PersistedWindowState& state) {
@@ -249,9 +249,6 @@ Status StoreWindowState(const std::filesystem::path& path,
   bool stored = false;
   {
     const ScopedFileDescriptor file(descriptor);
-    // No fsync: this runs on the game's event loop, and a lost window
-    // position only falls back to the default. The rename keeps readers from
-    // seeing a partial file; a crash before writeback can leave it empty.
     stored = fchmod(file.get(), S_IRUSR | S_IWUSR) == 0 &&
              WriteAll(file.get(), bytes);
   }
@@ -264,5 +261,5 @@ Status StoreWindowState(const std::filesystem::path& path,
   return Status::Ok();
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

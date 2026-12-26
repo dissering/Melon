@@ -10,17 +10,16 @@
 #ifndef INCLUDE_EGL_EGLEXT_ANGLE_
 #define INCLUDE_EGL_EGLEXT_ANGLE_
 
-// clang-format off
 
 #ifndef EGL_ANGLE_robust_resource_initialization
 #define EGL_ANGLE_robust_resource_initialization 1
 #define EGL_ROBUST_RESOURCE_INITIALIZATION_ANGLE 0x3453
-#endif /* EGL_ANGLE_robust_resource_initialization */
+#endif
 
 #ifndef EGL_ANGLE_keyed_mutex
 #define EGL_ANGLE_keyed_mutex 1
 #define EGL_DXGI_KEYED_MUTEX_ANGLE        0x33A2
-#endif /* EGL_ANGLE_keyed_mutex */
+#endif
 
 #ifndef EGL_ANGLE_d3d_texture_client_buffer
 #define EGL_ANGLE_d3d_texture_client_buffer 1
@@ -29,23 +28,23 @@
 #define EGL_TEXTURE_OFFSET_Y_ANGLE 0x3491
 #define EGL_D3D11_TEXTURE_PLANE_ANGLE 0x3492
 #define EGL_D3D11_TEXTURE_ARRAY_SLICE_ANGLE 0x3493
-#endif /* EGL_ANGLE_d3d_texture_client_buffer */
+#endif
 
 #ifndef EGL_ANGLE_software_display
 #define EGL_ANGLE_software_display 1
 #define EGL_SOFTWARE_DISPLAY_ANGLE ((EGLNativeDisplayType)-1)
-#endif /* EGL_ANGLE_software_display */
+#endif
 
 #ifndef EGL_ANGLE_direct3d_display
 #define EGL_ANGLE_direct3d_display 1
 #define EGL_D3D11_ELSE_D3D9_DISPLAY_ANGLE ((EGLNativeDisplayType)-2)
 #define EGL_D3D11_ONLY_DISPLAY_ANGLE ((EGLNativeDisplayType)-3)
-#endif /* EGL_ANGLE_direct3d_display */
+#endif
 
 #ifndef EGL_ANGLE_direct_composition
 #define EGL_ANGLE_direct_composition 1
 #define EGL_DIRECT_COMPOSITION_ANGLE 0x33A5
-#endif /* EGL_ANGLE_direct_composition */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle
 #define EGL_ANGLE_platform_angle 1
@@ -59,7 +58,7 @@
 #define EGL_PLATFORM_ANGLE_DEVICE_TYPE_HARDWARE_ANGLE 0x320A
 #define EGL_PLATFORM_ANGLE_DEVICE_TYPE_NULL_ANGLE 0x345E
 #define EGL_PLATFORM_ANGLE_NATIVE_PLATFORM_TYPE_ANGLE 0x348F
-#endif /* EGL_ANGLE_platform_angle */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_d3d
 #define EGL_ANGLE_platform_angle_d3d 1
@@ -68,79 +67,79 @@
 #define EGL_PLATFORM_ANGLE_DEVICE_TYPE_D3D_WARP_ANGLE 0x320B
 #define EGL_PLATFORM_ANGLE_DEVICE_TYPE_D3D_REFERENCE_ANGLE 0x320C
 #define EGL_PLATFORM_ANGLE_ENABLE_AUTOMATIC_TRIM_ANGLE 0x320F
-#endif /* EGL_ANGLE_platform_angle_d3d */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_d3d_luid
 #define EGL_ANGLE_platform_angle_d3d_luid 1
 #define EGL_PLATFORM_ANGLE_D3D_LUID_HIGH_ANGLE 0x34A0
 #define EGL_PLATFORM_ANGLE_D3D_LUID_LOW_ANGLE 0x34A1
-#endif /* EGL_ANGLE_platform_angle_d3d_luid */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_d3d11on12
 #define EGL_ANGLE_platform_angle_d3d11on12 1
 #define EGL_PLATFORM_ANGLE_D3D11ON12_ANGLE 0x3488
-#endif /* EGL_ANGLE_platform_angle_d3d11on12 */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_opengl
 #define EGL_ANGLE_platform_angle_opengl 1
 #define EGL_PLATFORM_ANGLE_TYPE_OPENGL_ANGLE 0x320D
 #define EGL_PLATFORM_ANGLE_TYPE_OPENGLES_ANGLE 0x320E
 #define EGL_PLATFORM_ANGLE_EGL_HANDLE_ANGLE 0x3480
-#endif /* EGL_ANGLE_platform_angle_opengl */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_null
 #define EGL_ANGLE_platform_angle_null 1
 #define EGL_PLATFORM_ANGLE_TYPE_NULL_ANGLE 0x33AE
-#endif /* EGL_ANGLE_platform_angle_null */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_vulkan
 #define EGL_ANGLE_platform_angle_vulkan 1
 #define EGL_PLATFORM_ANGLE_TYPE_VULKAN_ANGLE 0x3450
 #define EGL_PLATFORM_VULKAN_DISPLAY_MODE_SIMPLE_ANGLE 0x34A4
 #define EGL_PLATFORM_VULKAN_DISPLAY_MODE_HEADLESS_ANGLE 0x34A5
-#endif /* EGL_ANGLE_platform_angle_vulkan */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_metal
 #define EGL_ANGLE_platform_angle_metal 1
 #define EGL_PLATFORM_ANGLE_TYPE_METAL_ANGLE 0x3489
-#endif /* EGL_ANGLE_platform_angle_metal  */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_device_type_swiftshader
 #define EGL_ANGLE_platform_angle_device_type_swiftshader
 #define EGL_PLATFORM_ANGLE_DEVICE_TYPE_SWIFTSHADER_ANGLE 0x3487
-#endif /* EGL_ANGLE_platform_angle_device_type_swiftshader */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_device_type_egl_angle
 #define EGL_ANGLE_platform_angle_device_type_egl_angle
 #define EGL_PLATFORM_ANGLE_DEVICE_TYPE_EGL_ANGLE 0x348E
-#endif /* EGL_ANGLE_platform_angle_device_type_egl_angle */
+#endif
 
 #ifndef EGL_ANGLE_context_virtualization
 #define EGL_ANGLE_context_virtualization 1
 #define EGL_CONTEXT_VIRTUALIZATION_GROUP_ANGLE 0x3481
-#endif /* EGL_ANGLE_context_virtualization */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_device_context_volatile_eagl
 #define EGL_ANGLE_platform_angle_device_context_volatile_eagl 1
 #define EGL_PLATFORM_ANGLE_DEVICE_CONTEXT_VOLATILE_EAGL_ANGLE 0x34A2
-#endif /* EGL_ANGLE_platform_angle_device_context_volatile_eagl */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_device_context_volatile_cgl
 #define EGL_ANGLE_platform_angle_device_context_volatile_cgl 1
 #define EGL_PLATFORM_ANGLE_DEVICE_CONTEXT_VOLATILE_CGL_ANGLE 0x34A3
-#endif /* EGL_ANGLE_platform_angle_device_context_volatile_cgl */
+#endif
 
 #ifndef EGL_ANGLE_platform_angle_device_id
 #define EGL_ANGLE_platform_angle_device_id
 #define EGL_PLATFORM_ANGLE_DEVICE_ID_HIGH_ANGLE 0x34D6
 #define EGL_PLATFORM_ANGLE_DEVICE_ID_LOW_ANGLE 0x34D7
 #define EGL_PLATFORM_ANGLE_DISPLAY_KEY_ANGLE 0x34DC
-#endif /* EGL_ANGLE_platform_angle_device_id */
+#endif
 
 #ifndef EGL_ANGLE_x11_visual
 #define EGL_ANGLE_x11_visual
 #define EGL_X11_VISUAL_ID_ANGLE 0x33A3
-#endif /* EGL_ANGLE_x11_visual */
+#endif
 
 #ifndef EGL_ANGLE_surface_orientation
 #define EGL_ANGLE_surface_orientation
@@ -148,14 +147,14 @@
 #define EGL_SURFACE_ORIENTATION_ANGLE 0x33A8
 #define EGL_SURFACE_ORIENTATION_INVERT_X_ANGLE 0x0001
 #define EGL_SURFACE_ORIENTATION_INVERT_Y_ANGLE 0x0002
-#endif /* EGL_ANGLE_surface_orientation */
+#endif
 
 #ifndef EGL_ANGLE_experimental_present_path
 #define EGL_ANGLE_experimental_present_path
 #define EGL_EXPERIMENTAL_PRESENT_PATH_ANGLE 0x33A4
 #define EGL_EXPERIMENTAL_PRESENT_PATH_FAST_ANGLE 0x33A9
 #define EGL_EXPERIMENTAL_PRESENT_PATH_COPY_ANGLE 0x33AA
-#endif /* EGL_ANGLE_experimental_present_path */
+#endif
 
 #ifndef EGL_ANGLE_stream_producer_d3d_texture
 #define EGL_ANGLE_stream_producer_d3d_texture
@@ -166,32 +165,32 @@ typedef EGLBoolean(EGLAPIENTRYP PFNEGLSTREAMPOSTD3DTEXTUREANGLEPROC)(EGLDisplay 
 EGLAPI EGLBoolean EGLAPIENTRY eglCreateStreamProducerD3DTextureANGLE(EGLDisplay dpy, EGLStreamKHR stream, const EGLAttrib *attrib_list);
 EGLAPI EGLBoolean EGLAPIENTRY eglStreamPostD3DTextureANGLE(EGLDisplay dpy, EGLStreamKHR stream, void *texture, const EGLAttrib *attrib_list);
 #endif
-#endif /* EGL_ANGLE_stream_producer_d3d_texture */
+#endif
 
 #ifndef EGL_ANGLE_create_context_webgl_compatibility
 #define EGL_ANGLE_create_context_webgl_compatibility 1
 #define EGL_CONTEXT_WEBGL_COMPATIBILITY_ANGLE 0x33AC
-#endif /* EGL_ANGLE_create_context_webgl_compatibility */
+#endif
 
 #ifndef EGL_ANGLE_display_texture_share_group
 #define EGL_ANGLE_display_texture_share_group 1
 #define EGL_DISPLAY_TEXTURE_SHARE_GROUP_ANGLE 0x33AF
-#endif /* EGL_ANGLE_display_texture_share_group */
+#endif
 
 #ifndef EGL_CHROMIUM_create_context_bind_generates_resource
 #define EGL_CHROMIUM_create_context_bind_generates_resource 1
 #define EGL_CONTEXT_BIND_GENERATES_RESOURCE_CHROMIUM 0x33AD
-#endif /* EGL_CHROMIUM_create_context_bind_generates_resource */
+#endif
 
 #ifndef EGL_ANGLE_metal_create_context_ownership_identity
 #define EGL_ANGLE_metal_create_context_ownership_identity 1
 #define EGL_CONTEXT_METAL_OWNERSHIP_IDENTITY_ANGLE 0x34D2
-#endif /* EGL_ANGLE_metal_create_context_ownership_identity */
+#endif
 
 #ifndef EGL_ANGLE_create_context_client_arrays
 #define EGL_ANGLE_create_context_client_arrays 1
 #define EGL_CONTEXT_CLIENT_ARRAYS_ENABLED_ANGLE 0x3452
-#endif /* EGL_ANGLE_create_context_client_arrays */
+#endif
 
 #ifndef EGL_ANGLE_device_creation
 #define EGL_ANGLE_device_creation 1
@@ -201,7 +200,7 @@ typedef EGLBoolean(EGLAPIENTRYP PFNEGLRELEASEDEVICEANGLEPROC) (EGLDeviceEXT devi
 EGLAPI EGLDeviceEXT EGLAPIENTRY eglCreateDeviceANGLE(EGLint device_type, void *native_device, const EGLAttrib *attrib_list);
 EGLAPI EGLBoolean EGLAPIENTRY eglReleaseDeviceANGLE(EGLDeviceEXT device);
 #endif
-#endif /* EGL_ANGLE_device_creation */
+#endif
 
 #ifndef EGL_ANGLE_program_cache_control
 #define EGL_ANGLE_program_cache_control 1
@@ -220,7 +219,7 @@ EGLAPI void EGLAPIENTRY eglProgramCacheQueryANGLE(EGLDisplay dpy, EGLint index, 
 EGLAPI void EGLAPIENTRY eglProgramCachePopulateANGLE(EGLDisplay dpy, const void *key, EGLint keysize, const void *binary, EGLint binarysize);
 EGLAPI EGLint EGLAPIENTRY eglProgramCacheResizeANGLE(EGLDisplay dpy, EGLint limit, EGLint mode);
 #endif
-#endif /* EGL_ANGLE_program_cache_control */
+#endif
 
 #ifndef EGL_ANGLE_iosurface_client_buffer
 #define EGL_ANGLE_iosurface_client_buffer 1
@@ -233,17 +232,17 @@ EGLAPI EGLint EGLAPIENTRY eglProgramCacheResizeANGLE(EGLDisplay dpy, EGLint limi
 #define EGL_IOSURFACE_READ_HINT_ANGLE 0x0001
 #define EGL_IOSURFACE_WRITE_HINT_ANGLE 0x0002
 #define EGL_BIND_TO_TEXTURE_TARGET_ANGLE 0x348D
-#endif /* EGL_ANGLE_iosurface_client_buffer */
+#endif
 
 #ifndef ANGLE_metal_texture_client_buffer
 #define ANGLE_metal_texture_client_buffer 1
 #define EGL_METAL_TEXTURE_ANGLE 0x34A7
-#endif /* ANGLE_metal_texture_client_buffer */
+#endif
 
 #ifndef EGL_ANGLE_create_context_extensions_enabled
 #define EGL_ANGLE_create_context_extensions_enabled 1
 #define EGL_EXTENSIONS_ENABLED_ANGLE 0x345F
-#endif /* EGL_ANGLE_create_context_extensions_enabled */
+#endif
 
 #ifndef EGL_CHROMIUM_sync_control
 #define EGL_CHROMIUM_sync_control 1
@@ -259,7 +258,7 @@ EGLAPI EGLBoolean EGLAPIENTRY eglGetSyncValuesCHROMIUM(EGLDisplay dpy,
                                                              EGLuint64KHR *msc,
                                                              EGLuint64KHR *sbc);
 #endif
-#endif /* EGL_CHROMIUM_sync_control */
+#endif
 
 #ifndef EGL_ANGLE_sync_control_rate
 #define EGL_ANGLE_sync_control_rate 1
@@ -273,7 +272,7 @@ EGLAPI EGLBoolean EGLAPIENTRY eglGetMscRateANGLE(EGLDisplay dpy,
                                                              EGLint *numerator,
                                                              EGLint *denominator);
 #endif
-#endif /* EGL_ANGLE_sync_control_rate */
+#endif
 
 #ifndef EGL_ANGLE_power_preference
 #define EGL_ANGLE_power_preference 1
@@ -290,7 +289,7 @@ EGLAPI void EGLAPIENTRY eglReacquireHighPowerGPUANGLE(EGLDisplay dpy, EGLContext
 EGLAPI void EGLAPIENTRY eglHandleGPUSwitchANGLE(EGLDisplay dpy);
 EGLAPI void EGLAPIENTRY eglForceGPUSwitchANGLE(EGLDisplay dpy, EGLint gpuIDHigh, EGLint gpuIDLow);
 #endif
-#endif /* EGL_ANGLE_power_preference */
+#endif
 
 #ifndef EGL_ANGLE_wait_until_work_scheduled
 #define EGL_ANGLE_wait_until_work_scheduled 1
@@ -298,7 +297,7 @@ typedef void(EGLAPIENTRYP PFNEGLWAITUNTILWORKSCHEDULEDANGLEPROC) (EGLDisplay dpy
 #ifdef EGL_EGLEXT_PROTOTYPES
 EGLAPI void EGLAPIENTRY eglWaitUntilWorkScheduledANGLE(EGLDisplay dpy);
 #endif
-#endif /* EGL_ANGLE_wait_until_work_scheduled */
+#endif
 
 #ifndef EGL_ANGLE_feature_control
 #define EGL_ANGLE_feature_control 1
@@ -318,17 +317,17 @@ typedef EGLBoolean (EGLAPIENTRYP PFNEGLQUERYDISPLAYATTRIBANGLEPROC) (EGLDisplay 
 EGLAPI const char *EGLAPIENTRY eglQueryStringiANGLE(EGLDisplay dpy, EGLint name, EGLint index);
 EGLAPI EGLBoolean EGLAPIENTRY eglQueryDisplayAttribANGLE(EGLDisplay dpy, EGLint attribute, EGLAttrib *value);
 #endif
-#endif /* EGL_ANGLE_feature_control */
+#endif
 
 #ifndef EGL_ANGLE_image_d3d11_texture
 #define EGL_D3D11_TEXTURE_ANGLE 0x3484
 #define EGL_TEXTURE_INTERNAL_FORMAT_ANGLE 0x345D
-#endif /* EGL_ANGLE_image_d3d11_texture */
+#endif
 
 #ifndef EGL_ANGLE_create_context_backwards_compatible
 #define EGL_ANGLE_create_context_backwards_compatible 1
 #define EGL_CONTEXT_OPENGL_BACKWARDS_COMPATIBLE_ANGLE 0x3483
-#endif /* EGL_ANGLE_create_context_backwards_compatible */
+#endif
 
 #ifndef EGL_ANGLE_device_cgl
 #define EGL_ANGLE_device_cgl 1
@@ -339,7 +338,7 @@ EGLAPI EGLBoolean EGLAPIENTRY eglQueryDisplayAttribANGLE(EGLDisplay dpy, EGLint 
 #ifndef EGL_ANGLE_ggp_stream_descriptor
 #define EGL_ANGLE_ggp_stream_descriptor 1
 #define EGL_GGP_STREAM_DESCRIPTOR_ANGLE 0x348B
-#endif /* EGL_ANGLE_ggp_stream_descriptor */
+#endif
 
 #ifndef EGL_ANGLE_swap_with_frame_token
 #define EGL_ANGLE_swap_with_frame_token 1
@@ -348,7 +347,7 @@ typedef EGLBoolean (EGLAPIENTRYP PFNEGLSWAPBUFFERSWITHFRAMETOKENANGLEPROC)(EGLDi
 #ifdef EGL_EGLEXT_PROTOTYPES
 EGLAPI EGLBoolean EGLAPIENTRY eglSwapBuffersWithFrameTokenANGLE(EGLDisplay dpy, EGLSurface surface, EGLFrameTokenANGLE frametoken);
 #endif
-#endif /* EGL_ANGLE_swap_with_frame_token */
+#endif
 
 #ifndef EGL_ANGLE_prepare_swap_buffers
 #define EGL_ANGLE_prepare_swap_buffers 1
@@ -356,7 +355,7 @@ typedef EGLBoolean (EGLAPIENTRYP PFNEGLPREPARESWAPBUFFERSANGLEPROC)(EGLDisplay d
 #ifdef EGL_EGLEXT_PROTOTYPES
 EGLAPI EGLBoolean EGLAPIENTRY eglPrepareSwapBuffersANGLE(EGLDisplay dpy, EGLSurface surface);
 #endif
-#endif /* EGL_ANGLE_prepare_swap_buffers */
+#endif
 
 #ifndef EGL_ANGLE_device_eagl
 #define EGL_ANGLE_device_eagl 1
@@ -366,12 +365,12 @@ EGLAPI EGLBoolean EGLAPIENTRY eglPrepareSwapBuffersANGLE(EGLDisplay dpy, EGLSurf
 #ifndef EGL_ANGLE_device_metal
 #define EGL_ANGLE_device_metal 1
 #define EGL_METAL_DEVICE_ANGLE 0x34A6
-#endif /* EGL_ANGLE_device_metal */
+#endif
 
 #ifndef EGL_ANGLE_display_semaphore_share_group
 #define EGL_ANGLE_display_semaphore_share_group 1
 #define EGL_DISPLAY_SEMAPHORE_SHARE_GROUP_ANGLE 0x348D
-#endif /* EGL_ANGLE_display_semaphore_share_group */
+#endif
 
 #ifndef EGL_ANGLE_external_context_and_surface
 #define EGL_ANGLE_external_context_and_surface 1
@@ -383,12 +382,12 @@ typedef void (EGLAPIENTRYP PFNEGLRELEASEEXTERNALCONTEXTANGLEPROC) (EGLDisplay dp
 EGLAPI void EGLAPIENTRY eglAcquireExternalContextANGLE(EGLDisplay dpy, EGLSurface drawAndRead);
 EGLAPI void EGLAPIENTRY eglReleaseExternalContextANGLE(EGLDisplay dpy);
 #endif
-#endif /* EGL_ANGLE_external_context_and_surface */
+#endif
 
 #ifndef EGL_ANGLE_create_surface_swap_interval
 #define EGL_ANGLE_create_surface_swap_interval 1
 #define EGL_SWAP_INTERVAL_ANGLE 0x322F
-#endif /* EGL_ANGLE_create_surface_swap_interval */
+#endif
 
 #ifndef EGL_ANGLE_device_vulkan
 #define EGL_ANGLE_device_vulkan 1
@@ -402,7 +401,7 @@ EGLAPI void EGLAPIENTRY eglReleaseExternalContextANGLE(EGLDisplay dpy);
 #define EGL_VULKAN_QUEUE_ANGLE 0x34AF
 #define EGL_VULKAN_QUEUE_FAMILIY_INDEX_ANGLE 0x34D0
 #define EGL_VULKAN_GET_INSTANCE_PROC_ADDR 0x34D1
-#endif /* EGL_ANGLE_device_vulkan */
+#endif
 
 #ifndef EGL_ANGLE_vulkan_image
 #define EGL_ANGLE_vulkan_image
@@ -413,7 +412,7 @@ typedef EGLBoolean (EGLAPIENTRYP PFNEGLEXPORTVKIMAGEANGLEPROC)(EGLDisplay dpy, E
 #ifdef EGL_EGLEXT_PROTOTYPES
 EGLAPI EGLBoolean EGLAPIENTRY eglExportVkImageANGLE(EGLDisplay dpy, EGLImage image, void* vk_image, void* vk_image_create_info);
 #endif
-#endif /* EGL_ANGLE_vulkan_image */
+#endif
 
 #ifndef EGL_ANGLE_metal_shared_event_sync
 #define EGL_ANGLE_metal_hared_event_sync 1
@@ -426,8 +425,7 @@ typedef void* (EGLAPIENTRYP PFNEGLCOPYMETALSHAREDEVENTANGLEPROC)(EGLDisplay dpy,
 #ifdef EGL_EGLEXT_PROTOTYPES
 EGLAPI void *EGLAPIENTRY eglCopyMetalSharedEventANGLE(EGLDisplay dpy, EGLSync sync);
 #endif
-#endif /* EGL_ANGLE_metal_shared_event_sync */
+#endif
 
-// clang-format on
 
-#endif  // INCLUDE_EGL_EGLEXT_ANGLE_
+#endif

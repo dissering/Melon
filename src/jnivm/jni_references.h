@@ -8,8 +8,6 @@
 
 namespace jnivm::internal {
 
-// Shared by reference ownership and object/field access. Callers retaining a
-// raw PseudoJavaObject pointer must keep its JNI reference alive.
 extern std::recursive_mutex g_jni_state_mutex;
 extern std::unordered_set<jstring> g_known_strings;
 
@@ -28,7 +26,6 @@ struct PseudoJavaObject : Object {
 
   ~PseudoJavaObject() override;
 
-  // Keys point into the interned field-name table, which is never freed.
   std::unordered_map<std::string_view, jobject> object_fields;
   std::unordered_map<std::string_view, jint> int_fields;
   std::unordered_map<std::string_view, jlong> long_fields;
@@ -55,7 +52,6 @@ bool IsSegmentHandle(jobject obj);
 jobject MakeObjectForClass(const std::string& name);
 jobject MakeObject(jclass clazz);
 jobject SingletonObject(const std::string& name);
-// Marks a VM-owned handle so detaching its creating thread does not free it.
 void MarkSingletonHandle(jobject obj);
 std::string_view ObjectClassName(jobject obj);
 PseudoArray* ArrayFromRef(jarray array);
@@ -63,5 +59,5 @@ jbyteArray MakeByteArray(jsize len);
 jfloatArray MakeFloatArray(jsize len);
 jobjectArray MakeObjectArray(jsize len, jobject init);
 
-}  // namespace jnivm::internal
+}
 #endif

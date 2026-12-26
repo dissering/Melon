@@ -31,4 +31,4 @@ int ashmem_get_size_region(int fd);
 }
 #endif
 
-#endif	/* _CUTILS_ASHMEM_H */
+#endif

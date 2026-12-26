@@ -206,4 +206,4 @@ __BIONIC_THREADS_INLINE int tss_set(tss_t __key, void* __value) {
 
 __END_DECLS
 
-#endif  // __BIONIC_THREADS_INLINE
+#endif

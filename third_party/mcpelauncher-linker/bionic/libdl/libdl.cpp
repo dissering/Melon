@@ -21,8 +21,6 @@
 #include <unordered_map>
 #include <string>
 
-// These functions are exported by the loader
-// TODO(dimitry): replace these with reference to libc.so
 
 extern "C" {
 
@@ -74,13 +72,12 @@ void* __loader_android_dlopen_ext(const char* filename,
 __attribute__((__weak__, visibility("default")))
 int __loader_android_get_application_target_sdk_version();
 
-// Proxy calls to bionic loader
 __attribute__((__weak__))
 void android_get_LD_LIBRARY_PATH(char* buffer, size_t buffer_size) {
   __loader_android_get_LD_LIBRARY_PATH(buffer, buffer_size);
 }
 
-} // extern "C"
+}
 
 namespace linker::libdl {
 
@@ -124,10 +121,6 @@ _Unwind_Ptr dl_unwind_find_exidx(_Unwind_Ptr pc, int* pcount) {
 }
 #endif
 
-/*
- * This needs to be defined as weak because it is also defined in libc.a.
- * Without this, static executables will have a multiple definition error.
- */
 __attribute__((__weak__))
 int dl_iterate_phdr(int (*cb)(struct dl_phdr_info* info, size_t size, void* data), void* data) {
   return __loader_dl_iterate_phdr(cb, data);
@@ -145,11 +138,6 @@ int android_get_application_target_sdk_version() {
 }
 
 #if defined(__arm__)
-// An arm32 unwinding table has an R_ARM_NONE relocation to
-// __aeabi_unwind_cpp_pr0. This shared library will never invoke the unwinder,
-// so it doesn't actually need the routine. Define a dummy version here,
-// because the real version calls libc functions (e.g. memcpy, abort), which
-// would create a dependency cycle with libc.so.
 __attribute__((visibility("hidden")))
 void __aeabi_unwind_cpp_pr0() {
   __builtin_trap();

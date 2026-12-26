@@ -29,8 +29,6 @@ struct ThreadStartContext {
 
 std::atomic<NativeThreadInitializer> g_thread_initializer{nullptr};
 
-// Roblox requests maximum-priority FIFO for its Main thread. On hosts with
-// RLIMIT_RTPRIO=99 this succeeds and later trips the finite RLIMIT_RTTIME.
 bool RejectRealtimeScheduling(int policy) noexcept {
   const int base_policy = policy & ~SCHED_RESET_ON_FORK;
   if (base_policy != SCHED_FIFO && base_policy != SCHED_RR) {
@@ -59,8 +57,6 @@ size_t HostStackSizeForGuest(size_t guest_stack_size) noexcept {
     get_static_tls_info(&tls_size, &tls_alignment);
   }
 
-  // glibc places static TLS inside the requested mapping. Compensate only
-  // unusually large blocks; Melon's compatibility TLS is several MiB.
   constexpr size_t kLargeStaticTlsThreshold = 1U * 1024U * 1024U;
   if (tls_size > kLargeStaticTlsThreshold && tls_alignment != 0 &&
       (tls_alignment & (tls_alignment - 1)) == 0 &&
@@ -75,8 +71,6 @@ size_t HostStackSizeForGuest(size_t guest_stack_size) noexcept {
   return guest_stack_size;
 }
 
-// Guest pthread_attr_t buffers use the Bionic LP64 layout; they are never a
-// host pthread_attr_t, so decode the fixed fields directly.
 int GuestDetachState(const MelonBionicPthreadAttr& source) noexcept {
   return (source.flags & kMelonBionicAttrFlagDetached) != 0
              ? PTHREAD_CREATE_DETACHED
@@ -101,18 +95,12 @@ int CopySupportedThreadAttributes(const MelonBionicPthreadAttr& source,
     return result;
   }
 
-  // The compatibility surface exposes pthread_attr_setstacksize, but not
-  // pthread_attr_setstack. Copying pthread_attr_getstack's address is unsafe:
-  // glibc represents an automatically allocated stack with a synthetic
-  // address derived from its size.
   result = pthread_attr_setstacksize(
       destination, HostStackSizeForGuest(GuestStackSize(source)));
   if (result != 0) {
     return result;
   }
 
-  // Bionic applies the attribute's scheduling policy at creation whenever it
-  // differs from the normal policy.
   if (RejectRealtimeScheduling(source.sched_policy)) {
     return EPERM;
   }
@@ -141,9 +129,6 @@ int CopyRequiredThreadAttributes(const MelonBionicPthreadAttr& source,
     return result;
   }
 
-  // The retry must retain an explicitly requested guest stack. Falling back
-  // to a null/default host attr is unsafe on musl, whose default stack is much
-  // smaller than Bionic's and can be exhausted by a single libroblox frame.
   return pthread_attr_setstacksize(
       destination, HostStackSizeForGuest(GuestStackSize(source)));
 }
@@ -177,14 +162,14 @@ void* RunGuestThread(void* raw_context) noexcept {
   const ThreadStartContext values = *context;
   delete context;
 
-  InstallThreadCrashStack();  // Bionic gives every thread one, too.
+  InstallThreadCrashStack();
   if (values.initializer != nullptr) {
     values.initializer();
   }
   return values.start_routine(values.argument);
 }
 
-}  // namespace
+}
 
 void ConfigureBionicPthreadThreadInitializer(
     NativeThreadInitializer initializer) noexcept {
@@ -228,10 +213,6 @@ int CreateBionicPthread(pthread_t* thread,
     pthread_attr_destroy(&normalized_attr);
   }
 
-  // Guest attributes can encode libc-private state that the host rejects only
-  // at pthread_create(). First retry explicit attributes with only required
-  // portable semantics, preserving their requested stack exactly. A null
-  // guest attr skips directly to the host-safe stack fallback.
   if (result == EINVAL) {
     pthread_attr_t portable_attr;
     result = pthread_attr_init(&portable_attr);
@@ -247,13 +228,6 @@ int CreateBionicPthread(pthread_t* thread,
     }
   }
 
-  // Loading Android DSOs can enlarge the host's static-TLS reservation until
-  // an otherwise valid Bionic stack falls below pthread_create's effective
-  // minimum. If the exact portable retry is still rejected, grow only the
-  // stack while retaining the requested detach state. The larger of the guest
-  // request, host default, and musl-safe floor is compatible with POSIX's
-  // minimum-stack contract. Failed creates never start the routine, so this
-  // call continues to own the context through the final retry.
   if (result == EINVAL && attr != nullptr) {
     pthread_attr_t fallback_attr;
     result = pthread_attr_init(&fallback_attr);
@@ -272,7 +246,7 @@ int CreateBionicPthread(pthread_t* thread,
   return result;
 }
 
-}  // namespace melon::compat
+}
 
 extern "C" {
 
@@ -387,7 +361,7 @@ int melon_pthread_attr_getstack(const MelonBionicPthreadAttr* attr,
 }
 
 
-}  // extern "C"
+}
 
 extern "C" int melon_bionic_pthread_create(
     pthread_t* thread, const MelonBionicPthreadAttr* attr,

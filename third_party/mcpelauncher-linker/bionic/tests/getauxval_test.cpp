@@ -43,18 +43,9 @@ TEST(getauxval, unexpected_values) {
 
 TEST(getauxval, arm_has_AT_HWCAP2) {
 #if defined(__arm__)
-  // There are no known 32-bit processors that implement any of these instructions, so rather
-  // than require that OEMs backport kernel patches, let's just ignore old hardware. Strictly
-  // speaking this would be fooled by someone choosing to ship a 32-bit kernel on 64-bit hardware,
-  // but that doesn't seem very likely in 2016.
   utsname u;
   ASSERT_EQ(0, uname(&u));
   if (strcmp(u.machine, "aarch64") == 0) {
-    // If this test fails, apps that use getauxval to decide at runtime whether crypto hardware is
-    // available will incorrectly assume that it isn't, and will have really bad performance.
-    // If this test fails, ensure that you've enabled COMPAT_BINFMT_ELF in your kernel configuration.
-    // Note that 0 ("I don't support any of these things") is a legitimate response --- we need
-    // to check errno to see whether we got a "true" 0 or a "not found" 0.
     errno = 0;
     getauxval(AT_HWCAP2);
     ASSERT_EQ(0, errno) << "64-bit kernel not reporting AT_HWCAP2 to 32-bit ARM process";

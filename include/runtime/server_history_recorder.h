@@ -1,5 +1,3 @@
-// Adds each server the game joins to the server history, on a worker thread.
-// A join without its own request is a teleport and keeps no codes.
 
 #ifndef MELON_RUNTIME_SERVER_HISTORY_RECORDER_H_
 #define MELON_RUNTIME_SERVER_HISTORY_RECORDER_H_
@@ -26,9 +24,7 @@ class ServerHistoryRecorder final {
  public:
   struct Options {
     std::filesystem::path file;
-    // 0 keeps none and empties the file on Start.
     std::size_t keep = kServerHistoryDefault;
-    // Off in tests, which call NoteLog themselves.
     bool hook = true;
     std::function<std::int64_t()> now;
   };
@@ -44,7 +40,6 @@ class ServerHistoryRecorder final {
   melon::runtime::RobloxExperiencePresenceObserver observer(
       melon::runtime::RobloxExperiencePresenceObserver next);
 
-  // Called on Roblox's logging threads, so the write goes to a worker.
   void NoteLog(std::string_view message);
   void Flush();
 
@@ -76,6 +71,6 @@ class ServerHistoryRecorder final {
   std::thread worker_;
 };
 
-}  // namespace melon::session
+}
 
-#endif  // MELON_RUNTIME_SERVER_HISTORY_RECORDER_H_
+#endif

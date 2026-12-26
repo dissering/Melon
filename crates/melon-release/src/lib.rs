@@ -1,10 +1,3 @@
-//! Melon self-release parsing and signature verification.
-//! Rust port of src/update/melon_release.cc with identical semantics and
-//! error strings. The C++ header/API is unchanged; the .cc is a thin FFI
-//! wrapper. Ed25519 keys are read from the standard SubjectPublicKeyInfo
-//! PEM (`-----BEGIN PUBLIC KEY-----`, 44-byte DER) the release key ships
-//! in; anything else is rejected as a non-Ed25519 key, matching the
-//! OpenSSL EVP_PKEY_ED25519 check for the key formats Melon distributes.
 
 use std::collections::BTreeMap;
 use std::ffi::{CStr, CString};
@@ -33,8 +26,6 @@ impl MelonRelease {
 }
 
 pub fn parse_version(text: &str) -> Option<[u64; 3]> {
-    // Build metadata after '+' (the commit hash in 0.7.3+g5bb3147) does not
-    // take part in version comparisons.
     let text = text.split('+').next().unwrap_or(text);
     let mut parts = [0u64; 3];
     let mut rest = text;
@@ -123,8 +114,6 @@ pub fn parse_latest_release(body: &str) -> Result<MelonRelease, String> {
         }
     }
     let version = version.unwrap().to_string();
-    // GitHub's browser_download_url percent-encodes the tag and asset names
-    // (e.g. '+' in 0.7.3+g1234567 becomes %2B), so accept both spellings.
     let encode = |text: &str| -> String {
         text.bytes()
             .map(|b| {
@@ -171,8 +160,6 @@ pub fn parse_latest_release(body: &str) -> Result<MelonRelease, String> {
     Ok(release)
 }
 
-/// InstallKind discriminants mirror the C++ enum order:
-/// kAppImage=0, kArch=1, kDeb=2, kRpm=3, kFlatpak=4, kNix=5, kSource=6.
 pub fn asset_name_for(kind: i32, distro_version: &str, version: &str) -> Option<String> {
     match kind {
         0 => Some("Melon-x86_64.AppImage".to_string()),
@@ -213,7 +200,6 @@ pub fn parse_sums(text: &str) -> Result<BTreeMap<String, String>, String> {
     Ok(sums)
 }
 
-// --------------------------------------------------------- Ed25519 PEM --
 
 const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -246,11 +232,7 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Extract the 32-byte Ed25519 public key from a SubjectPublicKeyInfo PEM
-/// (44-byte DER: fixed prefix + raw key), as `packaging/release/
-/// melon-release.pub` ships.
 fn ed25519_key_from_pem(pem: &str) -> Option<[u8; 32]> {
-    // Ed25519 SPKI: SEQUENCE { SEQUENCE { OID 1.3.101.112 }, BIT STRING }
     const SPKI_PREFIX: [u8; 12] = [
         0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
     ];
@@ -287,7 +269,6 @@ pub fn verify_ed25519(message: &[u8], signature: &[u8], public_key_pem: &str) ->
         .map_err(|_| "the release signature does not match".to_string())
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -416,7 +397,6 @@ mod tests {
         assert_eq!(release.assets[0].size, 12345);
         assert!(release.find("Melon-x86_64.AppImage").is_some());
         assert!(release.find("nope").is_none());
-        // Draft as JSON true, prerelease as a *string* (TrueFlag semantics).
         assert_eq!(parse_latest_release(&SAMPLE.replace("\"draft\": false", "\"draft\": true")).unwrap_err(), "the latest release is not final");
         assert_eq!(parse_latest_release(&SAMPLE.replace("\"prerelease\": false", "\"prerelease\": \"yes\"")).unwrap_err(), "the latest release is not final");
         assert_eq!(parse_latest_release(&SAMPLE.replace("v0.8.0", "0.8.0")).unwrap_err(), "the latest release tag 0.8.0 is not vX.Y.Z");
@@ -464,7 +444,6 @@ mod tests {
         assert_eq!(compare_versions("1..3", "1.0.0"), None);
         assert_eq!(compare_versions("v1.2.3", "1.0.0"), None);
         assert_eq!(parse_version("0.0.0"), Some([0, 0, 0]));
-        // Build metadata (the commit hash in the version) is ignored.
         assert_eq!(parse_version("0.7.3+g5bb3147"), Some([0, 7, 3]));
         assert_eq!(compare_versions("0.8.0", "0.7.3+g5bb3147"), Some(1));
         assert_eq!(compare_versions("0.7.3+g5bb3147", "0.7.3"), Some(0));
@@ -520,7 +499,6 @@ mod tests {
 
     #[test]
     fn verify_rfc8032_vector() {
-        // RFC 8032 test vector 1: empty message.
         let pubkey = hex(b"d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a");
         let sig = hex(b"e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b");
         let mut der = vec![0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
@@ -530,7 +508,6 @@ mod tests {
         assert_eq!(verify_ed25519(b"x", &sig, &pem).unwrap_err(), "the release signature does not match");
         assert_eq!(verify_ed25519(b"", &sig[..63], &pem).unwrap_err(), "the release signature is not 64 bytes");
         assert_eq!(verify_ed25519(b"", &sig, "not a pem").unwrap_err(), "the release key is not an Ed25519 key");
-        // The shipped release key parses (from packaging/release/).
         let shipped = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAgTLCAxzYV36bH7svzc0ui2xpHh7f11OiaJfMKlbZkuw=\n-----END PUBLIC KEY-----\n";
         assert!(ed25519_key_from_pem(shipped).is_some());
         assert_eq!(verify_ed25519(b"melon v0.8.0\n", &sig, shipped).unwrap_err(), "the release signature does not match");

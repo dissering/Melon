@@ -44,13 +44,6 @@
 
 #include "../src/math_private.h"
 
-/*
- * TRUNC() is a macro that sets the trailing 27 bits in the mantissa of an
- * IEEE double variable to zero.  It must be expression-like for syntactic
- * reasons, and we implement this expression using an inline function
- * instead of a pure macro to avoid depending on the gcc feature of
- * statement-expressions.
- */
 #define	TRUNC(d)	(_b_trunc(&(d)))
 
 static __inline void
@@ -67,10 +60,7 @@ struct Double {
 	double	b;
 };
 
-/*
- * Functions internal to the math package, yet not static.
- */
 double	__exp__D(double, double);
 struct Double __log__D(double);
 
-#endif /* !_MATHIMPL_H_ */
+#endif

@@ -31,7 +31,7 @@ int socket_local_server(const char *name, int namespaceId, int type)
     return -1;
 }
 
-#else /* !_WIN32 */
+#else
 
 #include <sys/socket.h>
 #include <sys/un.h>
@@ -43,15 +43,8 @@ int socket_local_server(const char *name, int namespaceId, int type)
 
 #define LISTEN_BACKLOG 4
 
-/* Only the bottom bits are really the socket type; there are flags too. */
 #define SOCK_TYPE_MASK 0xf
 
-/**
- * Binds a pre-created socket(AF_LOCAL) 's' to 'name'
- * returns 's' on success, -1 on fail
- *
- * Does not call listen()
- */
 int socket_local_server_bind(int s, const char *name, int namespaceId)
 {
     struct sockaddr_un addr;
@@ -65,14 +58,12 @@ int socket_local_server_bind(int s, const char *name, int namespaceId)
         return -1;
     }
 
-    /* basically: if this is a filesystem path, unlink first */
 #if !defined(__linux__)
     if (1) {
 #else
     if (namespaceId == ANDROID_SOCKET_NAMESPACE_RESERVED
         || namespaceId == ANDROID_SOCKET_NAMESPACE_FILESYSTEM) {
 #endif
-        /*ignore ENOENT*/
         unlink(addr.sun_path);
     }
 
@@ -88,11 +79,6 @@ int socket_local_server_bind(int s, const char *name, int namespaceId)
 }
 
 
-/** Open a server-side UNIX domain datagram socket in the Linux non-filesystem 
- *  namespace
- *
- *  Returns fd on success, -1 on fail
- */
 
 int socket_local_server(const char *name, int namespaceId, int type)
 {
@@ -123,4 +109,4 @@ int socket_local_server(const char *name, int namespaceId, int type)
     return s;
 }
 
-#endif /* !_WIN32 */
+#endif

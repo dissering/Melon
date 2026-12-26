@@ -16,10 +16,7 @@
 
 LOCAL_PATH := $(call my-dir)
 
-# TODO(dimitry): replace with define once https://android-review.googlesource.com/247466 is reverted
-# https://github.com/google/kati/issues/83 is currently blocking it.
 
-# Move prebuilt test elf-files to $(TARGET_OUT_NATIVE_TESTS)
 bionic_tests_module := libtest_invalid-rw_load_segment.so
 include $(LOCAL_PATH)/Android.build.prebuilt.mk
 
@@ -55,9 +52,6 @@ endif
 
 ifeq ($(HOST_OS)-$(HOST_ARCH),$(filter $(HOST_OS)-$(HOST_ARCH),linux-x86 linux-x86_64))
 
-# -----------------------------------------------------------------------------
-# Compile time tests.
-# -----------------------------------------------------------------------------
 
 FORTIFY_LEVEL := 1
 include $(LOCAL_PATH)/make_fortify_compile_test.mk
@@ -65,6 +59,6 @@ include $(LOCAL_PATH)/make_fortify_compile_test.mk
 FORTIFY_LEVEL := 2
 include $(LOCAL_PATH)/make_fortify_compile_test.mk
 
-endif # linux-x86
+endif
 
 include $(call first-makefiles-under,$(LOCAL_PATH))

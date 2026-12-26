@@ -26,9 +26,6 @@
  * THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-/*
- * Float version of ccosh().  See s_ccosh.c for details.
- */
 
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/src/s_ccoshf.c 336362 2018-07-17 07:42:14Z bde $");
@@ -58,32 +55,28 @@ ccoshf(float complex z)
 	if (ix < 0x7f800000 && iy < 0x7f800000) {
 		if (iy == 0)
 			return (CMPLXF(coshf(x), x * y));
-		if (ix < 0x41100000)	/* |x| < 9: normal case */
+		if (ix < 0x41100000)
 			return (CMPLXF(coshf(x) * cosf(y), sinhf(x) * sinf(y)));
 
-		/* |x| >= 9, so cosh(x) ~= exp(|x|) */
 		if (ix < 0x42b17218) {
-			/* x < 88.7: expf(|x|) won't overflow */
 			h = expf(fabsf(x)) * 0.5F;
 			return (CMPLXF(h * cosf(y), copysignf(h, x) * sinf(y)));
 		} else if (ix < 0x4340b1e7) {
-			/* x < 192.7: scale to avoid overflow */
 			z = __ldexp_cexpf(CMPLXF(fabsf(x), y), -1);
 			return (CMPLXF(crealf(z), cimagf(z) * copysignf(1, x)));
 		} else {
-			/* x >= 192.7: the result always overflows */
 			h = huge * x;
 			return (CMPLXF(h * h * cosf(y), h * sinf(y)));
 		}
 	}
 
-	if (ix == 0)			/* && iy >= 0x7f800000 */
+	if (ix == 0)
 		return (CMPLXF(y - y, x * copysignf(0, y)));
 
-	if (iy == 0)			/* && ix >= 0x7f800000 */
+	if (iy == 0)
 		return (CMPLXF(x * x, copysignf(0, x) * y));
 
-	if (ix < 0x7f800000)		/* && iy >= 0x7f800000 */
+	if (ix < 0x7f800000)
 		return (CMPLXF(y - y, x * (y - y)));
 
 	if (ix == 0x7f800000) {

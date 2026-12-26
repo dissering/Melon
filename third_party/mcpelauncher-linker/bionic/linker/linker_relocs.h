@@ -30,12 +30,11 @@
 
 #include <elf.h>
 
-#define R_GENERIC_NONE 0 // R_*_NONE is always 0
+#define R_GENERIC_NONE 0
 
 #if defined (__aarch64__)
 
 #define R_GENERIC_JUMP_SLOT     R_AARCH64_JUMP_SLOT
-// R_AARCH64_ABS64 is classified as a static relocation but it is common in DSOs.
 #define R_GENERIC_ABSOLUTE      R_AARCH64_ABS64
 #define R_GENERIC_GLOB_DAT      R_AARCH64_GLOB_DAT
 #define R_GENERIC_RELATIVE      R_AARCH64_RELATIVE
@@ -49,7 +48,6 @@
 #elif defined (__arm__)
 
 #define R_GENERIC_JUMP_SLOT     R_ARM_JUMP_SLOT
-// R_ARM_ABS32 is classified as a static relocation but it is common in DSOs.
 #define R_GENERIC_ABSOLUTE      R_ARM_ABS32
 #define R_GENERIC_GLOB_DAT      R_ARM_GLOB_DAT
 #define R_GENERIC_RELATIVE      R_ARM_RELATIVE

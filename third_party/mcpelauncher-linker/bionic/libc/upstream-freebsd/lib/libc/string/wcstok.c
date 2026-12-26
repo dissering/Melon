@@ -50,9 +50,6 @@ wcstok(wchar_t * __restrict s, const wchar_t * __restrict delim,
 	if (s == NULL && (s = *last) == NULL)
 		return (NULL);
 
-	/*
-	 * Skip (span) leading delimiters (s += wcsspn(s, delim), sort of).
-	 */
 cont:
 	c = *s++;
 	for (spanp = delim; (sc = *spanp++) != L'\0';) {
@@ -60,16 +57,12 @@ cont:
 			goto cont;
 	}
 
-	if (c == L'\0') {	/* no non-delimiter characters */
+	if (c == L'\0') {
 		*last = NULL;
 		return (NULL);
 	}
 	tok = s - 1;
 
-	/*
-	 * Scan token (scan for delimiters: s += wcscspn(s, delim), sort of).
-	 * Note that delim must have one NUL; we stop if we see that, too.
-	 */
 	for (;;) {
 		c = *s++;
 		spanp = delim;
@@ -84,5 +77,4 @@ cont:
 			}
 		} while (sc != L'\0');
 	}
-	/* NOTREACHED */
 }

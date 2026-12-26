@@ -25,7 +25,6 @@ static ssize_t g_result;
 static int g_errno;
 
 static void preinit_ctor() {
-  // Can we make a system call?
   g_result = write(-1, "", 1);
   g_errno = errno;
 }
@@ -33,7 +32,6 @@ static void preinit_ctor() {
 __attribute__((section(".preinit_array"), used)) void (*preinit_ctor_p)(void) = preinit_ctor;
 
 int main() {
-  // Did we get the expected failure?
   CHECK(g_result == -1);
   CHECK(g_errno == EBADF);
   return 0;

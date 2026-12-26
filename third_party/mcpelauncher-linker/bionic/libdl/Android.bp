@@ -1,6 +1,3 @@
-//
-// libdl
-//
 cc_library_static {
     name: "libdl_static",
     defaults: ["linux_bionic_supported"],
@@ -20,7 +17,6 @@ cc_library_static {
         "-Werror",
     ],
 
-    // For private/CFIShadow.h.
     include_dirs: ["bionic/libc"],
 
     stl: "none",
@@ -40,14 +36,6 @@ cc_library {
 
     defaults: ["linux_bionic_supported"],
 
-    // NOTE: --exclude-libs=libgcc.a makes sure that any symbols libdl.so pulls from
-    // libgcc.a are made static to libdl.so.  This in turn ensures that libraries that
-    // a) pull symbols from libgcc.a and b) depend on libdl.so will not rely on libdl.so
-    // to provide those symbols, but will instead pull them from libgcc.a.  Specifically,
-    // we use this property to make sure libc.so has its own copy of the code from
-    // libgcc.a it uses.
-    //
-    // DO NOT REMOVE --exclude-libs!
 
     ldflags: [
         "-Wl,--exclude-libs=libgcc.a",
@@ -58,7 +46,6 @@ cc_library {
         "-Wl,--exclude-libs=libclang_rt.builtins-x86_64-android.a",
     ],
 
-    // for x86, exclude libgcc_eh.a for the same reasons as above
     arch: {
         arm: {
             version_script: ":libdl.arm.map",
@@ -98,11 +85,8 @@ cc_library {
     nocrt: true,
     system_shared_libs: [],
 
-    // Opt out of native_coverage when opting out of system_shared_libs
     native_coverage: false,
 
-    // This is placeholder library the actual implementation is (currently)
-    // provided by the linker.
     shared_libs: ["ld-android"],
 
     sanitize: {
@@ -128,14 +112,6 @@ cc_library {
     recovery_available: true,
     native_bridge_supported: true,
 
-    // NOTE: --exclude-libs=libgcc.a makes sure that any symbols libdl.so pulls from
-    // libgcc.a are made static to libdl.so.  This in turn ensures that libraries that
-    // a) pull symbols from libgcc.a and b) depend on libdl.so will not rely on libdl.so
-    // to provide those symbols, but will instead pull them from libgcc.a.  Specifically,
-    // we use this property to make sure libc.so has its own copy of the code from
-    // libgcc.a it uses.
-    //
-    // DO NOT REMOVE --exclude-libs!
 
     ldflags: [
         "-Wl,--exclude-libs=libgcc.a",
@@ -146,7 +122,6 @@ cc_library {
         "-Wl,--exclude-libs=libclang_rt.builtins-x86_64-android.a",
     ],
 
-    // for x86, exclude libgcc_eh.a for the same reasons as above
     arch: {
         x86: {
             ldflags: [
@@ -173,11 +148,8 @@ cc_library {
     nocrt: true,
     system_shared_libs: [],
 
-    // Opt out of native_coverage when opting out of system_shared_libs
     native_coverage: false,
 
-    // This is placeholder library the actual implementation is (currently)
-    // provided by the linker.
     shared_libs: ["ld-android"],
 
     sanitize: {

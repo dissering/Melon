@@ -20,7 +20,6 @@
 #include <limits>
 #include <sstream>
 
-// TODO: move this test to libcxx.
 
 template <typename T>
 static void CheckOverflow(T expected, const char* value, bool should_overflow) {
@@ -29,14 +28,12 @@ static void CheckOverflow(T expected, const char* value, bool should_overflow) {
   ss >> result;
   EXPECT_FALSE(ss.bad()) << value << ' ' << int64_t(result);
   EXPECT_EQ(should_overflow, ss.fail()) << value << ' ' << int64_t(result);
-  if (!should_overflow) { // glibc writes garbage on overflow.
+  if (!should_overflow) {
     ASSERT_EQ(expected, result) << value;
   }
 }
 
 TEST(sstream, __get_integer_overflow_8) {
-  // The usual byte/char confusion means that operator>> on 8-bit types is used
-  // for chars, so there's no possibility of overflow.
 }
 
 TEST(sstream, __get_integer_overflow_16) {

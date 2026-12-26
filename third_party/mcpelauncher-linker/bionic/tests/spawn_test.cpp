@@ -26,7 +26,6 @@
 #include <android-base/file.h>
 #include <android-base/strings.h>
 
-// Old versions of glibc didn't have POSIX_SPAWN_SETSID.
 #if __GLIBC__
 # if !defined(POSIX_SPAWN_SETSID)
 #  define POSIX_SPAWN_SETSID 0
@@ -237,7 +236,6 @@ TEST(spawn, posix_spawn_file_actions) {
   ASSERT_EQ(0, posix_spawn_file_actions_addclose(&fa, fds[0]));
   ASSERT_EQ(0, posix_spawn_file_actions_adddup2(&fa, fds[1], 1));
   ASSERT_EQ(0, posix_spawn_file_actions_addclose(&fa, fds[1]));
-  // Check that close(2) failures are ignored by closing the same fd again.
   ASSERT_EQ(0, posix_spawn_file_actions_addclose(&fa, fds[1]));
   ASSERT_EQ(0, posix_spawn_file_actions_addopen(&fa, 56, "/proc/version", O_RDONLY, 0));
 
@@ -254,8 +252,6 @@ TEST(spawn, posix_spawn_file_actions) {
 
   AssertChildExited(pid, 0);
 
-  // We'll know the dup2 worked if we see any ls(1) output in our pipe.
-  // The open we can check manually...
   bool open_to_fd_56_worked = false;
   for (const auto& line : android::base::Split(content, "\n")) {
     if (line.find(" 56 -> /proc/version") != std::string::npos) open_to_fd_56_worked = true;
@@ -371,13 +367,11 @@ TEST(spawn, posix_spawn_POSIX_SPAWN_SETPGROUP_set) {
   ProcStat ps = {};
   GetChildStat(&sa, &ps);
   ASSERT_NE(parent_pgrp, ps.pgrp);
-  // Setting pgid 0 means "the same as the caller's pid".
   ASSERT_EQ(ps.pid, ps.pgrp);
   ASSERT_EQ(0, posix_spawnattr_destroy(&sa));
 }
 
 TEST(spawn, posix_spawn_POSIX_SPAWN_SETSIGMASK) {
-  // Block SIGBUS in the parent...
   sigset_t just_SIGBUS;
   sigemptyset(&just_SIGBUS);
   sigaddset(&just_SIGBUS, SIGBUS);
@@ -386,18 +380,15 @@ TEST(spawn, posix_spawn_POSIX_SPAWN_SETSIGMASK) {
   posix_spawnattr_t sa;
   ASSERT_EQ(0, posix_spawnattr_init(&sa));
 
-  // Ask for only SIGALRM to be blocked in the child...
   sigset_t just_SIGALRM;
   sigemptyset(&just_SIGALRM);
   sigaddset(&just_SIGALRM, SIGALRM);
   ASSERT_EQ(0, posix_spawnattr_setsigmask(&sa, &just_SIGALRM));
   ASSERT_EQ(0, posix_spawnattr_setflags(&sa, POSIX_SPAWN_SETSIGMASK));
 
-  // Check that's what happens...
   ProcStatus ps = {};
   GetChildStatus(&sa, &ps);
 
-  // TIMER_SIGNAL should also be blocked.
   uint64_t expected_blocked = 0;
   SignalSetAdd(&expected_blocked, SIGALRM);
   SignalSetAdd(&expected_blocked, __SIGRTMIN + 0);
@@ -409,14 +400,12 @@ TEST(spawn, posix_spawn_POSIX_SPAWN_SETSIGMASK) {
 }
 
 TEST(spawn, posix_spawn_POSIX_SPAWN_SETSIGDEF) {
-  // Ignore SIGALRM and SIGCONT in the parent...
   ASSERT_NE(SIG_ERR, signal(SIGALRM, SIG_IGN));
   ASSERT_NE(SIG_ERR, signal(SIGCONT, SIG_IGN));
 
   posix_spawnattr_t sa;
   ASSERT_EQ(0, posix_spawnattr_init(&sa));
 
-  // Ask for SIGALRM to be defaulted in the child...
   sigset_t just_SIGALRM;
   sigemptyset(&just_SIGALRM);
   sigaddset(&just_SIGALRM, SIGALRM);
@@ -424,11 +413,9 @@ TEST(spawn, posix_spawn_POSIX_SPAWN_SETSIGDEF) {
   ASSERT_EQ(0, posix_spawnattr_setsigdefault(&sa, &just_SIGALRM));
   ASSERT_EQ(0, posix_spawnattr_setflags(&sa, POSIX_SPAWN_SETSIGDEF));
 
-  // Check that's what happens...
   ProcStatus ps = {};
   GetChildStatus(&sa, &ps);
 
-  // TIMER_SIGNAL should be blocked.
   uint64_t expected_blocked = 0;
   SignalSetAdd(&expected_blocked, __SIGRTMIN + 0);
   EXPECT_EQ(expected_blocked, ps.sigblk);
@@ -441,8 +428,6 @@ TEST(spawn, posix_spawn_POSIX_SPAWN_SETSIGDEF) {
 }
 
 TEST(spawn, signal_stress) {
-  // Ensure that posix_spawn doesn't restore the caller's signal mask in the
-  // child without first defaulting any caught signals (http://b/68707996).
   static pid_t parent = getpid();
 
   setpgid(0, 0);
@@ -459,8 +444,6 @@ TEST(spawn, signal_stress) {
     _exit(99);
   }
 
-  // We test both with and without attributes, because they used to be
-  // different codepaths. We also test with an empty `sigdefault` set.
   posix_spawnattr_t attr1;
   posix_spawnattr_init(&attr1);
 
@@ -472,8 +455,6 @@ TEST(spawn, signal_stress) {
 
   posix_spawnattr_t* attrs[] = { nullptr, &attr1, &attr2 };
 
-  // We use a real-time signal because that's a tricky case for LP32
-  // because our sigset_t was too small.
   ScopedSignalHandler ssh(SIGRTMIN, [](int) { ASSERT_EQ(getpid(), parent); });
 
   const size_t pid_count = 128;

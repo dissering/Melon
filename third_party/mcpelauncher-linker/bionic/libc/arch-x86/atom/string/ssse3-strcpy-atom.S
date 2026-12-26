@@ -108,14 +108,6 @@ name:	\
 # define STR2  STR1+4
 # define LEN  STR2+4
 
-/* In this code following instructions are used for copying:
-	movb	- 1 byte
-	movw	- 2 byte
-	movl	- 4 byte
-	movlpd	- 8 byte
-	movaps	- 16 byte - requires 16 byte alignment
-	of	sourse and destination adresses.
-*/
 
 .text
 ENTRY (STRCPY)
@@ -186,7 +178,6 @@ ENTRY (STRCPY)
 	sub	$16, %ebx
 	and	$0xf, %esi
 
-/* add 16 bytes ecx_offset to ebx */
 
 	add	%esi, %ebx
 #endif
@@ -230,7 +221,6 @@ L(ContinueCopy):
 	and	$0xf, %eax
 	mov	$0, %esi
 
-/* case: ecx_offset == edx_offset */
 
 	jz	L(Align16Both)
 
@@ -2803,7 +2793,7 @@ L(FillFrom1To16Bytes):
 	jl	L(Fill1)
 	je	L(Fill2)
 	jg	L(Fill3)
-L(FillMore8):	/* but less than 16 */
+L(FillMore8):
 	cmp	$12, %ebx
 	je	L(Fill12)
 	jl	L(FillLess12)
@@ -2811,12 +2801,12 @@ L(FillMore8):	/* but less than 16 */
 	jl	L(Fill13)
 	je	L(Fill14)
 	jg	L(Fill15)
-L(FillMore4):	/* but less than 8 */
+L(FillMore4):
 	cmp	$6, %ebx
 	jl	L(Fill5)
 	je	L(Fill6)
 	jg	L(Fill7)
-L(FillLess12):	/* but more than 8 */
+L(FillLess12):
 	cmp	$10, %ebx
 	jl	L(Fill9)
 	je	L(Fill10)
@@ -3205,7 +3195,6 @@ L(Aligned64LeaveCase2):
 	lea	-16(%ebx), %ebx
 	jmp	L(CopyFrom1To16BytesCase2)
 
-/*--------------------------------------------------*/
 	.p2align 4
 L(StrncpyExit1Case2OrCase3):
 	movlpd	(%ecx), %xmm0

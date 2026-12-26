@@ -29,4 +29,4 @@ void backtrace_fake_add(const std::vector<uintptr_t>& ips);
 void BacktraceUnwindFakeClearAll();
 void BacktraceUnwindFake(const std::vector<unwindstack::LocalFrameData>& frames);
 
-#endif // MALLOC_DEBUG_TESTS_BACKTRACE_FAKE_H
+#endif

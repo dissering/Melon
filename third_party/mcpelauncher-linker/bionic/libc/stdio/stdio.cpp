@@ -1,4 +1,3 @@
-/*	$OpenBSD: findfp.c,v 1.15 2013/12/17 16:33:27 deraadt Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -60,7 +59,7 @@
 #define ALIGNBYTES (sizeof(uintptr_t) - 1)
 #define ALIGN(p) (((uintptr_t)(p) + ALIGNBYTES) &~ ALIGNBYTES)
 
-#define	NDYNAMIC 10		/* add ten more whenever necessary */
+#define	NDYNAMIC 10
 
 #define PRINTF_IMPL(expr) \
     va_list ap; \
@@ -92,8 +91,6 @@ static struct __sfileext __sFext[3] = {
      ._popen_pid = 0},
 };
 
-// __sF is exported for backwards compatibility. Until M, we didn't have symbols
-// for stdin/stdout/stderr; they were macros accessing __sF.
 FILE __sF[3] = {
     MAKE_STD_STREAM(__SRD, STDIN_FILENO),
     MAKE_STD_STREAM(__SWR, STDOUT_FILENO),
@@ -107,9 +104,6 @@ FILE* stderr = &__sF[2];
 static pthread_mutex_t __stdio_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 static uint64_t __get_file_tag(FILE* fp) {
-  // Don't use a tag for the standard streams.
-  // They don't really own their file descriptors, because the values are well-known, and you're
-  // allowed to do things like `close(STDIN_FILENO); open("foo", O_RDONLY)` when single-threaded.
   if (fp == stdin || fp == stderr || fp == stdout) {
     return 0;
   }
@@ -160,9 +154,6 @@ static inline void free_fgetln_buffer(FILE* fp) {
   }
 }
 
-/*
- * Find a free FILE for fopen et al.
- */
 FILE* __sfp(void) {
 	FILE *fp;
 	int n;
@@ -175,7 +166,6 @@ FILE* __sfp(void) {
 				goto found;
 	}
 
-	/* release lock while mallocing */
 	pthread_mutex_unlock(&__stdio_mutex);
 	if ((g = moreglue(NDYNAMIC)) == nullptr) return nullptr;
 	pthread_mutex_lock(&__stdio_mutex);
@@ -183,25 +173,23 @@ FILE* __sfp(void) {
 	lastglue = g;
 	fp = g->iobs;
 found:
-	fp->_flags = 1;		/* reserve this slot; caller sets real flags */
+	fp->_flags = 1;
 	pthread_mutex_unlock(&__stdio_mutex);
-	fp->_p = nullptr;		/* no current pointer */
-	fp->_w = 0;		/* nothing to read or write */
+	fp->_p = nullptr;
+	fp->_w = 0;
 	fp->_r = 0;
-	fp->_bf._base = nullptr;	/* no buffer */
+	fp->_bf._base = nullptr;
 	fp->_bf._size = 0;
-	fp->_lbfsize = 0;	/* not line buffered */
-	fp->_file = -1;		/* no file */
+	fp->_lbfsize = 0;
+	fp->_file = -1;
 
-	fp->_lb._base = nullptr;	/* no line buffer */
+	fp->_lb._base = nullptr;
 	fp->_lb._size = 0;
 
 	memset(_EXT(fp), 0, sizeof(struct __sfileext));
 	_FLOCK(fp) = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 	_EXT(fp)->_caller_handles_locking = false;
 
-	// Caller sets cookie, _read/_write etc.
-	// We explicitly clear _seek and _seek64 to prevent subtle bugs.
 	fp->_seek = nullptr;
 	_EXT(fp)->_seek64 = nullptr;
 
@@ -222,7 +210,6 @@ int _fwalk(int (*callback)(FILE*)) {
 }
 
 extern "C" __LIBC_HIDDEN__ void __libc_stdio_cleanup(void) {
-  // Equivalent to fflush(nullptr), but without all the locking since we're shutting down anyway.
   _fwalk(__sflush);
 }
 
@@ -265,7 +252,6 @@ FILE* fopen(const char* file, const char* mode) {
     return nullptr;
   }
 
-  // For append mode, even though we use O_APPEND, we need to seek to the end now.
   if ((mode_flags & O_APPEND) != 0) __sseek64(fp, 0, SEEK_END);
   return fp;
 }
@@ -276,7 +262,6 @@ FILE* fdopen(int fd, const char* mode) {
   int flags = __sflags(mode, &mode_flags);
   if (flags == 0) return nullptr;
 
-  // Make sure the mode the user wants is a subset of the actual mode.
   int fd_flags = fcntl(fd, F_GETFL, 0);
   if (fd_flags == -1) return nullptr;
   int tmp = fd_flags & O_ACCMODE;
@@ -285,13 +270,10 @@ FILE* fdopen(int fd, const char* mode) {
     return nullptr;
   }
 
-  // Make sure O_APPEND is set on the underlying fd if our mode has 'a'.
-  // POSIX says we just take the current offset of the underlying fd.
   if ((mode_flags & O_APPEND) && !(fd_flags & O_APPEND)) {
     if (fcntl(fd, F_SETFL, fd_flags | O_APPEND) == -1) return nullptr;
   }
 
-  // Make sure O_CLOEXEC is set on the underlying fd if our mode has 'e'.
   if ((mode_flags & O_CLOEXEC) && !((tmp = fcntl(fd, F_GETFD)) & FD_CLOEXEC)) {
     fcntl(fd, F_SETFD, tmp | FD_CLOEXEC);
   }
@@ -299,10 +281,6 @@ FILE* fdopen(int fd, const char* mode) {
   return __fopen(fd, flags);
 }
 
-// Re-direct an existing, open (probably) file to some other file.
-// ANSI is written such that the original file gets closed if at
-// all possible, no matter what.
-// TODO: rewrite this mess completely.
 FILE* freopen(const char* file, const char* mode, FILE* fp) {
   CHECK_FP(fp);
   int mode_flags;
@@ -314,22 +292,14 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
 
   ScopedFileLock sfl(fp);
 
-  // There are actually programs that depend on being able to "freopen"
-  // descriptors that weren't originally open.  Keep this from breaking.
-  // Remember whether the stream was open to begin with, and which file
-  // descriptor (if any) was associated with it.  If it was attached to
-  // a descriptor, defer closing it; freopen("/dev/stdin", "r", stdin)
-  // should work.  This is unnecessary if it was not a Unix file.
   int isopen, wantfd;
   if (fp->_flags == 0) {
-    fp->_flags = __SEOF; // Hold on to it.
+    fp->_flags = __SEOF;
     isopen = 0;
     wantfd = -1;
   } else {
-    // Flush the stream; ANSI doesn't require this.
     if (fp->_flags & __SWR) __sflush(fp);
 
-    // If close is null, closing is a no-op, hence pointless.
     isopen = (fp->_close != nullptr);
     if ((wantfd = fp->_file) < 0 && isopen) {
         (*fp->_close)(fp->_cookie);
@@ -337,10 +307,8 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
     }
   }
 
-  // Get a new descriptor to refer to the new file.
   int fd = open(file, mode_flags, DEFFILEMODE);
   if (fd < 0 && isopen) {
-    // If out of fd's close the old one and try again.
     if (errno == ENFILE || errno == EMFILE) {
       (*fp->_close)(fp->_cookie);
       isopen = 0;
@@ -350,9 +318,6 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
 
   int sverrno = errno;
 
-  // Finish closing fp.  Even if the open succeeded above, we cannot
-  // keep fp->_base: it may be the wrong size.  This loses the effect
-  // of any setbuffer calls, but stdio has always done this before.
   if (isopen && fd != wantfd) (*fp->_close)(fp->_cookie);
   if (fp->_flags & __SMBF) free(fp->_bf._base);
   fp->_w = 0;
@@ -367,15 +332,12 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
   free_fgetln_buffer(fp);
   fp->_lb._size = 0;
 
-  if (fd < 0) { // Did not get it after all.
-    fp->_flags = 0; // Release.
-    errno = sverrno; // Restore errno in case _close clobbered it.
+  if (fd < 0) {
+    fp->_flags = 0;
+    errno = sverrno;
     return nullptr;
   }
 
-  // If reopening something that was open before on a real file, try
-  // to maintain the descriptor.  Various C library routines (perror)
-  // assume stderr is always fd STDERR_FILENO, even if being freopen'd.
   if (wantfd >= 0 && fd != wantfd) {
     if (dup3(fd, wantfd, mode_flags & O_CLOEXEC) >= 0) {
       close(fd);
@@ -383,9 +345,8 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
     }
   }
 
-  // _file is only a short.
   if (fd > SHRT_MAX) {
-      fp->_flags = 0; // Release.
+      fp->_flags = 0;
       errno = EMFILE;
       return nullptr;
   }
@@ -399,7 +360,6 @@ FILE* freopen(const char* file, const char* mode, FILE* fp) {
   fp->_close = __sclose;
   _EXT(fp)->_seek64 = __sseek64;
 
-  // For append mode, even though we use O_APPEND, we need to seek to the end now.
   if ((mode_flags & O_APPEND) != 0) __sseek64(fp, 0, SEEK_END);
   return fp;
 }
@@ -407,7 +367,6 @@ __strong_alias(freopen64, freopen);
 
 static int __FILE_close(FILE* fp) {
   if (fp->_flags == 0) {
-    // Already freed!
     errno = EBADF;
     return EOF;
   }
@@ -422,7 +381,6 @@ static int __FILE_close(FILE* fp) {
   if (HASUB(fp)) FREEUB(fp);
   free_fgetln_buffer(fp);
 
-  // If we were created by popen(3), wait for the child.
   pid_t pid = _EXT(fp)->_popen_pid;
   if (pid > 0) {
     int status;
@@ -432,11 +390,9 @@ static int __FILE_close(FILE* fp) {
   }
   _EXT(fp)->_popen_pid = 0;
 
-  // Poison this FILE so accesses after fclose will be obvious.
   fp->_file = -1;
   fp->_r = fp->_w = 0;
 
-  // Release this FILE for reuse.
   fp->_flags = 0;
   return r;
 }
@@ -496,15 +452,11 @@ int ferror(FILE* fp) {
 }
 
 int __sflush(FILE* fp) {
-  // Flushing a read-only file is a no-op.
   if ((fp->_flags & __SWR) == 0) return 0;
 
-  // Flushing a file without a buffer is a no-op.
   unsigned char* p = fp->_bf._base;
   if (p == nullptr) return 0;
 
-  // Set these immediately to avoid problems with longjmp and to allow
-  // exchange buffering (via setvbuf) in user write function.
   int n = fp->_p - p;
   fp->_p = p;
   fp->_w = (fp->_flags & (__SLBF|__SNBF)) ? 0 : fp->_bf._size;
@@ -551,13 +503,11 @@ int __sclose(void* cookie) {
 }
 
 static off64_t __seek_unlocked(FILE* fp, off64_t offset, int whence) {
-  // Use `_seek64` if set, but fall back to `_seek`.
   if (_EXT(fp)->_seek64 != nullptr) {
     return (*_EXT(fp)->_seek64)(fp->_cookie, offset, whence);
   } else if (fp->_seek != nullptr) {
     off64_t result = (*fp->_seek)(fp->_cookie, offset, whence);
 #if !defined(__LP64__)
-    // Avoid sign extension if off64_t is larger than off_t.
     if (result != -1) result &= 0xffffffff;
 #endif
     return result;
@@ -568,8 +518,7 @@ static off64_t __seek_unlocked(FILE* fp, off64_t offset, int whence) {
 }
 
 static off64_t __ftello64_unlocked(FILE* fp) {
-  // Find offset of underlying I/O object, then adjust for buffered bytes.
-  __sflush(fp);  // May adjust seek offset on append stream.
+  __sflush(fp);
 
   off64_t result = __seek_unlocked(fp, 0, SEEK_CUR);
   if (result == -1) {
@@ -577,15 +526,9 @@ static off64_t __ftello64_unlocked(FILE* fp) {
   }
 
   if (fp->_flags & __SRD) {
-    // Reading.  Any unread characters (including
-    // those from ungetc) cause the position to be
-    // smaller than that in the underlying object.
     result -= fp->_r;
     if (HASUB(fp)) result -= fp->_ur;
   } else if (fp->_flags & __SWR && fp->_p != nullptr) {
-    // Writing.  Any buffered characters cause the
-    // position to be greater than that in the
-    // underlying object.
     result += fp->_p - fp->_bf._base;
   }
   return result;
@@ -594,8 +537,6 @@ static off64_t __ftello64_unlocked(FILE* fp) {
 int __fseeko64(FILE* fp, off64_t offset, int whence, int off_t_bits) {
   ScopedFileLock sfl(fp);
 
-  // Change any SEEK_CUR to SEEK_SET, and check `whence` argument.
-  // After this, whence is either SEEK_SET or SEEK_END.
   if (whence == SEEK_CUR) {
     fpos64_t current_offset = __ftello64_unlocked(fp);
     if (current_offset == -1) {
@@ -608,7 +549,6 @@ int __fseeko64(FILE* fp, off64_t offset, int whence, int off_t_bits) {
     return -1;
   }
 
-  // If our caller has a 32-bit interface, refuse to go past a 32-bit file offset.
   if (off_t_bits == 32 && offset > LONG_MAX) {
     errno = EOVERFLOW;
     return -1;
@@ -616,16 +556,13 @@ int __fseeko64(FILE* fp, off64_t offset, int whence, int off_t_bits) {
 
   if (fp->_bf._base == nullptr) __smakebuf(fp);
 
-  // Flush unwritten data and attempt the seek.
   if (__sflush(fp) || __seek_unlocked(fp, offset, whence) == -1) {
     return -1;
   }
 
-  // Success: clear EOF indicator and discard ungetc() data.
   if (HASUB(fp)) FREEUB(fp);
   fp->_p = fp->_bf._base;
   fp->_r = 0;
-  /* fp->_w = 0; */	/* unnecessary (I think...) */
   fp->_flags &= ~__SEOF;
   return 0;
 }
@@ -703,7 +640,7 @@ static FILE* __funopen(const void* cookie,
   }
 
   fp->_file = -1;
-  fp->_cookie = const_cast<void*>(cookie); // The funopen(3) API is incoherent.
+  fp->_cookie = const_cast<void*>(cookie);
   fp->_read = read_fn;
   fp->_write = write_fn;
   fp->_close = close_fn;
@@ -768,10 +705,6 @@ char* fgets(char* buf, int n, FILE* fp) {
   return fgets_unlocked(buf, n, fp);
 }
 
-// Reads at most n-1 characters from the given file.
-// Stops when a newline has been read, or the count runs out.
-// Returns first argument, or nullptr if no characters were read.
-// Does not return nullptr if n == 1.
 char* fgets_unlocked(char* buf, int n, FILE* fp) {
   if (n <= 0) {
     errno = EINVAL;
@@ -781,12 +714,10 @@ char* fgets_unlocked(char* buf, int n, FILE* fp) {
   _SET_ORIENTATION(fp, -1);
 
   char* s = buf;
-  n--; // Leave space for NUL.
+  n--;
   while (n != 0) {
-    // If the buffer is empty, refill it.
     if (fp->_r <= 0) {
       if (__srefill(fp)) {
-        // EOF/error: stop with partial or no line.
         if (s == buf) return nullptr;
         break;
       }
@@ -794,9 +725,6 @@ char* fgets_unlocked(char* buf, int n, FILE* fp) {
     size_t len = fp->_r;
     unsigned char* p = fp->_p;
 
-    // Scan through at most n bytes of the current buffer,
-    // looking for '\n'.  If found, copy up to and including
-    // newline, and stop.  Otherwise, copy entire chunk and loop.
     if (len > static_cast<size_t>(n)) len = n;
     unsigned char* t = static_cast<unsigned char*>(memchr(p, '\n', len));
     if (t != nullptr) {
@@ -1020,12 +948,10 @@ int vscanf(const char* fmt, va_list ap) {
 }
 
 int vsnprintf(char* s, size_t n, const char* fmt, va_list ap) {
-  // stdio internals use int rather than size_t.
   static_assert(INT_MAX <= SSIZE_MAX, "SSIZE_MAX too large to fit in int");
 
   __check_count("vsnprintf", "size", n);
 
-  // Stdio internals do not deal correctly with zero length buffer.
   char dummy;
   if (n == 0) {
     s = &dummy;
@@ -1105,16 +1031,13 @@ size_t fread_unlocked(void* buf, size_t size, size_t count, FILE* fp) {
 
   _SET_ORIENTATION(fp, -1);
 
-  // TODO: how can this ever happen?!
   if (fp->_r < 0) fp->_r = 0;
 
-  // Ensure _bf._size is valid.
   if (fp->_bf._base == nullptr) __smakebuf(fp);
 
   char* dst = static_cast<char*>(buf);
 
   while (total > 0) {
-    // Copy data out of the buffer.
     size_t buffered_bytes = MIN(static_cast<size_t>(fp->_r), total);
     memcpy(dst, fp->_p, buffered_bytes);
     fp->_p += buffered_bytes;
@@ -1122,17 +1045,13 @@ size_t fread_unlocked(void* buf, size_t size, size_t count, FILE* fp) {
     dst += buffered_bytes;
     total -= buffered_bytes;
 
-    // Are we done?
     if (total == 0) goto out;
 
-    // Do we have so much more to read that we should avoid copying it through the buffer?
     if (total > static_cast<size_t>(fp->_bf._size)) break;
 
-    // Less than a buffer to go, so refill the buffer and go around the loop again.
     if (__srefill(fp)) goto out;
   }
 
-  // Read directly into the caller's buffer.
   while (total > 0) {
     ssize_t bytes_read = (*fp->_read)(fp->_cookie, dst, total);
     if (bytes_read <= 0) {
@@ -1170,8 +1089,6 @@ size_t fwrite_unlocked(const void* buf, size_t size, size_t count, FILE* fp) {
 
   _SET_ORIENTATION(fp, -1);
 
-  // The usual case is success (__sfvwrite returns 0); skip the divide if this happens,
-  // since divides are generally slow.
   return (__sfvwrite(fp, &uio) == 0) ? count : ((n - uio.uio_resid) / size);
 }
 
@@ -1183,7 +1100,6 @@ static FILE* __popen_fail(int fds[2]) {
 }
 
 FILE* popen(const char* cmd, const char* mode) {
-  // Was the request for a socketpair or just a pipe?
   int fds[2];
   bool bidirectional = false;
   if (strchr(mode, '+') != nullptr) {
@@ -1195,7 +1111,6 @@ FILE* popen(const char* cmd, const char* mode) {
     mode = strrchr(mode, 'r') ? "r" : "w";
   }
 
-  // If the parent wants to read, the child's fd needs to be stdout.
   int parent, child, desired_child_fd;
   if (*mode == 'r') {
     parent = 0;
@@ -1207,7 +1122,6 @@ FILE* popen(const char* cmd, const char* mode) {
     desired_child_fd = STDIN_FILENO;
   }
 
-  // Ensure that the child fd isn't the desired child fd.
   if (fds[child] == desired_child_fd) {
     int new_fd = fcntl(fds[child], F_DUPFD_CLOEXEC, 0);
     if (new_fd == -1) return __popen_fail(fds);
@@ -1220,7 +1134,6 @@ FILE* popen(const char* cmd, const char* mode) {
 
   if (pid == 0) {
     close(fds[parent]);
-    // dup2 so that the child fd isn't closed on exec.
     if (dup2(fds[child], desired_child_fd) == -1) _exit(127);
     close(fds[child]);
     if (bidirectional) dup2(STDOUT_FILENO, STDIN_FILENO);

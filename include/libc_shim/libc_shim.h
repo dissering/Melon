@@ -27,30 +27,16 @@ struct HostCaBundleResolution {
   bool ok() const { return status == HostCaBundleStatus::kReady; }
 };
 
-// Selects the allocator used by libc APIs whose POSIX contract returns an
-// owned buffer. This keeps allocations on the same side of the host/guest ABI
-// boundary as the caller that will later free them.
 void ConfigureGuestAllocator(GuestAllocator allocator) noexcept;
 
-// Must run before loading the target library so its Bionic imports resolve to
-// these shims.
 void Install();
 
-// Resolves the host TLS trust bundle without weakening certificate
-// verification. MELON_CA_BUNDLE, when present, is authoritative and must
-// name a readable, non-empty, absolute regular file; an invalid override never
-// falls back to a system path.
 HostCaBundleResolution ResolveHostCaBundle();
 
-// Resolves and registers exact Android CA-file aliases. The aliases are more
-// specific than the application data prefix and therefore retain the existing
-// longest-prefix path semantics for every other application path.
 HostCaBundleResolution ConfigureHostCaBundlePathMappings();
 
 const char* HostCaBundleStatusName(HostCaBundleStatus status);
 
-// Applies the longest matching Android-to-host path prefix. Unmapped paths are
-// returned unchanged.
 std::string TranslatePath(const std::string& android_path);
 
 void RegisterPathMapping(const std::string& android_prefix,
@@ -58,7 +44,7 @@ void RegisterPathMapping(const std::string& android_prefix,
 
 void ClearPathMappings();
 
-}  // namespace libc_shim
+}
 
 extern "C" {
 int melon_open(const char* path, int flags, ...);
@@ -80,4 +66,4 @@ ssize_t melon___readlink_chk(const char* path, char* buf, size_t len,
                                 size_t buf_len);
 }
 
-#endif  // MELON_LIBC_SHIM_LIBC_SHIM_H_
+#endif

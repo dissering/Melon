@@ -95,98 +95,26 @@ int execvpe(const char* __file, char* const* __argv, char* const* __envp) __INTR
 int execve(const char* __file, char* const* __argv, char* const* __envp);
 int execl(const char* __path, const char* __arg0, ...) __attribute__((__sentinel__));
 int execlp(const char* __file, const char* __arg0, ...) __attribute__((__sentinel__));
-int execle(const char* __path, const char* __arg0, ... /*,  char* const* __envp */)
+int execle(const char* __path, const char* __arg0, ...  )
     __attribute__((__sentinel__(1)));
 int fexecve(int __fd, char* const* __argv, char* const* __envp) __INTRODUCED_IN(28);
 
 int nice(int __incr);
 
-/**
- * [setegid(2)](http://man7.org/linux/man-pages/man2/setegid.2.html) sets
- * the effective group ID.
- *
- * On Android, this function only affects the calling thread, not all threads
- * in the process.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int setegid(gid_t __gid);
 
-/**
- * [seteuid(2)](http://man7.org/linux/man-pages/man2/seteuid.2.html) sets
- * the effective user ID.
- *
- * On Android, this function only affects the calling thread, not all threads
- * in the process.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int seteuid(uid_t __uid);
 
-/**
- * [setgid(2)](http://man7.org/linux/man-pages/man2/setgid.2.html) sets
- * the group ID.
- *
- * On Android, this function only affects the calling thread, not all threads
- * in the process.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int setgid(gid_t __gid);
 
-/**
- * [setregid(2)](http://man7.org/linux/man-pages/man2/setregid.2.html) sets
- * the real and effective group IDs (use -1 to leave an ID unchanged).
- *
- * On Android, this function only affects the calling thread, not all threads
- * in the process.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int setregid(gid_t __rgid, gid_t __egid);
 
-/**
- * [setresgid(2)](http://man7.org/linux/man-pages/man2/setresgid.2.html) sets
- * the real, effective, and saved group IDs (use -1 to leave an ID unchanged).
- *
- * On Android, this function only affects the calling thread, not all threads
- * in the process.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int setresgid(gid_t __rgid, gid_t __egid, gid_t __sgid);
 
-/**
- * [setresuid(2)](http://man7.org/linux/man-pages/man2/setresuid.2.html) sets
- * the real, effective, and saved user IDs (use -1 to leave an ID unchanged).
- *
- * On Android, this function only affects the calling thread, not all threads
- * in the process.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int setresuid(uid_t __ruid, uid_t __euid, uid_t __suid);
 
-/**
- * [setreuid(2)](http://man7.org/linux/man-pages/man2/setreuid.2.html) sets
- * the real and effective group IDs (use -1 to leave an ID unchanged).
- *
- * On Android, this function only affects the calling thread, not all threads
- * in the process.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int setreuid(uid_t __ruid, uid_t __euid);
 
-/**
- * [setuid(2)](http://man7.org/linux/man-pages/man2/setuid.2.html) sets
- * the user ID.
- *
- * On Android, this function only affects the calling thread, not all threads
- * in the process.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int setuid(uid_t __uid);
 
 uid_t getuid(void);
@@ -244,7 +172,6 @@ int dup3(int __old_fd, int __new_fd, int __flags) __INTRODUCED_IN(21);
 int fsync(int __fd);
 int fdatasync(int __fd);
 
-/* See https://android.googlesource.com/platform/bionic/+/master/docs/32-bit-abi.md */
 #if defined(__USE_FILE_OFFSET64)
 int truncate(const char* __path, off_t __length) __RENAME(truncate64) __INTRODUCED_IN(21);
 off_t lseek(int __fd, off_t __offset, int __whence) __RENAME(lseek64);
@@ -296,13 +223,11 @@ int daemon(int __no_chdir, int __no_close);
 
 #if defined(__arm__) || (defined(__mips__) && !defined(__LP64__))
 int cacheflush(long __addr, long __nbytes, long __cache);
-    /* __attribute__((deprecated("use __builtin___clear_cache instead"))); */
 #endif
 
 pid_t tcgetpgrp(int __fd);
 int tcsetpgrp(int __fd, pid_t __pid);
 
-/* Used to retry syscalls that can return EINTR. */
 #define TEMP_FAILURE_RETRY(exp) ({         \
     __typeof__(exp) _rc;                   \
     do {                                   \

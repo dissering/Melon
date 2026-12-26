@@ -36,39 +36,29 @@
 
 TEST(linker_sleb128, smoke) {
   std::vector<uint8_t> encoding;
-  // 624485
   encoding.push_back(0xe5);
   encoding.push_back(0x8e);
   encoding.push_back(0x26);
-  // 0
   encoding.push_back(0x00);
-  // 1
   encoding.push_back(0x01);
-  // 63
   encoding.push_back(0x3f);
-  // 64
   encoding.push_back(0xc0);
   encoding.push_back(0x00);
-  // -1
   encoding.push_back(0x7f);
-  // -624485
   encoding.push_back(0x9b);
   encoding.push_back(0xf1);
   encoding.push_back(0x59);
-  // 2147483647
   encoding.push_back(0xff);
   encoding.push_back(0xff);
   encoding.push_back(0xff);
   encoding.push_back(0xff);
   encoding.push_back(0x07);
-  // -2147483648
   encoding.push_back(0x80);
   encoding.push_back(0x80);
   encoding.push_back(0x80);
   encoding.push_back(0x80);
   encoding.push_back(0x78);
 #if defined(__LP64__)
-  // 9223372036854775807
   encoding.push_back(0xff);
   encoding.push_back(0xff);
   encoding.push_back(0xff);
@@ -79,7 +69,6 @@ TEST(linker_sleb128, smoke) {
   encoding.push_back(0xff);
   encoding.push_back(0xff);
   encoding.push_back(0x00);
-  // -9223372036854775808
   encoding.push_back(0x80);
   encoding.push_back(0x80);
   encoding.push_back(0x80);

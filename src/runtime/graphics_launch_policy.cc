@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Host Vulkan ICD selection and the graphics launch policy (manifest
-// scanning, GPU/driver matching, forked-child Vulkan and ICD-load
-// probes, environment publication) live in the Rust graphics-policy
-// crate (crates/graphics-policy); this file is the thin C++ wrapper
-// behind the unchanged header API.
 #include "runtime/graphics_launch_policy.h"
 
 #include <cstdint>
@@ -67,7 +62,7 @@ std::string PathsToJson(const std::vector<std::filesystem::path>& paths) {
   return array.dump();
 }
 
-}  // namespace
+}
 
 std::string SelectVulkanIcdManifest(
     const std::vector<std::filesystem::path>& directories,
@@ -186,8 +181,8 @@ bool LoadPinnedHostIcds(const std::string& manifests) {
 
 bool ApplyGraphicsLaunchPolicy(RuntimeConfig* runtime_config,
                                std::string* error, HostVulkanProbe probe,
-                               HostGpuDetector /*detect_gpus*/,
-                               HostIcdLoader /*load_icds*/) {
+                               HostGpuDetector  ,
+                               HostIcdLoader  ) {
   for (;;) {
     const RuntimeConfig& config = *runtime_config;
     const nlohmann::json input = {
@@ -208,12 +203,10 @@ bool ApplyGraphicsLaunchPolicy(RuntimeConfig* runtime_config,
     if (!blob.value("switch_to_opengl", false)) {
       return true;
     }
-    // The Rust policy found no hardware Vulkan device: switch to OpenGL
-    // and re-apply, mirroring the original recursion (probe disabled).
     runtime_config->UseGraphicsBackend("opengl");
     probe = nullptr;
   }
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

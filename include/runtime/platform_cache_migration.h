@@ -13,9 +13,6 @@ namespace runtime {
 class Environment;
 class RuntimePaths;
 
-// Every coordinate affects Roblox's server-refreshed platform policy. Keeping
-// the canonical preset and input capabilities in one cache fingerprint
-// prevents one emulated device from reusing another device's hydration data.
 std::string BuildPlatformProfileRevision(std::string_view device_profile,
                                          bool touch_enabled, bool mouse_enabled,
                                          bool keyboard_enabled);
@@ -32,9 +29,6 @@ struct PlatformCacheMigrationResult {
   explicit operator bool() const { return error.empty(); }
 };
 
-// Invalidates only platform-derived, server-refreshable appStorage entries
-// when the platform profile revision changes. Installation identity,
-// OTA state, credentials, and unrelated preferences remain untouched.
 PlatformCacheMigrationResult MigratePlatformProfileCaches(
     const Environment& environment, const RuntimePaths& paths,
     std::string_view desired_revision);
@@ -46,19 +40,15 @@ struct RobloxThemeCacheResult {
   explicit operator bool() const { return error.empty(); }
 };
 
-// Reads the current account's Roblox theme without changing appStorage. A
-// missing or unrecognized value falls back to AuthenticatedTheme, then the
-// caller's startup default.
 RobloxThemeCacheResult ReadRobloxThemeCache(
     const std::filesystem::path& app_storage_file,
     std::int64_t authenticated_user_id);
 
-// Synchronizes only Roblox's local theme keys with the resolved host theme.
 bool ApplyRobloxThemeCacheOverride(
     const std::filesystem::path& app_storage_file,
     std::int64_t authenticated_user_id, bool dark_theme, std::string* error);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_PLATFORM_CACHE_MIGRATION_H_
+#endif

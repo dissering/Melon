@@ -26,8 +26,6 @@
  * SUCH DAMAGE.
  */
 
-// Accessing a symbol in libtest_elftls_shared_var.so using an IE access should
-// work iff the solib is part of static TLS.
 __attribute__((tls_model("initial-exec"))) extern "C" __thread int elftls_shared_var;
 
 extern "C" int bump_shared_var() {

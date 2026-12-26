@@ -1,13 +1,3 @@
-//! Melon instance/account discovery and creation for the launcher.
-//!
-//! Melon instances are accounts: the default instance uses the normal XDG
-//! roots; named instances under `<state_root>/instances/<name>` use isolated
-//! `XDG_CONFIG_HOME` / `XDG_DATA_HOME` / `XDG_STATE_HOME` directories and
-//! share the default instance's downloaded Roblox payloads.
-//!
-//! The account a Roblox client is signed in as can be read from the
-//! `.ROBLOSECURITY` cookie that Melon saves in `<data_root>/auth/roblox.cookie`:
-//! its base64 payload is a protobuf message with `uname` and `uid` map entries.
 
 use serde_json::{json, Value};
 use std::ffi::{CStr, CString};
@@ -25,7 +15,6 @@ pub struct CookieIdentity {
     pub user_id: String,
 }
 
-/// Decodes standard or URL-safe base64, tolerating missing padding.
 pub fn base64_decode(input: &str) -> Option<Vec<u8>> {
     let mut output = Vec::new();
     let mut buffer: u32 = 0;
@@ -80,9 +69,6 @@ fn read_length_delimited<'a>(bytes: &'a [u8], position: &mut usize) -> Option<&'
     Some(slice)
 }
 
-/// Reads the `uname` and `uid` map entries out of the cookie's protobuf
-/// payload. Lenient: stops at the first malformed tag (the payload ends in
-/// opaque signature bytes), keeping what was read before it.
 pub fn cookie_payload_identity(payload: &[u8]) -> Option<CookieIdentity> {
     let mut position = 0usize;
     let mut identity = CookieIdentity::default();
@@ -111,7 +97,6 @@ pub fn cookie_payload_identity(payload: &[u8]) -> Option<CookieIdentity> {
                 let Some(slice) = read_length_delimited(payload, &mut position) else {
                     break;
                 };
-                // Map entry: field 1 is the key, field 2 the value.
                 let mut inner = 0usize;
                 let mut key: Option<&[u8]> = None;
                 let mut value: Option<&[u8]> = None;
@@ -192,10 +177,6 @@ fn valid_user_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 20 && id.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// Account identity from a `.ROBLOSECURITY` cookie value. The payload after
-/// `|_` is a dot-separated list of base64 segments; the identity protobuf is
-/// the first segment that decodes to `uname`/`uid` entries. Older opaque
-/// cookies carry no readable identity and yield None.
 pub fn cookie_identity(cookie_text: &str) -> Option<CookieIdentity> {
     let value = cookie_text.trim();
     let value = value.strip_prefix(".ROBLOSECURITY=").unwrap_or(value);
@@ -225,9 +206,7 @@ pub fn auth_dir_identity(auth_dir: &Path) -> Option<CookieIdentity> {
     cookie_identity(&text)
 }
 
-// ----------------------------------------------------------- running state --
 
-/// Finds a FLOCK holder for `path` in /proc/locks without taking the lock.
 pub fn flock_holder(path: &Path) -> Option<i64> {
     let metadata = std::fs::metadata(path).ok()?;
     if !metadata.is_file() {
@@ -239,7 +218,6 @@ pub fn flock_holder(path: &Path) -> Option<i64> {
     let minor = (device & 0xff) | ((device >> 12) & 0xffffff00);
     let locks = std::fs::read_to_string("/proc/locks").ok()?;
     for line in locks.lines() {
-        // "<n>: FLOCK  ADVISORY  WRITE <pid> <major>:<minor>:<inode> <start> <end>"
         let fields: Vec<&str> = line.split_whitespace().collect();
         if fields.len() < 6 || fields[1] != "FLOCK" || fields[3] != "WRITE" {
             continue;
@@ -278,7 +256,6 @@ fn pid_file_running(record_dir: &Path) -> Option<i64> {
     }
 }
 
-// ------------------------------------------------------------ instances --
 
 fn valid_instance_name(name: &str) -> bool {
     !name.is_empty()
@@ -433,10 +410,6 @@ pub fn list_instances(
     let selected = read_selected(state_root);
     let selected_exists = profiles.iter().any(|(name, _, _)| *name == selected);
 
-    // Instances that are signed in to the same Roblox account are one
-    // account (e.g. a fresh instance started from another one carries the
-    // same sign-in until you sign in to a different account there). The
-    // account list shows each account once, with every instance that uses it.
     let mut account_keys: Vec<String> = Vec::new();
     let mut accounts: Vec<Value> = Vec::new();
     let mut account_names: Vec<Vec<String>> = Vec::new();
@@ -495,8 +468,6 @@ pub fn list_instances(
     })
 }
 
-/// Removes a tree whose directories are read-only (payloads are published
-/// read-only), making each directory writable as it goes.
 fn remove_readonly_tree(path: &Path) -> std::io::Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
     let meta = std::fs::symlink_metadata(path)?;
@@ -518,13 +489,6 @@ fn remove_readonly_tree(path: &Path) -> std::io::Result<()> {
     std::fs::remove_dir(path)
 }
 
-/// Makes `instance_payloads` a symlink to `shared_payloads`, so instances
-/// reuse the downloaded APK/payload instead of storing a copy each (the
-/// biggest part of an instance's disk use). A real directory is merged
-/// into the shared one first: payload versions the shared directory does
-/// not have are moved there and duplicates are dropped. When merging
-/// fails, the directory is left untouched rather than losing data.
-/// Returns whether the directory was replaced.
 fn link_shared_payloads(
     instance_payloads: &Path,
     shared_payloads: &Path,
@@ -551,10 +515,8 @@ fn link_shared_payloads(
         for entry in &entries {
             let target = shared_payloads.join(entry.file_name());
             if target.exists() {
-                continue; // already shared; this copy is a duplicate
+                continue;
             }
-            // A directory being renamed needs write permission on itself
-            // (its ".." entry changes), but payloads are read-only.
             if let Ok(meta) = std::fs::symlink_metadata(entry.path()) {
                 if meta.is_dir() && !meta.file_type().is_symlink() {
                     use std::os::unix::fs::PermissionsExt as _;
@@ -565,7 +527,6 @@ fn link_shared_payloads(
                 }
             }
             if std::fs::rename(entry.path(), &target).is_err() {
-                // Cannot merge safely; keep this instance's own payloads.
                 return Ok(false);
             }
         }
@@ -581,9 +542,6 @@ fn link_shared_payloads(
     Ok(true)
 }
 
-/// Converts every non-running isolated instance's own payload copy into a
-/// symlink to the default instance's shared payloads. Returns the instance
-/// names whose payloads were converted.
 pub fn share_instance_payloads(
     state_root: &Path,
     default_data_root: &Path,
@@ -604,7 +562,7 @@ pub fn share_instance_payloads(
         if pid_file_running(&record).is_some()
             || flock_holder(&data_root.join("instance.lock")).is_some()
         {
-            continue; // never touch a running instance's payloads
+            continue;
         }
         let payloads = data_root.join("payloads");
         if link_shared_payloads(&payloads, &shared_payloads)? {
@@ -624,11 +582,6 @@ fn copy_regular_file(source: &Path, destination: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Creates (or reuses, when not running) the next instance.
-/// The default instance's payloads (the APK, library and assets) are shared
-/// by symlink so instances take almost no extra storage; the instance's own
-/// data directory is separate, so each instance keeps its own Roblox sign-in
-/// and saved data. The Melon config is copied once.
 pub fn prepare_instance(
     state_root: &Path,
     default_data_root: &Path,
@@ -691,14 +644,10 @@ pub fn prepare_instance(
             .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     }
 
-    // Share the default instance's downloaded Roblox payloads (the APK and
-    // assets), converting any duplicate copy this instance had, so each
-    // instance only stores its own data.
     let payloads = data_root.join("payloads");
     let shared_payloads = default_data_root.join("payloads");
     let _ = link_shared_payloads(&payloads, &shared_payloads)?;
 
-    // Copy the config once, so the instance starts with the same settings.
     for file in ["config.yaml", "fflags.json"] {
         let destination = config_root.join(file);
         let source = source_config_root.join(file);
@@ -718,7 +667,6 @@ pub fn prepare_instance(
     ))
 }
 
-// ------------------------------------------------------------------- FFI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() {
@@ -874,9 +822,6 @@ mod tests {
         out
     }
 
-    // Mirrors the observed cookie payload shape: a few varint fields, a
-    // nested message, map entries (field 4) with key/value, and trailing
-    // opaque bytes.
     fn synthetic_cookie(username: &str, user_id: &str) -> String {
         let mut payload: Vec<u8> = Vec::new();
         payload.extend_from_slice(&[0x08, 0x01, 0x10, 0x02]);
@@ -884,7 +829,6 @@ mod tests {
         for (key, value) in [("duid", "8324464003609703580"), ("uname", username), ("uid", user_id)] {
             let mut entry = Vec::new();
             entry.extend_from_slice(&lp(key.as_bytes()));
-            // wrap key in field 1 and value in field 2
             let mut entry_full = Vec::new();
             entry_full.push(0x0a);
             entry_full.extend_from_slice(&entry);
@@ -894,8 +838,6 @@ mod tests {
             payload.extend_from_slice(&lp(&entry_full));
         }
         payload.extend_from_slice(&[0x28, 0x03, 0x00, 0x44, 0x81, 0xbe, 0x68]);
-        // The real cookie has dot-separated base64 segments: the identity
-        // protobuf first, then opaque token/signature segments.
         let opaque = b64encode(&[0xde, 0xad, 0xbe, 0xef, 0x01, 0x02, 0x03, 0x04]);
         format!(
             ".ROBLOSECURITY=_|WARNING:-DO-NOT-SHARE-THIS.--Sharing-this-will-allow-someone-to-log-in-as-you-and-to-steal-your-ROBUX-and-items.|_{}.{}.{}",
@@ -928,7 +870,6 @@ mod tests {
         let identity = cookie_identity(&cookie).unwrap();
         assert_eq!(identity.username, "sorrydissering");
         assert_eq!(identity.user_id, "10756582874");
-        // Prefix is optional.
         let bare = cookie.strip_prefix(".ROBLOSECURITY=").unwrap();
         let identity = cookie_identity(bare).unwrap();
         assert_eq!(identity.username, "sorrydissering");
@@ -940,10 +881,8 @@ mod tests {
         assert!(cookie_identity(".ROBLOSECURITY=_|WARNING-only").is_none());
         assert!(cookie_identity("CAEQAhoG").is_none());
         assert!(cookie_identity("").is_none());
-        // Invalid payload characters in username are rejected.
         let cookie = synthetic_cookie("bad\x01name", "123");
         assert!(cookie_identity(&cookie).is_none());
-        // Username without uid is still returned.
         let mut entry_full = Vec::new();
         entry_full.push(0x0a);
         entry_full.extend_from_slice(&lp(b"uname"));
@@ -971,7 +910,6 @@ mod tests {
         );
         let alt = state_root.join("instances/alt");
         std::fs::create_dir_all(alt.join("data/melon")).unwrap();
-        // Mark instance "2" as running through its pid file.
         std::fs::write(inst2.join("pid"), format!("{}\n", std::process::id())).unwrap();
 
         let doc = list_instances(&state_root, &data_root, &config_root, "");
@@ -990,7 +928,6 @@ mod tests {
         assert_eq!(list[2]["signed_in"], false);
         assert_eq!(list[2]["running"], false);
 
-        // Selection persists and is reported.
         write_selected(&state_root, "2").unwrap();
         let doc = list_instances(&state_root, &data_root, &config_root, "");
         assert_eq!(doc["selected"], "2");
@@ -1015,30 +952,24 @@ mod tests {
         let first = prepare_instance(&state_root, &data_root, &config_root, "").unwrap();
         assert_eq!(first["name"], "2");
         let record = state_root.join("instances/2");
-        // The APK/payloads are shared, not copied.
         let link = record.join("data/melon/payloads");
         assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         assert_eq!(std::fs::read_link(&link).unwrap(), data_root.join("payloads"));
         assert_eq!(std::fs::read_to_string(record.join("config/melon/config.yaml")).unwrap(), "version: 1\n");
-        // The sign-in is not copied: the new instance has fresh data and
-        // signs in on its own, saving its account there.
         assert!(!record.join("data/melon/auth/roblox.cookie").exists());
         assert_eq!(first["signed_in"], false);
         assert_eq!(first["username"], "");
         assert_eq!(first["data_root"], record.join("data/melon").display().to_string());
         assert_ne!(first["data_root"], data_root.display().to_string());
 
-        // Signing in inside the new instance saves its account there.
         write_cookie(
             &record.join("data/melon/auth"),
             &synthetic_cookie("ownacct", "300"),
         );
-        // Mark instance 2 running: the next preparation takes 3.
         std::fs::write(record.join("pid"), format!("{}\n", std::process::id())).unwrap();
         let second = prepare_instance(&state_root, &data_root, &config_root, "").unwrap();
         assert_eq!(second["name"], "3");
         assert_eq!(second["signed_in"], false);
-        // Preparing the same non-running instance again keeps its own account.
         write_cookie(
             &record.join("data/melon/auth"),
             &synthetic_cookie("ownacct", "300"),
@@ -1048,7 +979,6 @@ mod tests {
         assert_eq!(again["name"], "2");
         assert_eq!(again["username"], "ownacct");
         assert_eq!(again["user_id"], "300");
-        // The default instance's account was never changed.
         let default_identity = auth_dir_identity(&data_root.join("auth")).unwrap();
         assert_eq!(default_identity.username, "mainacct");
         let _ = std::fs::remove_dir_all(&root);
@@ -1061,19 +991,16 @@ mod tests {
         let data_root = root.join("data/melon");
         let state_root = root.join("state/melon");
         write_cookie(&data_root.join("auth"), &synthetic_cookie("someone", "100"));
-        // Instance 2 carries a copy of the same sign-in.
         let inst2 = state_root.join("instances/2");
         write_cookie(
             &inst2.join("data/melon/auth"),
             &synthetic_cookie("someone", "100"),
         );
-        // Instance 3 is signed in to another account.
         let inst3 = state_root.join("instances/3");
         write_cookie(
             &inst3.join("data/melon/auth"),
             &synthetic_cookie("other", "200"),
         );
-        // Instance alt has no sign-in and is not running: not an account.
         std::fs::create_dir_all(state_root.join("instances/alt/data/melon")).unwrap();
 
         let doc = list_instances(&state_root, &data_root, &config_root, "");
@@ -1096,7 +1023,6 @@ mod tests {
         std::fs::create_dir_all(shared.join("25104-aaa")).unwrap();
         std::fs::write(shared.join("25104-aaa/payload.bin"), b"shared").unwrap();
         std::fs::set_permissions(&shared.join("25104-aaa"), std::fs::Permissions::from_mode(0o555)).unwrap();
-        // Instance 2 has a duplicate copy plus a payload the shared dir lacks.
         let inst2 = state_root.join("instances/2/data/melon/payloads");
         std::fs::create_dir_all(inst2.join("25104-aaa")).unwrap();
         std::fs::write(inst2.join("25104-aaa/payload.bin"), b"shared").unwrap();
@@ -1104,7 +1030,6 @@ mod tests {
         std::fs::write(inst2.join("25104-bbb/payload.bin"), b"only-here").unwrap();
         std::fs::set_permissions(&inst2.join("25104-aaa"), std::fs::Permissions::from_mode(0o555)).unwrap();
         std::fs::set_permissions(&inst2.join("25104-bbb"), std::fs::Permissions::from_mode(0o555)).unwrap();
-        // Instance 3 is running: its payloads are left untouched.
         let inst3 = state_root.join("instances/3");
         std::fs::create_dir_all(inst3.join("data/melon/payloads/25104-aaa")).unwrap();
         std::fs::write(inst3.join("pid"), format!("{}\n", std::process::id())).unwrap();
@@ -1114,10 +1039,8 @@ mod tests {
         let link = state_root.join("instances/2/data/melon/payloads");
         assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         assert_eq!(std::fs::read_link(&link).unwrap(), shared);
-        // The payload only instance 2 had was merged into the shared dir.
         assert!(shared.join("25104-bbb/payload.bin").is_file());
         assert!(shared.join("25104-aaa/payload.bin").is_file());
-        // Running instance 3 kept its own real directory.
         let inst3_payloads = state_root.join("instances/3/data/melon/payloads");
         assert!(!std::fs::symlink_metadata(&inst3_payloads).unwrap().file_type().is_symlink());
         let _ = std::fs::remove_dir_all(&root);

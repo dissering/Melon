@@ -28,25 +28,14 @@
 
 #pragma once
 
-/**
- * @file bits/timespec.h
- * @brief The `timespec` struct.
- */
 
 #include <sys/cdefs.h>
 #include <sys/types.h>
 
-/*
- * This file is used to include timespec definition without introducing the whole
- * <linux/time.h>, <sys/time.h> or <time.h>.
- */
 #ifndef _STRUCT_TIMESPEC
 #define _STRUCT_TIMESPEC
-/** Represents a time. */
 struct timespec {
-  /** Number of seconds. */
   time_t tv_sec;
-  /** Number of nanoseconds. Must be less than 1,000,000,000. */
   long tv_nsec;
 };
 #endif

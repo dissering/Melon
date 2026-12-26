@@ -1,4 +1,3 @@
-/*	$OpenBSD: refill.c,v 1.11 2009/11/09 00:18:27 kurt Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -40,33 +39,26 @@ static int
 lflush(FILE *fp)
 {
 	if ((fp->_flags & (__SLBF|__SWR)) == (__SLBF|__SWR))
-		return (__sflush_locked(fp));	/* ignored... */
+		return (__sflush_locked(fp));
 	return (0);
 }
 
-/*
- * Refill a stdio buffer.
- * Return EOF on eof or error, 0 otherwise.
- */
 int
 __srefill(FILE *fp)
 {
-	fp->_r = 0;		/* largely a convenience for callers */
+	fp->_r = 0;
 
 #if !defined(__BIONIC__)
-	/* SysV does not make this test; take it out for compatibility */
 	if (fp->_flags & __SEOF)
 		return (EOF);
 #endif
 
-	/* if not already reading, have to be reading and writing */
 	if ((fp->_flags & __SRD) == 0) {
 		if ((fp->_flags & __SRW) == 0) {
 			errno = EBADF;
 			fp->_flags |= __SERR;
 			return (EOF);
 		}
-		/* switch to reading */
 		if (fp->_flags & __SWR) {
 			if (__sflush(fp))
 				return (EOF);
@@ -76,12 +68,6 @@ __srefill(FILE *fp)
 		}
 		fp->_flags |= __SRD;
 	} else {
-		/*
-		 * We were reading.  If there is an ungetc buffer,
-		 * we must have been reading from that.  Drop it,
-		 * restoring the previous buffer (if any).  If there
-		 * is anything in that buffer, return.
-		 */
 		if (HASUB(fp)) {
 			FREEUB(fp);
 			if ((fp->_r = fp->_ur) != 0) {
@@ -94,18 +80,11 @@ __srefill(FILE *fp)
 	if (fp->_bf._base == NULL)
 		__smakebuf(fp);
 
-	/*
-	 * Before reading from a line buffered or unbuffered file,
-	 * flush all line buffered output files, per the ANSI C
-	 * standard.
-	 */
 	if (fp->_flags & (__SLBF|__SNBF)) {
-		/* Ignore this file in _fwalk to avoid potential deadlock. */
 		fp->_flags |= __SIGN;
 		(void) _fwalk(lflush);
 		fp->_flags &= ~__SIGN;
 
-		/* Now flush this file without locking it. */
 		if ((fp->_flags & (__SLBF|__SWR)) == (__SLBF|__SWR))
 			__sflush(fp);
 	}

@@ -1,4 +1,3 @@
-/*	$OpenBSD: ungetc.c,v 1.15 2016/09/21 04:38:56 guenther Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -37,12 +36,6 @@
 #include "local.h"
 
 static int __submore(FILE *);
-/*
- * Expand the ungetc buffer `in place'.  That is, adjust fp->_p when
- * the buffer moves, so that it points the same distance from the end,
- * and move the bytes in the buffer around as necessary so that they
- * are all at the end (stack-style).
- */
 static int
 __submore(FILE *fp)
 {
@@ -50,9 +43,6 @@ __submore(FILE *fp)
 	unsigned char *p;
 
 	if (_UB(fp)._base == fp->_ubuf) {
-		/*
-		 * Get a new buffer (rather than expanding the old one).
-		 */
 		if ((p = malloc(BUFSIZ)) == NULL)
 			return (EOF);
 		_UB(fp)._base = p;
@@ -67,7 +57,6 @@ __submore(FILE *fp)
 	p = reallocarray(_UB(fp)._base, i, 2);
 	if (p == NULL)
 		return (EOF);
-	/* no overlap (hence can use memcpy) because we doubled the size */
 	(void)memcpy(p + i, p, i);
 	fp->_p = p + i;
 	_UB(fp)._base = p;
@@ -85,10 +74,6 @@ ungetc(int c, FILE *fp)
 	FLOCKFILE(fp);
 	_SET_ORIENTATION(fp, -1);
 	if ((fp->_flags & __SRD) == 0) {
-		/*
-		 * Not already reading: no good unless reading-and-writing.
-		 * Otherwise, flush any current write stuff.
-		 */
 		if ((fp->_flags & __SRW) == 0) {
 error:			FUNLOCKFILE(fp);
 			return (EOF);
@@ -104,10 +89,6 @@ error:			FUNLOCKFILE(fp);
 	}
 	c = (unsigned char)c;
 
-	/*
-	 * If we are in the middle of ungetc'ing, just continue.
-	 * This may require expanding the current ungetc buffer.
-	 */
 	if (HASUB(fp)) {
 		if (fp->_r >= _UB(fp)._size && __submore(fp))
 			goto error;
@@ -118,21 +99,12 @@ inc_ret:	fp->_r++;
 	}
 	fp->_flags &= ~__SEOF;
 
-	/*
-	 * If we can handle this by simply backing up, do so,
-	 * but never replace the original character.
-	 * (This makes sscanf() work when scanning `const' data.)
-	 */
 	if (fp->_bf._base != NULL && fp->_p > fp->_bf._base &&
 	    fp->_p[-1] == c) {
 		fp->_p--;
 		goto inc_ret;
 	}
 
-	/*
-	 * Create an ungetc buffer.
-	 * Initially, we will use the `reserve' buffer.
-	 */
 	fp->_ur = fp->_r;
 	fp->_up = fp->_p;
 	_UB(fp)._base = fp->_ubuf;

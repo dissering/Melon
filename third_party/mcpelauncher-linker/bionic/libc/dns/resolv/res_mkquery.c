@@ -1,4 +1,3 @@
-/*	$NetBSD: res_mkquery.c,v 1.6 2006/01/24 17:40:32 christos Exp $	*/
 
 /*
  * Copyright (c) 1985, 1993
@@ -78,7 +77,7 @@ static const char rcsid[] = "Id: res_mkquery.c,v 1.1.2.2.4.2 2004/03/16 12:34:18
 #else
 __RCSID("$NetBSD: res_mkquery.c,v 1.6 2006/01/24 17:40:32 christos Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 
 
@@ -95,7 +94,6 @@ __RCSID("$NetBSD: res_mkquery.c,v 1.6 2006/01/24 17:40:32 christos Exp $");
 #include <stdio.h>
 #include <string.h>
 
-/* Options.  Leave them on. */
 #ifndef DEBUG
 #define DEBUG
 #endif
@@ -108,20 +106,16 @@ __RCSID("$NetBSD: res_mkquery.c,v 1.6 2006/01/24 17:40:32 christos Exp $");
 
 extern const char *_res_opcodes[];
 
-/*
- * Form all types of queries.
- * Returns the size of the result or -1.
- */
 int
 res_nmkquery(res_state statp,
-	     int op,			/* opcode of query */
-	     const char *dname,		/* domain name */
-	     int class, int type,	/* class and type of query */
-	     const u_char *data,	/* resource record data */
-	     int datalen,		/* length of data */
-	     const u_char *newrr_in,	/* new rr for modify or append */
-	     u_char *buf,		/* buffer to put query */
-	     int buflen)		/* size of buffer */
+	     int op,
+	     const char *dname,
+	     int class, int type,
+	     const u_char *data,
+	     int datalen,
+	     const u_char *newrr_in,
+	     u_char *buf,
+	     int buflen)
 {
 	register HEADER *hp;
 	register u_char *cp, *ep;
@@ -135,9 +129,6 @@ res_nmkquery(res_state statp,
 		printf(";; res_nmkquery(%s, %s, %s, %s)\n",
 		       _res_opcodes[op], dname, p_class(class), p_type(type));
 #endif
-	/*
-	 * Initialize header fields.
-	 */
 	if ((buf == NULL) || (buflen < HFIXEDSZ))
 		return (-1);
 	memset(buf, 0, HFIXEDSZ);
@@ -153,11 +144,8 @@ res_nmkquery(res_state statp,
 	*dpp++ = buf;
 	*dpp++ = NULL;
 	lastdnptr = dnptrs + sizeof dnptrs / sizeof dnptrs[0];
-	/*
-	 * perform opcode specific processing
-	 */
 	switch (op) {
-	case QUERY:	/*FALLTHROUGH*/
+	case QUERY:
 	case NS_NOTIFY_OP:
 		if (ep - cp < QFIXEDSZ)
 			return (-1);
@@ -172,9 +160,6 @@ res_nmkquery(res_state statp,
 		hp->qdcount = htons(1);
 		if (op == QUERY || data == NULL)
 			break;
-		/*
-		 * Make an additional record for completion domain.
-		 */
 		if ((ep - cp) < RRFIXEDSZ)
 			return (-1);
 		n = dn_comp((const char *)data, cp, ep - cp - RRFIXEDSZ,
@@ -194,12 +179,9 @@ res_nmkquery(res_state statp,
 		break;
 
 	case IQUERY:
-		/*
-		 * Initialize answer section
-		 */
 		if (ep - cp < 1 + RRFIXEDSZ + datalen)
 			return (-1);
-		*cp++ = '\0';	/* no domain name */
+		*cp++ = '\0';
 		ns_put16(type, cp);
 		cp += INT16SZ;
 		ns_put16(class, cp);
@@ -222,17 +204,16 @@ res_nmkquery(res_state statp,
 }
 
 #ifdef RES_USE_EDNS0
-/* attach OPT pseudo-RR, as documented in RFC2671 (EDNS0). */
 #ifndef T_OPT
 #define T_OPT	41
 #endif
 
 int
 res_nopt(res_state statp,
-	 int n0,		/* current offset in buffer */
-	 u_char *buf,		/* buffer to put query */
-	 int buflen,		/* size of buffer */
-	 int anslen)		/* UDP answer buffer size */
+	 int n0,
+	 u_char *buf,
+	 int buflen,
+	 int anslen)
 {
 	register HEADER *hp;
 	register u_char *cp, *ep;
@@ -250,16 +231,16 @@ res_nopt(res_state statp,
 	if ((ep - cp) < 1 + RRFIXEDSZ)
 		return (-1);
 
-	*cp++ = 0;	/* "." */
+	*cp++ = 0;
 
-	ns_put16(T_OPT, cp);	/* TYPE */
+	ns_put16(T_OPT, cp);
 	cp += INT16SZ;
 	if (anslen > 0xffff)
 		anslen = 0xffff;
-	ns_put16(anslen, cp);			/* CLASS = UDP payload size */
+	ns_put16(anslen, cp);
 	cp += INT16SZ;
-	*cp++ = NOERROR;	/* extended RCODE */
-	*cp++ = 0;		/* EDNS version */
+	*cp++ = NOERROR;
+	*cp++ = 0;
 	if (statp->options & RES_USE_DNSSEC) {
 #ifdef DEBUG
 		if (statp->options & RES_DEBUG)
@@ -278,17 +259,17 @@ res_nopt(res_state statp,
 			return (-1);
 		}
 		padlen = MIN(padlen, buflen - minlen);
-		ns_put16(padlen + 2 * INT16SZ, cp);	/* RDLEN */
+		ns_put16(padlen + 2 * INT16SZ, cp);
 		cp += INT16SZ;
-		ns_put16(NS_OPT_PADDING, cp);	/* OPTION-CODE */
+		ns_put16(NS_OPT_PADDING, cp);
 		cp += INT16SZ;
-		ns_put16(padlen, cp);	/* OPTION-LENGTH */
+		ns_put16(padlen, cp);
 		cp += INT16SZ;
 		memset(cp, 0, padlen);
 		cp += padlen;
 	}
 #else
-	ns_put16(0, cp);	/* RDLEN */
+	ns_put16(0, cp);
 	cp += INT16SZ;
 #endif
 	hp->arcount = htons(ntohs(hp->arcount) + 1);

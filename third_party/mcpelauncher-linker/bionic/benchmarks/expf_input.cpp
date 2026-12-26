@@ -26,8 +26,6 @@
  * SUCH DAMAGE.
  */
 
-// Reduced trace based on 2.4 billion samples extracted from specpu2017
-// 521.wrf_r benchmark.
 static const std::vector<float> expf_input = {
   -0x0p+0,
   -0x1.092bd4p+2,

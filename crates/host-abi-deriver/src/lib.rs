@@ -1,11 +1,3 @@
-//! HostAbi profile derivation: match normalized x86-64 instruction
-//! signatures from an approved reference payload against a candidate
-//! payload and emit an exact-Build-ID sidecar + compatibility manifest.
-//! Rust port of src/update/host_abi_deriver.cc. libelf parsing is
-//! replaced by a native ELF64 parser; disassembly uses the capstone
-//! crate (bundled Capstone 5.0, the same major the C++ requires).
-//! JSON objects use serde_json's default BTreeMap ordering, matching
-//! nlohmann::json's sorted-key dump.
 
 use capstone::arch::x86::X86OperandType;
 use capstone::prelude::*;
@@ -186,8 +178,6 @@ fn write_private(path: &Path, contents: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-// nlohmann value(key, default) semantics: default when the key is
-// missing or the stored type is not the requested compatible type.
 fn json_get<'a>(object: &'a Value, key: &str) -> &'a Value {
     object.get(key).unwrap_or(&Value::Null)
 }
@@ -257,7 +247,6 @@ fn parse_rva(value: &Value, description: &str) -> Result<u64, String> {
 }
 
 fn format_rva(value: u64) -> String {
-    // Mirrors the C++ helper exactly: zero formats as a bare "0x".
     if value == 0 {
         return "0x".to_string();
     }
@@ -281,7 +270,6 @@ fn positive_size(value: &Value, description: &str) -> Result<usize, String> {
     Ok(number as usize)
 }
 
-// ------------------------------------------------------------------ ELF --
 
 #[derive(Clone, Debug)]
 struct Segment {
@@ -403,7 +391,6 @@ impl ElfImage {
         let mut e_shnum = rd16(&bytes, 60).ok_or_else(elf_error)? as u64;
         let mut e_shstrndx = rd16(&bytes, 62).ok_or_else(elf_error)? as usize;
 
-        // Section 0 carries extended counts.
         let read_shdr_raw = |index: u64| -> Option<(u32, u32, u64, u64, u64, u64, u32, u32, u64, u64)> {
             let base = e_shoff.checked_add(index.checked_mul(e_shentsize)?)?;
             Some((
@@ -461,7 +448,6 @@ impl ElfImage {
             let p_memsz = rd64(&bytes, base + 40)
                 .ok_or_else(|| "cannot inspect ELF program header".to_string())?;
             if p_type == 0x6474_e552 {
-                // PT_GNU_RELRO
                 if p_memsz == 0 || p_vaddr > u64::MAX - p_memsz {
                     return Err("ELF PT_GNU_RELRO range is invalid".to_string());
                 }
@@ -487,7 +473,6 @@ impl ElfImage {
         if e_shoff == 0 || e_shnum == 0 || e_shentsize < 64 {
             return Err("cannot enumerate ELF sections".to_string());
         }
-        // Raw section headers first (for the string table).
         let mut raw_sections: Vec<(u32, u32, u64, u64, u64, u64, u32, u32)> = Vec::new();
         for index in 0..e_shnum {
             let Some((name, ty, flags, addr, off, size, link, _info, _align, entsize)) =
@@ -550,7 +535,6 @@ impl ElfImage {
         }
         image.sha256 = hash_regular_file(&path)
             .map_err(|e| {
-                // HashRegularFile reports through the shared error slot.
                 e
             })?;
         Ok(image)
@@ -1040,7 +1024,6 @@ fn contains_bytes(haystack: &[u8], needle: &[u8], limit: usize) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
 }
 
-// ---------------------------------------------------------- disassembly --
 
 #[derive(Clone, Debug, PartialEq)]
 enum OperandType {
@@ -1194,7 +1177,7 @@ impl Disassembler {
                             self.cs.reg_name(mem.index()).unwrap_or_default();
                         operand.scale = mem.scale();
                         operand.value = mem.disp();
-                        operand.rip_relative = mem.base().0 == 41; // X86_REG_RIP
+                        operand.rip_relative = mem.base().0 == 41;
                     }
                     _ => {
                         return Err(
@@ -1595,7 +1578,6 @@ fn find_unique_semantic_signature_match(
     Ok(matches.into_iter().next().unwrap())
 }
 
-// ------------------------------------------------------- runtime anchors --
 
 #[derive(Clone, Debug, PartialEq)]
 struct FmodRuntimeAnchors {
@@ -1916,7 +1898,6 @@ fn derive_runtime_compatibility(
         let ok = matched == Some(&method)
             && reference.require_code(method, 1).is_ok();
         if !ok {
-            // C++ preserves a RequireCode error when one was reported.
             if let Err(e) = reference.require_code(method, 1) {
                 if matched == Some(&method) {
                     return Err(e);
@@ -2190,7 +2171,6 @@ fn derive_runtime_compatibility(
     Ok(Value::Object(result))
 }
 
-// ---------------------------------------------------- registry + constructors --
 
 fn find_registry_function_entry(
     image: &ElfImage,
@@ -2997,7 +2977,6 @@ fn remap_constructor_ranges(
     Ok(Value::Array(result))
 }
 
-// ------------------------------------------------------------- documents --
 
 fn signature_specs(sidecar: &Value) -> Result<Vec<SignatureSpec>, String> {
     let profile = &sidecar["profile"];
@@ -3516,7 +3495,6 @@ fn add_fallback_fmod_bridge(
     }
 }
 
-// ------------------------------------------------------------------- API --
 
 #[derive(Clone, Debug, Default)]
 pub struct HostAbiDerivationOutcome {
@@ -3634,8 +3612,6 @@ pub fn derive_host_abi_profile(
         Ok(d) => d,
         Err(e) => return fail(&mut result, e),
     };
-    // Without it the build loses the output device menu and plays sound only
-    // through the fallback path, so probation must not pass it.
     let has_bridge = compatibility_doc["profiles"][0]
         .as_object()
         .map(|p| p.contains_key("fmod_output_device_bridge"))
@@ -3685,7 +3661,6 @@ pub fn derive_host_abi_profile(
     result
 }
 
-// ------------------------------------------------------------------- FFI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() {
@@ -3788,7 +3763,7 @@ mod tests {
         let mut prev_addend: i64 = 0;
         for (offset, info, addend) in relocs {
             out.extend(sleb(1));
-            out.extend(sleb(8)); // GROUP_HAS_ADDEND only
+            out.extend(sleb(8));
             out.extend(sleb(*offset as i64 - prev_offset));
             out.extend(sleb(*info as i64));
             out.extend(sleb(*addend as i64 - prev_addend));
@@ -3824,7 +3799,7 @@ mod tests {
         for off in &name_offsets {
             let mut sym = vec![0u8; 24];
             sym[0..4].copy_from_slice(&off.to_le_bytes());
-            sym[4] = 0x12; // GLOBAL FUNC
+            sym[4] = 0x12;
             sym[6..8].copy_from_slice(&1u16.to_le_bytes());
             dynsym.extend_from_slice(&sym);
         }
@@ -3858,9 +3833,6 @@ mod tests {
                 .position(|w| w == needle.as_bytes())
                 .unwrap() as u32
         };
-        // Layout: ehdr+phdrs at 0, .text @TEXT_OFFSET, init @INIT_OFFSET,
-        // rela @0x2100, dynsym @0x2200, dynstr @0x2300, note @0x2600,
-        // comment @0x2700, shstrtab @0x2800, shdrs @0x2900.
         let ehsize = 64usize;
         let phnum = 2usize;
         let phentsize = 56usize;
@@ -3894,7 +3866,6 @@ mod tests {
             out[base + 32..base + 40].copy_from_slice(&filesz.to_le_bytes());
             out[base + 40..base + 48].copy_from_slice(&memsz.to_le_bytes());
         };
-        // RX LOAD covering .text; RW LOAD covering .init_array.
         ph(0, 1, 5, TEXT_OFFSET, TEXT_VADDR, opts.code.len() as u64, opts.code.len() as u64);
         ph(1, 1, 6, INIT_OFFSET, INIT_VADDR, 0x800, 0x800);
         out[text_off..text_off + opts.code.len()].copy_from_slice(&opts.code);
@@ -3944,7 +3915,6 @@ mod tests {
             exports: REQUIRED_EXPORTS.iter().map(|s| s.to_string()).collect(),
             build_id_byte: 0xab,
             markers: true,
-            // push rbp; mov rbp,rsp; sub rsp,0x20; mov rax,[rip+0x10]; pop rbp; ret
             code: vec![
                 0x55, 0x48, 0x89, 0xe5, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0x05, 0x10,
                 0x00, 0x00, 0x00, 0x5d, 0xc3,
@@ -4025,7 +3995,6 @@ mod tests {
         image.validate_toolchain().unwrap();
         image.has_required_exports().unwrap();
         assert_eq!(image.init_array().unwrap(), vec![TEXT_VADDR, TEXT_VADDR + 4]);
-        // Wrong machine.
         let mut opts2 = default_opts();
         opts2.machine = 183;
         let wrong = write_elf(&dir, &opts2);
@@ -4034,7 +4003,6 @@ mod tests {
             ElfImage::open(dir.join("wrong.so"), 62).err().unwrap(),
             "candidate must be a little-endian guest-abi ET_DYN ELF"
         );
-        // Toolchain markers absent.
         let mut opts3 = default_opts();
         opts3.markers = false;
         let plain = dir.join("plain.so");
@@ -4044,7 +4012,6 @@ mod tests {
             image3.validate_toolchain().unwrap_err(),
             "ELF compiler/linker family differs from approved reference"
         );
-        // Missing export.
         let mut opts4 = default_opts();
         opts4.exports.retain(|e| e != "JNI_OnLoad");
         let missing = dir.join("missing.so");
@@ -4099,7 +4066,6 @@ mod tests {
             .to_string(),
         )
         .unwrap();
-        // Non-empty output directory is rejected first.
         let busy = dir.join("busy-out");
         std::fs::create_dir_all(&busy).unwrap();
         std::fs::write(busy.join("stale.txt"), b"x").unwrap();
@@ -4114,7 +4080,6 @@ mod tests {
             "x86_64",
         );
         assert_eq!(outcome.error, "HostAbi derivation output directory must be empty");
-        // Same reference/candidate build is rejected by DeriveDocuments.
         std::fs::write(dir.join("sidecar.json"), "{}").unwrap();
         let out = dir.join("out");
         std::fs::create_dir_all(&out).unwrap();
@@ -4151,7 +4116,6 @@ mod tests {
         assert!(outcome.error.is_empty(), "{}", outcome.error);
         assert_eq!(outcome.elf_build_id, build);
         assert_eq!(outcome.payload_id, format!("7-{build}"));
-        // Inconsistent payload path.
         std::fs::write(
             &path,
             json!({

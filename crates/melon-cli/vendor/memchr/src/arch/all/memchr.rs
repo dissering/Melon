@@ -1,36 +1,12 @@
-/*!
-Provides architecture independent implementations of `memchr` and friends.
 
-The main types in this module are [`One`], [`Two`] and [`Three`]. They are for
-searching for one, two or three distinct bytes, respectively, in a haystack.
-Each type also has corresponding double ended iterators. These searchers
-are typically slower than hand-coded vector routines accomplishing the same
-task, but are also typically faster than naive scalar code. These routines
-effectively work by treating a `usize` as a vector of 8-bit lanes, and thus
-achieves some level of data parallelism even without explicit vector support.
 
-The `One` searcher also provides a [`One::count`] routine for efficiently
-counting the number of times a single byte occurs in a haystack. This is
-useful, for example, for counting the number of lines in a haystack. This
-routine exists because it is usually faster, especially with a high match
-count, than using [`One::find`] repeatedly. ([`OneIter`] specializes its
-`Iterator::count` implementation to use this routine.)
 
-Only one, two and three bytes are supported because three bytes is about
-the point where one sees diminishing returns. Beyond this point and it's
-probably (but not necessarily) better to just use a simple `[bool; 256]` array
-or similar. However, it depends mightily on the specific work-load and the
-expected match frequency.
-*/
 
 use crate::{arch::generic::memchr as generic, ext::Pointer};
 
-/// The number of bytes in a single `usize` value.
 const USIZE_BYTES: usize = (usize::BITS / 8) as usize;
-/// The bits that must be zero for a `*const usize` to be properly aligned.
 const USIZE_ALIGN: usize = USIZE_BYTES - 1;
 
-/// Finds all occurrences of a single byte in a haystack.
 #[derive(Clone, Copy, Debug)]
 pub struct One {
     s1: u8,
@@ -38,33 +14,20 @@ pub struct One {
 }
 
 impl One {
-    /// The number of bytes we examine per each iteration of our search loop.
     const LOOP_BYTES: usize = 2 * USIZE_BYTES;
 
-    /// Create a new searcher that finds occurrences of the byte given.
     #[inline]
     pub fn new(needle: u8) -> One {
         One { s1: needle, v1: splat(needle) }
     }
 
-    /// A test-only routine so that we can bundle a bunch of quickcheck
-    /// properties into a single macro. Basically, this provides a constructor
-    /// that makes it identical to most other memchr implementations, which
-    /// have fallible constructors.
     #[cfg(test)]
     pub(crate) fn try_new(needle: u8) -> Option<One> {
         Some(One::new(needle))
     }
 
-    /// Return the first occurrence of the needle in the given haystack. If no
-    /// such occurrence exists, then `None` is returned.
-    ///
-    /// The occurrence is reported as an offset into `haystack`. Its maximum
-    /// value for a non-empty haystack is `haystack.len() - 1`.
     #[inline]
     pub fn find(&self, haystack: &[u8]) -> Option<usize> {
-        // SAFETY: `find_raw` guarantees that if a pointer is returned, it
-        // falls within the bounds of the start and end pointers.
         unsafe {
             generic::search_slice_with_raw(haystack, |s, e| {
                 self.find_raw(s, e)
@@ -72,15 +35,8 @@ impl One {
         }
     }
 
-    /// Return the last occurrence of the needle in the given haystack. If no
-    /// such occurrence exists, then `None` is returned.
-    ///
-    /// The occurrence is reported as an offset into `haystack`. Its maximum
-    /// value for a non-empty haystack is `haystack.len() - 1`.
     #[inline]
     pub fn rfind(&self, haystack: &[u8]) -> Option<usize> {
-        // SAFETY: `find_raw` guarantees that if a pointer is returned, it
-        // falls within the bounds of the start and end pointers.
         unsafe {
             generic::search_slice_with_raw(haystack, |s, e| {
                 self.rfind_raw(s, e)
@@ -88,11 +44,8 @@ impl One {
         }
     }
 
-    /// Counts all occurrences of this byte in the given haystack.
     #[inline]
     pub fn count(&self, haystack: &[u8]) -> usize {
-        // SAFETY: All of our pointers are derived directly from a borrowed
-        // slice, which is guaranteed to be valid.
         unsafe {
             let start = haystack.as_ptr();
             let end = start.add(haystack.len());
@@ -100,29 +53,6 @@ impl One {
         }
     }
 
-    /// Like `find`, but accepts and returns raw pointers.
-    ///
-    /// When a match is found, the pointer returned is guaranteed to be
-    /// `>= start` and `< end`.
-    ///
-    /// This routine is useful if you're already using raw pointers and would
-    /// like to avoid converting back to a slice before executing a search.
-    ///
-    /// # Safety
-    ///
-    /// * Both `start` and `end` must be valid for reads.
-    /// * Both `start` and `end` must point to an initialized value.
-    /// * Both `start` and `end` must point to the same allocated object and
-    /// must either be in bounds or at most one byte past the end of the
-    /// allocated object.
-    /// * Both `start` and `end` must be _derived from_ a pointer to the same
-    /// object.
-    /// * The distance between `start` and `end` must not overflow `isize`.
-    /// * The distance being in bounds must not rely on "wrapping around" the
-    /// address space.
-    ///
-    /// Note that callers may pass a pair of pointers such that `start >= end`.
-    /// In that case, `None` will always be returned.
     #[inline]
     pub unsafe fn find_raw(
         &self,
@@ -138,18 +68,11 @@ impl One {
             return generic::fwd_byte_by_byte(start, end, confirm);
         }
 
-        // The start of the search may not be aligned to `*const usize`,
-        // so we do an unaligned load here.
         let chunk = start.cast::<usize>().read_unaligned();
         if self.has_needle(chunk) {
             return generic::fwd_byte_by_byte(start, end, confirm);
         }
 
-        // And now we start our search at a guaranteed aligned position.
-        // The first iteration of the loop below will overlap with the the
-        // unaligned chunk above in cases where the search starts at an
-        // unaligned offset, but that's okay as we're only here if that
-        // above didn't find a match.
         let mut cur =
             start.add(USIZE_BYTES - (start.as_usize() & USIZE_ALIGN));
         debug_assert!(cur > start);
@@ -170,29 +93,6 @@ impl One {
         generic::fwd_byte_by_byte(cur, end, confirm)
     }
 
-    /// Like `rfind`, but accepts and returns raw pointers.
-    ///
-    /// When a match is found, the pointer returned is guaranteed to be
-    /// `>= start` and `< end`.
-    ///
-    /// This routine is useful if you're already using raw pointers and would
-    /// like to avoid converting back to a slice before executing a search.
-    ///
-    /// # Safety
-    ///
-    /// * Both `start` and `end` must be valid for reads.
-    /// * Both `start` and `end` must point to an initialized value.
-    /// * Both `start` and `end` must point to the same allocated object and
-    /// must either be in bounds or at most one byte past the end of the
-    /// allocated object.
-    /// * Both `start` and `end` must be _derived from_ a pointer to the same
-    /// object.
-    /// * The distance between `start` and `end` must not overflow `isize`.
-    /// * The distance being in bounds must not rely on "wrapping around" the
-    /// address space.
-    ///
-    /// Note that callers may pass a pair of pointers such that `start >= end`.
-    /// In that case, `None` will always be returned.
     #[inline]
     pub unsafe fn rfind_raw(
         &self,
@@ -231,34 +131,11 @@ impl One {
         generic::rev_byte_by_byte(start, cur, confirm)
     }
 
-    /// Counts all occurrences of this byte in the given haystack represented
-    /// by raw pointers.
-    ///
-    /// This routine is useful if you're already using raw pointers and would
-    /// like to avoid converting back to a slice before executing a search.
-    ///
-    /// # Safety
-    ///
-    /// * Both `start` and `end` must be valid for reads.
-    /// * Both `start` and `end` must point to an initialized value.
-    /// * Both `start` and `end` must point to the same allocated object and
-    /// must either be in bounds or at most one byte past the end of the
-    /// allocated object.
-    /// * Both `start` and `end` must be _derived from_ a pointer to the same
-    /// object.
-    /// * The distance between `start` and `end` must not overflow `isize`.
-    /// * The distance being in bounds must not rely on "wrapping around" the
-    /// address space.
-    ///
-    /// Note that callers may pass a pair of pointers such that `start >= end`.
-    /// In that case, `0` will always be returned.
     #[inline]
     pub unsafe fn count_raw(&self, start: *const u8, end: *const u8) -> usize {
         if start >= end {
             return 0;
         }
-        // Sadly I couldn't get the SWAR approach to work here, so we just do
-        // one byte at a time for now. PRs to improve this are welcome.
         let mut ptr = start;
         let mut count = 0;
         while ptr < end {
@@ -268,11 +145,6 @@ impl One {
         count
     }
 
-    /// Returns an iterator over all occurrences of the needle byte in the
-    /// given haystack.
-    ///
-    /// The iterator returned implements `DoubleEndedIterator`. This means it
-    /// can also be used to find occurrences in reverse order.
     pub fn iter<'a, 'h>(&'a self, haystack: &'h [u8]) -> OneIter<'a, 'h> {
         OneIter { searcher: self, it: generic::Iter::new(haystack) }
     }
@@ -288,22 +160,9 @@ impl One {
     }
 }
 
-/// An iterator over all occurrences of a single byte in a haystack.
-///
-/// This iterator implements `DoubleEndedIterator`, which means it can also be
-/// used to find occurrences in reverse order.
-///
-/// This iterator is created by the [`One::iter`] method.
-///
-/// The lifetime parameters are as follows:
-///
-/// * `'a` refers to the lifetime of the underlying [`One`] searcher.
-/// * `'h` refers to the lifetime of the haystack being searched.
 #[derive(Clone, Debug)]
 pub struct OneIter<'a, 'h> {
-    /// The underlying memchr searcher.
     searcher: &'a One,
-    /// Generic iterator implementation.
     it: generic::Iter<'h>,
 }
 
@@ -312,17 +171,12 @@ impl<'a, 'h> Iterator for OneIter<'a, 'h> {
 
     #[inline]
     fn next(&mut self) -> Option<usize> {
-        // SAFETY: We rely on the generic iterator to provide valid start
-        // and end pointers, but we guarantee that any pointer returned by
-        // 'find_raw' falls within the bounds of the start and end pointer.
         unsafe { self.it.next(|s, e| self.searcher.find_raw(s, e)) }
     }
 
     #[inline]
     fn count(self) -> usize {
         self.it.count(|s, e| {
-            // SAFETY: We rely on our generic iterator to return valid start
-            // and end pointers.
             unsafe { self.searcher.count_raw(s, e) }
         })
     }
@@ -336,18 +190,10 @@ impl<'a, 'h> Iterator for OneIter<'a, 'h> {
 impl<'a, 'h> DoubleEndedIterator for OneIter<'a, 'h> {
     #[inline]
     fn next_back(&mut self) -> Option<usize> {
-        // SAFETY: We rely on the generic iterator to provide valid start
-        // and end pointers, but we guarantee that any pointer returned by
-        // 'rfind_raw' falls within the bounds of the start and end pointer.
         unsafe { self.it.next_back(|s, e| self.searcher.rfind_raw(s, e)) }
     }
 }
 
-/// Finds all occurrences of two bytes in a haystack.
-///
-/// That is, this reports matches of one of two possible bytes. For example,
-/// searching for `a` or `b` in `afoobar` would report matches at offsets `0`,
-/// `4` and `5`.
 #[derive(Clone, Copy, Debug)]
 pub struct Two {
     s1: u8,
@@ -357,8 +203,6 @@ pub struct Two {
 }
 
 impl Two {
-    /// Create a new searcher that finds occurrences of the two needle bytes
-    /// given.
     #[inline]
     pub fn new(needle1: u8, needle2: u8) -> Two {
         Two {
@@ -369,24 +213,13 @@ impl Two {
         }
     }
 
-    /// A test-only routine so that we can bundle a bunch of quickcheck
-    /// properties into a single macro. Basically, this provides a constructor
-    /// that makes it identical to most other memchr implementations, which
-    /// have fallible constructors.
     #[cfg(test)]
     pub(crate) fn try_new(needle1: u8, needle2: u8) -> Option<Two> {
         Some(Two::new(needle1, needle2))
     }
 
-    /// Return the first occurrence of one of the needle bytes in the given
-    /// haystack. If no such occurrence exists, then `None` is returned.
-    ///
-    /// The occurrence is reported as an offset into `haystack`. Its maximum
-    /// value for a non-empty haystack is `haystack.len() - 1`.
     #[inline]
     pub fn find(&self, haystack: &[u8]) -> Option<usize> {
-        // SAFETY: `find_raw` guarantees that if a pointer is returned, it
-        // falls within the bounds of the start and end pointers.
         unsafe {
             generic::search_slice_with_raw(haystack, |s, e| {
                 self.find_raw(s, e)
@@ -394,15 +227,8 @@ impl Two {
         }
     }
 
-    /// Return the last occurrence of one of the needle bytes in the given
-    /// haystack. If no such occurrence exists, then `None` is returned.
-    ///
-    /// The occurrence is reported as an offset into `haystack`. Its maximum
-    /// value for a non-empty haystack is `haystack.len() - 1`.
     #[inline]
     pub fn rfind(&self, haystack: &[u8]) -> Option<usize> {
-        // SAFETY: `find_raw` guarantees that if a pointer is returned, it
-        // falls within the bounds of the start and end pointers.
         unsafe {
             generic::search_slice_with_raw(haystack, |s, e| {
                 self.rfind_raw(s, e)
@@ -410,29 +236,6 @@ impl Two {
         }
     }
 
-    /// Like `find`, but accepts and returns raw pointers.
-    ///
-    /// When a match is found, the pointer returned is guaranteed to be
-    /// `>= start` and `< end`.
-    ///
-    /// This routine is useful if you're already using raw pointers and would
-    /// like to avoid converting back to a slice before executing a search.
-    ///
-    /// # Safety
-    ///
-    /// * Both `start` and `end` must be valid for reads.
-    /// * Both `start` and `end` must point to an initialized value.
-    /// * Both `start` and `end` must point to the same allocated object and
-    /// must either be in bounds or at most one byte past the end of the
-    /// allocated object.
-    /// * Both `start` and `end` must be _derived from_ a pointer to the same
-    /// object.
-    /// * The distance between `start` and `end` must not overflow `isize`.
-    /// * The distance being in bounds must not rely on "wrapping around" the
-    /// address space.
-    ///
-    /// Note that callers may pass a pair of pointers such that `start >= end`.
-    /// In that case, `None` will always be returned.
     #[inline]
     pub unsafe fn find_raw(
         &self,
@@ -448,18 +251,11 @@ impl Two {
             return generic::fwd_byte_by_byte(start, end, confirm);
         }
 
-        // The start of the search may not be aligned to `*const usize`,
-        // so we do an unaligned load here.
         let chunk = start.cast::<usize>().read_unaligned();
         if self.has_needle(chunk) {
             return generic::fwd_byte_by_byte(start, end, confirm);
         }
 
-        // And now we start our search at a guaranteed aligned position.
-        // The first iteration of the loop below will overlap with the
-        // unaligned chunk above in cases where the search starts at an
-        // unaligned offset, but that's okay as we're only here if that
-        // above didn't find a match.
         let mut cur =
             start.add(USIZE_BYTES - (start.as_usize() & USIZE_ALIGN));
         debug_assert!(cur > start);
@@ -476,29 +272,6 @@ impl Two {
         generic::fwd_byte_by_byte(cur, end, confirm)
     }
 
-    /// Like `rfind`, but accepts and returns raw pointers.
-    ///
-    /// When a match is found, the pointer returned is guaranteed to be
-    /// `>= start` and `< end`.
-    ///
-    /// This routine is useful if you're already using raw pointers and would
-    /// like to avoid converting back to a slice before executing a search.
-    ///
-    /// # Safety
-    ///
-    /// * Both `start` and `end` must be valid for reads.
-    /// * Both `start` and `end` must point to an initialized value.
-    /// * Both `start` and `end` must point to the same allocated object and
-    /// must either be in bounds or at most one byte past the end of the
-    /// allocated object.
-    /// * Both `start` and `end` must be _derived from_ a pointer to the same
-    /// object.
-    /// * The distance between `start` and `end` must not overflow `isize`.
-    /// * The distance being in bounds must not rely on "wrapping around" the
-    /// address space.
-    ///
-    /// Note that callers may pass a pair of pointers such that `start >= end`.
-    /// In that case, `None` will always be returned.
     #[inline]
     pub unsafe fn rfind_raw(
         &self,
@@ -533,11 +306,6 @@ impl Two {
         generic::rev_byte_by_byte(start, cur, confirm)
     }
 
-    /// Returns an iterator over all occurrences of one of the needle bytes in
-    /// the given haystack.
-    ///
-    /// The iterator returned implements `DoubleEndedIterator`. This means it
-    /// can also be used to find occurrences in reverse order.
     pub fn iter<'a, 'h>(&'a self, haystack: &'h [u8]) -> TwoIter<'a, 'h> {
         TwoIter { searcher: self, it: generic::Iter::new(haystack) }
     }
@@ -553,22 +321,9 @@ impl Two {
     }
 }
 
-/// An iterator over all occurrences of two possible bytes in a haystack.
-///
-/// This iterator implements `DoubleEndedIterator`, which means it can also be
-/// used to find occurrences in reverse order.
-///
-/// This iterator is created by the [`Two::iter`] method.
-///
-/// The lifetime parameters are as follows:
-///
-/// * `'a` refers to the lifetime of the underlying [`Two`] searcher.
-/// * `'h` refers to the lifetime of the haystack being searched.
 #[derive(Clone, Debug)]
 pub struct TwoIter<'a, 'h> {
-    /// The underlying memchr searcher.
     searcher: &'a Two,
-    /// Generic iterator implementation.
     it: generic::Iter<'h>,
 }
 
@@ -577,9 +332,6 @@ impl<'a, 'h> Iterator for TwoIter<'a, 'h> {
 
     #[inline]
     fn next(&mut self) -> Option<usize> {
-        // SAFETY: We rely on the generic iterator to provide valid start
-        // and end pointers, but we guarantee that any pointer returned by
-        // 'find_raw' falls within the bounds of the start and end pointer.
         unsafe { self.it.next(|s, e| self.searcher.find_raw(s, e)) }
     }
 
@@ -592,18 +344,10 @@ impl<'a, 'h> Iterator for TwoIter<'a, 'h> {
 impl<'a, 'h> DoubleEndedIterator for TwoIter<'a, 'h> {
     #[inline]
     fn next_back(&mut self) -> Option<usize> {
-        // SAFETY: We rely on the generic iterator to provide valid start
-        // and end pointers, but we guarantee that any pointer returned by
-        // 'rfind_raw' falls within the bounds of the start and end pointer.
         unsafe { self.it.next_back(|s, e| self.searcher.rfind_raw(s, e)) }
     }
 }
 
-/// Finds all occurrences of three bytes in a haystack.
-///
-/// That is, this reports matches of one of three possible bytes. For example,
-/// searching for `a`, `b` or `o` in `afoobar` would report matches at offsets
-/// `0`, `2`, `3`, `4` and `5`.
 #[derive(Clone, Copy, Debug)]
 pub struct Three {
     s1: u8,
@@ -615,8 +359,6 @@ pub struct Three {
 }
 
 impl Three {
-    /// Create a new searcher that finds occurrences of the three needle bytes
-    /// given.
     #[inline]
     pub fn new(needle1: u8, needle2: u8, needle3: u8) -> Three {
         Three {
@@ -629,10 +371,6 @@ impl Three {
         }
     }
 
-    /// A test-only routine so that we can bundle a bunch of quickcheck
-    /// properties into a single macro. Basically, this provides a constructor
-    /// that makes it identical to most other memchr implementations, which
-    /// have fallible constructors.
     #[cfg(test)]
     pub(crate) fn try_new(
         needle1: u8,
@@ -642,15 +380,8 @@ impl Three {
         Some(Three::new(needle1, needle2, needle3))
     }
 
-    /// Return the first occurrence of one of the needle bytes in the given
-    /// haystack. If no such occurrence exists, then `None` is returned.
-    ///
-    /// The occurrence is reported as an offset into `haystack`. Its maximum
-    /// value for a non-empty haystack is `haystack.len() - 1`.
     #[inline]
     pub fn find(&self, haystack: &[u8]) -> Option<usize> {
-        // SAFETY: `find_raw` guarantees that if a pointer is returned, it
-        // falls within the bounds of the start and end pointers.
         unsafe {
             generic::search_slice_with_raw(haystack, |s, e| {
                 self.find_raw(s, e)
@@ -658,15 +389,8 @@ impl Three {
         }
     }
 
-    /// Return the last occurrence of one of the needle bytes in the given
-    /// haystack. If no such occurrence exists, then `None` is returned.
-    ///
-    /// The occurrence is reported as an offset into `haystack`. Its maximum
-    /// value for a non-empty haystack is `haystack.len() - 1`.
     #[inline]
     pub fn rfind(&self, haystack: &[u8]) -> Option<usize> {
-        // SAFETY: `find_raw` guarantees that if a pointer is returned, it
-        // falls within the bounds of the start and end pointers.
         unsafe {
             generic::search_slice_with_raw(haystack, |s, e| {
                 self.rfind_raw(s, e)
@@ -674,29 +398,6 @@ impl Three {
         }
     }
 
-    /// Like `find`, but accepts and returns raw pointers.
-    ///
-    /// When a match is found, the pointer returned is guaranteed to be
-    /// `>= start` and `< end`.
-    ///
-    /// This routine is useful if you're already using raw pointers and would
-    /// like to avoid converting back to a slice before executing a search.
-    ///
-    /// # Safety
-    ///
-    /// * Both `start` and `end` must be valid for reads.
-    /// * Both `start` and `end` must point to an initialized value.
-    /// * Both `start` and `end` must point to the same allocated object and
-    /// must either be in bounds or at most one byte past the end of the
-    /// allocated object.
-    /// * Both `start` and `end` must be _derived from_ a pointer to the same
-    /// object.
-    /// * The distance between `start` and `end` must not overflow `isize`.
-    /// * The distance being in bounds must not rely on "wrapping around" the
-    /// address space.
-    ///
-    /// Note that callers may pass a pair of pointers such that `start >= end`.
-    /// In that case, `None` will always be returned.
     #[inline]
     pub unsafe fn find_raw(
         &self,
@@ -712,18 +413,11 @@ impl Three {
             return generic::fwd_byte_by_byte(start, end, confirm);
         }
 
-        // The start of the search may not be aligned to `*const usize`,
-        // so we do an unaligned load here.
         let chunk = start.cast::<usize>().read_unaligned();
         if self.has_needle(chunk) {
             return generic::fwd_byte_by_byte(start, end, confirm);
         }
 
-        // And now we start our search at a guaranteed aligned position.
-        // The first iteration of the loop below will overlap with the
-        // unaligned chunk above in cases where the search starts at an
-        // unaligned offset, but that's okay as we're only here if that
-        // above didn't find a match.
         let mut cur =
             start.add(USIZE_BYTES - (start.as_usize() & USIZE_ALIGN));
         debug_assert!(cur > start);
@@ -740,29 +434,6 @@ impl Three {
         generic::fwd_byte_by_byte(cur, end, confirm)
     }
 
-    /// Like `rfind`, but accepts and returns raw pointers.
-    ///
-    /// When a match is found, the pointer returned is guaranteed to be
-    /// `>= start` and `< end`.
-    ///
-    /// This routine is useful if you're already using raw pointers and would
-    /// like to avoid converting back to a slice before executing a search.
-    ///
-    /// # Safety
-    ///
-    /// * Both `start` and `end` must be valid for reads.
-    /// * Both `start` and `end` must point to an initialized value.
-    /// * Both `start` and `end` must point to the same allocated object and
-    /// must either be in bounds or at most one byte past the end of the
-    /// allocated object.
-    /// * Both `start` and `end` must be _derived from_ a pointer to the same
-    /// object.
-    /// * The distance between `start` and `end` must not overflow `isize`.
-    /// * The distance being in bounds must not rely on "wrapping around" the
-    /// address space.
-    ///
-    /// Note that callers may pass a pair of pointers such that `start >= end`.
-    /// In that case, `None` will always be returned.
     #[inline]
     pub unsafe fn rfind_raw(
         &self,
@@ -797,11 +468,6 @@ impl Three {
         generic::rev_byte_by_byte(start, cur, confirm)
     }
 
-    /// Returns an iterator over all occurrences of one of the needle bytes in
-    /// the given haystack.
-    ///
-    /// The iterator returned implements `DoubleEndedIterator`. This means it
-    /// can also be used to find occurrences in reverse order.
     pub fn iter<'a, 'h>(&'a self, haystack: &'h [u8]) -> ThreeIter<'a, 'h> {
         ThreeIter { searcher: self, it: generic::Iter::new(haystack) }
     }
@@ -821,22 +487,9 @@ impl Three {
     }
 }
 
-/// An iterator over all occurrences of three possible bytes in a haystack.
-///
-/// This iterator implements `DoubleEndedIterator`, which means it can also be
-/// used to find occurrences in reverse order.
-///
-/// This iterator is created by the [`Three::iter`] method.
-///
-/// The lifetime parameters are as follows:
-///
-/// * `'a` refers to the lifetime of the underlying [`Three`] searcher.
-/// * `'h` refers to the lifetime of the haystack being searched.
 #[derive(Clone, Debug)]
 pub struct ThreeIter<'a, 'h> {
-    /// The underlying memchr searcher.
     searcher: &'a Three,
-    /// Generic iterator implementation.
     it: generic::Iter<'h>,
 }
 
@@ -845,9 +498,6 @@ impl<'a, 'h> Iterator for ThreeIter<'a, 'h> {
 
     #[inline]
     fn next(&mut self) -> Option<usize> {
-        // SAFETY: We rely on the generic iterator to provide valid start
-        // and end pointers, but we guarantee that any pointer returned by
-        // 'find_raw' falls within the bounds of the start and end pointer.
         unsafe { self.it.next(|s, e| self.searcher.find_raw(s, e)) }
     }
 
@@ -860,37 +510,20 @@ impl<'a, 'h> Iterator for ThreeIter<'a, 'h> {
 impl<'a, 'h> DoubleEndedIterator for ThreeIter<'a, 'h> {
     #[inline]
     fn next_back(&mut self) -> Option<usize> {
-        // SAFETY: We rely on the generic iterator to provide valid start
-        // and end pointers, but we guarantee that any pointer returned by
-        // 'rfind_raw' falls within the bounds of the start and end pointer.
         unsafe { self.it.next_back(|s, e| self.searcher.rfind_raw(s, e)) }
     }
 }
 
-/// Return `true` if `x` contains any zero byte.
-///
-/// That is, this routine treats `x` as a register of 8-bit lanes and returns
-/// true when any of those lanes is `0`.
-///
-/// From "Matters Computational" by J. Arndt.
 #[inline(always)]
 fn has_zero_byte(x: usize) -> bool {
-    // "The idea is to subtract one from each of the bytes and then look for
-    // bytes where the borrow propagated all the way to the most significant
-    // bit."
     const LO: usize = splat(0x01);
     const HI: usize = splat(0x80);
 
     (x.wrapping_sub(LO) & !x & HI) != 0
 }
 
-/// Repeat the given byte into a word size number. That is, every 8 bits
-/// is equivalent to the given byte. For example, if `b` is `\x4E` or
-/// `01001110` in binary, then the returned value on a 32-bit system would be:
-/// `01001110_01001110_01001110_01001110`.
 #[inline(always)]
 const fn splat(b: u8) -> usize {
-    // TODO: use `usize::from` once it can be used in const context.
     (b as usize) * (usize::MAX / 255)
 }
 
@@ -971,8 +604,6 @@ mod tests {
         )
     }
 
-    // This was found by quickcheck in the course of refactoring this crate
-    // after memchr 2.5.0.
     #[test]
     fn regression_double_ended_iterator() {
         let finder = One::new(b'a');
@@ -982,11 +613,6 @@ mod tests {
         assert_eq!(None, it.next_back());
     }
 
-    // This regression test was caught by ripgrep's test suite on i686 when
-    // upgrading to memchr 2.6. Namely, something about the \x0B bytes here
-    // screws with the SWAR counting approach I was using. This regression test
-    // prompted me to remove the SWAR counting approach and just replace it
-    // with a byte-at-a-time loop.
     #[test]
     fn regression_count_new_lines() {
         let haystack = "01234567\x0b\n\x0b\n\x0b\n\x0b\nx";
@@ -994,26 +620,11 @@ mod tests {
         assert_eq!(4, count);
     }
 
-    // A test[1] that failed on some big endian targets after a perf
-    // improvement was merged[2].
-    //
-    // At first it seemed like the test suite somehow missed the regression,
-    // but in actuality, CI was not running tests with `cross` but instead with
-    // `cargo` specifically. This is because those steps were using `cargo`
-    // instead of `${{ env.CARGO }}`. So adding this regression test doesn't
-    // really help catch that class of failure, but we add it anyway for good
-    // measure.
-    //
-    // [1]: https://github.com/BurntSushi/memchr/issues/152
-    // [2]: https://github.com/BurntSushi/memchr/pull/151
     #[test]
     fn regression_big_endian1() {
         assert_eq!(One::new(b':').find(b"1:23"), Some(1));
     }
 
-    // Interestingly, I couldn't get `regression_big_endian1` to fail for me
-    // on the `powerpc64-unknown-linux-gnu` target. But I found another case
-    // through quickcheck that does.
     #[test]
     fn regression_big_endian2() {
         let data = [0, 0, 0, 0, 0, 0, 0, 0];

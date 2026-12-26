@@ -52,7 +52,6 @@ extern "C" void melon_before_soinfo_constructors(const char* realpath,
 extern "C" bool melon_should_skip_soinfo_constructors(const char* realpath)
     __attribute__((weak));
 
-// Enable the slow lookup path if symbol lookups should be logged.
 static bool is_lookup_tracing_enabled() {
   return g_ld_debug_verbosity > LINKER_VERBOSITY_TRACE && DO_TRACE_LOOKUP;
 }
@@ -68,7 +67,6 @@ SymbolLookupList::SymbolLookupList(const soinfo_list_t& global_group, const soin
   slow_path_count_ += is_lookup_tracing_enabled();
   libs_.reserve(1 + global_group.size() + local_group.size());
 
-  // Reserve a space in front for DT_SYMBOLIC lookup.
   libs_.push_back(SymbolLookupLib {});
 
   global_group.for_each([this](soinfo* si) {
@@ -85,17 +83,6 @@ SymbolLookupList::SymbolLookupList(const soinfo_list_t& global_group, const soin
   end_ = &libs_[0] + libs_.size();
 }
 
-/* "This element's presence in a shared object library alters the dynamic linker's
- * symbol resolution algorithm for references within the library. Instead of starting
- * a symbol search with the executable file, the dynamic linker starts from the shared
- * object itself. If the shared object fails to supply the referenced symbol, the
- * dynamic linker then searches the executable file and other shared objects as usual."
- *
- * http://www.sco.com/developers/gabi/2012-12-31/ch5.dynamic.html
- *
- * Note that this is unlikely since static linker avoids generating
- * relocations for -Bsymbolic linked dynamic executables.
- */
 void SymbolLookupList::set_dt_symbolic_lib(soinfo* lib) {
   CHECK(!libs_.empty());
   slow_path_count_ -= libs_[0].needs_sysv_lookup();
@@ -108,14 +95,6 @@ bool SymbolLookupLib::needs_sysv_lookup() const {
   return si_ != nullptr && (gnu_bloom_filter_ == nullptr || si_->symbols.size() > 0);
 }
 
-// Check whether a requested version matches the version on a symbol definition. There are a few
-// special cases:
-//  - If the defining DSO has no version info at all, then any version matches.
-//  - If no version is requested (vi==nullptr, verneed==kVersymNotNeeded), then any non-hidden
-//    version matches.
-//  - If the requested version is not defined by the DSO, then verneed is kVersymGlobal, and only
-//    global symbol definitions match. (This special case is handled as part of the ordinary case
-//    where the version must match exactly.)
 static inline bool check_symbol_version(const ElfW(Versym)* ver_table, uint32_t sym_idx,
                                         const ElfW(Versym) verneed) {
   if (ver_table == nullptr) return true;
@@ -140,8 +119,6 @@ soinfo_do_lookup_impl(const char* name, const version_info* vi,
     const SymbolLookupLib* lib;
     uint32_t sym_idx;
 
-    // Iterate over libraries until we find one whose Bloom filter matches the symbol we're
-    // searching for.
     while (true) {
       if (it == end) return nullptr;
       lib = it++;
@@ -177,7 +154,6 @@ soinfo_do_lookup_impl(const char* name, const version_info* vi,
       }
     }
 
-    // Search the library's hash table chain.
     ElfW(Versym) verneed = kVersymNotNeeded;
     bool calculated_verneed = false;
 
@@ -225,10 +201,6 @@ const ElfW(Sym)* soinfo_do_lookup(const char* name, const version_info* vi,
 soinfo::soinfo(android_namespace_t* ns, const char* realpath,
                const struct stat* file_stat, off64_t file_offset,
                int rtld_flags) {
-  // Android's libc++ accepts zero-filled empty containers, but host
-  // libstdc++ keeps non-null self-pointers in objects such as std::string.
-  // End those initially constructed member lifetimes before the inherited
-  // raw clear, then reconstruct every non-trivial member afterwards.
   std::destroy_at(&symbols);
   std::destroy_at(&tlsdesc_args_);
   std::destroy_at(&tls_);
@@ -279,7 +251,6 @@ void soinfo::set_dt_runpath(const char* path) {
   split_path(path, ":", &runpaths);
 
   std::string origin = dirname(get_realpath());
-  // FIXME: add $PLATFORM.
   std::vector<std::pair<std::string, std::string>> params = {
     {"ORIGIN", origin},
     {"LIB", kLibPath},
@@ -332,8 +303,6 @@ SymbolLookupLib soinfo::get_lookup_lib() {
   SymbolLookupLib result {};
   result.si_ = this;
 
-  // For libs that only have SysV hashes, leave the gnu_bloom_filter_ field NULL to signal that
-  // the fallback code path is needed.
   if (!is_gnu_hash()) {
     return result;
   }
@@ -359,7 +328,6 @@ const ElfW(Sym)* soinfo::find_symbol_by_name(SymbolName& symbol_name,
   void** orig = nullptr;
   ElfW(Sym)* ret = nullptr;
   if (this->symbols.size()) {
-    // Custom Library
     auto sym = this->symbols.find(symbol_name.get_name());
     if(sym != this->symbols.end()) {
       auto n = symbol_name.get_name();
@@ -393,7 +361,6 @@ const ElfW(Sym)* soinfo::gnu_lookup(SymbolName& symbol_name, const version_info*
   TRACE_TYPE(LOOKUP, "SEARCH %s in %s@%p (gnu)",
       symbol_name.get_name(), get_realpath(), reinterpret_cast<void*>(base));
 
-  // test against bloom filter
   if ((1 & (bloom_word >> h1) & (bloom_word >> h2)) == 0) {
     TRACE_TYPE(LOOKUP, "NOT FOUND %s in %s@%p",
         symbol_name.get_name(), get_realpath(), reinterpret_cast<void*>(base));
@@ -401,7 +368,6 @@ const ElfW(Sym)* soinfo::gnu_lookup(SymbolName& symbol_name, const version_info*
     return nullptr;
   }
 
-  // bloom test says "probably yes"...
   uint32_t n = gnu_bucket_[hash % gnu_nbucket_];
 
   if (n == 0) {
@@ -469,9 +435,6 @@ ElfW(Sym)* soinfo::find_symbol_by_address(const void* addr) {
 }
 
 static bool symbol_matches_soaddr(const ElfW(Sym)* sym, ElfW(Addr) soaddr) {
-  // Skip TLS symbols. A TLS symbol's value is relative to the start of the TLS segment rather than
-  // to the start of the solib. The solib only reserves space for the initialized part of the TLS
-  // segment. (i.e. .tdata is followed by .tbss, and .tbss overlaps other sections.)
   return sym->st_shndx != SHN_UNDEF &&
       ELF_ST_TYPE(sym->st_info) != STT_TLS &&
       soaddr >= sym->st_value &&
@@ -502,8 +465,6 @@ ElfW(Sym)* soinfo::gnu_addr_lookup(const void* addr) {
 ElfW(Sym)* soinfo::elf_addr_lookup(const void* addr) {
   ElfW(Addr) soaddr = reinterpret_cast<ElfW(Addr)>(addr) - load_bias;
 
-  // Search the library's symbol table for any defined symbol which
-  // contains this address.
   for (size_t i = 0; i < nchain_; ++i) {
     ElfW(Sym)* sym = symtab_ + i;
     if (symbol_matches_soaddr(sym, soaddr)) {
@@ -580,8 +541,6 @@ static void call_array(const char* array_name __unused,
 void soinfo::call_pre_init_constructors() {
   if (g_is_ldd) return;
 
-  // DT_PREINIT_ARRAY functions are called before any other constructors for executables,
-  // but ignored in a shared library.
   call_array("DT_PREINIT_ARRAY", preinit_array_, preinit_array_count_, false, get_realpath());
 }
 
@@ -595,20 +554,9 @@ void soinfo::call_constructors() {
   }
   INFO("call_constructors [ base %p load_bias %p for '%s' ]", reinterpret_cast<void*>(base), reinterpret_cast<void*>(load_bias), get_realpath());
 
-  // We set constructors_called before actually calling the constructors, otherwise it doesn't
-  // protect against recursive constructor calls. One simple example of constructor recursion
-  // is the libc debug malloc, which is implemented in libc_malloc_debug_leak.so:
-  // 1. The program depends on libc, so libc's constructor is called here.
-  // 2. The libc constructor calls dlopen() to load libc_malloc_debug_leak.so.
-  // 3. dlopen() calls the constructors on the newly created
-  //    soinfo for libc_malloc_debug_leak.so.
-  // 4. The debug .so depends on libc, so CallConstructors is
-  //    called again with the libc soinfo. If it doesn't trigger the early-
-  //    out above, the libc constructor will be called again (recursively!).
   constructors_called = true;
 
   if (!is_main_executable() && preinit_array_ != nullptr) {
-    // The GNU dynamic linker silently ignores these, but we warn the developer.
     PRINT("\"%s\": ignoring DT_PREINIT_ARRAY in shared library!", get_realpath());
   }
 
@@ -617,7 +565,6 @@ void soinfo::call_constructors() {
   });
 
 #if 0
-//macOS compat
   if (!is_linker()) {
     bionic_trace_begin((std::string("calling constructors: ") + get_realpath()).c_str());
   }
@@ -633,12 +580,10 @@ void soinfo::call_constructors() {
     return;
   }
 
-  // DT_INIT should be called before DT_INIT_ARRAY if both are present.
   call_function("DT_INIT", init_func_, get_realpath());
   call_array("DT_INIT_ARRAY", init_array_, init_array_count_, false, get_realpath());
 
 #if 0
-//macOS compat
   if (!is_linker()) {
     bionic_trace_end();
   }
@@ -651,14 +596,11 @@ void soinfo::call_destructors() {
   }
 
 #if 0
-// macOS compat
   ScopedTrace trace((std::string("calling destructors: ") + get_realpath()).c_str());
 #endif
 
-  // DT_FINI_ARRAY must be parsed in reverse order.
   call_array("DT_FINI_ARRAY", fini_array_, fini_array_count_, true, get_realpath());
 
-  // DT_FINI should be called after DT_FINI_ARRAY if both are present.
   call_function("DT_FINI", fini_func_, get_realpath());
 }
 
@@ -674,7 +616,6 @@ void soinfo::remove_all_links() {
     return;
   }
 
-  // 1. Untie connected soinfos from 'this'.
   children_.for_each([&] (soinfo* child) {
     child->parents_.remove_if([&] (const soinfo* parent) {
       return parent == this;
@@ -687,17 +628,14 @@ void soinfo::remove_all_links() {
     });
   });
 
-  // 2. Remove from the primary namespace
   primary_namespace_->remove_soinfo(this);
   primary_namespace_ = nullptr;
 
-  // 3. Remove from secondary namespaces
   secondary_namespaces_.for_each([&](android_namespace_t* ns) {
     ns->remove_soinfo(this);
   });
 
 
-  // 4. Once everything untied - clear local lists.
   parents_.clear();
   children_.clear();
   secondary_namespaces_.clear();
@@ -806,8 +744,6 @@ const char* soinfo::get_soname() const {
 #endif
 }
 
-// This is a return on get_children()/get_parents() if
-// 'this->flags' does not have FLAG_NEW_SOINFO set.
 static soinfo_list_t g_empty_list;
 
 soinfo_list_t& soinfo::get_children() {
@@ -942,9 +878,6 @@ bool soinfo::is_mapped_by_caller() const {
   return (flags_ & FLAG_MAPPED_BY_CALLER) != 0;
 }
 
-// This function returns api-level at the time of
-// dlopen/load. Note that libraries opened by system
-// will always have 'current' api level.
 int soinfo::get_target_sdk_version() const {
   if (!has_min_version(2)) {
     return __ANDROID_API__;
@@ -969,26 +902,18 @@ void* soinfo::to_handle() {
 
 void soinfo::generate_handle() {
   CHECK(has_min_version(3));
-  CHECK(handle_ == 0); // Make sure this is the first call
+  CHECK(handle_ == 0);
 
-  // Make sure the handle is unique and does not collide
-  // with special values which are RTLD_DEFAULT and RTLD_NEXT.
   do {
 #if 0
     if (!is_first_stage_init()) {
       arc4random_buf(&handle_, sizeof(handle_));
     } else {
 #endif
-      // arc4random* is not available in init because /dev/urandom hasn't yet been
-      // created. So, when running with init, use the monotonically increasing
-      // numbers as handles
       handle_ += 2;
 #if 0
     }
 #endif
-    // the least significant bit for the handle is always 1
-    // making it easy to test the type of handle passed to
-    // dl* functions.
     handle_ = handle_ | 1;
   } while (handle_ == reinterpret_cast<uintptr_t>(RTLD_DEFAULT) ||
            handle_ == reinterpret_cast<uintptr_t>(RTLD_NEXT) ||
@@ -997,7 +922,6 @@ void soinfo::generate_handle() {
   g_soinfo_handles_map[handle_] = this;
 }
 
-// TODO(dimitry): Move SymbolName methods to a separate file.
 
 uint32_t calculate_elf_hash(const char* name) {
   const uint8_t* name_bytes = reinterpret_cast<const uint8_t*>(name);

@@ -158,4 +158,4 @@ DEFINE_IFUNC_FOR(wcscpy) {
     RETURN_FUNC(wcscpy_func, wcscpy_freebsd);
 }
 
-}  // extern "C"
+}

@@ -31,7 +31,6 @@
 #include <errno.h>
 #include <string.h>
 #include <sys/mman.h>
-// #include <sys/prctl.h>
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -48,7 +47,7 @@
 #include <android-base/scopeguard.h>
 #endif
 
-#include "private/CFIShadow.h" // For kLibraryAlignment
+#include "private/CFIShadow.h"
 
 static int GetTargetElfMachine() {
 #if defined(__arm__)
@@ -64,81 +63,31 @@ static int GetTargetElfMachine() {
 #endif
 }
 
-/**
-  TECHNICAL NOTE ON ELF LOADING.
 
-  An ELF file's program header table contains one or more PT_LOAD
-  segments, which corresponds to portions of the file that need to
-  be mapped into the process' address space.
 
-  Each loadable segment has the following important properties:
 
-    p_offset  -> segment file offset
-    p_filesz  -> segment file size
-    p_memsz   -> segment memory size (always >= p_filesz)
-    p_vaddr   -> segment's virtual address
-    p_flags   -> segment flags (e.g. readable, writable, executable)
 
-  We will ignore the p_paddr and p_align fields of ElfW(Phdr) for now.
 
-  The loadable segments can be seen as a list of [p_vaddr ... p_vaddr+p_memsz)
-  ranges of virtual addresses. A few rules apply:
 
-  - the virtual address ranges should not overlap.
 
-  - if a segment's p_filesz is smaller than its p_memsz, the extra bytes
-    between them should always be initialized to 0.
 
-  - ranges do not necessarily start or end at page boundaries. Two distinct
-    segments can have their start and end on the same page. In this case, the
-    page inherits the mapping flags of the latter segment.
 
-  Finally, the real load addrs of each segment is not p_vaddr. Instead the
-  loader decides where to load the first segment, then will load all others
-  relative to the first one to respect the initial range layout.
 
-  For example, consider the following list:
 
-    [ offset:0,      filesz:0x4000, memsz:0x4000, vaddr:0x30000 ],
-    [ offset:0x4000, filesz:0x2000, memsz:0x8000, vaddr:0x40000 ],
 
-  This corresponds to two segments that cover these virtual address ranges:
 
-       0x30000...0x34000
-       0x40000...0x48000
 
-  If the loader decides to load the first segment at address 0xa0000000
-  then the segments' load address ranges will be:
 
-       0xa0030000...0xa0034000
-       0xa0040000...0xa0048000
 
-  In other words, all segments must be loaded at an address that has the same
-  constant offset from their p_vaddr value. This offset is computed as the
-  difference between the first segment's load address, and its p_vaddr value.
 
-  However, in practice, segments do _not_ start at page boundaries. Since we
-  can only memory-map at page boundaries, this means that the bias is
-  computed as:
 
-       load_bias = phdr0_load_address - PAGE_START(phdr0->p_vaddr)
 
-  (NOTE: The value must be used as a 32-bit unsigned integer, to deal with
-          possible wrap around UINT32_MAX for possible large p_vaddr values).
 
-  And that the phdr0_load_address must start at a page boundary, with
-  the segment's real content starting at:
 
-       phdr0_load_address + PAGE_OFFSET(phdr0->p_vaddr)
 
-  Note that ELF requires the following condition to make the mmap()-ing work:
 
-      PAGE_OFFSET(phdr0->p_vaddr) == PAGE_OFFSET(phdr0->p_offset)
 
-  The load_bias must be added to any p_vaddr value read from the ELF file to
-  determine the corresponding memory address.
 
- **/
 
 #define MAYBE_MAP_FLAG(x, from, to)  (((x) & (from)) ? (to) : 0)
 #define PFLAGS_TO_PROT(x)            (MAYBE_MAP_FLAG((x), PF_X, PROT_EXEC) | \
@@ -222,8 +171,6 @@ bool ElfReader::VerifyElfHeader() {
     return false;
   }
 
-  // Try to give a clear diagnostic for ELF class mismatches, since they're
-  // an easy mistake to make during the 32-bit/64-bit transition period.
   int elf_class = header_.e_ident[EI_CLASS];
 #if defined(__LP64__)
   if (elf_class != ELFCLASS64) {
@@ -269,7 +216,6 @@ bool ElfReader::VerifyElfHeader() {
   }
 
   if (header_.e_shentsize != sizeof(ElfW(Shdr))) {
-    // Fail if app is targeting Android O or above
     if (get_application_target_sdk_version() >= 26) {
       DL_ERR_AND_LOG("\"%s\" has unsupported e_shentsize: 0x%x (expected 0x%zx)",
                      name_.c_str(), header_.e_shentsize, sizeof(ElfW(Shdr)));
@@ -283,7 +229,6 @@ bool ElfReader::VerifyElfHeader() {
   }
 
   if (header_.e_shstrndx == 0) {
-    // Fail if app is targeting Android O or above
     if (get_application_target_sdk_version() >= 26) {
       DL_ERR_AND_LOG("\"%s\" has invalid e_shstrndx", name_.c_str());
       return false;
@@ -302,9 +247,6 @@ bool ElfReader::CheckFileRange(ElfW(Addr) offset, size_t size, size_t alignment)
   off64_t range_start;
   off64_t range_end;
 
-  // Only header can be located at the 0 offset... This function called to
-  // check DYNSYM and DYNAMIC sections and phdr/shdr - none of them can be
-  // at offset 0.
 
   return offset > 0 &&
          safe_add(&range_start, file_offset_, offset) &&
@@ -314,19 +256,14 @@ bool ElfReader::CheckFileRange(ElfW(Addr) offset, size_t size, size_t alignment)
          ((offset % alignment) == 0);
 }
 
-// Loads the program header table from an ELF file into a read-only private
-// anonymous mmap-ed block.
 bool ElfReader::ReadProgramHeaders() {
   phdr_num_ = header_.e_phnum;
 
-  // Like the kernel, we only accept program header tables that
-  // are smaller than 64KiB.
   if (phdr_num_ < 1 || phdr_num_ > 65536/sizeof(ElfW(Phdr))) {
     DL_ERR("\"%s\" has invalid e_phnum: %zd", name_.c_str(), phdr_num_);
     return false;
   }
 
-  // Boundary checks
   size_t size = phdr_num_ * sizeof(ElfW(Phdr));
   if (!CheckFileRange(header_.e_phoff, size, alignof(ElfW(Phdr)))) {
     DL_ERR_AND_LOG("\"%s\" has invalid phdr offset/size: %zu/%zu",
@@ -372,7 +309,6 @@ bool ElfReader::ReadSectionHeaders() {
 }
 
 bool ElfReader::ReadDynamicSection() {
-  // 1. Find .dynamic section (in section headers)
   const ElfW(Shdr)* dynamic_shdr = nullptr;
   for (size_t i = 0; i < shdr_num_; ++i) {
     if (shdr_table_[i].sh_type == SHT_DYNAMIC) {
@@ -386,7 +322,6 @@ bool ElfReader::ReadDynamicSection() {
     return false;
   }
 
-  // Make sure dynamic_shdr offset and size matches PT_DYNAMIC phdr
   size_t pt_dynamic_offset = 0;
   size_t pt_dynamic_filesz = 0;
   for (size_t i = 0; i < phdr_num_; ++i) {
@@ -478,16 +413,6 @@ bool ElfReader::ReadDynamicSection() {
   return true;
 }
 
-/* Returns the size of the extent of all the possibly non-contiguous
- * loadable segments in an ELF program header table. This corresponds
- * to the page-aligned size in bytes that needs to be reserved in the
- * process' address space. If there are no loadable segments, 0 is
- * returned.
- *
- * If out_min_vaddr or out_max_vaddr are not null, they will be
- * set to the minimum and maximum addresses of pages to be reserved,
- * or 0 if there is nothing to load.
- */
 size_t phdr_table_get_load_size(const ElfW(Phdr)* phdr_table, size_t phdr_count,
                                 ElfW(Addr)* out_min_vaddr,
                                 ElfW(Addr)* out_max_vaddr,
@@ -536,14 +461,10 @@ size_t phdr_table_get_load_size(const ElfW(Phdr)* phdr_table, size_t phdr_count,
   return max_vaddr - min_vaddr;
 }
 
-// Reserve a virtual address range such that if it's limits were extended to the next 2**align
-// boundary, it would not overlap with any existing mappings.
 static void* ReserveAligned(size_t size, size_t align) {
 #if defined(__APPLE__) && defined(__aarch64__)
   int mmap_flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_JIT;
 
-  // Allocate enough space so that the end of the desired region aligned up is still inside the
-  // mapping.
   size_t mmap_size = align_up(size, align) + align - PAGE_SIZE;
   uint8_t* mmap_ptr =
       reinterpret_cast<uint8_t*>(mmap(nullptr, mmap_size, PROT_READ | PROT_WRITE | PROT_EXEC, mmap_flags, -1, 0));
@@ -578,8 +499,6 @@ static void* ReserveAligned(size_t size, size_t align) {
     return mmap_ptr;
   }
 
-  // Allocate enough space so that the end of the desired region aligned up is still inside the
-  // mapping.
   size_t mmap_size = align_up(size, align) + align - PAGE_SIZE;
   uint8_t* mmap_ptr =
       reinterpret_cast<uint8_t*>(mmap(nullptr, mmap_size, prot, mmap_flags, -1, 0));
@@ -590,9 +509,7 @@ static void* ReserveAligned(size_t size, size_t align) {
   uint8_t* first = align_up(mmap_ptr, align);
   uint8_t* last = align_down(mmap_ptr + mmap_size, align) - size;
 
-  // arc4random* is not available in first stage init because /dev/urandom hasn't yet been
-  // created. Don't randomize then.
-  size_t n = 0;//is_first_stage_init() ? 0 : arc4random_uniform((last - first) / PAGE_SIZE + 1);
+  size_t n = 0;
   uint8_t* start = first + n * PAGE_SIZE;
   munmap(mmap_ptr, start - mmap_ptr);
   munmap(start + size, mmap_ptr + mmap_size - (start + size));
@@ -600,9 +517,6 @@ static void* ReserveAligned(size_t size, size_t align) {
 #endif
 }
 
-// Reserve a virtual address range big enough to hold all loadable
-// segments of a program header table. This is done by creating a
-// private anonymous mmap() with PROT_NONE.
 bool ElfReader::ReserveAddressSpace(address_space_params* address_space) {
   void* writeableAfterExec;
   ElfW(Addr) min_vaddr;
@@ -630,7 +544,6 @@ bool ElfReader::ReserveAddressSpace(address_space_params* address_space) {
     start = address_space->start_addr;
     mapped_by_caller_ = true;
 
-    // Update the reserved address space to subtract the space used by this library.
     address_space->start_addr = reinterpret_cast<uint8_t*>(address_space->start_addr) + load_size_;
     address_space->reserved_size -= load_size_;
   }
@@ -659,7 +572,6 @@ bool ElfReader::LoadSegments() {
     pthread_jit_write_protect_np(1);
   });
 
-  // Due to overlapping pages do this before copy the data
   for (size_t i = 0; i < phdr_num_; ++i) {
     const ElfW(Phdr)* phdr = &phdr_table_[i];
 
@@ -667,7 +579,6 @@ bool ElfReader::LoadSegments() {
       continue;
     }
 
-    // Segment addresses in memory.
     ElfW(Addr) seg_start = phdr->p_vaddr + load_bias_;
     ElfW(Addr) seg_end   = seg_start + phdr->p_memsz;
 
@@ -695,7 +606,6 @@ bool ElfReader::LoadSegments() {
       continue;
     }
 
-    // Segment addresses in memory.
     ElfW(Addr) seg_start = phdr->p_vaddr + load_bias_;
     ElfW(Addr) seg_end   = seg_start + phdr->p_memsz;
 
@@ -704,7 +614,6 @@ bool ElfReader::LoadSegments() {
 
     ElfW(Addr) seg_file_end   = seg_start + phdr->p_filesz;
 
-    // File offsets.
     ElfW(Addr) file_start = phdr->p_offset;
     ElfW(Addr) file_end   = file_start + phdr->p_filesz;
 
@@ -750,13 +659,11 @@ bool ElfReader::LoadSegments() {
         remainingBytes -= readsize;
       }
     }
-    // Patch instructions for macOS/m1
     if(prot & PROT_EXEC) {
       INFO("[macOS/m1] Patch instructions");
       auto c = (uint32_t*)seg_start;
       auto e = (uint32_t*)seg_end;
       for(; (e - c) > 0; c++) {
-        // Replace "mrs %0, tpidr_el0" with "mrs %0, tpidrro_el0"
         if((*c & 0xffffffe0) == 0xd53bd040) {
           *c = 0xd53bd060 | (*c & 0x0000001f);
         }
@@ -799,7 +706,6 @@ bool ElfReader::LoadSegments() {
     if (file_length != 0) {
 #if 0
       if ((prot & (PROT_EXEC | PROT_WRITE)) == (PROT_EXEC | PROT_WRITE)) {
-        // W + E PT_LOAD segments are not allowed in O.
         if (get_application_target_sdk_version() >= 26) {
           DL_ERR_AND_LOG("\"%s\": W+E load segments are not allowed", name_.c_str());
           return false;
@@ -822,10 +728,7 @@ bool ElfReader::LoadSegments() {
         return false;
       }
 #if defined(__APPLE__) && defined(__x86_64__)
-      // Patch access to the fs:0x28 register to read gs:0x28 instead to avoid an 0x28 access error
-      // which cannot be ignored to handle it in a signal handler in lldb
       if(phdr->p_flags & PF_X) {
-        //64 4? 8B ?? 25 28 00 00
         uint64_t patt = 0x00002825008B4064ULL;
         uint64_t mask = 0xFFFFFFFF00FFF0FFULL;
         for(unsigned char* addr = reinterpret_cast<unsigned char*>(seg_page_start), *end = reinterpret_cast<unsigned char*>(seg_page_end) - 8; addr < end; addr++) {
@@ -838,18 +741,12 @@ bool ElfReader::LoadSegments() {
 #endif
     }
 
-    // if the segment is writable, and does not end on a page boundary,
-    // zero-fill it until the page limit.
     if ((phdr->p_flags & PF_W) != 0 && PAGE_OFFSET(seg_file_end) > 0) {
       memset(reinterpret_cast<void*>(seg_file_end), 0, PAGE_SIZE - PAGE_OFFSET(seg_file_end));
     }
 
     seg_file_end = PAGE_END(seg_file_end);
 
-    // seg_file_end is now the first page address after the file
-    // content. If seg_end is larger, we need to zero anything
-    // between them. This is done by using a private anonymous
-    // map for all extra pages.
     if (seg_page_end > seg_file_end) {
       size_t zeromap_size = seg_page_end - seg_file_end;
       void* zeromap = mmap(reinterpret_cast<void*>(seg_file_end),
@@ -870,10 +767,6 @@ bool ElfReader::LoadSegments() {
   return true;
 }
 
-/* Used internally. Used to set the protection bits of all loaded segments
- * with optional extra flags (i.e. really PROT_WRITE). Used by
- * phdr_table_protect_segments and phdr_table_unprotect_segments.
- */
 static int _phdr_table_set_load_prot(const ElfW(Phdr)* phdr_table, size_t phdr_count,
                                      ElfW(Addr) load_bias, int extra_prot_flags) {
 #if 0
@@ -890,7 +783,6 @@ static int _phdr_table_set_load_prot(const ElfW(Phdr)* phdr_table, size_t phdr_c
 
     int prot = PFLAGS_TO_PROT(phdr->p_flags);
     if ((extra_prot_flags & PROT_WRITE) == 0) {
-      // make sure we're never simultaneously writable / executable
       prot |= PROT_EXEC;
     }
 
@@ -905,46 +797,16 @@ static int _phdr_table_set_load_prot(const ElfW(Phdr)* phdr_table, size_t phdr_c
   return 0;
 }
 
-/* Restore the original protection modes for all loadable segments.
- * You should only call this after phdr_table_unprotect_segments and
- * applying all relocations.
- *
- * Input:
- *   phdr_table  -> program header table
- *   phdr_count  -> number of entries in tables
- *   load_bias   -> load bias
- * Return:
- *   0 on error, -1 on failure (error code in errno).
- */
 int phdr_table_protect_segments(const ElfW(Phdr)* phdr_table,
                                 size_t phdr_count, ElfW(Addr) load_bias) {
   return _phdr_table_set_load_prot(phdr_table, phdr_count, load_bias, 0);
 }
 
-/* Change the protection of all loaded segments in memory to writable.
- * This is useful before performing relocations. Once completed, you
- * will have to call phdr_table_protect_segments to restore the original
- * protection flags on all segments.
- *
- * Note that some writable segments can also have their content turned
- * to read-only by calling phdr_table_protect_gnu_relro. This is no
- * performed here.
- *
- * Input:
- *   phdr_table  -> program header table
- *   phdr_count  -> number of entries in tables
- *   load_bias   -> load bias
- * Return:
- *   0 on error, -1 on failure (error code in errno).
- */
 int phdr_table_unprotect_segments(const ElfW(Phdr)* phdr_table,
                                   size_t phdr_count, ElfW(Addr) load_bias) {
   return _phdr_table_set_load_prot(phdr_table, phdr_count, load_bias, PROT_WRITE);
 }
 
-/* Used internally by phdr_table_protect_gnu_relro and
- * phdr_table_unprotect_gnu_relro.
- */
 static int _phdr_table_set_gnu_relro_prot(const ElfW(Phdr)* phdr_table, size_t phdr_count,
                                           ElfW(Addr) load_bias, int prot_flags) {
 #if 0
@@ -956,22 +818,8 @@ static int _phdr_table_set_gnu_relro_prot(const ElfW(Phdr)* phdr_table, size_t p
       continue;
     }
 
-    // Tricky: what happens when the relro segment does not start
-    // or end at page boundaries? We're going to be over-protective
-    // here and put every page touched by the segment as read-only.
 
-    // This seems to match Ian Lance Taylor's description of the
-    // feature at http://www.airs.com/blog/archives/189.
 
-    //    Extract:
-    //       Note that the current dynamic linker code will only work
-    //       correctly if the PT_GNU_RELRO segment starts on a page
-    //       boundary. This is because the dynamic linker rounds the
-    //       p_vaddr field down to the previous page boundary. If
-    //       there is anything on the page which should not be read-only,
-    //       the program is likely to fail at runtime. So in effect the
-    //       linker must only emit a PT_GNU_RELRO segment if it ensures
-    //       that it starts on a page boundary.
     ElfW(Addr) seg_page_start = PAGE_START(phdr->p_vaddr) + load_bias;
     ElfW(Addr) seg_page_end   = PAGE_END(phdr->p_vaddr + phdr->p_memsz) + load_bias;
 
@@ -986,40 +834,11 @@ static int _phdr_table_set_gnu_relro_prot(const ElfW(Phdr)* phdr_table, size_t p
   return 0;
 }
 
-/* Apply GNU relro protection if specified by the program header. This will
- * turn some of the pages of a writable PT_LOAD segment to read-only, as
- * specified by one or more PT_GNU_RELRO segments. This must be always
- * performed after relocations.
- *
- * The areas typically covered are .got and .data.rel.ro, these are
- * read-only from the program's POV, but contain absolute addresses
- * that need to be relocated before use.
- *
- * Input:
- *   phdr_table  -> program header table
- *   phdr_count  -> number of entries in tables
- *   load_bias   -> load bias
- * Return:
- *   0 on error, -1 on failure (error code in errno).
- */
 int phdr_table_protect_gnu_relro(const ElfW(Phdr)* phdr_table,
                                  size_t phdr_count, ElfW(Addr) load_bias) {
   return _phdr_table_set_gnu_relro_prot(phdr_table, phdr_count, load_bias, PROT_READ | PROT_WRITE);
 }
 
-/* Serialize the GNU relro segments to the given file descriptor. This can be
- * performed after relocations to allow another process to later share the
- * relocated segment, if it was loaded at the same address.
- *
- * Input:
- *   phdr_table  -> program header table
- *   phdr_count  -> number of entries in tables
- *   load_bias   -> load bias
- *   fd          -> writable file descriptor to use
- *   file_offset -> pointer to offset into file descriptor to use/update
- * Return:
- *   0 on error, -1 on failure (error code in errno).
- */
 int phdr_table_serialize_gnu_relro(const ElfW(Phdr)* phdr_table,
                                    size_t phdr_count,
                                    ElfW(Addr) load_bias,
@@ -1051,29 +870,11 @@ int phdr_table_serialize_gnu_relro(const ElfW(Phdr)* phdr_table,
   return 0;
 }
 
-/* Where possible, replace the GNU relro segments with mappings of the given
- * file descriptor. This can be performed after relocations to allow a file
- * previously created by phdr_table_serialize_gnu_relro in another process to
- * replace the dirty relocated pages, saving memory, if it was loaded at the
- * same address. We have to compare the data before we map over it, since some
- * parts of the relro segment may not be identical due to other libraries in
- * the process being loaded at different addresses.
- *
- * Input:
- *   phdr_table  -> program header table
- *   phdr_count  -> number of entries in tables
- *   load_bias   -> load bias
- *   fd          -> readable file descriptor to use
- *   file_offset -> pointer to offset into file descriptor to use/update
- * Return:
- *   0 on error, -1 on failure (error code in errno).
- */
 int phdr_table_map_gnu_relro(const ElfW(Phdr)* phdr_table,
                              size_t phdr_count,
                              ElfW(Addr) load_bias,
                              int fd,
                              size_t* file_offset) {
-  // Map the file at a temporary location so we can compare its contents.
   struct stat file_stat;
   if (TEMP_FAILURE_RETRY(fstat(fd, &file_stat)) != 0) {
     return -1;
@@ -1087,7 +888,6 @@ int phdr_table_map_gnu_relro(const ElfW(Phdr)* phdr_table,
     }
   }
 
-  // Iterate over the relro segments and compare/remap the pages.
   const ElfW(Phdr)* phdr = phdr_table;
   const ElfW(Phdr)* phdr_limit = phdr + phdr_count;
 
@@ -1105,27 +905,21 @@ int phdr_table_map_gnu_relro(const ElfW(Phdr)* phdr_table,
     size_t size = seg_page_end - seg_page_start;
 
     if (file_size - *file_offset < size) {
-      // File is too short to compare to this segment. The contents are likely
-      // different as well (it's probably for a different library version) so
-      // just don't bother checking.
       break;
     }
 
     while (match_offset < size) {
-      // Skip over dissimilar pages.
       while (match_offset < size &&
              memcmp(mem_base + match_offset, file_base + match_offset, PAGE_SIZE) != 0) {
         match_offset += PAGE_SIZE;
       }
 
-      // Count similar pages.
       size_t mismatch_offset = match_offset;
       while (mismatch_offset < size &&
              memcmp(mem_base + mismatch_offset, file_base + mismatch_offset, PAGE_SIZE) == 0) {
         mismatch_offset += PAGE_SIZE;
       }
 
-      // Map over similar pages.
       if (mismatch_offset > match_offset) {
         void* map = mmap(mem_base + match_offset, mismatch_offset - match_offset,
                          PROT_READ | PROT_WRITE, MAP_PRIVATE|MAP_FIXED, fd, *file_offset + match_offset);
@@ -1138,7 +932,6 @@ int phdr_table_map_gnu_relro(const ElfW(Phdr)* phdr_table,
       match_offset = mismatch_offset;
     }
 
-    // Add to the base file offset in case there are multiple relro segments.
     *file_offset += size;
   }
   munmap(temp_mapping, file_size);
@@ -1149,22 +942,9 @@ int phdr_table_map_gnu_relro(const ElfW(Phdr)* phdr_table,
 #if defined(__arm__)
 
 #  ifndef PT_ARM_EXIDX
-#    define PT_ARM_EXIDX    0x70000001      /* .ARM.exidx segment */
+#    define PT_ARM_EXIDX    0x70000001
 #  endif
 
-/* Return the address and size of the .ARM.exidx section in memory,
- * if present.
- *
- * Input:
- *   phdr_table  -> program header table
- *   phdr_count  -> number of entries in tables
- *   load_bias   -> load bias
- * Output:
- *   arm_exidx       -> address of table in memory (null on failure).
- *   arm_exidx_count -> number of items in table (0 on failure).
- * Return:
- *   0 on error, -1 on failure (_no_ error code in errno)
- */
 int phdr_table_get_arm_exidx(const ElfW(Phdr)* phdr_table, size_t phdr_count,
                              ElfW(Addr) load_bias,
                              ElfW(Addr)** arm_exidx, size_t* arm_exidx_count) {
@@ -1186,19 +966,6 @@ int phdr_table_get_arm_exidx(const ElfW(Phdr)* phdr_table, size_t phdr_count,
 }
 #endif
 
-/* Return the address and size of the ELF file's .dynamic section in memory,
- * or null if missing.
- *
- * Input:
- *   phdr_table  -> program header table
- *   phdr_count  -> number of entries in tables
- *   load_bias   -> load bias
- * Output:
- *   dynamic       -> address of table in memory (null on failure).
- *   dynamic_flags -> protection flags for section (unset on failure)
- * Return:
- *   void
- */
 void phdr_table_get_dynamic_section(const ElfW(Phdr)* phdr_table, size_t phdr_count,
                                     ElfW(Addr) load_bias, ElfW(Dyn)** dynamic,
                                     ElfW(Word)* dynamic_flags) {
@@ -1216,15 +983,6 @@ void phdr_table_get_dynamic_section(const ElfW(Phdr)* phdr_table, size_t phdr_co
   }
 }
 
-/* Return the program interpreter string, or nullptr if missing.
- *
- * Input:
- *   phdr_table  -> program header table
- *   phdr_count  -> number of entries in tables
- *   load_bias   -> load bias
- * Return:
- *   pointer to the program interpreter string.
- */
 const char* phdr_table_get_interpreter_name(const ElfW(Phdr) * phdr_table, size_t phdr_count,
                                             ElfW(Addr) load_bias) {
   for (size_t i = 0; i<phdr_count; ++i) {
@@ -1236,22 +994,15 @@ const char* phdr_table_get_interpreter_name(const ElfW(Phdr) * phdr_table, size_
   return nullptr;
 }
 
-// Sets loaded_phdr_ to the address of the program header table as it appears
-// in the loaded segments in memory. This is in contrast with phdr_table_,
-// which is temporary and will be released before the library is relocated.
 bool ElfReader::FindPhdr() {
   const ElfW(Phdr)* phdr_limit = phdr_table_ + phdr_num_;
 
-  // If there is a PT_PHDR, use it directly.
   for (const ElfW(Phdr)* phdr = phdr_table_; phdr < phdr_limit; ++phdr) {
     if (phdr->p_type == PT_PHDR) {
       return CheckPhdr(load_bias_ + phdr->p_vaddr);
     }
   }
 
-  // Otherwise, check the first loadable segment. If its file offset
-  // is 0, it starts with the ELF header, and we can trivially find the
-  // loaded program header from it.
   for (const ElfW(Phdr)* phdr = phdr_table_; phdr < phdr_limit; ++phdr) {
     if (phdr->p_type == PT_LOAD) {
       if (phdr->p_offset == 0) {
@@ -1268,9 +1019,6 @@ bool ElfReader::FindPhdr() {
   return false;
 }
 
-// Ensures that our program header is actually within a loadable
-// segment. This should help catch badly-formed ELF files that
-// would cause the linker to crash later when trying to access it.
 bool ElfReader::CheckPhdr(ElfW(Addr) loaded) {
   const ElfW(Phdr)* phdr_limit = phdr_table_ + phdr_num_;
   ElfW(Addr) loaded_end = loaded + (phdr_num_ * sizeof(ElfW(Phdr)));

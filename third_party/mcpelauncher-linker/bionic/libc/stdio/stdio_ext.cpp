@@ -68,7 +68,6 @@ size_t __fpending(FILE* fp) {
 }
 
 void _flushlbf() {
-  // If we flush all streams, we know we've flushed all the line-buffered streams.
   fflush(nullptr);
 }
 
@@ -83,7 +82,6 @@ int __fsetlocking(FILE* fp, int type) {
   }
 
   if (type != FSETLOCKING_INTERNAL && type != FSETLOCKING_BYCALLER) {
-    // The API doesn't let us report an error, so blow up.
     async_safe_fatal("Bad type (%d) passed to __fsetlocking", type);
   }
 

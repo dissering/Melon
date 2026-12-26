@@ -24,4 +24,4 @@
 #define CHECK(e) \
     ((e) ? static_cast<void>(0) : __assert2(__FILE__, __LINE__, __PRETTY_FUNCTION__, #e))
 
-#endif  // LIBS_UTILS_H
+#endif

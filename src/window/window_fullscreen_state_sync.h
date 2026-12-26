@@ -10,9 +10,6 @@ namespace window {
 
 using FullscreenStateSyncCallback = bool (*)(void* context, bool fullscreen);
 
-// Owns the optional guest-state synchronizer. SDL calls Notify only from its
-// event thread; Clear still waits so the composition object cannot disappear
-// while a callback copied its context.
 class WindowFullscreenStateSync final {
  public:
   bool Register(FullscreenStateSyncCallback callback, void* context) {
@@ -70,7 +67,7 @@ class WindowFullscreenStateSync final {
   bool clearing_ = false;
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_WINDOW_FULLSCREEN_STATE_SYNC_H_
+#endif

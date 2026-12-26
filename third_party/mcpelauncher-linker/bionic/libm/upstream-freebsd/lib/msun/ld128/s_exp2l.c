@@ -322,36 +322,6 @@ static const float eps[TBLSIZE] = {
 	 0x1.c6e0p-103,
 };
 
-/*
- * exp2l(x): compute the base 2 exponential of x
- *
- * Accuracy: Peak error < 0.502 ulp.
- *
- * Method: (accurate tables)
- *
- *   Reduce x:
- *     x = 2**k + y, for integer k and |y| <= 1/2.
- *     Thus we have exp2(x) = 2**k * exp2(y).
- *
- *   Reduce y:
- *     y = i/TBLSIZE + z - eps[i] for integer i near y * TBLSIZE.
- *     Thus we have exp2(y) = exp2(i/TBLSIZE) * exp2(z - eps[i]),
- *     with |z - eps[i]| <= 2**-8 + 2**-98 for the table used.
- *
- *   We compute exp2(i/TBLSIZE) via table lookup and exp2(z - eps[i]) via
- *   a degree-10 minimax polynomial with maximum error under 2**-120.
- *   The values in exp2t[] and eps[] are chosen such that
- *   exp2t[i] = exp2(i/TBLSIZE + eps[i]), and eps[i] is a small offset such
- *   that exp2t[i] is accurate to 2**-122.
- *
- *   Note that the range of i is +-TBLSIZE/2, so we actually index the tables
- *   by i0 = i + TBLSIZE/2.
- *
- *   This method is due to Gal, with many details due to Gal and Bachelis:
- *
- *	Gal, S. and Bachelis, B.  An Accurate Elementary Mathematical Library
- *	for the IEEE Floating Point Standard.  TOMS 17(1), 26-46 (1991).
- */
 long double
 exp2l(long double x)
 {
@@ -362,40 +332,25 @@ exp2l(long double x)
 
 	u.e = x;
 
-	/* Filter out exceptional cases. */
 	hx = u.xbits.expsign;
 	ix = hx & EXPMASK;
-	if (ix >= BIAS + 14) {		/* |x| >= 16384 */
+	if (ix >= BIAS + 14) {
 		if (ix == BIAS + LDBL_MAX_EXP) {
 			if (u.xbits.manh != 0
 			    || u.xbits.manl != 0
 			    || (hx & 0x8000) == 0)
-				return (x + x);	/* x is NaN or +Inf */
+				return (x + x);
 			else 
-				return (0.0);	/* x is -Inf */
+				return (0.0);
 		}
 		if (x >= 16384)
-			return (huge * huge); /* overflow */
+			return (huge * huge);
 		if (x <= -16495)
-			return (twom10000 * twom10000); /* underflow */
-	} else if (ix <= BIAS - 115) {		/* |x| < 0x1p-115 */
+			return (twom10000 * twom10000);
+	} else if (ix <= BIAS - 115) {
 		return (1.0 + x);
 	}
 
-	/*
-	 * Reduce x, computing z, i0, and k. The low bits of x + redux
-	 * contain the 16-bit integer part of the exponent (k) followed by
-	 * TBLBITS fractional bits (i0). We use bit tricks to extract these
-	 * as integers, then set z to the remainder.
-	 *
-	 * Example: Suppose x is 0xabc.123456p0 and TBLBITS is 8.
-	 * Then the low-order word of x + redux is 0x000abc12,
-	 * We split this into k = 0xabc and i0 = 0x12 (adjusted to
-	 * index into the table), then we compute z = 0x0.003456p0.
-	 *
-	 * XXX If the exponent is negative, the computation of k depends on
-	 *     '>>' doing sign extension.
-	 */
 	u.e = x + redux;
 	i0 = (u.bits.manl & 0xffffffff) + TBLSIZE / 2;
 	k = (int)i0 >> TBLBITS;
@@ -412,13 +367,11 @@ exp2l(long double x)
 		twopkp10000 = v.e;
 	}
 
-	/* Compute r = exp2(y) = exp2t[i0] * p(z - eps[i]). */
-	t = tbl[i0];		/* exp2t[i0] */
-	z -= eps[i0];		/* eps[i0]   */
+	t = tbl[i0];
+	z -= eps[i0];
 	r = t + t * z * (P1 + z * (P2 + z * (P3 + z * (P4 + z * (P5 + z * (P6
 	    + z * (P7 + z * (P8 + z * (P9 + z * P10)))))))));
 
-	/* Scale by 2**k. */
 	if(k >= LDBL_MIN_EXP) {
 		if (k == LDBL_MAX_EXP)
 			return (r * 2.0 * 0x1p16383L);

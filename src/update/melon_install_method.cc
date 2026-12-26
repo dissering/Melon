@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Install-method detection lives in the Rust update-misc crate
-// (crates/update-misc), including the system probe (executable and
-// AppImage environment, os-release, package-owner capture, PATH
-// lookup); this file is the thin C++ wrapper behind the unchanged
-// header API.
 #include "update/melon_install_method.h"
 
 #include <string>
@@ -30,16 +25,13 @@ std::string TakeUmString(char* text) {
   return result;
 }
 
-}  // namespace
+}
 
 std::string_view InstallKindName(InstallKind kind) {
   return melon_um_kind_name(static_cast<int>(kind));
 }
 
 InstallMethod DetectInstallMethod(const InstallProbe& probe) {
-  // Probe answers are pre-evaluated for the fixed candidate name sets the
-  // Rust detection logic consults (pacman/dpkg/rpm, the AUR helpers, and
-  // pkexec); owners are only queried for managers present, as in C++.
   nlohmann::json programs = nlohmann::json::object();
   for (const char* name :
        {"pacman", "dpkg", "rpm", "paru", "yay", "pikaur", "aura", "trizen",
@@ -128,4 +120,4 @@ InstallProbe SystemInstallProbe() {
   return probe;
 }
 
-}  // namespace melon::update
+}

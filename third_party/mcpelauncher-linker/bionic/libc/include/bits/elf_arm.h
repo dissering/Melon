@@ -1,22 +1,19 @@
-/*	$NetBSD: elf_machdep.h,v 1.17 2014/02/25 19:20:09 matt Exp $	*/
 
 #ifndef _ARM_ELF_MACHDEP_H_
 #define _ARM_ELF_MACHDEP_H_
 
-/* Android-added. */
 #define R_ARM_IRELATIVE		160
 
-/* Processor specific flags for the ELF header e_flags field.  */
 #define EF_ARM_RELEXEC		0x00000001
 #define EF_ARM_HASENTRY		0x00000002
-#define EF_ARM_INTERWORK	0x00000004 /* GNU binutils 000413 */
-#define EF_ARM_SYMSARESORTED	0x00000004 /* ARM ELF A08 */
-#define EF_ARM_APCS_26		0x00000008 /* GNU binutils 000413 */
-#define EF_ARM_DYNSYMSUSESEGIDX	0x00000008 /* ARM ELF B01 */
-#define EF_ARM_APCS_FLOAT	0x00000010 /* GNU binutils 000413 */
-#define EF_ARM_MAPSYMSFIRST	0x00000010 /* ARM ELF B01 */
+#define EF_ARM_INTERWORK	0x00000004
+#define EF_ARM_SYMSARESORTED	0x00000004
+#define EF_ARM_APCS_26		0x00000008
+#define EF_ARM_DYNSYMSUSESEGIDX	0x00000008
+#define EF_ARM_APCS_FLOAT	0x00000010
+#define EF_ARM_MAPSYMSFIRST	0x00000010
 #define EF_ARM_PIC		0x00000020
-#define EF_ARM_ALIGN8		0x00000040 /* 8-bit structure alignment.  */
+#define EF_ARM_ALIGN8		0x00000040
 #define EF_ARM_NEW_ABI		0x00000080
 #define EF_ARM_OLD_ABI		0x00000100
 #define EF_ARM_SOFT_FLOAT	0x00000200
@@ -28,7 +25,6 @@
 #define	EF_ARM_EABI_VER4	0x04000000
 #define	EF_ARM_EABI_VER5	0x05000000
 
-/* Processor specific relocation types */
 
 #define R_ARM_NONE		0
 #define R_ARM_PC24		1
@@ -43,18 +39,16 @@
 #define R_ARM_THM_PC22		10
 #define R_ARM_THM_PC8		11
 #define R_ARM_AMP_VCALL9	12
-#define R_ARM_SWI24		13	/* obsolete static relocation */
-#define R_ARM_TLS_DESC		13	/* dynamic relocation */
+#define R_ARM_SWI24		13
+#define R_ARM_TLS_DESC		13
 #define R_ARM_THM_SWI8		14
 #define R_ARM_XPC25		15
 #define R_ARM_THM_XPC22		16
 
-/* TLS relocations */
-#define R_ARM_TLS_DTPMOD32	17	/* ID of module containing symbol */
-#define R_ARM_TLS_DTPOFF32	18	/* Offset in TLS block */
-#define R_ARM_TLS_TPOFF32	19	/* Offset in static TLS block */
+#define R_ARM_TLS_DTPMOD32	17
+#define R_ARM_TLS_DTPOFF32	18
+#define R_ARM_TLS_TPOFF32	19
 
-/* 20-31 are reserved for ARM Linux. */
 #define R_ARM_COPY		20
 #define R_ARM_GLOB_DAT		21
 #define	R_ARM_JUMP_SLOT		22
@@ -72,9 +66,9 @@
 #define R_ARM_ALU_PCREL_23_15	34
 #define R_ARM_ALU_SBREL_11_0	35
 #define R_ARM_ALU_SBREL_19_12	36
-#define R_ARM_ALU_SBREL_27_20	37	// depcreated
+#define R_ARM_ALU_SBREL_27_20	37
 #define R_ARM_TARGET1		38
-#define R_ARM_SBREL31		39	// deprecated
+#define R_ARM_SBREL31		39
 #define R_ARM_V4BX		40
 #define R_ARM_TARGET2		41
 #define R_ARM_PREL31		42
@@ -87,23 +81,20 @@
 #define R_ARM_THM_MOVW_PREL_NC	49
 #define R_ARM_THM_MOVT_PREL	50
 
-/* 96-111 are reserved to G++. */
 #define R_ARM_GNU_VTENTRY	100
 #define R_ARM_GNU_VTINHERIT	101
 #define R_ARM_THM_PC11		102
 #define R_ARM_THM_PC9		103
 
-/* More TLS relocations */
-#define R_ARM_TLS_GD32		104	/* PC-rel 32 bit for global dynamic */
-#define R_ARM_TLS_LDM32		105	/* PC-rel 32 bit for local dynamic */
-#define R_ARM_TLS_LDO32		106	/* 32 bit offset relative to TLS */
-#define R_ARM_TLS_IE32		107	/* PC-rel 32 bit for GOT entry of */
+#define R_ARM_TLS_GD32		104
+#define R_ARM_TLS_LDM32		105
+#define R_ARM_TLS_LDO32		106
+#define R_ARM_TLS_IE32		107
 #define R_ARM_TLS_LE32		108
 #define R_ARM_TLS_LDO12		109
 #define R_ARM_TLS_LE12		110
 #define R_ARM_TLS_IE12GP	111
 
-/* 112-127 are reserved for private experiments. */
 
 #define R_ARM_RXPC25		249
 #define R_ARM_RSBREL32		250
@@ -113,19 +104,15 @@
 #define R_ARM_RPC24		254
 #define R_ARM_RBASE		255
 
-/* Processor specific program header flags */
 #define PF_ARM_SB		0x10000000
 #define PF_ARM_PI		0x20000000
 #define PF_ARM_ENTRY		0x80000000
 
-/* Processor specific program header types */
 #define PT_ARM_EXIDX		(PT_LOPROC + 1)
 
-/* Processor specific section header flags */
 #define SHF_ENTRYSECT		0x10000000
 #define SHF_COMDEF		0x80000000
 
-/* Processor specific symbol types */
 #define STT_ARM_TFUNC		STT_LOPROC
 
-#endif /* _ARM_ELF_MACHDEP_H_ */
+#endif

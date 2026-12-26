@@ -130,7 +130,6 @@ int wcscoll_l(const wchar_t* __lhs, const wchar_t* __rhs, locale_t __l) __attrib
     __INTRODUCED_IN(21);
 size_t wcsxfrm_l(wchar_t* __dst, const wchar_t* __src, size_t __n, locale_t __l) __INTRODUCED_IN(21);
 #else
-// Implemented as static inlines before 21.
 #endif
 
 size_t wcslcat(wchar_t* __dst, const wchar_t* __src, size_t __n);

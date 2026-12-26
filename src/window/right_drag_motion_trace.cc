@@ -16,7 +16,7 @@ bool IsJump(float dx, float dy) {
   return std::fabs(dx) >= kJumpPixels || std::fabs(dy) >= kJumpPixels;
 }
 
-}  // namespace
+}
 
 std::vector<std::string> RightDragMotionTrace::Observe(
     const platform::MouseMotionEvent& event) {
@@ -100,4 +100,4 @@ std::vector<std::string> RightDragMotionTrace::Observe(
   return lines;
 }
 
-}  // namespace melon::window
+}

@@ -30,8 +30,6 @@
 
 #include "linker_gnu_hash.h"
 
-// 250 symbols from the relocations of system/lib/libhwbinder.so in aosp/master, aosp_walleye.
-// ROT13-encoded so as not to pollute code search.
 static const char* const kSampleSymbolList[] = {
     "_MA7naqebvq8uneqjner9OUjOvaqre8genafnpgRwEXAF0_6CnepryRCF2_wAFg3__18shapgvbaVSiEF2_RRR",
     "_MA7naqebvq8uneqjner9OUjOvaqre11yvaxGbQrnguREXAF_2fcVAF0_7VOvaqre14QrnguErpvcvragRRRCiw",
@@ -306,6 +304,6 @@ static void BM_gnu_hash_neon(benchmark::State& state) {
 
 BENCHMARK(BM_gnu_hash_neon);
 
-#endif  // USE_GNU_HASH_NEON
+#endif
 
 BENCHMARK_MAIN();

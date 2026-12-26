@@ -59,7 +59,6 @@ FdEntry* FdTableImpl<inline_fds>::at(size_t idx) {
     return &entries[idx];
   }
 
-  // Try to create the overflow table ourselves.
   FdTableOverflow* local_overflow = atomic_load(&overflow);
   if (__predict_false(!local_overflow)) {
     struct rlimit rlim = { .rlim_max = 32768 };
@@ -67,14 +66,10 @@ FdEntry* FdTableImpl<inline_fds>::at(size_t idx) {
     rlim_t max = rlim.rlim_max;
 
     if (max == RLIM_INFINITY) {
-      // This isn't actually possible (the kernel has a hard limit), but just
-      // in case...
       max = 32768;
     }
 
     if (idx > max) {
-      // This can happen if an fd is created and then the rlimit is lowered.
-      // In this case, just return nullptr and ignore the fd.
       return nullptr;
     }
 
@@ -95,7 +90,6 @@ FdEntry* FdTableImpl<inline_fds>::at(size_t idx) {
     if (atomic_compare_exchange_strong(&overflow, &local_overflow, new_overflow)) {
       local_overflow = new_overflow;
     } else {
-      // Someone beat us to it. Deallocate and use theirs.
       munmap(allocation, aligned_size);
     }
   }
@@ -116,7 +110,6 @@ static FdTable& GetFdTable() {
   return __libc_shared_globals()->fd_table;
 }
 
-// Exposed to the platform to allow crash_dump to print out the fd table.
 extern "C" void* android_fdsan_get_fd_table() {
   return &GetFdTable();
 }
@@ -137,9 +130,6 @@ __printflike(1, 0) static void fdsan_error(const char* fmt, ...) {
     return;
   }
 
-  // Lots of code will (sensibly) fork, blindly call close on all of their fds,
-  // and then exec. Compare our cached pid value against the real one to detect
-  // this scenario and permit it.
   pid_t cached_pid = __get_cached_pid();
   if (cached_pid == 0 || cached_pid != syscall(__NR_getpid)) {
     return;
@@ -230,7 +220,6 @@ const char* android_fdsan_get_tag_type(uint64_t tag) {
       return "native object of unknown type";
 
     case ANDROID_FDSAN_OWNER_TYPE_GENERIC_FF:
-      // If bits 48 to 56 are set, this is a sign-extended generic native pointer
       uint64_t high_bits = tag >> 48;
       if (high_bits == (1 << 16) - 1) {
         return "native object of unknown type";
@@ -241,7 +230,6 @@ const char* android_fdsan_get_tag_type(uint64_t tag) {
 }
 
 uint64_t android_fdsan_get_tag_value(uint64_t tag) {
-  // Lop off the most significant byte and sign extend.
   return static_cast<uint64_t>(static_cast<int64_t>(tag << 8) >> 8);
 }
 
@@ -274,13 +262,11 @@ int android_fdsan_close_with_tag(int fd, uint64_t expected_tag) {
           "expected to be unowned, actually owned by %s 0x%" PRIx64,
           fd, actual_type, actual_owner);
     } else if (!expected_tag && !tag) {
-      // This should never happen: our CAS failed, but expected == actual?
       async_safe_fatal("fdsan atomic_compare_exchange_strong failed unexpectedly while closing");
     }
   }
 
   int rc = __close(fd);
-  // If we were expecting to close with a tag, abort on EBADF.
   if (expected_tag && rc == -1 && errno == EBADF) {
     fdsan_error("double-close of file descriptor %d detected", fd);
   }
@@ -320,7 +306,6 @@ void android_fdsan_exchange_owner_tag(int fd, uint64_t expected_tag, uint64_t ne
           "owned by %s 0x%" PRIx64 ", was expected to be unowned",
           fd, android_fdsan_get_tag_type(tag), android_fdsan_get_tag_value(tag));
     } else if (!expected_tag && !tag) {
-      // This should never happen: our CAS failed, but expected == actual?
       async_safe_fatal(
           "fdsan atomic_compare_exchange_strong failed unexpectedly while exchanging owner tag");
     }

@@ -26,15 +26,9 @@
  * SUCH DAMAGE.
  */
 
-/* Assumes neon instructions and a cache line size of 32 bytes. */
 
 #include <private/bionic_asm.h>
 
-/*
- * This code assumes it is running on a processor that supports all arm v7
- * instructions, that supports neon instructions, and that has a 32 byte
- * cache line.
- */
 
         .text
         .syntax unified

@@ -68,7 +68,6 @@ constexpr char kInterfaces[] = R"xml(<node>
 </interface>
 </node>)xml";
 
-// StatusNotifierItem wants ARGB32 in network byte order.
 GVariant* Pixmap(GdkTexture* picture) {
   GVariantBuilder pixmaps;
   g_variant_builder_init(&pixmaps, G_VARIANT_TYPE("a(iiay)"));
@@ -104,7 +103,7 @@ bool HasTray(GDBusConnection* bus) {
   return shown;
 }
 
-}  // namespace
+}
 
 std::unique_ptr<TrayIcon> TrayIcon::Show(TrayOptions options) {
   GError* error = nullptr;
@@ -117,8 +116,6 @@ std::unique_ptr<TrayIcon> TrayIcon::Show(TrayOptions options) {
   char* address = g_dbus_address_get_for_bus_sync(G_BUS_TYPE_SESSION, nullptr, &error);
   if (address == nullptr) return failed("no session bus");
   std::unique_ptr<TrayIcon> tray(new TrayIcon);
-  // An item has no call to take it down: it goes when its connection does, so
-  // it cannot share the application's.
   tray->bus_ = g_dbus_connection_new_for_address_sync(
       address,
       static_cast<GDBusConnectionFlags>(G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT |
@@ -168,9 +165,7 @@ std::unique_ptr<TrayIcon> TrayIcon::Show(TrayOptions options) {
 TrayIcon::~TrayIcon() {
   if (watch_ != 0) g_bus_unwatch_name(watch_);
   if (bus_ != nullptr) {
-    // Closing keeps the objects, so a call already queued would reach this one.
     for (const guint object : objects_) g_dbus_connection_unregister_object(bus_, object);
-    // The reply to the click that is taking the icon down may still be queued.
     g_dbus_connection_flush_sync(bus_, nullptr, nullptr);
     g_dbus_connection_close_sync(bus_, nullptr, nullptr);
     g_object_unref(bus_);
@@ -184,7 +179,6 @@ void TrayIcon::MenuChanged() {
                                 g_variant_new("(ui)", ++menu_revision_, 0), nullptr);
 }
 
-// Item 0 is the menu itself; the entries count from 1.
 GVariant* TrayIcon::MenuItemProperties(int id) const {
   GVariantBuilder properties;
   g_variant_builder_init(&properties, G_VARIANT_TYPE("a{sv}"));
@@ -256,7 +250,6 @@ void TrayIcon::OnMethod(GDBusConnection*, const char*, const char*, const char*,
     return;
   }
   if (method == "AboutToShow") {
-    // A join changes what is enabled, and nothing calls MenuChanged for it.
     g_dbus_method_invocation_return_value(invocation, g_variant_new("(b)", TRUE));
     return;
   }
@@ -268,7 +261,6 @@ void TrayIcon::OnMethod(GDBusConnection*, const char*, const char*, const char*,
     return;
   }
 
-  // Copied out: the callback may destroy `tray`.
   std::function<void()> run;
   if (method == "Activate") {
     run = [open = tray->options_.open, token = std::exchange(tray->activation_token_, {})] {
@@ -335,4 +327,4 @@ bool RaiseFromTray(const std::string& bus_name, const std::string& activation_to
   return raised;
 }
 
-}  // namespace melon::ui
+}

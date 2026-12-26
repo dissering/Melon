@@ -40,7 +40,6 @@ TEST(langinfo, category_TIME) {
   ASSERT_STREQ("C.UTF-8", setlocale(LC_ALL, "C.UTF-8"));
 
 #if defined(__BIONIC__)
-  // bionic's C locale is ISO rather than en_US.
   EXPECT_STREQ("%F %T %z", nl_langinfo(D_T_FMT));
   EXPECT_STREQ("%F", nl_langinfo(D_FMT));
 #else
@@ -113,12 +112,6 @@ TEST(langinfo, category_MESSAGES) {
 TEST(langinfo, category_MONETARY) {
   ASSERT_STREQ("C.UTF-8", setlocale(LC_ALL, "C.UTF-8"));
 
-  // POSIX says that if the currency symbol is the empty string (as it is for
-  // the C locale), an implementation can return the empty string and not
-  // include the leading [+-.] that signifies where the currency symbol should
-  // appear. For consistency with localeconv (which POSIX says to prefer for
-  // RADIXCHAR, THOUSEP, and CRNCYSTR) we return the empty string. glibc
-  // disagrees.
 #if defined(__BIONIC__)
   EXPECT_STREQ("", nl_langinfo(CRNCYSTR));
 #else
@@ -140,7 +133,6 @@ TEST(langinfo, matches_localeconv) {
   EXPECT_STREQ(localeconv()->decimal_point, nl_langinfo(RADIXCHAR));
   EXPECT_STREQ(localeconv()->thousands_sep, nl_langinfo(THOUSEP));
 #if defined(__BIONIC__)
-  // (See comment in category_MONETARY test.)
   EXPECT_STREQ(localeconv()->currency_symbol, nl_langinfo(CRNCYSTR));
 #endif
 }

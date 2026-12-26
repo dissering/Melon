@@ -128,8 +128,6 @@ std::vector<std::string> ResolveFontFiles(
     return files;
   }
 
-  // The sorted sans list rarely reaches an emoji font before the cap, so ask
-  // for the system emoji font by name ahead of it.
   FcPattern* emoji = FcNameParse(reinterpret_cast<const FcChar8*>("emoji"));
   if (emoji != nullptr) {
     FcConfigSubstitute(nullptr, emoji, FcMatchPattern);
@@ -286,8 +284,6 @@ TextBytePosition TextPosition(TTF_Text* layout, std::size_t byte_offset,
   position.y = substring.rect.y;
   position.height = substring.rect.h;
   if ((substring.flags & TTF_SUBSTRING_TEXT_END) != 0) {
-    // Trailing whitespace has no ink, so the final cluster rect stops short of
-    // the laid-out width that a caret at the end of a single line sits behind.
     position.x = single_line ? text_width
                              : std::min(text_width,
                                         substring.rect.x + substring.rect.w);
@@ -295,10 +291,6 @@ TextBytePosition TextPosition(TTF_Text* layout, std::size_t byte_offset,
   return position;
 }
 
-// SDL_ttf 3.2's surface text engine sizes each glyph from its outline. COLR
-// emoji such as Roblox's TwemojiMozilla have an empty base outline, so they
-// keep their advance but draw nothing. Fill those clusters from the font's own
-// renderer, which uses the color layers.
 void DrawBlankColorClusters(TTF_Text* layout, TTF_Font* font,
                             const std::string& text, SDL_Color color,
                             SDL_Surface* surface) {
@@ -324,7 +316,6 @@ void DrawBlankColorClusters(TTF_Text* layout, TTF_Font* font,
   TTF_SubString substring{};
   bool found = TTF_GetTextSubString(layout, 0, &substring);
   while (found && (substring.flags & TTF_SUBSTRING_TEXT_END) == 0) {
-    // Single-byte clusters are ASCII, which never comes from a color font.
     if (substring.length > 1 && substring.offset >= 0 &&
         static_cast<std::size_t>(substring.offset) +
                 static_cast<std::size_t>(substring.length) <=
@@ -345,7 +336,7 @@ void DrawBlankColorClusters(TTF_Text* layout, TTF_Font* font,
   }
 }
 
-}  // namespace
+}
 
 RobloxTextSurfaceOverlay::~RobloxTextSurfaceOverlay() { (void)Shutdown(); }
 
@@ -405,9 +396,8 @@ Status RobloxTextSurfaceOverlay::UpdateViewport(
 namespace {
 std::mutex g_display_mirror_mutex;
 RobloxTextDisplaySink g_display_mirror;
-// Lets a text update skip the lock while no mirror is installed.
 std::atomic<bool> g_display_mirror_set{false};
-}  // namespace
+}
 
 void SetRobloxTextDisplayMirror(RobloxTextDisplaySink sink) {
   std::lock_guard<std::mutex> lock(g_display_mirror_mutex);
@@ -458,9 +448,6 @@ void RobloxTextSurfaceOverlay::ApplyUpdate(
   if (!drawable) {
     ClearFrameLocked();
   }
-  // Publish only after the synchronized state/revision transition is fully
-  // committed. A stale true merely takes the slow path; false must never hide
-  // a drawable committed presentation.
   g_overlay_may_present.store(drawable, std::memory_order_release);
 }
 
@@ -534,9 +521,6 @@ Status RobloxTextSurfaceOverlay::RasterizeLocked() {
       static_cast<std::size_t>(width * height * 4), 0);
   const int frame_width = static_cast<int>(width);
   const int frame_height = static_cast<int>(height);
-  // Apply only the UIPadding Roblox reports in NativeTextBoxInfo; when unset
-  // (0), use Roblox's text bounds directly. Clamp so padding can never invert
-  // or collapse the drawable clip box.
   const int clip_left =
       std::clamp(presentation.padding_left, 0, std::max(0, frame_width - 1));
   const int clip_right = std::clamp(frame_width - presentation.padding_right,
@@ -763,7 +747,6 @@ Status RobloxTextSurfaceOverlay::OpenFontsLocked(std::int32_t font,
   std::fprintf(stderr, "  [input] TextBox fonts opened ms=%.1f files=%zu\n",
                static_cast<double>(SDL_GetTicksNS() - started) / 1e6,
                opened.size());
-  // A failed reopen leaves the fonts already rendering in place.
   if (opened.empty()) {
     TTF_Quit();
     return RasterizationFailure("unable to open a Roblox or fallback font");
@@ -813,8 +796,8 @@ void RobloxTextSurfaceOverlay::RecordFailureLocked(Status status) {
   }
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
 extern "C" bool melon_text_overlay_may_present() {
   return melon::runtime::g_overlay_may_present.load(

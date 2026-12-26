@@ -11,14 +11,13 @@
 
 namespace jnivm {
 class VM;
-}  // namespace jnivm
+}
 
 namespace melon {
 namespace runtime {
 
 class RobloxWindowInputRuntime;
 
-// Testable boundary between the JNI queue and its main-thread owners.
 class RobloxTextInputJniBridgeBackend {
  public:
   virtual ~RobloxTextInputJniBridgeBackend() = default;
@@ -44,15 +43,12 @@ class RobloxTextInputJniBridgeBackend {
   virtual bool RequestHideTextInput(uint64_t generation) = 0;
 };
 
-// Guest callbacks enqueue commands that the SDL pre-pump drains on its main
-// thread.
 class RobloxTextInputJniBridge final {
  public:
   static Status Create(jnivm::VM* vm,
                        std::shared_ptr<RobloxWindowInputRuntime> input_runtime,
                        std::unique_ptr<RobloxTextInputJniBridge>* bridge);
 
-  // The test backend remains alive through in-flight VM callbacks.
   static Status CreateForTesting(
       jnivm::VM* vm, std::shared_ptr<RobloxTextInputJniBridgeBackend> backend,
       std::unique_ptr<RobloxTextInputJniBridge>* bridge);
@@ -62,7 +58,6 @@ class RobloxTextInputJniBridge final {
   RobloxTextInputJniBridge(const RobloxTextInputJniBridge&) = delete;
   RobloxTextInputJniBridge& operator=(const RobloxTextInputJniBridge&) = delete;
 
-  // Stops callbacks and clears pending sensitive text before window teardown.
   Status Shutdown();
 
  private:
@@ -75,7 +70,7 @@ class RobloxTextInputJniBridge final {
   bool installed_ = false;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_TEXT_INPUT_JNI_BRIDGE_H_
+#endif

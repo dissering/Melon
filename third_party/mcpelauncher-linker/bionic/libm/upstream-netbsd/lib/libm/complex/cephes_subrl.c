@@ -1,4 +1,3 @@
-/* $NetBSD: cephes_subrl.c,v 1.2 2014/10/10 14:06:40 christos Exp $ */
 
 /*-
  * Copyright (c) 2007 The NetBSD Foundation, Inc.
@@ -34,7 +33,6 @@
 #include <math.h>
 #include "cephes_subrl.h"
 
-/* calculate cosh and sinh */
 
 void
 _cchshl(long double x, long double *c, long double *s)
@@ -53,9 +51,7 @@ _cchshl(long double x, long double *c, long double *s)
 	}
 }
 
-/* Program to subtract nearest integer multiple of PI */
 
-/* extended precision value of PI: */
 static const long double DP1 = 3.14159265358979323829596852490908531763125L;
 static const long double DP2 = 1.6667485837041756656403424829301998703007e-19L;
 #ifndef __vax__
@@ -78,13 +74,12 @@ _redupil(long double x)
 	else
 		t -= 0.5L;
 
-	i = t;	/* the multiple */
+	i = t;
 	t = i;
 	t = ((x - t * DP1) - t * DP2) - t * DP3;
 	return t;
 }
 
-/* Taylor series expansion for cosh(2y) - cos(2x) */
 
 long double
 _ctansl(long double complex z)

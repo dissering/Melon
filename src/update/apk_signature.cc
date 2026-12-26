@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// APK Signature Scheme v2/v3 verification (signing-block parsing,
-// signer signature and chunked content-digest verification, signer
-// certificate fingerprints) lives in the Rust apk-signature crate
-// (crates/apk-signature); this file is the thin C++ wrapper behind the
-// unchanged header API.
 #include "update/apk_signature.h"
 
 #include <string>
@@ -37,4 +32,4 @@ ApkSignatureResult VerifyApkSignature(const std::filesystem::path& apk_path) {
   return result;
 }
 
-}  // namespace melon::update
+}

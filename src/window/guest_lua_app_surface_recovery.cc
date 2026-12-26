@@ -32,7 +32,7 @@ runtime::GameSessionUpdateResult DispatchDestroyed(void* context,
       generation);
 }
 
-}  // namespace
+}
 
 GuestLuaAppSurfaceRecovery::GuestLuaAppSurfaceRecovery(
     void* restart_context, GuestLuaAppRestartFn restart,
@@ -74,7 +74,6 @@ runtime::GameSessionUpdateResult GuestLuaAppSurfaceRecovery::Changed(
     height_ = surface.height;
     extent_changed_at_ = now;
   }
-  // A new generation is a recreated surface even without a Created event.
   if (surface.generation != engine_generation_) {
     pending_ = true;
   }
@@ -90,7 +89,6 @@ runtime::GameSessionUpdateResult GuestLuaAppSurfaceRecovery::Changed(
     ++failed_restarts_;
     return Duplicate("guest LuaApp surface restart is unavailable");
   }
-  // Not fatal: stay pending and retry on the next surface event.
   const Status status = restart_(restart_context_, surface);
   if (!status.ok()) {
     ++failed_restarts_;
@@ -106,5 +104,5 @@ WindowGameSurfaceConsumer GuestLuaAppSurfaceRecovery::Consumer() {
   return {this, &DispatchCreated, &DispatchChanged, &DispatchDestroyed};
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

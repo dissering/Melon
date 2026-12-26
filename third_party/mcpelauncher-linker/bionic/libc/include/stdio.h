@@ -1,5 +1,3 @@
-/*	$OpenBSD: stdio.h,v 1.35 2006/01/13 18:10:09 miod Exp $	*/
-/*	$NetBSD: stdio.h,v 1.18 1996/04/25 18:29:21 jtc Exp $	*/
 
 /*-
  * Copyright (c) 1990 The Regents of the University of California.
@@ -63,12 +61,10 @@ extern FILE* stdin __INTRODUCED_IN(23);
 extern FILE* stdout __INTRODUCED_IN(23);
 extern FILE* stderr __INTRODUCED_IN(23);
 
-/* C99 and earlier plus current C++ standards say these must be macros. */
 #define stdin stdin
 #define stdout stdout
 #define stderr stderr
 #else
-/* Before M the actual symbols for stdin and friends had different names. */
 extern FILE __sF[] __REMOVED_IN(23);
 
 #define stdin (&__sF[0])
@@ -76,27 +72,13 @@ extern FILE __sF[] __REMOVED_IN(23);
 #define stderr (&__sF[2])
 #endif
 
-/*
- * The following three definitions are for ANSI C, which took them
- * from System V, which brilliantly took internal interface macros and
- * made them official arguments to setvbuf(), without renaming them.
- * Hence, these ugly _IOxxx names are *supposed* to appear in user code.
- *
- * Although numbered as their counterparts above, the implementation
- * does not rely on this.
- */
-#define	_IOFBF	0		/* setvbuf should set fully buffered */
-#define	_IOLBF	1		/* setvbuf should set line buffered */
-#define	_IONBF	2		/* setvbuf should set unbuffered */
+#define	_IOFBF	0
+#define	_IOLBF	1
+#define	_IONBF	2
 
-#define	BUFSIZ	1024		/* size of buffer used by setbuf */
+#define	BUFSIZ	1024
 #define	EOF	(-1)
 
-/*
- * FOPEN_MAX is a minimum maximum, and is the number of streams that
- * stdio can provide without attempting to allocate further resources
- * (which could fail).  Do not use this for anything.
- */
 #define FOPEN_MAX 20
 #define FILENAME_MAX 4096
 
@@ -140,13 +122,6 @@ int vprintf(const char* __fp, va_list __args) __printflike(1, 0);
 int dprintf(int __fd, const char* __fmt, ...) __printflike(2, 3) __INTRODUCED_IN(21);
 int vdprintf(int __fd, const char* __fmt, va_list __args) __printflike(2, 0) __INTRODUCED_IN(21);
 #else
-/*
- * Old versions of Android called these fdprintf and vfdprintf out of fears that the glibc names
- * would collide with user debug printfs.
- *
- * Allow users to just use dprintf and vfdprintf on any version by renaming those calls to their
- * legacy equivalents if needed.
- */
 int dprintf(int __fd, const char* __fmt, ...) __RENAME(fdprintf) __printflike(2, 3);
 int vdprintf(int __fd, const char* __fmt, va_list __args) __RENAME(vfdprintf) __printflike(2, 0);
 #endif
@@ -161,53 +136,22 @@ int vsprintf(char* __s, const char* __fmt, va_list __args)
     __printflike(2, 0) __warnattr_strict("vsprintf is often misused; please use vsnprintf");
 char* tmpnam(char* __s)
     __warnattr("tempnam is unsafe, use mkstemp or tmpfile instead");
-#define P_tmpdir "/tmp/" /* deprecated */
+#define P_tmpdir "/tmp/"
 char* tempnam(const char* __dir, const char* __prefix)
     __warnattr("tempnam is unsafe, use mkstemp or tmpfile instead");
 
-/**
- * [rename(2)](http://man7.org/linux/man-pages/man2/rename.2.html) changes
- * the name or location of a file.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int rename(const char* __old_path, const char* __new_path);
 
-/**
- * [renameat(2)](http://man7.org/linux/man-pages/man2/renameat.2.html) changes
- * the name or location of a file, interpreting relative paths using an fd.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int renameat(int __old_dir_fd, const char* __old_path, int __new_dir_fd, const char* __new_path);
 
 #if defined(__USE_GNU)
 
-/**
- * Flag for [renameat2(2)](http://man7.org/linux/man-pages/man2/renameat2.2.html)
- * to fail if the new path already exists.
- */
 #define RENAME_NOREPLACE (1<<0)
 
-/**
- * Flag for [renameat2(2)](http://man7.org/linux/man-pages/man2/renameat2.2.html)
- * to atomically exchange the two paths.
- */
 #define RENAME_EXCHANGE (1<<1)
 
-/**
- * Flag for [renameat2(2)](http://man7.org/linux/man-pages/man2/renameat2.2.html)
- * to create a union/overlay filesystem object.
- */
 #define RENAME_WHITEOUT (1<<2)
 
-/**
- * [renameat2(2)](http://man7.org/linux/man-pages/man2/renameat2.2.html) changes
- * the name or location of a file, interpreting relative paths using an fd,
- * with optional `RENAME_` flags.
- *
- * Returns 0 on success, and returns -1 and sets `errno` on failure.
- */
 int renameat2(int __old_dir_fd, const char* __old_path, int __new_dir_fd, const char* __new_path, unsigned __flags) __INTRODUCED_IN(30);
 
 #endif
@@ -215,7 +159,6 @@ int renameat2(int __old_dir_fd, const char* __old_path, int __new_dir_fd, const 
 int fseek(FILE* __fp, long __offset, int __whence);
 long ftell(FILE* __fp);
 
-/* See https://android.googlesource.com/platform/bionic/+/master/docs/32-bit-abi.md */
 #if defined(__USE_FILE_OFFSET64)
 int fgetpos(FILE* __fp, fpos_t* __pos) __RENAME(fgetpos64) __INTRODUCED_IN(24);
 int fsetpos(FILE* __fp, const fpos_t* __pos) __RENAME(fsetpos64) __INTRODUCED_IN(24);
@@ -266,7 +209,7 @@ int vscanf(const char* __fmt , va_list __args) __scanflike(1, 0);
 int vsnprintf(char* __buf, size_t __size, const char* __fmt, va_list __args) __printflike(3, 0);
 int vsscanf(const char* __s, const char* __fmt, va_list __args) __scanflike(2, 0);
 
-#define L_ctermid 1024 /* size for ctermid() */
+#define L_ctermid 1024
 char* ctermid(char* __buf) __INTRODUCED_IN(26);
 
 FILE* fdopen(int __fd, const char* __mode);
@@ -284,7 +227,7 @@ int putchar_unlocked(int __ch);
 FILE* fmemopen(void* __buf, size_t __size, const char* __mode) __INTRODUCED_IN(23);
 FILE* open_memstream(char** __ptr, size_t* __size_ptr) __INTRODUCED_IN(23);
 
-#if defined(__USE_BSD) || defined(__BIONIC__) /* Historically bionic exposed these. */
+#if defined(__USE_BSD) || defined(__BIONIC__)
 int  asprintf(char** __s_ptr, const char* __fmt, ...) __printflike(2, 3);
 char* fgetln(FILE* __fp, size_t* __length_ptr);
 int fpurge(FILE* __fp);

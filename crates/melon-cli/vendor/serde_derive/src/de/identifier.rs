@@ -1,5 +1,3 @@
-//! Deserialization of struct field identifiers and enum variant identifiers by
-//! way of a Rust enum.
 
 use crate::de::{FieldWithAliases, Parameters};
 use crate::fragment::{Fragment, Stmts};
@@ -9,8 +7,6 @@ use crate::private;
 use proc_macro2::{Literal, TokenStream};
 use quote::{quote, ToTokens};
 
-// Generates `Deserialize::deserialize` body for an enum with
-// `serde(field_identifier)` or `serde(variant_identifier)` attribute.
 pub(super) fn deserialize_custom(
     params: &Parameters,
     variants: &[Variant],
@@ -28,9 +24,6 @@ pub(super) fn deserialize_custom(
     let (ordinary, fallthrough, fallthrough_borrowed) = if let Some(last) = variants.last() {
         let last_ident = &last.ident;
         if last.attrs.other() {
-            // Process `serde(other)` attribute. It would always be found on the
-            // last variant (checked in `check_identifier`), so all preceding
-            // are ordinary variants.
             let ordinary = &variants[..variants.len() - 1];
             let fallthrough = quote!(_serde::#private::Ok(#this_value::#last_ident));
             (ordinary, Some(fallthrough), None)
@@ -195,7 +188,6 @@ fn deserialize_identifier(
         let ident = &field.ident;
         let aliases = field.aliases;
         let private2 = private;
-        // `aliases` also contains a main name
         quote! {
             #(
                 #aliases => _serde::#private2::Ok(#this_value::#ident),
@@ -204,7 +196,6 @@ fn deserialize_identifier(
     });
     let bytes_mapping = deserialized_fields.iter().map(|field| {
         let ident = &field.ident;
-        // `aliases` also contains a main name
         let aliases = field
             .aliases
             .iter()

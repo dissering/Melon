@@ -35,21 +35,11 @@ __FBSDID("$FreeBSD: head/lib/msun/src/s_fmal.c 326219 2017-11-26 02:00:33Z pfg $
 
 #include "fpmath.h"
 
-/*
- * A struct dd represents a floating-point number with twice the precision
- * of a long double.  We maintain the invariant that "hi" stores the high-order
- * bits of the result.
- */
 struct dd {
 	long double hi;
 	long double lo;
 };
 
-/*
- * Compute a+b exactly, returning the exact result in a struct dd.  We assume
- * that both a and b are finite, but make no assumptions about their relative
- * magnitudes.
- */
 static inline struct dd
 dd_add(long double a, long double b)
 {
@@ -62,17 +52,6 @@ dd_add(long double a, long double b)
 	return (ret);
 }
 
-/*
- * Compute a+b, with a small tweak:  The least significant bit of the
- * result is adjusted into a sticky bit summarizing all the bits that
- * were lost to rounding.  This adjustment negates the effects of double
- * rounding when the result is added to another number with a higher
- * exponent.  For an explanation of round and sticky bits, see any reference
- * on FPU design, e.g.,
- *
- *     J. Coonen.  An Implementation Guide to a Proposed Standard for
- *     Floating-Point Arithmetic.  Computer, vol. 13, no. 1, Jan 1980.
- */
 static inline long double
 add_adjusted(long double a, long double b)
 {
@@ -88,11 +67,6 @@ add_adjusted(long double a, long double b)
 	return (sum.hi);
 }
 
-/*
- * Compute ldexp(a+b, scale) with a single rounding error. It is assumed
- * that the result will be subnormal, and care is taken to ensure that
- * double rounding does not occur.
- */
 static inline long double
 add_and_denormalize(long double a, long double b, int scale)
 {
@@ -102,16 +76,6 @@ add_and_denormalize(long double a, long double b, int scale)
 
 	sum = dd_add(a, b);
 
-	/*
-	 * If we are losing at least two bits of accuracy to denormalization,
-	 * then the first lost bit becomes a round bit, and we adjust the
-	 * lowest bit of sum.hi to make it a sticky bit summarizing all the
-	 * bits in sum.lo. With the sticky bit adjusted, the hardware will
-	 * break any ties in the correct direction.
-	 *
-	 * If we are losing only one bit to denormalization, however, we must
-	 * break the ties manually.
-	 */
 	if (sum.lo != 0) {
 		u.e = sum.hi;
 		bits_lost = -u.bits.exp - scale + 1;
@@ -121,11 +85,6 @@ add_and_denormalize(long double a, long double b, int scale)
 	return (ldexp(sum.hi, scale));
 }
 
-/*
- * Compute a*b exactly, returning the exact result in a struct dd.  We assume
- * that both a and b are normalized, so no underflow or overflow will occur.
- * The current rounding mode must be round-to-nearest.
- */
 static inline struct dd
 dd_mul(long double a, long double b)
 {
@@ -155,15 +114,6 @@ dd_mul(long double a, long double b)
 	return (ret);
 }
 
-/*
- * Fused multiply-add: Compute x * y + z with a single rounding error.
- *
- * We use scaling to avoid overflow/underflow, along with the
- * canonical precision-doubling technique adapted from:
- *
- *	Dekker, T.  A Floating-Point Technique for Extending the
- *	Available Precision.  Numer. Math. 18, 224-242 (1971).
- */
 long double
 fmal(long double x, long double y, long double z)
 {
@@ -173,11 +123,6 @@ fmal(long double x, long double y, long double z)
 	int ex, ey, ez;
 	int spread;
 
-	/*
-	 * Handle special cases. The order of operations and the particular
-	 * return values here are crucial in handling special cases involving
-	 * infinities, NaNs, overflows, and signed zeroes correctly.
-	 */
 	if (x == 0.0 || y == 0.0)
 		return (x * y + z);
 	if (z == 0.0)
@@ -193,11 +138,6 @@ fmal(long double x, long double y, long double z)
 	oround = fegetround();
 	spread = ex + ey - ez;
 
-	/*
-	 * If x * y and z are many orders of magnitude apart, the scaling
-	 * will overflow, so we handle these cases specially.  Rounding
-	 * modes other than FE_TONEAREST are painful.
-	 */
 	if (spread < -LDBL_MANT_DIG) {
 		feraiseexcept(FE_INEXACT);
 		if (!isnormal(z))
@@ -215,7 +155,7 @@ fmal(long double x, long double y, long double z)
 				return (z);
 			else
 				return (nextafterl(z, -INFINITY));
-		default:	/* FE_UPWARD */
+		default:
 			if (x > 0.0 ^ y < 0.0)
 				return (nextafterl(z, INFINITY));
 			else
@@ -228,39 +168,21 @@ fmal(long double x, long double y, long double z)
 		zs = copysignl(LDBL_MIN, zs);
 
 	fesetround(FE_TONEAREST);
-	/* work around clang bug 8100 */
 	volatile long double vxs = xs;
 
-	/*
-	 * Basic approach for round-to-nearest:
-	 *
-	 *     (xy.hi, xy.lo) = x * y		(exact)
-	 *     (r.hi, r.lo)   = xy.hi + z	(exact)
-	 *     adj = xy.lo + r.lo		(inexact; low bit is sticky)
-	 *     result = r.hi + adj		(correctly rounded)
-	 */
 	xy = dd_mul(vxs, ys);
 	r = dd_add(xy.hi, zs);
 
 	spread = ex + ey;
 
 	if (r.hi == 0.0) {
-		/*
-		 * When the addends cancel to 0, ensure that the result has
-		 * the correct sign.
-		 */
 		fesetround(oround);
-		volatile long double vzs = zs; /* XXX gcc CSE bug workaround */
+		volatile long double vzs = zs;
 		return (xy.hi + vzs + ldexpl(xy.lo, spread));
 	}
 
 	if (oround != FE_TONEAREST) {
-		/*
-		 * There is no need to worry about double rounding in directed
-		 * rounding modes.
-		 */
 		fesetround(oround);
-		/* work around clang bug 8100 */
 		volatile long double vrlo = r.lo;
 		adj = vrlo + xy.lo;
 		return (ldexpl(r.hi + adj, spread));

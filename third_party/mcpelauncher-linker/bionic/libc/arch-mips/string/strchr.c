@@ -99,9 +99,6 @@ char* strchr(const char* s, int c)
   const unsigned char ch = c;
   unsigned char* p = (unsigned char *) s;
 
-  /*
-   * Check byte by byte till initial alignment
-   */
   for ( ; *p != ch && ((size_t) p % op_size) != 0; p++)
     if (*p == '\0')
       return 0;
@@ -121,10 +118,6 @@ char* strchr(const char* s, int c)
 #endif
     mask_128 = mask_1 << 7;
 
-    /*
-     * Check word/dword wize after initial alignment till character match
-     * or end of string
-     */
     while (1) {
       DO_WORD(w, 0)
       DO_WORD(w, 1)

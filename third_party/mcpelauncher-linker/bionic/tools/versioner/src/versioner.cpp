@@ -85,7 +85,6 @@ namespace {
 struct HeaderLocationInformation {
   std::string header_path;
   std::string dependency_dir;
-  // Absolute paths to ignore all children -- including subdirectories -- of.
   std::unordered_set<std::string> ignored_directories;
 };
 }
@@ -118,7 +117,6 @@ static CompilationRequirements collectRequirements(const Arch& arch,
           continue;
         }
 
-        // TODO: Resolve symlinks.
         std::string dependency = dir_path + "/" + dent->d_name;
 
         struct stat st;
@@ -214,8 +212,6 @@ static std::unique_ptr<HeaderDatabase> compileHeaders(const std::set<Compilation
     }
   }
 
-  // Dup an empty file to stdin, so that we can use `clang -include a.h -` instead of `clang a.h`,
-  // since some warnings don't get generated in files that are compiled directly.
   FILE* empty_file = tmpfile();
   if (!empty_file) {
     err(1, "failed to create temporary file");
@@ -236,7 +232,6 @@ static std::unique_ptr<HeaderDatabase> compileHeaders(const std::set<Compilation
       compileHeader(vfs, result.get(), job.first, job.second);
     }
   } else {
-    // Spawn threads.
     for (size_t i = 0; i < thread_count; ++i) {
       threads.emplace_back([&jobs, &job_index, &result, vfs]() {
         while (true) {
@@ -251,7 +246,6 @@ static std::unique_ptr<HeaderDatabase> compileHeaders(const std::set<Compilation
       });
     }
 
-    // Reap them.
     for (auto& thread : threads) {
       thread.join();
     }
@@ -276,16 +270,6 @@ static std::vector<T> Intersection(const std::set<T>& a, const std::set<T>& b) {
   return intersection;
 }
 
-// Perform a sanity check on a symbol's declarations, enforcing the following invariants:
-//   1. At most one inline definition of the function exists (overloaded inline functions for
-//      _FORTIFY_SOURCE do not count because they are usually introduced to intercept the original
-//      functions or usually have enable_if attributes).
-//   2. All of the availability declarations for a symbol are compatible.
-//      If a function is declared as an inline before a certain version, the inline definition
-//      should have no version tag.
-//   3. Each availability type must only be present globally or on a per-arch basis.
-//      (e.g. __INTRODUCED_IN_ARM(9) __INTRODUCED_IN_X86(10) __DEPRECATED_IN(11) is fine,
-//      but not __INTRODUCED_IN(9) __INTRODUCED_IN_X86(10))
 static bool checkSymbol(const Symbol& symbol) {
   std::string cwd = getWorkingDir() + "/";
 
@@ -330,7 +314,6 @@ static bool checkSymbol(const Symbol& symbol) {
     return false;
   }
 
-  // TODO: Check invariant #3.
   return true;
 }
 
@@ -346,8 +329,6 @@ static bool sanityCheck(const HeaderDatabase* database) {
   return !error;
 }
 
-// Check that our symbol availability declarations match the actual NDK
-// platform symbol availability.
 static bool checkVersions(const std::set<CompilationType>& types,
                           const HeaderDatabase* header_database,
                           const NdkSymbolDatabase& symbol_database) {
@@ -399,7 +380,6 @@ static bool checkVersions(const std::set<CompilationType>& types,
         should_be_available = false;
       }
 
-      // The function declaration might be (validly) missing for the given CompilationType.
       if (!symbol_it.second.hasDeclaration(type)) {
         should_be_available = false;
       }
@@ -448,7 +428,6 @@ static bool checkVersions(const std::set<CompilationType>& types,
     }
   }
 
-  // TODO: Verify that function/variable declarations are actually function/variable symbols.
   return !failed;
 }
 
@@ -485,8 +464,6 @@ static void usage(bool help = false) {
   }
 }
 
-// versioner uses a prebuilt version of clang, which is not up-to-date wrt/
-// container annotations. So disable container overflow checking. b/37775238
 extern "C" const char* __asan_default_options() {
   return "detect_container_overflow=0";
 }
@@ -582,7 +559,6 @@ int main(int argc, char** argv) {
         break;
 
       case 'i':
-        // Secret option for tests to -include <android/versioning.h>.
         add_include = true;
         break;
 
@@ -609,7 +585,6 @@ int main(int argc, char** argv) {
   }
 
   if (optind == argc) {
-    // Neither HEADER_PATH nor DEPS_PATH were specified, so try to figure them out.
     std::string versioner_dir = to_string(top) + "/bionic/tools/versioner";
     location.header_path = versioner_dir + "/current";
     location.dependency_dir = versioner_dir + "/dependencies";
@@ -626,8 +601,6 @@ int main(int argc, char** argv) {
     }
   }
 
-  // Every file that lives in bits/fortify is logically a part of a header outside of bits/fortify.
-  // This makes the files there impossible to build on their own.
   if (ignore_fortify_headers) {
     std::string fortify_path = location.header_path;
     if (!android::base::EndsWith(location.header_path, "/")) {
@@ -656,8 +629,6 @@ int main(int argc, char** argv) {
 
   compilation_types = generateCompilationTypes(selected_architectures, selected_levels);
 
-  // Do this before compiling so that we can early exit if the platforms don't match what we
-  // expect.
   if (!platform_dir.empty()) {
     symbol_database = parsePlatforms(compilation_types, platform_dir);
   }

@@ -72,4 +72,4 @@ std::string FormatProbeReport(const ProbeReport& report) {
   return output.str();
 }
 
-}  // namespace melon::vr
+}

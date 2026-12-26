@@ -68,7 +68,6 @@ struct if_list {
   struct if_nameindex data;
 
   explicit if_list(if_list** list) {
-    // push_front onto `list`.
     next = *list;
     *list = this;
   }
@@ -88,11 +87,9 @@ static void __if_nameindex_callback(void* context, nlmsghdr* hdr) {
   if (hdr->nlmsg_type == RTM_NEWLINK) {
     ifinfomsg* ifi = reinterpret_cast<ifinfomsg*>(NLMSG_DATA(hdr));
 
-    // Create a new entry and set the interface index.
     if_list* new_link = new if_list(list);
     new_link->data.if_index = ifi->ifi_index;
 
-    // Go through the various bits of information and find the name.
     rtattr* rta = IFLA_RTA(ifi);
     size_t rta_len = IFLA_PAYLOAD(hdr);
     while (RTA_OK(rta, rta_len)) {
@@ -107,7 +104,6 @@ static void __if_nameindex_callback(void* context, nlmsghdr* hdr) {
 struct if_nameindex* if_nameindex() {
   if_list* list = nullptr;
 
-  // Open the netlink socket and ask for all the links;
   NetlinkConnection nc;
   bool okay = nc.SendRequest(RTM_GETLINK) && nc.ReadResponses(__if_nameindex_callback, &list);
   if (!okay) {
@@ -115,13 +111,11 @@ struct if_nameindex* if_nameindex() {
     return nullptr;
   }
 
-  // Count the interfaces.
   size_t interface_count = 0;
   for (if_list* it = list; it != nullptr; it = it->next) {
     ++interface_count;
   }
 
-  // Build the array POSIX requires us to return.
   struct if_nameindex* result = new struct if_nameindex[interface_count + 1];
   if (result) {
     struct if_nameindex* out = result;
@@ -134,7 +128,6 @@ struct if_nameindex* if_nameindex() {
     out->if_name = nullptr;
   }
 
-  // Free temporary storage.
   if_list::Free(list, false);
 
   return result;

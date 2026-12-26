@@ -20,21 +20,17 @@ macro_rules! assert_impl {
         fn $ty() {
             $(
                 {
-                    // Implemented for types that implement $marker.
                     #[allow(dead_code)]
                     trait IsNotImplemented {
                         fn assert_not_implemented() {}
                     }
                     impl<T: $marker> IsNotImplemented for T {}
 
-                    // Implemented for the type being tested.
                     trait IsImplemented {
                         fn assert_not_implemented() {}
                     }
                     impl IsImplemented for $ty {}
 
-                    // If $ty does not implement $marker, there is no ambiguity
-                    // in the following trait method call.
                     <$ty>::assert_not_implemented();
                 }
             )+

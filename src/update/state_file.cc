@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Guarded state-file IO lives in the Rust update-state crate
-// (crates/update-state); this file is the thin C++ wrapper behind the
-// unchanged header API. Documents cross the FFI as JSON text.
 #include "update/state_file.h"
 
 #include <string>
@@ -32,4 +29,4 @@ bool WriteStateFile(const std::filesystem::path& path,
   return melon_state_write(path.c_str(), contents.c_str()) != 0;
 }
 
-}  // namespace melon::update
+}

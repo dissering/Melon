@@ -10,7 +10,6 @@ AnyLinuxDependencyDie() {
 }
 
 AnyLinuxDependencyRequireContainer() {
-  # Never replace a developer's desktop / graphics packages on the host.
   [[ -f /.dockerenv || -f /run/.containerenv ]] ||
     AnyLinuxDependencyDie 'installation requires a disposable container'
   [[ "$(id -u)" == 0 ]] ||
@@ -36,10 +35,6 @@ AnyLinuxDependencySnapshot() {
   names_json="$(printf '%s\n' "${names[@]}" | jq --raw-input --slurp \
     'split("\n")[:-1]')"
 
-  # continuous assets are replaced on upstream rebuilds. Resolve all required
-  # names and GitHub-computed digests in one response, then download by asset ID
-  # rather than by rolling filename. These are per-build integrity checks, not
-  # immutable version pins. Never accept absent digests or compute our own trust.
   jq --exit-status --raw-output --argjson names "${names_json}" \
     --arg base 'https://api.github.com/repos/pkgforge-dev/archlinux-pkgs-debloated/releases/assets/' '
       (if .tag_name != "continuous" or (.assets | type) != "array" then
@@ -94,8 +89,6 @@ AnyLinuxDownloadDependencies() {
       printf '%s  %s\n' "${digest}" "${filename}" >>"${downloads}/SHA256SUMS"
     done <"${downloads}/dependencies.tsv"
     if [[ "${failed}" == true ]]; then
-      # An upstream upload can delete an ID between resolution and download.
-      # Retry a complete snapshot, never mix old checksums with new filenames.
       printf '[anylinux-dependencies] download failed; refreshing snapshot (%s/3)\n' \
         "${attempt}" >&2
       continue
@@ -107,8 +100,6 @@ AnyLinuxDownloadDependencies() {
   AnyLinuxDependencyDie 'dependency downloads failed after 3 snapshots'
 }
 
-# Prints the package name and path of each archive that is older than the
-# installed package.
 AnyLinuxDependencyDowngrades() {
   local package name version installed
   for package in "$@"; do
@@ -121,7 +112,6 @@ AnyLinuxDependencyDowngrades() {
   done
 }
 
-# Prints each pkg-config module whose requirements are not met.
 AnyLinuxDependencyBrokenModules() {
   local module
   while read -r module; do
@@ -164,10 +154,6 @@ AnyLinuxDependenciesMain() (
   done
   (( ${#current[@]} == 0 )) || pacman -U --noconfirm --needed "${current[@]}"
   (( ${#older[@]} > 0 )) || return 0
-  # A reduced package can lag the distribution. If the older version leaves
-  # another package's pkg-config requirements unmet, build with the
-  # distribution's package for that library. Modules that the reduced
-  # packages of the current version already leave unmet do not count.
   broken="$(AnyLinuxDependencyBrokenModules)"
   pacman -U --noconfirm --needed "${older[@]}"
   if [[ "$(AnyLinuxDependencyBrokenModules)" != "${broken}" ]]; then

@@ -31,10 +31,6 @@
 
 #pragma once
 
-/**
- * @file err.h
- * @brief BSD error reporting functions. See `<error.h>` for the GNU equivalent.
- */
 
 #include <stdarg.h>
 #include <sys/cdefs.h>
@@ -42,76 +38,20 @@
 
 __BEGIN_DECLS
 
-/**
- * [err(3)](http://man7.org/linux/man-pages/man3/err.3.html) outputs the program name,
- * the printf()-like formatted message, and the result of strerror() if `errno` is non-zero.
- *
- * Calls exit() with `__status`.
- *
- * New code should consider error() in `<error.h>`.
- */
 __noreturn void err(int __status, const char* __fmt, ...) __printflike(2, 3);
 
-/**
- * [verr(3)](http://man7.org/linux/man-pages/man3/verr.3.html) outputs the program name,
- * the vprintf()-like formatted message, and the result of strerror() if `errno` is non-zero.
- *
- * Calls exit() with `__status`.
- *
- * New code should consider error() in `<error.h>`.
- */
 __noreturn void verr(int __status, const char* __fmt, va_list __args) __printflike(2, 0);
 
-/**
- * [errx(3)](http://man7.org/linux/man-pages/man3/errx.3.html) outputs the program name, and
- * the printf()-like formatted message.
- *
- * Calls exit() with `__status`.
- *
- * New code should consider error() in `<error.h>`.
- */
 __noreturn void errx(int __status, const char* __fmt, ...) __printflike(2, 3);
 
-/**
- * [verrx(3)](http://man7.org/linux/man-pages/man3/err.3.html) outputs the program name, and
- * the vprintf()-like formatted message.
- *
- * Calls exit() with `__status`.
- *
- * New code should consider error() in `<error.h>`.
- */
 __noreturn void verrx(int __status, const char* __fmt, va_list __args) __printflike(2, 0);
 
-/**
- * [warn(3)](http://man7.org/linux/man-pages/man3/warn.3.html) outputs the program name,
- * the printf()-like formatted message, and the result of strerror() if `errno` is non-zero.
- *
- * New code should consider error() in `<error.h>`.
- */
 void warn(const char* __fmt, ...) __printflike(1, 2);
 
-/**
- * [vwarn(3)](http://man7.org/linux/man-pages/man3/vwarn.3.html) outputs the program name,
- * the vprintf()-like formatted message, and the result of strerror() if `errno` is non-zero.
- *
- * New code should consider error() in `<error.h>`.
- */
 void vwarn(const char* __fmt, va_list __args) __printflike(1, 0);
 
-/**
- * [warnx(3)](http://man7.org/linux/man-pages/man3/warnx.3.html) outputs the program name, and
- * the printf()-like formatted message.
- *
- * New code should consider error() in `<error.h>`.
- */
 void warnx(const char* __fmt, ...) __printflike(1, 2);
 
-/**
- * [vwarnx(3)](http://man7.org/linux/man-pages/man3/warn.3.html) outputs the program name, and
- * the vprintf()-like formatted message.
- *
- * New code should consider error() in `<error.h>`.
- */
 void vwarnx(const char* __fmt, va_list __args) __printflike(1, 0);
 
 __END_DECLS

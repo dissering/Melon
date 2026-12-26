@@ -33,14 +33,14 @@
 #include <windows.h>
 #endif
 
-#include "android-base/logging.h"  // and must be after windows.h for ERROR
+#include "android-base/logging.h"
 
 TEST(file, ReadFileToString_ENOENT) {
   std::string s("hello");
   errno = 0;
   ASSERT_FALSE(android::base::ReadFileToString("/proc/does-not-exist", &s));
   EXPECT_EQ(ENOENT, errno);
-  EXPECT_EQ("", s);  // s was cleared.
+  EXPECT_EQ("", s);
 }
 
 TEST(file, ReadFileToString_WriteStringToFile) {
@@ -54,7 +54,6 @@ TEST(file, ReadFileToString_WriteStringToFile) {
   EXPECT_EQ("abc", s);
 }
 
-// symlinks require elevated privileges on Windows.
 #if !defined(_WIN32)
 TEST(file, ReadFileToString_WriteStringToFile_symlink) {
   TemporaryFile target, link;
@@ -72,8 +71,6 @@ TEST(file, ReadFileToString_WriteStringToFile_symlink) {
 }
 #endif
 
-// WriteStringToFile2 is explicitly for setting Unix permissions, which make no
-// sense on Windows.
 #if !defined(_WIN32)
 TEST(file, WriteStringToFile2) {
   TemporaryFile tf;
@@ -100,7 +97,6 @@ TEST(file, NonUnicodeCharsWindows) {
   old_tmp.resize(kMaxEnvVariableValueSize);
   old_tmp.resize(GetEnvironmentVariableW(L"TMP", old_tmp.data(), old_tmp.size()));
   if (old_tmp.empty()) {
-    // Can't continue with empty TMP folder.
     return;
   }
 
@@ -232,8 +228,6 @@ TEST(file, RemoveFileIfExists_ENOTDIR) {
 
 #if !defined(_WIN32)
 TEST(file, RemoveFileIfExists_EACCES) {
-  // EACCES -- one of the directories in the path has no search permission
-  // root can bypass permission restrictions, so drop root.
   if (getuid() == 0) {
     passwd* shell = getpwnam("shell");
     setgid(shell->pw_gid);
@@ -245,11 +239,9 @@ TEST(file, RemoveFileIfExists_EACCES) {
   close(tf.fd);
   tf.fd = -1;
   std::string err{"xxx"};
-  // Remove dir's search permission.
   ASSERT_TRUE(chmod(td.path, S_IRUSR | S_IWUSR) == 0);
   ASSERT_FALSE(android::base::RemoveFileIfExists(tf.path, &err));
   ASSERT_EQ("Permission denied", err);
-  // Set dir's search permission again.
   ASSERT_TRUE(chmod(td.path, S_IRWXU) == 0);
   ASSERT_TRUE(android::base::RemoveFileIfExists(tf.path, &err));
 }
@@ -257,13 +249,7 @@ TEST(file, RemoveFileIfExists_EACCES) {
 
 TEST(file, Readlink) {
 #if !defined(_WIN32)
-  // Linux doesn't allow empty symbolic links.
   std::string min("x");
-  // ext2 and ext4 both have PAGE_SIZE limits.
-  // If file encryption is enabled, there's extra overhead to store the
-  // size of the encrypted symlink target. There's also an off-by-one
-  // in current kernels (and marlin/sailfish where we're seeing this
-  // failure are still on 3.18, far from current). http://b/33306057.
   std::string max(static_cast<size_t>(4096 - 2 - 1 - 1), 'x');
 
   TemporaryDir td;
@@ -345,7 +331,6 @@ TEST(file, ReadFileToString_capacity) {
   TemporaryFile tf;
   ASSERT_NE(tf.fd, -1) << tf.path;
 
-  // For a huge file, the overhead should still be small.
   std::string s;
   size_t size = 16 * 1024 * 1024;
   ASSERT_TRUE(android::base::WriteStringToFile(std::string(size, 'x'), tf.path));
@@ -353,14 +338,12 @@ TEST(file, ReadFileToString_capacity) {
   EXPECT_EQ(size, s.size());
   EXPECT_LT(s.capacity(), size + 16);
 
-  // Even for weird badly-aligned sizes.
   size += 12345;
   ASSERT_TRUE(android::base::WriteStringToFile(std::string(size, 'x'), tf.path));
   ASSERT_TRUE(android::base::ReadFileToString(tf.path, &s));
   EXPECT_EQ(size, s.size());
   EXPECT_LT(s.capacity(), size + 16);
 
-  // We'll shrink an enormous string if you read a small file into it.
   size = 64;
   ASSERT_TRUE(android::base::WriteStringToFile(std::string(size, 'x'), tf.path));
   ASSERT_TRUE(android::base::ReadFileToString(tf.path, &s));
@@ -372,10 +355,6 @@ TEST(file, ReadFileToString_capacity_0) {
   TemporaryFile tf;
   ASSERT_NE(tf.fd, -1) << tf.path;
 
-  // Because /proc reports its files as zero-length, we don't actually trust
-  // any file that claims to be zero-length. Rather than add increasingly
-  // complex heuristics for shrinking the passed-in string in that case, we
-  // currently leave it alone.
   std::string s;
   size_t initial_capacity = s.capacity();
   ASSERT_TRUE(android::base::WriteStringToFile("", tf.path));

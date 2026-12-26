@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Compatibility-catalog reading (bounded manifest IO, schema check,
-// supported-profile selection, host-ABI references/sidecars) lives in
-// the Rust update-state crate (crates/update-state); this file is the
-// thin C++ wrapper behind the unchanged header API. Documents cross
-// the FFI as JSON text.
 #include "update/compatibility_catalog.h"
 
 #include <nlohmann/json.hpp>
@@ -55,7 +50,7 @@ std::optional<SupportedPayloadProfile> ProfileFromJson(
   return profile;
 }
 
-}  // namespace
+}
 
 nlohmann::json ReadCompatibilityCatalog(const std::filesystem::path& path,
                                         std::string* error) {
@@ -141,4 +136,4 @@ std::vector<CatalogReference> LoadCatalogReferences(
   return references;
 }
 
-}  // namespace melon::update
+}

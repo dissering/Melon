@@ -16,10 +16,6 @@
 
 #include <cutils/ashmem.h>
 
-/*
- * Implementation of the user-space ashmem API for the simulator, which lacks
- * an ashmem-enabled kernel. See ashmem-dev.c for the real ashmem-based version.
- */
 
 #include <errno.h>
 #include <fcntl.h>
@@ -40,11 +36,6 @@ static bool ashmem_validate_stat(int fd, struct stat* buf) {
         return false;
     }
 
-    /*
-     * Check if this is an "ashmem" region.
-     * TODO: This is very hacky, and can easily break.
-     * We need some reliable indicator.
-     */
     if (!(buf->st_nlink == 0 && S_ISREG(buf->st_mode))) {
         errno = ENOTTY;
         return false;
@@ -57,7 +48,7 @@ int ashmem_valid(int fd) {
     return ashmem_validate_stat(fd, &buf);
 }
 
-int ashmem_create_region(const char* /*ignored*/, size_t size) {
+int ashmem_create_region(const char*  , size_t size) {
     char pattern[PATH_MAX];
     snprintf(pattern, sizeof(pattern), "/tmp/android-ashmem-%d-XXXXXXXXX", getpid());
     int fd = mkstemp(pattern);
@@ -73,16 +64,16 @@ int ashmem_create_region(const char* /*ignored*/, size_t size) {
     return fd;
 }
 
-int ashmem_set_prot_region(int /*fd*/, int /*prot*/) {
+int ashmem_set_prot_region(int  , int  ) {
     return 0;
 }
 
-int ashmem_pin_region(int /*fd*/, size_t /*offset*/, size_t /*len*/) {
-    return 0 /*ASHMEM_NOT_PURGED*/;
+int ashmem_pin_region(int  , size_t  , size_t  ) {
+    return 0  ;
 }
 
-int ashmem_unpin_region(int /*fd*/, size_t /*offset*/, size_t /*len*/) {
-    return 0 /*ASHMEM_IS_UNPINNED*/;
+int ashmem_unpin_region(int  , size_t  , size_t  ) {
+    return 0  ;
 }
 
 int ashmem_get_size_region(int fd)

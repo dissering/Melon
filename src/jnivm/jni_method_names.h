@@ -6,9 +6,6 @@
 
 namespace jnivm::internal {
 
-// Every Java method name the JNI dispatch matches on. GetMethodID and
-// GetStaticMethodID resolve a name to its entry once, so dispatch compares
-// enum values. A name that is not listed resolves to JniMethod::kUnknown.
 #define MELON_JNI_METHOD_NAMES(X) \
   X(kA, "a") \
   X(kApply, "apply") \
@@ -265,6 +262,6 @@ enum class JniMethod : std::uint16_t {
 
 JniMethod LookupJniMethod(std::string_view name);
 
-}  // namespace jnivm::internal
+}
 
-#endif  // MELON_JNIVM_JNI_METHOD_NAMES_H_
+#endif

@@ -19,99 +19,52 @@ use alloc::string::String;
 #[cfg(feature = "raw_value")]
 use serde::de::Visitor;
 
-/// Trait used by the deserializer for iterating over input. This is manually
-/// "specialized" for iterating over `&[u8]`. Once feature(specialization) is
-/// stable we can use actual specialization.
-///
-/// This trait is sealed and cannot be implemented for types outside of
-/// `serde_json`.
 pub trait Read<'de>: private::Sealed {
     #[doc(hidden)]
     fn next(&mut self) -> Result<Option<u8>>;
     #[doc(hidden)]
     fn peek(&mut self) -> Result<Option<u8>>;
 
-    /// Only valid after a call to peek(). Discards the peeked byte.
     #[doc(hidden)]
     fn discard(&mut self);
 
-    /// Position of the most recent call to next().
-    ///
-    /// The most recent call was probably next() and not peek(), but this method
-    /// should try to return a sensible result if the most recent call was
-    /// actually peek() because we don't always know.
-    ///
-    /// Only called in case of an error, so performance is not important.
     #[doc(hidden)]
     fn position(&self) -> Position;
 
-    /// Position of the most recent call to peek().
-    ///
-    /// The most recent call was probably peek() and not next(), but this method
-    /// should try to return a sensible result if the most recent call was
-    /// actually next() because we don't always know.
-    ///
-    /// Only called in case of an error, so performance is not important.
     #[doc(hidden)]
     fn peek_position(&self) -> Position;
 
-    /// Offset from the beginning of the input to the next byte that would be
-    /// returned by next() or peek().
     #[doc(hidden)]
     fn byte_offset(&self) -> usize;
 
-    /// Assumes the previous byte was a quotation mark. Parses a JSON-escaped
-    /// string until the next quotation mark using the given scratch space if
-    /// necessary. The scratch space is initially empty.
     #[doc(hidden)]
     fn parse_str<'s>(&'s mut self, scratch: &'s mut Vec<u8>) -> Result<Reference<'de, 's, str>>;
 
-    /// Assumes the previous byte was a quotation mark. Parses a JSON-escaped
-    /// string until the next quotation mark using the given scratch space if
-    /// necessary. The scratch space is initially empty.
-    ///
-    /// This function returns the raw bytes in the string with escape sequences
-    /// expanded but without performing unicode validation.
     #[doc(hidden)]
     fn parse_str_raw<'s>(
         &'s mut self,
         scratch: &'s mut Vec<u8>,
     ) -> Result<Reference<'de, 's, [u8]>>;
 
-    /// Assumes the previous byte was a quotation mark. Parses a JSON-escaped
-    /// string until the next quotation mark but discards the data.
     #[doc(hidden)]
     fn ignore_str(&mut self) -> Result<()>;
 
-    /// Assumes the previous byte was a hex escape sequence ('\u') in a string.
-    /// Parses next hexadecimal sequence.
     #[doc(hidden)]
     fn decode_hex_escape(&mut self) -> Result<u16>;
 
-    /// Switch raw buffering mode on.
-    ///
-    /// This is used when deserializing `RawValue`.
     #[cfg(feature = "raw_value")]
     #[doc(hidden)]
     fn begin_raw_buffering(&mut self);
 
-    /// Switch raw buffering mode off and provides the raw buffered data to the
-    /// given visitor.
     #[cfg(feature = "raw_value")]
     #[doc(hidden)]
     fn end_raw_buffering<V>(&mut self, visitor: V) -> Result<V::Value>
     where
         V: Visitor<'de>;
 
-    /// Whether StreamDeserializer::next needs to check the failed flag. True
-    /// for IoRead, false for StrRead and SliceRead which can track failure by
-    /// truncating their input slice to avoid the extra check on every next
-    /// call.
     #[doc(hidden)]
     const should_early_return_if_failed: bool;
 
-    /// Mark a persistent failure of StreamDeserializer, either by setting the
-    /// flag or by truncating the input data.
     #[doc(hidden)]
     fn set_failed(&mut self, failed: &mut bool);
 }
@@ -143,7 +96,6 @@ where
     }
 }
 
-/// JSON input source that reads from a std::io input stream.
 #[cfg(feature = "std")]
 #[cfg_attr(docsrs, doc(cfg(feature = "std")))]
 pub struct IoRead<R>
@@ -151,7 +103,6 @@ where
     R: io::Read,
 {
     iter: LineColIterator<io::Bytes<R>>,
-    /// Temporary storage of peeked byte.
     ch: Option<u8>,
     #[cfg(feature = "raw_value")]
     raw_buffer: Option<Vec<u8>>,
@@ -159,46 +110,29 @@ where
     raw_buffering_start_position: Position,
 }
 
-/// JSON input source that reads from a slice of bytes.
-//
-// This is more efficient than other iterators because peek() can be read-only
-// and we can compute line/col position only if an error happens.
 pub struct SliceRead<'a> {
     slice: &'a [u8],
-    /// Index of the *next* byte that will be returned by next() or peek().
     index: usize,
     #[cfg(feature = "raw_value")]
     raw_buffering_start_index: usize,
 }
 
-/// JSON input source that reads from a UTF-8 string.
-//
-// Able to elide UTF-8 checks by assuming that the input is valid UTF-8.
 pub struct StrRead<'a> {
     delegate: SliceRead<'a>,
     #[cfg(feature = "raw_value")]
     data: &'a str,
 }
 
-// Prevent users from implementing the Read trait.
 mod private {
     pub trait Sealed {}
 }
 
-//////////////////////////////////////////////////////////////////////////////
 
 #[cfg(feature = "std")]
 impl<R> IoRead<R>
 where
     R: io::Read,
 {
-    /// Create a JSON input source to read from a std::io input stream.
-    ///
-    /// When reading from a source against which short reads are not efficient, such
-    /// as a [`File`], you will want to apply your own buffering because serde_json
-    /// will not buffer the input. See [`std::io::BufReader`].
-    ///
-    /// [`File`]: std::fs::File
     pub fn new(reader: R) -> Self {
         IoRead {
             iter: LineColIterator::new(reader.bytes()),
@@ -324,8 +258,6 @@ where
     }
 
     fn peek_position(&self) -> Position {
-        // The LineColIterator updates its position during peek() so it has the
-        // right one here.
         self.position()
     }
 
@@ -432,10 +364,8 @@ where
     }
 }
 
-//////////////////////////////////////////////////////////////////////////////
 
 impl<'a> SliceRead<'a> {
-    /// Create a JSON input source to read from a slice of bytes.
     pub fn new(slice: &'a [u8]) -> Self {
         SliceRead {
             slice,
@@ -457,7 +387,6 @@ impl<'a> SliceRead<'a> {
     }
 
     fn skip_to_escape(&mut self, forbid_control_characters: bool) {
-        // Immediately bail-out on empty strings and consecutive escapes (e.g. \u041b\u0435)
         if self.index == self.slice.len()
             || is_escape(self.slice[self.index], forbid_control_characters)
         {
@@ -472,12 +401,6 @@ impl<'a> SliceRead<'a> {
             return;
         }
 
-        // We wish to find the first byte in range 0x00..=0x1F or " or \. Ideally, we'd use
-        // something akin to memchr3, but the memchr crate does not support this at the moment.
-        // Therefore, we use a variation on Mycroft's algorithm [1] to provide performance better
-        // than a naive loop. It runs faster than equivalent two-pass memchr2+SWAR code on
-        // benchmarks and it's cross-platform, so probably the right fit.
-        // [1]: https://groups.google.com/forum/#!original/comp.lang.c/2HtQXvg7iKc/xOJeipH6KLMJ
 
         #[cfg(fast_arithmetic = "64")]
         type Chunk = u64;
@@ -485,7 +408,7 @@ impl<'a> SliceRead<'a> {
         type Chunk = u32;
 
         const STEP: usize = mem::size_of::<Chunk>();
-        const ONE_BYTES: Chunk = Chunk::MAX / 255; // 0x0101...01
+        const ONE_BYTES: Chunk = Chunk::MAX / 255;
 
         for chunk in rest.chunks_exact(STEP) {
             let chars = Chunk::from_le_bytes(chunk.try_into().unwrap());
@@ -496,7 +419,6 @@ impl<'a> SliceRead<'a> {
             let contains_backslash = chars_backslash.wrapping_sub(ONE_BYTES) & !chars_backslash;
             let masked = (contains_ctrl | contains_quote | contains_backslash) & (ONE_BYTES << 7);
             if masked != 0 {
-                // SAFETY: chunk is in-bounds for slice
                 self.index = unsafe { chunk.as_ptr().offset_from(self.slice.as_ptr()) } as usize
                     + masked.trailing_zeros() as usize / 8;
                 return;
@@ -515,9 +437,6 @@ impl<'a> SliceRead<'a> {
         }
     }
 
-    /// The big optimization here over IoRead is that if the string contains no
-    /// backslash escape sequences, the returned &str is a slice of the raw JSON
-    /// data so we avoid copying into the scratch space.
     fn parse_str_bytes<'s, T, F>(
         &'s mut self,
         scratch: &'s mut Vec<u8>,
@@ -528,7 +447,6 @@ impl<'a> SliceRead<'a> {
         T: ?Sized + 's,
         F: for<'f> FnOnce(&'s Self, &'f [u8]) -> Result<&'f T>,
     {
-        // Index of the first byte not yet copied into the scratch space.
         let mut start = self.index;
 
         loop {
@@ -539,8 +457,6 @@ impl<'a> SliceRead<'a> {
             match self.slice[self.index] {
                 b'"' => {
                     if scratch.is_empty() {
-                        // Fast path: return a slice of the raw JSON without any
-                        // copying.
                         let borrowed = &self.slice[start..self.index];
                         self.index += 1;
                         return result(self, borrowed).map(Reference::Borrowed);
@@ -570,8 +486,6 @@ impl<'a> private::Sealed for SliceRead<'a> {}
 impl<'a> Read<'a> for SliceRead<'a> {
     #[inline]
     fn next(&mut self) -> Result<Option<u8>> {
-        // `Ok(self.slice.get(self.index).map(|ch| { self.index += 1; *ch }))`
-        // is about 10% slower.
         Ok(if self.index < self.slice.len() {
             let ch = self.slice[self.index];
             self.index += 1;
@@ -583,8 +497,6 @@ impl<'a> Read<'a> for SliceRead<'a> {
 
     #[inline]
     fn peek(&mut self) -> Result<Option<u8>> {
-        // `Ok(self.slice.get(self.index).map(|ch| *ch))` is about 10% slower
-        // for some reason.
         Ok(if self.index < self.slice.len() {
             Some(self.slice[self.index])
         } else {
@@ -602,8 +514,6 @@ impl<'a> Read<'a> for SliceRead<'a> {
     }
 
     fn peek_position(&self) -> Position {
-        // Cap it at slice.len() just in case the most recent call was next()
-        // and it returned the last byte.
         self.position_of_index(cmp::min(self.slice.len(), self.index + 1))
     }
 
@@ -698,10 +608,8 @@ impl<'a> Read<'a> for SliceRead<'a> {
     }
 }
 
-//////////////////////////////////////////////////////////////////////////////
 
 impl<'a> StrRead<'a> {
-    /// Create a JSON input source to read from a UTF-8 string.
     pub fn new(s: &'a str) -> Self {
         StrRead {
             delegate: SliceRead::new(s.as_bytes()),
@@ -773,9 +681,6 @@ impl<'a> Read<'a> for StrRead<'a> {
 
     fn parse_str<'s>(&'s mut self, scratch: &'s mut Vec<u8>) -> Result<Reference<'a, 's, str>> {
         self.delegate.parse_str_bytes(scratch, true, |_, bytes| {
-            // The deserialization input came in as &str with a UTF-8 guarantee,
-            // and the \u-escapes are checked along the way, so don't need to
-            // check here.
             Ok(unsafe { str::from_utf8_unchecked(bytes) })
         })
     }
@@ -820,7 +725,6 @@ impl<'a> Read<'a> for StrRead<'a> {
     }
 }
 
-//////////////////////////////////////////////////////////////////////////////
 
 impl<'de, R> private::Sealed for &mut R where R: Read<'de> {}
 
@@ -891,9 +795,7 @@ where
     }
 }
 
-//////////////////////////////////////////////////////////////////////////////
 
-/// Marker for whether StreamDeserializer can implement FusedIterator.
 pub trait Fused: private::Sealed {}
 impl<'a> Fused for SliceRead<'a> {}
 impl<'a> Fused for StrRead<'a> {}
@@ -934,10 +836,6 @@ fn as_str<'de, 's, R: Read<'de>>(read: &R, slice: &'s [u8]) -> Result<&'s str> {
     match str::from_utf8(slice) {
         Ok(s) => Ok(s),
         Err(err) => {
-            // Point at the first invalid UTF-8 byte. `read` is positioned at
-            // the closing quote of the string whose content is `slice`. If the
-            // JSON string contained escape sequences, the column position is
-            // approximate.
             let position = read.position();
             Err(Error::syntax(
                 ErrorCode::InvalidUnicodeCodePoint,
@@ -950,8 +848,6 @@ fn as_str<'de, 's, R: Read<'de>>(read: &R, slice: &'s [u8]) -> Result<&'s str> {
     }
 }
 
-/// Parses a JSON escape sequence and appends it into the scratch space. Assumes
-/// the previous byte read was a backslash.
 fn parse_escape<'de, R: Read<'de>>(
     read: &mut R,
     validate: bool,
@@ -975,8 +871,6 @@ fn parse_escape<'de, R: Read<'de>>(
     Ok(())
 }
 
-/// Parses a JSON \u escape and appends it into the scratch space. Assumes `\u`
-/// has just been read.
 #[cold]
 fn parse_unicode_escape<'de, R: Read<'de>>(
     read: &mut R,
@@ -985,24 +879,16 @@ fn parse_unicode_escape<'de, R: Read<'de>>(
 ) -> Result<()> {
     let mut n = tri!(read.decode_hex_escape());
 
-    // Non-BMP characters are encoded as a sequence of two hex escapes,
-    // representing UTF-16 surrogates. If deserializing a utf-8 string the
-    // surrogates are required to be paired, whereas deserializing a byte string
-    // accepts lone surrogates.
     if validate && n >= 0xDC00 && n <= 0xDFFF {
-        // XXX: This is actually a trailing surrogate.
         return error(read, ErrorCode::LoneLeadingSurrogateInHexEscape);
     }
 
     loop {
         if n < 0xD800 || n > 0xDBFF {
-            // Every u16 outside of the surrogate ranges is guaranteed to be a
-            // legal char.
             push_wtf8_codepoint(n as u32, scratch);
             return Ok(());
         }
 
-        // n is a leading surrogate, we now expect a trailing surrogate.
         let n1 = n;
 
         if tri!(peek_or_eof(read)) == b'\\' {
@@ -1025,10 +911,6 @@ fn parse_unicode_escape<'de, R: Read<'de>>(
                 error(read, ErrorCode::UnexpectedEndOfHexEscape)
             } else {
                 push_wtf8_codepoint(n1 as u32, scratch);
-                // The \ prior to this byte started an escape sequence, so we
-                // need to parse that now. This recursive call does not blow the
-                // stack on malicious input because the escape is not \u, so it
-                // will be handled by one of the easy nonrecursive cases.
                 parse_escape(read, validate, scratch)
             };
         }
@@ -1040,21 +922,16 @@ fn parse_unicode_escape<'de, R: Read<'de>>(
                 return error(read, ErrorCode::LoneLeadingSurrogateInHexEscape);
             }
             push_wtf8_codepoint(n1 as u32, scratch);
-            // If n2 is a leading surrogate, we need to restart.
             n = n2;
             continue;
         }
 
-        // This value is in range U+10000..=U+10FFFF, which is always a valid
-        // codepoint.
         let n = ((((n1 - 0xD800) as u32) << 10) | (n2 - 0xDC00) as u32) + 0x1_0000;
         push_wtf8_codepoint(n, scratch);
         return Ok(());
     }
 }
 
-/// Adds a WTF-8 codepoint to the end of the buffer. This is a more efficient
-/// implementation of String::push. The codepoint may be a surrogate.
 #[inline]
 fn push_wtf8_codepoint(n: u32, scratch: &mut Vec<u8>) {
     if n < 0x80 {
@@ -1064,11 +941,6 @@ fn push_wtf8_codepoint(n: u32, scratch: &mut Vec<u8>) {
 
     scratch.reserve(4);
 
-    // SAFETY: After the `reserve` call, `scratch` has at least 4 bytes of
-    // allocated but uninitialized memory after its last initialized byte, which
-    // is where `ptr` points. All reachable match arms write `encoded_len` bytes
-    // to that region and update the length accordingly, and `encoded_len` is
-    // always <= 4.
     unsafe {
         let ptr = scratch.as_mut_ptr().add(scratch.len());
 
@@ -1101,8 +973,6 @@ fn push_wtf8_codepoint(n: u32, scratch: &mut Vec<u8>) {
     }
 }
 
-/// Parses a JSON escape sequence and discards the value. Assumes the previous
-/// byte read was a backslash.
 fn ignore_escape<'de, R>(read: &mut R) -> Result<()>
 where
     R: ?Sized + Read<'de>,
@@ -1112,11 +982,6 @@ where
     match ch {
         b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => {}
         b'u' => {
-            // At this point we don't care if the codepoint is valid. We just
-            // want to consume it. We don't actually know what is valid or not
-            // at this point, because that depends on if this string will
-            // ultimately be parsed into a string or a byte buffer in the "real"
-            // parse.
 
             tri!(read.decode_hex_escape());
         }
@@ -1161,7 +1026,6 @@ fn decode_four_hex_digits(a: u8, b: u8, c: u8, d: u8) -> Option<u16> {
 
     let codepoint = ((a | b) << 8) | c | d;
 
-    // A single sign bit check.
     if codepoint >= 0 {
         Some(codepoint as u16)
     } else {

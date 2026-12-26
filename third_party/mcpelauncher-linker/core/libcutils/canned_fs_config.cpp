@@ -67,7 +67,7 @@ int load_canned_fs_config(const char* fn) {
         p->path = strdup(rootdir ? "" : strtok(line, " "));
         p->uid = atoi(strtok(rootdir ? line : NULL, " "));
         p->gid = atoi(strtok(NULL, " "));
-        p->mode = strtol(strtok(NULL, " "), NULL, 8);   // mode is in octal
+        p->mode = strtol(strtok(NULL, " "), NULL, 8);
         p->capabilities = 0;
 
         do {
@@ -96,7 +96,7 @@ void canned_fs_config(const char* path, int dir, const char* target_out_path,
     Path key, *p;
 
     key.path = path;
-    if (path[0] == '/') key.path++; // canned paths lack the leading '/'
+    if (path[0] == '/') key.path++;
     p = (Path*) bsearch(&key, canned_data, canned_used, sizeof(Path), path_compare);
     if (p == NULL) {
         fprintf(stderr, "failed to find [%s] in canned fs_config\n", path);
@@ -108,7 +108,6 @@ void canned_fs_config(const char* path, int dir, const char* target_out_path,
     *capabilities = p->capabilities;
 
     if (kDebugCannedFsConfig) {
-        // for debugging, run the built-in fs_config and compare the results.
 
         unsigned c_uid, c_gid, c_mode;
         uint64_t c_capabilities;

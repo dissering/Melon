@@ -16,11 +16,6 @@
 
 #include <cutils/ashmem.h>
 
-/*
- * Implementation of the user-space ashmem API for devices, which have our
- * ashmem-enabled kernel. See ashmem-sim.c for the "fake" tmp-based version,
- * used by the simulator.
- */
 #define LOG_TAG "ashmem"
 
 #include <errno.h>
@@ -44,57 +39,18 @@
 #include <android-base/strings.h>
 #include <android-base/unique_fd.h>
 
-/* Will be added to UAPI once upstream change is merged */
 #define F_SEAL_FUTURE_WRITE 0x0010
 
-/*
- * The minimum vendor API level at and after which it is safe to use memfd.
- * This is to facilitate deprecation of ashmem.
- */
 #define MIN_MEMFD_VENDOR_API_LEVEL 29
 #define MIN_MEMFD_VENDOR_API_LEVEL_CHAR 'Q'
 
-/* ashmem identity */
 static dev_t __ashmem_rdev;
-/*
- * If we trigger a signal handler in the middle of locked activity and the
- * signal handler calls ashmem, we could get into a deadlock state.
- */
 static pthread_mutex_t __ashmem_lock = PTHREAD_MUTEX_INITIALIZER;
 
-/*
- * has_memfd_support() determines if the device can use memfd. memfd support
- * has been there for long time, but certain things in it may be missing.  We
- * check for needed support in it. Also we check if the VNDK version of
- * libcutils being used is new enough, if its not, then we cannot use memfd
- * since the older copies may be using ashmem so we just use ashmem. Once all
- * Android devices that are getting updates are new enough (ex, they were
- * originally shipped with Android release > P), then we can just use memfd and
- * delete all ashmem code from libcutils (while preserving the interface).
- *
- * NOTE:
- * The sys.use_memfd property is set by default to false in Android
- * to temporarily disable memfd, till vendor and apps are ready for it.
- * The main issue: either apps or vendor processes can directly make ashmem
- * IOCTLs on FDs they receive by assuming they are ashmem, without going
- * through libcutils. Such fds could have very well be originally created with
- * libcutils hence they could be memfd. Thus the IOCTLs will break.
- *
- * Set default value of sys.use_memfd property to true once the issue is
- * resolved, so that the code can then self-detect if kernel support is present
- * on the device. The property can also set to true from adb shell, for
- * debugging.
- */
 
-static bool debug_log = false;            /* set to true for verbose logging and other debug  */
-static bool pin_deprecation_warn = true; /* Log the pin deprecation warning only once */
+static bool debug_log = false;
+static bool pin_deprecation_warn = true;
 
-/* Determine if vendor processes would be ok with memfd in the system:
- *
- * If VNDK is using older libcutils, don't use memfd. This is so that the
- * same shared memory mechanism is used across binder transactions between
- * vendor partition processes and system partition processes.
- */
 static bool check_vendor_memfd_allowed() {
     std::string vndk_version = android::base::GetProperty("ro.vndk.version", "");
 
@@ -104,12 +60,10 @@ static bool check_vendor_memfd_allowed() {
         return false;
     }
 
-    /* No issues if vendor is targetting current Dessert */
     if (vndk_version == "current") {
         return false;
     }
 
-    /* Check if VNDK version is a number and act on it */
     char* p;
     long int vers = strtol(vndk_version.c_str(), &p, 10);
     if (*p == 0) {
@@ -122,7 +76,6 @@ static bool check_vendor_memfd_allowed() {
         return true;
     }
 
-    /* If its not a number, assume string, but check if its a sane string */
     if (tolower(vndk_version[0]) < 'a' || tolower(vndk_version[0]) > 'z') {
         ALOGE("memfd: ro.vndk.version not defined or invalid (%s), this is mandated since P.\n",
               vndk_version.c_str());
@@ -139,18 +92,11 @@ static bool check_vendor_memfd_allowed() {
 }
 
 
-/* Determine if memfd can be supported. This is just one-time hardwork
- * which will be cached by the caller.
- */
 static bool __has_memfd_support() {
     if (check_vendor_memfd_allowed() == false) {
         return false;
     }
 
-    /* Used to turn on/off the detection at runtime, in the future this
-     * property will be removed once we switch everything over to ashmem.
-     * Currently it is used only for debugging to switch the system over.
-     */
     if (!android::base::GetBoolProperty("sys.use_memfd", false)) {
         if (debug_log) {
             ALOGD("sys.use_memfd=false so memfd disabled\n");
@@ -158,7 +104,6 @@ static bool __has_memfd_support() {
         return false;
     }
 
-    /* Check if kernel support exists, otherwise fall back to ashmem */
     android::base::unique_fd fd(
             syscall(__NR_memfd_create, "test_android_memfd", MFD_ALLOW_SEALING));
     if (fd == -1) {
@@ -178,9 +123,6 @@ static bool __has_memfd_support() {
 }
 
 static bool has_memfd_support() {
-    /* memfd_supported is the initial global per-process state of what is known
-     * about memfd.
-     */
     static bool memfd_supported = __has_memfd_support();
 
     return memfd_supported;
@@ -198,7 +140,6 @@ static std::string get_ashmem_device_path() {
     return "/dev/ashmem" + boot_id;
 }
 
-/* logistics of getting file descriptor for ashmem */
 static int __ashmem_open_locked()
 {
     static const std::string ashmem_device_path = get_ashmem_device_path();
@@ -209,7 +150,6 @@ static int __ashmem_open_locked()
 
     int fd = TEMP_FAILURE_RETRY(open(ashmem_device_path.c_str(), O_RDWR | O_CLOEXEC));
 
-    // fallback for APEX w/ use_vendor on Q, which would have still used /dev/ashmem
     if (fd < 0) {
         fd = TEMP_FAILURE_RETRY(open("/dev/ashmem", O_RDWR | O_CLOEXEC));
     }
@@ -247,7 +187,6 @@ static int __ashmem_open()
     return fd;
 }
 
-/* Make sure file descriptor references ashmem, negative number means false */
 static int __ashmem_is_ashmem(int fd, int fatal)
 {
     dev_t rdev;
@@ -257,7 +196,7 @@ static int __ashmem_is_ashmem(int fd, int fatal)
         return -1;
     }
 
-    rdev = 0; /* Too much complexity to sniff __ashmem_rdev */
+    rdev = 0;
     if (S_ISCHR(st.st_mode) && st.st_rdev) {
         pthread_mutex_lock(&__ashmem_lock);
         rdev = __ashmem_rdev;
@@ -291,7 +230,6 @@ static int __ashmem_is_ashmem(int fd, int fatal)
               fd, st.st_mode, major(st.st_rdev), minor(st.st_rdev),
               S_IFCHR | S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IRGRP);
         }
-        /* NOTREACHED */
     }
 
     errno = ENOTTY;
@@ -347,13 +285,6 @@ static int memfd_create_region(const char* name, size_t size) {
     return fd.release();
 }
 
-/*
- * ashmem_create_region - creates a new ashmem region and returns the file
- * descriptor, or <0 on error
- *
- * `name' is an optional label to give the region (visible in /proc/pid/maps)
- * `size' is the size of the region, in page-aligned bytes
- */
 int ashmem_create_region(const char *name, size_t size)
 {
     int ret, save_errno;
@@ -392,7 +323,6 @@ error:
 }
 
 static int memfd_set_prot_region(int fd, int prot) {
-    /* Only proceed if an fd needs to be write-protected */
     if (prot & PROT_WRITE) {
         return 0;
     }
@@ -426,7 +356,6 @@ int ashmem_pin_region(int fd, size_t offset, size_t len)
         return 0;
     }
 
-    // TODO: should LP64 reject too-large offset/len?
     ashmem_pin pin = { static_cast<uint32_t>(offset), static_cast<uint32_t>(len) };
     return __ashmem_check_failure(fd, TEMP_FAILURE_RETRY(ioctl(fd, ASHMEM_PIN, &pin)));
 }
@@ -442,7 +371,6 @@ int ashmem_unpin_region(int fd, size_t offset, size_t len)
         return 0;
     }
 
-    // TODO: should LP64 reject too-large offset/len?
     ashmem_pin pin = { static_cast<uint32_t>(offset), static_cast<uint32_t>(len) };
     return __ashmem_check_failure(fd, TEMP_FAILURE_RETRY(ioctl(fd, ASHMEM_UNPIN, &pin)));
 }

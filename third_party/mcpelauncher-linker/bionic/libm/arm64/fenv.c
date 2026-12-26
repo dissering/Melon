@@ -31,10 +31,10 @@
 
 #define FPCR_RMODE_SHIFT 22
 
-const fenv_t __fe_dfl_env = { 0 /* control */, 0 /* status */};
+const fenv_t __fe_dfl_env = { 0  , 0  };
 
-typedef __uint32_t fpu_control_t;   // FPCR, Floating-point Control Register.
-typedef __uint32_t fpu_status_t;    // FPSR, Floating-point Status Register.
+typedef __uint32_t fpu_control_t;
+typedef __uint32_t fpu_status_t;
 
 #define __get(REGISTER, __value) { \
   uint64_t __value64; \
@@ -141,7 +141,6 @@ int feholdexcept(fenv_t* envp) {
   fenv_t env = { .__status = fpsr, .__control = fpcr };
   *envp = env;
 
-  // Clear all exceptions.
   fpsr &= ~FE_ALL_EXCEPT;
   __set_fpsr(fpsr);
   return 0;
@@ -151,13 +150,11 @@ int feupdateenv(const fenv_t* envp) {
   fpu_status_t fpsr;
   fpu_control_t fpcr;
 
-  // Set FPU Control register.
   __get_fpcr(fpcr);
   if (envp->__control != fpcr) {
     __set_fpcr(envp->__control);
   }
 
-  // Set FPU Status register to status | currently raised exceptions.
   __get_fpsr(fpsr);
   fpsr = envp->__status | (fpsr & FE_ALL_EXCEPT);
   __set_fpsr(fpsr);

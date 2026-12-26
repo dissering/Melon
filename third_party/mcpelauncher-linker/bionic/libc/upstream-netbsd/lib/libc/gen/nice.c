@@ -1,4 +1,3 @@
-/*	$NetBSD: nice.c,v 1.13 2011/05/01 02:49:54 christos Exp $	*/
 
 /*
  * Copyright (c) 1983, 1993
@@ -36,7 +35,7 @@ static char sccsid[] = "@(#)nice.c	8.1 (Berkeley) 6/4/93";
 #else
 __RCSID("$NetBSD: nice.c,v 1.13 2011/05/01 02:49:54 christos Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include "namespace.h"
 #include <sys/types.h>
@@ -49,9 +48,6 @@ __RCSID("$NetBSD: nice.c,v 1.13 2011/05/01 02:49:54 christos Exp $");
 __weak_alias(nice,_nice)
 #endif
 
-/*
- * Backwards compatible nice.
- */
 int
 nice(int incr)
 {

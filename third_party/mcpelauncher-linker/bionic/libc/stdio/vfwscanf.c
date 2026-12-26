@@ -1,4 +1,3 @@
-/*	$OpenBSD: vfwscanf.c,v 1.4 2014/03/19 05:17:01 guenther Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -42,80 +41,59 @@
 #include <wctype.h>
 #include "local.h"
 
-#define BUF 513 /* Maximum length of numeric string. */
+#define BUF 513
 
-/*
- * Flags used during conversion.
- */
-#define LONG 0x00001       /* l: long or double */
-#define LONGDBL 0x00002    /* L: long double */
-#define SHORT 0x00004      /* h: short */
-#define SHORTSHORT 0x00008 /* hh: 8 bit integer */
-#define LLONG 0x00010      /* ll: long long (+ deprecated q: quad) */
-#define POINTER 0x00020    /* p: void * (as hex) */
-#define SIZEINT 0x00040    /* z: (signed) size_t */
-#define MAXINT 0x00080     /* j: intmax_t */
-#define PTRINT 0x00100     /* t: ptrdiff_t */
-#define NOSKIP 0x00200     /* [ or c: do not skip blanks */
-#define SUPPRESS 0x00400   /* *: suppress assignment */
-#define UNSIGNED 0x00800   /* %[oupxX] conversions */
+#define LONG 0x00001
+#define LONGDBL 0x00002
+#define SHORT 0x00004
+#define SHORTSHORT 0x00008
+#define LLONG 0x00010
+#define POINTER 0x00020
+#define SIZEINT 0x00040
+#define MAXINT 0x00080
+#define PTRINT 0x00100
+#define NOSKIP 0x00200
+#define SUPPRESS 0x00400
+#define UNSIGNED 0x00800
 
-/*
- * The following are used in numeric conversions only:
- * SIGNOK, HAVESIGN, NDIGITS, DPTOK, and EXPOK are for floating point;
- * SIGNOK, HAVESIGN, NDIGITS, PFXOK, and NZDIGITS are for integral.
- */
-#define SIGNOK 0x01000   /* +/- is (still) legal */
-#define HAVESIGN 0x02000 /* sign detected */
-#define NDIGITS 0x04000  /* no digits detected */
+#define SIGNOK 0x01000
+#define HAVESIGN 0x02000
+#define NDIGITS 0x04000
 
-#define DPTOK 0x08000 /* (float) decimal point is still legal */
-#define EXPOK 0x10000 /* (float) exponent (e+3, etc) still legal */
+#define DPTOK 0x08000
+#define EXPOK 0x10000
 
-#define PFXOK 0x08000    /* 0x prefix is (still) legal */
-#define NZDIGITS 0x10000 /* no zero digits detected */
+#define PFXOK 0x08000
+#define NZDIGITS 0x10000
 
-/*
- * Conversion types.
- */
-#define CT_CHAR 0   /* %c conversion */
-#define CT_CCL 1    /* %[...] conversion */
-#define CT_STRING 2 /* %s conversion */
-#define CT_INT 3    /* integer, i.e., strtoimax or strtoumax */
-#define CT_FLOAT 4  /* floating, i.e., strtod */
+#define CT_CHAR 0
+#define CT_CCL 1
+#define CT_STRING 2
+#define CT_INT 3
+#define CT_FLOAT 4
 
-// An interpretive version of __sccl from vfscanf.c --- a table of all wchar_t values would
-// be a little too expensive, and some kind of compressed version isn't worth the trouble.
 static inline bool in_ccl(wchar_t wc, const wchar_t* ccl) {
-  // Is this a negated set?
   bool member_result = true;
   if (*ccl == '^') {
     member_result = false;
     ++ccl;
   }
 
-  // The first character may be ']' or '-' without being special.
   if (*ccl == '-' || *ccl == ']') {
-    // A literal match?
     if (*ccl == wc) return member_result;
     ++ccl;
   }
 
   while (*ccl && *ccl != ']') {
-    // The last character may be '-' without being special.
     if (*ccl == '-' && ccl[1] != '\0' && ccl[1] != ']') {
       wchar_t first = *(ccl - 1);
       wchar_t last = *(ccl + 1);
       if (first <= last) {
-        // In the range?
         if (wc >= first && wc <= last) return member_result;
         ccl += 2;
         continue;
       }
-      // A '-' is not considered to be part of a range if the character after
-      // is not greater than the character before, so fall through...
     }
-    // A literal match?
     if (*ccl == wc) return member_result;
     ++ccl;
   }
@@ -125,29 +103,25 @@ static inline bool in_ccl(wchar_t wc, const wchar_t* ccl) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wframe-larger-than="
 
-/*
- * vfwscanf
- */
 int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap) {
-  wint_t c;               /* character from format, or conversion */
-  size_t width;           /* field width, or 0 */
-  wchar_t* p;             /* points into all kinds of strings */
-  int n;                  /* handy integer */
-  int flags;              /* flags as defined above */
-  wchar_t* p0;            /* saves original value of p when necessary */
-  int nassigned;          /* number of fields assigned */
-  int nconversions;       /* number of conversions */
-  int nread;              /* number of characters consumed from fp */
-  int base;               /* base argument to strtoimax/strtouimax */
-  wchar_t buf[BUF];       /* buffer for numeric conversions */
+  wint_t c;
+  size_t width;
+  wchar_t* p;
+  int n;
+  int flags;
+  wchar_t* p0;
+  int nassigned;
+  int nconversions;
+  int nread;
+  int base;
+  wchar_t buf[BUF];
   const wchar_t* ccl;
-  wint_t wi;              /* handy wint_t */
-  char* mbp;              /* multibyte string pointer for %c %s %[ */
-  size_t nconv;           /* number of bytes in mb. conversion */
-  char mbbuf[MB_LEN_MAX]; /* temporary mb. character buffer */
+  wint_t wi;
+  char* mbp;
+  size_t nconv;
+  char mbbuf[MB_LEN_MAX];
   mbstate_t mbs;
 
-  /* `basefix' is used to avoid `if' tests in the integer scanner */
   static short basefix[17] = { 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
 
   _SET_ORIENTATION(fp, 1);
@@ -155,7 +129,7 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
   nassigned = 0;
   nconversions = 0;
   nread = 0;
-  base = 0; /* XXX just to keep gcc happy */
+  base = 0;
   for (;;) {
     c = *fmt++;
     if (c == 0) {
@@ -170,10 +144,6 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
     if (c != '%') goto literal;
     width = 0;
     flags = 0;
-    /*
-     * switch on the format.  continue if done;
-     * break once format type is derived.
-     */
   again:
     c = *fmt++;
     switch (c) {
@@ -213,7 +183,7 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
         }
         goto again;
       case 'q':
-        flags |= LLONG; /* deprecated */
+        flags |= LLONG;
         goto again;
       case 't':
         flags |= PTRINT;
@@ -235,13 +205,8 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
         width = width * 10 + c - '0';
         goto again;
 
-      /*
-       * Conversions.
-       * Those marked `compat' are for 4.[123]BSD compatibility.
-       */
-      case 'D': /* compat */
+      case 'D':
         flags |= LONG;
-        /* FALLTHROUGH */
       case 'd':
         c = CT_INT;
         base = 10;
@@ -252,9 +217,8 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
         base = 0;
         break;
 
-      case 'O': /* compat */
+      case 'O':
         flags |= LONG;
-        /* FALLTHROUGH */
       case 'o':
         c = CT_INT;
         flags |= UNSIGNED;
@@ -269,7 +233,7 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
 
       case 'X':
       case 'x':
-        flags |= PFXOK; /* enable 0x prefixing */
+        flags |= PFXOK;
         c = CT_INT;
         flags |= UNSIGNED;
         base = 16;
@@ -305,7 +269,7 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
         c = CT_CHAR;
         break;
 
-      case 'p': /* pointer format is like hex */
+      case 'p':
         flags |= POINTER | PFXOK;
         c = CT_INT;
         flags |= UNSIGNED;
@@ -333,35 +297,24 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
           *va_arg(ap, int*) = nread;
         continue;
 
-      /*
-       * Disgusting backwards compatibility hacks.	XXX
-       */
-      case '\0': /* compat */
+      case '\0':
         return (EOF);
 
-      default: /* compat */
+      default:
         if (iswupper(c)) flags |= LONG;
         c = CT_INT;
         base = 10;
         break;
     }
 
-    /*
-     * Consume leading white space, except for formats
-     * that suppress this.
-     */
     if ((flags & NOSKIP) == 0) {
       while ((wi = __fgetwc_unlock(fp)) != WEOF && iswspace(wi)) nread++;
       if (wi == WEOF) goto input_failure;
       __ungetwc(wi, fp);
     }
 
-    /*
-     * Do the conversion.
-     */
     switch (c) {
       case CT_CHAR:
-        /* scan arbitrary characters (sets NOSKIP) */
         if (width == 0) width = 1;
         if (flags & LONG) {
           if (!(flags & SUPPRESS)) p = va_arg(ap, wchar_t*);
@@ -403,9 +356,7 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
 
       case CT_CCL:
       case CT_STRING:
-        // CT_CCL: scan a (nonempty) character class (sets NOSKIP).
-        // CT_STRING: like CCL, but zero-length string OK, & no NOSKIP.
-        if (width == 0) width = (size_t)~0; // 'infinity'.
+        if (width == 0) width = (size_t)~0;
         if ((flags & SUPPRESS) && (flags & LONG)) {
           n = 0;
           while ((wi = __fgetwc_unlock(fp)) != WEOF && width-- != 0 && ((c == CT_CCL && in_ccl(wi, ccl)) || (c == CT_STRING && !iswspace(wi)))) n++;
@@ -451,29 +402,12 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
         break;
 
       case CT_INT:
-        /* scan an integer as if by strtoimax/strtoumax */
         if (width == 0 || width > sizeof(buf) / sizeof(*buf) - 1)
           width = sizeof(buf) / sizeof(*buf) - 1;
         flags |= SIGNOK | NDIGITS | NZDIGITS;
         for (p = buf; width; width--) {
           c = __fgetwc_unlock(fp);
-          /*
-           * Switch on the character; `goto ok'
-           * if we accept it as a part of number.
-           */
           switch (c) {
-            /*
-             * The digit 0 is always legal, but is
-             * special.  For %i conversions, if no
-             * digits (zero or nonzero) have been
-             * scanned (only signs), we will have
-             * base==0.  In that case, we should set
-             * it to 8 and enable 0x prefixing.
-             * Also, if we have not scanned zero digits
-             * before this, do not turn off prefixing
-             * (someone else will turn it off if we
-             * have scanned any nonzero digits).
-             */
             case '0':
               if (base == 0) {
                 base = 8;
@@ -485,7 +419,6 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
                 flags &= ~(SIGNOK | PFXOK | NDIGITS);
               goto ok;
 
-            /* 1 through 7 always legal */
             case '1':
             case '2':
             case '3':
@@ -497,15 +430,13 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
               flags &= ~(SIGNOK | PFXOK | NDIGITS);
               goto ok;
 
-            /* digits 8 and 9 ok iff decimal or hex */
             case '8':
             case '9':
               base = basefix[base];
-              if (base <= 8) break; /* not legal here */
+              if (base <= 8) break;
               flags &= ~(SIGNOK | PFXOK | NDIGITS);
               goto ok;
 
-            /* letters ok iff hex */
             case 'A':
             case 'B':
             case 'C':
@@ -518,12 +449,10 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
             case 'd':
             case 'e':
             case 'f':
-              /* no need to fix base here */
-              if (base <= 10) break; /* not legal here */
+              if (base <= 10) break;
               flags &= ~(SIGNOK | PFXOK | NDIGITS);
               goto ok;
 
-            /* sign ok only as first character */
             case '+':
             case '-':
               if (flags & SIGNOK) {
@@ -533,38 +462,21 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
               }
               break;
 
-            /*
-             * x ok iff flag still set and 2nd char (or
-             * 3rd char if we have a sign).
-             */
             case 'x':
             case 'X':
               if ((flags & PFXOK) && p == buf + 1 + !!(flags & HAVESIGN)) {
-                base = 16; /* if %i */
+                base = 16;
                 flags &= ~PFXOK;
                 goto ok;
               }
               break;
           }
 
-          /*
-           * If we got here, c is not a legal character
-           * for a number.  Stop accumulating digits.
-           */
           if (c != WEOF) __ungetwc(c, fp);
           break;
         ok:
-          /*
-           * c is legal: store it and look at the next.
-           */
           *p++ = (wchar_t)c;
         }
-        /*
-         * If we had only a sign, it is no good; push
-         * back the sign.  If the number ends in `x',
-         * it was [sign] '0' 'x', so push back the x
-         * and treat it as [sign] '0'.
-         */
         if (flags & NDIGITS) {
           if (p > buf) __ungetwc(*--p, fp);
           goto match_failure;
@@ -607,7 +519,6 @@ int __vfwscanf(FILE* __restrict fp, const wchar_t* __restrict fmt, __va_list ap)
         break;
 
       case CT_FLOAT:
-        /* scan a floating point number as if by strtod */
         if (width == 0 || width > sizeof(buf) / sizeof(*buf) - 1)
           width = sizeof(buf) / sizeof(*buf) - 1;
         if ((width = wparsefloat(fp, buf, buf + width)) == 0) goto match_failure;

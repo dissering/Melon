@@ -47,7 +47,6 @@ static size_t begin_surrogate(char32_t c32, char16_t* pc16,
   mbstate_set_byte(state, 3, nconv & 0xff);
 
   *pc16 = ((c32 & 0xffc00) >> 10) | 0xd800;
-  // Defined by POSIX as return value for first surrogate character.
   return static_cast<size_t>(-3);
 }
 
@@ -78,7 +77,6 @@ size_t mbrtoc16(char16_t* pc16, const char* s, size_t n, mbstate_t* ps) {
   } else if (nconv == 0) {
     return mbstate_reset_and_return(nconv, state);
   } else if (c32 > 0x10ffff) {
-    // Input cannot be encoded as UTF-16.
     return mbstate_reset_and_return_illegal(EILSEQ, state);
   } else if (c32 < 0x10000) {
     *pc16 = static_cast<char16_t>(c32);

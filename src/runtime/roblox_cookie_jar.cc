@@ -13,7 +13,6 @@ namespace {
 
 constexpr std::string_view kSite = "roblox.com";
 constexpr std::string_view kCredentialName = ".ROBLOSECURITY";
-// Browser limits: 180 cookies per site, 4096 bytes per `name=value`.
 constexpr std::size_t kMaximumCookies = 180;
 constexpr std::size_t kMaximumCookieBytes = 4096;
 
@@ -135,7 +134,6 @@ bool AllDigits(std::string_view token) {
          });
 }
 
-// Accepts the RFC 1123 and dashed Netscape forms of a cookie date.
 bool ParseCookieDate(std::string_view text, std::int64_t* out) {
   int day = -1, month = -1, year = -1, hour = -1, minute = -1, second = -1;
   std::size_t start = 0;
@@ -209,7 +207,6 @@ bool StorableCookie(const RobloxCookieJar::Cookie& cookie) {
          cookie.path.front() == '/';
 }
 
-// Reads an optional field; false when it is present with the wrong type.
 bool ReadString(const nlohmann::json& entry, const char* key, std::string* out) {
   const auto field = entry.find(key);
   if (field == entry.end()) {
@@ -262,7 +259,7 @@ void Wipe(std::string* value) {
   value->clear();
 }
 
-}  // namespace
+}
 
 RobloxCookieJar::~RobloxCookieJar() {
   for (Cookie& cookie : cookies_) {
@@ -422,7 +419,6 @@ bool RobloxCookieJar::Apply(std::string_view url,
       continue;
     }
     if (existing != cookies_.end()) {
-      // Keep the vector in set order: the newest cookie is last.
       if (SameContents(*existing, cookie) &&
           std::next(existing) == cookies_.end()) {
         Wipe(&cookie.value);
@@ -514,7 +510,7 @@ void AppendCookies(std::string* combined, std::string_view cookies) {
   *combined += cookies;
 }
 
-}  // namespace
+}
 
 std::string CombineRobloxStartupCookies(std::string_view credential,
                                         std::string_view jar_header,

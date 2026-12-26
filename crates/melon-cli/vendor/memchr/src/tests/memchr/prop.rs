@@ -1,11 +1,9 @@
-/// Defines a host of quickcheck tests for the given memchr searcher.
 #[cfg(miri)]
 #[macro_export]
 macro_rules! define_memchr_quickcheck {
     ($($tt:tt)*) => {};
 }
 
-/// Defines a host of quickcheck tests for the given memchr searcher.
 #[cfg(not(miri))]
 #[macro_export]
 macro_rules! define_memchr_quickcheck {
@@ -86,7 +84,6 @@ macro_rules! define_memchr_quickcheck {
             fn qc_memchr_double_ended_iter(
                 needle: u8, data: Vec<u8>, take_side: Vec<bool>
             ) -> TestResult {
-                // make nonempty
                 let mut take_side = take_side;
                 if take_side.is_empty() { take_side.push(true) };
 
@@ -107,7 +104,6 @@ macro_rules! define_memchr_quickcheck {
             fn qc_memchr2_double_ended_iter(
                 needle1: u8, needle2: u8, data: Vec<u8>, take_side: Vec<bool>
             ) -> TestResult {
-                // make nonempty
                 let mut take_side = take_side;
                 if take_side.is_empty() { take_side.push(true) };
 
@@ -129,7 +125,6 @@ macro_rules! define_memchr_quickcheck {
                 needle1: u8, needle2: u8, needle3: u8,
                 data: Vec<u8>, take_side: Vec<bool>
             ) -> TestResult {
-                // make nonempty
                 let mut take_side = take_side;
                 if take_side.is_empty() { take_side.push(true) };
 
@@ -225,7 +220,6 @@ macro_rules! define_memchr_quickcheck {
             }
 
             fn qc_memchr1_iter_size_hint(data: Vec<u8>) -> TestResult {
-                // test that the size hint is within reasonable bounds
                 let needle = 0;
                 let finder = match $mod::One::$cons(needle) {
                     None => return TestResult::discard(),
@@ -250,9 +244,6 @@ macro_rules! define_memchr_quickcheck {
     };
 }
 
-// take items from a DEI, taking front for each true and back for each false.
-// Return a vector with the concatenation of the fronts and the reverse of the
-// backs.
 #[cfg(not(miri))]
 pub(crate) fn double_ended_take<I, J>(
     mut iter: I,
@@ -286,7 +277,6 @@ where
     all_found
 }
 
-// return an iterator of the 0-based indices of haystack that match the needle
 #[cfg(not(miri))]
 pub(crate) fn naive1_iter<'a>(
     n1: u8,

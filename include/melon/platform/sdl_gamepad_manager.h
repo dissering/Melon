@@ -11,8 +11,6 @@
 namespace melon {
 namespace platform {
 
-// Main-thread owner. Consumes events from the existing SDL pump; it never
-// creates another event loop or consumes keyboard/window events.
 class SdlGamepadManager final {
  public:
   using EventFn = void (*)(void*, const PlatformEvent&);
@@ -40,7 +38,7 @@ class SdlGamepadManager final {
   bool initialized_ = false;
 };
 
-}  // namespace platform
-}  // namespace melon
+}
+}
 
-#endif  // MELON_PLATFORM_SDL_GAMEPAD_MANAGER_H_
+#endif

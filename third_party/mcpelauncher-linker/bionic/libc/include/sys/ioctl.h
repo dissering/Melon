@@ -28,17 +28,9 @@
 
 #pragma once
 
-/**
- * @file sys/ioctl.h
- * @brief The ioctl() function.
- */
 
 #include <sys/cdefs.h>
 #include <linux/ioctl.h>
-/*
- * NetBSD and glibc's <sys/ioctl.h> provide some of the
- * terminal-related ioctl data structures such as struct winsize.
- */
 #include <linux/termios.h>
 #include <linux/tty.h>
 

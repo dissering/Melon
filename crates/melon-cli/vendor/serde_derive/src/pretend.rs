@@ -3,23 +3,6 @@ use crate::private;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
-// Suppress dead_code warnings that would otherwise appear when using a remote
-// derive. Other than this pretend code, a struct annotated with remote derive
-// never has its fields referenced and an enum annotated with remote derive
-// never has its variants constructed.
-//
-//     warning: field is never used: `i`
-//      --> src/main.rs:4:20
-//       |
-//     4 | struct StructDef { i: i32 }
-//       |                    ^^^^^^
-//
-//     warning: variant is never constructed: `V`
-//      --> src/main.rs:8:16
-//       |
-//     8 | enum EnumDef { V }
-//       |                ^
-//
 pub fn pretend_used(cont: &Container, is_packed: bool) -> TokenStream {
     let pretend_fields = pretend_fields_used(cont, is_packed);
     let pretend_variants = pretend_variants_used(cont);
@@ -30,38 +13,6 @@ pub fn pretend_used(cont: &Container, is_packed: bool) -> TokenStream {
     }
 }
 
-// For structs with named fields, expands to:
-//
-//     match None::<&T> {
-//         Some(T { a: __v0, b: __v1 }) => {}
-//         _ => {}
-//     }
-//
-// For packed structs on sufficiently new rustc, expands to:
-//
-//     match None::<&T> {
-//         Some(__v @ T { a: _, b: _ }) => {
-//             let _ = addr_of!(__v.a);
-//             let _ = addr_of!(__v.b);
-//         }
-//         _ => {}
-//     }
-//
-// For packed structs on older rustc, we assume Sized and !Drop, and expand to:
-//
-//     match None::<T> {
-//         Some(T { a: __v0, b: __v1 }) => {}
-//         _ => {}
-//     }
-//
-// For enums, expands to the following but only including struct variants:
-//
-//     match None::<&T> {
-//         Some(T::A { a: __v0 }) => {}
-//         Some(T::B { b: __v0 }) => {}
-//         _ => {}
-//     }
-//
 fn pretend_fields_used(cont: &Container, is_packed: bool) -> TokenStream {
     match &cont.data {
         Data::Enum(variants) => pretend_fields_used_enum(cont, variants),
@@ -138,15 +89,6 @@ fn pretend_fields_used_enum(cont: &Container, variants: &[Variant]) -> TokenStre
     }
 }
 
-// Expands to one of these per enum variant:
-//
-//     match None {
-//         Some((__v0, __v1,)) => {
-//             let _ = E::V { a: __v0, b: __v1 };
-//         }
-//         _ => {}
-//     }
-//
 fn pretend_variants_used(cont: &Container) -> TokenStream {
     let variants = match &cont.data {
         Data::Enum(variants) => variants,

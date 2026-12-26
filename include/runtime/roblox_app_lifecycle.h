@@ -78,9 +78,6 @@ struct RobloxAppShutdownResult {
   }
 };
 
-// Owns only lifecycle state and function pointers. The Android library
-// handle and WSI resources remain owned by composition, ensuring
-// they stay mapped/alive throughout native teardown.
 class RobloxAppLifecycle final {
 public:
   explicit RobloxAppLifecycle(RobloxAppLifecycleSymbols symbols);
@@ -88,8 +85,6 @@ public:
   RobloxAppLifecycle(const RobloxAppLifecycle &) = delete;
   RobloxAppLifecycle &operator=(const RobloxAppLifecycle &) = delete;
 
-  // Runs the supported ASMA shutdown sequence exactly once:
-  //   pause app -> scheduler background(true, "ASMA.stop") -> destroy app.
   RobloxAppShutdownResult Shutdown(JNIEnv *env, jclass native_gl_class);
 
   bool stopped() const;
@@ -109,7 +104,7 @@ const char *RobloxAppLifecycleResolutionStatusName(
     RobloxAppLifecycleResolutionStatus status);
 const char *RobloxAppShutdownStatusName(RobloxAppShutdownStatus status);
 
-} // namespace runtime
-} // namespace melon
+}
+}
 
-#endif // MELON_RUNTIME_ROBLOX_APP_LIFECYCLE_H_
+#endif

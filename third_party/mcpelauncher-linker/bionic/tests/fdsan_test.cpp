@@ -40,8 +40,6 @@
 struct FdsanTest : public ::testing::Test {
   void SetUp() override {
 #if defined(__BIONIC__)
-    // The bionic unit test running forks for each test by default, which turns
-    // fdsan off as a side-effect, so we need to turn it back on.
     android_fdsan_set_error_level(ANDROID_FDSAN_ERROR_LEVEL_FATAL);
 #endif
   }

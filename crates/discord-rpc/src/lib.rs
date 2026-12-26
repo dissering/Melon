@@ -1,8 +1,3 @@
-//! Discord Desktop RPC: presence activities over the local IPC socket.
-//! Rust port of src/runtime/discord_rpc.cc. The worker thread owns all
-//! socket work; lifecycle calls only replace an in-memory snapshot.
-//! Place-metadata lookup arrives via callback (the C++ implementation
-//! is HTTPS-backed); everything else is local.
 
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
@@ -343,7 +338,6 @@ pub fn build_activity(
     } else {
         place_name_in
     };
-    // Hidden or absent places expose nothing to any template, icons included.
     let show_place = !browsing && !joining_without_place && config.show_place_name;
     let shown_name: &str = if show_place { place_name } else { "" };
     let shown_icon: &str = if show_place && is_safe_external_image_url(place_icon_url) {
@@ -354,7 +348,6 @@ pub fn build_activity(
     let shown_creator = if show_place { creator_name } else { "" };
     let render = |text: &str| render_presence_template(text, shown_name, shown_icon, shown_creator);
     let render_text = |text: &str| truncate_utf8(&render(text), 128);
-    // Asset keys belong to the app they were uploaded to.
     let keys = config.application_id != ROBLOX_APPLICATION_ID;
     let is_image = |image: &str| {
         is_safe_external_image_url(image) || (keys && is_discord_asset_key(image))
@@ -404,7 +397,6 @@ pub fn build_activity(
 }
 
 fn activity_json(activity: &Activity) -> Value {
-    // Discord rejects the whole activity when a text field is empty.
     let mut result = json!({"type": 0, "instance": true});
     if !activity.details.is_empty() {
         result["details"] = Value::String(activity.details.clone());
@@ -444,7 +436,6 @@ fn place_metadata_retry_delay(failures: u32) -> Duration {
     Duration::from_secs((10u64 << shift).min(300))
 }
 
-// --------------------------------------------------------------- sockets --
 
 #[repr(C)]
 struct SockaddrUn {
@@ -513,7 +504,7 @@ fn write_all(fd: i32, mut data: &[u8]) -> bool {
         }
         let errno = std::io::Error::last_os_error();
         if written < 0 && errno.raw_os_error() == Some(4) {
-            continue; // EINTR
+            continue;
         }
         if written < 0 && matches!(errno.raw_os_error(), Some(11) | Some(35)) {
             let mut event = PollFd {
@@ -747,7 +738,6 @@ fn set_activity(fd: i32, activity: Option<&Activity>, nonce: u64) -> bool {
     write_frame(fd, OP_FRAME, request.to_string().as_bytes())
 }
 
-// ---------------------------------------------------------------- session --
 
 pub type ResolveMetadataFn = unsafe extern "C" fn(
     i64,
@@ -923,7 +913,6 @@ impl Session {
         state.phase = phase;
         state.request = LaunchRequest::default();
         if let Some(request) = request {
-            // Never pass access codes or canonical launch JSON to the worker.
             state.request.place_id = request.place_id;
             state.request.game_instance_id = request.game_instance_id.clone();
             if !request.reserved_server_access_code.is_empty() {
@@ -1056,7 +1045,6 @@ fn run_worker(ctx: WorkerCtx) {
                 resolve_metadata_after_publish = true;
             }
         }
-        // Discord fixes the application at the handshake.
         if descriptor >= 0 && connected_application != desired.config.application_id {
             set_activity(descriptor, None, nonce);
             nonce += 1;
@@ -1173,7 +1161,6 @@ fn run_worker(ctx: WorkerCtx) {
             if changed
                 && (desired.phase == PHASE_JOINING || desired.phase == PHASE_PLAYING)
             {
-                // Publish cached metadata through the normal rate limiter.
                 published_revision = 0;
                 continue;
             }
@@ -1225,7 +1212,6 @@ fn run_worker(ctx: WorkerCtx) {
     }
 }
 
-// ------------------------------------------------------------------- FFI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() {
@@ -1326,7 +1312,6 @@ pub extern "C" fn melon_drpc_notify(
         let doc: Value =
             serde_json::from_str(&cstr(request_json)).unwrap_or(Value::Null);
         if doc.is_object() {
-            // The wrapper sends sanitized markers for the code fields.
             let mut request = request_from_json(&doc);
             let marker = |key: &str| -> bool {
                 doc.get(key).and_then(|v| v.as_bool()).unwrap_or(false)
@@ -1440,12 +1425,10 @@ mod tests {
             render_presence_template("Playing {place_name}", "Obby", "", ""),
             "Playing Obby"
         );
-        // Empty placeholder empties the whole template.
         assert_eq!(
             render_presence_template("by {creator_name}", "Obby", "", ""),
             ""
         );
-        // Placeholder text inside a value stays literal (single pass).
         assert_eq!(
             render_presence_template("{place_name}", "{creator_name}", "", "Maker"),
             "{creator_name}"
@@ -1474,11 +1457,9 @@ mod tests {
     #[test]
     fn activity_building() {
         let config = RpcConfig::default();
-        // Browsing: no place rendering, no timestamp.
         let activity = build_activity(&config, PHASE_BROWSING, None, "Obby", 100, "https://i/x.png", "Maker");
         assert_eq!(activity.details, "Browsing experiences");
         assert_eq!(activity.start_timestamp, None);
-        // Playing with metadata.
         let req = request(42, "inst-1");
         let activity = build_activity(
             &config,
@@ -1496,7 +1477,6 @@ mod tests {
         assert_eq!(activity.large_text, "Mega Obby");
         assert_eq!(activity.button_label, "Join Server");
         assert!(activity.button_url.contains("placeId=42"));
-        // Hidden place: details fall back to state, no template fields.
         let mut hidden = config.clone();
         hidden.show_place_name = false;
         let activity = build_activity(
@@ -1511,7 +1491,6 @@ mod tests {
         assert_eq!(activity.details, "");
         assert_eq!(activity.state, "");
         assert_eq!(activity.large_image, "");
-        // Unsafe large image rejects the whole asset block.
         let activity = build_activity(
             &config,
             PHASE_PLAYING,
@@ -1523,7 +1502,6 @@ mod tests {
         );
         assert_eq!(activity.large_image, "");
         assert_eq!(activity.small_image, "");
-        // Roblox's own application id has none of Melon's asset keys.
         let mut roblox_app = config.clone();
         roblox_app.application_id = ROBLOX_APPLICATION_ID.to_string();
         let activity = build_activity(&roblox_app, PHASE_BROWSING, None, "", 0, "", "");
@@ -1573,7 +1551,6 @@ mod tests {
 
     #[test]
     fn session_lifecycle_without_discord() {
-        // Disabled by policy: start succeeds without a worker.
         let mut config = RpcConfig::default();
         config.enabled = false;
         let session = Session::new(config, None, 0);
@@ -1582,14 +1559,11 @@ mod tests {
         assert_eq!(detail, "disabled by runtime policy");
         session.stop();
 
-        // No application ID bundled.
         let session = Session::new(RpcConfig::default(), None, 0);
         let mut detail = String::new();
         assert!(!session.start(&mut detail));
         assert_eq!(detail, "no Discord application ID is bundled");
 
-        // With an ID but no Discord socket: worker starts, notify is
-        // accepted, and stop joins promptly.
         let mut config = RpcConfig::default();
         config.application_id = "test-app-id".to_string();
         let session = Session::new(config, None, 0);

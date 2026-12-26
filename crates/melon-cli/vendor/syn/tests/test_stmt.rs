@@ -74,7 +74,6 @@ fn test_raw_invalid() {
 
 #[test]
 fn test_none_group() {
-    // «∅ async fn f() {} ∅»
     let tokens = TokenStream::from_iter([TokenTree::Group(Group::new(
         Delimiter::None,
         TokenStream::from_iter([
@@ -288,8 +287,6 @@ fn test_macros() {
 
 #[test]
 fn test_early_parse_loop() {
-    // The following is an Expr::Loop followed by Expr::Tuple. It is not an
-    // Expr::Call.
     let tokens = quote! {
         loop {}
         ()
@@ -344,10 +341,8 @@ fn test_early_parse_loop() {
     "#);
 }
 
-// Regression test for https://github.com/dtolnay/syn/issues/2081
 #[test]
 fn test_interpolated_lifetime_at_statement_start() {
-    // «∅ 'a ∅» : loop {}
     let tokens = TokenStream::from_iter([
         TokenTree::Group(Group::new(
             Delimiter::None,

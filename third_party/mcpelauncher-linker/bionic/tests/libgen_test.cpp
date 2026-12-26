@@ -61,7 +61,7 @@ static void TestDirname(const char* in, const char* expected_out, int expected_r
   }
   ASSERT_EQ(expected_errno, errno) << in;
 }
-#endif // __BIONIC__
+#endif
 
 TEST(libgen, basename_r) {
 #if defined(__BIONIC__) && !defined(__LP64__)
@@ -77,9 +77,9 @@ TEST(libgen, basename_r) {
   TestBasename("/", "/", 1, buf, sizeof(buf), 0);
   TestBasename(".", ".", 1, buf, sizeof(buf), 0);
   TestBasename("..", "..", 2, buf, sizeof(buf), 0);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "basename_r is only available on 32-bit bionic";
-#endif // __BIONIC__
+#endif
 }
 
 TEST(libgen, dirname_r) {
@@ -94,7 +94,7 @@ TEST(libgen, dirname_r) {
   TestDirname("usr", ".", 1, buf, sizeof(buf), 0);
   TestDirname(".", ".", 1, buf, sizeof(buf), 0);
   TestDirname("..", ".", 1, buf, sizeof(buf), 0);
-#else // __BIONIC__
+#else
   GTEST_SKIP() << "dirname_r is only available on 32-bit bionic";
-#endif // __BIONIC__
+#endif
 }

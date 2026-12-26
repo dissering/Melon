@@ -37,7 +37,6 @@ size_t __fwrite_chk(const void*, size_t, size_t, FILE*, size_t) __INTRODUCED_IN(
 #if defined(__BIONIC_FORTIFY) && !defined(__BIONIC_NO_STDIO_FORTIFY)
 
 #if __ANDROID_API__ >= 17 && __BIONIC_FORTIFY_RUNTIME_CHECKS_ENABLED
-/* No diag -- clang diagnoses misuses of this on its own.  */
 __BIONIC_FORTIFY_INLINE __printflike(3, 0)
 int vsnprintf(char* const __pass_object_size dest, size_t size, const char* format, va_list ap)
         __overloadable {
@@ -67,7 +66,6 @@ int sprintf(char* const __pass_object_size dest, const char* format, ...) __over
     return result;
 }
 
-/* No diag -- clang diagnoses misuses of this on its own.  */
 __BIONIC_FORTIFY_VARIADIC __printflike(3, 4)
 int snprintf(char* const __pass_object_size dest, size_t size, const char* format, ...)
         __overloadable {
@@ -134,4 +132,4 @@ char* fgets(char* const __pass_object_size dest, int size, FILE* stream)
     return __call_bypassing_fortify(fgets)(dest, size, stream);
 }
 
-#endif /* defined(__BIONIC_FORTIFY) */
+#endif

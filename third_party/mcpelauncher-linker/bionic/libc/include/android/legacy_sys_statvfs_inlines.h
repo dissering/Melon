@@ -28,10 +28,6 @@
 
 #pragma once
 
-/**
- * @file legacy_sys_statvfs_inlines.h
- * @brief Inline definitions of statvfs/fstatvfs for old API levels.
- */
 
 #include <sys/cdefs.h>
 

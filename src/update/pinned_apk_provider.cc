@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Pinned-source matching and archive validation live in the Rust
-// pinned-provider crate (crates/pinned-provider); this file keeps the
-// catalog read, the libcurl-based trusted-URL check, and the download
-// orchestration behind the unchanged header API. (The Rust side defers
-// only the trust check: every archive-level failure shares one error
-// string, so the split is not observable.)
 #include "update/pinned_apk_provider.h"
 
 #include <nlohmann/json.hpp>
@@ -44,7 +38,7 @@ bool MatchesArchive(const std::filesystem::path& path,
          HashRegularFile(path) == archive.sha256;
 }
 
-}  // namespace
+}
 
 PinnedApkSource LoadPinnedApkSource(const std::filesystem::path& manifest,
                                     const ProviderVersion& version,
@@ -138,4 +132,4 @@ ProviderDownloadResult PinnedApkProvider::DownloadExact(
   return result;
 }
 
-}  // namespace melon::update
+}

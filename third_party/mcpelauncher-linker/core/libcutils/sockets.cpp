@@ -26,8 +26,6 @@
  * SUCH DAMAGE.
  */
 
-// This file contains socket implementation that can be shared between
-// platforms as long as the correct headers are included.
 
 #include <cutils/sockets.h>
 
@@ -36,7 +34,6 @@ int socket_get_local_port(cutils_socket_t sock) {
     socklen_t addr_size = sizeof(addr);
 
     if (getsockname(sock, reinterpret_cast<sockaddr*>(&addr), &addr_size) == 0) {
-        // sockaddr_in and sockaddr_in6 always overlap the port field.
         return ntohs(reinterpret_cast<sockaddr_in*>(&addr)->sin_port);
     }
     return -1;

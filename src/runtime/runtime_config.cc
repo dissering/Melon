@@ -1,11 +1,6 @@
 // Modified by vii. See README credits.
 // SPDX-License-Identifier: Apache-2.0
 
-// RuntimeConfig construction from the environment (FromEnvironment and
-// the proxy/deadzone/graphics-backend helpers) lives in the Rust
-// runtime-config crate (crates/runtime-config); this file is the thin
-// C++ wrapper behind the unchanged header API. Environment reads go
-// through a callback trampoline so the variable list lives in Rust.
 #include "runtime/runtime_config.h"
 
 #include <cstdlib>
@@ -43,7 +38,7 @@ extern "C" char* RcEnvGetTrampoline(const char* name, void* ctx) {
   return strdup(value->c_str());
 }
 
-extern "C" void RcEnvFreeTrampoline(char* text, void* /*ctx*/) {
+extern "C" void RcEnvFreeTrampoline(char* text, void*  ) {
   std::free(text);
 }
 
@@ -72,7 +67,7 @@ FrameRatePolicy FrameRateFromJson(const nlohmann::json& json) {
   return policy;
 }
 
-}  // namespace
+}
 
 std::optional<int> ParseControllerDeadzone(std::string_view value) {
   const std::string text(value);
@@ -327,5 +322,5 @@ GraphicsBackend RuntimeConfig::ParseGraphicsBackend(std::string_view name) {
   return static_cast<GraphicsBackend>(melon_rc_graphics_backend(text.c_str()));
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

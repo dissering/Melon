@@ -30,40 +30,19 @@
 
 #include <sys/cdefs.h>
 
-/**
- * @file sys/ifunc.h
- * @brief Declarations used for ifunc resolvers. Currently only meaningful for arm64.
- */
 
 __BEGIN_DECLS
 
 #if defined(__aarch64__)
 
-/**
- * Provides information about hardware capabilities to ifunc resolvers.
- *
- * Starting with API level 30, ifunc resolvers on arm64 are passed two arguments. The first is a
- * uint64_t whose value is equal to getauxval(AT_HWCAP) | _IFUNC_ARG_HWCAP. The second is a pointer
- * to a data structure of this type. Prior to API level 30, no arguments are passed to ifunc
- * resolvers. Code that wishes to be compatible with prior API levels should not accept any
- * arguments in the resolver.
- */
 typedef struct __ifunc_arg_t {
-  /** Set to sizeof(__ifunc_arg_t). */
   unsigned long _size;
 
-  /** Set to getauxval(AT_HWCAP). */
   unsigned long _hwcap;
 
-  /** Set to getauxval(AT_HWCAP2). */
   unsigned long _hwcap2;
 } __ifunc_arg_t;
 
-/**
- * If this bit is set in the first argument to an ifunc resolver, indicates that the second argument
- * is a pointer to a data structure of type __ifunc_arg_t. This bit is always set on Android
- * starting with API level 30.
- */
 #define _IFUNC_ARG_HWCAP (1ULL << 62)
 
 #endif

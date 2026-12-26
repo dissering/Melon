@@ -25,7 +25,6 @@
  POSSIBILITY OF SUCH DAMAGE.
   ***************************************************************************/
 
-/* Assumes neon instructions and a cache line size of 64 bytes. */
 
 #define PLDOFFS	(10)
 #define PLDTHRESH (PLDOFFS)
@@ -44,8 +43,6 @@
 	.syntax unified
 	.fpu    neon
 
-	// To avoid warning about deprecated instructions, add an explicit
-	// arch. The code generated is exactly the same.
 	.arch armv7-a
 
 .L_memcpy_base:

@@ -28,10 +28,6 @@
 
 #pragma once
 
-/**
- * @file legacy_fenv_inlines_mips.h
- * @brief Inline MIPS-specific definitions of fenv for old API levels.
- */
 
 #include <sys/cdefs.h>
 

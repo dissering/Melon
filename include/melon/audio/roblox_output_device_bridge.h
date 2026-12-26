@@ -16,10 +16,6 @@ namespace melon::audio {
 
 class NativeInputCapture;
 
-// Replaces the profiled input/output-device query/select slots of the exact
-// Build-ID-scoped FmodAudioDevice vtable. Roblox keeps owning its FMOD engine,
-// while the existing settings UI sees and selects the SDL host routes that
-// consume Android AudioTrack PCM.
 class RobloxOutputDeviceBridge final {
  public:
   RobloxOutputDeviceBridge();
@@ -32,9 +28,7 @@ class RobloxOutputDeviceBridge final {
   void Shutdown();
   bool installed() const { return installed_; }
   bool active() const { return active_; }
-  // Marks a device switched from outside the in-game menu as its selection.
   static void NoteHostDevice(std::uint32_t device_id, bool input);
-  // Told the `audio.input_device` value of a microphone picked in game.
   static void SetInputPickObserver(void (*observer)(const std::string&));
 
  private:
@@ -81,6 +75,6 @@ class RobloxOutputDeviceBridge final {
   bool active_ = false;
 };
 
-}  // namespace melon::audio
+}
 
-#endif  // MELON_AUDIO_ROBLOX_OUTPUT_DEVICE_BRIDGE_H_
+#endif

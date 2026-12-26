@@ -1,4 +1,4 @@
-#![allow(clippy::trait_duplication_in_bounds)] // https://github.com/rust-lang/rust-clippy/issues/8757
+#![allow(clippy::trait_duplication_in_bounds)]
 
 use serde::{Deserialize, Deserializer};
 use std::fmt::{self, Display};

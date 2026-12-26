@@ -43,20 +43,14 @@ struct dirent;
 struct stat;
 
 typedef struct {
-  size_t gl_pathc;	/* Count of total paths so far. */
-  size_t gl_matchc;	/* Count of paths matching pattern. */
-  size_t gl_offs;		/* Reserved at beginning of gl_pathv. */
-  int gl_flags;		/* Copy of flags parameter to glob. */
-  char** gl_pathv;	/* List of paths matching pattern. */
+  size_t gl_pathc;
+  size_t gl_matchc;
+  size_t gl_offs;
+  int gl_flags;
+  char** gl_pathv;
 
-  /* Copy of `__error_callback` parameter to glob. */
   int (*gl_errfunc)(const char* __failure_path, int __failure_errno);
 
-  /*
-   * Alternate filesystem access methods for glob; replacement
-   * versions of closedir(3), readdir(3), opendir(3), stat(2)
-   * and lstat(2).
-   */
   void (*gl_closedir)(void*);
   struct dirent* (*gl_readdir)(void*);
   void* (*gl_opendir)(const char*);
@@ -64,28 +58,26 @@ typedef struct {
   int (*gl_stat)(const char*, struct stat*);
 } glob_t;
 
-/* Believed to have been introduced in 1003.2-1992 */
-#define GLOB_APPEND	0x0001	/* Append to output from previous call. */
-#define GLOB_DOOFFS	0x0002	/* Prepend `gl_offs` null pointers (leaving space for exec, say). */
-#define GLOB_ERR	0x0004	/* Return on error. */
-#define GLOB_MARK	0x0008	/* Append "/" to the names of returned directories. */
-#define GLOB_NOCHECK	0x0010	/* Return pattern itself if nothing matches. */
-#define GLOB_NOSORT	0x0020	/* Don't sort. */
-#define GLOB_NOESCAPE	0x2000	/* Disable backslash escaping. */
+#define GLOB_APPEND	0x0001
+#define GLOB_DOOFFS	0x0002
+#define GLOB_ERR	0x0004
+#define GLOB_MARK	0x0008
+#define GLOB_NOCHECK	0x0010
+#define GLOB_NOSORT	0x0020
+#define GLOB_NOESCAPE	0x2000
 
-/* Error values returned by glob(3) */
-#define GLOB_NOSPACE	(-1)	/* Malloc call failed. */
-#define GLOB_ABORTED	(-2)	/* Unignored error. */
-#define GLOB_NOMATCH	(-3)	/* No match and GLOB_NOCHECK was not set. */
+#define GLOB_NOSPACE	(-1)
+#define GLOB_ABORTED	(-2)
+#define GLOB_NOMATCH	(-3)
 
 #if __USE_BSD
-#define GLOB_ALTDIRFUNC	0x0040	/* Use alternately specified directory funcs. */
-#define GLOB_BRACE	0x0080	/* Expand braces like csh. */
-#define GLOB_MAGCHAR	0x0100	/* Set in `gl_flags` if the pattern had globbing characters. */
-#define GLOB_NOMAGIC	0x0200	/* GLOB_NOCHECK without magic chars (csh). */
-#define GLOB_QUOTE	0x0400	/* Quote special chars with \. */
-#define GLOB_TILDE	0x0800	/* Expand tilde names from the passwd file. */
-#define GLOB_LIMIT	0x1000	/* limit number of returned paths */
+#define GLOB_ALTDIRFUNC	0x0040
+#define GLOB_BRACE	0x0080
+#define GLOB_MAGCHAR	0x0100
+#define GLOB_NOMAGIC	0x0200
+#define GLOB_QUOTE	0x0400
+#define GLOB_TILDE	0x0800
+#define GLOB_LIMIT	0x1000
 #endif
 
 __BEGIN_DECLS

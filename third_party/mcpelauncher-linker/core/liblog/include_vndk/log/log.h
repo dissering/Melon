@@ -1,4 +1,3 @@
-/*Special log.h file for VNDK linking modules*/
 
 #ifndef _LIBS_LOG_LOG_H
 #define _LIBS_LOG_LOG_H
@@ -12,14 +11,9 @@
 #include <log/log_system.h>
 #include <log/log_time.h>
 
-/*
- * LOG_TAG is the local tag used for the following simplified
- * logging macros.  You can change this preprocessor definition
- * before using the other macros to change the tag.
- */
 
 #ifndef LOG_TAG
 #define LOG_TAG NULL
 #endif
 
-#endif /*_LIBS_LOG_LOG_H*/
+#endif

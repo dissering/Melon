@@ -22,7 +22,6 @@ struct AddressInfoFlag {
   int host;
 };
 
-// Bundled Android netdb.h AI_MASK includes only these five flags.
 constexpr std::array<AddressInfoFlag, 5> kAddressInfoFlags = {{
     {0x00000001, AI_PASSIVE},
     {0x00000002, AI_CANONNAME},
@@ -59,8 +58,6 @@ int BionicAddressInfoFlags(int host_flags) noexcept {
   return flags;
 }
 
-// Bionic netdb.h numbers NI_* differently from glibc. NI_WITHSCOPEID (0x20)
-// has no glibc flag; glibc appends the scope by default.
 constexpr std::array<AddressInfoFlag, 5> kNameInfoFlags = {{
     {0x00000001, NI_NOFQDN},
     {0x00000002, NI_NUMERICHOST},
@@ -209,7 +206,7 @@ bool CopyHostAddressInfo(const addrinfo* host,
   return head != nullptr;
 }
 
-}  // namespace
+}
 
 int HostNameInfoFlags(int bionic_flags) noexcept {
   int flags = 0;
@@ -293,8 +290,8 @@ hostent* BionicGetHostByName(const char* name) noexcept {
   return ::gethostbyname(name);
 }
 
-}  // namespace compat
-}  // namespace melon
+}
+}
 
 extern "C" int melon_bionic_getaddrinfo(
     const char* node, const char* service,

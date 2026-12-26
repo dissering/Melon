@@ -12,10 +12,6 @@
 
 namespace melon::audio {
 
-// FMOD's Android threads identify themselves through JavaVMAttachArgs before
-// entering their mix loop. Voice DSP filters can accumulate subnormal values
-// and spend an entire x86 core on floating-point assists (issue #128).
-// Limit FTZ/DAZ to these audio threads; retain the caller's other FP controls.
 class FmodThreadFloatingPointMode final {
  public:
   FmodThreadFloatingPointMode() = default;
@@ -53,8 +49,6 @@ class FmodThreadFloatingPointMode final {
   void Restore() noexcept {
 #if defined(__x86_64__) || defined(__aarch64__)
     if (active_) {
-      // Restore only our two bits, preserving rounding, exception masks and
-      // status flags set by the guest while the thread was attached.
 #if defined(__x86_64__)
       _mm_setcsr((_mm_getcsr() & ~kModeMask) | original_mode_);
 #else
@@ -74,8 +68,6 @@ class FmodThreadFloatingPointMode final {
   unsigned int original_mode_ = 0;
   bool active_ = false;
 #elif defined(__aarch64__)
-  // FPCR FZ flushes single/double subnormals; FZ16 covers the half-precision
-  // path used by some voice DSP filters.
   static constexpr std::uint64_t kModeMask =
       (std::uint64_t{1} << 24) | (std::uint64_t{1} << 19);
   std::uint64_t original_mode_ = 0;
@@ -83,6 +75,6 @@ class FmodThreadFloatingPointMode final {
 #endif
 };
 
-}  // namespace melon::audio
+}
 
-#endif  // MELON_AUDIO_FMOD_THREAD_FLOATING_POINT_H_
+#endif

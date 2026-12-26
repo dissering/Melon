@@ -65,4 +65,4 @@ NativePreJniBootstrapStatus InitializeNativePreJniRegistry(
                                    : NativePreJniBootstrapStatus::kFailed;
 }
 
-} // namespace melon::compat
+}

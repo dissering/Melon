@@ -34,16 +34,12 @@
 #include <stdlib.h>
 
 template <typename T, T Min, T Max> T StrToI(const char* nptr, char** endptr, int base) {
-  // Ensure that base is between 2 and 36 inclusive, or the special value of 0.
   if (base < 0 || base == 1 || base > 36) {
     if (endptr != nullptr) *endptr = const_cast<char*>(nptr);
     errno = EINVAL;
     return 0;
   }
 
-  // Skip white space and pick up leading +/- sign if any.
-  // If base is 0, allow 0x for hex and 0 for octal, else
-  // assume decimal; if base is already 16, allow 0x.
   const char* s = nptr;
   int c;
   do {
@@ -64,11 +60,8 @@ template <typename T, T Min, T Max> T StrToI(const char* nptr, char** endptr, in
   }
   if (base == 0) base = (c == '0') ? 8 : 10;
 
-  // We always work in the negative space because the most negative value has a
-  // larger magnitude than the most positive value.
   T cutoff = Min / base;
   int cutlim = -(Min % base);
-  // Non-zero if any digits consumed; negative to indicate overflow/underflow.
   int any = 0;
   T acc = 0;
   for (; ; c = *s++) {
@@ -183,7 +176,6 @@ long long strtoll(const char* s, char** end, int base) {
   return StrToI<long long, LLONG_MIN, LLONG_MAX>(s, end, base);
 }
 
-// Public API since L, but not in any header.
 extern "C" long long strtoq(const char* s, char** end, int base) {
   return strtoll(s, end, base);
 }
@@ -200,7 +192,6 @@ uintmax_t strtoumax(const char* s, char** end, int base) {
   return StrToU<uintmax_t, UINTMAX_MAX>(s, end, base);
 }
 
-// Public API since L, but not in any header.
 extern "C" unsigned long long strtouq(const char* s, char** end, int base) {
   return strtoull(s, end, base);
 }

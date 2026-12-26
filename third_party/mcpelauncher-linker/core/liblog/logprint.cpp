@@ -69,19 +69,8 @@ struct AndroidLogFormat_t {
   bool descriptive_output;
 };
 
-/*
- * API issues prevent us from exposing "descriptive" in AndroidLogFormat_t
- * during android_log_processBinaryLogBuffer(), so we break layering.
- */
 static bool descriptive_output = false;
 
-/*
- *  gnome-terminal color tags
- *    See http://misc.flogisoft.com/bash/tip_colors_and_formatting
- *    for ideas on how to set the forground color of the text for xterm.
- *    The color manipulation character stream is defined as:
- *      ESC [ 3 8 ; 5 ; <color#> m
- */
 #define ANDROID_COLOR_BLUE 75
 #define ANDROID_COLOR_DEFAULT 231
 #define ANDROID_COLOR_GREEN 40
@@ -99,12 +88,7 @@ static FilterInfo* filterinfo_new(const char* tag, android_LogPriority pri) {
   return p_ret;
 }
 
-/* balance to above, filterinfo_free left unimplemented */
 
-/*
- * Note: also accepts 0-9 priorities
- * returns ANDROID_LOG_UNKNOWN if the character is unrecognized
- */
 static android_LogPriority filterCharToPri(char c) {
   android_LogPriority pri;
 
@@ -141,7 +125,6 @@ static android_LogPriority filterCharToPri(char c) {
 
 static char filterPriToChar(android_LogPriority pri) {
   switch (pri) {
-    /* clang-format off */
     case ANDROID_LOG_VERBOSE: return 'V';
     case ANDROID_LOG_DEBUG:   return 'D';
     case ANDROID_LOG_INFO:    return 'I';
@@ -153,13 +136,11 @@ static char filterPriToChar(android_LogPriority pri) {
     case ANDROID_LOG_DEFAULT:
     case ANDROID_LOG_UNKNOWN:
     default:                  return '?';
-      /* clang-format on */
   }
 }
 
 static int colorFromPri(android_LogPriority pri) {
   switch (pri) {
-    /* clang-format off */
     case ANDROID_LOG_VERBOSE: return ANDROID_COLOR_DEFAULT;
     case ANDROID_LOG_DEBUG:   return ANDROID_COLOR_BLUE;
     case ANDROID_LOG_INFO:    return ANDROID_COLOR_GREEN;
@@ -171,7 +152,6 @@ static int colorFromPri(android_LogPriority pri) {
     case ANDROID_LOG_DEFAULT:
     case ANDROID_LOG_UNKNOWN:
     default:                  return ANDROID_COLOR_DEFAULT;
-      /* clang-format on */
   }
 }
 
@@ -191,10 +171,6 @@ static android_LogPriority filterPriForTag(AndroidLogFormat* p_format, const cha
   return p_format->global_pri;
 }
 
-/**
- * returns 1 if this log line should be printed based on its priority
- * and tag, and 0 if it should not
- */
 int android_log_shouldPrintLine(AndroidLogFormat* p_format, const char* tag,
                                 android_LogPriority pri) {
   return pri >= filterPriForTag(p_format, tag);
@@ -242,7 +218,6 @@ void android_log_format_free(AndroidLogFormat* p_format) {
 
   free(p_format);
 
-  /* Free conversion resource, can always be reconstructed */
   while (!list_empty(&convertHead)) {
     struct listnode* node = list_head(&convertHead);
     list_remove(node);
@@ -296,13 +271,9 @@ static const char tz[] = "TZ";
 static const char utc[] = "UTC";
 #endif
 
-/**
- * Returns FORMAT_OFF on invalid string
- */
 AndroidLogPrintFormat android_log_formatFromString(const char* formatString) {
   static AndroidLogPrintFormat format;
 
-  /* clang-format off */
   if (!strcmp(formatString, "brief")) format = FORMAT_BRIEF;
   else if (!strcmp(formatString, "process")) format = FORMAT_PROCESS;
   else if (!strcmp(formatString, "tag")) format = FORMAT_TAG;
@@ -322,7 +293,6 @@ AndroidLogPrintFormat android_log_formatFromString(const char* formatString) {
   else if (!strcmp(formatString, "monotonic")) format = FORMAT_MODIFIER_MONOTONIC;
   else if (!strcmp(formatString, "uid")) format = FORMAT_MODIFIER_UID;
   else if (!strcmp(formatString, "descriptive")) format = FORMAT_MODIFIER_DESCRIPT;
-    /* clang-format on */
 
 #ifndef __MINGW32__
   else {
@@ -333,15 +303,10 @@ AndroidLogPrintFormat android_log_formatFromString(const char* formatString) {
       cp = strdup(cp);
     }
     setenv(tz, formatString, 1);
-    /*
-     * Run tzset here to determine if the timezone is legitimate. If the
-     * zone is GMT, check if that is what was asked for, if not then
-     * did not match any on the system; report an error to caller.
-     */
     tzset();
     if (!tzname[0] ||
-        ((!strcmp(tzname[0], utc) || !strcmp(tzname[0], gmt))                  /* error? */
-         && strcasecmp(formatString, utc) && strcasecmp(formatString, gmt))) { /* ok */
+        ((!strcmp(tzname[0], utc) || !strcmp(tzname[0], gmt))
+         && strcasecmp(formatString, utc) && strcasecmp(formatString, gmt))) {
       if (cp) {
         setenv(tz, cp, 1);
       } else {
@@ -359,14 +324,6 @@ AndroidLogPrintFormat android_log_formatFromString(const char* formatString) {
   return format;
 }
 
-/**
- * filterExpression: a single filter expression
- * eg "AT:d"
- *
- * returns 0 on success and -1 on invalid expression
- *
- * Assumes single threaded execution
- */
 
 int android_log_addFilterRule(AndroidLogFormat* p_format, const char* filterExpression) {
   size_t tagNameLength;
@@ -387,38 +344,24 @@ int android_log_addFilterRule(AndroidLogFormat* p_format, const char* filterExpr
   }
 
   if (0 == strncmp("*", filterExpression, tagNameLength)) {
-    /*
-     * This filter expression refers to the global filter
-     * The default level for this is DEBUG if the priority
-     * is unspecified
-     */
     if (pri == ANDROID_LOG_DEFAULT) {
       pri = ANDROID_LOG_DEBUG;
     }
 
     p_format->global_pri = pri;
   } else {
-    /*
-     * for filter expressions that don't refer to the global
-     * filter, the default is verbose if the priority is unspecified
-     */
     if (pri == ANDROID_LOG_DEFAULT) {
       pri = ANDROID_LOG_VERBOSE;
     }
 
     char* tagName;
 
-/*
- * Presently HAVE_STRNDUP is never defined, so the second case is always taken
- * Darwin doesn't have strndup, everything else does
- */
 #ifdef HAVE_STRNDUP
     tagName = strndup(filterExpression, tagNameLength);
 #else
-    /* a few extra bytes copied... */
     tagName = strdup(filterExpression);
     tagName[tagNameLength] = '\0';
-#endif /*HAVE_STRNDUP*/
+#endif
 
     FilterInfo* p_fi = filterinfo_new(tagName, pri);
     free(tagName);
@@ -433,7 +376,6 @@ error:
 }
 
 #ifndef HAVE_STRSEP
-/* KISS replacement helper for below */
 static char* strsep(char** stringp, const char* delim) {
   char* token;
   char* ret = *stringp;
@@ -453,25 +395,13 @@ static char* strsep(char** stringp, const char* delim) {
 }
 #endif
 
-/**
- * filterString: a comma/whitespace-separated set of filter expressions
- *
- * eg "AT:d *:i"
- *
- * returns 0 on success and -1 on invalid expression
- *
- * Assumes single threaded execution
- *
- */
 int android_log_addFilterString(AndroidLogFormat* p_format, const char* filterString) {
   char* filterStringCopy = strdup(filterString);
   char* p_cur = filterStringCopy;
   char* p_ret;
   int err;
 
-  /* Yes, I'm using strsep */
   while (NULL != (p_ret = strsep(&p_cur, " \t,"))) {
-    /* ignore whitespace-only entries */
     if (p_ret[0] != '\0') {
       err = android_log_addFilterRule(p_format, p_ret);
 
@@ -488,13 +418,6 @@ error:
   return -1;
 }
 
-/**
- * Splits a wire-format buffer into an AndroidLogEntry
- * entry allocated by caller. Pointers will point directly into buf
- *
- * Returns 0 on success and -1 on invalid wire format (entry will be
- * in unspecified state)
- */
 int android_log_processLogBuffer(struct logger_entry* buf, AndroidLogEntry* entry) {
   entry->message = NULL;
   entry->messageLen = 0;
@@ -505,22 +428,7 @@ int android_log_processLogBuffer(struct logger_entry* buf, AndroidLogEntry* entr
   entry->pid = buf->pid;
   entry->tid = buf->tid;
 
-  /*
-   * format: <priority:1><tag:N>\0<message:N>\0
-   *
-   * tag str
-   *   starts at buf + buf->hdr_size + 1
-   * msg
-   *   starts at buf + buf->hdr_size + 1 + len(tag) + 1
-   *
-   * The message may have been truncated.  When that happens, we must null-terminate the message
-   * ourselves.
-   */
   if (buf->len < 3) {
-    /*
-     * An well-formed entry must consist of at least a priority
-     * and two null characters
-     */
     fprintf(stderr, "+++ LOG: entry too small\n");
     return -1;
   }
@@ -548,9 +456,7 @@ int android_log_processLogBuffer(struct logger_entry* buf, AndroidLogEntry* entr
   }
 
   if (msgStart == -1) {
-    /* +++ LOG: malformed log message, DYB */
     for (i = 1; i < buf->len; i++) {
-      /* odd characters in tag? */
       if ((msg[i] <= ' ') || (msg[i] == ':') || (msg[i] >= 0x7f)) {
         msg[i] = '\0';
         msgStart = i + 1;
@@ -558,12 +464,11 @@ int android_log_processLogBuffer(struct logger_entry* buf, AndroidLogEntry* entr
       }
     }
     if (msgStart == -1) {
-      msgStart = buf->len - 1; /* All tag, no message, print truncates */
+      msgStart = buf->len - 1;
     }
   }
   if (msgEnd == -1) {
-    /* incoming message not null-terminated; force it */
-    msgEnd = buf->len - 1; /* may result in msgEnd < msgStart */
+    msgEnd = buf->len - 1;
     msg[msgEnd] = '\0';
   }
 
@@ -590,17 +495,6 @@ static bool findChar(const char** cp, size_t* len, int c) {
   return false;
 }
 
-/*
- * Recursively convert binary log data to printable form.
- *
- * This needs to be recursive because you can have lists of lists.
- *
- * If we run out of room, we stop processing immediately.  It's important
- * for us to check for space on every output element to avoid producing
- * garbled output.
- *
- * Returns 0 on success, 1 on buffer full, -1 on failure.
- */
 enum objectType {
   TYPE_OBJECTS = '1',
   TYPE_BYTES = '2',
@@ -637,31 +531,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
     cp = *fmtStr;
     len = *fmtLen;
   }
-  /*
-   * event.logtag format specification:
-   *
-   * Optionally, after the tag names can be put a description for the value(s)
-   * of the tag. Description are in the format
-   *    (<name>|data type[|data unit])
-   * Multiple values are separated by commas.
-   *
-   * The data type is a number from the following values:
-   * 1: int
-   * 2: long
-   * 3: string
-   * 4: list
-   * 5: float
-   *
-   * The data unit is a number taken from the following list:
-   * 1: Number of objects
-   * 2: Number of bytes
-   * 3: Number of milliseconds
-   * 4: Number of allocations
-   * 5: Id
-   * 6: Percent
-   * s: Number of seconds (monotonic time)
-   * Default value for data of type int/long is 2 (bytes).
-   */
   if (!cp || !findChar(&cp, &len, '(')) {
     len = 0;
   } else {
@@ -670,7 +539,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
     findChar(&cp, &len, INT_MAX);
     while (len && *cp && (*cp != '|') && (*cp != ')')) {
       if (outBufLen <= 0) {
-        /* halt output */
         goto no_room;
       }
       outBufLastSpace = isspace(*cp) ? outBuf : NULL;
@@ -685,7 +553,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
       outBuf = outBufLastSpace;
     }
     if (outBufLen <= 0) {
-      /* halt output */
       goto no_room;
     }
     if (outBufSave != outBuf) {
@@ -706,7 +573,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
         ++cp;
         --len;
       } else {
-        /* reset the format */
         outBuf = outBufSave;
         outBufLen = outBufLenSave;
       }
@@ -716,7 +582,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
   lval = 0;
   switch (type) {
     case EVENT_TYPE_INT:
-      /* 32-bit signed int */
       {
         if (eventDataLen < sizeof(android_event_int_t)) return -1;
         auto* event_int = reinterpret_cast<const android_event_int_t*>(eventData);
@@ -726,7 +591,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
       }
       goto pr_lval;
     case EVENT_TYPE_LONG:
-      /* 64-bit signed long */
       if (eventDataLen < sizeof(android_event_long_t)) {
         return -1;
       }
@@ -742,12 +606,10 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
         outBuf += outCount;
         outBufLen -= outCount;
       } else {
-        /* halt output */
         goto no_room;
       }
       break;
     case EVENT_TYPE_FLOAT:
-      /* float */
       {
         if (eventDataLen < sizeof(android_event_float_t)) return -1;
         auto* event_float = reinterpret_cast<const android_event_float_t*>(eventData);
@@ -760,13 +622,11 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
           outBuf += outCount;
           outBufLen -= outCount;
         } else {
-          /* halt output */
           goto no_room;
         }
       }
       break;
     case EVENT_TYPE_STRING:
-      /* UTF-8 chars, not NULL-terminated */
       {
         if (eventDataLen < sizeof(android_event_string_t)) return -1;
         auto* event_string = reinterpret_cast<const android_event_string_t*>(eventData);
@@ -775,12 +635,11 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
         eventDataLen -= sizeof(android_event_string_t);
 
         if (eventDataLen < strLen) {
-          result = -1; /* mark truncated */
+          result = -1;
           strLen = eventDataLen;
         }
 
         if (cp && (strLen == 0)) {
-          /* reset the format if no content */
           outBuf = outBufSave;
           outBufLen = outBufLenSave;
         }
@@ -790,12 +649,11 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
           outBufLen -= strLen;
         } else {
           if (outBufLen > 0) {
-            /* copy what we can */
             memcpy(outBuf, eventData, outBufLen);
             outBuf += outBufLen;
             outBufLen -= outBufLen;
           }
-          if (!result) result = 1; /* if not truncated, return no room */
+          if (!result) result = 1;
         }
         eventData += strLen;
         eventDataLen -= strLen;
@@ -803,7 +661,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
         break;
       }
     case EVENT_TYPE_LIST:
-      /* N items, all different types */
       {
         if (eventDataLen < sizeof(android_event_list_t)) return -1;
         auto* event_list = reinterpret_cast<const android_event_list_t*>(eventData);
@@ -844,11 +701,9 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
       switch (*cp) {
         case TYPE_OBJECTS:
           outCount = 0;
-          /* outCount = snprintf(outBuf, outBufLen, " objects"); */
           break;
         case TYPE_BYTES:
           if ((lval != 0) && ((lval % 1024) == 0)) {
-            /* repaint with multiplier */
             static const char suffixTable[] = {'K', 'M', 'G', 'T'};
             size_t idx = 0;
             outBuf -= outCount;
@@ -864,7 +719,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
           break;
         case TYPE_MILLISECONDS:
           if (((lval <= -1000) || (1000 <= lval)) && (outBufLen || (outBuf[-1] == '0'))) {
-            /* repaint as (fractional) seconds, possibly saving space */
             if (outBufLen) outBuf[0] = outBuf[-1];
             outBuf[-1] = outBuf[-2];
             outBuf[-2] = outBuf[-3];
@@ -887,7 +741,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
           static const uint64_t hour = 60 * minute;
           static const uint64_t day = 24 * hour;
 
-          /* Repaint as unsigned seconds, minutes, hours ... */
           outBuf -= outCount;
           outBufLen += outCount;
           uint64_t val = lval;
@@ -917,7 +770,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
         } break;
         case TYPE_ALLOCATIONS:
           outCount = 0;
-          /* outCount = snprintf(outBuf, outBufLen, " allocations"); */
           break;
         case TYPE_ID:
           outCount = 0;
@@ -925,7 +777,7 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
         case TYPE_PERCENT:
           outCount = snprintf(outBuf, outBufLen, "%%");
           break;
-        default: /* ? */
+        default:
           outCount = 0;
           break;
       }
@@ -935,7 +787,6 @@ static int android_log_printBinaryEvent(const unsigned char** pEventData, size_t
         outBuf += outCount;
         outBufLen -= outCount;
       } else if (outCount) {
-        /* halt output */
         goto no_room;
       }
     }
@@ -959,17 +810,9 @@ no_room:
   goto bail;
 }
 
-/**
- * Convert a binary log entry to ASCII form.
- *
- * For convenience we mimic the processLogBuffer API.  There is no
- * pre-defined output length for the binary data, since we're free to format
- * it however we choose, which means we can't really use a fixed-size buffer
- * here.
- */
 int android_log_processBinaryLogBuffer(
     struct logger_entry* buf, AndroidLogEntry* entry,
-    [[maybe_unused]] const EventTagMap* map, /* only on !__ANDROID__ */
+    [[maybe_unused]] const EventTagMap* map,
     char* messageBuf, int messageBufLen) {
   size_t inCount;
   uint32_t tagIndex;
@@ -1009,11 +852,6 @@ int android_log_processBinaryLogBuffer(
   }
 #endif
 
-  /*
-   * If we don't have a map, or didn't find the tag number in the map,
-   * stuff a generated tag value into the start of the output buffer and
-   * shift the buffer pointers down.
-   */
   if (entry->tag == NULL) {
     size_t tagLen;
 
@@ -1027,9 +865,6 @@ int android_log_processBinaryLogBuffer(
     messageBufLen -= tagLen + 1;
   }
 
-  /*
-   * Format the event log data into the buffer.
-   */
   const char* fmtStr = NULL;
   size_t fmtLen = 0;
 #ifdef __ANDROID__
@@ -1039,7 +874,7 @@ int android_log_processBinaryLogBuffer(
 #endif
 
   char* outBuf = messageBuf;
-  size_t outRemaining = messageBufLen - 1; /* leave one for nul byte */
+  size_t outRemaining = messageBufLen - 1;
   int result = 0;
 
   if ((inCount > 0) || fmtLen) {
@@ -1047,7 +882,6 @@ int android_log_processBinaryLogBuffer(
                                           &fmtLen);
   }
   if ((result == 1) && fmtStr) {
-    /* We overflowed :-(, let's repaint the line w/o format dressings */
     eventData = reinterpret_cast<unsigned char*>(buf) + buf->hdr_size;
     eventData += 4;
     outBuf = messageBuf;
@@ -1059,18 +893,15 @@ int android_log_processBinaryLogBuffer(
   }
   if (result) {
     if (!outRemaining) {
-      /* make space to leave an indicator */
       --outBuf;
       ++outRemaining;
     }
-    *outBuf++ = (result < 0) ? '!' : '^'; /* Error or Truncation? */
+    *outBuf++ = (result < 0) ? '!' : '^';
     outRemaining--;
-    /* pretend we ate all the data to prevent log stutter */
     inCount = 0;
     if (result > 0) result = 0;
   }
 
-  /* eat the silly terminating '\n' */
   if (inCount == 1 && *eventData == '\n') {
     eventData++;
     inCount--;
@@ -1080,10 +911,6 @@ int android_log_processBinaryLogBuffer(
     fprintf(stderr, "Warning: leftover binary log data (%zu bytes)\n", inCount);
   }
 
-  /*
-   * Terminate the buffer.  The NUL byte does not count as part of
-   * entry->messageLen.
-   */
   *outBuf = '\0';
   entry->messageLen = outBuf - messageBuf;
   assert(entry->messageLen == (messageBufLen - 1) - outRemaining);
@@ -1093,10 +920,6 @@ int android_log_processBinaryLogBuffer(
   return result;
 }
 
-/*
- * Convert to printable from message to p buffer, return string length. If p is
- * NULL, do not copy, but still return the expected string length.
- */
 size_t convertPrintable(char* p, const char* message, size_t messageLen) {
   char* begin = p;
   bool print = p != NULL;
@@ -1121,7 +944,7 @@ size_t convertPrintable(char* p, const char* message, size_t messageLen) {
         } else if (*message == '\b') {
           strcpy(buf, "\\b");
         } else if (*message == '\t') {
-          strcpy(buf, "\t"); /* Do not escape tabs */
+          strcpy(buf, "\t");
         } else if (*message == '\v') {
           strcpy(buf, "\\v");
         } else if (*message == '\f') {
@@ -1193,23 +1016,17 @@ static long long nsecTimespec(struct timespec* now) {
 static void convertMonotonic(struct timespec* result, const AndroidLogEntry* entry) {
   struct listnode* node;
   struct conversionList {
-    struct listnode node; /* first */
+    struct listnode node;
     struct timespec time;
     struct timespec convert;
   } * list, *next;
   struct timespec time, convert;
 
-  /* If we do not have a conversion list, build one up */
   if (list_empty(&convertHead)) {
     bool suspended_pending = false;
     struct timespec suspended_monotonic = {0, 0};
     struct timespec suspended_diff = {0, 0};
 
-    /*
-     * Read dmesg for _some_ synchronization markers and insert
-     * Anything in the Android Logger before the dmesg logging span will
-     * be highly suspect regarding the monotonic time calculations.
-     */
     FILE* p = popen("/system/bin/dmesg", "re");
     if (p) {
       char* line = NULL;
@@ -1250,8 +1067,6 @@ static void convertMonotonic(struct timespec* result, const AndroidLogEntry* ent
           e += sizeof(resume) - 1;
         } else if (((e = strstr(line, healthd))) &&
                    ((e = strstr(e + sizeof(healthd) - 1, battery)))) {
-          /* NB: healthd is roughly 150us late, worth the price to
-           * deal with ntp-induced or hardware clock drift. */
           e += sizeof(battery) - 1;
         } else if ((e = strstr(line, suspended))) {
           e += sizeof(suspended) - 1;
@@ -1267,7 +1082,6 @@ static void convertMonotonic(struct timespec* result, const AndroidLogEntry* ent
           continue;
         }
         if (add_entry) {
-          /* look for "????-??-?? ??:??:??.????????? UTC" */
           cp = strstr(e, " UTC");
           if (!cp || ((cp - e) < 29) || (cp[-10] != '.')) {
             continue;
@@ -1304,21 +1118,17 @@ static void convertMonotonic(struct timespec* result, const AndroidLogEntry* ent
           if (subTimespec(&time, subTimespec(&time, &list->time, &list->convert),
                           &suspended_monotonic)
                   ->tv_sec > 0) {
-            /* resume, what is convert factor before? */
             subTimespec(&convert, &list->convert, &suspended_diff);
           } else {
-            /* suspend */
             convert = list->convert;
           }
           time = suspended_monotonic;
           sumTimespec(&time, &convert);
-          /* breakpoint just before sleep */
           list = static_cast<conversionList*>(calloc(1, sizeof(conversionList)));
           list_init(&list->node);
           list->time = time;
           list->convert = convert;
           list_add_tail(&convertHead, &list->node);
-          /* breakpoint just after sleep */
           list = static_cast<conversionList*>(calloc(1, sizeof(conversionList)));
           list_init(&list->node);
           list->time = time;
@@ -1331,23 +1141,18 @@ static void convertMonotonic(struct timespec* result, const AndroidLogEntry* ent
       }
       pclose(p);
     }
-    /* last entry is our current time conversion */
     list = static_cast<conversionList*>(calloc(1, sizeof(conversionList)));
     list_init(&list->node);
     clock_gettime(CLOCK_REALTIME, &list->time);
     clock_gettime(CLOCK_MONOTONIC, &convert);
     clock_gettime(CLOCK_MONOTONIC, &time);
-    /* Correct for instant clock_gettime latency (syscall or ~30ns) */
     subTimespec(&time, &convert, subTimespec(&time, &time, &convert));
-    /* Calculate conversion factor */
     subTimespec(&list->convert, &list->time, &time);
     list_add_tail(&convertHead, &list->node);
     if (suspended_pending) {
-      /* manufacture a suspend @ point before */
       subTimespec(&convert, &list->convert, &suspended_diff);
       time = suspended_monotonic;
       sumTimespec(&time, &convert);
-      /* breakpoint just after sleep */
       list = static_cast<conversionList*>(calloc(1, sizeof(conversionList)));
       list_init(&list->node);
       list->time = time;
@@ -1355,7 +1160,6 @@ static void convertMonotonic(struct timespec* result, const AndroidLogEntry* ent
       list->convert = convert;
       sumTimespec(&list->convert, &suspended_diff);
       list_add_head(&convertHead, &list->node);
-      /* breakpoint just before sleep */
       list = static_cast<conversionList*>(calloc(1, sizeof(conversionList)));
       list_init(&list->node);
       list->time = time;
@@ -1364,7 +1168,6 @@ static void convertMonotonic(struct timespec* result, const AndroidLogEntry* ent
     }
   }
 
-  /* Find the breakpoint in the conversion list */
   list = node_to_item(list_head(&convertHead), struct conversionList, node);
   next = NULL;
   list_for_each(node, &convertHead) {
@@ -1379,7 +1182,6 @@ static void convertMonotonic(struct timespec* result, const AndroidLogEntry* ent
     list = next;
   }
 
-  /* blend time from one breakpoint to the next */
   convert = list->convert;
   if (next) {
     unsigned long long total, run;
@@ -1412,20 +1214,12 @@ static void convertMonotonic(struct timespec* result, const AndroidLogEntry* ent
     }
   }
 
-  /* Apply the correction factor */
   result->tv_sec = entry->tv_sec;
   result->tv_nsec = entry->tv_nsec;
   subTimespec(result, result, &convert);
 }
 #endif
 
-/**
- * Formats a log message into a buffer
- *
- * Uses defaultBuffer if it can, otherwise malloc()'s a new buffer
- * If return value != defaultBuffer, caller must call free()
- * Returns NULL on malloc error
- */
 
 char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
                                 size_t defaultBufferSize, const AndroidLogEntry* entry,
@@ -1434,7 +1228,6 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
   struct tm tmBuf;
 #endif
   struct tm* ptm;
-  /* good margin, 23+nul for msec, 26+nul for usec, 29+nul to nsec */
   char timeBuf[64];
   char prefixBuf[128], suffixBuf[128];
   char priChar;
@@ -1447,23 +1240,10 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
   size_t prefixLen = 0, suffixLen = 0;
   size_t len;
 
-  /*
-   * Get the current date/time in pretty form
-   *
-   * It's often useful when examining a log with "less" to jump to
-   * a specific point in the file by searching for the date/time stamp.
-   * For this reason it's very annoying to have regexp meta characters
-   * in the time stamp.  Don't use forward slashes, parenthesis,
-   * brackets, asterisks, or other special chars here.
-   *
-   * The caller may have affected the timezone environment, this is
-   * expected to be sensitive to that.
-   */
   now = entry->tv_sec;
   nsec = entry->tv_nsec;
 #if __ANDROID__
   if (p_format->monotonic_output) {
-    /* prevent convertMonotonic from being called if logd is monotonic */
     if (android_log_clockid() != CLOCK_MONOTONIC) {
       struct timespec time;
       convertMonotonic(&time, entry);
@@ -1499,9 +1279,6 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
     strftime(timeBuf + len, sizeof(timeBuf) - len, " %z", ptm);
   }
 
-  /*
-   * Construct a buffer containing the log header and log message.
-   */
   if (p_format->colored_output) {
     prefixLen =
         snprintf(prefixBuf, sizeof(prefixBuf), "\x1B[38;5;%dm", colorFromPri(entry->priority));
@@ -1516,10 +1293,6 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
   uid[0] = '\0';
   if (p_format->uid_output) {
     if (entry->uid >= 0) {
-/*
- * This code is Android specific, bionic guarantees that
- * calls to non-reentrant getpwuid() are thread safe.
- */
 #ifdef __ANDROID__
       struct passwd* pwd = getpwuid(entry->uid);
       if (pwd && (strlen(pwd->pw_name) <= 5)) {
@@ -1527,7 +1300,6 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
       } else
 #endif
       {
-        /* Not worth parsing package list, names all longer than 5 */
         snprintf(uid, sizeof(uid), "%5d:", entry->uid);
       }
     } else {
@@ -1597,12 +1369,6 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
       break;
   }
 
-  /* snprintf has a weird return value.   It returns what would have been
-   * written given a large enough buffer.  In the case that the prefix is
-   * longer then our buffer(128), it messes up the calculations below
-   * possibly causing heap corruption.  To avoid this we double check and
-   * set the length at the maximum (size minus null byte)
-   */
   prefixLen += len;
   if (prefixLen >= sizeof(prefixBuf)) {
     prefixLen = sizeof(prefixBuf) - 1;
@@ -1614,7 +1380,6 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
     suffixBuf[sizeof(suffixBuf) - 1] = '\0';
   }
 
-  /* the following code is tragically unreadable */
 
   size_t numLines;
   char* p;
@@ -1622,30 +1387,19 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
   const char* pm;
 
   if (prefixSuffixIsHeaderFooter) {
-    /* we're just wrapping message with a header/footer */
     numLines = 1;
   } else {
     pm = entry->message;
     numLines = 0;
 
-    /*
-     * The line-end finding here must match the line-end finding
-     * in for ( ... numLines...) loop below
-     */
     while (pm < (entry->message + entry->messageLen)) {
       if (*pm++ == '\n') numLines++;
     }
-    /* plus one line for anything not newline-terminated at the end */
     if (pm > entry->message && *(pm - 1) != '\n') numLines++;
   }
 
-  /*
-   * this is an upper bound--newlines in message may be counted
-   * extraneously
-   */
   bufferSize = (numLines * (prefixLen + suffixLen)) + 1;
   if (p_format->printable_output) {
-    /* Calculate extra length to convert non-printable to printable */
     bufferSize += convertPrintable(NULL, entry->message, entry->messageLen);
   } else {
     bufferSize += entry->messageLen;
@@ -1661,7 +1415,7 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
     }
   }
 
-  ret[0] = '\0'; /* to start strcat off */
+  ret[0] = '\0';
 
   p = ret;
   pm = entry->message;
@@ -1683,7 +1437,6 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
       size_t lineLen;
       lineStart = pm;
 
-      /* Find the next end-of-line in message */
       while (pm < (entry->message + entry->messageLen) && *pm != '\n') pm++;
       lineLen = pm - lineStart;
 
@@ -1709,11 +1462,6 @@ char* android_log_formatLogLine(AndroidLogFormat* p_format, char* defaultBuffer,
   return ret;
 }
 
-/**
- * Either print or do not print log line, based on filter
- *
- * Returns count bytes written
- */
 
 int android_log_printLogLine(AndroidLogFormat* p_format, int fd, const AndroidLogEntry* entry) {
   int ret;

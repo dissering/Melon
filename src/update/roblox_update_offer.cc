@@ -1,10 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// The offer state machine and catalog-path resolution live in the Rust
-// update-state crate (crates/update-state); this file is the thin C++
-// wrapper behind the unchanged header API. Compatibility-catalog loading
-// (pinned profile selection and archive sizes) stays here for now and
-// its results cross the FFI as plain values.
 #include "update/roblox_update_offer.h"
 
 #include <nlohmann/json.hpp>
@@ -51,8 +46,6 @@ Version ReadVersion(const nlohmann::json& object) {
   return {name.get<std::string>(), code.get<std::uint64_t>()};
 }
 
-// Total archive bytes of the catalog entry for `version_code` on this
-// guest ABI (0 when the catalog or entry is unusable).
 std::uint64_t ArchiveBytes(const std::filesystem::path& catalog,
                            std::uint64_t version_code) {
   std::string error;
@@ -79,7 +72,7 @@ std::uint64_t ArchiveBytes(const std::filesystem::path& catalog,
   return 0;
 }
 
-}  // namespace
+}
 
 std::filesystem::path RobloxCatalogPath(const std::filesystem::path& executable,
                                         const std::filesystem::path& fallback) {
@@ -118,4 +111,4 @@ RobloxUpdateOffer ReadRobloxUpdateOffer(const std::filesystem::path& data_root,
   return offer;
 }
 
-}  // namespace melon::update
+}

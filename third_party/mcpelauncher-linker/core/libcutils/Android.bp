@@ -14,9 +14,6 @@
 // limitations under the License.
 //
 
-// some files must not be compiled when building against Mingw
-// they correspond to features not used by our host development tools
-// which are also hard or even impossible to port to native Win32
 libcutils_nonwindows_sources = [
     "fs.cpp",
     "hashmap.cpp",
@@ -49,7 +46,6 @@ cc_library_headers {
     },
 }
 
-// Socket specific parts of libcutils that are safe to statically link into an APEX.
 cc_library {
     name: "libcutils_sockets",
     vendor_available: true,
@@ -81,7 +77,6 @@ cc_library {
             ],
         },
 
-        // "not_windows" means "non-Windows host".
         android: {
             srcs: [
                 "android_get_control_file.cpp",
@@ -206,9 +201,6 @@ cc_library {
         },
 
         android_x86: {
-            // TODO: This is to work around b/29412086.
-            // Remove once __mulodi4 is available and move the "sanitize" block
-            // to the android target.
             sanitize: {
                 misc_undefined: [],
             },
@@ -222,9 +214,6 @@ cc_library {
 
         vendor: {
             exclude_srcs: [
-                // qtaguid.cpp loads libnetd_client.so with dlopen().  Since
-                // the interface of libnetd_client.so may vary between AOSP
-                // releases, exclude qtaguid.cpp from the VNDK-SP variant.
                 "qtaguid.cpp",
             ],
         }

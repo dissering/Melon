@@ -32,8 +32,6 @@
 
 #include "private/ScopedPthreadMutexLocker.h"
 
-// This function is an empty stub where GDB locates a breakpoint to get notified
-// about linker activity.
 extern "C"
 void __attribute__((noinline)) __attribute__((visibility("default"))) rtld_db_dlactivity();
 
@@ -44,10 +42,6 @@ static pthread_mutex_t g__r_debug_mutex = PTHREAD_MUTEX_INITIALIZER;
 static link_map* r_debug_tail = nullptr;
 
 void insert_link_map_into_debug_map(link_map* map) {
-  // Stick the new library at the end of the list.
-  // gdb tends to care more about libc than it does
-  // about leaf libraries, and ordering it this way
-  // reduces the back-and-forth over the wire.
   if (r_debug_tail != nullptr) {
     r_debug_tail->l_next = map;
     map->l_prev = r_debug_tail;

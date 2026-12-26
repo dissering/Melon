@@ -15,8 +15,8 @@
  */
 
 extern "C" {
-  int versioned_function_v1(); // __attribute__((visibility("hidden")));
-  int versioned_function_v2(); // __attribute__((visibility("hidden")));
+  int versioned_function_v1();
+  int versioned_function_v2();
   int version_zero_function();
 }
 

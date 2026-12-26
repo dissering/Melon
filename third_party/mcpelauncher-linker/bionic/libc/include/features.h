@@ -28,9 +28,5 @@
 
 #pragma once
 
-/**
- * @file features.h
- * @brief Synonym for `<sys/cdefs.h>` for source compatibility with glibc.
- */
 
 #include <sys/cdefs.h>

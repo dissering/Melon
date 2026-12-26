@@ -21,13 +21,11 @@
 #include <android-base/logging.h>
 #include <android-base/stringprintf.h>
 
-#define LOGGER_ENTRY_MAX_PAYLOAD 4068  // This constant is not in the NDK.
+#define LOGGER_ENTRY_MAX_PAYLOAD 4068
 
 namespace android {
 namespace base {
 
-// This splits the message up line by line, by calling log_function with a pointer to the start of
-// each line and the size up to the newline character.  It sends size = -1 for the final line.
 template <typename F, typename... Args>
 static void SplitByLines(const char* msg, const F& log_function, Args&&... args) {
   const char* newline = strchr(msg, '\n');
@@ -40,25 +38,13 @@ static void SplitByLines(const char* msg, const F& log_function, Args&&... args)
   log_function(msg, -1, args...);
 }
 
-// This splits the message up into chunks that logs can process delimited by new lines.  It calls
-// log_function with the exact null terminated message that should be sent to logd.
-// Note, despite the loops and snprintf's, if severity is not fatal and there are no new lines,
-// this function simply calls log_function with msg without any extra overhead.
 template <typename F>
 static void SplitByLogdChunks(LogId log_id, LogSeverity severity, const char* tag, const char* file,
                               unsigned int line, const char* msg, const F& log_function) {
-  // The maximum size of a payload, after the log header that logd will accept is
-  // LOGGER_ENTRY_MAX_PAYLOAD, so subtract the other elements in the payload to find the size of
-  // the string that we can log in each pass.
-  // The protocol is documented in liblog/README.protocol.md.
-  // Specifically we subtract a byte for the priority, the length of the tag + its null terminator,
-  // and an additional byte for the null terminator on the payload.  We subtract an additional 32
-  // bytes for slack, similar to java/android/util/Log.java.
   ptrdiff_t max_size = LOGGER_ENTRY_MAX_PAYLOAD - strlen(tag) - 35;
   if (max_size <= 0) {
     abort();
   }
-  // If we're logging a fatal message, we'll append the file and line numbers.
   bool add_file = file != nullptr && (severity == FATAL || severity == FATAL_WITHOUT_ABORT);
 
   std::string file_header;
@@ -86,8 +72,6 @@ static void SplitByLogdChunks(LogId log_id, LogSeverity severity, const char* ta
                               "%s%.*s", new_line, length, message);
     }
 
-    // This should never fail, if it does and we set size_written to 0, which will skip this line
-    // and move to the next one.
     if (size_written < 0) {
       size_written = 0;
     }
@@ -96,31 +80,24 @@ static void SplitByLogdChunks(LogId log_id, LogSeverity severity, const char* ta
 
   const char* newline = strchr(msg, '\n');
   while (newline != nullptr) {
-    // If we have data in the buffer and this next line doesn't fit, write the buffer.
     if (chunk_position != 0 && chunk_position + (newline - msg) + 1 + file_header_size > max_size) {
       call_log_function();
     }
 
-    // Otherwise, either the next line fits or we have any empty buffer and too large of a line to
-    // ever fit, in both cases, we add it to the buffer and continue.
     write_to_logd_chunk(msg, newline - msg);
 
     msg = newline + 1;
     newline = strchr(msg, '\n');
   }
 
-  // If we have left over data in the buffer and we can fit the rest of msg, add it to the buffer
-  // then write the buffer.
   if (chunk_position != 0 &&
       chunk_position + static_cast<int>(strlen(msg)) + 1 + file_header_size <= max_size) {
     write_to_logd_chunk(msg, -1);
     call_log_function();
   } else {
-    // If the buffer is not empty and we can't fit the rest of msg into it, write its contents.
     if (chunk_position != 0) {
       call_log_function();
     }
-    // Then write the rest of the msg.
     if (add_file) {
       snprintf(logd_chunk, sizeof(logd_chunk), "%s%s", file_header.c_str(), msg);
       log_function(log_id, severity, tag, logd_chunk);
@@ -143,8 +120,6 @@ static std::pair<int, int> CountSizeAndNewLines(const char* message) {
   return {size, new_lines};
 }
 
-// This adds the log header to each line of message and returns it as a string intended to be
-// written to stderr.
 static std::string StderrOutputGenerator(const struct tm& now, int pid, uint64_t tid,
                                          LogSeverity severity, const char* tag, const char* file,
                                          unsigned int line, const char* message) {
@@ -181,5 +156,5 @@ static std::string StderrOutputGenerator(const struct tm& now, int pid, uint64_t
   return output_string;
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

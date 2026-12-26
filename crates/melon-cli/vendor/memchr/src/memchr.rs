@@ -2,31 +2,8 @@ use core::iter::Rev;
 
 use crate::arch::generic::memchr as generic;
 
-/// Search for the first occurrence of a byte in a slice.
-///
-/// This returns the index corresponding to the first occurrence of `needle` in
-/// `haystack`, or `None` if one is not found. If an index is returned, it is
-/// guaranteed to be less than `haystack.len()`.
-///
-/// While this is semantically the same as something like
-/// `haystack.iter().position(|&b| b == needle)`, this routine will attempt to
-/// use highly optimized vector operations that can be an order of magnitude
-/// faster (or more).
-///
-/// # Example
-///
-/// This shows how to find the first position of a byte in a byte string.
-///
-/// ```
-/// use memchr::memchr;
-///
-/// let haystack = b"the quick brown fox";
-/// assert_eq!(memchr(b'k', haystack), Some(8));
-/// ```
 #[inline]
 pub fn memchr(needle: u8, haystack: &[u8]) -> Option<usize> {
-    // SAFETY: memchr_raw, when a match is found, always returns a valid
-    // pointer between start and end.
     unsafe {
         generic::search_slice_with_raw(haystack, |start, end| {
             memchr_raw(needle, start, end)
@@ -34,31 +11,8 @@ pub fn memchr(needle: u8, haystack: &[u8]) -> Option<usize> {
     }
 }
 
-/// Search for the last occurrence of a byte in a slice.
-///
-/// This returns the index corresponding to the last occurrence of `needle` in
-/// `haystack`, or `None` if one is not found. If an index is returned, it is
-/// guaranteed to be less than `haystack.len()`.
-///
-/// While this is semantically the same as something like
-/// `haystack.iter().rposition(|&b| b == needle)`, this routine will attempt to
-/// use highly optimized vector operations that can be an order of magnitude
-/// faster (or more).
-///
-/// # Example
-///
-/// This shows how to find the last position of a byte in a byte string.
-///
-/// ```
-/// use memchr::memrchr;
-///
-/// let haystack = b"the quick brown fox";
-/// assert_eq!(memrchr(b'o', haystack), Some(17));
-/// ```
 #[inline]
 pub fn memrchr(needle: u8, haystack: &[u8]) -> Option<usize> {
-    // SAFETY: memrchr_raw, when a match is found, always returns a valid
-    // pointer between start and end.
     unsafe {
         generic::search_slice_with_raw(haystack, |start, end| {
             memrchr_raw(needle, start, end)
@@ -66,32 +20,8 @@ pub fn memrchr(needle: u8, haystack: &[u8]) -> Option<usize> {
     }
 }
 
-/// Search for the first occurrence of two possible bytes in a haystack.
-///
-/// This returns the index corresponding to the first occurrence of one of the
-/// needle bytes in `haystack`, or `None` if one is not found. If an index is
-/// returned, it is guaranteed to be less than `haystack.len()`.
-///
-/// While this is semantically the same as something like
-/// `haystack.iter().position(|&b| b == needle1 || b == needle2)`, this routine
-/// will attempt to use highly optimized vector operations that can be an order
-/// of magnitude faster (or more).
-///
-/// # Example
-///
-/// This shows how to find the first position of one of two possible bytes in a
-/// haystack.
-///
-/// ```
-/// use memchr::memchr2;
-///
-/// let haystack = b"the quick brown fox";
-/// assert_eq!(memchr2(b'k', b'q', haystack), Some(4));
-/// ```
 #[inline]
 pub fn memchr2(needle1: u8, needle2: u8, haystack: &[u8]) -> Option<usize> {
-    // SAFETY: memchr2_raw, when a match is found, always returns a valid
-    // pointer between start and end.
     unsafe {
         generic::search_slice_with_raw(haystack, |start, end| {
             memchr2_raw(needle1, needle2, start, end)
@@ -99,32 +29,8 @@ pub fn memchr2(needle1: u8, needle2: u8, haystack: &[u8]) -> Option<usize> {
     }
 }
 
-/// Search for the last occurrence of two possible bytes in a haystack.
-///
-/// This returns the index corresponding to the last occurrence of one of the
-/// needle bytes in `haystack`, or `None` if one is not found. If an index is
-/// returned, it is guaranteed to be less than `haystack.len()`.
-///
-/// While this is semantically the same as something like
-/// `haystack.iter().rposition(|&b| b == needle1 || b == needle2)`, this
-/// routine will attempt to use highly optimized vector operations that can be
-/// an order of magnitude faster (or more).
-///
-/// # Example
-///
-/// This shows how to find the last position of one of two possible bytes in a
-/// haystack.
-///
-/// ```
-/// use memchr::memrchr2;
-///
-/// let haystack = b"the quick brown fox";
-/// assert_eq!(memrchr2(b'k', b'o', haystack), Some(17));
-/// ```
 #[inline]
 pub fn memrchr2(needle1: u8, needle2: u8, haystack: &[u8]) -> Option<usize> {
-    // SAFETY: memrchr2_raw, when a match is found, always returns a valid
-    // pointer between start and end.
     unsafe {
         generic::search_slice_with_raw(haystack, |start, end| {
             memrchr2_raw(needle1, needle2, start, end)
@@ -132,28 +38,6 @@ pub fn memrchr2(needle1: u8, needle2: u8, haystack: &[u8]) -> Option<usize> {
     }
 }
 
-/// Search for the first occurrence of three possible bytes in a haystack.
-///
-/// This returns the index corresponding to the first occurrence of one of the
-/// needle bytes in `haystack`, or `None` if one is not found. If an index is
-/// returned, it is guaranteed to be less than `haystack.len()`.
-///
-/// While this is semantically the same as something like
-/// `haystack.iter().position(|&b| b == needle1 || b == needle2 || b == needle3)`,
-/// this routine will attempt to use highly optimized vector operations that
-/// can be an order of magnitude faster (or more).
-///
-/// # Example
-///
-/// This shows how to find the first position of one of three possible bytes in
-/// a haystack.
-///
-/// ```
-/// use memchr::memchr3;
-///
-/// let haystack = b"the quick brown fox";
-/// assert_eq!(memchr3(b'k', b'q', b'u', haystack), Some(4));
-/// ```
 #[inline]
 pub fn memchr3(
     needle1: u8,
@@ -161,8 +45,6 @@ pub fn memchr3(
     needle3: u8,
     haystack: &[u8],
 ) -> Option<usize> {
-    // SAFETY: memchr3_raw, when a match is found, always returns a valid
-    // pointer between start and end.
     unsafe {
         generic::search_slice_with_raw(haystack, |start, end| {
             memchr3_raw(needle1, needle2, needle3, start, end)
@@ -170,28 +52,6 @@ pub fn memchr3(
     }
 }
 
-/// Search for the last occurrence of three possible bytes in a haystack.
-///
-/// This returns the index corresponding to the last occurrence of one of the
-/// needle bytes in `haystack`, or `None` if one is not found. If an index is
-/// returned, it is guaranteed to be less than `haystack.len()`.
-///
-/// While this is semantically the same as something like
-/// `haystack.iter().rposition(|&b| b == needle1 || b == needle2 || b == needle3)`,
-/// this routine will attempt to use highly optimized vector operations that
-/// can be an order of magnitude faster (or more).
-///
-/// # Example
-///
-/// This shows how to find the last position of one of three possible bytes in
-/// a haystack.
-///
-/// ```
-/// use memchr::memrchr3;
-///
-/// let haystack = b"the quick brown fox";
-/// assert_eq!(memrchr3(b'k', b'o', b'n', haystack), Some(17));
-/// ```
 #[inline]
 pub fn memrchr3(
     needle1: u8,
@@ -199,8 +59,6 @@ pub fn memrchr3(
     needle3: u8,
     haystack: &[u8],
 ) -> Option<usize> {
-    // SAFETY: memrchr3_raw, when a match is found, always returns a valid
-    // pointer between start and end.
     unsafe {
         generic::search_slice_with_raw(haystack, |start, end| {
             memrchr3_raw(needle1, needle2, needle3, start, end)
@@ -208,26 +66,16 @@ pub fn memrchr3(
     }
 }
 
-/// Returns an iterator over all occurrences of the needle in a haystack.
-///
-/// The iterator returned implements `DoubleEndedIterator`. This means it
-/// can also be used to find occurrences in reverse order.
 #[inline]
 pub fn memchr_iter<'h>(needle: u8, haystack: &'h [u8]) -> Memchr<'h> {
     Memchr::new(needle, haystack)
 }
 
-/// Returns an iterator over all occurrences of the needle in a haystack, in
-/// reverse.
 #[inline]
 pub fn memrchr_iter(needle: u8, haystack: &[u8]) -> Rev<Memchr<'_>> {
     Memchr::new(needle, haystack).rev()
 }
 
-/// Returns an iterator over all occurrences of the needles in a haystack.
-///
-/// The iterator returned implements `DoubleEndedIterator`. This means it
-/// can also be used to find occurrences in reverse order.
 #[inline]
 pub fn memchr2_iter<'h>(
     needle1: u8,
@@ -237,8 +85,6 @@ pub fn memchr2_iter<'h>(
     Memchr2::new(needle1, needle2, haystack)
 }
 
-/// Returns an iterator over all occurrences of the needles in a haystack, in
-/// reverse.
 #[inline]
 pub fn memrchr2_iter(
     needle1: u8,
@@ -248,10 +94,6 @@ pub fn memrchr2_iter(
     Memchr2::new(needle1, needle2, haystack).rev()
 }
 
-/// Returns an iterator over all occurrences of the needles in a haystack.
-///
-/// The iterator returned implements `DoubleEndedIterator`. This means it
-/// can also be used to find occurrences in reverse order.
 #[inline]
 pub fn memchr3_iter<'h>(
     needle1: u8,
@@ -262,8 +104,6 @@ pub fn memchr3_iter<'h>(
     Memchr3::new(needle1, needle2, needle3, haystack)
 }
 
-/// Returns an iterator over all occurrences of the needles in a haystack, in
-/// reverse.
 #[inline]
 pub fn memrchr3_iter(
     needle1: u8,
@@ -274,16 +114,6 @@ pub fn memrchr3_iter(
     Memchr3::new(needle1, needle2, needle3, haystack).rev()
 }
 
-/// An iterator over all occurrences of a single byte in a haystack.
-///
-/// This iterator implements `DoubleEndedIterator`, which means it can also be
-/// used to find occurrences in reverse order.
-///
-/// This iterator is created by the [`memchr_iter`] or `[memrchr_iter`]
-/// functions. It can also be created with the [`Memchr::new`] method.
-///
-/// The lifetime parameter `'h` refers to the lifetime of the haystack being
-/// searched.
 #[derive(Clone, Debug)]
 pub struct Memchr<'h> {
     needle1: u8,
@@ -291,11 +121,6 @@ pub struct Memchr<'h> {
 }
 
 impl<'h> Memchr<'h> {
-    /// Returns an iterator over all occurrences of the needle byte in the
-    /// given haystack.
-    ///
-    /// The iterator returned implements `DoubleEndedIterator`. This means it
-    /// can also be used to find occurrences in reverse order.
     #[inline]
     pub fn new(needle1: u8, haystack: &'h [u8]) -> Memchr<'h> {
         Memchr {
@@ -310,15 +135,7 @@ impl<'h> Iterator for Memchr<'h> {
 
     #[inline]
     fn next(&mut self) -> Option<usize> {
-        // SAFETY: All of our implementations of memchr ensure that any
-        // pointers returns will fall within the start and end bounds, and this
-        // upholds the safety contract of `self.it.next`.
         unsafe {
-            // NOTE: I attempted to define an enum of previously created
-            // searchers and then switch on those here instead of just
-            // calling `memchr_raw` (or `One::new(..).find_raw(..)`). But
-            // that turned out to have a fair bit of extra overhead when
-            // searching very small haystacks.
             self.it.next(|s, e| memchr_raw(self.needle1, s, e))
         }
     }
@@ -326,8 +143,6 @@ impl<'h> Iterator for Memchr<'h> {
     #[inline]
     fn count(self) -> usize {
         self.it.count(|s, e| {
-            // SAFETY: We rely on our generic iterator to return valid start
-            // and end pointers.
             unsafe { count_raw(self.needle1, s, e) }
         })
     }
@@ -341,25 +156,12 @@ impl<'h> Iterator for Memchr<'h> {
 impl<'h> DoubleEndedIterator for Memchr<'h> {
     #[inline]
     fn next_back(&mut self) -> Option<usize> {
-        // SAFETY: All of our implementations of memchr ensure that any
-        // pointers returns will fall within the start and end bounds, and this
-        // upholds the safety contract of `self.it.next_back`.
         unsafe { self.it.next_back(|s, e| memrchr_raw(self.needle1, s, e)) }
     }
 }
 
 impl<'h> core::iter::FusedIterator for Memchr<'h> {}
 
-/// An iterator over all occurrences of two possible bytes in a haystack.
-///
-/// This iterator implements `DoubleEndedIterator`, which means it can also be
-/// used to find occurrences in reverse order.
-///
-/// This iterator is created by the [`memchr2_iter`] or `[memrchr2_iter`]
-/// functions. It can also be created with the [`Memchr2::new`] method.
-///
-/// The lifetime parameter `'h` refers to the lifetime of the haystack being
-/// searched.
 #[derive(Clone, Debug)]
 pub struct Memchr2<'h> {
     needle1: u8,
@@ -368,11 +170,6 @@ pub struct Memchr2<'h> {
 }
 
 impl<'h> Memchr2<'h> {
-    /// Returns an iterator over all occurrences of the needle bytes in the
-    /// given haystack.
-    ///
-    /// The iterator returned implements `DoubleEndedIterator`. This means it
-    /// can also be used to find occurrences in reverse order.
     #[inline]
     pub fn new(needle1: u8, needle2: u8, haystack: &'h [u8]) -> Memchr2<'h> {
         Memchr2 {
@@ -388,9 +185,6 @@ impl<'h> Iterator for Memchr2<'h> {
 
     #[inline]
     fn next(&mut self) -> Option<usize> {
-        // SAFETY: All of our implementations of memchr ensure that any
-        // pointers returns will fall within the start and end bounds, and this
-        // upholds the safety contract of `self.it.next`.
         unsafe {
             self.it.next(|s, e| memchr2_raw(self.needle1, self.needle2, s, e))
         }
@@ -405,9 +199,6 @@ impl<'h> Iterator for Memchr2<'h> {
 impl<'h> DoubleEndedIterator for Memchr2<'h> {
     #[inline]
     fn next_back(&mut self) -> Option<usize> {
-        // SAFETY: All of our implementations of memchr ensure that any
-        // pointers returns will fall within the start and end bounds, and this
-        // upholds the safety contract of `self.it.next_back`.
         unsafe {
             self.it.next_back(|s, e| {
                 memrchr2_raw(self.needle1, self.needle2, s, e)
@@ -418,16 +209,6 @@ impl<'h> DoubleEndedIterator for Memchr2<'h> {
 
 impl<'h> core::iter::FusedIterator for Memchr2<'h> {}
 
-/// An iterator over all occurrences of three possible bytes in a haystack.
-///
-/// This iterator implements `DoubleEndedIterator`, which means it can also be
-/// used to find occurrences in reverse order.
-///
-/// This iterator is created by the [`memchr2_iter`] or `[memrchr2_iter`]
-/// functions. It can also be created with the [`Memchr3::new`] method.
-///
-/// The lifetime parameter `'h` refers to the lifetime of the haystack being
-/// searched.
 #[derive(Clone, Debug)]
 pub struct Memchr3<'h> {
     needle1: u8,
@@ -437,11 +218,6 @@ pub struct Memchr3<'h> {
 }
 
 impl<'h> Memchr3<'h> {
-    /// Returns an iterator over all occurrences of the needle bytes in the
-    /// given haystack.
-    ///
-    /// The iterator returned implements `DoubleEndedIterator`. This means it
-    /// can also be used to find occurrences in reverse order.
     #[inline]
     pub fn new(
         needle1: u8,
@@ -463,9 +239,6 @@ impl<'h> Iterator for Memchr3<'h> {
 
     #[inline]
     fn next(&mut self) -> Option<usize> {
-        // SAFETY: All of our implementations of memchr ensure that any
-        // pointers returns will fall within the start and end bounds, and this
-        // upholds the safety contract of `self.it.next`.
         unsafe {
             self.it.next(|s, e| {
                 memchr3_raw(self.needle1, self.needle2, self.needle3, s, e)
@@ -482,9 +255,6 @@ impl<'h> Iterator for Memchr3<'h> {
 impl<'h> DoubleEndedIterator for Memchr3<'h> {
     #[inline]
     fn next_back(&mut self) -> Option<usize> {
-        // SAFETY: All of our implementations of memchr ensure that any
-        // pointers returns will fall within the start and end bounds, and this
-        // upholds the safety contract of `self.it.next_back`.
         unsafe {
             self.it.next_back(|s, e| {
                 memrchr3_raw(self.needle1, self.needle2, self.needle3, s, e)
@@ -495,11 +265,6 @@ impl<'h> DoubleEndedIterator for Memchr3<'h> {
 
 impl<'h> core::iter::FusedIterator for Memchr3<'h> {}
 
-/// memchr, but using raw pointers to represent the haystack.
-///
-/// # Safety
-///
-/// Pointers must be valid. See `One::find_raw`.
 #[inline]
 unsafe fn memchr_raw(
     needle: u8,
@@ -508,10 +273,6 @@ unsafe fn memchr_raw(
 ) -> Option<*const u8> {
     #[cfg(target_arch = "x86_64")]
     {
-        // x86_64 does CPU feature detection at runtime in order to use AVX2
-        // instructions even when the `avx2` feature isn't enabled at compile
-        // time. This function also handles using a fallback if neither AVX2
-        // nor SSE2 (unusual) are available.
         crate::arch::x86_64::memchr::memchr_raw(needle, start, end)
     }
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
@@ -532,11 +293,6 @@ unsafe fn memchr_raw(
     }
 }
 
-/// memrchr, but using raw pointers to represent the haystack.
-///
-/// # Safety
-///
-/// Pointers must be valid. See `One::rfind_raw`.
 #[inline]
 unsafe fn memrchr_raw(
     needle: u8,
@@ -565,11 +321,6 @@ unsafe fn memrchr_raw(
     }
 }
 
-/// memchr2, but using raw pointers to represent the haystack.
-///
-/// # Safety
-///
-/// Pointers must be valid. See `Two::find_raw`.
 #[inline]
 unsafe fn memchr2_raw(
     needle1: u8,
@@ -600,11 +351,6 @@ unsafe fn memchr2_raw(
     }
 }
 
-/// memrchr2, but using raw pointers to represent the haystack.
-///
-/// # Safety
-///
-/// Pointers must be valid. See `Two::rfind_raw`.
 #[inline]
 unsafe fn memrchr2_raw(
     needle1: u8,
@@ -637,11 +383,6 @@ unsafe fn memrchr2_raw(
     }
 }
 
-/// memchr3, but using raw pointers to represent the haystack.
-///
-/// # Safety
-///
-/// Pointers must be valid. See `Three::find_raw`.
 #[inline]
 unsafe fn memchr3_raw(
     needle1: u8,
@@ -679,11 +420,6 @@ unsafe fn memchr3_raw(
     }
 }
 
-/// memrchr3, but using raw pointers to represent the haystack.
-///
-/// # Safety
-///
-/// Pointers must be valid. See `Three::rfind_raw`.
 #[inline]
 unsafe fn memrchr3_raw(
     needle1: u8,
@@ -721,11 +457,6 @@ unsafe fn memrchr3_raw(
     }
 }
 
-/// Count all matching bytes, but using raw pointers to represent the haystack.
-///
-/// # Safety
-///
-/// Pointers must be valid. See `One::count_raw`.
 #[inline]
 unsafe fn count_raw(needle: u8, start: *const u8, end: *const u8) -> usize {
     #[cfg(target_arch = "x86_64")]
@@ -885,12 +616,6 @@ mod tests {
         )
     }
 
-    // Prior to memchr 2.6, the memchr iterators both implemented Send and
-    // Sync. But in memchr 2.6, the iterator changed to use raw pointers
-    // internally and I didn't add explicit Send/Sync impls. This ended up
-    // regressing the API. This test ensures we don't do that again.
-    //
-    // See: https://github.com/BurntSushi/memchr/issues/133
     #[test]
     fn sync_regression() {
         use core::panic::{RefUnwindSafe, UnwindSafe};

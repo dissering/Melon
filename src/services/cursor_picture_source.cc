@@ -15,7 +15,6 @@ namespace {
 constexpr std::string_view kAssetDeliveryUrl =
     "https://assetdelivery.roblox.com/v1/asset/?id=";
 constexpr std::string_view kCookiePrefix = ".ROBLOSECURITY=";
-// Cursor pictures are small; anything larger is not one.
 constexpr std::size_t kMaxPictureBytes = 4 * 1024 * 1024;
 constexpr long kTimeoutMs = 15000;
 
@@ -60,7 +59,6 @@ std::string ReadFile(const std::filesystem::path& path) {
   return std::string(std::istreambuf_iterator<char>(in), {});
 }
 
-// The Cookie header for the asset service, or empty without a usable cookie.
 std::string CookieHeader(std::string cookie) {
   while (!cookie.empty() &&
          std::isspace(static_cast<unsigned char>(cookie.back()))) {
@@ -92,7 +90,6 @@ std::string RedirectLocation(const HttpResponse& response) {
   return {};
 }
 
-// Only Roblox's CDN may serve the picture the asset service points at.
 bool IsRobloxCdn(std::string_view url) {
   if (!ConsumePrefix(&url, "https://")) {
     return false;
@@ -101,14 +98,13 @@ bool IsRobloxCdn(std::string_view url) {
   return EndsWith(host, ".rbxcdn.com");
 }
 
-}  // namespace
+}
 
 std::string LocalCursorAssetPath(std::string_view content) {
   if (!ConsumePrefix(&content, "rbxasset://") &&
       !ConsumePrefix(&content, "!bxasset://")) {
     return {};
   }
-  // Roblox reads textures//DragCursor.png as textures/DragCursor.png.
   std::string path;
   for (const char ch : content) {
     if (ch == '?' || ch == '#') {
@@ -244,5 +240,5 @@ std::string CursorPictureSource::Download(std::uint64_t asset_id) {
                                                             : std::string();
 }
 
-}  // namespace services
-}  // namespace melon
+}
+}

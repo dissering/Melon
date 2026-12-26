@@ -26,10 +26,6 @@
  * SUCH DAMAGE.
  */
 
-// clang interprets -fno-builtin more loosely than you might expect,
-// and thinks it's okay to still substitute builtins as long as they're
-// named __aeabi_* rather than __builtin_*, which causes infinite
-// recursion if we have the fortified memcpy visible in this file.
 #undef _FORTIFY_SOURCE
 
 #include <stddef.h>
@@ -37,16 +33,7 @@
 
 extern int __cxa_atexit(void (*)(void*), void*, void*);
 
-// All of these are weak symbols to avoid multiple definition errors when
-// linking with libstdc++-v3 or compiler-rt.
 
-/* The "C++ ABI for ARM" document states that static C++ constructors,
- * which are called from the .init_array, should manually call
- * __aeabi_atexit() to register static destructors explicitly.
- *
- * Note that 'dso_handle' is the address of a magic linker-generate
- * variable from the shared object that contains the constructor/destructor
- */
 
 int __attribute__((weak))
 __aeabi_atexit_impl(void *object, void (*destructor) (void *), void *dso_handle) {
@@ -108,10 +95,6 @@ void __attribute__((weak)) __aeabi_memmove_impl2(void *dest, const void *src, si
     memmove(dest, src, n);
 }
 
-/*
- * __aeabi_memset has the order of its second and third arguments reversed.
- *  This allows __aeabi_memclr to tail-call __aeabi_memset
- */
 
 void __attribute__((weak)) __aeabi_memset8_impl(void *dest, size_t n, int c) {
     memset(dest, c, n);

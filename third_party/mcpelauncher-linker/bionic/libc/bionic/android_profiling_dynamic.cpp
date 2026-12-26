@@ -46,17 +46,11 @@
 
 #include "malloc_heapprofd.h"
 
-// This file defines the handler for the reserved signal sent by the Android
-// platform's profilers. The accompanying signal value discriminates between
-// specific requestors:
-//  0: heapprofd heap profiler.
-//  1: traced_perf perf profiler.
 static constexpr int kHeapprofdSignalValue = 0;
 static constexpr int kTracedPerfSignalValue = 1;
 
 static void HandleProfilingSignal(int, siginfo_t*, void*);
 
-// Called during dynamic libc preinit.
 __LIBC_HIDDEN__ void __libc_init_profiling_handlers() {
   struct sigaction action = {};
   action.sa_flags = SA_SIGINFO | SA_RESTART;
@@ -66,8 +60,7 @@ __LIBC_HIDDEN__ void __libc_init_profiling_handlers() {
 
 static void HandleTracedPerfSignal();
 
-static void HandleProfilingSignal(int /*signal_number*/, siginfo_t* info, void* /*ucontext*/) {
-  // Avoid clobbering errno.
+static void HandleProfilingSignal(int  , siginfo_t* info, void*  ) {
   ErrnoRestorer errno_restorer;
 
   if (info->si_code != SI_QUEUE) {
@@ -78,7 +71,6 @@ static void HandleProfilingSignal(int /*signal_number*/, siginfo_t* info, void* 
   async_safe_format_log(ANDROID_LOG_INFO, "libc", "%s: received profiling signal with si_value: %d",
                         getprogname(), signal_value);
 
-  // Proceed only if the process is considered profileable.
   bool profileable = false;
   android_mallopt(M_GET_PROCESS_PROFILEABLE, &profileable, sizeof(profileable));
   if (!profileable) {
@@ -96,11 +88,8 @@ static void HandleProfilingSignal(int /*signal_number*/, siginfo_t* info, void* 
   }
 }
 
-// Open /proc/self/{maps,mem}, connect to traced_perf, send the fds over the
-// socket. Everything happens synchronously within the signal handler. Socket
-// is made non-blocking, and we do not retry.
 static void HandleTracedPerfSignal() {
-  ScopedFd sock_fd{ socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0 /*protocol*/) };
+  ScopedFd sock_fd{ socket(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0  ) };
   if (sock_fd.get() == -1) {
     async_safe_format_log(ANDROID_LOG_ERROR, "libc", "failed to create socket: %s", strerror(errno));
     return;
@@ -127,7 +116,6 @@ static void HandleTracedPerfSignal() {
     return;
   }
 
-  // Send 1 byte with auxiliary data carrying two fds.
   int send_fds[2] = { maps_fd.get(), mem_fd.get() };
   int num_fds = 2;
   char iobuf[1] = {};
@@ -139,7 +127,7 @@ static void HandleTracedPerfSignal() {
   const auto raw_ctl_data_sz = num_fds * sizeof(int);
   const size_t control_buf_len = static_cast<size_t>(CMSG_SPACE(raw_ctl_data_sz));
   msg_hdr.msg_control = control_buf;
-  msg_hdr.msg_controllen = control_buf_len;  // used by CMSG_FIRSTHDR
+  msg_hdr.msg_controllen = control_buf_len;
   struct cmsghdr* cmsg = CMSG_FIRSTHDR(&msg_hdr);
   cmsg->cmsg_level = SOL_SOCKET;
   cmsg->cmsg_type = SCM_RIGHTS;

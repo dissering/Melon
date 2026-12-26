@@ -34,13 +34,6 @@ __FBSDID("$FreeBSD: head/lib/msun/src/s_fmaf.c 326219 2017-11-26 02:00:33Z pfg $
 #include "math.h"
 #include "math_private.h"
 
-/*
- * Fused multiply-add: Compute x * y + z with a single rounding error.
- *
- * A double has more than twice as much precision than a float, so
- * direct double-precision arithmetic suffices, except where double
- * rounding occurs.
- */
 float
 fmaf(float x, float y, float z)
 {
@@ -50,19 +43,14 @@ fmaf(float x, float y, float z)
 	xy = (double)x * y;
 	result = xy + z;
 	EXTRACT_WORDS(hr, lr, result);
-	/* Common case: The double precision result is fine. */
-	if ((lr & 0x1fffffff) != 0x10000000 ||	/* not a halfway case */
-	    (hr & 0x7ff00000) == 0x7ff00000 ||	/* NaN */
-	    result - xy == z ||			/* exact */
-	    fegetround() != FE_TONEAREST)	/* not round-to-nearest */
+	if ((lr & 0x1fffffff) != 0x10000000 ||
+	    (hr & 0x7ff00000) == 0x7ff00000 ||
+	    result - xy == z ||
+	    fegetround() != FE_TONEAREST)
 		return (result);
 
-	/*
-	 * If result is inexact, and exactly halfway between two float values,
-	 * we need to adjust the low-order bit in the direction of the error.
-	 */
 	fesetround(FE_TOWARDZERO);
-	volatile double vxy = xy;  /* XXX work around gcc CSE bug */
+	volatile double vxy = xy;
 	double adjusted_result = vxy + z;
 	fesetround(FE_TONEAREST);
 	if (result == adjusted_result)

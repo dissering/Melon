@@ -39,17 +39,12 @@
 
 extern "C" _Atomic(android_fdtrack_hook_t) __android_fdtrack_hook;
 
-// Macro to record file descriptor creation.
-// e.g.:
-//   int socket(int domain, int type, int protocol) {
-//     return FDTRACK_CREATE_NAME("socket", __socket(domain, type, protocol));
-//   }
 #define FDTRACK_CREATE_NAME(name, fd_value)                       \
   ({                                                              \
     int __fd = (fd_value);                                        \
     if (__fd != -1 && __predict_false(__android_fdtrack_hook)) {  \
       bionic_tls& tls = __get_bionic_tls();                       \
-      /* fdtrack_disabled is only true during reentrant calls. */ \
+       \
       if (!__predict_false(tls.fdtrack_disabled)) {               \
         ErrnoRestorer r;                                          \
         tls.fdtrack_disabled = true;                              \
@@ -64,15 +59,8 @@ extern "C" _Atomic(android_fdtrack_hook_t) __android_fdtrack_hook;
     __fd;                                                         \
   })
 
-// Macro to record file descriptor creation, with the current function's name.
-// e.g.:
-//   int socket(int domain, int type, int protocol) {
-//     return FDTRACK_CREATE_NAME(__socket(domain, type, protocol));
-//   }
 #define FDTRACK_CREATE(fd_value) FDTRACK_CREATE_NAME(__func__, (fd_value))
 
-// Macro to record file descriptor closure.
-// Note that this does not actually close the file descriptor.
 #define FDTRACK_CLOSE(fd_value)                                  \
   ({                                                             \
     int __fd = (fd_value);                                       \

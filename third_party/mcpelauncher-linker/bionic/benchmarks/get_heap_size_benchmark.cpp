@@ -14,8 +14,6 @@
  * limitations under the License.
  */
 
-// This measures the time required to compute two different native heap size metrics that
-// we might use to guide GC triggering.
 
 #include <atomic>
 #include <err.h>
@@ -45,7 +43,6 @@ static void* thread_func(void* arg) {
 static void BM_mallinfo(benchmark::State& state) {
   pthread_t t[NTHREADS];
   void* object[NTHREADS];
-  // Create threads to populate thread-local arenas, if any.
   thread_count = 0;
   for (int i = 0; i < 5; i++) {
     int res = pthread_create(t + i, NULL, thread_func, object + i);
@@ -79,7 +76,7 @@ static void BM_read_statm(benchmark::State& state) {
     errx(1, "ERROR: Open failed");
   }
   for (auto _ : state) {
-    off_t result = lseek(statm_fd, 0 /* offset */, SEEK_SET);
+    off_t result = lseek(statm_fd, 0  , SEEK_SET);
     if (result == (off_t) -1) {
       errx(1, "ERROR: lseek to beginning failed");
     }
@@ -87,8 +84,6 @@ static void BM_read_statm(benchmark::State& state) {
     if (nread < 13 || nread > 50) {
       errx(1, "ERROR: Implausible read result; result = %zd", nread);
     }
-    // We should really add the parsing overhead for the result; but that should be < 100 nsecs
-    // if we tweak it enough.
   }
   if (close(statm_fd) == -1) {
     errx(1, "ERROR: Close failed");

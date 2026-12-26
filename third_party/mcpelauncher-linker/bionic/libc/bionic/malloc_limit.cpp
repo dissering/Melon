@@ -56,7 +56,6 @@ static void* LimitPvalloc(size_t bytes);
 static void* LimitValloc(size_t bytes);
 #endif
 
-// Pass through functions.
 static size_t LimitUsableSize(const void* mem);
 static struct mallinfo LimitMallinfo();
 static int LimitIterate(uintptr_t base, size_t size, void (*callback)(uintptr_t, size_t, void*), void* arg);
@@ -195,11 +194,9 @@ static void* LimitAlignedAlloc(size_t alignment, size_t size) {
 static void* LimitRealloc(void* old_mem, size_t bytes) {
   size_t old_usable_size = LimitUsableSize(old_mem);
   void* new_ptr;
-  // Need to check the size only if the allocation will increase in size.
   if (bytes > old_usable_size && !CheckLimit(bytes - old_usable_size)) {
     warning_log("malloc_limit: realloc(%p, %zu) exceeds limit %" PRId64, old_mem, bytes,
                 gAllocLimit);
-    // Free the old pointer.
     LimitFree(old_mem);
     return nullptr;
   }
@@ -212,13 +209,11 @@ static void* LimitRealloc(void* old_mem, size_t bytes) {
   }
 
   if (__predict_false(new_ptr == nullptr)) {
-    // This acts as if the pointer was freed.
     atomic_fetch_sub(&gAllocated, old_usable_size);
     return nullptr;
   }
 
   size_t new_usable_size = LimitUsableSize(new_ptr);
-  // Assumes that most allocations increase in size, rather than shrink.
   if (__predict_false(old_usable_size > new_usable_size)) {
     atomic_fetch_sub(&gAllocated, old_usable_size - new_usable_size);
   } else {
@@ -255,8 +250,6 @@ static void* LimitValloc(size_t bytes) {
 
 #if defined(LIBC_STATIC)
 static bool EnableLimitDispatchTable() {
-  // This is the only valid way to modify the dispatch tables for a
-  // static executable so no locks are necessary.
   __libc_globals.mutate([](libc_globals* globals) {
     atomic_store(&globals->current_dispatch_table, &__limit_dispatch);
   });
@@ -265,14 +258,6 @@ static bool EnableLimitDispatchTable() {
 #else
 static bool EnableLimitDispatchTable() {
   pthread_mutex_lock(&gGlobalsMutateLock);
-  // All other code that calls mutate will grab the gGlobalsMutateLock.
-  // However, there is one case where the lock cannot be acquired, in the
-  // signal handler that enables heapprofd. In order to avoid having two
-  // threads calling mutate at the same time, use an atomic variable to
-  // verify that only this function or the signal handler are calling mutate.
-  // If this function is called at the same time as the signal handler is
-  // being called, allow a short period for the signal handler to complete
-  // before failing.
   bool enabled = false;
   size_t num_tries = 20;
   while (true) {
@@ -307,7 +292,6 @@ bool LimitEnable(void* arg, size_t arg_size) {
 
   static _Atomic bool limit_enabled;
   if (atomic_exchange(&limit_enabled, true)) {
-    // The limit can only be enabled once.
     error_log("malloc_limit: The allocation limit has already been set, it can only be set once.");
     return false;
   }

@@ -15,4 +15,4 @@ JniMethod LookupJniMethod(std::string_view name) {
   return it == kMethods->end() ? JniMethod::kUnknown : it->second;
 }
 
-}  // namespace jnivm::internal
+}

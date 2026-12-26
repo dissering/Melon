@@ -1,4 +1,3 @@
-// TODO: use NonZero<char> in Rust 1.89+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct NonZeroChar(char);
 

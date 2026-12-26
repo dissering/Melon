@@ -30,10 +30,6 @@ struct WindowSurfaceEvent {
   WindowSurfaceSnapshot surface;
 };
 
-// Converts observed host-window facts into Android-style surface lifetimes.
-// Positive-size changes on the same native handle keep the generation. A new
-// generation is created only after an observed handle replacement or a real
-// handle loss followed by restoration.
 class WindowSurfaceLifecycle final {
  public:
   Status Activate(uintptr_t native_window, uint32_t width, uint32_t height,
@@ -41,14 +37,7 @@ class WindowSurfaceLifecycle final {
   void Deactivate();
   Status Observe(uintptr_t native_window, uint32_t width, uint32_t height,
                  float dpi_scale = 1.0f);
-  // Queues an authoritative same-generation Changed event. This is used when
-  // a compositor changes presentation state (for example entering fullscreen)
-  // without changing the final native handle or pixel extent.
   Status Refresh();
-  // Replays the Android surface-destruction contract around the current host
-  // window. Vulkan uses this after a real WSI out-of-date result because a
-  // same-generation Changed event can be ignored by the guest once its
-  // swapchain has retained an obsolete compositor surface.
   Status Recreate();
   bool Poll(WindowSurfaceEvent* event);
   WindowSurfaceSnapshot Snapshot() const;
@@ -66,7 +55,7 @@ class WindowSurfaceLifecycle final {
   bool active_ = false;
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_WINDOW_SURFACE_LIFECYCLE_H_
+#endif

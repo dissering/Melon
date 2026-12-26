@@ -47,15 +47,12 @@ constexpr uint64_t BACKTRACE_FULL = 0x400;
 constexpr uint64_t ABORT_ON_ERROR = 0x800;
 constexpr uint64_t VERBOSE = 0x1000;
 
-// In order to guarantee posix compliance, set the minimum alignment
-// to 8 bytes for 32 bit systems and 16 bytes for 64 bit systems.
 #if defined(__LP64__)
 constexpr size_t MINIMUM_ALIGNMENT_BYTES = 16;
 #else
 constexpr size_t MINIMUM_ALIGNMENT_BYTES = 8;
 #endif
 
-// If one or more of these options is set, then a special header is needed.
 constexpr uint64_t HEADER_OPTIONS = FRONT_GUARD | REAR_GUARD;
 
 class Config {

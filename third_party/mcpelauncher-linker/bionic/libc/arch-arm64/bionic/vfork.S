@@ -30,13 +30,11 @@
 #include <private/bionic_asm.h>
 #include <asm/signal.h>
 
-// Must match the defines in linux/sched.h
 #define CLONE_VM 0x00000100
 #define CLONE_VFORK 0x00004000
 
 ENTRY(vfork)
 __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(vfork)
-    // __get_tls()[TLS_SLOT_THREAD_ID]->cached_pid_ = 0
     mrs     x0, tpidr_el0
     ldr     x0, [x0, #(TLS_SLOT_THREAD_ID * 8)]
     str     wzr, [x0, #20]
@@ -57,8 +55,6 @@ __BIONIC_WEAK_ASM_FOR_NATIVE_BRIDGE(vfork)
 #if __has_feature(hwaddress_sanitizer)
     cbz x0, .L_exit
 
-    // Clean up stack shadow in the parent process.
-    // https://github.com/google/sanitizers/issues/925
     stp x0, x30, [sp, #-16]!
     .cfi_adjust_cfa_offset 16
     .cfi_rel_offset x0, 0

@@ -8,7 +8,6 @@ use crate::token;
 use alloc::vec::Vec;
 
 ast_struct! {
-    /// Data structure sent to a `proc_macro_derive` macro.
     #[cfg_attr(docsrs, doc(cfg(feature = "derive")))]
     pub struct DeriveInput {
         pub attrs: Vec<Attribute>,
@@ -20,13 +19,6 @@ ast_struct! {
 }
 
 ast_enum! {
-    /// The storage of a struct, enum or union data structure.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[cfg_attr(docsrs, doc(cfg(feature = "derive")))]
     pub enum Data {
         Struct(DataStruct),
@@ -36,7 +28,6 @@ ast_enum! {
 }
 
 ast_struct! {
-    /// A struct input to a `proc_macro_derive` macro.
     #[cfg_attr(docsrs, doc(cfg(feature = "derive")))]
     pub struct DataStruct {
         pub struct_token: Token![struct],
@@ -46,7 +37,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An enum input to a `proc_macro_derive` macro.
     #[cfg_attr(docsrs, doc(cfg(feature = "derive")))]
     pub struct DataEnum {
         pub enum_token: Token![enum],
@@ -56,7 +46,6 @@ ast_struct! {
 }
 
 ast_struct! {
-    /// An untagged union input to a `proc_macro_derive` macro.
     #[cfg_attr(docsrs, doc(cfg(feature = "derive")))]
     pub struct DataUnion {
         pub union_token: Token![union],

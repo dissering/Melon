@@ -105,4 +105,4 @@ int login_tty(int __fd) __INTRODUCED_IN(23);
 
 __END_DECLS
 
-#endif /* _UTMP_H_ */
+#endif

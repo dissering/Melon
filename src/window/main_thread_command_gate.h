@@ -12,9 +12,6 @@ namespace window {
 
 using MainThreadCommandCallback = bool (*)(void* context);
 
-// Synchronously invokes one registered command-drain callback from the SDL
-// event owner. The atomic fast path avoids taking a mutex when no callback is
-// installed. Clear waits for callbacks that already crossed that fast path.
 class MainThreadCommandGate final {
  public:
   void Activate() {
@@ -96,7 +93,7 @@ class MainThreadCommandGate final {
   bool active_ = false;
 };
 
-}  // namespace window
-}  // namespace melon
+}
+}
 
-#endif  // MELON_WINDOW_MAIN_THREAD_COMMAND_GATE_H_
+#endif

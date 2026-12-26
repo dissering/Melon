@@ -1,4 +1,3 @@
-/*	$NetBSD: sethostent.c,v 1.20 2014/03/17 13:24:23 christos Exp $	*/
 
 /*
  * Copyright (c) 1985, 1993
@@ -37,7 +36,7 @@ static char rcsid[] = "Id: sethostent.c,v 8.5 1996/09/28 06:51:07 vixie Exp ";
 #else
 __RCSID("$NetBSD: sethostent.c,v 1.20 2014/03/17 13:24:23 christos Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 
 #include "namespace.h"
 #include <sys/param.h>
@@ -65,7 +64,6 @@ void	res_close(void);
 static struct hostent *_hf_gethtbyname2(const char *, int, struct getnamaddr *);
 
 void
-/*ARGSUSED*/
 sethostent(int stayopen)
 {
 	res_static rs = __res_get_static();
@@ -97,7 +95,6 @@ endhostent_r(FILE **hf)
 	}
 }
 
-/*ARGSUSED*/
 int
 _hf_gethtbyname(void *rv, void *cb_data, va_list ap)
 {
@@ -109,7 +106,7 @@ _hf_gethtbyname(void *rv, void *cb_data, va_list ap)
 	_DIAGASSERT(rv != NULL);
 
 	name = va_arg(ap, char *);
-	/* NOSTRICT skip string len */(void)va_arg(ap, int);
+	(void)va_arg(ap, int);
 	af = va_arg(ap, int);
 
 #if 0
@@ -130,7 +127,7 @@ _hf_gethtbyname(void *rv, void *cb_data, va_list ap)
 #endif
 	if (hp == NULL) {
 		if (*info->he == NETDB_INTERNAL && errno == ENOSPC) {
-			return NS_UNAVAIL; // glibc compatibility.
+			return NS_UNAVAIL;
 		}
 		*info->he = HOST_NOT_FOUND;
 		return NS_NOTFOUND;
@@ -163,10 +160,10 @@ _hf_gethtbyname2(const char *name, int af, struct getnamaddr *info)
 		return NULL;
 	}
 
-	anum = 0;		/* XXX: gcc */
-	hent.h_name = NULL;	/* XXX: gcc */
-	hent.h_addrtype = 0;	/* XXX: gcc */
-	hent.h_length = 0;	/* XXX: gcc */
+	anum = 0;
+	hent.h_name = NULL;
+	hent.h_addrtype = 0;
+	hent.h_length = 0;
 
 	for (num = 0; num < MAXADDRS;) {
 		info->hp->h_addrtype = af;
@@ -176,7 +173,7 @@ _hf_gethtbyname2(const char *name, int af, struct getnamaddr *info)
 		    info->he);
 		if (hp == NULL) {
 			if (*info->he == NETDB_INTERNAL && errno == ENOSPC) {
-				goto nospc; // glibc compatibility.
+				goto nospc;
 			}
 			break;
 		}
@@ -249,7 +246,6 @@ nospc:
 	return NULL;
 }
 
-/*ARGSUSED*/
 int
 _hf_gethtbyaddr(void *rv, void *cb_data, va_list ap)
 {
@@ -277,7 +273,7 @@ _hf_gethtbyaddr(void *rv, void *cb_data, va_list ap)
 	endhostent_r(&hf);
 
 	if (hp == NULL) {
-		if (errno == ENOSPC) return NS_UNAVAIL; // glibc compatibility.
+		if (errno == ENOSPC) return NS_UNAVAIL;
 		*info->he = HOST_NOT_FOUND;
 		return NS_NOTFOUND;
 	}

@@ -22,15 +22,11 @@ namespace runtime {
 struct PayloadUpdatePreflightResult {
   bool attempted = false;
   std::string error;
-  // Last failure the updater reported on its own stderr. Empty when the
-  // updater never ran or never explained itself.
   std::string details;
 
   explicit operator bool() const { return error.empty(); }
 };
 
-// Startup keeps a runnable Roblox unless `install_waiting`, set when Roblox
-// refuses the installed build.
 PayloadUpdatePreflightResult RunPayloadUpdatePreflight(
     const Environment& environment, const RuntimePaths& paths,
     bool force_run_latest = false, bool install_waiting = false);
@@ -40,34 +36,24 @@ struct LatestRoblox {
   std::uint64_t version_code = 0;
 };
 
-// MELON_SKIP_UPDATE_CHECK, or a Roblox of the user's own.
 bool RobloxUpdateChecksOff(const Environment& environment);
 
-// Asks the mirror for its newest Roblox. Downloads nothing and takes no update
-// lock. Empty on failure, or when update checks are off.
 LatestRoblox CheckLatestRoblox(const Environment& environment,
                                const RuntimePaths& paths);
 
-// Home's Update: checks, downloads, installs and tests the newest Roblox.
 PayloadUpdatePreflightResult RunRobloxUpdate(const Environment& environment,
                                              const RuntimePaths& paths);
 
-// Turns the updater's failure into dialog text: its FAQ hint as a sentence
-// first, then the underlying error without the updater's internal prefixes.
 std::string DescribeUpdateFailure(std::string_view details);
 
-// Roblox's answer to whether an app version is current: "Required",
-// "Recommended" or "None". Empty when the reply has no answer.
 std::string ReadRobloxUpgradeAction(const nlohmann::json& reply);
 
-// Asks clientsettings.roblox.com, which needs no sign-in. Empty on failure.
 std::string QueryRobloxUpgradeAction(const std::string& version_name,
                                      const std::atomic<bool>* cancel);
 
 using UpgradeActionQuery = std::function<std::string(
     const std::string& version_name, const std::atomic<bool>* cancel)>;
 
-// The installed Roblox version, e.g. "2.746.123"; empty when none is.
 std::string ActiveVersionName(const RuntimePaths& paths);
 
 struct MelonUpdateNeed {
@@ -76,8 +62,6 @@ struct MelonUpdateNeed {
   std::string newest_roblox;
 };
 
-// Required when this build rejected the newest Roblox and Roblox refuses the
-// installed one. Roblox is asked only when such a rejection is on record.
 MelonUpdateNeed AssessMelonUpdateNeed(const RuntimePaths& paths,
                                             std::string_view runtime_build_id,
                                             const UpgradeActionQuery& ask_roblox);
@@ -94,23 +78,18 @@ struct MelonUpdaterStatus {
   std::string note;
 };
 
-// kCached asks GitHub only when the last answer is 6 hours old; kOffline
-// never asks; kForce always does.
 enum class MelonCheck { kCached, kOffline, kForce };
 
 MelonUpdaterStatus ReadMelonUpdaterStatus(const Environment& environment,
                                                 const RuntimePaths& paths,
                                                 MelonCheck check);
 
-// `melon_updater melon install` behind the update progress window.
 PayloadUpdatePreflightResult RunMelonInstall(const Environment& environment,
                                                 const RuntimePaths& paths);
 
 class BackgroundPayloadUpdate final {
  public:
   ~BackgroundPayloadUpdate();
-  // When `ask_roblox` says the active version needs an update, the first
-  // check runs right away instead of after the startup delay.
   void Start(const Environment& environment, const RuntimePaths& paths,
              std::chrono::milliseconds interval = std::chrono::minutes(30),
              UpgradeActionQuery ask_roblox = {});
@@ -125,7 +104,7 @@ class BackgroundPayloadUpdate final {
   int child_ = -1;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_PAYLOAD_UPDATE_PREFLIGHT_H_
+#endif

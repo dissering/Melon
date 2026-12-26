@@ -1,4 +1,3 @@
-/*	$OpenBSD: strstr.c,v 1.8 2018/04/30 07:44:56 denis Exp $ */
 
 /*
  * Copyright (c) 2005-2014 Rich Felker
@@ -63,10 +62,6 @@ fourbyte_strstr(const unsigned char *h, const unsigned char *n)
 #define BITOP(a,b,op) \
  ((a)[(size_t)(b)/(8*sizeof *(a))] op (size_t)1<<((size_t)(b)%(8*sizeof *(a))))
 
-/*
- * Maxime Crochemore and Dominique Perrin, Two-way string-matching,
- * Journal of the ACM, 38(3):651-675, July 1991.
- */
 static char *
 twoway_strstr(const unsigned char *h, const unsigned char *n)
 {
@@ -75,12 +70,10 @@ twoway_strstr(const unsigned char *h, const unsigned char *n)
 	size_t byteset[32 / sizeof(size_t)] = { 0 };
 	size_t shift[256];
 
-	/* Computing length of needle and fill shift table */
 	for (l=0; n[l] && h[l]; l++)
 		BITOP(byteset, n[l], |=), shift[n[l]] = l+1;
-	if (n[l]) return 0; /* hit the end of h */
+	if (n[l]) return 0;
 
-	/* Compute maximal suffix */
 	ip = -1; jp = 0; k = p = 1;
 	while (jp+k<l) {
 		if (n[ip+k] == n[jp+k]) {
@@ -100,7 +93,6 @@ twoway_strstr(const unsigned char *h, const unsigned char *n)
 	ms = ip;
 	p0 = p;
 
-	/* And with the opposite comparison */
 	ip = -1; jp = 0; k = p = 1;
 	while (jp+k<l) {
 		if (n[ip+k] == n[jp+k]) {
@@ -120,21 +112,16 @@ twoway_strstr(const unsigned char *h, const unsigned char *n)
 	if (ip+1 > ms+1) ms = ip;
 	else p = p0;
 
-	/* Periodic needle? */
 	if (memcmp(n, n+p, ms+1)) {
 		mem0 = 0;
 		p = MAX(ms, l-ms-1) + 1;
 	} else mem0 = l-p;
 	mem = 0;
 
-	/* Initialize incremental end-of-haystack pointer */
 	z = h;
 
-	/* Search loop */
 	for (;;) {
-		/* Update incremental end-of-haystack pointer */
 		if (z-h < l) {
-			/* Fast estimate for MIN(l,63) */
 			size_t grow = l | 63;
 			const unsigned char *z2 = memchr(z, 0, grow);
 			if (z2) {
@@ -143,7 +130,6 @@ twoway_strstr(const unsigned char *h, const unsigned char *n)
 			} else z += grow;
 		}
 
-		/* Check last byte first; advance by shift on mismatch */
 		if (BITOP(byteset, h[l-1], &)) {
 			k = l-shift[h[l-1]];
 #ifdef DEBUG
@@ -161,14 +147,12 @@ twoway_strstr(const unsigned char *h, const unsigned char *n)
 			continue;
 		}
 
-		/* Compare right half */
 		for (k=MAX(ms+1,mem); n[k] && n[k] == h[k]; k++);
 		if (n[k]) {
 			h += k-ms;
 			mem = 0;
 			continue;
 		}
-		/* Compare left half */
 		for (k=ms+1; k>mem && n[k-1] == h[k-1]; k--);
 		if (k <= mem) return (char *)h;
 		h += p;
@@ -179,10 +163,8 @@ twoway_strstr(const unsigned char *h, const unsigned char *n)
 char *
 strstr(const char *h, const char *n)
 {
-	/* Return immediately on empty needle */
 	if (!n[0]) return (char *)h;
 
-	/* Use faster algorithms for short needles */
 	h = strchr(h, *n);
 	if (!h || !n[1]) return (char *)h;
 	if (!h[1]) return 0;

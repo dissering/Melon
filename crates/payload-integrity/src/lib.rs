@@ -1,11 +1,3 @@
-//! Payload integrity: SHA-256 file/text/tree hashing and prepared
-//! payload layout/metadata validation. Rust port of
-//! src/update/payload_integrity.cc (VerifyPreparedPayload orchestration
-//! and its digest-record cache stay in the C++ wrapper). Error strings
-//! match the C++ exactly. Notes: the C++ FileDigest could be invalid if
-//! OpenSSL init failed; the Rust hasher is always valid. Asset-tree
-//! hashing is sequential here (the C++ parallelizes per-file hashing;
-//! results are identical, and the first error in sorted order wins).
 
 use sha2::{Digest, Sha256};
 use std::ffi::{CStr, CString};
@@ -46,7 +38,6 @@ fn format_hex(data: &[u8], max_chars: usize) -> String {
     hex
 }
 
-// ------------------------------------------------------------- digest --
 
 pub struct FileDigest {
     hasher: Sha256,
@@ -110,10 +101,8 @@ pub fn hash_regular_file(path: &Path) -> Result<String, String> {
     Ok(format_hex(&hasher.finalize(), 0))
 }
 
-// ----------------------------------------------------------- asset tree --
 
 fn collect_tree_files(root: &Path) -> Result<Vec<(PathBuf, Vec<u8>)>, String> {
-    // Returns (absolute path, relative generic bytes) per regular file.
     let mut files = Vec::new();
     fn walk(dir: &Path, prefix: &[u8], files: &mut Vec<(PathBuf, Vec<u8>)>) -> Result<(), String> {
         let entries = match std::fs::read_dir(dir) {
@@ -176,7 +165,6 @@ pub fn hash_asset_tree(root: &Path) -> Result<(String, u64), String> {
     Ok((format_hex(&tree.finalize(), 0), files.len() as u64))
 }
 
-// ------------------------------------------------------------- inspect --
 
 fn read_metadata(path: &Path) -> Result<String, String> {
     let mut opts = std::fs::OpenOptions::new();
@@ -347,7 +335,6 @@ pub fn inspect_prepared_payload(
     result
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -507,7 +494,6 @@ mod tests {
             hash_text(b"abc", 64),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
-        // Truncation mirrors FormatHex, including mid-byte stops.
         assert_eq!(hash_text(b"abc", 40), "ba7816bf8f01cfea414140de5dae2223b00361a3");
         assert_eq!(hash_text(b"abc", 7), "ba7816b");
         assert_eq!(hash_text(b"abc", 0).len(), 64);
@@ -536,7 +522,6 @@ mod tests {
             hash_regular_file(&dir).unwrap_err(),
             format!("hash input is not a regular file: {}", dir.display())
         );
-        // Symlink: NOFOLLOW open fails.
         let link = dir.join("link.bin");
         std::os::unix::fs::symlink(&f, &link).unwrap();
         assert_eq!(
@@ -568,16 +553,13 @@ mod tests {
         let (hex, count) = hash_asset_tree(&assets).unwrap();
         assert_eq!(count, 2);
         assert_eq!(hex, expected_tree(&[("a.txt", b"alpha"), ("sub/b.txt", b"beta")]));
-        // Empty tree hashes the empty stream.
         let empty = dir.join("empty");
         std::fs::create_dir_all(&empty).unwrap();
         let (hex, count) = hash_asset_tree(&empty).unwrap();
         assert_eq!(count, 0);
         assert_eq!(hex, hash_text(b"", 64));
-        // Symlink inside the tree is rejected.
         std::os::unix::fs::symlink(assets.join("a.txt"), assets.join("link")).unwrap();
         assert_eq!(hash_asset_tree(&assets).unwrap_err(), "asset tree contains a symbolic link");
-        // Symlinked root is not a real directory.
         let rootlink = dir.join("rootlink");
         std::os::unix::fs::symlink(&empty, &rootlink).unwrap();
         assert_eq!(hash_asset_tree(&rootlink).unwrap_err(), "asset root is not a real directory");
@@ -611,7 +593,6 @@ mod tests {
         assert_eq!(r.payload_id, format!("25104-{}", "a".repeat(40)));
         assert_eq!(r.metadata.version_code, 25104);
         assert_eq!(r.metadata.asset_file_count, 3);
-        // Webrtc variant.
         let mut meta = valid_metadata();
         meta = meta.replace(
             &format!("\"{SPLIT_KEY}\":\"{}\"", "b".repeat(64)),
@@ -627,23 +608,17 @@ mod tests {
     #[test]
     fn inspect_errors() {
         let dir = temp_root("inspect-err");
-        // Missing everything: root exists but files do not.
         let r = inspect_prepared_payload(&dir, SPLIT_FILE, SPLIT_KEY);
         assert_eq!(r.error, "payload is missing regular file: libroblox.so");
         let payload = make_payload(&dir, &valid_metadata());
-        // Bad schema version.
         std::fs::write(payload.join("roblox_payload.json"), valid_metadata().replace("\"schema_version\":1", "\"schema_version\":2")).unwrap();
         assert_eq!(inspect_prepared_payload(&payload, SPLIT_FILE, SPLIT_KEY).error, "payload metadata schema is invalid");
-        // Uppercase build id fails LowerHex identity validation.
         std::fs::write(payload.join("roblox_payload.json"), valid_metadata().replace(&"a".repeat(40), &"A".repeat(40))).unwrap();
         assert_eq!(inspect_prepared_payload(&payload, SPLIT_FILE, SPLIT_KEY).error, "payload metadata identity or hashes are invalid");
-        // Wrong package.
         std::fs::write(payload.join("roblox_payload.json"), valid_metadata().replace("com.roblox.client", "com.evil.client")).unwrap();
         assert_eq!(inspect_prepared_payload(&payload, SPLIT_FILE, SPLIT_KEY).error, "payload metadata identity or hashes are invalid");
-        // Bad file_count type.
         std::fs::write(payload.join("roblox_payload.json"), valid_metadata().replace("\"file_count\":3", "\"file_count\":\"3\"")).unwrap();
         assert_eq!(inspect_prepared_payload(&payload, SPLIT_FILE, SPLIT_KEY).error, "payload metadata asset count is invalid");
-        // Webrtc hash present but file missing.
         let mut meta = valid_metadata();
         meta = meta.replace(
             &format!("\"{SPLIT_KEY}\":\"{}\"", "b".repeat(64)),

@@ -58,4 +58,4 @@ void __bionic_bzero(void* const b __pass_object_size0, size_t len)
     __builtin_memset(b, 0, len);
 }
 
-#endif /* defined(__BIONIC_FORTIFY) */
+#endif

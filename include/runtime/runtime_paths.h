@@ -70,16 +70,12 @@ class RuntimePaths {
   const std::filesystem::path& asset_overlay_dir() const {
     return asset_overlay_dir_;
   }
-  // Replacement texture PNGs: MELON_TEXTURE_OVERRIDE_DIR, or
-  // <config>/textures.
   const std::filesystem::path& texture_override_dir() const {
     return texture_override_dir_;
   }
-  // The font picked in Settings, the only file in the folder.
   std::filesystem::path custom_font_dir() const {
     return data_root_ / "custom_font";
   }
-  // Rebuilt at each start from custom_font_dir() and Roblox's fonts.
   std::filesystem::path custom_font_overlay_dir() const {
     return data_root_ / "custom_font_overlay";
   }
@@ -119,25 +115,18 @@ class RuntimePaths {
   bool use_real_sober_paths_ = false;
 };
 
-// Publishes the XDG-backed host paths consumed by the transitional Bionic
-// filesystem shim. Existing non-empty overrides remain authoritative.
 bool ExportRuntimePathEnvironment(const RuntimePaths& paths,
                                   std::string* error = nullptr);
 
-// Publishes the managed payload under the guest's rbx_bin paths.
 bool PrepareManagedPayloadWorkingDirectory(const RuntimePaths& paths,
                                            const ActivePayloadPaths& active,
                                            std::string* error = nullptr);
 
-// Keeps an explicit research libroblox.so override paired with the assets
-// extracted from the same payload. Relative library paths are resolved against
-// the runtime working directory so downstream policy files always receive an
-// absolute path.
 std::filesystem::path ResolveAdjacentRobloxAssetPath(
     const std::filesystem::path& roblox_library,
     const std::filesystem::path& working_directory);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_RUNTIME_PATHS_H_
+#endif

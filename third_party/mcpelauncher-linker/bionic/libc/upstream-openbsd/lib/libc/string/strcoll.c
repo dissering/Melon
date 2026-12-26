@@ -1,4 +1,3 @@
-/*	$OpenBSD: strcoll.c,v 1.6 2015/08/31 02:53:57 guenther Exp $ */
 /*-
  * Copyright (c) 1990 The Regents of the University of California.
  * All rights reserved.
@@ -33,13 +32,9 @@
 
 #include <string.h>
 
-/*
- * Compare strings according to LC_COLLATE category of current locale.
- */
 int
 strcoll(const char *s1, const char *s2)
 {
-	/* LC_COLLATE is unimplemented, hence always "C" */
 	return (strcmp(s1, s2));
 }
 DEF_STRONG(strcoll);

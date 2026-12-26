@@ -42,15 +42,11 @@ const uint32_t kSmallObjectAllocatorsCount = kSmallObjectMaxSizeLog2 - kSmallObj
 
 class BionicSmallObjectAllocator;
 
-// This structure is placed at the beginning of each addressable page
-// and has all information we need to find the corresponding memory allocator.
 struct page_info {
   char signature[4];
   uint32_t type;
   union {
-    // we use allocated_size for large objects allocator
     size_t allocated_size;
-    // and allocator_addr for small ones.
     BionicSmallObjectAllocator* allocator_addr;
   };
 };
@@ -60,22 +56,14 @@ struct small_object_block_record {
   size_t free_blocks_cnt;
 };
 
-// This structure is placed at the beginning of each page managed by
-// BionicSmallObjectAllocator.  Note that a page_info struct is expected at the
-// beginning of each page as well, and therefore this structure contains a
-// page_info as its *first* field.
 struct small_object_page_info {
-  page_info info;  // Must be the first field.
+  page_info info;
 
-  // Doubly linked list for traversing all pages allocated by a
-  // BionicSmallObjectAllocator.
   small_object_page_info* next_page;
   small_object_page_info* prev_page;
 
-  // Linked list containing all free blocks in this page.
   small_object_block_record* free_block_list;
 
-  // Free blocks counter.
   size_t free_blocks_cnt;
 };
 
@@ -107,7 +95,6 @@ class BionicAllocator {
   void* alloc(size_t size);
   void* memalign(size_t align, size_t size);
 
-  // Note that this implementation of realloc never shrinks allocation
   void* realloc(void* ptr, size_t size);
   void free(void* ptr);
  private:

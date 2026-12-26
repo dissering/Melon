@@ -40,7 +40,7 @@ static void termios_h() {
   STRUCT_MEMBER(struct termios, tcflag_t, c_oflag);
   STRUCT_MEMBER(struct termios, tcflag_t, c_cflag);
   STRUCT_MEMBER(struct termios, tcflag_t, c_lflag);
-  STRUCT_MEMBER_ARRAY(struct termios, cc_t/*[]*/, c_cc);
+  STRUCT_MEMBER_ARRAY(struct termios, cc_t , c_cc);
 
   MACRO(NCCS);
 

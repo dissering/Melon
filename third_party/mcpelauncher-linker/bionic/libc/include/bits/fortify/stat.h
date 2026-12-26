@@ -35,7 +35,6 @@ mode_t __umask_real(mode_t mode) __RENAME(umask);
 
 #if defined(__BIONIC_FORTIFY)
 
-/* Abuse enable_if to make this an overload of umask. */
 __BIONIC_FORTIFY_INLINE
 mode_t umask(mode_t mode)
     __overloadable
@@ -48,4 +47,4 @@ mode_t umask(mode_t mode)
 #endif
 }
 
-#endif /* defined(__BIONIC_FORTIFY) */
+#endif

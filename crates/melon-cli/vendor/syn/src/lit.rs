@@ -21,76 +21,53 @@ use proc_macro2::{Ident, Literal, Span};
 use proc_macro2::{TokenStream, TokenTree};
 
 ast_enum_of_structs! {
-    /// A Rust literal such as a string or integer or boolean.
-    ///
-    /// # Syntax tree enum
-    ///
-    /// This type is a [syntax tree enum].
-    ///
-    /// [syntax tree enum]: crate::expr::Expr#syntax-tree-enums
     #[non_exhaustive]
     pub enum Lit {
-        /// A UTF-8 string literal: `"foo"`.
         Str(LitStr),
 
-        /// A byte string literal: `b"foo"`.
         ByteStr(LitByteStr),
 
-        /// A nul-terminated C-string literal: `c"foo"`.
         CStr(LitCStr),
 
-        /// A byte literal: `b'f'`.
         Byte(LitByte),
 
-        /// A character literal: `'a'`.
         Char(LitChar),
 
-        /// An integer literal: `1` or `1u16`.
         Int(LitInt),
 
-        /// A floating point literal: `1f64` or `1.0e10f64`.
-        ///
-        /// Must be finite. May not be infinite or NaN.
         Float(LitFloat),
 
-        /// A boolean literal: `true` or `false`.
         Bool(LitBool),
 
-        /// A raw token literal not interpreted by Syn.
         Verbatim(Literal),
     }
 }
 
 ast_struct! {
-    /// A UTF-8 string literal: `"foo"`.
     pub struct LitStr {
         repr: Box<LitRepr>,
     }
 }
 
 ast_struct! {
-    /// A byte string literal: `b"foo"`.
     pub struct LitByteStr {
         repr: Box<LitRepr>,
     }
 }
 
 ast_struct! {
-    /// A nul-terminated C-string literal: `c"foo"`.
     pub struct LitCStr {
         repr: Box<LitRepr>,
     }
 }
 
 ast_struct! {
-    /// A byte literal: `b'f'`.
     pub struct LitByte {
         repr: Box<LitRepr>,
     }
 }
 
 ast_struct! {
-    /// A character literal: `'a'`.
     pub struct LitChar {
         repr: Box<LitRepr>,
     }
@@ -102,7 +79,6 @@ struct LitRepr {
 }
 
 ast_struct! {
-    /// An integer literal: `1` or `1u16`.
     pub struct LitInt {
         repr: Box<LitIntRepr>,
     }
@@ -115,9 +91,6 @@ struct LitIntRepr {
 }
 
 ast_struct! {
-    /// A floating point literal: `1f64` or `1.0e10f64`.
-    ///
-    /// Must be finite. May not be infinite or NaN.
     pub struct LitFloat {
         repr: Box<LitFloatRepr>,
     }
@@ -130,7 +103,6 @@ struct LitFloatRepr {
 }
 
 ast_struct! {
-    /// A boolean literal: `true` or `false`.
     pub struct LitBool {
         pub value: bool,
         pub span: Span,
@@ -155,73 +127,17 @@ impl LitStr {
         String::from(value)
     }
 
-    /// Parse a syntax tree node from the content of this string literal.
-    ///
-    /// All spans in the syntax tree will point to the span of this `LitStr`.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// use syn::{Attribute, Error, Expr, Lit, Meta, Path, Result};
-    ///
-    /// // Parses the path from an attribute that looks like:
-    /// //
-    /// //     #[path = "a::b::c"]
-    /// //
-    /// // or returns `None` if the input is some other attribute.
-    /// fn get_path(attr: &Attribute) -> Result<Option<Path>> {
-    ///     if !attr.path().is_ident("path") {
-    ///         return Ok(None);
-    ///     }
-    ///
-    ///     if let Meta::NameValue(meta) = &attr.meta {
-    ///         if let Expr::Lit(expr) = &meta.value {
-    ///             if let Lit::Str(lit_str) = &expr.lit {
-    ///                 return lit_str.parse().map(Some);
-    ///             }
-    ///         }
-    ///     }
-    ///
-    ///     let message = "expected #[path = \"...\"]";
-    ///     Err(Error::new_spanned(attr, message))
-    /// }
-    /// ```
     #[cfg(feature = "parsing")]
     #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
     pub fn parse<T: Parse>(&self) -> Result<T> {
         self.parse_with(T::parse)
     }
 
-    /// Invoke parser on the content of this string literal.
-    ///
-    /// All spans in the syntax tree will point to the span of this `LitStr`.
-    ///
-    /// # Example
-    ///
-    /// ```
-    /// # use proc_macro2::Span;
-    /// # use syn::{LitStr, Result};
-    /// #
-    /// # fn main() -> Result<()> {
-    /// #     let lit_str = LitStr::new("a::b::c", Span::call_site());
-    /// #
-    /// #     const IGNORE: &str = stringify! {
-    /// let lit_str: LitStr = /* ... */;
-    /// #     };
-    ///
-    /// // Parse a string literal like "a::b::c" into a Path, not allowing
-    /// // generic arguments on any of the path segments.
-    /// let basic_path = lit_str.parse_with(syn::Path::parse_mod_style)?;
-    /// #
-    /// #     Ok(())
-    /// # }
-    /// ```
     #[cfg(feature = "parsing")]
     #[cfg_attr(docsrs, doc(cfg(feature = "parsing")))]
     pub fn parse_with<F: Parser>(&self, parser: F) -> Result<F::Output> {
         use proc_macro2::Group;
 
-        // Token stream with every span replaced by the given one.
         fn respan_token_stream(stream: TokenStream, span: Span) -> TokenStream {
             let mut tokens = TokenStream::new();
             for token in stream {
@@ -230,7 +146,6 @@ impl LitStr {
             tokens
         }
 
-        // Token tree with every span replaced by the given one.
         fn respan_token_tree(mut token: TokenTree, span: Span) -> TokenTree {
             match &mut token {
                 TokenTree::Group(g) => {
@@ -243,8 +158,6 @@ impl LitStr {
             token
         }
 
-        // Parse string literal into a token stream with every span equal to the
-        // original literal's span.
         let span = self.span();
         let mut tokens =
             TokenStream::from_str(&self.value()).map_err(|err| Error::new(span, err))?;
@@ -443,28 +356,6 @@ impl LitInt {
         &self.repr.digits
     }
 
-    /// Parses the literal into a selected number type.
-    ///
-    /// This is equivalent to `lit.base10_digits().parse()` except that the
-    /// resulting errors will be correctly spanned to point to the literal token
-    /// in the macro input.
-    ///
-    /// ```
-    /// use syn::LitInt;
-    /// use syn::parse::{Parse, ParseStream, Result};
-    ///
-    /// struct Port {
-    ///     value: u16,
-    /// }
-    ///
-    /// impl Parse for Port {
-    ///     fn parse(input: ParseStream) -> Result<Self> {
-    ///         let lit: LitInt = input.parse()?;
-    ///         let value = lit.base10_parse::<u16>()?;
-    ///         Ok(Port { value })
-    ///     }
-    /// }
-    /// ```
     pub fn base10_parse<N>(&self) -> Result<N>
     where
         N: FromStr,
@@ -1105,7 +996,6 @@ mod value {
     use proc_macro2::{Literal, Span};
 
     impl Lit {
-        /// Interpret a Syn literal from a proc-macro2 literal.
         pub fn new(token: Literal) -> Self {
             let repr = token.to_string();
             Lit::from_str(token, &repr)
@@ -1120,7 +1010,6 @@ mod value {
 
         fn from_str(token: Literal, repr: &str) -> Self {
             match byte(repr, 0) {
-                // "...", r"...", r#"..."#
                 b'"' | b'r' => {
                     if let Some((_, suffix)) = parse_lit_str(repr) {
                         return Lit::Str(LitStr {
@@ -1129,7 +1018,6 @@ mod value {
                     }
                 }
                 b'b' => match byte(repr, 1) {
-                    // b"...", br"...", br#"...#"
                     b'"' | b'r' => {
                         if let Some((_, suffix)) = parse_lit_byte_str(repr) {
                             return Lit::ByteStr(LitByteStr {
@@ -1137,7 +1025,6 @@ mod value {
                             });
                         }
                     }
-                    // b'...'
                     b'\'' => {
                         if let Some((_, suffix)) = parse_lit_byte(repr) {
                             return Lit::Byte(LitByte {
@@ -1148,7 +1035,6 @@ mod value {
                     _ => {}
                 },
                 b'c' => match byte(repr, 1) {
-                    // c"...", cr"...", cr#"..."#
                     b'"' | b'r' => {
                         if let Some((_, suffix)) = parse_lit_c_str(repr) {
                             return Lit::CStr(LitCStr {
@@ -1158,7 +1044,6 @@ mod value {
                     }
                     _ => {}
                 },
-                // '...'
                 b'\'' => {
                     if let Some((_, suffix)) = parse_lit_char(repr) {
                         return Lit::Char(LitChar {
@@ -1167,7 +1052,6 @@ mod value {
                     }
                 }
                 b'0'..=b'9' | b'-' => {
-                    // 0, 123, 0xFF, 0o77, 0b11
                     if let Some((digits, suffix)) = parse_lit_int(repr) {
                         return Lit::Int(LitInt {
                             repr: Box::new(LitIntRepr {
@@ -1177,7 +1061,6 @@ mod value {
                             }),
                         });
                     }
-                    // 1.0, 1e-1, 1e+1
                     if let Some((digits, suffix)) = parse_lit_float(repr) {
                         return Lit::Float(LitFloat {
                             repr: Box::new(LitFloatRepr {
@@ -1188,7 +1071,6 @@ mod value {
                         });
                     }
                 }
-                // true, false
                 b't' | b'f' if repr == "true" || repr == "false" => {
                     return Lit::Bool(LitBool {
                         value: repr == "true",
@@ -1244,8 +1126,6 @@ mod value {
         }
     }
 
-    /// Get the byte at offset idx, or a default of `b'\0'` if we're looking
-    /// past the end of the input buffer.
     pub(crate) fn byte<S: AsRef<[u8]> + ?Sized>(s: &S, idx: usize) -> u8 {
         let s = s.as_ref();
         if idx < s.len() {
@@ -1259,7 +1139,6 @@ mod value {
         s.chars().next().unwrap_or('\0')
     }
 
-    // Returns (content, suffix).
     pub(crate) fn parse_lit_str(s: &str) -> Option<(Box<str>, Box<str>)> {
         match byte(s, 0) {
             b'"' => parse_lit_str_cooked(s),
@@ -1284,7 +1163,6 @@ mod value {
                             let (byte, rest) = backslash_x(s)?;
                             s = rest;
                             if byte > 0x7F {
-                                // invalid \x byte in string literal
                                 return None;
                             }
                             char::from(byte)
@@ -1309,14 +1187,12 @@ mod value {
                             }
                         },
                         _ => {
-                            // unexpected byte after backslash
                             return None;
                         }
                     }
                 }
                 b'\r' => {
                     if byte(s, 1) != b'\n' {
-                        // bare carriage return not allowed in string
                         return None;
                     }
                     s = &s[2..];
@@ -1361,7 +1237,6 @@ mod value {
         Some((content, suffix))
     }
 
-    // Returns (content, suffix).
     pub(crate) fn parse_lit_byte_str(s: &str) -> Option<(Vec<u8>, Box<str>)> {
         assert_eq!(byte(s, 0), b'b');
         match byte(s, 1) {
@@ -1376,7 +1251,6 @@ mod value {
         assert_eq!(byte(s, 1), b'"');
         s = &s[2..];
 
-        // We're going to want to have slices which don't respect codepoint boundaries.
         let mut v = s.as_bytes();
 
         let mut out = Vec::new();
@@ -1408,14 +1282,12 @@ mod value {
                             }
                         },
                         _ => {
-                            // unexpected byte after backslash
                             return None;
                         }
                     }
                 }
                 b'\r' => {
                     if byte(v, 1) != b'\n' {
-                        // bare carriage return not allowed in string
                         return None;
                     }
                     v = &v[2..];
@@ -1440,7 +1312,6 @@ mod value {
         Some((String::from(value).into_bytes(), suffix))
     }
 
-    // Returns (content, suffix).
     pub(crate) fn parse_lit_c_str(s: &str) -> Option<(CString, Box<str>)> {
         assert_eq!(byte(s, 0), b'c');
         match byte(s, 1) {
@@ -1455,7 +1326,6 @@ mod value {
         assert_eq!(byte(s, 1), b'"');
         s = &s[2..];
 
-        // We're going to want to have slices which don't respect codepoint boundaries.
         let mut v = s.as_bytes();
 
         let mut out = Vec::new();
@@ -1469,7 +1339,6 @@ mod value {
                         b'x' => {
                             let (b, rest) = backslash_x(v)?;
                             if b == 0 {
-                                // \x00 is not allowed in C-string literal
                                 return None;
                             }
                             v = rest;
@@ -1478,7 +1347,6 @@ mod value {
                         b'u' => {
                             let (ch, rest) = backslash_u(v)?;
                             if ch == '\0' {
-                                // \u{0} is not allowed in C-string literal
                                 return None;
                             }
                             v = rest;
@@ -1500,14 +1368,12 @@ mod value {
                             }
                         },
                         _ => {
-                            // unexpected byte after backslash
                             return None;
                         }
                     }
                 }
                 b'\r' => {
                     if byte(v, 1) != b'\n' {
-                        // bare carriage return not allowed in string
                         return None;
                     }
                     v = &v[2..];
@@ -1534,12 +1400,10 @@ mod value {
         Some((cstring, suffix))
     }
 
-    // Returns (value, suffix).
     pub(crate) fn parse_lit_byte(s: &str) -> Option<(u8, Box<str>)> {
         assert_eq!(byte(s, 0), b'b');
         assert_eq!(byte(s, 1), b'\'');
 
-        // We're going to want to have slices which don't respect codepoint boundaries.
         let mut v = &s.as_bytes()[2..];
 
         let b = match byte(v, 0) {
@@ -1560,7 +1424,6 @@ mod value {
                     b'\'' => b'\'',
                     b'"' => b'"',
                     _ => {
-                        // unexpected byte after backslash
                         return None;
                     }
                 }
@@ -1579,7 +1442,6 @@ mod value {
         Some((b, suffix))
     }
 
-    // Returns (value, suffix).
     pub(crate) fn parse_lit_char(mut s: &str) -> Option<(char, Box<str>)> {
         assert_eq!(byte(s, 0), b'\'');
         s = &s[1..];
@@ -1593,7 +1455,6 @@ mod value {
                         let (byte, rest) = backslash_x(s)?;
                         s = rest;
                         if byte > 0x7F {
-                            // invalid \x byte in character literal
                             return None;
                         }
                         char::from(byte)
@@ -1611,7 +1472,6 @@ mod value {
                     b'\'' => '\'',
                     b'"' => '"',
                     _ => {
-                        // unexpected byte after backslash
                         return None;
                     }
                 }
@@ -1696,7 +1556,6 @@ mod value {
         Some((ch, s))
     }
 
-    // Returns base 10 digits and suffix.
     pub(crate) fn parse_lit_int(mut s: &str) -> Option<(Box<str>, Box<str>)> {
         let negative = byte(s, 0) == b'-';
         if negative {
@@ -1732,8 +1591,6 @@ mod value {
                     s = &s[1..];
                     continue;
                 }
-                // If looking at a floating point literal, we don't want to
-                // consider it an integer.
                 b'.' if base == 10 => return None,
                 b'e' | b'E' if base == 10 => {
                     let mut has_exp = false;
@@ -1787,11 +1644,7 @@ mod value {
         }
     }
 
-    // Returns base 10 digits and suffix.
     pub(crate) fn parse_lit_float(input: &str) -> Option<(Box<str>, Box<str>)> {
-        // Rust's floating point literals are very similar to the ones parsed by
-        // the standard library, except that rust's literals can contain
-        // ignorable underscores. Let's remove those underscores.
 
         let mut bytes = input.to_owned().into_bytes();
 
@@ -1810,7 +1663,6 @@ mod value {
         while read < bytes.len() {
             match bytes[read] {
                 b'_' => {
-                    // Don't increase write
                     read += 1;
                     continue;
                 }
@@ -1854,7 +1706,6 @@ mod value {
                     if bytes[read] == b'-' {
                         bytes[write] = bytes[read];
                     } else {
-                        // Omit '+'
                         read += 1;
                         continue;
                     }

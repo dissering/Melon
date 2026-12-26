@@ -1,4 +1,3 @@
-/*	$NetBSD: nsdispatch.c,v 1.30 2005/11/29 03:11:59 christos Exp $	*/
 
 /*-
  * Copyright (c) 1997, 1998, 1999, 2004 The NetBSD Foundation, Inc.
@@ -96,7 +95,6 @@ _nsmethod(const char *source, const char *database __unused, const char *method 
 }
 
 int
-/*ARGSUSED*/
 nsdispatch(void *retval, const ns_dtab disp_tab[], const char *database,
 	    const char *method, const ns_src defaults[], ...)
 {
@@ -107,8 +105,6 @@ nsdispatch(void *retval, const ns_dtab disp_tab[], const char *database,
 	nss_method	 cb;
 	void		*cb_data;
 
-	/* retval may be NULL */
-	/* disp_tab may be NULL */
 	assert(database != NULL);
 	assert(method != NULL);
 	assert(defaults != NULL);
@@ -134,13 +130,12 @@ nsdispatch(void *retval, const ns_dtab disp_tab[], const char *database,
 				continue;
 			if (result & srclist[i].flags)
 				break;
-			/* Stop trying next resolver when there is a memory space fatal error. */
 			if ((result & NS_UNAVAIL) != 0 && errno == ENOSPC) {
 			  break;
 			}
 		}
 	}
-	result &= NS_STATUSMASK;	/* clear private flags in result */
+	result &= NS_STATUSMASK;
 
 	return (result ? result : NS_NOTFOUND);
 }

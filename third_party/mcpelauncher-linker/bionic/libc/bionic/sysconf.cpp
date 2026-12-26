@@ -30,7 +30,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
-#include <stdio.h>  // For FOPEN_MAX.
+#include <stdio.h>
 #include <sys/auxv.h>
 #include <sys/param.h>
 #include <sys/resource.h>
@@ -48,34 +48,7 @@ static long __sysconf_rlimit(int resource) {
 
 long sysconf(int name) {
   switch (name) {
-    //
-    // Things we actually have to calculate...
-    //
     case _SC_ARG_MAX:
-      // You might think that just returning a constant 128KiB (ARG_MAX) would
-      // make sense, as this guy did:
-      //
-      //   https://lkml.org/lkml/2017/11/15/813...
-      //
-      //   I suspect a 128kB sysconf(_SC_ARG_MAX) is the sanest bet, simply
-      //   because of that "conservative is better than aggressive".
-      //
-      //   Especially since _technically_ we're still limiting things to that
-      //   128kB due to the single-string limit.
-      //
-      //                 Linus
-      //
-      // In practice that caused us trouble with toybox tests for xargs edge
-      // cases. The tests assume that they can at least reach the kernel's
-      // "minimum maximum" of 128KiB, but if we report 128KiB for _SC_ARG_MAX
-      // and xargs starts subtracting the environment space and so on from that,
-      // then xargs will think it's run out of space when given 128KiB of data,
-      // which should always work. See this thread for more:
-      //
-      // http://lists.landley.net/pipermail/toybox-landley.net/2019-November/011229.html
-      //
-      // So let's resign ourselves to tracking what the kernel actually does.
-      // Right now (2019, Linux 5.3) that amounts to:
       return MAX(MIN(__sysconf_rlimit(RLIMIT_STACK) / 4, 3 * _STK_LIM / 4), ARG_MAX);
 
     case _SC_AVPHYS_PAGES:      return get_avphys_pages();
@@ -87,21 +60,17 @@ long sysconf(int name) {
 
     case _SC_PAGESIZE:
     case _SC_PAGE_SIZE:
-      // _SC_PAGESIZE and _SC_PAGE_SIZE are distinct, but return the same value.
       return static_cast<long>(getauxval(AT_PAGESZ));
 
     case _SC_PHYS_PAGES:        return get_phys_pages();
 
-    //
-    // Constants...
-    //
-    case _SC_BC_BASE_MAX:       return _POSIX2_BC_BASE_MAX;   // Minimum requirement.
-    case _SC_BC_DIM_MAX:        return _POSIX2_BC_DIM_MAX;    // Minimum requirement.
-    case _SC_BC_SCALE_MAX:      return _POSIX2_BC_SCALE_MAX;  // Minimum requirement.
-    case _SC_BC_STRING_MAX:     return _POSIX2_BC_STRING_MAX; // Minimum requirement.
-    case _SC_COLL_WEIGHTS_MAX:  return _POSIX2_COLL_WEIGHTS_MAX;  // Minimum requirement.
-    case _SC_EXPR_NEST_MAX:     return _POSIX2_EXPR_NEST_MAX;     // Minimum requirement.
-    case _SC_LINE_MAX:          return _POSIX2_LINE_MAX;          // Minimum requirement.
+    case _SC_BC_BASE_MAX:       return _POSIX2_BC_BASE_MAX;
+    case _SC_BC_DIM_MAX:        return _POSIX2_BC_DIM_MAX;
+    case _SC_BC_SCALE_MAX:      return _POSIX2_BC_SCALE_MAX;
+    case _SC_BC_STRING_MAX:     return _POSIX2_BC_STRING_MAX;
+    case _SC_COLL_WEIGHTS_MAX:  return _POSIX2_COLL_WEIGHTS_MAX;
+    case _SC_EXPR_NEST_MAX:     return _POSIX2_EXPR_NEST_MAX;
+    case _SC_LINE_MAX:          return _POSIX2_LINE_MAX;
     case _SC_NGROUPS_MAX:       return NGROUPS_MAX;
     case _SC_PASS_MAX:          return PASS_MAX;
     case _SC_2_C_BIND:          return _POSIX2_C_BIND;
@@ -116,9 +85,9 @@ long sysconf(int name) {
     case _SC_JOB_CONTROL:       return _POSIX_JOB_CONTROL;
     case _SC_SAVED_IDS:         return _POSIX_SAVED_IDS;
     case _SC_VERSION:           return _POSIX_VERSION;
-    case _SC_RE_DUP_MAX:        return _POSIX_RE_DUP_MAX;         // Minimum requirement.
+    case _SC_RE_DUP_MAX:        return _POSIX_RE_DUP_MAX;
     case _SC_STREAM_MAX:        return FOPEN_MAX;
-    case _SC_TZNAME_MAX:        return _POSIX_TZNAME_MAX;         // Minimum requirement.
+    case _SC_TZNAME_MAX:        return _POSIX_TZNAME_MAX;
     case _SC_XOPEN_CRYPT:       return _XOPEN_CRYPT;
     case _SC_XOPEN_ENH_I18N:    return _XOPEN_ENH_I18N;
     case _SC_XOPEN_SHM:         return _XOPEN_SHM;
@@ -126,21 +95,21 @@ long sysconf(int name) {
     case _SC_XOPEN_REALTIME:    return _XOPEN_REALTIME;
     case _SC_XOPEN_REALTIME_THREADS: return _XOPEN_REALTIME_THREADS;
     case _SC_XOPEN_LEGACY:      return _XOPEN_LEGACY;
-    case _SC_ATEXIT_MAX:        return LONG_MAX;    // Unlimited.
+    case _SC_ATEXIT_MAX:        return LONG_MAX;
     case _SC_IOV_MAX:           return IOV_MAX;
 
     case _SC_XOPEN_UNIX:        return _XOPEN_UNIX;
-    case _SC_AIO_LISTIO_MAX:    return _POSIX_AIO_LISTIO_MAX;     // Minimum requirement.
-    case _SC_AIO_MAX:           return _POSIX_AIO_MAX;            // Minimum requirement.
-    case _SC_AIO_PRIO_DELTA_MAX:return 0;                         // Minimum requirement.
+    case _SC_AIO_LISTIO_MAX:    return _POSIX_AIO_LISTIO_MAX;
+    case _SC_AIO_MAX:           return _POSIX_AIO_MAX;
+    case _SC_AIO_PRIO_DELTA_MAX:return 0;
     case _SC_DELAYTIMER_MAX:    return INT_MAX;
-    case _SC_MQ_OPEN_MAX:       return _POSIX_MQ_OPEN_MAX;        // Minimum requirement.
-    case _SC_MQ_PRIO_MAX:       return _POSIX_MQ_PRIO_MAX;        // Minimum requirement.
+    case _SC_MQ_OPEN_MAX:       return _POSIX_MQ_OPEN_MAX;
+    case _SC_MQ_PRIO_MAX:       return _POSIX_MQ_PRIO_MAX;
     case _SC_RTSIG_MAX:         return RTSIG_MAX;
-    case _SC_SEM_NSEMS_MAX:     return _POSIX_SEM_NSEMS_MAX;      // Minimum requirement.
+    case _SC_SEM_NSEMS_MAX:     return _POSIX_SEM_NSEMS_MAX;
     case _SC_SEM_VALUE_MAX:     return SEM_VALUE_MAX;
-    case _SC_SIGQUEUE_MAX:      return _POSIX_SIGQUEUE_MAX;       // Minimum requirement.
-    case _SC_TIMER_MAX:         return _POSIX_TIMER_MAX;          // Minimum requirement.
+    case _SC_SIGQUEUE_MAX:      return _POSIX_SIGQUEUE_MAX;
+    case _SC_TIMER_MAX:         return _POSIX_TIMER_MAX;
     case _SC_ASYNCHRONOUS_IO:   return _POSIX_ASYNCHRONOUS_IO;
     case _SC_FSYNC:             return _POSIX_FSYNC;
     case _SC_MAPPED_FILES:      return _POSIX_MAPPED_FILES;
@@ -161,7 +130,7 @@ long sysconf(int name) {
     case _SC_THREAD_DESTRUCTOR_ITERATIONS: return PTHREAD_DESTRUCTOR_ITERATIONS;
     case _SC_THREAD_KEYS_MAX:   return PTHREAD_KEYS_MAX;
     case _SC_THREAD_STACK_MIN:    return PTHREAD_STACK_MIN;
-    case _SC_THREAD_THREADS_MAX:  return -1; // No specific limit.
+    case _SC_THREAD_THREADS_MAX:  return -1;
     case _SC_TTY_NAME_MAX:        return TTY_NAME_MAX;
     case _SC_THREADS:             return _POSIX_THREADS;
     case _SC_THREAD_ATTR_STACKADDR:   return _POSIX_THREAD_ATTR_STACKADDR;
@@ -172,18 +141,18 @@ long sysconf(int name) {
     case _SC_THREAD_SAFE_FUNCTIONS:  return _POSIX_THREAD_SAFE_FUNCTIONS;
     case _SC_MONOTONIC_CLOCK:   return _POSIX_MONOTONIC_CLOCK;
 
-    case _SC_2_PBS:             return -1;     // Obsolescent in POSIX.1-2008.
-    case _SC_2_PBS_ACCOUNTING:  return -1;     // Obsolescent in POSIX.1-2008.
-    case _SC_2_PBS_CHECKPOINT:  return -1;     // Obsolescent in POSIX.1-2008.
-    case _SC_2_PBS_LOCATE:      return -1;     // Obsolescent in POSIX.1-2008.
-    case _SC_2_PBS_MESSAGE:     return -1;     // Obsolescent in POSIX.1-2008.
-    case _SC_2_PBS_TRACK:       return -1;     // Obsolescent in POSIX.1-2008.
+    case _SC_2_PBS:             return -1;
+    case _SC_2_PBS_ACCOUNTING:  return -1;
+    case _SC_2_PBS_CHECKPOINT:  return -1;
+    case _SC_2_PBS_LOCATE:      return -1;
+    case _SC_2_PBS_MESSAGE:     return -1;
+    case _SC_2_PBS_TRACK:       return -1;
     case _SC_ADVISORY_INFO:     return _POSIX_ADVISORY_INFO;
     case _SC_BARRIERS:          return _POSIX_BARRIERS;
     case _SC_CLOCK_SELECTION:   return _POSIX_CLOCK_SELECTION;
     case _SC_CPUTIME:           return _POSIX_CPUTIME;
 
-    case _SC_HOST_NAME_MAX:     return _POSIX_HOST_NAME_MAX;    // Minimum requirement.
+    case _SC_HOST_NAME_MAX:     return _POSIX_HOST_NAME_MAX;
     case _SC_IPV6:              return _POSIX_IPV6;
     case _SC_RAW_SOCKETS:       return _POSIX_RAW_SOCKETS;
     case _SC_READER_WRITER_LOCKS: return _POSIX_READER_WRITER_LOCKS;
@@ -193,7 +162,7 @@ long sysconf(int name) {
     case _SC_SPIN_LOCKS:        return _POSIX_SPIN_LOCKS;
     case _SC_SPORADIC_SERVER:   return _POSIX_SPORADIC_SERVER;
     case _SC_SS_REPL_MAX:       return -1;
-    case _SC_SYMLOOP_MAX:       return _POSIX_SYMLOOP_MAX;      // Minimum requirement.
+    case _SC_SYMLOOP_MAX:       return _POSIX_SYMLOOP_MAX;
     case _SC_THREAD_CPUTIME:    return _POSIX_THREAD_CPUTIME;
 
     case _SC_THREAD_PROCESS_SHARED: return _POSIX_THREAD_PROCESS_SHARED;
@@ -201,11 +170,11 @@ long sysconf(int name) {
     case _SC_THREAD_ROBUST_PRIO_PROTECT:  return _POSIX_THREAD_ROBUST_PRIO_PROTECT;
     case _SC_THREAD_SPORADIC_SERVER:      return _POSIX_THREAD_SPORADIC_SERVER;
     case _SC_TIMEOUTS:          return _POSIX_TIMEOUTS;
-    case _SC_TRACE:             return -1;             // Obsolescent in POSIX.1-2008.
-    case _SC_TRACE_EVENT_FILTER:      return -1;       // Obsolescent in POSIX.1-2008.
+    case _SC_TRACE:             return -1;
+    case _SC_TRACE_EVENT_FILTER:      return -1;
     case _SC_TRACE_EVENT_NAME_MAX:    return -1;
-    case _SC_TRACE_INHERIT:     return -1;             // Obsolescent in POSIX.1-2008.
-    case _SC_TRACE_LOG:         return -1;             // Obsolescent in POSIX.1-2008.
+    case _SC_TRACE_INHERIT:     return -1;
+    case _SC_TRACE_LOG:         return -1;
     case _SC_TRACE_NAME_MAX:    return -1;
     case _SC_TRACE_SYS_MAX:     return -1;
     case _SC_TRACE_USER_EVENT_MAX:    return -1;
@@ -214,11 +183,9 @@ long sysconf(int name) {
     case _SC_V7_ILP32_OFFBIG:   return _POSIX_V7_ILP32_OFFBIG;
     case _SC_V7_LP64_OFF64:     return _POSIX_V7_LP64_OFF64;
     case _SC_V7_LPBIG_OFFBIG:   return _POSIX_V7_LPBIG_OFFBIG;
-    case _SC_XOPEN_STREAMS:     return -1;            // Obsolescent in POSIX.1-2008.
+    case _SC_XOPEN_STREAMS:     return -1;
     case _SC_XOPEN_UUCP:        return -1;
 
-    // We do not have actual implementations for cache queries.
-    // It's valid to return 0 as the result is unknown.
     case _SC_LEVEL1_ICACHE_SIZE:      return 0;
     case _SC_LEVEL1_ICACHE_ASSOC:     return 0;
     case _SC_LEVEL1_ICACHE_LINESIZE:  return 0;

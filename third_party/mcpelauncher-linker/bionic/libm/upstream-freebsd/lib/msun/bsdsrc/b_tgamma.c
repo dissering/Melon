@@ -33,53 +33,13 @@
  * SUCH DAMAGE.
  */
 
-/* @(#)gamma.c	8.1 (Berkeley) 6/4/93 */
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/bsdsrc/b_tgamma.c 325966 2017-11-18 14:26:50Z pfg $");
 
-/*
- * This code by P. McIlroy, Oct 1992;
- *
- * The financial support of UUNET Communications Services is greatfully
- * acknowledged.
- */
 
 #include <math.h>
 #include "mathimpl.h"
 
-/* METHOD:
- * x < 0: Use reflection formula, G(x) = pi/(sin(pi*x)*x*G(x))
- * 	At negative integers, return NaN and raise invalid.
- *
- * x < 6.5:
- *	Use argument reduction G(x+1) = xG(x) to reach the
- *	range [1.066124,2.066124].  Use a rational
- *	approximation centered at the minimum (x0+1) to
- *	ensure monotonicity.
- *
- * x >= 6.5: Use the asymptotic approximation (Stirling's formula)
- *	adjusted for equal-ripples:
- *
- *	log(G(x)) ~= (x-.5)*(log(x)-1) + .5(log(2*pi)-1) + 1/x*P(1/(x*x))
- *
- *	Keep extra precision in multiplying (x-.5)(log(x)-1), to
- *	avoid premature round-off.
- *
- * Special values:
- *	-Inf:			return NaN and raise invalid;
- *	negative integer:	return NaN and raise invalid;
- *	other x ~< 177.79:	return +-0 and raise underflow;
- *	+-0:			return +-Inf and raise divide-by-zero;
- *	finite x ~> 171.63:	return +Inf and raise overflow;
- *	+Inf:			return +Inf;
- *	NaN: 			return NaN.
- *
- * Accuracy: tgamma(x) is accurate to within
- *	x > 0:  error provably < 0.9ulp.
- *	Maximum observed in 1,000,000 trials was .87ulp.
- *	x < 0:
- *	Maximum observed error < 4ulp in 1,000,000 trials.
- */
 
 static double neg_gam(double);
 static double small_gam(double);
@@ -87,12 +47,8 @@ static double smaller_gam(double);
 static struct Double large_gam(double);
 static struct Double ratfun_gam(double, double);
 
-/*
- * Rational approximation, A0 + x*x*P(x)/Q(x), on the interval
- * [1.066.., 2.066..] accurate to 4.25e-19.
- */
-#define LEFT -.3955078125	/* left boundary for rat. approx */
-#define x0 .461632144968362356785	/* xmin - 1 */
+#define LEFT -.3955078125
+#define x0 .461632144968362356785
 
 #define a0_hi 0.88560319441088874992
 #define a0_lo -.00000000000000004996427036469019695
@@ -110,10 +66,6 @@ static struct Double ratfun_gam(double, double);
 #define Q6	-1.76012741431666995019222898833e-03
 #define Q7	 9.35021023573788935372153030556e-05
 #define Q8	 6.13275507472443958924745652239e-06
-/*
- * Constants for large x approximation (x in [6, Inf])
- * (Accurate to 2.8*10^-19 absolute)
- */
 #define lns2pi_hi 0.418945312500000
 #define lns2pi_lo -.000006779295327258219670263595
 #define Pa0	 8.33333333333333148296162562474e-02
@@ -144,16 +96,13 @@ tgamma(x)
 		return (smaller_gam(x));
 	else if (x > -1.e-17) {
 		if (x != 0.0)
-			u.a = one - tiny;	/* raise inexact */
+			u.a = one - tiny;
 		return (one/x);
 	} else if (!finite(x))
-		return (x - x);		/* x is NaN or -Inf */
+		return (x - x);
 	else
 		return (neg_gam(x));
 }
-/*
- * Accurate to max(ulp(1/128) absolute, 2^-66 relative) error.
- */
 static struct Double
 large_gam(x)
 	double x;
@@ -170,19 +119,14 @@ large_gam(x)
 	v.a = (x -= .5);
 	TRUNC(v.a);
 	v.b = x - v.a;
-	t.a = v.a*u.a;			/* t = (x-.5)*(log(x)-1) */
+	t.a = v.a*u.a;
 	t.b = v.b*u.a + x*u.b;
-	/* return t.a + t.b + lns2pi_hi + lns2pi_lo + p */
 	t.b += lns2pi_lo; t.b += p;
 	u.a = lns2pi_hi + t.b; u.a += t.a;
 	u.b = t.a - u.a;
 	u.b += lns2pi_hi; u.b += t.b;
 	return (u);
 }
-/*
- * Good to < 1 ulp.  (provably .90 ulp; .87 ulp on 1,000,000 runs.)
- * It also has correct monotonicity.
- */
 static double
 small_gam(x)
 	double x;
@@ -200,7 +144,6 @@ small_gam(x)
 	yy.a = r.a - one;
 	y = ym1;
 	yy.b = r.b = y - yy.a;
-	/* Argument reduction: G(x+1) = x*G(x) */
 	for (ym1 = y-one; ym1 > LEFT + x0; y = ym1--, yy.a--) {
 		t = r.a*yy.a;
 		r.b = r.a*yy.b + y*r.b;
@@ -208,15 +151,11 @@ small_gam(x)
 		TRUNC(r.a);
 		r.b += (t - r.a);
 	}
-	/* Return r*tgamma(y). */
 	yy = ratfun_gam(y - x0, 0);
 	y = r.b*(yy.a + yy.b) + r.a*yy.b;
 	y += yy.a*r.a;
 	return (y);
 }
-/*
- * Good on (0, 1+x0+LEFT].  Accurate to 1ulp.
- */
 static double
 smaller_gam(x)
 	double x;
@@ -243,9 +182,6 @@ smaller_gam(x)
 	r.a -= d*xx.a; r.a -= d*xx.b; r.a += r.b;
 	return (d + r.a/x);
 }
-/*
- * returns (z+c)^2 * P(z)/Q(z) + a0
- */
 static struct Double
 ratfun_gam(z, c)
 	double z, c;
@@ -256,21 +192,20 @@ ratfun_gam(z, c)
 	q = Q0 +z*(Q1+z*(Q2+z*(Q3+z*(Q4+z*(Q5+z*(Q6+z*(Q7+z*Q8)))))));
 	p = P0 + z*(P1 + z*(P2 + z*(P3 + z*P4)));
 
-	/* return r.a + r.b = a0 + (z+c)^2*p/q, with r.a truncated to 26 bits. */
 	p = p/q;
-	t.a = z, TRUNC(t.a);		/* t ~= z + c */
+	t.a = z, TRUNC(t.a);
 	t.b = (z - t.a) + c;
 	t.b *= (t.a + z);
-	q = (t.a *= t.a);		/* t = (z+c)^2 */
+	q = (t.a *= t.a);
 	TRUNC(t.a);
 	t.b += (q - t.a);
-	r.a = p, TRUNC(r.a);		/* r = P/Q */
+	r.a = p, TRUNC(r.a);
 	r.b = p - r.a;
 	t.b = t.b*p + t.a*r.b + a0_lo;
-	t.a *= r.a;			/* t = (z+c)^2*(P/Q) */
+	t.a *= r.a;
 	r.a = t.a + a0_hi, TRUNC(r.a);
 	r.b = ((a0_hi-r.a) + t.a) + t.b;
-	return (r);			/* r = a0 + t */
+	return (r);
 }
 
 static double
@@ -282,7 +217,7 @@ neg_gam(x)
 	double y, z;
 
 	y = ceil(x);
-	if (y == x)		/* Negative integer. */
+	if (y == x)
 		return ((x - x) / zero);
 	z = y - x;
 	if (z > 0.5)
@@ -294,14 +229,13 @@ neg_gam(x)
 		z = sin(M_PI*z);
 	else
 		z = cos(M_PI*(0.5-z));
-	/* Special case: G(1-x) = Inf; G(x) may be nonzero. */
 	if (x < -170) {
 		if (x < -190)
 			return ((double)sgn*tiny*tiny);
-		y = one - x;		/* exact: 128 < |x| < 255 */
+		y = one - x;
 		lg = large_gam(y);
-		lsine = __log__D(M_PI/z);	/* = TRUNC(log(u)) + small */
-		lg.a -= lsine.a;		/* exact (opposite signs) */
+		lsine = __log__D(M_PI/z);
+		lg.a -= lsine.a;
 		lg.b -= lsine.b;
 		y = -(lg.a + lg.b);
 		z = (y + lg.a) + lg.b;
@@ -312,7 +246,7 @@ neg_gam(x)
 	y = one-x;
 	if (one-y == x)
 		y = tgamma(y);
-	else		/* 1-x is inexact */
+	else
 		y = -x*tgamma(-x);
 	if (sgn < 0) y = -y;
 	return (M_PI / (y*z));

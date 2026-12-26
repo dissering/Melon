@@ -9,14 +9,10 @@
 namespace melon {
 namespace runtime {
 
-// Exported web-platform entrypoints resolved as one capability. Keeping
-// this Build-ID-sensitive symbol inventory outside the research runtime lets
-// the composition fail closed when a future payload changes any contract.
 struct RobloxPlatformWebSymbols {
   RobloxWebViewMessageBusSymbols web_view;
   RobloxBrowserServiceSymbols browser_service;
   RobloxPermissionsMessageBusSymbols permissions;
-  // Optional and excluded from complete(); see RobloxExperienceComposition.
   RobloxAccountProtocolSymbols account;
 
   bool complete() const {
@@ -29,7 +25,7 @@ RobloxPlatformWebSymbols ResolveRobloxPlatformWebSymbols(
     void* roblox_library, SubscribeWebViewRawFn subscribe_raw,
     DeleteWebViewConnectionFn delete_connection);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_PLATFORM_WEB_SYMBOLS_H_
+#endif

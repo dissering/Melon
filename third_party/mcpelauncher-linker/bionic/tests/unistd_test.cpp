@@ -72,7 +72,6 @@ TEST(UNISTD_TEST, brk) {
     ASSERT_GE(get_brk(), new_break);
   }
 
-  // Expand by a full page to force the mapping to expand
   new_break = page_align(reinterpret_cast<uintptr_t>(initial_break) + sysconf(_SC_PAGE_SIZE));
   ret = brk(new_break);
   if (ret == -1) {
@@ -98,8 +97,6 @@ TEST(UNISTD_TEST, brk_ENOMEM) {
 
 TEST(UNISTD_TEST, sbrk_ENOMEM) {
 #if defined(__BIONIC__) && !defined(__LP64__)
-  // There is no way to guarantee that all overflow conditions can be tested
-  // without manipulating the underlying values of the current break.
   extern void* __bionic_brk;
 
   class ScopedBrk {
@@ -113,14 +110,11 @@ TEST(UNISTD_TEST, sbrk_ENOMEM) {
 
   ScopedBrk scope_brk;
 
-  // Set the current break to a point that will cause an overflow.
   __bionic_brk = reinterpret_cast<void*>(static_cast<uintptr_t>(PTRDIFF_MAX) + 2);
 
-  // Can't increase by so much that we'd overflow.
   ASSERT_EQ(reinterpret_cast<void*>(-1), sbrk(PTRDIFF_MAX));
   ASSERT_EQ(ENOMEM, errno);
 
-  // Set the current break to a point that will cause an overflow.
   __bionic_brk = reinterpret_cast<void*>(static_cast<uintptr_t>(PTRDIFF_MAX));
 
   ASSERT_EQ(reinterpret_cast<void*>(-1), sbrk(PTRDIFF_MIN));
@@ -144,23 +138,19 @@ TEST(UNISTD_TEST, sbrk_ENOMEM) {
 
   uintptr_t cur_brk = reinterpret_cast<uintptr_t>(get_brk());
   if (cur_brk < static_cast<uintptr_t>(-(SBRK_MIN+1))) {
-    // Do the overflow test for a max negative increment.
     ASSERT_EQ(reinterpret_cast<void*>(-1), sbrk(SBRK_MIN));
 #if defined(__BIONIC__)
-    // GLIBC does not set errno in overflow case.
     ASSERT_EQ(ENOMEM, errno);
 #endif
   }
 
   uintptr_t overflow_brk = static_cast<uintptr_t>(SBRK_MAX) + 2;
   if (cur_brk < overflow_brk) {
-    // Try and move the value to PTRDIFF_MAX + 2.
     cur_brk = reinterpret_cast<uintptr_t>(sbrk(overflow_brk));
   }
   if (cur_brk >= overflow_brk) {
     ASSERT_EQ(reinterpret_cast<void*>(-1), sbrk(SBRK_MAX));
 #if defined(__BIONIC__)
-    // GLIBC does not set errno in overflow case.
     ASSERT_EQ(ENOMEM, errno);
 #endif
   }
@@ -243,17 +233,12 @@ TEST(UNISTD_TEST, read) {
 }
 
 TEST(UNISTD_TEST, read_EBADF) {
-  // read returns ssize_t which is 64-bits on LP64, so it's worth explicitly checking that
-  // our syscall stubs correctly return a 64-bit -1.
   char buf[1];
   ASSERT_EQ(-1, read(-1, buf, sizeof(buf)));
   ASSERT_EQ(EBADF, errno);
 }
 
 TEST(UNISTD_TEST, syscall_long) {
-  // Check that syscall(3) correctly returns long results.
-  // https://code.google.com/p/android/issues/detail?id=73952
-  // We assume that the break is > 4GiB, but this is potentially flaky.
   uintptr_t p = reinterpret_cast<uintptr_t>(sbrk(0));
   ASSERT_EQ(p, static_cast<uintptr_t>(syscall(__NR_brk, 0)));
 }
@@ -309,18 +294,14 @@ TEST(UNISTD_TEST, setenv) {
   char b[] = "b";
   char c[] = "c";
 
-  // New value.
   EXPECT_EQ(0, setenv("test-variable", a, 0));
   EXPECT_STREQ(a, getenv("test-variable"));
 
-  // Existing value, no overwrite.
   EXPECT_EQ(0, setenv("test-variable", b, 0));
   EXPECT_STREQ(a, getenv("test-variable"));
 
-  // Existing value, overwrite.
   EXPECT_EQ(0, setenv("test-variable", c, 1));
   EXPECT_STREQ(c, getenv("test-variable"));
-  // But the arrays backing the values are unchanged.
   EXPECT_EQ('a', a[0]);
   EXPECT_EQ('b', b[0]);
   EXPECT_EQ('c', c[0]);
@@ -352,10 +333,8 @@ TEST(UNISTD_TEST, putenv) {
 TEST(UNISTD_TEST, clearenv) {
   extern char** environ;
 
-  // Guarantee that environ is not initially empty...
   ASSERT_EQ(0, setenv("test-variable", "a", 1));
 
-  // Stash a copy.
   std::vector<char*> old_environ;
   for (size_t i = 0; environ[i] != nullptr; ++i) {
     old_environ.push_back(strdup(environ[i]));
@@ -368,12 +347,10 @@ TEST(UNISTD_TEST, clearenv) {
   EXPECT_EQ(0, setenv("test-variable", "post-clear", 1));
   EXPECT_STREQ("post-clear", getenv("test-variable"));
 
-  // Put the old environment back.
   for (size_t i = 0; i < old_environ.size(); ++i) {
     EXPECT_EQ(0, putenv(old_environ[i]));
   }
 
-  // Check it wasn't overwritten.
   EXPECT_STREQ("a", getenv("test-variable"));
 
   EXPECT_EQ(0, unsetenv("test-variable"));
@@ -382,12 +359,10 @@ TEST(UNISTD_TEST, clearenv) {
 static void TestSyncFunction(int (*fn)(int)) {
   int fd;
 
-  // Can't sync an invalid fd.
   errno = 0;
   EXPECT_EQ(-1, fn(-1));
   EXPECT_EQ(EBADF, errno);
 
-  // It doesn't matter whether you've opened a file for write or not.
   TemporaryFile tf;
   ASSERT_NE(-1, tf.fd);
 
@@ -401,7 +376,6 @@ static void TestSyncFunction(int (*fn)(int)) {
   EXPECT_EQ(0, fn(fd));
   close(fd);
 
-  // The fd can even be a directory.
   ASSERT_NE(-1, fd = open("/data/local/tmp", O_RDONLY));
   EXPECT_EQ(0, fn(fd));
   close(fd);
@@ -410,7 +384,6 @@ static void TestSyncFunction(int (*fn)(int)) {
 static void TestFsyncFunction(int (*fn)(int)) {
   TestSyncFunction(fn);
 
-  // But some file systems are fussy about fsync/fdatasync...
   errno = 0;
   int fd = open("/proc/version", O_RDONLY);
   ASSERT_NE(-1, fd);
@@ -432,7 +405,6 @@ TEST(UNISTD_TEST, syncfs) {
 }
 
 static void AssertGetPidCorrect() {
-  // The loop is just to make manual testing/debugging with strace easier.
   pid_t getpid_syscall_result = syscall(__NR_getpid);
   for (size_t i = 0; i < 128; ++i) {
     ASSERT_EQ(getpid_syscall_result, getpid());
@@ -446,27 +418,21 @@ static void TestGetPidCachingWithFork(int (*fork_fn)(), void (*exit_fn)(int)) {
   pid_t fork_result = fork_fn();
   ASSERT_NE(fork_result, -1);
   if (fork_result == 0) {
-    // We're the child.
     ASSERT_NO_FATAL_FAILURE(AssertGetPidCorrect());
     ASSERT_EQ(parent_pid, getppid());
     exit_fn(123);
   } else {
-    // We're the parent.
     ASSERT_EQ(parent_pid, getpid());
     AssertChildExited(fork_result, 123);
   }
 }
 
-// gettid() is marked as __attribute_const__, which will have the compiler
-// optimize out multiple calls to gettid in the same function. This wrapper
-// defeats that optimization.
 static __attribute__((__noinline__)) pid_t GetTidForTest() {
   __asm__("");
   return gettid();
 }
 
 static void AssertGetTidCorrect() {
-  // The loop is just to make manual testing/debugging with strace easier.
   pid_t gettid_syscall_result = syscall(__NR_gettid);
   for (size_t i = 0; i < 128; ++i) {
     ASSERT_EQ(gettid_syscall_result, GetTidForTest());
@@ -480,14 +446,12 @@ static void TestGetTidCachingWithFork(int (*fork_fn)(), void (*exit_fn)(int)) {
   pid_t fork_result = fork_fn();
   ASSERT_NE(fork_result, -1);
   if (fork_result == 0) {
-    // We're the child.
     EXPECT_EQ(syscall(__NR_getpid), syscall(__NR_gettid));
     EXPECT_EQ(getpid(), GetTidForTest()) << "real tid is " << syscall(__NR_gettid)
                                          << ", pid is " << syscall(__NR_getpid);
     ASSERT_NO_FATAL_FAILURE(AssertGetTidCorrect());
     exit_fn(123);
   } else {
-    // We're the parent.
     ASSERT_EQ(parent_tid, GetTidForTest());
     AssertChildExited(fork_result, 123);
   }
@@ -525,7 +489,6 @@ static int CloneAndSetTid() {
   EXPECT_NE(-1, rv);
 
   if (rv == 0) {
-    // Child.
     EXPECT_EQ(child_tid, GetTidForTest());
     EXPECT_NE(child_tid, parent_tid);
   } else {
@@ -638,15 +601,12 @@ static void optimization_barrier(void* arg) {
 }
 
 __attribute__((noinline)) static void HwasanVforkTestChild() {
-  // Allocate a tagged region on stack and leave it there.
   char x[10000];
   optimization_barrier(x);
   _exit(0);
 }
 
 __attribute__((noinline)) static void HwasanReadMemory(const char* p, size_t size) {
-  // Read memory byte-by-byte. This will blow up if the pointer tag in p does not match any memory
-  // tag in [p, p+size).
   volatile char z;
   for (size_t i = 0; i < size; ++i) {
     z = p[i];
@@ -654,17 +614,12 @@ __attribute__((noinline)) static void HwasanReadMemory(const char* p, size_t siz
 }
 
 __attribute__((noinline, no_sanitize("hwaddress"))) static void HwasanVforkTestParent() {
-  // Allocate a region on stack, but don't tag it (see the function attribute).
-  // This depends on unallocated stack space at current function entry being untagged.
   char x[10000];
   optimization_barrier(x);
-  // Verify that contents of x[] are untagged.
   HwasanReadMemory(x, sizeof(x));
 }
 
 TEST(UNISTD_TEST, hwasan_vfork) {
-  // Test hwasan annotation in vfork. This test is only interesting when built with hwasan, but it
-  // is supposed to work correctly either way.
   if (vfork()) {
     HwasanVforkTestParent();
   } else {
@@ -679,10 +634,6 @@ TEST_F(UNISTD_DEATHTEST, abort) {
 }
 
 TEST(UNISTD_TEST, sethostname) {
-  // The permissions check happens before the argument check, so this will
-  // fail for a different reason if you're running as root than if you're
-  // not, but it'll fail either way. Checking that we have the symbol is about
-  // all we can do for sethostname(2).
   ASSERT_EQ(-1, sethostname("", -1));
 }
 
@@ -690,20 +641,16 @@ TEST(UNISTD_TEST, gethostname) {
   char hostname[HOST_NAME_MAX + 1];
   memset(hostname, 0, sizeof(hostname));
 
-  // Can we get the hostname with a big buffer?
   ASSERT_EQ(0, gethostname(hostname, HOST_NAME_MAX));
 
-  // Can we get the hostname with a right-sized buffer?
   errno = 0;
   ASSERT_EQ(0, gethostname(hostname, strlen(hostname) + 1));
 
-  // Does uname(2) agree?
   utsname buf;
   ASSERT_EQ(0, uname(&buf));
   ASSERT_EQ(0, strncmp(hostname, buf.nodename, SYS_NMLN));
   ASSERT_GT(strlen(hostname), 0U);
 
-  // Do we correctly detect truncation?
   errno = 0;
   ASSERT_EQ(-1, gethostname(hostname, strlen(hostname)));
   ASSERT_EQ(ENAMETOOLONG, errno);
@@ -712,8 +659,6 @@ TEST(UNISTD_TEST, gethostname) {
 TEST(UNISTD_TEST, pathconf_fpathconf) {
   TemporaryFile tf;
   long rc = 0L;
-  // As a file system's block size is always power of 2, the configure values
-  // for ALLOC and XFER should be power of 2 as well.
   rc = pathconf(tf.path, _PC_ALLOC_SIZE_MIN);
   ASSERT_TRUE(rc > 0 && powerof2(rc));
   rc = pathconf(tf.path, _PC_REC_MIN_XFER_SIZE);
@@ -730,8 +675,6 @@ TEST(UNISTD_TEST, pathconf_fpathconf) {
 }
 
 TEST(UNISTD_TEST, _POSIX_constants) {
-  // Make a tight verification of _POSIX_* / _POSIX2_* / _XOPEN_* macros, to prevent change by mistake.
-  // Verify according to POSIX.1-2008.
   EXPECT_EQ(200809L, _POSIX_VERSION);
 
   EXPECT_EQ(2, _POSIX_AIO_LISTIO_MAX);
@@ -799,7 +742,7 @@ TEST(UNISTD_TEST, _POSIX_options) {
   EXPECT_GT(_POSIX_SPIN_LOCKS, 0);
   EXPECT_NE(_POSIX_CHOWN_RESTRICTED, -1);
   EXPECT_EQ(_POSIX_VERSION, _POSIX_CLOCK_SELECTION);
-#if !defined(__GLIBC__) // glibc supports ancient kernels.
+#if !defined(__GLIBC__)
   EXPECT_EQ(_POSIX_VERSION, _POSIX_CPUTIME);
 #endif
   EXPECT_EQ(_POSIX_VERSION, _POSIX_FSYNC);
@@ -809,7 +752,7 @@ TEST(UNISTD_TEST, _POSIX_options) {
   EXPECT_EQ(_POSIX_VERSION, _POSIX_MEMLOCK);
   EXPECT_EQ(_POSIX_VERSION, _POSIX_MEMLOCK_RANGE);
   EXPECT_EQ(_POSIX_VERSION, _POSIX_MEMORY_PROTECTION);
-#if !defined(__GLIBC__) // glibc supports ancient kernels.
+#if !defined(__GLIBC__)
   EXPECT_EQ(_POSIX_VERSION, _POSIX_MONOTONIC_CLOCK);
 #endif
   EXPECT_GT(_POSIX_NO_TRUNC, 0);
@@ -827,7 +770,7 @@ TEST(UNISTD_TEST, _POSIX_options) {
   EXPECT_EQ(_POSIX_VERSION, _POSIX_THREADS);
   EXPECT_EQ(_POSIX_VERSION, _POSIX_THREAD_ATTR_STACKADDR);
   EXPECT_EQ(_POSIX_VERSION, _POSIX_THREAD_ATTR_STACKSIZE);
-#if !defined(__GLIBC__) // glibc supports ancient kernels.
+#if !defined(__GLIBC__)
   EXPECT_EQ(_POSIX_VERSION, _POSIX_THREAD_CPUTIME);
 #endif
   EXPECT_EQ(_POSIX_VERSION, _POSIX_THREAD_PRIORITY_SCHEDULING);
@@ -856,8 +799,6 @@ TEST(UNISTD_TEST, _POSIX_options) {
   EXPECT_EQ(1, _XOPEN_UNIX);
 
 #if defined(__BIONIC__)
-  // These tests only pass on bionic, as bionic and glibc has different support on these macros.
-  // Macros like _POSIX_ASYNCHRONOUS_IO are not supported on bionic yet.
   EXPECT_EQ(-1, _POSIX_ASYNCHRONOUS_IO);
   EXPECT_EQ(-1, _POSIX_MESSAGE_PASSING);
   EXPECT_EQ(-1, _POSIX_PRIORITIZED_IO);
@@ -876,7 +817,7 @@ TEST(UNISTD_TEST, _POSIX_options) {
   EXPECT_EQ(-1, _XOPEN_CRYPT);
   EXPECT_EQ(-1, _XOPEN_LEGACY);
   EXPECT_EQ(-1, _XOPEN_STREAMS);
-#endif // defined(__BIONIC__)
+#endif
 }
 
 #define VERIFY_SYSCONF_UNKNOWN(name) \
@@ -885,7 +826,6 @@ TEST(UNISTD_TEST, _POSIX_options) {
 #define VERIFY_SYSCONF_UNSUPPORTED(name) \
   VerifySysconf(name, #name, [](long v){return v == -1 && errno == 0;})
 
-// sysconf() means unlimited when it returns -1 with errno unchanged.
 #define VERIFY_SYSCONF_POSITIVE(name) \
   VerifySysconf(name, #name, [](long v){return (v > 0 || v == -1) && errno == 0;})
 
@@ -1016,7 +956,6 @@ TEST(UNISTD_TEST, sysconf) {
 #else
   VERIFY_SYSCONF_POSITIVE(_SC_V7_ILP32_OFF32);
 #if defined(__BIONIC__)
-  // bionic does not support 64 bits off_t type on 32bit machine.
   VERIFY_SYSCONF_UNSUPPORTED(_SC_V7_ILP32_OFFBIG);
 #endif
   VERIFY_SYSCONF_UNSUPPORTED(_SC_V7_LP64_OFF64);
@@ -1024,8 +963,6 @@ TEST(UNISTD_TEST, sysconf) {
 #endif
 
 #if defined(__BIONIC__)
-  // Tests can only run on bionic, as bionic and glibc have different support for these options.
-  // Below options are not supported on bionic yet.
   VERIFY_SYSCONF_UNSUPPORTED(_SC_ASYNCHRONOUS_IO);
   VERIFY_SYSCONF_UNSUPPORTED(_SC_MESSAGE_PASSING);
   VERIFY_SYSCONF_UNSUPPORTED(_SC_PRIORITIZED_IO);
@@ -1040,7 +977,7 @@ TEST(UNISTD_TEST, sysconf) {
   VERIFY_SYSCONF_UNSUPPORTED(_SC_XOPEN_CRYPT);
   VERIFY_SYSCONF_UNSUPPORTED(_SC_XOPEN_LEGACY);
   VERIFY_SYSCONF_UNSUPPORTED(_SC_XOPEN_UUCP);
-#endif // defined(__BIONIC__)
+#endif
 }
 
 TEST(UNISTD_TEST, get_cpu_count_from_string) {
@@ -1066,33 +1003,26 @@ TEST(UNISTD_TEST, sysconf_SC_NPROCESSORS_ONLN) {
 }
 
 TEST(UNISTD_TEST, sysconf_SC_ARG_MAX) {
-  // Since Linux 2.6.23, ARG_MAX isn't a constant and depends on RLIMIT_STACK.
-  // See prepare_arg_pages() in the kernel for the gory details:
-  // https://elixir.bootlin.com/linux/v5.3.11/source/fs/exec.c#L451
 
-  // Get our current limit, and set things up so we restore the limit.
   rlimit rl;
   ASSERT_EQ(0, getrlimit(RLIMIT_STACK, &rl));
   uint64_t original_rlim_cur = rl.rlim_cur;
   if (rl.rlim_cur == RLIM_INFINITY) {
-    rl.rlim_cur = 8 * 1024 * 1024; // Bionic reports unlimited stacks as 8MiB.
+    rl.rlim_cur = 8 * 1024 * 1024;
   }
   auto guard = android::base::make_scope_guard([&rl, original_rlim_cur]() {
     rl.rlim_cur = original_rlim_cur;
     ASSERT_EQ(0, setrlimit(RLIMIT_STACK, &rl));
   });
 
-  // _SC_ARG_MAX should be 1/4 the stack size.
   EXPECT_EQ(static_cast<long>(rl.rlim_cur / 4), sysconf(_SC_ARG_MAX));
 
-  // If you have a really small stack, the kernel still guarantees "32 pages" (see fs/exec.c).
   rl.rlim_cur = 1024;
   rl.rlim_max = RLIM_INFINITY;
   ASSERT_EQ(0, setrlimit(RLIMIT_STACK, &rl));
 
   EXPECT_EQ(static_cast<long>(32 * sysconf(_SC_PAGE_SIZE)), sysconf(_SC_ARG_MAX));
 
-  // With a 128-page stack limit, we know exactly what _SC_ARG_MAX should be...
   rl.rlim_cur = 128 * sysconf(_SC_PAGE_SIZE);
   rl.rlim_max = RLIM_INFINITY;
   ASSERT_EQ(0, setrlimit(RLIMIT_STACK, &rl));
@@ -1106,19 +1036,12 @@ TEST(UNISTD_TEST, sysconf_unknown) {
 }
 
 TEST(UNISTD_TEST, dup2_same) {
-  // POSIX says of dup2:
-  // If fildes2 is already a valid open file descriptor ...
-  // [and] fildes is equal to fildes2 ... dup2() shall return
-  // fildes2 without closing it.
-  // This isn't true of dup3(2), so we need to manually implement that.
 
-  // Equal and valid.
   int fd = open("/proc/version", O_RDONLY);
   ASSERT_TRUE(fd != -1);
   ASSERT_EQ(fd, dup2(fd, fd));
-  ASSERT_EQ(0, close(fd)); // Check that dup2 didn't close fd.
+  ASSERT_EQ(0, close(fd));
 
-  // Equal, but invalid.
   errno = 0;
   ASSERT_EQ(-1, dup2(fd, fd));
   ASSERT_EQ(EBADF, errno);
@@ -1141,19 +1064,15 @@ TEST(UNISTD_TEST, lockf_smoke) {
   TemporaryFile tf;
   ASSERT_EQ(0, ftruncate(tf.fd, file_size));
 
-  // Lock everything.
   ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_LOCK, file_size));
 
-  // Try-lock everything, this should succeed too.
   ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_TLOCK, file_size));
 
-  // Check status.
   ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_TEST, file_size));
 
-  // Unlock file.
   ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_ULOCK, file_size));
 }
@@ -1164,18 +1083,14 @@ TEST(UNISTD_TEST, lockf_zero) {
   TemporaryFile tf;
   ASSERT_EQ(0, ftruncate(tf.fd, file_size));
 
-  // Lock everything by specifying a size of 0 (meaning "to the end, even if it changes").
   ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_LOCK, 0));
 
-  // Check that it's locked.
   ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_TEST, file_size));
 
-  // Move the end.
   ASSERT_EQ(0, ftruncate(tf.fd, 2*file_size));
 
-  // Check that the new section is locked too.
   ASSERT_EQ(file_size, lseek64(tf.fd, file_size, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_TEST, 2*file_size));
 }
@@ -1186,11 +1101,9 @@ TEST(UNISTD_TEST, lockf_negative) {
   TemporaryFile tf;
   ASSERT_EQ(0, ftruncate(tf.fd, file_size));
 
-  // Lock everything, but specifying the range in reverse.
   ASSERT_EQ(file_size, lseek64(tf.fd, file_size, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_LOCK, -file_size));
 
-  // Check that it's locked.
   ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_TEST, file_size));
 }
@@ -1201,19 +1114,15 @@ TEST(UNISTD_TEST, lockf_with_child) {
   TemporaryFile tf;
   ASSERT_EQ(0, ftruncate(tf.fd, file_size));
 
-  // Lock everything.
   ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_LOCK, file_size));
 
-  // Fork a child process
   pid_t pid = fork();
   ASSERT_NE(-1, pid);
   if (pid == 0) {
-    // Check that the child cannot lock the file.
     ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
     ASSERT_EQ(-1, lockf64(tf.fd, F_TLOCK, file_size));
     ASSERT_EQ(EAGAIN, errno);
-    // Check also that it reports itself as locked.
     ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
     ASSERT_EQ(-1, lockf64(tf.fd, F_TEST, file_size));
     ASSERT_EQ(EACCES, errno);
@@ -1228,22 +1137,17 @@ TEST(UNISTD_TEST, lockf_partial_with_child) {
   TemporaryFile tf;
   ASSERT_EQ(0, ftruncate(tf.fd, file_size));
 
-  // Lock the first half of the file.
   ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_LOCK, file_size/2));
 
-  // Fork a child process.
   pid_t pid = fork();
   ASSERT_NE(-1, pid);
   if (pid == 0) {
-    // Check that the child can lock the other half.
     ASSERT_EQ(file_size/2, lseek64(tf.fd, file_size/2, SEEK_SET));
     ASSERT_EQ(0, lockf64(tf.fd, F_TLOCK, file_size/2));
-    // Check that the child cannot lock the first half.
     ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
     ASSERT_EQ(-1, lockf64(tf.fd, F_TEST, file_size/2));
     ASSERT_EQ(EACCES, errno);
-    // Check also that it reports itself as locked.
     ASSERT_EQ(0, lseek64(tf.fd, 0, SEEK_SET));
     ASSERT_EQ(-1, lockf64(tf.fd, F_TEST, file_size/2));
     ASSERT_EQ(EACCES, errno);
@@ -1251,8 +1155,6 @@ TEST(UNISTD_TEST, lockf_partial_with_child) {
   }
   AssertChildExited(pid, 0);
 
-  // The second half was locked by the child, but the lock disappeared
-  // when the process exited, so check it can be locked now.
   ASSERT_EQ(file_size/2, lseek64(tf.fd, file_size/2, SEEK_SET));
   ASSERT_EQ(0, lockf64(tf.fd, F_TLOCK, file_size/2));
 }
@@ -1266,7 +1168,6 @@ TEST(UNISTD_TEST, getdomainname) {
   EXPECT_STREQ(u.domainname, buf);
 
 #if defined(__BIONIC__)
-  // bionic and glibc have different behaviors when len is too small
   ASSERT_EQ(-1, getdomainname(buf, strlen(u.domainname)));
   EXPECT_EQ(EINVAL, errno);
 #endif
@@ -1308,14 +1209,11 @@ TEST(UNISTD_TEST, execve_failure) {
 }
 
 TEST(UNISTD_TEST, execve_args) {
-  // int execve(const char* path, char* argv[], char* envp[]);
 
-  // Test basic argument passing.
   ExecTestHelper eth;
   eth.SetArgs({"echo", "hello", "world", nullptr});
   eth.Run([&]() { execve(BIN_DIR "echo", eth.GetArgs(), eth.GetEnv()); }, 0, "hello world\n");
 
-  // Test environment variable setting too.
   eth.SetArgs({"printenv", nullptr});
   eth.SetEnv({"A=B", nullptr});
   eth.Run([&]() { execve(BIN_DIR "printenv", eth.GetArgs(), eth.GetEnv()); }, 0, "A=B\n");
@@ -1329,7 +1227,6 @@ TEST(UNISTD_TEST, execl_failure) {
 
 TEST(UNISTD_TEST, execl) {
   ExecTestHelper eth;
-  // int execl(const char* path, const char* arg, ...);
   eth.Run([&]() { execl(BIN_DIR "echo", "echo", "hello", "world", nullptr); }, 0, "hello world\n");
 }
 
@@ -1343,7 +1240,6 @@ TEST(UNISTD_TEST, execle_failure) {
 TEST(UNISTD_TEST, execle) {
   ExecTestHelper eth;
   eth.SetEnv({"A=B", nullptr});
-  // int execle(const char* path, const char* arg, ..., char* envp[]);
   eth.Run([&]() { execle(BIN_DIR "printenv", "printenv", nullptr, eth.GetEnv()); }, 0, "A=B\n");
 }
 
@@ -1357,7 +1253,6 @@ TEST(UNISTD_TEST, execv_failure) {
 TEST(UNISTD_TEST, execv) {
   ExecTestHelper eth;
   eth.SetArgs({"echo", "hello", "world", nullptr});
-  // int execv(const char* path, char* argv[]);
   eth.Run([&]() { execv(BIN_DIR "echo", eth.GetArgs()); }, 0, "hello world\n");
 }
 
@@ -1369,7 +1264,6 @@ TEST(UNISTD_TEST, execlp_failure) {
 
 TEST(UNISTD_TEST, execlp) {
   ExecTestHelper eth;
-  // int execlp(const char* file, const char* arg, ...);
   eth.Run([&]() { execlp("echo", "echo", "hello", "world", nullptr); }, 0, "hello world\n");
 }
 
@@ -1384,7 +1278,6 @@ TEST(UNISTD_TEST, execvp_failure) {
 TEST(UNISTD_TEST, execvp) {
   ExecTestHelper eth;
   eth.SetArgs({"echo", "hello", "world", nullptr});
-  // int execvp(const char* file, char* argv[]);
   eth.Run([&]() { execvp("echo", eth.GetArgs()); }, 0, "hello world\n");
 }
 
@@ -1392,58 +1285,45 @@ TEST(UNISTD_TEST, execvpe_failure) {
   ExecTestHelper eth;
   errno = 0;
   ASSERT_EQ(-1, execvpe("this-does-not-exist", eth.GetArgs(), eth.GetEnv()));
-  // Running in CTS we might not even be able to search all directories in $PATH.
   ASSERT_TRUE(errno == ENOENT || errno == EACCES);
 }
 
 TEST(UNISTD_TEST, execvpe) {
-  // int execvpe(const char* file, char* argv[], char* envp[]);
 
-  // Test basic argument passing.
   ExecTestHelper eth;
   eth.SetArgs({"echo", "hello", "world", nullptr});
   eth.Run([&]() { execvpe("echo", eth.GetArgs(), eth.GetEnv()); }, 0, "hello world\n");
 
-  // Test environment variable setting too.
   eth.SetArgs({"printenv", nullptr});
   eth.SetEnv({"A=B", nullptr});
   eth.Run([&]() { execvpe("printenv", eth.GetArgs(), eth.GetEnv()); }, 0, "A=B\n");
 }
 
 TEST(UNISTD_TEST, execvpe_ENOEXEC) {
-  // Create a shell script with #!.
   TemporaryFile tf;
   ASSERT_TRUE(android::base::WriteStringToFile("#!" BIN_DIR "sh\necho script\n", tf.path));
 
-  // Set $PATH so we can find it.
   setenv("PATH", dirname(tf.path), 1);
 
   ExecTestHelper eth;
   eth.SetArgs({basename(tf.path), nullptr});
 
-  // It's not inherently executable.
   errno = 0;
   ASSERT_EQ(-1, execvpe(basename(tf.path), eth.GetArgs(), eth.GetEnv()));
   ASSERT_EQ(EACCES, errno);
 
-  // Make it executable (and keep it writable because we're going to rewrite it below).
   ASSERT_EQ(0, chmod(tf.path, 0777));
 
-  // TemporaryFile will have a writable fd, so we can test ETXTBSY while we're here...
   errno = 0;
   ASSERT_EQ(-1, execvpe(basename(tf.path), eth.GetArgs(), eth.GetEnv()));
   ASSERT_EQ(ETXTBSY, errno);
 
-  // 1. The simplest test: the kernel should handle this.
   ASSERT_EQ(0, close(tf.fd));
   eth.Run([&]() { execvpe(basename(tf.path), eth.GetArgs(), eth.GetEnv()); }, 0, "script\n");
 
-  // 2. Try again without a #!. We should have to handle this ourselves.
   ASSERT_TRUE(android::base::WriteStringToFile("echo script\n", tf.path));
   eth.Run([&]() { execvpe(basename(tf.path), eth.GetArgs(), eth.GetEnv()); }, 0, "script\n");
 
-  // 3. Again without a #!, but also with a leading '/', since that's a special case in the
-  // implementation.
   eth.Run([&]() { execvpe(tf.path, eth.GetArgs(), eth.GetEnv()); }, 0, "script\n");
 }
 
@@ -1457,7 +1337,6 @@ TEST(UNISTD_TEST, execvp_libcore_test_55017) {
 }
 
 TEST(UNISTD_TEST, exec_argv0_null) {
-  // http://b/33276926
   char* args[] = {nullptr};
   char* envs[] = {nullptr};
   ASSERT_EXIT(execve("/system/bin/run-as", args, envs), testing::ExitedWithCode(1),
@@ -1482,7 +1361,6 @@ TEST(UNISTD_TEST, fexecve_bad_fd) {
 }
 
 TEST(UNISTD_TEST, fexecve_args) {
-  // Test basic argument passing.
   int echo_fd = open(BIN_DIR "echo", O_RDONLY | O_CLOEXEC);
   ASSERT_NE(-1, echo_fd);
   ExecTestHelper eth;
@@ -1490,7 +1368,6 @@ TEST(UNISTD_TEST, fexecve_args) {
   eth.Run([&]() { fexecve(echo_fd, eth.GetArgs(), eth.GetEnv()); }, 0, "hello world\n");
   close(echo_fd);
 
-  // Test environment variable setting too.
   int printenv_fd = open(BIN_DIR "printenv", O_RDONLY | O_CLOEXEC);
   ASSERT_NE(-1, printenv_fd);
   eth.SetArgs({"printenv", nullptr});
@@ -1507,8 +1384,6 @@ TEST(UNISTD_TEST, getlogin_r) {
 }
 
 TEST(UNISTD_TEST, swab) {
-  // POSIX: "The swab() function shall copy nbytes bytes, which are pointed to by src,
-  // to the object pointed to by dest, exchanging adjacent bytes."
   char buf[BUFSIZ];
   memset(buf, 'x', sizeof(buf));
   swab("ehll oowlr\0d", buf, 12);
@@ -1516,9 +1391,6 @@ TEST(UNISTD_TEST, swab) {
 }
 
 TEST(UNISTD_TEST, swab_odd_byte_count) {
-  // POSIX: "If nbytes is odd, swab() copies and exchanges nbytes-1 bytes and the disposition
-  // of the last byte is unspecified."
-  // ...but it seems unreasonable to not just leave the last byte alone.
   char buf[BUFSIZ];
   memset(buf, 'x', sizeof(buf));
   swab("012345", buf, 3);
@@ -1528,8 +1400,6 @@ TEST(UNISTD_TEST, swab_odd_byte_count) {
 }
 
 TEST(UNISTD_TEST, swab_overlap) {
-  // POSIX: "If copying takes place between objects that overlap, the behavior is undefined."
-  // ...but it seems unreasonable to not just do the right thing.
   char buf[] = "012345";
   swab(buf, buf, 4);
   ASSERT_EQ('1', buf[0]);
@@ -1542,7 +1412,6 @@ TEST(UNISTD_TEST, swab_overlap) {
 }
 
 TEST(UNISTD_TEST, swab_negative_byte_count) {
-  // POSIX: "If nbytes is negative, swab() does nothing."
   char buf[BUFSIZ];
   memset(buf, 'x', sizeof(buf));
   swab("hello", buf, -1);

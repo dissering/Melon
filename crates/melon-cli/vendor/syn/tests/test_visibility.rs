@@ -43,8 +43,6 @@ macro_rules! assert_vis_parse {
             _ => panic!("expected {}, got {:?}", stringify!($p), parse.vis),
         }
 
-        // NOTE: Round-trips through `to_string` to avoid potential whitespace
-        // diffs.
         assert_eq!(parse.rest.to_string(), expected.to_string());
     };
 
@@ -108,7 +106,6 @@ fn test_junk_after_in() {
 
 #[test]
 fn test_inherited_vis_named_field() {
-    // mimics `struct S { $vis $field: () }` where $vis is empty
     let tokens = TokenStream::from_iter([
         TokenTree::Ident(Ident::new("struct", Span::call_site())),
         TokenTree::Ident(Ident::new("S", Span::call_site())),
@@ -147,7 +144,6 @@ fn test_inherited_vis_named_field() {
 
 #[test]
 fn test_inherited_vis_unnamed_field() {
-    // mimics `struct S($vis $ty);` where $vis is empty
     let tokens = TokenStream::from_iter([
         TokenTree::Ident(Ident::new("struct", Span::call_site())),
         TokenTree::Ident(Ident::new("S", Span::call_site())),

@@ -27,15 +27,13 @@
 
 namespace jnivm {
 class VM;
-}  // namespace jnivm
+}
 
 namespace melon {
 namespace runtime {
 
 class RobloxExperienceCompositionWebSurfaceTest;
 
-// Pseudo-JVM integration needed to materialize the APK RawCallback interface.
-// The composition obtains MessageBus.f() itself through its exact Java API.
 struct RobloxExperienceJniFactory {
   void* context = nullptr;
   jobject (*create_raw_callback)(void* context,
@@ -79,9 +77,6 @@ struct RobloxExperienceJniFactory {
   }
 };
 
-// Immutable values captured when LuaApp becomes ready. No Stage 6 local JNI
-// reference is accepted here: the owner builds a fresh object graph and keeps
-// its roots as global references until process-level shutdown.
 struct RobloxLuaAppExperienceReadiness {
   GameSessionPrincipal principal;
   GameSurface surface;
@@ -92,9 +87,6 @@ struct RobloxLuaAppExperienceReadiness {
   bool complete() const;
 };
 
-// Supplies the current host surface to a composition that becomes
-// authenticated after LuaApp startup. Production defaults to the SDL window
-// snapshot; tests may inject an equivalent source.
 struct RobloxExperienceSurfaceProvider {
   void* context = nullptr;
   GameSurface (*snapshot)(void* context) = nullptr;
@@ -104,12 +96,6 @@ struct RobloxExperienceSurfaceProvider {
   }
 };
 
-// Production composition for the APK platform protocols and ExperienceProtocol
-// paths. InitializePlatformProtocols retains MessageBus.f(), installs the
-// WebViewProtocol, and binds the durable BrowserService MemStorage observers
-// before native bootstrap. OnLuaAppReady then adds the game JNI roots and
-// ExperienceProtocol subscription. Every owned JSON launch request is
-// dispatched to a fresh UGCGame controller without environment-derived fields.
 class RobloxExperienceComposition final {
  public:
   RobloxExperienceComposition(
@@ -136,8 +122,6 @@ class RobloxExperienceComposition final {
 
   Status InitializePlatformProtocols();
   Status OnLuaAppReady(RobloxLuaAppExperienceReadiness readiness);
-  // Callback-safe notification from the native app lifecycle. The callback
-  // never invokes JNI or waits for an in-flight launch worker.
   void NotifyLuaAppDidReturn();
   Status DrainPlatformEvents();
   Status DrainLaunchRequests();
@@ -207,14 +191,8 @@ class RobloxExperienceComposition final {
                         WebSurfaceRoute route,
                         WebViewHelperExitObserver exit_observer,
                         const WebSurfacePresentation& presentation);
-  // WebViewProtocol and BrowserService are two logical transports over the
-  // APK's single physical WebView container. Either protocol may close or
-  // mutate the surface that the other one opened. A nonzero
-  // expected_logical_generation closes only that surface.
   Status CloseWebSurface(uint64_t expected_logical_generation = 0);
-  // Closes a solved challenge that Roblox left open past its grace period.
   Status CloseUnclaimedSolvedChallenge();
-  // Closes the surface a guest signed in on once their identity is known.
   void CloseSignedInWebSurface();
   void HandleWebSurfaceExit(uint64_t process_generation);
   Status Dispatch(const RobloxExperienceLaunchRequest& request);
@@ -270,7 +248,6 @@ class RobloxExperienceComposition final {
   std::unique_ptr<RobloxMessageBusRequestBridge> permissions_bridge_;
   std::unique_ptr<RobloxMessageBusRequestBridge> call_protocol_bridge_;
   std::unique_ptr<RobloxHapticProtocolBridge> haptic_protocol_bridge_;
-  // Optional: a payload without the AccountProtocol entrypoints still starts.
   std::unique_ptr<RobloxAccountBridge> account_bridge_;
   std::shared_ptr<WebViewHelperProcess> web_surface_process_;
   std::shared_ptr<WebSurfaceExitTarget> web_surface_exit_target_;
@@ -281,14 +258,10 @@ class RobloxExperienceComposition final {
   uint64_t web_surface_logical_generation_ = 0;
   uint64_t next_web_surface_process_generation_ = 1;
   uint64_t next_web_surface_logical_generation_ = 1;
-  // The current surface closes as soon as its solved challenge is forwarded.
   bool web_surface_close_when_challenge_solved_ = false;
-  // Set when a solved challenge is forwarded; applies only to that logical
-  // surface generation.
   std::optional<std::chrono::steady_clock::time_point>
       solved_challenge_close_deadline_;
   uint64_t solved_challenge_logical_generation_ = 0;
-  // The surface that delivered a guest's sign-in cookie, or 0.
   uint64_t sign_in_logical_generation_ = 0;
   SecureWebViewRobloxCookie web_view_cookie_;
   std::string web_view_cookie_initialization_error_;
@@ -308,15 +281,13 @@ class RobloxExperienceComposition final {
   bool lua_app_return_pending_ = false;
   bool controlled_switch_waiting_for_return_ = false;
   bool lua_app_surface_recreation_pending_ = false;
-  // Roblox is already in the game stage while a launch runs, so a LuaApp
-  // surface update then abandons the join; the game gets it once started.
   std::optional<GameSurface> surface_changed_during_launch_;
   bool late_surface_tracking_ = false;
   GameSurface late_surface_snapshot_;
   jnivm::VM* late_lifecycle_vm_ = nullptr;
 };
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_EXPERIENCE_COMPOSITION_H_
+#endif

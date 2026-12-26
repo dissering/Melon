@@ -1,4 +1,3 @@
-/*	$OpenBSD: setenv.c,v 1.16 2015/09/13 08:31:47 guenther Exp $ */
 /*
  * Copyright (c) 1987 Regents of the University of California.
  * All rights reserved.
@@ -33,13 +32,8 @@
 #include <string.h>
 
 extern char **environ;
-static char **lastenv;				/* last value of environ */
+static char **lastenv;
 
-/*
- * putenv --
- *	Add a name=value string directly to the environmental, replacing
- *	any current value.
- */
 int
 putenv(char *str)
 {
@@ -51,12 +45,11 @@ putenv(char *str)
 		;
 	if (*cp != '=') {
 		errno = EINVAL;
-		return (-1);			/* missing `=' in string */
+		return (-1);
 	}
 
 	if (__findenv(str, (int)(cp - str), &offset) != NULL) {
 		environ[offset++] = str;
-		/* could be set multiple times */
 		while (__findenv(str, (int)(cp - str), &offset)) {
 			for (P = &environ[offset];; ++P)
 				if (!(*P = *(P + 1)))
@@ -65,7 +58,6 @@ putenv(char *str)
 		return (0);
 	}
 
-	/* create new slot for string */
 	for (P = environ; *P != NULL; P++)
 		;
 	cnt = P - environ;
@@ -81,11 +73,6 @@ putenv(char *str)
 }
 DEF_WEAK(putenv);
 
-/*
- * setenv --
- *	Set the value of the environmental variable "name" to be
- *	"value".  If rewrite is set, replace any current value.
- */
 int
 setenv(const char *name, const char *value, int rewrite)
 {
@@ -101,7 +88,7 @@ setenv(const char *name, const char *value, int rewrite)
 		;
 	if (*np) {
 		errno = EINVAL;
-		return (-1);			/* has `=' in name */
+		return (-1);
 	}
 
 	l_value = strlen(value);
@@ -109,20 +96,19 @@ setenv(const char *name, const char *value, int rewrite)
 		int tmpoff = offset + 1;
 		if (!rewrite)
 			return (0);
-#if 0 /* XXX - existing entry may not be writable */
-		if (strlen(C) >= l_value) {	/* old larger; copy over */
+#if 0
+		if (strlen(C) >= l_value) {
 			while ((*C++ = *value++))
 				;
 			return (0);
 		}
 #endif
-		/* could be set multiple times */
 		while (__findenv(name, (int)(np - name), &tmpoff)) {
 			for (P = &environ[tmpoff];; ++P)
 				if (!(*P = *(P + 1)))
 					break;
 		}
-	} else {					/* create new slot */
+	} else {
 		size_t cnt;
 
 		for (P = environ; *P != NULL; P++)
@@ -137,7 +123,7 @@ setenv(const char *name, const char *value, int rewrite)
 		offset = cnt;
 		environ[cnt + 1] = NULL;
 	}
-	if (!(environ[offset] =			/* name + `=' + value */
+	if (!(environ[offset] =
 	    malloc((size_t)((int)(np - name) + l_value + 2))))
 		return (-1);
 	for (C = environ[offset]; (*C = *name++) && *C != '='; ++C)
@@ -148,10 +134,6 @@ setenv(const char *name, const char *value, int rewrite)
 }
 DEF_WEAK(setenv);
 
-/*
- * unsetenv(name) --
- *	Delete environmental variable "name".
- */
 int
 unsetenv(const char *name)
 {
@@ -167,10 +149,9 @@ unsetenv(const char *name)
 		;
 	if (*np) {
 		errno = EINVAL;
-		return (-1);			/* has `=' in name */
+		return (-1);
 	}
 
-	/* could be set multiple times */
 	while (__findenv(name, (int)(np - name), &offset)) {
 		for (P = &environ[offset];; ++P)
 			if (!(*P = *(P + 1)))

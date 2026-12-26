@@ -5,8 +5,6 @@
 
 namespace melon::ui {
 
-// A two-button question, not yet presented. Closing it answers `cancel_id`.
-// Without `default_id`, Enter answers nothing.
 inline AdwDialog* NewAlertDialog(const char* heading, const char* body,
                                  const char* cancel_id,
                                  const char* cancel_label,
@@ -26,6 +24,6 @@ inline AdwDialog* NewAlertDialog(const char* heading, const char* body,
   return dialog;
 }
 
-}  // namespace melon::ui
+}
 
-#endif  // MELON_UI_ALERT_DIALOG_H_
+#endif

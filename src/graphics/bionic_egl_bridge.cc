@@ -57,7 +57,7 @@ std::string ExecutableDirectory() {
   return separator == 0 ? "/" : path.substr(0, separator);
 }
 
-} // namespace
+}
 
 bool BionicEglBridge::Load() {
   if (handle_ != nullptr) {
@@ -122,4 +122,4 @@ bool BionicEglBridge::Load() {
   return true;
 }
 
-} // namespace melon::graphics
+}

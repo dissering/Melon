@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Roblox launch URI parsing (roblox:// modern and roblox-player://
-// classic protocols, PlaceLauncher URL validation, join-selector
-// rules, WebView launchGame conversion) lives in the Rust
-// experience-launch crate (crates/experience-launch); this file is
-// the thin C++ wrapper behind the unchanged header API. Follow-user
-// place resolution stays a callback to the presence resolver.
 #include "runtime/roblox_launch_uri.h"
 
 #include <cstdint>
@@ -71,7 +65,7 @@ RobloxExperienceLaunchRequest RequestFromJson(const nlohmann::json& blob) {
 }
 
 extern "C" char* ExpResolveFollowUserTrampoline(int64_t user_id,
-                                                void* /*ctx*/) {
+                                                void*  ) {
   ResolvedFollowUserPlace resolved;
   const Status status =
       ResolveFollowUserPlace(user_id, ReadStoredRoblosecurityCookie(), &resolved);
@@ -100,7 +94,7 @@ Status ExpOutcome(const std::string& contents,
                        blob.value("error", std::string()));
 }
 
-}  // namespace
+}
 
 Status ParseRobloxLaunchUri(std::string_view uri,
                             RobloxExperienceLaunchRequest* request) {
@@ -134,5 +128,5 @@ Status ParseRobloxWebViewLaunchGame(std::string_view command,
   return status;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

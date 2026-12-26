@@ -55,8 +55,6 @@ std::unique_ptr<MappedFile> MappedFile::FromOsHandle(os_handle h, off64_t offset
   HANDLE handle = CreateFileMappingW(
       h, nullptr, (prot & PROT_WRITE) ? PAGE_READWRITE : PAGE_READONLY, 0, 0, nullptr);
   if (handle == nullptr) {
-    // http://b/119818070 "app crashes when reading asset of zero length".
-    // Return a MappedFile that's only valid for reading the size.
     if (length == 0 && ::GetLastError() == ERROR_FILE_INVALID) {
       return std::unique_ptr<MappedFile>(
           new MappedFile(const_cast<char*>(kEmptyBuffer), 0, 0, nullptr));
@@ -74,8 +72,6 @@ std::unique_ptr<MappedFile> MappedFile::FromOsHandle(os_handle h, off64_t offset
 #else
   void* base = mmap(nullptr, file_length, prot, MAP_SHARED, h, file_offset);
   if (base == MAP_FAILED) {
-    // http://b/119818070 "app crashes when reading asset of zero length".
-    // mmap fails with EINVAL for a zero length region.
     if (errno == EINVAL && length == 0) {
       return std::unique_ptr<MappedFile>(new MappedFile(const_cast<char*>(kEmptyBuffer), 0, 0));
     }
@@ -124,5 +120,5 @@ void MappedFile::Close() {
   offset_ = size_ = 0;
 }
 
-}  // namespace base
-}  // namespace android
+}
+}

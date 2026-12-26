@@ -49,7 +49,6 @@ std::string CapturedStdFd::str() {
 }
 
 void CapturedStdFd::Reset() {
-  // Do not reset while capturing.
   CHECK_EQ(-1, old_fd_);
   CHECK_EQ(0, TEMP_FAILURE_RETRY(lseek(fd(), 0, SEEK_SET)));
   CHECK_EQ(0, ftruncate(fd(), 0));
@@ -57,8 +56,6 @@ void CapturedStdFd::Reset() {
 
 void CapturedStdFd::Start() {
 #if defined(_WIN32)
-  // On Windows, stderr is often buffered, so make sure it is unbuffered so
-  // that we can immediately read back what was written to stderr.
   if (std_fd_ == STDERR_FILENO) CHECK_EQ(0, setvbuf(stderr, nullptr, _IONBF, 0));
 #endif
   old_fd_ = dup(std_fd_);
@@ -71,5 +68,4 @@ void CapturedStdFd::Stop() {
   CHECK_NE(-1, dup2(old_fd_, std_fd_));
   close(old_fd_);
   old_fd_ = -1;
-  // Note: cannot restore prior setvbuf() setting.
 }

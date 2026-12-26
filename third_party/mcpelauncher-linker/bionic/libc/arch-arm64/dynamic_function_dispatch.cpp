@@ -96,4 +96,4 @@ DEFINE_IFUNC_FOR(strnlen) {
     }
 }
 
-}  // extern "C"
+}

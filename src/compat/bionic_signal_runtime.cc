@@ -27,7 +27,7 @@ std::uint64_t CopyHostMaskToGuest(const sigset_t& host_mask) {
   return guest_mask;
 }
 
-}  // namespace
+}
 
 int BionicSigactionCall(int signal_number, const BionicSigaction* action,
                         BionicSigaction* old_action) noexcept {
@@ -73,7 +73,7 @@ int BionicSigactionCall(int signal_number, const BionicSigaction* action,
   return 0;
 }
 
-}  // namespace melon::compat
+}
 
 extern "C" int melon_bionic_sigaction(
     int signal_number, const melon::compat::BionicSigaction* action,

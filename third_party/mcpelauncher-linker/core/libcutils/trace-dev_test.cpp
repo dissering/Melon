@@ -72,7 +72,6 @@ TEST_F(TraceDevTest, atrace_begin_body_exact) {
   expected += name;
   ASSERT_STREQ(expected.c_str(), actual.c_str());
 
-  // Add a single character and verify we get the exact same value as before.
   ASSERT_EQ(0, lseek(atrace_marker_fd, 0, SEEK_SET));
   name += '*';
   atrace_begin_body(name.c_str());
@@ -121,7 +120,6 @@ TEST_F(TraceDevTest, atrace_async_begin_body_exact) {
   expected += name + "|12345";
   ASSERT_STREQ(expected.c_str(), actual.c_str());
 
-  // Add a single character and verify we get the exact same value as before.
   ASSERT_EQ(0, lseek(atrace_marker_fd, 0, SEEK_SET));
   name += '*';
   atrace_async_begin_body(name.c_str(), 12345);
@@ -170,7 +168,6 @@ TEST_F(TraceDevTest, atrace_async_end_body_exact) {
   expected += name + "|12345";
   ASSERT_STREQ(expected.c_str(), actual.c_str());
 
-  // Add a single character and verify we get the exact same value as before.
   ASSERT_EQ(0, lseek(atrace_marker_fd, 0, SEEK_SET));
   name += '*';
   atrace_async_end_body(name.c_str(), 12345);
@@ -219,7 +216,6 @@ TEST_F(TraceDevTest, atrace_int_body_exact) {
   expected += name + "|12345";
   ASSERT_STREQ(expected.c_str(), actual.c_str());
 
-  // Add a single character and verify we get the exact same value as before.
   ASSERT_EQ(0, lseek(atrace_marker_fd, 0, SEEK_SET));
   name += '*';
   atrace_int_body(name.c_str(), 12345);
@@ -268,7 +264,6 @@ TEST_F(TraceDevTest, atrace_int64_body_exact) {
   expected += name + "|17179869183";
   ASSERT_STREQ(expected.c_str(), actual.c_str());
 
-  // Add a single character and verify we get the exact same value as before.
   ASSERT_EQ(0, lseek(atrace_marker_fd, 0, SEEK_SET));
   name += '*';
   atrace_int64_body(name.c_str(), 17179869183L);

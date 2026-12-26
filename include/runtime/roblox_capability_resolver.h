@@ -13,8 +13,6 @@
 namespace melon {
 namespace runtime {
 
-// Non-owning callback used to look up exported symbols. The resolver invokes
-// callbacks synchronously and never retains the callback or its context.
 class RobloxSymbolLookup {
  public:
   using Callback = void* (*)(void* context, const char* symbol_name);
@@ -32,7 +30,6 @@ class RobloxSymbolLookup {
 };
 
 struct RobloxCapabilityRequirements {
-  // A real windowed startup also requires the app-surface update entrypoint.
   bool windowed = false;
 };
 
@@ -66,8 +63,6 @@ struct RobloxStartupSymbols {
   NativeAppBridgeV2UpdateSurfaceAppFn
       app_bridge_v2_update_surface_app_with_platform_params = nullptr;
 
-  // Optional post-startup capabilities. Callers must use the corresponding
-  // flags instead of assuming that a particular Roblox build exports them.
   NativeCallMessagesFromMainThreadFn call_messages_from_main_thread = nullptr;
   NativeAppBridgeV2StartGameWithParamFn app_bridge_v2_start_game_with_param =
       nullptr;
@@ -192,8 +187,6 @@ struct RobloxInputCapabilityFlags {
   bool has_tv_remote = false;
   bool has_screen_orientation = false;
 
-  // unsupported: these exports were removed from current Roblox
-  // builds and must not be selected as a fallback for the modern API.
   bool has_legacy_gamepad_api = false;
   bool has_ptf_gamepad_api = false;
 };
@@ -211,9 +204,6 @@ enum class RobloxCapabilityResolutionStatus {
   kMissingRequiredSymbols,
 };
 
-// A failed resolution withholds the partially resolved function
-// table. This prevents callers from starting Roblox after a required export was
-// not found, while still exposing exact missing symbol names for diagnostics.
 class RobloxCapabilityResolution {
  public:
   RobloxCapabilityResolutionStatus status() const { return status_; }
@@ -245,7 +235,7 @@ RobloxCapabilityResolution ResolveRobloxCapabilities(
 const char* RobloxCapabilityResolutionStatusName(
     RobloxCapabilityResolutionStatus status);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_ROBLOX_CAPABILITY_RESOLVER_H_
+#endif

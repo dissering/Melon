@@ -80,9 +80,6 @@ Status RobloxWindowInputRuntime::Initialize() {
                    gamepad_status.message().c_str());
     }
   }
-  // XR tracked controllers join the same authoritative route. Initialize is a
-  // no-op (false) in non-VR builds or without an armed OpenXR backend; that is
-  // the normal state, not an error.
   xr_controllers_initialized_ = xr_controllers_.Initialize(
       &RobloxWindowInputRuntime::XrControllerEventCallback, this);
   if (xr_controllers_initialized_) {
@@ -133,8 +130,6 @@ Status RobloxWindowInputRuntime::Shutdown() {
     window::ClearMouseLockQueryCallback();
     mouse_lock_query_registered_ = false;
   }
-  // Disconnect the synthetic XR controller while the router still processes
-  // events, so its release path runs through the normal route.
   xr_controllers_.Shutdown();
   xr_controllers_initialized_ = false;
   gamepads_.Shutdown();
@@ -222,8 +217,6 @@ RobloxInputSnapshot RobloxWindowInputRuntime::Snapshot() const {
 
 void RobloxWindowInputRuntime::InjectPlatformEvent(
     const platform::PlatformEvent& event) {
-  // Same router and same thread as SDL delivery: the XR controller path is a
-  // producer of platform events, not a parallel input stack.
   (void)runtime_.HandleEvent(event);
 }
 
@@ -268,5 +261,5 @@ bool RobloxWindowInputRuntime::MouseLockQueryCallback(void* context,
   return true;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

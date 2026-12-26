@@ -50,11 +50,9 @@ Hashmap* hashmapCreate(size_t initialCapacity,
         return NULL;
     }
 
-    // 0.75 load factor.
     size_t minimumBucketCount = initialCapacity * 4 / 3;
     map->bucketCount = 1;
     while (map->bucketCount <= minimumBucketCount) {
-        // Bucket count must be power of 2.
         map->bucketCount <<= 1;
     }
 
@@ -74,17 +72,12 @@ Hashmap* hashmapCreate(size_t initialCapacity,
     return map;
 }
 
-/**
- * Hashes the given key.
- */
 #ifdef __clang__
 __attribute__((no_sanitize("integer")))
 #endif
 static inline int hashKey(Hashmap* map, void* key) {
     int h = map->hash(key);
 
-    // We apply this secondary hashing discovered by Doug Lea to defend
-    // against bad hashes.
     h += ~(h << 9);
     h ^= (((unsigned int) h) >> 14);
     h += (h << 4);
@@ -98,17 +91,13 @@ static inline size_t calculateIndex(size_t bucketCount, int hash) {
 }
 
 static void expandIfNecessary(Hashmap* map) {
-    // If the load factor exceeds 0.75...
     if (map->size > (map->bucketCount * 3 / 4)) {
-        // Start off with a 0.33 load factor.
         size_t newBucketCount = map->bucketCount << 1;
         Entry** newBuckets = static_cast<Entry**>(calloc(newBucketCount, sizeof(Entry*)));
         if (newBuckets == NULL) {
-            // Abort expansion.
             return;
         }
 
-        // Move over existing entries.
         size_t i;
         for (i = 0; i < map->bucketCount; i++) {
             Entry* entry = map->buckets[i];
@@ -121,7 +110,6 @@ static void expandIfNecessary(Hashmap* map) {
             }
         }
 
-        // Copy over internals.
         free(map->buckets);
         map->buckets = newBuckets;
         map->bucketCount = newBucketCount;
@@ -154,7 +142,6 @@ void hashmapFree(Hashmap* map) {
 #ifdef __clang__
 __attribute__((no_sanitize("integer")))
 #endif
-/* FIXME: relies on signed integer overflow, which is undefined behavior */
 int hashmapHash(void* key, size_t keySize) {
     int h = keySize;
     char* data = (char*) key;
@@ -197,7 +184,6 @@ void* hashmapPut(Hashmap* map, void* key, void* value) {
     while (true) {
         Entry* current = *p;
 
-        // Add a new entry.
         if (current == NULL) {
             *p = createEntry(key, hash, value);
             if (*p == NULL) {
@@ -209,14 +195,12 @@ void* hashmapPut(Hashmap* map, void* key, void* value) {
             return NULL;
         }
 
-        // Replace existing entry.
         if (equalKeys(current->key, current->hash, key, hash, map->equals)) {
             void* oldValue = current->value;
             current->value = value;
             return oldValue;
         }
 
-        // Move to next entry.
         p = &current->next;
     }
 }
@@ -240,7 +224,6 @@ void* hashmapRemove(Hashmap* map, void* key) {
     int hash = hashKey(map, key);
     size_t index = calculateIndex(map->bucketCount, hash);
 
-    // Pointer to the current entry.
     Entry** p = &(map->buckets[index]);
     Entry* current;
     while ((current = *p) != NULL) {

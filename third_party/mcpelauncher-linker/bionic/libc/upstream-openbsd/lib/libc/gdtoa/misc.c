@@ -26,8 +26,6 @@ THIS SOFTWARE.
 
 ****************************************************************/
 
-/* Please send bug reports to David M. Gay (dmg at acm dot org,
- * with " at " changed at "@" and " dot " changed to ".").	*/
 
 #include "gdtoaimp.h"
 
@@ -55,8 +53,6 @@ Balloc
 #endif
 
 	ACQUIRE_DTOA_LOCK(0);
-	/* The k > Kmax case does not need ACQUIRE_DTOA_LOCK(0), */
-	/* but this case seems very unlikely. */
 	if (k <= Kmax && (rv = freelist[k]) !=0) {
 		freelist[k] = rv->next;
 		}
@@ -164,7 +160,7 @@ multadd
 #ifdef KR_headers
 	(b, m, a) Bigint *b; int m, a;
 #else
-	(Bigint *b, int m, int a)	/* multiply by m and add a */
+	(Bigint *b, int m, int a)
 #endif
 {
 	int i, wds;
@@ -405,7 +401,6 @@ pow5mult
 	if (!(k >>= 2))
 		return b;
 	if ((p5 = p5s) == 0) {
-		/* first time */
 #ifdef MULTIPLE_THREADS
 		ACQUIRE_DTOA_LOCK(1);
 		if (!(p5 = p5s)) {
@@ -748,7 +743,7 @@ d2b
 	x = b->x;
 
 	z = d0 & Frac_mask;
-	d0 &= 0x7fffffff;	/* clear sign bit, which we ignore */
+	d0 &= 0x7fffffff;
 #ifdef Sudden_Underflow
 	de = (int)(d0 >> Exp_shift);
 #ifndef IBM
@@ -904,4 +899,4 @@ memcpy_D2A(void *a1, void *b1, size_t len)
 	return a0;
 	}
 
-#endif /* NO_STRING_H */
+#endif

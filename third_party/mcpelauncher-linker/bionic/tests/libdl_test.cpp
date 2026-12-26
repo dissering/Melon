@@ -21,7 +21,6 @@
 extern "C" void android_set_application_target_sdk_version(int target);
 
 TEST(libdl, application_sdk_versions_smoke) {
-  // Check initial values
   ASSERT_EQ(__ANDROID_API__, android_get_application_target_sdk_version());
 
   android_set_application_target_sdk_version(20);

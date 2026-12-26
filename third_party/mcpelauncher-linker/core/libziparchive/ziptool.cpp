@@ -80,17 +80,14 @@ static void die(int error, const char* fmt, ...) {
 }
 
 static bool ShouldInclude(const std::string& name) {
-  // Explicitly excluded?
   if (!excludes.empty()) {
     for (const auto& exclude : excludes) {
       if (!fnmatch(exclude.c_str(), name.c_str(), 0)) return false;
     }
   }
 
-  // Implicitly included?
   if (includes.empty()) return true;
 
-  // Explicitly included?
   for (const auto& include : includes) {
     if (!fnmatch(include.c_str(), name.c_str(), 0)) return true;
   }
@@ -98,14 +95,11 @@ static bool ShouldInclude(const std::string& name) {
 }
 
 static bool MakeDirectoryHierarchy(const std::string& path) {
-  // stat rather than lstat because a symbolic link to a directory is fine too.
   struct stat sb;
   if (stat(path.c_str(), &sb) != -1 && S_ISDIR(sb.st_mode)) return true;
 
-  // Ensure the parent directories exist first.
   if (!MakeDirectoryHierarchy(android::base::Dirname(path))) return false;
 
-  // Then try to create this directory.
   return (mkdir(path.c_str(), 0777) != -1);
 }
 
@@ -117,7 +111,6 @@ static float CompressionRatio(int64_t uncompressed, int64_t compressed) {
 
 static void MaybeShowHeader(ZipArchiveHandle zah) {
   if (role == kUnzip) {
-    // unzip has three formats.
     if (!flag_q) printf("Archive:  %s\n", archive_name);
     if (flag_v) {
       printf(
@@ -129,7 +122,6 @@ static void MaybeShowHeader(ZipArchiveHandle zah) {
           "---------  ---------- -----   ----\n");
     }
   } else {
-    // zipinfo.
     if (!flag_1 && includes.empty() && excludes.empty()) {
       ZipArchiveInfo info{GetArchiveInfo(zah)};
       printf("Archive:  %s\n", archive_name);
@@ -164,7 +156,6 @@ static void MaybeShowFooter() {
 }
 
 static bool PromptOverwrite(const std::string& dst) {
-  // TODO: [r]ename not implemented because it doesn't seem useful.
   printf("replace %s? [y]es, [n]o, [A]ll, [N]one: ", dst.c_str());
   fflush(stdout);
   while (true) {
@@ -194,8 +185,6 @@ static bool PromptOverwrite(const std::string& dst) {
 }
 
 static void ExtractToPipe(ZipArchiveHandle zah, ZipEntry& entry, const std::string& name) {
-  // We need to extract to memory because ExtractEntryToFile insists on
-  // being able to seek and truncate, and you can't do that with stdout.
   uint8_t* buffer = new uint8_t[entry.uncompressed_length];
   int err = ExtractToMemory(zah, &entry, buffer, entry.uncompressed_length);
   if (err < 0) {
@@ -208,25 +197,18 @@ static void ExtractToPipe(ZipArchiveHandle zah, ZipEntry& entry, const std::stri
 }
 
 static void ExtractOne(ZipArchiveHandle zah, ZipEntry& entry, const std::string& name) {
-  // Bad filename?
   if (StartsWith(name, "/") || StartsWith(name, "../") || name.find("/../") != std::string::npos) {
     die(0, "bad filename %s", name.c_str());
   }
 
-  // Where are we actually extracting to (for human-readable output)?
-  // flag_d is the empty string if -d wasn't used, or has a trailing '/'
-  // otherwise.
   std::string dst = flag_d + name;
 
-  // Ensure the directory hierarchy exists.
   if (!MakeDirectoryHierarchy(android::base::Dirname(name))) {
     die(errno, "couldn't create directory hierarchy for %s", dst.c_str());
   }
 
-  // An entry in a zip file can just be a directory itself.
   if (EndsWith(name, "/")) {
     if (mkdir(name.c_str(), entry.unix_mode) == -1) {
-      // If the directory already exists, that's fine.
       if (errno == EEXIST) {
         struct stat sb;
         if (stat(name.c_str(), &sb) != -1 && S_ISDIR(sb.st_mode)) return;
@@ -236,17 +218,14 @@ static void ExtractOne(ZipArchiveHandle zah, ZipEntry& entry, const std::string&
     return;
   }
 
-  // Create the file.
   int fd = open(name.c_str(), O_CREAT | O_WRONLY | O_CLOEXEC | O_EXCL, entry.unix_mode);
   if (fd == -1 && errno == EEXIST) {
     if (overwrite_mode == kNever) return;
     if (overwrite_mode == kPrompt && !PromptOverwrite(dst)) return;
-    // Either overwrite_mode is kAlways or the user consented to this specific case.
     fd = open(name.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC | O_TRUNC, entry.unix_mode);
   }
   if (fd == -1) die(errno, "couldn't create file %s", dst.c_str());
 
-  // Actually extract into the file.
   if (!flag_q) printf("  inflating: %s\n", dst.c_str());
   int err = ExtractEntryToFile(zah, &entry, fd);
   if (err < 0) die(0, "failed to extract %s: %s", dst.c_str(), ErrorCodeString(err));
@@ -270,7 +249,6 @@ static void ListOne(const ZipEntry& entry, const std::string& name) {
 
 static void InfoOne(const ZipEntry& entry, const std::string& name) {
   if (flag_1) {
-    // "android-ndk-r19b/sources/android/NOTICE"
     printf("%s\n", name.c_str());
     return;
   }
@@ -278,17 +256,14 @@ static void InfoOne(const ZipEntry& entry, const std::string& name) {
   int version = entry.version_made_by & 0xff;
   int os = (entry.version_made_by >> 8) & 0xff;
 
-  // TODO: Support suid/sgid? Non-Unix/non-FAT host file system attributes?
   const char* src_fs = "???";
   char mode[] = "???       ";
   if (os == 0) {
     src_fs = "fat";
-    // https://docs.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants
     int attrs = entry.external_file_attributes & 0xff;
     mode[0] = (attrs & 0x10) ? 'd' : '-';
     mode[1] = 'r';
     mode[2] = (attrs & 0x01) ? '-' : 'w';
-    // The man page also mentions ".btm", but that seems to be obsolete?
     mode[3] = EndsWith(name, ".exe") || EndsWith(name, ".com") || EndsWith(name, ".bat") ||
                       EndsWith(name, ".cmd")
                   ? 'x'
@@ -315,14 +290,11 @@ static void InfoOne(const ZipEntry& entry, const std::string& name) {
     snprintf(method, sizeof(method), "def%c", "NXFS"[(entry.gpbf >> 1) & 0x3]);
   }
 
-  // TODO: zipinfo (unlike unzip) sometimes uses time zone?
-  // TODO: this uses 4-digit years because we're not barbarians unless interoperability forces it.
   tm t = entry.GetModificationTime();
   char time[32];
   snprintf(time, sizeof(time), "%04d-%02d-%02d %02d:%02d", t.tm_year + 1900, t.tm_mon + 1,
            t.tm_mday, t.tm_hour, t.tm_min);
 
-  // "-rw-r--r--  3.0 unx      577 t- defX 19-Feb-12 16:09 android-ndk-r19b/sources/android/NOTICE"
   printf("%s %2d.%d %s %8d %c%c %s %s %s\n", mode, version / 10, version % 10, src_fs,
          entry.uncompressed_length, entry.is_text ? 't' : 'b',
          entry.has_data_descriptor ? 'X' : 'x', method, time, name.c_str());
@@ -331,10 +303,8 @@ static void InfoOne(const ZipEntry& entry, const std::string& name) {
 static void ProcessOne(ZipArchiveHandle zah, ZipEntry& entry, const std::string& name) {
   if (role == kUnzip) {
     if (flag_l || flag_v) {
-      // -l or -lv or -lq or -v.
       ListOne(entry, name);
     } else {
-      // Actually extract.
       if (flag_p) {
         ExtractToPipe(zah, entry, name);
       } else {
@@ -342,7 +312,6 @@ static void ProcessOne(ZipArchiveHandle zah, ZipEntry& entry, const std::string&
       }
     }
   } else {
-    // zipinfo or zipinfo -1.
     InfoOne(entry, name);
   }
   total_uncompressed_length += entry.uncompressed_length;
@@ -353,8 +322,6 @@ static void ProcessOne(ZipArchiveHandle zah, ZipEntry& entry, const std::string&
 static void ProcessAll(ZipArchiveHandle zah) {
   MaybeShowHeader(zah);
 
-  // libziparchive iteration order doesn't match the central directory.
-  // We could sort, but that would cost extra and wouldn't match either.
   void* cookie;
   int err = StartIteration(zah, &cookie);
   if (err != 0) {
@@ -415,8 +382,6 @@ static void HandleCommonOption(int opt) {
       flag_x = true;
       break;
     case 1:
-      // -x swallows all following arguments, so we use '-' in the getopt
-      // string and collect files here.
       if (!archive_name) {
         archive_name = optarg;
       } else if (flag_x) {
@@ -432,7 +397,6 @@ static void HandleCommonOption(int opt) {
 }
 
 int main(int argc, char* argv[]) {
-  // Who am I, and what am I doing?
   g_progname = basename(argv[0]);
   if (!strcmp(g_progname, "ziptool") && argc > 1) return main(argc - 1, argv + 1);
   if (!strcmp(g_progname, "unzip")) {
@@ -449,7 +413,6 @@ int main(int argc, char* argv[]) {
   };
 
   if (role == kUnzip) {
-    // `unzip -Z` is "zipinfo mode", so in that case just restart...
     if (argc > 1 && !strcmp(argv[1], "-Z")) {
       argv[1] = const_cast<char*>("zipinfo");
       return main(argc - 1, argv + 1);
@@ -501,17 +464,12 @@ int main(int argc, char* argv[]) {
 
   if (!archive_name) die(0, "missing archive filename");
 
-  // We can't support "-" to unzip from stdin because libziparchive relies on mmap.
   ZipArchiveHandle zah;
   int32_t err;
   if ((err = OpenArchive(archive_name, &zah)) != 0) {
     die(0, "couldn't open %s: %s", archive_name, ErrorCodeString(err));
   }
 
-  // Implement -d by changing into that directory.
-  // We'll create implicit directories based on paths in the zip file, and we'll create
-  // the -d directory itself, but we require that *parents* of the -d directory already exists.
-  // This is pretty arbitrary, but it's the behavior of the original unzip.
   if (!flag_d.empty()) {
     if (mkdir(flag_d.c_str(), 0777) == -1 && errno != EEXIST) {
       die(errno, "couldn't created %s", flag_d.c_str());

@@ -28,44 +28,23 @@
 
 #pragma once
 
-/**
- * @file sys/klog.h
- * @brief
- */
 
 #include <sys/cdefs.h>
 
 __BEGIN_DECLS
 
-/** Used with klogctl(). */
 #define KLOG_CLOSE 0
-/** Used with klogctl(). */
 #define KLOG_OPEN 1
-/** Used with klogctl(). */
 #define KLOG_READ 2
-/** Used with klogctl(). */
 #define KLOG_READ_ALL 3
-/** Used with klogctl(). */
 #define KLOG_READ_CLEAR 4
-/** Used with klogctl(). */
 #define KLOG_CLEAR 5
-/** Used with klogctl(). */
 #define KLOG_CONSOLE_OFF 6
-/** Used with klogctl(). */
 #define KLOG_CONSOLE_ON 7
-/** Used with klogctl(). */
 #define KLOG_CONSOLE_LEVEL 8
-/** Used with klogctl(). */
 #define KLOG_SIZE_UNREAD 9
-/** Used with klogctl(). */
 #define KLOG_SIZE_BUFFER 10
 
-/**
- * [klogctl(2)](http://man7.org/linux/man-pages/man2/syslog.2.html) operates on the kernel log.
- *
- * This system call is not available to applications.
- * Use syslog() or `<android/log.h>` instead.
- */
 int klogctl(int __type, char* __buf, int __buf_size);
 
 __END_DECLS

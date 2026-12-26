@@ -34,10 +34,6 @@
 
 __BEGIN_DECLS
 
-/*
- * These return values are specified by POSIX for multibyte conversion
- * functions.
- */
 #define __MB_ERR_ILLEGAL_SEQUENCE static_cast<size_t>(-1)
 #define __MB_ERR_INCOMPLETE_SEQUENCE static_cast<size_t>(-2)
 
@@ -72,4 +68,4 @@ static inline __wur size_t mbstate_reset_and_return(int _return, mbstate_t* ps) 
 
 __END_DECLS
 
-#endif // _BIONIC_MBSTATE_H
+#endif

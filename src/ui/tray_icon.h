@@ -1,5 +1,3 @@
-// The launcher's tray icon: a StatusNotifierItem with a D-Bus menu, since GTK 4
-// has no tray of its own.
 #ifndef MELON_UI_TRAY_ICON_H_
 #define MELON_UI_TRAY_ICON_H_
 
@@ -22,8 +20,6 @@ struct TrayItem {
 struct TrayOptions {
   std::string title;
   std::string bus_name;
-  // Shown when the icon theme has it; otherwise `picture`, which stays the
-  // caller's and is only read during Show().
   std::string icon_name;
   GdkTexture* picture = nullptr;
   std::vector<TrayItem> menu;
@@ -31,10 +27,8 @@ struct TrayOptions {
   std::function<void()> tray_gone;
 };
 
-// Shown while it exists. Every callback may destroy it.
 class TrayIcon {
  public:
-  // Null when the desktop has no tray.
   static std::unique_ptr<TrayIcon> Show(TrayOptions options);
   ~TrayIcon();
 
@@ -69,6 +63,6 @@ class TrayIcon {
 
 bool RaiseFromTray(const std::string& bus_name, const std::string& activation_token);
 
-}  // namespace melon::ui
+}
 
-#endif  // MELON_UI_TRAY_ICON_H_
+#endif

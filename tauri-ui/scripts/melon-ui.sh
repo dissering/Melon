@@ -1,7 +1,4 @@
 #!/bin/sh
-# Melon UI launcher. Tauri's WebKitGTK 4.1 helpers use a compiled-in
-# absolute libexec path; when the system package is absent, run under a
-# mount namespace with the bundled helpers bound into place instead.
 BIN="$(dirname "$0")/melon-ui.bin"
 LIB="$HOME/.local/lib/melon-ui"
 if [ -x /usr/libexec/webkit2gtk-4.1/WebKitNetworkProcess ]; then

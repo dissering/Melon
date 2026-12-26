@@ -32,7 +32,7 @@
 #if 0
 #if defined(LIBC_SCCS) && !defined(lint)
 __RCSID("$NetBSD: wcspbrk.c,v 1.1 2000/12/23 23:14:37 itojun Exp $");
-#endif /* LIBC_SCCS and not lint */
+#endif
 #endif
 __FBSDID("$FreeBSD: head/lib/libc/string/wcspbrk.c 326193 2017-11-25 17:12:48Z pfg $");
 
@@ -49,7 +49,6 @@ wcspbrk(const wchar_t *s, const wchar_t *set)
 		q = set;
 		while (*q) {
 			if (*p == *q) {
-				/* LINTED interface specification */
 				return (wchar_t *)p;
 			}
 			q++;

@@ -16,7 +16,7 @@ bool IsUsableRate(float rate_hz) {
   return std::isfinite(rate_hz) && rate_hz > 0.0f;
 }
 
-} // namespace
+}
 
 DisplayRefreshCapabilities
 NormalizeDisplayRefreshCapabilities(float current_hz,
@@ -72,5 +72,5 @@ QuerySdlDisplayRefreshCapabilities(SDL_Window *window) {
                                              std::move(supported_hz));
 }
 
-} // namespace platform
-} // namespace melon
+}
+}

@@ -9,7 +9,6 @@ use proc_macro2::TokenStream;
 use quote::{quote, quote_spanned};
 use syn::spanned::Spanned;
 
-/// Generates `Deserialize::deserialize` body for a `struct Tuple(...);` including `struct Newtype(T);`
 pub(super) fn deserialize(
     params: &Parameters,
     fields: &[Field],
@@ -32,9 +31,6 @@ pub(super) fn deserialize(
         params.generics_with_de_lifetime();
     let delife = params.borrowed.de_lifetime();
 
-    // If there are getters (implying private fields), construct the local type
-    // and use an `Into` conversion to get the remote type. If there are no
-    // getters then construct the target type directly.
     let construct = if params.has_getter {
         let local = &params.local;
         quote!(#local)
@@ -150,10 +146,6 @@ fn deserialize_newtype_struct(
             }
         }
         Some(path) => {
-            // If #path returns wrong type, error will be reported here (^^^^^).
-            // We attach span of the path to the function so it will be reported
-            // on the #[serde(with = "...")]
-            //                       ^^^^^
             quote_spanned! {path.span()=>
                 #path(#deserializer_var)?
             }
@@ -181,7 +173,6 @@ fn deserialize_newtype_struct(
     }
 }
 
-/// Generates `Deserialize::deserialize_in_place` body for a `struct Tuple(...);` including `struct Newtype(T);`
 #[cfg(feature = "deserialize_in_place")]
 pub(super) fn deserialize_in_place(
     params: &Parameters,
@@ -209,8 +200,6 @@ pub(super) fn deserialize_in_place(
     let nfields = fields.len();
 
     let visit_newtype_struct = if nfields == 1 {
-        // We do not generate deserialize_in_place if every field has a
-        // deserialize_with.
         assert!(fields[0].attrs.deserialize_with().is_none());
 
         Some(quote! {

@@ -29,7 +29,7 @@
 #include <pthread.h>
 
 #include <fcntl.h>
-#include <stdio.h> // For snprintf.
+#include <stdio.h>
 #include <string.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
@@ -40,7 +40,6 @@
 #include "private/ErrnoRestorer.h"
 #include "pthread_internal.h"
 
-// This value is not exported by kernel headers.
 #define MAX_TASK_COMM_LEN 16
 
 static int __open_task_comm_fd(pthread_t t, int flags, const char* caller) {
@@ -56,12 +55,10 @@ int pthread_getname_np(pthread_t t, char* buf, size_t buf_size) {
 
   if (buf_size < MAX_TASK_COMM_LEN) return ERANGE;
 
-  // Getting our own name is an easy special case.
   if (t == pthread_self()) {
     return prctl(PR_GET_NAME, buf) ? errno : 0;
   }
 
-  // We have to get another thread's name.
   int fd = __open_task_comm_fd(t, O_RDONLY, "pthread_getname_np");
   if (fd == -1) return errno;
 
@@ -70,8 +67,6 @@ int pthread_getname_np(pthread_t t, char* buf, size_t buf_size) {
 
   if (n == -1) return errno;
 
-  // The kernel adds a trailing '\n' to the /proc file,
-  // so this is actually the normal case for short names.
   if (n > 0 && buf[n - 1] == '\n') {
     buf[n - 1] = '\0';
     return 0;
@@ -89,12 +84,10 @@ int pthread_setname_np(pthread_t t, const char* thread_name) {
   size_t thread_name_len = strlen(thread_name);
   if (thread_name_len >= MAX_TASK_COMM_LEN) return ERANGE;
 
-  // Setting our own name is an easy special case.
   if (t == pthread_self()) {
     return prctl(PR_SET_NAME, thread_name) ? errno : 0;
   }
 
-  // We have to set another thread's name.
   int fd = __open_task_comm_fd(t, O_WRONLY, "pthread_setname_np");
   if (fd == -1) return errno;
 

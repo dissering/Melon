@@ -135,8 +135,6 @@ AnyLinuxVerifyAppDir() {
   fi
 }
 
-# libmediandk opens FFmpeg itself when a game plays video, so neither the
-# library scan nor the --help strace run finds it. Prints the soname paths.
 AnyLinuxVideoLibraries() {
   local dir="${MELON_ANYLINUX_VIDEO_LIB_DIR:-/usr/lib}" name real version
   for name in libavcodec libavutil; do
@@ -150,9 +148,6 @@ AnyLinuxVideoLibraries() {
 
 AnyLinuxPrepareInstallTree() {
   local prefix="$1"
-  # This static FreeBSD executable must not be turned into a Linux sharun
-  # wrapper. Keep it as application data, outside the nested lib executables
-  # that quick-sharun wraps. The native runtime uses its explicit .env path.
   local helper="${prefix}/lib/melon/melon_freebsd_socket_helper"
   if [[ -f "${helper}" ]]; then
     install -d -- "${prefix}/share/melon/helpers"
@@ -168,8 +163,6 @@ AnyLinuxDeploy() {
   mapfile -t video_libraries <<<"${video_output}"
   local app_dir="${ANYLINUX_WORK}/AppDir"
   mkdir -p -- "${app_dir}" "${ANYLINUX_WORK}/tmp"
-  # .env is runtime configuration, not a custom AppRun. The generated
-  # upstream entry point must execute all relocation/certificate hooks.
   install -m 0644 -- "${ANYLINUX_PROJECT_ROOT}/packaging/anylinux.env" \
     "${app_dir}/.env"
 
@@ -190,8 +183,6 @@ AnyLinuxDeploy() {
     [[ -r "${MELON_ANYLINUX_C_SOURCE}" ]] || AnyLinuxDie "invalid anylinux.c input"
     deployment_environment+=("ANYLINUX_LIB_SOURCE=file://$(realpath -e -- "${MELON_ANYLINUX_C_SOURCE}")")
   fi
-  # Upstream prefers wget, which cannot fetch file:// inputs. Adapt only
-  # those local tool downloads; all network downloads still use real wget.
   if [[ -n "${MELON_ANYLINUX_SHARUN:-}${MELON_ANYLINUX_C_SOURCE:-}" ]] &&
       command -v wget >/dev/null; then
     local downloader_dir="${ANYLINUX_WORK}/download-tools"
@@ -225,8 +216,6 @@ EOF
     "${video_libraries[@]}"
   AnyLinuxVerifyAppDir "${app_dir}"
 
-  # Use the upstream creation entry point, rather than maintaining a second
-  # appimagetool invocation and a second copy of the userspace libraries.
   env "${deployment_environment[@]}" \
     APPIMAGETOOL="${ANYLINUX_APPIMAGETOOL}" \
     OUTPATH="${ANYLINUX_WORK}/image" \
@@ -280,8 +269,6 @@ AnyLinuxMain() {
   command -v bwrap >/dev/null || AnyLinuxDie "bwrap is required for a private /usr install"
   DESTDIR="${install_root}" cmake --install "${ANYLINUX_BUILD_DIR}" --prefix /usr
   AnyLinuxPrepareInstallTree "${install_root}/usr"
-  # Overlay only /usr; keep the host root read-only, with narrowly scoped
-  # writable packaging scratch/output directories. No host package install.
   bwrap --die-with-parent --ro-bind / / --dev-bind /dev /dev --proc /proc \
     --overlay-src /usr --overlay-src "${install_root}/usr" --ro-overlay /usr \
     --bind "$(dirname -- "${ANYLINUX_OUTPUT}")" "$(dirname -- "${ANYLINUX_OUTPUT}")" \

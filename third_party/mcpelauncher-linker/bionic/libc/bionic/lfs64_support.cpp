@@ -17,9 +17,6 @@
 #include <ftw.h>
 #include <stdlib.h>
 
-// Delegation will work in these cases because all the transitive dependencies
-// are already 64-bit ready. In particular, we don't have non-O_LARGEFILE
-// open (our open is actually open64) and stat and stat64 are the same.
 int mkstemp64(char* path) {
   return mkstemp(path);
 }

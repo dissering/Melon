@@ -70,7 +70,7 @@ bool ParseKibibyteField(std::string_view status, std::string_view field,
   return true;
 }
 
-}  // namespace
+}
 
 ProcessMemoryUsage ReadCurrentProcessMemory() {
   std::array<char, 32768> buffer{};
@@ -111,7 +111,6 @@ int CountOpenFileDescriptors() {
     }
   }
   (void)closedir(directory);
-  // Less the descriptor opendir held.
   return count > 0 ? count - 1 : 0;
 }
 
@@ -218,5 +217,5 @@ void MemoryLimitWatchdog::Run() {
   }
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}

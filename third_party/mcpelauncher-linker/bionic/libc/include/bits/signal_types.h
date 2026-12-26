@@ -33,32 +33,22 @@
 #include <sys/cdefs.h>
 #include <sys/types.h>
 
-/* For 64-bit (and mips), the kernel's struct sigaction doesn't match the
- * POSIX one, so we need to expose our own and translate behind the scenes.
- * For 32-bit, we're stuck with the definitions we already shipped,
- * even though they contain a sigset_t that's too small. See sigaction64.
- */
 #define sigaction __kernel_sigaction
 #include <linux/signal.h>
 #undef sigaction
 
-/* The arm and x86 kernel header files don't define _NSIG. */
 #ifndef _KERNEL__NSIG
 #define _KERNEL__NSIG 64
 #endif
 
-/* Userspace's NSIG is the kernel's _NSIG + 1. */
 #define _NSIG (_KERNEL__NSIG + 1)
 #define NSIG _NSIG
 
 typedef int sig_atomic_t;
 
-typedef __sighandler_t sig_t; /* BSD compatibility. */
-typedef __sighandler_t sighandler_t; /* glibc compatibility. */
+typedef __sighandler_t sig_t;
+typedef __sighandler_t sighandler_t;
 
-/* sigset_t is already large enough on LP64 and mips, but other LP32's sigset_t
- * is just `unsigned long`.
- */
 #if defined(__LP64__) || defined(__mips__)
 typedef sigset_t sigset64_t;
 #else
@@ -111,7 +101,6 @@ struct sigaction {
   void (*sa_restorer)(void);
 };
 
-/* This matches the kernel's internal structure. */
 struct sigaction64 {
   union {
     sighandler_t sa_handler;

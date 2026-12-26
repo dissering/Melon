@@ -33,10 +33,7 @@
 
 #include <android-base/macros.h>
 
-// TODO(dimitry): move this to linker_defines.h? Unless it is removed by
-// consequent refactoring steps.
 
-// Android uses RELA for aarch64 and x86_64. mips64 still uses REL.
 #if defined(__aarch64__) || defined(__x86_64__)
 #define USE_RELA 1
 #endif
@@ -50,7 +47,6 @@ class SoinfoListAllocator {
   static void free(LinkedListEntry<soinfo>* entry);
 
  private:
-  // unconstructable
   DISALLOW_IMPLICIT_CONSTRUCTORS(SoinfoListAllocator);
 };
 
@@ -60,7 +56,6 @@ class NamespaceListAllocator {
   static void free(LinkedListEntry<android_namespace_t>* entry);
 
  private:
-  // unconstructable
   DISALLOW_IMPLICIT_CONSTRUCTORS(NamespaceListAllocator);
 };
 

@@ -53,7 +53,6 @@
 #endif
 
 TEST(malloc, malloc_std) {
-  // Simple malloc test.
   void *ptr = malloc(100);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_LE(100U, malloc_usable_size(ptr));
@@ -68,7 +67,6 @@ TEST(malloc, malloc_overflow) {
 }
 
 TEST(malloc, calloc_std) {
-  // Simple calloc test.
   size_t alloc_len = 100;
   char *ptr = (char *)calloc(1, alloc_len);
   ASSERT_TRUE(ptr != nullptr);
@@ -104,7 +102,6 @@ TEST(malloc, calloc_overflow) {
 
 TEST(malloc, memalign_multiple) {
   SKIP_WITH_HWASAN << "hwasan requires power of 2 alignment";
-  // Memalign test where the alignment is any value.
   for (size_t i = 0; i <= 12; i++) {
     for (size_t alignment = 1 << i; alignment < (1U << (i+1)); alignment++) {
       char *ptr = reinterpret_cast<char*>(memalign(alignment, 100));
@@ -133,7 +130,6 @@ TEST(malloc, memalign_non_power2) {
 }
 
 TEST(malloc, memalign_realloc) {
-  // Memalign and then realloc the pointer a couple of times.
   for (size_t alignment = 1; alignment <= 4096; alignment <<= 1) {
     char *ptr = (char*)memalign(alignment, 100);
     ASSERT_TRUE(ptr != nullptr);
@@ -169,7 +165,6 @@ TEST(malloc, memalign_realloc) {
 }
 
 TEST(malloc, malloc_realloc_larger) {
-  // Realloc to a larger size, malloc is used for the original allocation.
   char *ptr = (char *)malloc(100);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_LE(100U, malloc_usable_size(ptr));
@@ -185,7 +180,6 @@ TEST(malloc, malloc_realloc_larger) {
 }
 
 TEST(malloc, malloc_realloc_smaller) {
-  // Realloc to a smaller size, malloc is used for the original allocation.
   char *ptr = (char *)malloc(200);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_LE(200U, malloc_usable_size(ptr));
@@ -201,7 +195,6 @@ TEST(malloc, malloc_realloc_smaller) {
 }
 
 TEST(malloc, malloc_multiple_realloc) {
-  // Multiple reallocs, malloc is used for the original allocation.
   char *ptr = (char *)malloc(200);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_LE(200U, malloc_usable_size(ptr));
@@ -239,7 +232,6 @@ TEST(malloc, malloc_multiple_realloc) {
 }
 
 TEST(malloc, calloc_realloc_larger) {
-  // Realloc to a larger size, calloc is used for the original allocation.
   char *ptr = (char *)calloc(1, 100);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_LE(100U, malloc_usable_size(ptr));
@@ -254,7 +246,6 @@ TEST(malloc, calloc_realloc_larger) {
 }
 
 TEST(malloc, calloc_realloc_smaller) {
-  // Realloc to a smaller size, calloc is used for the original allocation.
   char *ptr = (char *)calloc(1, 200);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_LE(200U, malloc_usable_size(ptr));
@@ -269,7 +260,6 @@ TEST(malloc, calloc_realloc_smaller) {
 }
 
 TEST(malloc, calloc_multiple_realloc) {
-  // Multiple reallocs, calloc is used for the original allocation.
   char *ptr = (char *)calloc(1, 200);
   ASSERT_TRUE(ptr != nullptr);
   ASSERT_LE(200U, malloc_usable_size(ptr));
@@ -366,7 +356,7 @@ TEST(malloc, valloc_overflow) {
 
 TEST(malloc, malloc_info) {
 #ifdef __BIONIC__
-  SKIP_WITH_HWASAN; // hwasan does not implement malloc_info
+  SKIP_WITH_HWASAN;
 
   TemporaryFile tf;
   ASSERT_TRUE(tf.fd != -1);
@@ -387,7 +377,6 @@ TEST(malloc, malloc_info) {
   ASSERT_STREQ("malloc", root->Name());
   std::string version(root->Attribute("version"));
   if (version == "jemalloc-1") {
-    // Verify jemalloc version of this data.
     ASSERT_STREQ("jemalloc-1", root->Attribute("version"));
 
     auto arena = root->FirstChildElement();
@@ -419,7 +408,6 @@ TEST(malloc, malloc_info) {
       }
     }
   } else {
-    // Do not verify output for scudo or debug malloc.
     ASSERT_TRUE(version == "scudo-1" || version == "debug-malloc-1")
         << "Unknown version: " << version;
   }
@@ -428,7 +416,7 @@ TEST(malloc, malloc_info) {
 
 TEST(malloc, malloc_info_matches_mallinfo) {
 #ifdef __BIONIC__
-  SKIP_WITH_HWASAN; // hwasan does not implement malloc_info
+  SKIP_WITH_HWASAN;
 
   TemporaryFile tf;
   ASSERT_TRUE(tf.fd != -1);
@@ -452,7 +440,6 @@ TEST(malloc, malloc_info_matches_mallinfo) {
   ASSERT_STREQ("malloc", root->Name());
   std::string version(root->Attribute("version"));
   if (version == "jemalloc-1") {
-    // Verify jemalloc version of this data.
     ASSERT_STREQ("jemalloc-1", root->Attribute("version"));
 
     auto arena = root->FirstChildElement();
@@ -473,12 +460,9 @@ TEST(malloc, malloc_info_matches_mallinfo) {
       ASSERT_EQ(tinyxml2::XML_SUCCESS,
                 arena->FirstChildElement("bins-total")->QueryIntText(&val));
     }
-    // The total needs to be between the mallinfo call before and after
-    // since malloc_info allocates some memory.
     EXPECT_LE(mallinfo_before_allocated_bytes, total_allocated_bytes);
     EXPECT_GE(mallinfo_after_allocated_bytes, total_allocated_bytes);
   } else {
-    // Do not verify output for scudo or debug malloc.
     ASSERT_TRUE(version == "scudo-1" || version == "debug-malloc-1")
         << "Unknown version: " << version;
   }
@@ -492,8 +476,6 @@ TEST(malloc, calloc_usable_size) {
     memset(pointer, 0xeb, malloc_usable_size(pointer));
     free(pointer);
 
-    // We should get a previous pointer that has been set to non-zero.
-    // If calloc does not zero out all of the data, this will fail.
     uint8_t* zero_mem = reinterpret_cast<uint8_t*>(calloc(1, size));
     ASSERT_TRUE(pointer != nullptr);
     size_t usable_size = malloc_usable_size(zero_mem);
@@ -529,7 +511,6 @@ TEST(malloc, calloc_1_0) {
 }
 
 TEST(malloc, realloc_nullptr_0) {
-  // realloc(nullptr, size) is actually malloc(size).
   void* p = realloc(nullptr, 0);
   ASSERT_TRUE(p != nullptr);
   free(p);
@@ -538,23 +519,19 @@ TEST(malloc, realloc_nullptr_0) {
 TEST(malloc, realloc_0) {
   void* p = malloc(1024);
   ASSERT_TRUE(p != nullptr);
-  // realloc(p, 0) is actually free(p).
   void* p2 = realloc(p, 0);
   ASSERT_TRUE(p2 == nullptr);
 }
 
 constexpr size_t MAX_LOOPS = 200;
 
-// Make sure that memory returned by malloc is aligned to allow these data types.
 TEST(malloc, verify_alignment) {
   uint32_t** values_32 = new uint32_t*[MAX_LOOPS];
   uint64_t** values_64 = new uint64_t*[MAX_LOOPS];
   long double** values_ldouble = new long double*[MAX_LOOPS];
-  // Use filler to attempt to force the allocator to get potentially bad alignments.
   void** filler = new void*[MAX_LOOPS];
 
   for (size_t i = 0; i < MAX_LOOPS; i++) {
-    // Check uint32_t pointers.
     filler[i] = malloc(1);
     ASSERT_TRUE(filler[i] != nullptr);
 
@@ -568,7 +545,6 @@ TEST(malloc, verify_alignment) {
   }
 
   for (size_t i = 0; i < MAX_LOOPS; i++) {
-    // Check uint64_t pointers.
     filler[i] = malloc(1);
     ASSERT_TRUE(filler[i] != nullptr);
 
@@ -582,7 +558,6 @@ TEST(malloc, verify_alignment) {
   }
 
   for (size_t i = 0; i < MAX_LOOPS; i++) {
-    // Check long double pointers.
     filler[i] = malloc(1);
     ASSERT_TRUE(filler[i] != nullptr);
 
@@ -590,8 +565,6 @@ TEST(malloc, verify_alignment) {
     ASSERT_TRUE(values_ldouble[i] != nullptr);
     *values_ldouble[i] = 5.5 + i;
     ASSERT_DOUBLE_EQ(*values_ldouble[i], 5.5 + i);
-    // 32 bit glibc has a long double size of 12 bytes, so hardcode the
-    // required alignment to 0x7.
 #if !defined(__BIONIC__) && !defined(__LP64__)
     ASSERT_EQ(0U, reinterpret_cast<uintptr_t>(values_ldouble[i]) & 0x7);
 #else
@@ -616,7 +589,6 @@ TEST(malloc, verify_alignment) {
 TEST(malloc, mallopt_smoke) {
   errno = 0;
   ASSERT_EQ(0, mallopt(-1000, 1));
-  // mallopt doesn't set errno.
   ASSERT_EQ(0, errno);
 }
 
@@ -645,7 +617,6 @@ TEST(malloc, mallopt_purge) {
 
 TEST(malloc, reallocarray_overflow) {
 #if HAVE_REALLOCARRAY
-  // Values that cause overflow to a result small enough (8 on LP64) that malloc would "succeed".
   size_t a = static_cast<size_t>(INTPTR_MIN + 4);
   size_t b = 2;
 
@@ -681,11 +652,6 @@ TEST(malloc, mallinfo) {
   constexpr static size_t kMaxAllocs = 50;
 
   for (size_t size : sizes) {
-    // If some of these allocations are stuck in a thread cache, then keep
-    // looping until we make an allocation that changes the total size of the
-    // memory allocated.
-    // jemalloc implementations counts the thread cache allocations against
-    // total memory allocated.
     void* ptrs[kMaxAllocs] = {};
     bool pass = false;
     for (size_t i = 0; i < kMaxAllocs; i++) {
@@ -695,9 +661,6 @@ TEST(malloc, mallinfo) {
       size_t new_allocated = mallinfo().uordblks;
       if (allocated != new_allocated) {
         size_t usable_size = malloc_usable_size(ptrs[i]);
-        // Only check if the total got bigger by at least allocation size.
-        // Sometimes the mallinfo numbers can go backwards due to compaction
-        // and/or freeing of cached data.
         if (new_allocated >= allocated + usable_size) {
           pass = true;
           break;
@@ -727,12 +690,8 @@ void __attribute__((optnone)) VerifyAlignment(Type* floating) {
 
 template <typename Type>
 void __attribute__((optnone)) TestAllocateType() {
-  // The number of allocations to do in a row. This is to attempt to
-  // expose the worst case alignment for native allocators that use
-  // bins.
   static constexpr size_t kMaxConsecutiveAllocs = 100;
 
-  // Verify using new directly.
   Type* types[kMaxConsecutiveAllocs];
   for (size_t i = 0; i < kMaxConsecutiveAllocs; i++) {
     types[i] = new Type;
@@ -745,7 +704,6 @@ void __attribute__((optnone)) TestAllocateType() {
     delete types[i];
   }
 
-  // Verify using malloc.
   for (size_t i = 0; i < kMaxConsecutiveAllocs; i++) {
     types[i] = reinterpret_cast<Type*>(malloc(sizeof(Type)));
     ASSERT_TRUE(types[i] != nullptr);
@@ -758,7 +716,6 @@ void __attribute__((optnone)) TestAllocateType() {
     free(types[i]);
   }
 
-  // Verify using a vector.
   std::vector<Type> type_vector(kMaxConsecutiveAllocs);
   for (size_t i = 0; i < type_vector.size(); i++) {
     VerifyAlignment(&type_vector[i]);
@@ -783,8 +740,6 @@ static void __attribute__((optnone)) AndroidVerifyAlignment(size_t alloc_size, s
 #endif
 
 TEST(malloc, align_check) {
-  // See http://www.open-std.org/jtc1/sc22/wg14/www/docs/summary.htm#dr_445
-  // for a discussion of type alignment.
   ASSERT_NO_FATAL_FAILURE(TestAllocateType<float>());
   ASSERT_NO_FATAL_FAILURE(TestAllocateType<double>());
   ASSERT_NO_FATAL_FAILURE(TestAllocateType<long double>());
@@ -805,16 +760,7 @@ TEST(malloc, align_check) {
   ASSERT_NO_FATAL_FAILURE(TestAllocateType<unsigned long long int>());
 
 #if defined(__ANDROID__)
-  // On Android, there is a lot of code that expects certain alignments:
-  // - Allocations of a size that rounds up to a multiple of 16 bytes
-  //   must have at least 16 byte alignment.
-  // - Allocations of a size that rounds up to a multiple of 8 bytes and
-  //   not 16 bytes, are only required to have at least 8 byte alignment.
-  // This is regardless of whether it is in a 32 bit or 64 bit environment.
 
-  // See http://www.open-std.org/jtc1/sc22/wg14/www/docs/n2293.htm for
-  // a discussion of this alignment mess. The code below is enforcing
-  // strong-alignment, since who knows what code depends on this behavior now.
   for (size_t i = 1; i <= 128; i++) {
     size_t rounded = (i + 7) & ~7;
     if ((rounded % 16) == 0) {
@@ -829,9 +775,7 @@ TEST(malloc, align_check) {
 #endif
 }
 
-// Jemalloc doesn't pass this test right now, so leave it as disabled.
 TEST(malloc, DISABLED_alloc_after_fork) {
-  // Both of these need to be a power of 2.
   static constexpr size_t kMinAllocationSize = 8;
   static constexpr size_t kMaxAllocationSize = 2097152;
 
@@ -840,7 +784,6 @@ TEST(malloc, DISABLED_alloc_after_fork) {
 
   std::atomic_bool stop;
 
-  // Create threads that simply allocate and free different sizes.
   std::vector<std::thread*> threads;
   for (size_t i = 0; i < kNumAllocatingThreads; i++) {
     std::thread* t = new std::thread([&stop] {
@@ -850,7 +793,6 @@ TEST(malloc, DISABLED_alloc_after_fork) {
           if (ptr == nullptr) {
             return;
           }
-          // Make sure this value is not optimized away.
           asm volatile("" : : "r,m"(ptr) : "memory");
           free(ptr);
         }
@@ -859,16 +801,13 @@ TEST(malloc, DISABLED_alloc_after_fork) {
     threads.push_back(t);
   }
 
-  // Create a thread to fork and allocate.
   for (size_t i = 0; i < kNumForkLoops; i++) {
     pid_t pid;
     if ((pid = fork()) == 0) {
       for (size_t size = kMinAllocationSize; size <= kMaxAllocationSize; size <<= 1) {
         void* ptr = malloc(size);
         ASSERT_TRUE(ptr != nullptr);
-        // Make sure this value is not optimized away.
         asm volatile("" : : "r,m"(ptr) : "memory");
-        // Make sure we can touch all of the allocation.
         memset(ptr, 0x1, size);
         ASSERT_LE(size, malloc_usable_size(ptr));
         free(ptr);
@@ -907,29 +846,24 @@ bool IsDynamic() {
 
   int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
   if (fd == -1) {
-    // Assume dynamic on error.
     return true;
   }
   bool read_completed = android::base::ReadFully(fd, &ehdr, sizeof(ehdr));
   close(fd);
-  // Assume dynamic in error cases.
   return !read_completed || ehdr.e_type == ET_DYN;
 }
 
 TEST(android_mallopt, init_zygote_child_profiling) {
 #if defined(__BIONIC__)
-  // Successful call.
   errno = 0;
   if (IsDynamic()) {
     EXPECT_EQ(true, android_mallopt(M_INIT_ZYGOTE_CHILD_PROFILING, nullptr, 0));
     EXPECT_EQ(0, errno);
   } else {
-    // Not supported in static executables.
     EXPECT_EQ(false, android_mallopt(M_INIT_ZYGOTE_CHILD_PROFILING, nullptr, 0));
     EXPECT_EQ(ENOTSUP, errno);
   }
 
-  // Unexpected arguments rejected.
   errno = 0;
   char unexpected = 0;
   EXPECT_EQ(false, android_mallopt(M_INIT_ZYGOTE_CHILD_PROFILING, &unexpected, 1));
@@ -946,7 +880,6 @@ TEST(android_mallopt, init_zygote_child_profiling) {
 #if defined(__BIONIC__)
 template <typename FuncType>
 void CheckAllocationFunction(FuncType func) {
-  // Assumes that no more than 108MB of memory is allocated before this.
   size_t limit = 128 * 1024 * 1024;
   ASSERT_TRUE(android_mallopt(M_SET_ALLOCATION_LIMIT_BYTES, &limit, sizeof(limit)));
   if (!func(20 * 1024 * 1024))
@@ -994,7 +927,6 @@ TEST(android_mallopt, set_allocation_limit) {
 
 TEST(android_mallopt, set_allocation_limit_multiple) {
 #if defined(__BIONIC__)
-  // Only the first set should work.
   size_t limit = 256 * 1024 * 1024;
   ASSERT_TRUE(android_mallopt(M_SET_ALLOCATION_LIMIT_BYTES, &limit, sizeof(limit)));
   limit = 32 * 1024 * 1024;
@@ -1024,14 +956,12 @@ static size_t GetMaxAllocations() {
 }
 
 static void VerifyMaxPointers(size_t max_pointers) {
-  // Now verify that we can allocate the same number as before.
   void* ptrs[20];
   for (size_t i = 0; i < max_pointers; i++) {
     ptrs[i] = malloc(kAllocationSize);
     ASSERT_TRUE(ptrs[i] != nullptr) << "Failed to allocate on iteration " << i;
   }
 
-  // Make sure the next allocation still fails.
   ASSERT_TRUE(malloc(kAllocationSize) == nullptr);
   for (size_t i = 0; i < max_pointers; i++) {
     free(ptrs[i]);
@@ -1050,7 +980,6 @@ TEST(android_mallopt, set_allocation_limit_realloc_increase) {
   void* memory = malloc(10 * 1024 * 1024);
   ASSERT_TRUE(memory != nullptr);
 
-  // Increase size.
   memory = realloc(memory, 20 * 1024 * 1024);
   ASSERT_TRUE(memory != nullptr);
   memory = realloc(memory, 40 * 1024 * 1024);
@@ -1059,7 +988,6 @@ TEST(android_mallopt, set_allocation_limit_realloc_increase) {
   ASSERT_TRUE(memory != nullptr);
   memory = realloc(memory, 80 * 1024 * 1024);
   ASSERT_TRUE(memory != nullptr);
-  // Now push past limit.
   memory = realloc(memory, 130 * 1024 * 1024);
   ASSERT_TRUE(memory == nullptr);
 
@@ -1080,7 +1008,6 @@ TEST(android_mallopt, set_allocation_limit_realloc_decrease) {
   void* memory = malloc(80 * 1024 * 1024);
   ASSERT_TRUE(memory != nullptr);
 
-  // Decrease size.
   memory = realloc(memory, 60 * 1024 * 1024);
   ASSERT_TRUE(memory != nullptr);
   memory = realloc(memory, 40 * 1024 * 1024);
@@ -1139,10 +1066,7 @@ static void SetAllocationLimitMultipleThreads() {
     ASSERT_EQ(0, pthread_create(&threads[i], nullptr, SetAllocationLimit, &go));
   }
 
-  // Let them go all at once.
   go = true;
-  // Send hardcoded signal (BIONIC_SIGNAL_PROFILER with value 0) to trigger
-  // heapprofd handler.
   union sigval signal_value;
   signal_value.sival_int = 0;
   ASSERT_EQ(0, sigqueue(getpid(), BIONIC_SIGNAL_PROFILER, signal_value));
@@ -1166,9 +1090,7 @@ TEST(android_mallopt, set_allocation_limit_multiple_threads) {
     ASSERT_TRUE(android_mallopt(M_INIT_ZYGOTE_CHILD_PROFILING, nullptr, 0));
   }
 
-  // Run this a number of times as a stress test.
   for (size_t i = 0; i < 100; i++) {
-    // Not using ASSERT_EXIT because errors messages are not displayed.
     pid_t pid;
     if ((pid = fork()) == 0) {
       ASSERT_NO_FATAL_FAILURE(SetAllocationLimitMultipleThreads());

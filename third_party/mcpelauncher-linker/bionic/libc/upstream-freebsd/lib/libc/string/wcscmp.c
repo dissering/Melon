@@ -38,14 +38,11 @@ static char sccsid[] = "@(#)strcmp.c	8.1 (Berkeley) 6/4/93";
 #if 0
 __RCSID("$NetBSD: wcscmp.c,v 1.3 2001/01/05 12:13:12 itojun Exp $");
 #endif
-#endif /* LIBC_SCCS and not lint */
+#endif
 __FBSDID("$FreeBSD: head/lib/libc/string/wcscmp.c 326025 2017-11-20 19:49:47Z pfg $");
 
 #include <wchar.h>
 
-/*
- * Compare strings.
- */
 int
 wcscmp(const wchar_t *s1, const wchar_t *s2)
 {
@@ -53,6 +50,5 @@ wcscmp(const wchar_t *s1, const wchar_t *s2)
 	while (*s1 == *s2++)
 		if (*s1++ == '\0')
 			return (0);
-	/* XXX assumes wchar_t = int */
 	return (*(const unsigned int *)s1 - *(const unsigned int *)--s2);
 }

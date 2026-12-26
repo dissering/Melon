@@ -25,7 +25,7 @@
 #include "private/CachedProperty.h"
 
 #include <async_safe/log.h>
-#include <cutils/trace.h> // For ATRACE_TAG_BIONIC.
+#include <cutils/trace.h>
 
 #define WRITE_OFFSET   32
 
@@ -75,14 +75,10 @@ void bionic_trace_begin(const char* message) {
     return;
   }
 
-  // If bionic tracing has been enabled, then write the message to the
-  // kernel trace_marker.
   int length = strlen(message);
   char buf[length + WRITE_OFFSET];
   size_t len = async_safe_format_buffer(buf, length + WRITE_OFFSET, "B|%d|%s", getpid(), message);
 
-  // Tracing may stop just after checking property and before writing the message.
-  // So the write is acceptable to fail. See b/20666100.
   TEMP_FAILURE_RETRY(write(trace_marker_fd, buf, len));
 }
 

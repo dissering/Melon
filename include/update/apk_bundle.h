@@ -23,11 +23,6 @@ struct PreparedPayload {
   explicit operator bool() const { return error.empty(); }
 };
 
-// Provider identity known before the APK is opened. An exact Build ID is
-// present for repository-reviewed versions and intentionally absent for a
-// latest-version probation candidate. In both cases the APK signature,
-// package, version, architecture, exports, and extracted payload hashes are
-// verified before the result can leave the preparation workspace.
 struct ExpectedPayloadIdentity {
   std::string version_name;
   std::uint64_t version_code = 0;
@@ -43,6 +38,6 @@ PreparedPayload PreparePayloadFromArchives(
 ExpectedPayloadIdentity ExactPayloadIdentity(
     const SupportedPayloadProfile& profile);
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_APK_BUNDLE_H_
+#endif

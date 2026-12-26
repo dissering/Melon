@@ -39,7 +39,6 @@ bool IsValidId(const std::string& value) {
          conversion.ptr == value.data() + value.size() && parsed != 0;
 }
 
-// The RBXEventTrackerV2 value Roblox issues, rebuilt for a stored ID.
 std::string TrackerCookieFor(const std::string& id) {
   const std::time_t now = std::time(nullptr);
   std::tm utc = {};
@@ -67,8 +66,6 @@ bool ReadStorage(const std::filesystem::path& path, nlohmann::json* storage,
     *storage = nlohmann::json::object();
     return !filesystem_error;
   }
-  // The storage directory may have been writable by other users, so a file
-  // another user owns, a symlink, or a second hard link is not trusted.
   struct stat metadata = {};
   if (lstat(path.c_str(), &metadata) != 0 || !S_ISREG(metadata.st_mode) ||
       metadata.st_uid != geteuid() || metadata.st_nlink != 1) {
@@ -228,9 +225,6 @@ bool LockExclusiveWithin(int descriptor, std::chrono::milliseconds wait) {
   return true;
 }
 
-// Removes group and world write access from a directory this user owns.
-// Roblox creates its storage directories with the process umask, which is 002
-// on many desktops. A directory owned by another user is left untouched.
 void TightenOwnedDirectory(const std::filesystem::path& directory) {
   const int descriptor = open(directory.c_str(),
                               O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
@@ -264,13 +258,6 @@ bool FindExistingDirectoryAncestor(const std::filesystem::path& directory,
   }
 }
 
-// Creates every component of `directory` below `existing_ancestor` with mode
-// 0700, whatever the process umask. mkdir masks its mode argument, so a umask
-// of 002 would leave the directory group writable and rejected by the
-// IsPrivateDirectory checks that guard this file's credentials, while a umask
-// carrying owner bits would leave it unwritable by its own owner. Only
-// components this call creates are tightened; one that already exists keeps
-// its mode and is judged by IsPrivateDirectory like any other.
 bool CreatePrivateDirectories(const std::filesystem::path& directory,
                               const std::filesystem::path& existing_ancestor) {
   std::vector<std::filesystem::path> missing;
@@ -278,9 +265,6 @@ bool CreatePrivateDirectories(const std::filesystem::path& directory,
        candidate != existing_ancestor;) {
     if (candidate.empty()) return false;
     missing.push_back(candidate);
-    // Mirror FindExistingDirectoryAncestor's walk, including the implicit "."
-    // parent of a bare relative name, so the two agree on which components are
-    // missing.
     std::filesystem::path parent = candidate.parent_path();
     if (parent.empty() && candidate != ".") parent = ".";
     if (parent.empty() || parent == candidate) return false;
@@ -514,7 +498,7 @@ bool AtomicWriteText(const std::filesystem::path& path,
                              "cannot atomically replace cookie file", error);
 }
 
-}  // namespace
+}
 
 BrowserTrackerResult BrowserTrackerService::EnsureInitialized(
     const std::filesystem::path& app_storage_file,
@@ -603,7 +587,6 @@ BrowserTrackerResult BrowserTrackerService::EnsureInitialized(
 
   const auto existing = storage.find("BrowserTrackerId");
   std::string stored_id;
-  // Roblox stores "0" when it starts without a tracker identity.
   const bool stored_unset =
       existing != storage.end() && existing->is_string() &&
       existing->get_ref<const std::string&>() == "0";
@@ -706,5 +689,5 @@ BrowserTrackerResult BrowserTrackerService::EnsureInitialized(
   return result;
 }
 
-}  // namespace services
-}  // namespace melon
+}
+}

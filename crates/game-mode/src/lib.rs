@@ -1,14 +1,3 @@
-//! GameMode client session management.
-//! Rust port of src/runtime/game_mode.cc. The C++ class/API in
-//! include/runtime/game_mode.h is unchanged; the .cc is a thin wrapper
-//! around an opaque Rust session (the C++ fields mirror Rust state).
-//!
-//! GameMode pins the calling process to the host's fastest cores when it
-//! sees a wide core-speed spread. Roblox spreads its own work over a
-//! worker pool, so that pin concentrates load instead of helping, and the
-//! daemon re-applies it every few seconds. Under `auto`, a request that
-//! narrows the affinity is therefore released again (ending the request
-//! is what releases the pin); `on` keeps the pinned session.
 
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int, c_long, c_void};
@@ -26,11 +15,9 @@ pub const STATE_ACTIVE: i32 = 5;
 pub const STATE_STOPPED: i32 = 6;
 pub const STATE_STOP_FAILED: i32 = 7;
 
-const CPU_SET_BYTES: usize = 128; // CPU_SETSIZE bits on Linux/glibc
+const CPU_SET_BYTES: usize = 128;
 const RTLD_NOW: i32 = 2;
 const RTLD_LOCAL: i32 = 0;
-// glibc's Lmid_t is `long int`; passing an i32 -1 would be zero-extended to
-// 0x00000000FFFFFFFF and rejected as an invalid namespace.
 const LM_ID_NEWLM: c_long = -1;
 
 #[cfg(all(unix, target_env = "gnu"))]
@@ -92,7 +79,6 @@ pub fn cpu_affinity_narrowed(before: &[u8; CPU_SET_BYTES], after: &[u8; CPU_SET_
     if cpu_count(after) >= cpu_count(before) {
         return false;
     }
-    // A smaller set that escapes `before` is a move, not a narrowing.
     (0..CPU_SET_BYTES).all(|i| after[i] & !before[i] == 0)
 }
 
@@ -100,9 +86,6 @@ unsafe extern "C" fn get_thread_affinity(mask: *mut u8) -> c_int {
     unsafe { sched_getaffinity(0, CPU_SET_BYTES, mask) }
 }
 
-// sched_setaffinity binds one thread, and GameMode pins every thread it
-// finds, so restoring the mask means walking the task list. Threads that
-// exit mid-walk (ESRCH) are skipped, not treated as failures.
 unsafe extern "C" fn set_affinity_of_every_thread(mask: *const u8) -> c_int {
     let single = || unsafe { sched_setaffinity(0, CPU_SET_BYTES, mask) };
     let tasks = match std::fs::read_dir("/proc/self/task") {
@@ -142,7 +125,6 @@ pub fn host_affinity_api() -> AffinityApi {
     }
 }
 
-// -------------------------------------------------------------- session --
 
 pub struct Session {
     api: ClientApi,
@@ -181,10 +163,6 @@ fn open_client_library(name: &str) -> *mut c_void {
     let Ok(cname) = CString::new(name) else {
         return std::ptr::null_mut();
     };
-    // Melon exports Bionic-lookalike symbols; a normal dlopen() could let
-    // host libraries (libdbus) bind to them instead of glibc and corrupt
-    // the GameMode portal exchange. A fresh link-map namespace keeps the
-    // host client on the host ABI (glibc only; dlopen elsewhere).
     #[cfg(all(unix, target_env = "gnu"))]
     {
         unsafe { dlmopen(LM_ID_NEWLM, cname.as_ptr(), RTLD_NOW | RTLD_LOCAL) }
@@ -211,7 +189,7 @@ where
     let Ok(cname) = CString::new(name) else {
         return Err(format!("missing symbol {name}"));
     };
-    unsafe { dlerror() }; // clear
+    unsafe { dlerror() };
     let address = unsafe { dlsym(library, cname.as_ptr()) };
     match dlerror_string() {
         Some(error) => Err(error),
@@ -262,8 +240,6 @@ pub fn start_bound(
     }
     session.state = STATE_ACTIVE;
     session.owns_request = true;
-    // The daemon pins before the request returns, and re-pins afterwards.
-    // Ending the request is what releases the pin.
     let mut after = [0u8; CPU_SET_BYTES];
     if affinity_readable
         && unsafe { (affinity.get.unwrap())(after.as_mut_ptr()) } == 0
@@ -271,8 +247,6 @@ pub fn start_bound(
     {
         session.state = STATE_DECLINED_CORE_PINNING;
         session.detail = "GameMode pinned the process to a subset of its CPUs".to_string();
-        // A failed release leaves the daemon holding the request: keep
-        // owning it so Stop() retries instead of reporting it released.
         if unsafe { (api.request_end.unwrap())() } == 0 {
             session.owns_request = false;
         }
@@ -319,8 +293,6 @@ pub fn start(policy: i32) -> Session {
     session
 }
 
-/// Stop the session. Returns Err(detail) when the release request failed
-/// (mirrors the C++ Status::Error(kPlatformError, detail)).
 pub fn stop(session: &mut Session) -> Result<(), String> {
     if !session.owns_request {
         close_library(session);
@@ -350,7 +322,6 @@ impl Drop for Session {
     }
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -620,7 +591,6 @@ mod tests {
         let s = start_bound(POLICY_AUTO, api(), affinity(), std::ptr::null_mut());
         assert_eq!(s.state, STATE_REQUEST_FAILED);
         assert_eq!(s.detail, "boom");
-        // Empty error string falls back.
         let mut a = api();
         a.error_string = Some(fake_error_empty);
         let s = start_bound(POLICY_AUTO, a, affinity(), std::ptr::null_mut());
@@ -642,7 +612,7 @@ mod tests {
     #[test]
     fn declined_pinning_failed_release_keeps_ownership_then_stop_retries() {
         reset();
-        END_RC.store(1, Ordering::SeqCst); // first end (in start_bound) fails
+        END_RC.store(1, Ordering::SeqCst);
         let mut s = start_bound(POLICY_AUTO, api(), affinity(), std::ptr::null_mut());
         assert_eq!(s.state, STATE_DECLINED_CORE_PINNING);
         assert!(s.owns_request);
@@ -678,10 +648,6 @@ mod tests {
     #[cfg(all(unix, target_env = "gnu"))]
     #[test]
     fn open_client_library_uses_long_lmid() {
-        // glibc's Lmid_t is `long int`; a wrong Lmid_t width made dlmopen
-        // fail with "invalid target namespace in dlmopen()" and leave
-        // glibc's loader lock held, deadlocking every later dlopen and
-        // thread-local initialization. libm.so.6 is always present on glibc.
         let handle = open_client_library("libm.so.6");
         assert!(!handle.is_null());
         unsafe { dlclose(handle) };

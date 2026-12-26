@@ -56,12 +56,9 @@ static FILE* __tmpfile_dir(const char* tmp_dir) {
       return nullptr;
     }
 
-    // Unlink the file now so that it's removed when closed.
     unlink(path);
     free(path);
 
-    // Can we still use the file now it's unlinked?
-    // File systems without hard link support won't have the usual Unix semantics.
     struct stat sb;
     int rc = fstat(fd, &sb);
     if (rc == -1) {
@@ -71,28 +68,21 @@ static FILE* __tmpfile_dir(const char* tmp_dir) {
     }
   }
 
-  // Turn the file descriptor into a FILE*.
   FILE* fp = fdopen(fd, "w+");
   if (fp != nullptr) {
     return fp;
   }
 
-  // Failure. Clean up. We already unlinked, so we just need to close.
   ErrnoRestorer errno_restorer;
   close(fd);
   return nullptr;
 }
 
 FILE* tmpfile() {
-  // TODO: get this app's temporary directory from the framework ("/data/data/app/cache").
 
-  // $EXTERNAL_STORAGE turns out not to be very useful because it doesn't support hard links.
-  // This means we can't do the usual trick of calling unlink before handing the file back.
 
   FILE* fp = __tmpfile_dir("/data/local/tmp");
   if (fp == nullptr) {
-    // P_tmpdir is "/tmp/", but POSIX explicitly says that tmpdir(3) should try P_tmpdir before
-    // giving up. This is potentially useful for bionic on the host anyway.
     fp = __tmpfile_dir(P_tmpdir);
   }
   return fp;

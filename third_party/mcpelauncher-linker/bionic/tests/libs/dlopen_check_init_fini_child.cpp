@@ -15,7 +15,6 @@
  */
 #include <string>
 
-// These two function are called by local group's constructors and destructors
 extern "C" __attribute__((weak)) void record_init(int digit);
 extern "C" __attribute__((weak)) void record_fini(const char* s);
 

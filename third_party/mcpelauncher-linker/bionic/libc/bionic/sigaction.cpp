@@ -43,15 +43,10 @@ int sigaction(int signal, const struct sigaction* bionic_new_action, struct siga
   if (bionic_new_action != nullptr) {
     kernel_new_action.sa_flags = bionic_new_action->sa_flags;
     kernel_new_action.sa_handler = bionic_new_action->sa_handler;
-    // Don't filter signals here; if the caller asked for everything to be blocked, we should obey.
     kernel_new_action.sa_mask = bionic_new_action->sa_mask;
 #if defined(SA_RESTORER)
     kernel_new_action.sa_restorer = bionic_new_action->sa_restorer;
 #if defined(__aarch64__)
-    // arm64 has sa_restorer, but unwinding works best if you just let the
-    // kernel supply the default restorer from [vdso]. gdb doesn't care, but
-    // libgcc needs the nop that the kernel includes before the actual code.
-    // (We could add that ourselves, but why bother?)
 #else
     if (!(kernel_new_action.sa_flags & SA_RESTORER)) {
       kernel_new_action.sa_flags |= SA_RESTORER;
@@ -86,8 +81,6 @@ __strong_alias(sigaction64, sigaction);
 extern "C" int __rt_sigaction(int, const struct sigaction64*, struct sigaction64*, size_t);
 
 int sigaction(int signal, const struct sigaction* bionic_new, struct sigaction* bionic_old) {
-  // The 32-bit ABI is broken. struct sigaction includes a too-small sigset_t,
-  // so we have to translate to struct sigaction64 first.
   struct sigaction64 kernel_new;
   if (bionic_new) {
     kernel_new = {};
@@ -96,7 +89,6 @@ int sigaction(int signal, const struct sigaction* bionic_new, struct sigaction* 
 #if defined(SA_RESTORER)
     kernel_new.sa_restorer = bionic_new->sa_restorer;
 #endif
-    // Don't filter signals here; if the caller asked for everything to be blocked, we should obey.
     memcpy(&kernel_new.sa_mask, &bionic_new->sa_mask, sizeof(bionic_new->sa_mask));
   }
 
@@ -124,7 +116,6 @@ int sigaction64(int signal, const struct sigaction64* bionic_new, struct sigacti
       kernel_new.sa_restorer = (kernel_new.sa_flags & SA_SIGINFO) ? &__restore_rt : &__restore;
     }
 #endif
-    // Don't filter signals here; if the caller asked for everything to be blocked, we should obey.
     kernel_new.sa_mask = kernel_new.sa_mask;
   }
 

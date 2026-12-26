@@ -48,7 +48,6 @@ static void sys_stat_h() {
   STRUCT_MEMBER(struct stat, mode_t, st_mode);
 #endif
 #if defined(__BIONIC__) && defined(__x86_64__)
-  // We can't just fix the x86_64 nlink_t because it's ABI via <fts.h>.
   STRUCT_MEMBER(struct stat, unsigned long, st_nlink);
 #else
   STRUCT_MEMBER(struct stat, nlink_t, st_nlink);

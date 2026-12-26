@@ -35,7 +35,7 @@
 
 #include "local.h"
 
-#define	BUF		513	/* Maximum length of numeric string. */
+#define	BUF		513
 
 size_t parsefloat(FILE *fp, char *buf, char *end) {
 	char *commit, *p;
@@ -47,15 +47,6 @@ size_t parsefloat(FILE *fp, char *buf, char *end) {
 	unsigned char c;
 	int gotmantdig = 0, ishex = 0;
 
-	/*
-	 * We set commit = p whenever the string we have read so far
-	 * constitutes a valid representation of a floating point
-	 * number by itself.  At some point, the parse will complete
-	 * or fail, and we will ungetc() back to the last commit point.
-	 * To ensure that the file offset gets updated properly, it is
-	 * always necessary to read at least one character that doesn't
-	 * match; thus, we can't short-circuit "infinity" or "nan(...)".
-	 */
 	commit = buf - 1;
 	for (p = buf; p < end; ) {
 		c = *fp->_p;
@@ -92,12 +83,12 @@ reswitch:
 			     c != "NFINITY"[infnanpos]))
 				goto parsedone;
 			if (infnanpos == 1 || infnanpos == 6)
-				commit = p;	/* inf or infinity */
+				commit = p;
 			infnanpos++;
 			break;
 		case S_NAN:
 			switch (infnanpos) {
-			case -1:	/* XXX kludge to deal with nan(...) */
+			case -1:
 				goto parsedone;
 			case 0:
 				if (c != 'A' && c != 'a')
@@ -128,7 +119,7 @@ reswitch:
 			if (c == 'X' || c == 'x') {
 				ishex = 1;
 				break;
-			} else {	/* we saw a '0', but no 'x' */
+			} else {
 				gotmantdig = 1;
 				goto reswitch;
 			}
@@ -175,7 +166,7 @@ reswitch:
 		if (--fp->_r > 0)
 			fp->_p++;
 		else if (__srefill(fp))
-			break;	/* EOF */
+			break;
 	}
 
 parsedone:
@@ -195,15 +186,6 @@ size_t wparsefloat(FILE *fp, wchar_t *buf, wchar_t *end) {
 	wint_t c;
 	int gotmantdig = 0, ishex = 0;
 
-	/*
-	 * We set commit = p whenever the string we have read so far
-	 * constitutes a valid representation of a floating point
-	 * number by itself.  At some point, the parse will complete
-	 * or fail, and we will ungetc() back to the last commit point.
-	 * To ensure that the file offset gets updated properly, it is
-	 * always necessary to read at least one character that doesn't
-	 * match; thus, we can't short-circuit "infinity" or "nan(...)".
-	 */
 	commit = buf - 1;
 	c = WEOF;
 	for (p = buf; p < end; ) {
@@ -242,12 +224,12 @@ reswitch:
 			     c != (wint_t)"NFINITY"[infnanpos]))
 				goto parsedone;
 			if (infnanpos == 1 || infnanpos == 6)
-				commit = p;	/* inf or infinity */
+				commit = p;
 			infnanpos++;
 			break;
 		case S_NAN:
 			switch (infnanpos) {
-			case -1:	/* XXX kludge to deal with nan(...) */
+			case -1:
 				goto parsedone;
 			case 0:
 				if (c != 'A' && c != 'a')
@@ -278,7 +260,7 @@ reswitch:
 			if (c == 'X' || c == 'x') {
 				ishex = 1;
 				break;
-			} else {	/* we saw a '0', but no 'x' */
+			} else {
 				gotmantdig = 1;
 				goto reswitch;
 			}

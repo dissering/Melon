@@ -1,11 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// APK bundle preparation (candidate collection/inspection, signing
-// trust matching, ELF validation, payload assembly) lives in the Rust
-// apk-bundle crate (crates/apk-bundle); this file is the thin C++
-// wrapper behind the unchanged header API. Zip listing/extraction,
-// manifest parsing, signature verification, and payload inspection are
-// forwarded through trampolines to the existing C++ implementations.
 #include "update/apk_bundle.h"
 
 #include <cstdlib>
@@ -62,7 +56,7 @@ nlohmann::json IntegrityJson(const PayloadIntegrityResult& payload) {
           {"asset_file_count", payload.metadata.asset_file_count}};
 }
 
-extern "C" char* AbListTrampoline(const char* path, void* /*ctx*/) {
+extern "C" char* AbListTrampoline(const char* path, void*  ) {
   const ZipListResult listed =
       ListZipEntries(path != nullptr ? path : std::filesystem::path());
   nlohmann::json entries = nlohmann::json::array();
@@ -79,7 +73,7 @@ extern "C" char* AbListTrampoline(const char* path, void* /*ctx*/) {
 
 extern "C" int AbReadTrampoline(const char* archive, const char* entry,
                                 uint64_t maximum, unsigned char** out_ptr,
-                                size_t* out_len, void* /*ctx*/) {
+                                size_t* out_len, void*  ) {
   const ZipReadResult read = ReadZipEntry(
       archive != nullptr ? archive : std::filesystem::path(),
       entry != nullptr ? entry : "", static_cast<std::size_t>(maximum));
@@ -97,7 +91,7 @@ extern "C" int AbReadTrampoline(const char* archive, const char* entry,
 
 extern "C" char* AbExtractTrampoline(const char* archive, const char* entry,
                                      const char* destination,
-                                     uint64_t maximum, void* /*ctx*/) {
+                                     uint64_t maximum, void*  ) {
   std::string error;
   const bool ok = ExtractZipEntry(
       archive != nullptr ? archive : std::filesystem::path(),
@@ -111,7 +105,7 @@ extern "C" char* AbExtractPrefixTrampoline(const char* archive,
                                            const char* prefix,
                                            const char* destination,
                                            uint64_t maximum_total,
-                                           size_t* files_out, void* /*ctx*/) {
+                                           size_t* files_out, void*  ) {
   std::string error;
   size_t files = 0;
   const bool ok = ExtractZipPrefix(
@@ -124,7 +118,7 @@ extern "C" char* AbExtractPrefixTrampoline(const char* archive,
 }
 
 extern "C" char* AbManifestTrampoline(const unsigned char* data, size_t len,
-                                      void* /*ctx*/) {
+                                      void*  ) {
   const AndroidManifestIdentity identity = ParseAndroidManifest(
       data != nullptr
           ? std::string_view(reinterpret_cast<const char*>(data), len)
@@ -137,7 +131,7 @@ extern "C" char* AbManifestTrampoline(const unsigned char* data, size_t len,
   return strdup(doc.dump().c_str());
 }
 
-extern "C" char* AbVerifySigTrampoline(const char* path, void* /*ctx*/) {
+extern "C" char* AbVerifySigTrampoline(const char* path, void*  ) {
   const ApkSignatureResult signature =
       VerifyApkSignature(path != nullptr ? path : std::filesystem::path());
   nlohmann::json certs = nlohmann::json::array();
@@ -149,13 +143,13 @@ extern "C" char* AbVerifySigTrampoline(const char* path, void* /*ctx*/) {
   return strdup(doc.dump().c_str());
 }
 
-extern "C" char* AbInspectTrampoline(const char* dir, void* /*ctx*/) {
+extern "C" char* AbInspectTrampoline(const char* dir, void*  ) {
   const auto payload =
       InspectPreparedPayload(dir != nullptr ? dir : std::filesystem::path());
   return strdup(IntegrityJson(payload).dump().c_str());
 }
 
-}  // namespace
+}
 
 PreparedPayload PreparePayloadFromArchives(
     const std::vector<std::filesystem::path>& archives,
@@ -212,4 +206,4 @@ ExpectedPayloadIdentity ExactPayloadIdentity(
   return {profile.version_name, profile.version_code, profile.elf_build_id};
 }
 
-}  // namespace melon::update
+}

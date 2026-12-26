@@ -48,7 +48,7 @@ static std::pair<uint32_t, uint32_t> calculate_gnu_hash_simple(const char* name)
   const uint8_t* name_bytes = reinterpret_cast<const uint8_t*>(name);
   #pragma unroll 8
   while (*name_bytes != 0) {
-    h += (h << 5) + *name_bytes++; // h*33 + c = h + h * 32 + c = h + h << 5 + c
+    h += (h << 5) + *name_bytes++;
   }
   return { h, reinterpret_cast<const char*>(name_bytes) - name };
 }

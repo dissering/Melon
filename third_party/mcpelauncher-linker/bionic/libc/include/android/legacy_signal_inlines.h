@@ -40,18 +40,17 @@ __BEGIN_DECLS
 
 sighandler_t bsd_signal(int __signal, sighandler_t __handler) __REMOVED_IN(21);
 
-/* These weren't introduced until L. */
 int __libc_current_sigrtmax() __attribute__((__weak__)) __VERSIONER_NO_GUARD;
 int __libc_current_sigrtmin() __attribute__((__weak__)) __VERSIONER_NO_GUARD;
 
 static __inline int __ndk_legacy___libc_current_sigrtmax() {
   if (__libc_current_sigrtmax) return __libc_current_sigrtmax();
-  return __SIGRTMAX; /* Should match __libc_current_sigrtmax. */
+  return __SIGRTMAX;
 }
 
 static __inline int __ndk_legacy___libc_current_sigrtmin() {
   if (__libc_current_sigrtmin) return __libc_current_sigrtmin();
-  return __SIGRTMIN + 7; /* Should match __libc_current_sigrtmin. */
+  return __SIGRTMIN + 7;
 }
 
 #undef SIGRTMAX
@@ -60,7 +59,6 @@ static __inline int __ndk_legacy___libc_current_sigrtmin() {
 #define SIGRTMIN __ndk_legacy___libc_current_sigrtmin()
 
 static __inline int sigismember(const sigset_t *set, int signum) {
-  /* Signal numbers start at 1, but bit positions start at 0. */
   int bit = signum - 1;
   const unsigned long *local_set = (const unsigned long *)set;
   if (set == NULL || bit < 0 || bit >= (int)(8 * sizeof(sigset_t))) {
@@ -71,7 +69,6 @@ static __inline int sigismember(const sigset_t *set, int signum) {
 }
 
 static __inline int sigaddset(sigset_t *set, int signum) {
-  /* Signal numbers start at 1, but bit positions start at 0. */
   int bit = signum - 1;
   unsigned long *local_set = (unsigned long *)set;
   if (set == NULL || bit < 0 || bit >= (int)(8 * sizeof(sigset_t))) {
@@ -83,7 +80,6 @@ static __inline int sigaddset(sigset_t *set, int signum) {
 }
 
 static __inline int sigdelset(sigset_t *set, int signum) {
-  /* Signal numbers start at 1, but bit positions start at 0. */
   int bit = signum - 1;
   unsigned long *local_set = (unsigned long *)set;
   if (set == NULL || bit < 0 || bit >= (int)(8 * sizeof(sigset_t))) {

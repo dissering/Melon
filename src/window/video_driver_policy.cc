@@ -55,5 +55,5 @@ bool HasAvailableVideoDriverCandidate(
   return false;
 }
 
-}  // namespace window
-}  // namespace melon
+}
+}

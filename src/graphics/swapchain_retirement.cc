@@ -254,4 +254,4 @@ KeptSurface SwapchainRetirement::SwapchainGone(VkSurfaceKHR surface) {
   return kept;
 }
 
-}  // namespace melon::graphics
+}

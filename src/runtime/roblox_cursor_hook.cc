@@ -23,30 +23,18 @@ namespace {
 
 constexpr std::string_view kAnchor = "[FLog::CursorCache] Invalid asset ID: %s";
 
-// push rbp; mov rbp,rsp; push r15; push r14; push r13; push r12; push rbx;
-// sub rsp,imm32. The draw function opens with it.
 constexpr std::array<std::uint8_t, 16> kPrologue = {
     0x55, 0x48, 0x89, 0xE5, 0x41, 0x57, 0x41, 0x56,
     0x41, 0x55, 0x41, 0x54, 0x53, 0x48, 0x81, 0xEC};
-// push rbp; mov rbp,rsp; push r15: whole instructions, none RIP-relative,
-// so they run unchanged from the trampoline.
 constexpr std::size_t kRelocatedPrologueBytes = 6;
-// The anchor sits 0x997 bytes into the function in build 3222.
 constexpr std::size_t kMaxAnchorDistance = 0x1000;
-// The draw site sits 0x141b bytes into it.
 constexpr std::size_t kMaxDrawSiteDistance = 0x2800;
-// mov rdi,[rbp+disp32]; call rel32; cmp ax,2; je rel32. The content type 2
-// is empty content, which Roblox does not draw.
 constexpr std::size_t kDrawSiteCheckBytes = 15;
 constexpr std::uint16_t kEmptyContentType = 2;
 
-// cvtsi2ss xmm,[rip+flag]: the first after the draw site reads
-// MaxCursorIconDimensions to shrink a large cursor.
 constexpr std::array<std::uint8_t, 3> kReadsLimit = {0xF3, 0x0F, 0x2A};
-// Larger pictures stay Roblox's: desktop cursors are small.
 constexpr std::uint32_t kMaxDesktopCursor = 256;
 constexpr std::size_t kMaxCachedCursors = 64;
-// Pictures asked for, kept so one that cannot be had is asked for once.
 constexpr std::size_t kMaxRequestedCursors = 1024;
 
 constexpr std::string_view kStockCursorDirectories[] = {
@@ -68,7 +56,6 @@ struct SystemCursorName {
   std::string_view name;
   RobloxCursorKind kind;
 };
-// Names Roblox picks when its ImprovedCursors flag is on.
 constexpr SystemCursorName kSystemCursorNames[] = {
     {"SystemCursors/Arrow", RobloxCursorKind::kArrow},
     {"SystemCursors/PointingHand", RobloxCursorKind::kPointer},
@@ -134,7 +121,6 @@ std::vector<std::uintptr_t> FindAnchorStrings(
   return found;
 }
 
-// Every `lea r64,[rip+disp32]` that loads `target`.
 std::vector<std::uintptr_t> FindRipRelativeLoads(
     const std::vector<CursorHookSegment>& segments, std::uintptr_t target) {
   std::vector<std::uintptr_t> found;
@@ -193,7 +179,6 @@ std::vector<std::size_t> FindBytes(const CursorHookSegment& code,
   return found;
 }
 
-// The one instruction that loads `anchor`, and the function it is in.
 struct AnchoredFunction {
   const CursorHookSegment* code = nullptr;
   std::size_t start = 0;
@@ -231,8 +216,6 @@ std::optional<AnchoredFunction> FindAnchoredFunction(
   return std::nullopt;
 }
 
-// Hook state. Roblox draws the cursor from one render thread, and the draw
-// function reaches the content-type call on that same thread.
 using ForwardFunction = std::uintptr_t (*)(std::uintptr_t, std::uintptr_t,
                                            std::uintptr_t, std::uintptr_t,
                                            std::uintptr_t, std::uintptr_t);
@@ -247,15 +230,12 @@ bool g_trace = false;
 std::string g_traced_content;
 std::string g_drawn_content;
 
-// Set before any Roblox code runs.
 bool g_system_theme = false;
 bool g_hardware_cursors = false;
 const int* g_max_dimension_flag = nullptr;
 RobloxCursorPictureFetcher g_fetch = nullptr;
 void* g_fetch_context = nullptr;
 bool (*g_desktop_shows_cursor)() = nullptr;
-// Cursor pictures by content ID, oldest first, filled by the picture worker
-// and read on Roblox's render thread. The worker takes requests in order.
 std::mutex& g_custom_mutex = *new std::mutex;
 std::condition_variable& g_custom_requested = *new std::condition_variable;
 std::vector<std::pair<std::string, std::shared_ptr<const CursorImage>>>&
@@ -264,7 +244,6 @@ std::vector<std::pair<std::string, std::shared_ptr<const CursorImage>>>&
 std::set<std::string, std::less<>>& g_requested_pictures =
     *new std::set<std::string, std::less<>>;
 std::deque<std::string>& g_picture_queue = *new std::deque<std::string>;
-// The render thread's last lookup, so a cursor that stays put costs no lock.
 std::string g_last_custom_content;
 std::shared_ptr<const CursorImage> g_last_custom_image;
 
@@ -281,7 +260,6 @@ std::shared_ptr<const CursorImage> FindCustomCursor(std::string_view content) {
         break;
       }
     }
-    // Roblox keeps drawing it until the worker has the picture.
     if (image == nullptr &&
         g_requested_pictures.find(content) == g_requested_pictures.end()) {
       if (g_requested_pictures.size() >= kMaxRequestedCursors) {
@@ -310,7 +288,6 @@ void StoreCustomCursor(std::string content,
   g_custom_images.emplace_back(std::move(content), std::move(image));
 }
 
-// The content is a 16-bit type followed by a libc++ std::string.
 std::string_view GuestContentId(std::uintptr_t content) {
   return content == 0 ? std::string_view() : GuestString(content + 8);
 }
@@ -327,16 +304,12 @@ std::uintptr_t ContentTypeHook(std::uintptr_t a, std::uintptr_t b,
     }
     const RobloxCursorKind stock = ClassifyRobloxCursorContent(content);
     if (g_system_theme && stock != RobloxCursorKind::kOther) {
-      // Roblox draws a transparent texture under the themed cursor.
       g_drawn = stock;
     } else if (g_hardware_cursors && IsHardwareCursorContent(content)) {
       g_drawn_image = FindCustomCursor(content);
-      // Where the desktop hides its cursor, as under shift lock on X11, a
-      // game's crosshair stays Roblox's to draw.
       const bool desktop_shows =
           g_desktop_shows_cursor == nullptr || g_desktop_shows_cursor();
       if (g_drawn_image != nullptr && desktop_shows) {
-        // The desktop draws it, so Roblox skips its draw as for no cursor.
         g_drawn = RobloxCursorKind::kCustom;
         return kEmptyContentType;
       }
@@ -345,7 +318,6 @@ std::uintptr_t ContentTypeHook(std::uintptr_t a, std::uintptr_t b,
   return type;
 }
 
-// Fetches and decodes each requested picture, off Roblox's threads.
 void PictureWorker() {
   for (;;) {
     std::string content;
@@ -396,11 +368,10 @@ std::uintptr_t RenderHook(std::uintptr_t a, std::uintptr_t b, std::uintptr_t c,
   return result;
 }
 
-}  // namespace
+}
 
 RobloxCursorKind ClassifyRobloxCursorContent(std::string_view content) {
   std::string_view path = content;
-  // The asset overlay unmaps a download name by overwriting its first byte.
   const bool local_asset = ConsumePrefix(&path, "rbxasset://") ||
                            ConsumePrefix(&path, "!bxasset://");
   for (const SystemCursorName& name : kSystemCursorNames) {
@@ -453,7 +424,6 @@ std::shared_ptr<CursorImage> DecodeCustomCursor(const std::uint8_t* data,
     return nullptr;
   }
 
-  // Roblox shrinks each side of a larger picture to its limit.
   std::uint32_t width = png.width;
   std::uint32_t height = png.height;
   if (max_dimension > 0) {
@@ -467,12 +437,9 @@ std::shared_ptr<CursorImage> DecodeCustomCursor(const std::uint8_t* data,
   auto image = std::make_shared<CursorImage>();
   image->width = width;
   image->height = height;
-  // Roblox centers the picture on the pointer.
   image->hot_x = width / 2;
   image->hot_y = height / 2;
   image->rgba.resize(static_cast<std::size_t>(width) * height * 4);
-  // Each pixel averages the source box it covers, weighted by alpha so
-  // transparent pixels do not darken the edges.
   for (std::uint32_t y = 0; y < height; ++y) {
     const std::uint32_t top = y * png.height / height;
     const std::uint32_t bottom =
@@ -643,8 +610,6 @@ bool InstallRobloxCursorHooks(std::uintptr_t image_base,
     return Fail(error, "no memory within reach of the image");
   }
   const auto stub_address = reinterpret_cast<std::uintptr_t>(stub);
-  // [0] the relocated prologue, then a jump back into the draw function.
-  // [16] and [32] absolute jumps to the two hooks.
   constexpr std::size_t kRenderSlot = 16;
   constexpr std::size_t kContentTypeSlot = 32;
   std::memcpy(stub, reinterpret_cast<const void*>(site->render_function),
@@ -684,7 +649,6 @@ bool InstallRobloxCursorHooks(std::uintptr_t image_base,
   std::uint8_t call[5];
   EncodeRel32(0xE8, site->content_type_call, stub_address + kContentTypeSlot,
               call);
-  // A jump over push rbp, mov rbp,rsp; the byte left of push r15 becomes nop.
   std::uint8_t entry[kRelocatedPrologueBytes];
   EncodeRel32(0xE9, site->render_function, stub_address + kRenderSlot, entry);
   entry[5] = 0x90;
@@ -692,8 +656,6 @@ bool InstallRobloxCursorHooks(std::uintptr_t image_base,
     return Fail(error, "could not patch the draw site");
   }
   if (!WriteCode(site->render_function, entry, sizeof(entry))) {
-    // The draw-site hook alone only records what is drawn; with no render
-    // hook nothing reads it or reports it.
     return Fail(error, "could not patch the draw function");
   }
   if (g_hardware_cursors) {
@@ -719,12 +681,9 @@ bool RobloxCursorThemeActive() {
   return RobloxCursorHooksInstalled() && g_system_theme;
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-// The Android asset stub asks this before it opens a file. Returns the
-// transparent stand-in for a stock cursor texture once the hooks are in, so
-// Roblox draws nothing under the system cursor; null otherwise.
 extern "C" __attribute__((visibility("default"))) const unsigned char*
 melon_system_cursor_asset(const char* path, std::size_t* size) {
   if (path == nullptr || size == nullptr ||

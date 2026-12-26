@@ -17,13 +17,10 @@
 #pragma once
 
 #include <jemalloc/jemalloc.h>
-#include <malloc.h>  // For struct mallinfo.
+#include <malloc.h>
 
-// Need to wrap memalign since je_memalign fails on non-power of 2 alignments.
 #define je_memalign je_memalign_round_up_boundary
 
-// Need to wrap aligned_alloc since je_aligned_alloc does not enforce
-// that size is a multiple of alignment.
 #define je_aligned_alloc je_aligned_alloc_wrapper
 
 __BEGIN_DECLS

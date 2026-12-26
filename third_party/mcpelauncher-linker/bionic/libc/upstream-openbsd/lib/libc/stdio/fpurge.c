@@ -1,4 +1,3 @@
-/*	$OpenBSD: fpurge.c,v 1.10 2015/08/31 02:53:57 guenther Exp $ */
 /*-
  * Copyright (c) 1990, 1993
  *	The Regents of the University of California.  All rights reserved.
@@ -36,10 +35,6 @@
 #include <stdlib.h>
 #include "local.h"
 
-/*
- * fpurge: like fflush, but without writing anything: leave the
- * given FILE's buffer empty.
- */
 int
 fpurge(FILE *fp)
 {

@@ -13,8 +13,6 @@ int melon_bionic_setsockopt(int socket, int level, int option_name,
 ssize_t melon_bionic_sendmsg(int socket, const struct msghdr *message,
                                 int flags);
 
-// A message without an address is reported with its connected UDP peer.
-// call names the libc function, such as "recvmmsg".
 using MelonDatagramObserver = void (*)(bool outgoing,
                                           const struct sockaddr *peer,
                                           socklen_t peer_length,
@@ -45,6 +43,6 @@ int melon_bionic_recvmmsg(int socket, struct mmsghdr *messages,
                              unsigned int count, int flags,
                              const struct timespec *timeout);
 
-}  // extern "C"
+}
 
-#endif  // MELON_COMPAT_BIONIC_SOCKET_RUNTIME_H_
+#endif

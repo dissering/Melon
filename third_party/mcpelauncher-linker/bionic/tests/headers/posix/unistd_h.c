@@ -84,7 +84,7 @@ static void unistd_h() {
   MACRO(_POSIX2_CHAR_TERM);
   MACRO(_POSIX2_LOCALEDEF);
   MACRO(_POSIX2_SW_DEV);
-#if 0 // No libc I can find actually has this.
+#if 0
   MACRO(_POSIX2_UPE);
 #endif
   MACRO(_XOPEN_CRYPT);
@@ -106,7 +106,7 @@ static void unistd_h() {
   MACRO(W_OK);
   MACRO(X_OK);
 
-#if !defined(__BIONIC__) // No confstr on Android.
+#if !defined(__BIONIC__)
   MACRO(_CS_PATH);
   MACRO(_CS_POSIX_V7_ILP32_OFF32_CFLAGS);
   MACRO(_CS_POSIX_V7_ILP32_OFF32_LDFLAGS);
@@ -152,7 +152,7 @@ static void unistd_h() {
   MACRO(_PC_REC_XFER_ALIGN);
   MACRO(_PC_SYMLINK_MAX);
   MACRO(_PC_SYNC_IO);
-#if 0 // No libc I can find actually has this.
+#if 0
   MACRO(_PC_TIMESTAMP_RESOLUTION);
 #endif
   MACRO(_PC_VDISABLE);
@@ -266,7 +266,7 @@ static void unistd_h() {
   MACRO(_SC_XOPEN_SHM);
   MACRO(_SC_XOPEN_STREAMS);
   MACRO(_SC_XOPEN_UNIX);
-#if 0 // No libc I can find actually has this.
+#if 0
   MACRO(_SC_XOPEN_UUCP);
 #endif
   MACRO(_SC_XOPEN_VERSION);

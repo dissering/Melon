@@ -1,4 +1,3 @@
-/*	$OpenBSD: ldtoa.c,v 1.4 2016/03/09 16:28:47 deraadt Exp $	*/
 /*-
  * Copyright (c) 2003 David Schultz <das@FreeBSD.ORG>
  * All rights reserved.
@@ -36,23 +35,16 @@
 
 #if (LDBL_MANT_DIG > DBL_MANT_DIG)
 
-/*
- * ldtoa() is a wrapper for gdtoa() that makes it smell like dtoa(),
- * except that the floating point argument is passed by reference.
- * When dtoa() is passed a NaN or infinity, it sets expt to 9999.
- * However, a long double could have a valid exponent of 9999, so we
- * use INT_MAX in ldtoa() instead.
- */
 char *
 __ldtoa(long double *ld, int mode, int ndigits, int *decpt, int *sign,
     char **rve)
 {
 	FPI fpi = {
-		LDBL_MANT_DIG,			/* nbits */
-		LDBL_MIN_EXP - LDBL_MANT_DIG,	/* emin */
-		LDBL_MAX_EXP - LDBL_MANT_DIG,	/* emax */
-		FLT_ROUNDS,	       		/* rounding */
-#ifdef Sudden_Underflow	/* unused, but correct anyway */
+		LDBL_MANT_DIG,
+		LDBL_MIN_EXP - LDBL_MANT_DIG,
+		LDBL_MAX_EXP - LDBL_MANT_DIG,
+		FLT_ROUNDS,
+#ifdef Sudden_Underflow
 		1
 #else
 		0
@@ -64,11 +56,6 @@ __ldtoa(long double *ld, int mode, int ndigits, int *decpt, int *sign,
 	uint32_t bits[(LDBL_MANT_DIG + 31) / 32];
 	void *vbits = bits;
 
-	/*
-	 * gdtoa doesn't know anything about the sign of the number, so
-	 * if the number is negative, we need to swap rounding modes of
-	 * 2 (upwards) and 3 (downwards).
-	 */
 	*sign = p->ext_sign;
 	fpi.rounding ^= (fpi.rounding >> 1) & p->ext_sign;
 
@@ -80,7 +67,7 @@ __ldtoa(long double *ld, int mode, int ndigits, int *decpt, int *sign,
 		kind = STRTOG_Normal;
 #ifdef EXT_IMPLICIT_NBIT
 		bits[LDBL_MANT_DIG / 32] |= 1 << ((LDBL_MANT_DIG - 1) % 32);
-#endif /* EXT_IMPLICIT_NBIT */
+#endif
 		break;
 	case FP_ZERO:
 		kind = STRTOG_Zero;
@@ -106,7 +93,7 @@ __ldtoa(long double *ld, int mode, int ndigits, int *decpt, int *sign,
 }
 DEF_STRONG(__ldtoa);
 
-#else   /* (LDBL_MANT_DIG == DBL_MANT_DIG) */
+#else
 
 char *
 __ldtoa(long double *ld, int mode, int ndigits, int *decpt, int *sign,
@@ -121,4 +108,4 @@ __ldtoa(long double *ld, int mode, int ndigits, int *decpt, int *sign,
 }
 DEF_STRONG(__ldtoa);
 
-#endif  /* (LDBL_MANT_DIG == DBL_MANT_DIG) */
+#endif

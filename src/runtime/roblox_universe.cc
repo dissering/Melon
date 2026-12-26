@@ -31,7 +31,6 @@ std::optional<std::int64_t> ParseUniverseId(const nlohmann::json& answer) {
 std::optional<std::int64_t> LookUpUniverseId(std::int64_t place_id,
                                              const std::atomic<bool>* cancel) {
   if (place_id <= 0) return std::nullopt;
-  // Shared by Discord's status, so a join costs one request.
   static std::mutex mutex;
   static std::unordered_map<std::int64_t, std::int64_t> known;
   {
@@ -47,7 +46,6 @@ std::optional<std::int64_t> LookUpUniverseId(std::int64_t place_id,
   const auto universe = ParseUniverseId(*answer);
   if (universe) {
     std::lock_guard<std::mutex> lock(mutex);
-    // A session visits few places; the cap only guards a runaway.
     if (known.size() >= 256) known.clear();
     known.emplace(place_id, *universe);
   }

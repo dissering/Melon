@@ -35,12 +35,12 @@ define build_native_runtime
 	@cmake --build "$(3)" -j"$(JOBS)"
 endef
 
-all: build ## Dynamic Release build
+all: build
 
-build: ## Build the dynamic Release runtime in build/
+build:
 	$(call build_native_runtime,$(BUILD_TYPE),OFF,$(BUILD_DIR))
 
-release: ## Build AppImage (LIBC=auto|glibc|musl MODE=standalone|thin)
+release:
 	@MELON_BUILD_JOBS="$(JOBS)" \
 		MELON_BUILD_TYPE="$(BUILD_TYPE)" \
 		MELON_RELEASE_BUILD_DIR="$(RELEASE_BUILD_DIR)" \
@@ -48,18 +48,18 @@ release: ## Build AppImage (LIBC=auto|glibc|musl MODE=standalone|thin)
 		CMAKE_SYSROOT="$(CMAKE_SYSROOT)" \
 		./scripts/build_release.sh --libc "$(LIBC)" --mode "$(MODE)"
 
-debug: ## Debug build
+debug:
 	$(call build_native_runtime,Debug,OFF,$(BUILD_DIR))
 
-install: ## Install an already-built dynamic runtime (use: sudo make install)
+install:
 	@cmake --install "$(BUILD_DIR)" --prefix "$(PREFIX)"
 
-register-url-handler: build ## Select this build for Roblox website links
+register-url-handler: build
 	@./scripts/register_url_handler.sh --set-default \
 		--executable "$(abspath $(BINARY))" \
 		--desktop-file "$(abspath packaging/io.github.dissering.Melon.desktop)"
 
-apk: ## Extract libroblox.so and build (usage: make apk APK=/path/to/roblox.apk)
+apk:
 ifndef APK
 	$(error APK variable not set. Usage: make apk APK=/path/to/roblox-x86_64.apk)
 endif
@@ -67,11 +67,11 @@ endif
 
 release-runtime: build
 
-portable: appimage ## Build the portable AppImage
+portable: appimage
 
-standalone: appimage ## Build the standalone x86-64 AppImage
+standalone: appimage
 
-appimage: release-runtime ## Build AppImage (APPIMAGE_FORMAT=classic|anylinux)
+appimage: release-runtime
 	@MELON_APPIMAGE_FORMAT="$(APPIMAGE_FORMAT)" \
 		MELON_ANYLINUX_PACKAGER="$(ANYLINUX_PACKAGER)" \
 		MELON_ANYLINUX_APPIMAGETOOL="$(ANYLINUX_APPIMAGETOOL)" \
@@ -79,84 +79,84 @@ appimage: release-runtime ## Build AppImage (APPIMAGE_FORMAT=classic|anylinux)
 		--libc glibc --output "$(PORTABLE_DIR)" --mode "$(PORTABLE_MODE)" \
 		--appimage "$(APPIMAGE)"
 
-flatpak: ## Build and install the local x86-64 Flatpak
+flatpak:
 	@./scripts/build_flatpak.sh \
 		--build-dir "$(FLATPAK_BUILD_DIR)" \
 		--manifest "$(FLATPAK_MANIFEST)" \
 		--jobs "$(FLATPAK_JOBS)"
 
-flatpak-build: ## Build the local Flatpak without installing it
+flatpak-build:
 	@./scripts/build_flatpak.sh \
 		--no-install \
 		--build-dir "$(FLATPAK_BUILD_DIR)" \
 		--manifest "$(FLATPAK_MANIFEST)" \
 		--jobs "$(FLATPAK_JOBS)"
 
-run-flatpak: ## Run the installed Flatpak
+run-flatpak:
 	@flatpak run io.github.dissering.Melon
 
 run: export MELON_AUTO_EXIT_AFTER_PRESENT_MS = 0
-run: build ## Run the native binary interactively until the window is closed
+run: build
 	@$(BINARY)
 
 run-smoke: export MELON_AUTO_EXIT_AFTER_PRESENT_MS = 3000
-run-smoke: release-runtime ## Run the short Vulkan lifecycle readiness gate
+run-smoke: release-runtime
 	@./scripts/real_bringup_smoke.sh C
 
 run-unlimited: export MELON_FRAME_RATE_LIMIT = unlimited
 run-unlimited: export MELON_VSYNC = off
 run-unlimited: export MELON_AUTO_EXIT_AFTER_PRESENT_MS = 5000
-run-unlimited: release-runtime ## Run 240-FPS/unthrottled Vulkan diagnostic mode
+run-unlimited: release-runtime
 	@./scripts/real_bringup_smoke.sh C
 
-run-game: release-runtime ## Run local UGCGame/Vulkan gate (not an authenticated join)
+run-game: release-runtime
 	@./scripts/real_bringup_smoke.sh GAME
 
-run-input: release-runtime ## Run local GAME gate and route SDL mouse/touch through native input
+run-input: release-runtime
 	@./scripts/real_bringup_smoke.sh INPUT
 
-run-resize: release-runtime ## Run real SDL compositor resize and typed JNI surface-rebind gate
+run-resize: release-runtime
 	@./scripts/real_bringup_smoke.sh RESIZE
 
 run-network: export MELON_PLACE_ID = $(PLACE_ID)
-run-network: release-runtime ## Run authenticated public-place gate (usage: make run-network PLACE_ID=...)
+run-network: release-runtime
 ifndef PLACE_ID
 	$(error PLACE_ID variable not set. Usage: make run-network PLACE_ID=positive-place-id)
 endif
 	@./scripts/real_bringup_smoke.sh NETWORK
 
-auto-run: ## Build/run loop with crash summaries
+auto-run:
 	@./scripts/auto_runtime_loop.sh
 
-run-gles: build ## Run strict system EGL/OpenGL ES 3 without Vulkan fallback
+run-gles: build
 	@$(BINARY) --graphics opengl
 
-run-angle: build ## Run with ANGLE/Vulkan compatibility backend
+run-angle: build
 	@$(BINARY) --graphics angle-vulkan
 
-update-roblox: ## Validate and import the current x86_64 Roblox bundle cached by Sober
+update-roblox:
 	@./scripts/update_roblox_payload.sh
 
-update-auto: build ## Download latest Roblox, derive its ABI, run two canaries, then activate
+update-auto: build
 	@./$(BUILD_DIR)/melon_updater update
 
-update-auto-launch: build ## Update Roblox and launch the verified current payload
+update-auto-launch: build
 	@./$(BUILD_DIR)/melon_updater update
 	@./$(BINARY)
 
-payload-status: build ## Show current and previous-good immutable payloads
+payload-status: build
 	@./$(BUILD_DIR)/melon_updater status
 
-payload-rollback: build ## Atomically restore the previous-good payload
+payload-rollback: build
 	@./$(BUILD_DIR)/melon_updater rollback
 
-submodules: ## Initialise git submodules (Vulkan-Headers)
+submodules:
 	@./scripts/add_submodules.sh
 
-clean: ## Remove the build and test build directories
+clean:
 	rm -rf $(BUILD_DIR) $(TEST_BUILD_DIR)
 	@echo "Build directories removed."
 
-help: ## Show available targets
+help:
 	@grep -E '^[a-zA-Z_-]+:.*##' $(MAKEFILE_LIST) \
 		| awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-22s\033[0m %s\n", $$1, $$2}'

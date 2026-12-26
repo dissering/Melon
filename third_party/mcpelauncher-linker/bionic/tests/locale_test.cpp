@@ -59,9 +59,6 @@ TEST(locale, setlocale) {
   EXPECT_EQ(EINVAL, errno);
 
 #if defined(__BIONIC__)
-  // The "" locale is implementation-defined. For bionic, it's the C.UTF-8 locale, which is
-  // pretty much all we support anyway.
-  // glibc will give us something like "en_US.UTF-8", depending on the user's configuration.
   EXPECT_STREQ("C.UTF-8", setlocale(LC_ALL, ""));
 #endif
   EXPECT_STREQ("C", setlocale(LC_ALL, "C"));
@@ -69,7 +66,7 @@ TEST(locale, setlocale) {
 
   errno = 0;
   EXPECT_EQ(nullptr, setlocale(LC_ALL, "this-is-not-a-locale"));
-  EXPECT_EQ(ENOENT, errno); // POSIX specified, not an implementation detail!
+  EXPECT_EQ(ENOENT, errno);
 }
 
 TEST(locale, newlocale_invalid_category_mask) {
@@ -87,7 +84,7 @@ TEST(locale, newlocale_NULL_locale_name) {
 TEST(locale, newlocale_bad_locale_name) {
   errno = 0;
   EXPECT_EQ(nullptr, newlocale(LC_ALL, "this-is-not-a-locale", nullptr));
-  EXPECT_EQ(ENOENT, errno); // POSIX specified, not an implementation detail!
+  EXPECT_EQ(ENOENT, errno);
 }
 
 TEST(locale, newlocale) {
@@ -118,10 +115,6 @@ TEST(locale, uselocale) {
 }
 
 TEST(locale, mb_cur_max) {
-  // We can't reliably test the behavior with setlocale(3) or the behavior for
-  // initial program conditions because (unless we're the only test that was
-  // run), another test has almost certainly called uselocale(3) in this thread.
-  // See b/16685652.
   locale_t cloc = newlocale(LC_ALL, "C", nullptr);
   locale_t cloc_utf8 = newlocale(LC_ALL, "C.UTF-8", nullptr);
 

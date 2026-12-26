@@ -1,5 +1,3 @@
-/*	$OpenBSD: ip.h,v 1.12 2006/04/27 02:19:32 tedu Exp $	*/
-/*	$NetBSD: ip.h,v 1.9 1995/05/15 01:22:44 cgd Exp $	*/
 
 /*
  * Copyright (c) 1982, 1986, 1993
@@ -43,50 +41,36 @@
 
 __BEGIN_DECLS
 
-/*
- * Definitions for internet protocol version 4.
- * Per RFC 791, September 1981.
- */
 #define	IPVERSION	4
 
-/*
- * Structure of an internet header, naked of options.
- */
 struct ip {
-	u_int32_t ip_hl:4,		/* header length */
-		  ip_v:4;		/* version */
-	u_int8_t  ip_tos;		/* type of service */
-	u_int16_t ip_len;		/* total length */
-	u_int16_t ip_id;		/* identification */
-	u_int16_t ip_off;		/* fragment offset field */
-#define	IP_RF 0x8000			/* reserved fragment flag */
-#define	IP_DF 0x4000			/* dont fragment flag */
-#define	IP_MF 0x2000			/* more fragments flag */
-#define	IP_OFFMASK 0x1fff		/* mask for fragmenting bits */
-	u_int8_t  ip_ttl;		/* time to live */
-	u_int8_t  ip_p;			/* protocol */
-	u_int16_t ip_sum;		/* checksum */
-	struct	  in_addr ip_src, ip_dst; /* source and dest address */
+	u_int32_t ip_hl:4,
+		  ip_v:4;
+	u_int8_t  ip_tos;
+	u_int16_t ip_len;
+	u_int16_t ip_id;
+	u_int16_t ip_off;
+#define	IP_RF 0x8000
+#define	IP_DF 0x4000
+#define	IP_MF 0x2000
+#define	IP_OFFMASK 0x1fff
+	u_int8_t  ip_ttl;
+	u_int8_t  ip_p;
+	u_int16_t ip_sum;
+	struct	  in_addr ip_src, ip_dst;
 };
 
-#define	IP_MAXPACKET	65535		/* maximum packet size */
+#define	IP_MAXPACKET	65535
 
-/*
- * Definitions for IP type of service (ip_tos)
- */
 #define	IPTOS_LOWDELAY		0x10
 #define	IPTOS_THROUGHPUT	0x08
 #define	IPTOS_RELIABILITY	0x04
 #define	IPTOS_MINCOST		0x02
 #if 1
-/* ECN RFC3168 obsoletes RFC2481, and these will be deprecated soon. */
-#define IPTOS_CE		0x01	/* congestion experienced */
-#define IPTOS_ECT		0x02	/* ECN-capable transport */
+#define IPTOS_CE		0x01
+#define IPTOS_ECT		0x02
 #endif
 
-/*
- * Definitions for IP precedence (also in ip_tos) (hopefully unused)
- */
 #define	IPTOS_PREC_NETCONTROL		0xe0
 #define	IPTOS_PREC_INTERNETCONTROL	0xc0
 #define	IPTOS_PREC_CRITIC_ECP		0xa0
@@ -96,19 +80,12 @@ struct ip {
 #define	IPTOS_PREC_PRIORITY		0x20
 #define	IPTOS_PREC_ROUTINE		0x00
 
-/*
- * ECN (Explicit Congestion Notification) codepoints in RFC3168
- * mapped to the lower 2 bits of the TOS field.
- */
-#define	IPTOS_ECN_NOTECT	0x00	/* not-ECT */
-#define	IPTOS_ECN_ECT1		0x01	/* ECN-capable transport (1) */
-#define	IPTOS_ECN_ECT0		0x02	/* ECN-capable transport (0) */
-#define	IPTOS_ECN_CE		0x03	/* congestion experienced */
-#define	IPTOS_ECN_MASK		0x03	/* ECN field mask */
+#define	IPTOS_ECN_NOTECT	0x00
+#define	IPTOS_ECN_ECT1		0x01
+#define	IPTOS_ECN_ECT0		0x02
+#define	IPTOS_ECN_CE		0x03
+#define	IPTOS_ECN_MASK		0x03
 
-/*
- * Definitions for options.
- */
 #define	IPOPT_COPIED(o)		((o)&0x80)
 #define	IPOPT_CLASS(o)		((o)&0x60)
 #define	IPOPT_NUMBER(o)		((o)&0x1f)
@@ -118,33 +95,27 @@ struct ip {
 #define	IPOPT_DEBMEAS		0x40
 #define	IPOPT_RESERVED2		0x60
 
-#define	IPOPT_EOL		0		/* end of option list */
-#define	IPOPT_NOP		1		/* no operation */
+#define	IPOPT_EOL		0
+#define	IPOPT_NOP		1
 
-#define	IPOPT_RR		7		/* record packet route */
-#define	IPOPT_TS		68		/* timestamp */
-#define	IPOPT_SECURITY		130		/* provide s,c,h,tcc */
-#define	IPOPT_LSRR		131		/* loose source route */
-#define	IPOPT_SATID		136		/* satnet id */
-#define	IPOPT_SSRR		137		/* strict source route */
+#define	IPOPT_RR		7
+#define	IPOPT_TS		68
+#define	IPOPT_SECURITY		130
+#define	IPOPT_LSRR		131
+#define	IPOPT_SATID		136
+#define	IPOPT_SSRR		137
 
-/*
- * Offsets to fields in options other than EOL and NOP.
- */
-#define	IPOPT_OPTVAL		0		/* option ID */
-#define	IPOPT_OLEN		1		/* option length */
-#define	IPOPT_OFFSET		2		/* offset within option */
-#define	IPOPT_MINOFF		4		/* min value of above */
+#define	IPOPT_OPTVAL		0
+#define	IPOPT_OLEN		1
+#define	IPOPT_OFFSET		2
+#define	IPOPT_MINOFF		4
 
-/*
- * Time stamp option structure.
- */
 struct	ip_timestamp {
-	u_int8_t ipt_code;		/* IPOPT_TS */
-	u_int8_t ipt_len;		/* size of structure (variable) */
-	u_int8_t ipt_ptr;		/* index of current entry */
-	u_int32_t ipt_flg:4,		/* flags, see below */
-		  ipt_oflw:4;		/* overflow counter */
+	u_int8_t ipt_code;
+	u_int8_t ipt_len;
+	u_int8_t ipt_ptr;
+	u_int32_t ipt_flg:4,
+		  ipt_oflw:4;
 	union ipt_timestamp {
 	n_time	ipt_time[1];
 	struct	ipt_ta {
@@ -154,12 +125,10 @@ struct	ip_timestamp {
 	} ipt_timestamp;
 };
 
-/* flag bits for ipt_flg */
-#define	IPOPT_TS_TSONLY		0		/* timestamps only */
-#define	IPOPT_TS_TSANDADDR	1		/* timestamps and addresses */
-#define	IPOPT_TS_PRESPEC	3		/* specified modules only */
+#define	IPOPT_TS_TSONLY		0
+#define	IPOPT_TS_TSANDADDR	1
+#define	IPOPT_TS_PRESPEC	3
 
-/* bits for security (not byte swapped) */
 #define	IPOPT_SECUR_UNCLASS	0x0000
 #define	IPOPT_SECUR_CONFID	0xf135
 #define	IPOPT_SECUR_EFTO	0x789a
@@ -168,31 +137,21 @@ struct	ip_timestamp {
 #define	IPOPT_SECUR_SECRET	0xd788
 #define	IPOPT_SECUR_TOPSECRET	0x6bc5
 
-/*
- * Internet implementation parameters.
- */
-#define	MAXTTL		255		/* maximum time to live (seconds) */
-#define	IPDEFTTL	64		/* default ttl, from RFC 1340 */
-#define	IPFRAGTTL	60		/* time to live for frags, slowhz */
-#define	IPTTLDEC	1		/* subtracted when forwarding */
+#define	MAXTTL		255
+#define	IPDEFTTL	64
+#define	IPFRAGTTL	60
+#define	IPTTLDEC	1
 
-#define	IP_MSS		576		/* default maximum segment size */
+#define	IP_MSS		576
 
-/*
- * This is the real IPv4 pseudo header, used for computing the TCP and UDP
- * checksums. For the Internet checksum, struct ipovly can be used instead.
- * For stronger checksums, the real thing must be used.
- */
 struct ippseudo {
-	struct    in_addr ippseudo_src;	/* source internet address */
-	struct    in_addr ippseudo_dst;	/* destination internet address */
-	u_int8_t  ippseudo_pad;		/* pad, must be zero */
-	u_int8_t  ippseudo_p;		/* protocol */
-	u_int16_t ippseudo_len;		/* protocol length */
+	struct    in_addr ippseudo_src;
+	struct    in_addr ippseudo_dst;
+	u_int8_t  ippseudo_pad;
+	u_int8_t  ippseudo_p;
+	u_int16_t ippseudo_len;
 };
 
-/* BIONIC addition: declarations matching the Linux kernel */
-/*                  some programs expect these...          */
 
 #define IPOPT_OPTVAL 0
 #define IPOPT_OLEN   1
@@ -260,4 +219,4 @@ struct ip_comp_hdr {
 
 __END_DECLS
 
-#endif /* _NETINET_IP_H_ */
+#endif

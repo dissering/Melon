@@ -3,9 +3,6 @@
 
 namespace melon::compat {
 
-// Android Bionic assigns different integer values to sysconf names than
-// glibc. These are the names observed in the active Roblox Build-ID profile
-// and are kept explicit so a raw Bionic value can never reach host sysconf.
 enum class BionicSysconfName : int {
   kArgMax = 0x0000,
   kChildMax = 0x0005,
@@ -20,12 +17,10 @@ enum class BionicSysconfName : int {
   kAvailablePhysicalPages = 0x0063,
 };
 
-// Translates selected Bionic sysconf integer names to their host glibc
-// equivalent. Unsupported names fail exactly as Bionic does: -1 and EINVAL.
 long BionicSysconf(int name) noexcept;
 
-}  // namespace melon::compat
+}
 
 extern "C" long melon_bionic_sysconf(int name);
 
-#endif  // MELON_COMPAT_BIONIC_SYSCONF_H_
+#endif

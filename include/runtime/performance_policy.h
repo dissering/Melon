@@ -22,7 +22,6 @@ enum class PhysicsWorkerMode {
 bool ParsePhysicsWorkerMode(std::string_view value, PhysicsWorkerMode* mode);
 std::string_view PhysicsWorkerModeName(PhysicsWorkerMode mode);
 
-// Malformed topology still yields one worker.
 int CalculateThroughputWorkerCount(int available_physical_cores);
 
 struct PerformancePolicy {
@@ -48,30 +47,22 @@ PerformancePolicy ParsePerformancePolicy(
     std::string_view memory_limit_mb = "0", std::string_view game_mode = "auto",
     std::string_view physics_worker_mode = "auto");
 
-// Respects CPU affinity and falls back to the available logical count.
 int DetectAvailablePhysicalCoreCount();
 
-// Disabled policy preserves overrides. A base_json value that differs from
-// the preset is kept as-is and its key is appended to kept_overrides.
 bool MergePerformanceClientSettingsOverrides(
     const PerformancePolicy& policy, std::string_view base_json,
     std::string* merged_json, std::string* error,
     std::vector<std::string>* kept_overrides = nullptr);
 
-// Applies mandatory HTTP and crash policies after caller settings.
 bool MergeRuntimeClientSettingsOverrides(
     const FrameRatePolicy& frame_rate, const PerformancePolicy& performance,
     std::string_view base_json, std::string* merged_json, std::string* error,
     std::vector<std::string>* kept_overrides = nullptr);
 
-// The resolved VR mode owns this flag in both client-settings channels.
 bool MergeVrClientSettingsOverrides(bool enabled, std::string_view base_json,
                                     std::string* merged_json,
                                     std::string* error);
 
-// Keeps the legacy test bypass disabled. The host PermissionsProtocol now
-// answers microphone authorization from capture configuration. No permission
-// query opens a recording device.
 bool MergeAudioDeviceMenuClientSettingsOverrides(std::string_view base_json,
                                                  std::string *merged_json,
                                                  std::string *error);
@@ -81,7 +72,7 @@ bool MergeAudioCaptureClientSettingsOverrides(bool microphone_enabled,
                                               std::string* merged_json,
                                               std::string* error);
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_PERFORMANCE_POLICY_H_
+#endif

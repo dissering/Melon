@@ -100,35 +100,24 @@ name:                            \
 #if (defined SHARED || defined __PIC__)
 # define JMPTBL(I, B)	I - B
 
-/* Load an entry in a jump table into EBX and branch to it.  TABLE is a
-	jump	table with relative offsets.  INDEX is a register contains the
-	index	into the jump table.   SCALE is the scale of INDEX. */
 
 # define BRANCH_TO_JMPTBL_ENTRY(TABLE, INDEX, SCALE)	\
-/* We first load PC into EBX.  */	\
+	\
 	call	__x86.get_pc_thunk.bx;	\
-/* Get the address of the jump table.  */	\
+	\
 	addl	$(TABLE - .), %ebx;	\
-/* Get the entry and convert the relative offset to the	\
-	absolute	address.  */	\
+	\
 	addl	(%ebx,INDEX,SCALE), %ebx;	\
-/* We loaded the jump table and adjuested EDX/ESI. Go.  */	\
+	\
 	jmp	*%ebx
 #else
 # define JMPTBL(I, B)	I
 
-/* Load an entry in a jump table into EBX and branch to it.  TABLE is a
-	jump	table with relative offsets.  INDEX is a register contains the
-	index	into the jump table.   SCALE is the scale of INDEX. */
 # define BRANCH_TO_JMPTBL_ENTRY(TABLE, INDEX, SCALE)	\
 	jmp	*TABLE(,INDEX,SCALE)
 #endif
 
 
-/* Warning!
-           wmemcmp has to use SIGNED comparison for elements.
-           memcmp has to use UNSIGNED comparison for elemnts.
-*/
 
 	.section .text.sse4.2,"ax",@progbits
 ENTRY (MEMCMP)
@@ -226,7 +215,6 @@ L(0bytes):
 
 #ifdef USE_AS_WMEMCMP
 
-/* for wmemcmp, case N == 1 */
 
 	.p2align 4
 L(less8bytes):
@@ -303,9 +291,7 @@ L(64bytesormore_loop):
 
 #ifdef USE_AS_WMEMCMP
 
-/* Label needs only for table_64bytes filling */
 L(unreal_case):
-/* no code here */
 
 #endif
 	.p2align 4

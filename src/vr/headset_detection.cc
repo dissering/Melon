@@ -33,7 +33,6 @@ HeadsetDetection DetectSteamVrHeadset(const std::string& self_executable,
     return {false, "SteamVR's OpenXR runtime is missing at " + manifest};
   }
 
-  // The child inherits this environment with the runtime and probe mode set.
   const std::string runtime = "XR_RUNTIME_JSON=" + manifest;
   const std::string probe = std::string(kHeadsetProbeEnvironment) + "=1";
   std::vector<char*> environment;
@@ -90,12 +89,10 @@ HeadsetDetection DetectSteamVrHeadset(const std::string& self_executable,
   if (code == ProbeExitCode(ProbeStatus::kHeadsetUnavailable)) {
     return {false, "SteamVR is running without a connected headset"};
   }
-  // Without a headset SteamVR refuses the OpenXR client outright
-  // (VRInitError_Driver_*HmdNotConnected) rather than reporting no system.
   return {false, "SteamVR refused the headset check, which usually means no "
                  "headset is connected"};
 }
 
 int RunHeadsetProbeChild() { return ProbeExitCode(ProbeOpenXr().status); }
 
-}  // namespace melon::vr
+}

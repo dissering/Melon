@@ -30,7 +30,6 @@ TEST(assert, assert_false) {
                "assertion \"false\" failed");
 }
 
-// Re-include <assert.h> with assertions disabled.
 #define NDEBUG
 #include <assert.h>
 

@@ -36,8 +36,6 @@
 using namespace clang;
 
 static bool shouldMangle(MangleContext* mangler, NamedDecl* decl) {
-  // Passing a decl with static linkage to the mangler gives incorrect results.
-  // Check some things ourselves before handing it off to the mangler.
   if (auto FD = dyn_cast<FunctionDecl>(decl)) {
     if (FD->isExternC()) {
       return false;
@@ -70,12 +68,10 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
       }
     }
 
-    // <math.h> maps fool onto foo on 32-bit, since long double is the same as double.
     if (auto asm_attr = decl->getAttr<AsmLabelAttr>()) {
       return asm_attr->getLabel();
     }
 
-    // The decl might not have a name (e.g. bitfields).
     if (auto identifier = decl->getIdentifier()) {
       if (shouldMangle(mangler.get(), decl)) {
         std::string mangled;
@@ -91,8 +87,6 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
   }
 
   bool VisitDeclaratorDecl(DeclaratorDecl* decl, SourceRange range) {
-    // Skip declarations inside of functions (function arguments, variable declarations inside of
-    // inline functions, etc).
     if (decl->getParentFunctionOrMethod()) {
       return true;
     }
@@ -125,25 +119,21 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
           break;
 
         case VarDecl::TentativeDefinition:
-          // Forbid tentative definitions in headers.
           fprintf(stderr, "ERROR: declaration '%s' is a tentative definition\n",
                   declaration_name.c_str());
           decl->dump();
           abort();
       }
     } else {
-      // We only care about function and variable declarations.
       return true;
     }
 
     if (decl->hasAttr<UnavailableAttr>()) {
-      // Skip declarations that exist only for compile-time diagnostics.
       return true;
     }
 
     DeclarationAvailability availability;
 
-    // Find and parse __ANDROID_AVAILABILITY_DUMP__ annotations.
     for (const AnnotateAttr* attr : decl->specific_attrs<AnnotateAttr>()) {
       llvm::StringRef annotation = attr->getAnnotation();
       if (annotation == "versioner_no_guard") {
@@ -212,7 +202,6 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
       }
     };
 
-    // Find or insert an entry for the declaration.
     if (auto declaration_it = symbol_it->second.declarations.find(location);
         declaration_it != symbol_it->second.declarations.end()) {
       if (declaration_it->second.is_extern != is_extern ||
@@ -243,8 +232,6 @@ class Visitor : public RecursiveASTVisitor<Visitor> {
   }
 
   bool TraverseLinkageSpecDecl(LinkageSpecDecl* decl) {
-    // Make sure that we correctly calculate the SourceRange of a declaration that has a non-braced
-    // extern "C"/"C++".
     if (!decl->hasBraces()) {
       DeclaratorDecl* child = nullptr;
       for (auto child_decl : decl->decls()) {
@@ -305,7 +292,6 @@ bool Declaration::calculateAvailability(DeclarationAvailability* output) const {
 bool Symbol::calculateAvailability(DeclarationAvailability* output) const {
   DeclarationAvailability avail;
   for (const auto& it : this->declarations) {
-    // Don't merge availability for inline functions (because they shouldn't have any).
     if (it.second.is_definition) {
       continue;
     }

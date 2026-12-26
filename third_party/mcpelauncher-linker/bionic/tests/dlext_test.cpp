@@ -63,18 +63,16 @@ constexpr const char* kLibName = "libdlext_test.so";
 constexpr const char* kLibNameRecursive = "libdlext_test_recursive.so";
 constexpr const char* kLibNameNoRelro = "libdlext_test_norelro.so";
 constexpr const char* kLibZipSimpleZip = "libdir/libatest_simple_zip.so";
-constexpr auto kLibSize = 1024 * 1024; // how much address space to reserve for it
+constexpr auto kLibSize = 1024 * 1024;
 
 class DlExtTest : public ::testing::Test {
 protected:
   void SetUp() override {
     handle_ = nullptr;
-    // verify that we don't have the library loaded already
     void* h = dlopen(kLibName, RTLD_NOW | RTLD_NOLOAD);
     ASSERT_TRUE(h == nullptr);
     h = dlopen(kLibNameNoRelro, RTLD_NOW | RTLD_NOLOAD);
     ASSERT_TRUE(h == nullptr);
-    // call dlerror() to swallow the error, and check it was the one we wanted
     ASSERT_EQ(std::string("dlopen failed: library \"") + kLibNameNoRelro + "\" wasn't loaded and RTLD_NOLOAD prevented it", dlerror());
   }
 
@@ -130,7 +128,6 @@ TEST_F(DlExtTest, ExtInfoUseFdWithOffset) {
   extinfo.flags = ANDROID_DLEXT_USE_LIBRARY_FD | ANDROID_DLEXT_USE_LIBRARY_FD_OFFSET;
   extinfo.library_fd = TEMP_FAILURE_RETRY(open(lib_path.c_str(), O_RDONLY | O_CLOEXEC));
 
-  // Find the offset of the shared library in the zip.
   ZipArchiveHandle handle;
   ASSERT_EQ(0, OpenArchive(lib_path.c_str(), &handle));
   ZipEntry zip_entry;
@@ -158,7 +155,6 @@ TEST_F(DlExtTest, ExtInfoUseFdWithInvalidOffset) {
   ASSERT_TRUE(handle_ == nullptr);
   ASSERT_STREQ("dlopen failed: file offset for the library \"libname_placeholder\" is not page-aligned: 17", dlerror());
 
-  // Test an address above 2^44, for http://b/18178121 .
   extinfo.library_fd_offset = (5LL<<48) + PAGE_SIZE;
   handle_ = android_dlopen_ext("libname_placeholder", RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle_ == nullptr);
@@ -174,8 +170,6 @@ TEST_F(DlExtTest, ExtInfoUseFdWithInvalidOffset) {
   ASSERT_TRUE(handle_ == nullptr);
   ASSERT_EQ("dlopen failed: \"" + lib_path + "\" has bad ELF magic: 504b0304", dlerror());
 
-  // Check if dlsym works after unsuccessful dlopen().
-  // Supply non-exiting one to make linker visit every soinfo.
   void* sym = dlsym(RTLD_DEFAULT, "this_symbol_does_not_exist___");
   ASSERT_TRUE(sym == nullptr);
 
@@ -185,7 +179,6 @@ TEST_F(DlExtTest, ExtInfoUseFdWithInvalidOffset) {
 TEST_F(DlExtTest, ExtInfoUseOffsetWithoutFd) {
   android_dlextinfo extinfo;
   extinfo.flags = ANDROID_DLEXT_USE_LIBRARY_FD_OFFSET;
-  // This offset will not be used, so it doesn't matter.
   extinfo.library_fd_offset = 0;
 
   handle_ = android_dlopen_ext("/some/lib/that/does_not_exist", RTLD_NOW, &extinfo);
@@ -196,10 +189,8 @@ TEST_F(DlExtTest, ExtInfoUseOffsetWithoutFd) {
 TEST(dlext, android_dlopen_ext_force_load_smoke) {
   DlfcnSymlink symlink("android_dlopen_ext_force_load_smoke");
   const std::string symlink_name = basename(symlink.get_symlink_path().c_str());
-  // 1. Open actual file
   void* handle = dlopen("libdlext_test.so", RTLD_NOW);
   ASSERT_DL_NOTNULL(handle);
-  // 2. Open link with force_load flag set
   android_dlextinfo extinfo;
   extinfo.flags = ANDROID_DLEXT_FORCE_LOAD;
   void* handle2 = android_dlopen_ext(symlink_name.c_str(), RTLD_NOW, &extinfo);
@@ -213,15 +204,12 @@ TEST(dlext, android_dlopen_ext_force_load_smoke) {
 TEST(dlext, android_dlopen_ext_force_load_soname_exception) {
   DlfcnSymlink symlink("android_dlopen_ext_force_load_soname_exception");
   const std::string symlink_name = basename(symlink.get_symlink_path().c_str());
-  // Check if soname lookup still returns already loaded library
-  // when ANDROID_DLEXT_FORCE_LOAD flag is specified.
   void* handle = dlopen(symlink_name.c_str(), RTLD_NOW);
   ASSERT_DL_NOTNULL(handle);
 
   android_dlextinfo extinfo;
   extinfo.flags = ANDROID_DLEXT_FORCE_LOAD;
 
-  // Note that 'libdlext_test.so' is dt_soname for the symlink_name
   void* handle2 = android_dlopen_ext("libdlext_test.so", RTLD_NOW, &extinfo);
 
   ASSERT_DL_NOTNULL(handle2);
@@ -232,7 +220,6 @@ TEST(dlext, android_dlopen_ext_force_load_soname_exception) {
 }
 
 TEST(dlfcn, dlopen_from_nullptr_android_api_level_28) {
-  // Regression test for http://b/123972211. Testing dlopen(nullptr) when target sdk is P
   android_set_application_target_sdk_version(28);
   ASSERT_TRUE(dlopen(nullptr, RTLD_NOW) != nullptr);
 }
@@ -318,7 +305,6 @@ TEST_F(DlExtTest, Reserved) {
             reinterpret_cast<char*>(start) + kLibSize);
   EXPECT_EQ(4, f());
 
-  // Check that after dlclose reserved address space is unmapped (and can be reused)
   dlclose(handle_);
   handle_ = nullptr;
 
@@ -363,7 +349,6 @@ TEST_F(DlExtTest, ReservedRecursive) {
 
   uint32_t* taxicab_number = reinterpret_cast<uint32_t*>(dlsym(handle_, "dlopen_testlib_taxicab_number"));
   ASSERT_DL_NOTNULL(taxicab_number);
-  // Untag the pointer so that it can be compared with start, which will be untagged.
   void* addr = reinterpret_cast<void*>(untag_address(taxicab_number));
   EXPECT_GE(addr, start);
   EXPECT_LT(addr, reinterpret_cast<char*>(start) + kLibSize);
@@ -441,7 +426,6 @@ protected:
 
     pid_t pid = fork();
     if (pid == 0) {
-      // child process
       extinfo_.flags |= ANDROID_DLEXT_WRITE_RELRO;
       extinfo_.relro_fd = relro_fd;
       void* handle = android_dlopen_ext(lib, RTLD_NOW, &extinfo_);
@@ -466,12 +450,10 @@ protected:
       exit(testing::Test::HasFailure());
     }
 
-    // continuing in parent
     ASSERT_NOERROR(close(relro_fd));
     ASSERT_NOERROR(pid);
     AssertChildExited(pid, 0);
 
-    // reopen file for reading so it can be used
     relro_fd = open(relro_file, O_RDONLY | O_CLOEXEC);
     ASSERT_NOERROR(relro_fd);
     extinfo_.flags |= ANDROID_DLEXT_USE_RELRO;
@@ -506,7 +488,7 @@ protected:
 };
 
 TEST_F(DlExtRelroSharingTest, ChildWritesGoodData) {
-  TemporaryFile tf; // Use tf to get an unique filename.
+  TemporaryFile tf;
   ASSERT_NOERROR(close(tf.fd));
 
   ASSERT_NO_FATAL_FAILURE(CreateRelroFile(kLibName, tf.path, false));
@@ -515,12 +497,11 @@ TEST_F(DlExtRelroSharingTest, ChildWritesGoodData) {
   ASSERT_DL_NOTNULL(relro_data);
   EXPECT_EQ(tf.path, FindMappingName(relro_data));
 
-  // Use destructor of tf to close and unlink the file.
   tf.fd = extinfo_.relro_fd;
 }
 
 TEST_F(DlExtRelroSharingTest, ChildWritesGoodDataRecursive) {
-  TemporaryFile tf; // Use tf to get an unique filename.
+  TemporaryFile tf;
   ASSERT_NOERROR(close(tf.fd));
 
   ASSERT_NO_FATAL_FAILURE(CreateRelroFile(kLibNameRecursive, tf.path, true));
@@ -533,7 +514,6 @@ TEST_F(DlExtRelroSharingTest, ChildWritesGoodDataRecursive) {
   EXPECT_EQ(tf.path, FindMappingName(recursive_relro_data));
 
 
-  // Use destructor of tf to close and unlink the file.
   tf.fd = extinfo_.relro_fd;
 }
 
@@ -552,19 +532,16 @@ TEST_F(DlExtRelroSharingTest, CheckRelroSizes) {
   ASSERT_NOERROR(fstat(extinfo_.relro_fd, &with_recursive));
   tf2.fd = extinfo_.relro_fd;
 
-  // RELRO file should end up bigger when we use the recursive flag, since it
-  // includes data for more than one library.
   ASSERT_GT(with_recursive.st_size, no_recursive.st_size);
 }
 
 TEST_F(DlExtRelroSharingTest, ChildWritesNoRelro) {
-  TemporaryFile tf; // // Use tf to get an unique filename.
+  TemporaryFile tf;
   ASSERT_NOERROR(close(tf.fd));
 
   ASSERT_NO_FATAL_FAILURE(CreateRelroFile(kLibNameNoRelro, tf.path, false));
   ASSERT_NO_FATAL_FAILURE(TryUsingRelro(kLibNameNoRelro, false));
 
-  // Use destructor of tf to close and unlink the file.
   tf.fd = extinfo_.relro_fd;
 }
 
@@ -575,7 +552,7 @@ TEST_F(DlExtRelroSharingTest, RelroFileEmpty) {
 TEST_F(DlExtRelroSharingTest, VerifyMemorySaving) {
   if (geteuid() != 0) GTEST_SKIP() << "This test must be run as root";
 
-  TemporaryFile tf; // Use tf to get an unique filename.
+  TemporaryFile tf;
   ASSERT_NOERROR(close(tf.fd));
 
   ASSERT_NO_FATAL_FAILURE(CreateRelroFile(kLibName, tf.path, false));
@@ -588,14 +565,11 @@ TEST_F(DlExtRelroSharingTest, VerifyMemorySaving) {
   ASSERT_NO_FATAL_FAILURE(SpawnChildrenAndMeasurePss(kLibName, tf.path, true, &with_sharing));
   ASSERT_LT(with_sharing, without_sharing);
 
-  // We expect the sharing to save at least 50% of the library's total PSS.
-  // In practice it saves 80%+ for this library in the test.
   size_t pss_saved = without_sharing - with_sharing;
   size_t expected_min_saved = without_sharing / 2;
 
   EXPECT_LT(expected_min_saved, pss_saved);
 
-  // Use destructor of tf to close and unlink the file.
   tf.fd = extinfo_.relro_fd;
 }
 
@@ -605,7 +579,6 @@ void GetPss(bool shared_relro, const char* lib, const char* relro_file, pid_t pi
   const std::vector<android::meminfo::Vma>& maps = proc_mem.MapsWithoutUsageStats();
   ASSERT_GT(maps.size(), 0UL);
 
-  // Calculate total PSS of the library.
   *total_pss = 0;
   bool saw_relro_file = false;
   for (auto& vma : maps) {
@@ -627,7 +600,6 @@ void DlExtRelroSharingTest::SpawnChildrenAndMeasurePss(const char* lib, const ch
                                                        bool share_relro, size_t* pss_out) {
   const int CHILDREN = 20;
 
-  // Create children
   pid_t child_pids[CHILDREN];
   int childpipe[CHILDREN];
   for (int i=0; i<CHILDREN; ++i) {
@@ -638,11 +610,9 @@ void DlExtRelroSharingTest::SpawnChildrenAndMeasurePss(const char* lib, const ch
 
     pid_t child = fork();
     if (child == 0) {
-      // close the 'wrong' ends of the pipes in the child
       close(child_done_pipe[0]);
       close(parent_done_pipe[1]);
 
-      // open the library
       void* handle;
       if (share_relro) {
         handle = android_dlopen_ext(lib, RTLD_NOW, &extinfo_);
@@ -654,30 +624,24 @@ void DlExtRelroSharingTest::SpawnChildrenAndMeasurePss(const char* lib, const ch
         exit(1);
       }
 
-      // close write end of child_done_pipe to signal the parent that we're done.
       close(child_done_pipe[1]);
 
-      // wait for the parent to close parent_done_pipe, then exit
       read(parent_done_pipe[0], &read_buf, 1);
       exit(0);
     }
 
     ASSERT_NOERROR(child);
 
-    // close the 'wrong' ends of the pipes in the parent
     close(child_done_pipe[1]);
     close(parent_done_pipe[0]);
 
-    // wait for the child to be done
     read(child_done_pipe[0], &read_buf, 1);
     close(child_done_pipe[0]);
 
-    // save the child's pid and the parent_done_pipe
     child_pids[i] = child;
     childpipe[i] = parent_done_pipe[1];
   }
 
-  // Sum the PSS of tested library of all the children
   size_t total_pss = 0;
   for (int i=0; i<CHILDREN; ++i) {
     size_t child_pss;
@@ -686,7 +650,6 @@ void DlExtRelroSharingTest::SpawnChildrenAndMeasurePss(const char* lib, const ch
   }
   *pss_out = total_pss;
 
-  // Close pipes and wait for children to exit
   for (int i=0; i<CHILDREN; ++i) {
     ASSERT_NOERROR(close(childpipe[i]));
   }
@@ -710,10 +673,8 @@ std::string DlExtRelroSharingTest::FindMappingName(void* ptr) {
   return found_name;
 }
 
-// Testing namespaces
 static const char* g_public_lib = "libnstest_public.so";
 
-// These are libs shared with default namespace
 static const std::string g_core_shared_libs = kCoreSharedLibs;
 
 TEST(dlext, ns_smoke) {
@@ -731,7 +692,6 @@ TEST(dlext, ns_smoke) {
 
   ASSERT_TRUE(android_init_anonymous_namespace(shared_libs.c_str(), nullptr)) << dlerror();
 
-  // Check that libraries added to public namespace are not NODELETE
   dlclose(handle_public);
   handle_public = dlopen(lib_public_path.c_str(), RTLD_NOW | RTLD_NOLOAD);
   ASSERT_TRUE(handle_public == nullptr);
@@ -740,7 +700,6 @@ TEST(dlext, ns_smoke) {
 
   handle_public = dlopen(lib_public_path.c_str(), RTLD_NOW);
 
-  // create "public namespace", share limited set of public libraries with
 
   android_namespace_t* ns1 =
           android_create_namespace("private",
@@ -762,14 +721,11 @@ TEST(dlext, ns_smoke) {
   ASSERT_TRUE(ns2 != nullptr) << dlerror();
   ASSERT_TRUE(android_link_namespaces(ns2, nullptr, shared_libs.c_str())) << dlerror();
 
-  // This should not have affect search path for default namespace:
   ASSERT_TRUE(dlopen(root_lib, RTLD_NOW) == nullptr);
   void* handle = dlopen(g_public_lib, RTLD_NOW);
   ASSERT_TRUE(handle != nullptr) << dlerror();
   dlclose(handle);
 
-  // dlopen for a public library using an absolute path should work
-  // 1. For isolated namespaces
   android_dlextinfo extinfo;
   extinfo.flags = ANDROID_DLEXT_USE_NAMESPACE;
   extinfo.library_namespace = ns2;
@@ -779,7 +735,6 @@ TEST(dlext, ns_smoke) {
 
   dlclose(handle);
 
-  // 1.1 even if it wasn't loaded before
   dlclose(handle_public);
 
   handle_public = dlopen(lib_public_path.c_str(), RTLD_NOW | RTLD_NOLOAD);
@@ -795,7 +750,6 @@ TEST(dlext, ns_smoke) {
 
   dlclose(handle);
 
-  // 2. And for regular namespaces (make sure it does not load second copy of the library)
   extinfo.library_namespace = ns1;
   handle = android_dlopen_ext(lib_public_path.c_str(), RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle != nullptr) << dlerror();
@@ -803,8 +757,6 @@ TEST(dlext, ns_smoke) {
 
   dlclose(handle);
 
-  // 2.1 Unless it was not loaded before - in which case it will load a duplicate.
-  // TODO(dimitry): This is broken. Maybe we need to deprecate non-isolated namespaces?
   dlclose(handle_public);
 
   handle_public = dlopen(lib_public_path.c_str(), RTLD_NOW | RTLD_NOLOAD);
@@ -866,7 +818,6 @@ TEST(dlext, ns_smoke) {
   EXPECT_STREQ("This string is from public namespace", ns_get_public_extern_string1());
   ASSERT_TRUE(ns_get_public_extern_string1() == ns_get_public_extern_string2());
 
-  // and now check that dlopen() does the right thing in terms of preserving namespace
   fn_t ns_get_dlopened_string1 = reinterpret_cast<fn_t>(dlsym(handle1, "ns_get_dlopened_string"));
   ASSERT_TRUE(ns_get_dlopened_string1 != nullptr) << dlerror();
   fn_t ns_get_dlopened_string2 = reinterpret_cast<fn_t>(dlsym(handle2, "ns_get_dlopened_string"));
@@ -877,8 +828,6 @@ TEST(dlext, ns_smoke) {
 
   ASSERT_TRUE(ns_get_dlopened_string1() != ns_get_dlopened_string2());
 
-  // Check that symbols from non-shared libraries a shared library depends on are not visible
-  // from original namespace.
 
   fn_t ns_get_internal_extern_string =
           reinterpret_cast<fn_t>(dlsym(handle1, "ns_get_internal_extern_string"));
@@ -889,7 +838,6 @@ TEST(dlext, ns_smoke) {
 
   dlclose(handle1);
 
-  // Check if handle2 is still alive (and well)
   ASSERT_STREQ("This string is local to root library", ns_get_local_string2());
   ASSERT_STREQ("This string is from private namespace", ns_get_private_extern_string2());
   ASSERT_STREQ("This string is from public namespace", ns_get_public_extern_string2());
@@ -904,7 +852,6 @@ TEST(dlext, dlopen_ext_use_o_tmpfile_fd) {
   int tmpfd = TEMP_FAILURE_RETRY(
         open(GetTestlibRoot().c_str(), O_TMPFILE | O_CLOEXEC | O_RDWR | O_EXCL, 0));
 
-  // Ignore kernels without O_TMPFILE flag support
   if (tmpfd == -1 && (errno == EISDIR || errno == EINVAL || errno == EOPNOTSUPP)) {
     return;
   }
@@ -945,7 +892,6 @@ TEST(dlext, dlopen_ext_use_o_tmpfile_fd) {
 TEST(dlext, dlopen_ext_use_memfd) {
   const std::string lib_path = GetTestlibRoot() + "/libtest_simple.so";
 
-  // create memfd
   int memfd = memfd_create("foobar", MFD_CLOEXEC);
   if (memfd == -1 && errno == ENOSYS) {
     return;
@@ -953,7 +899,6 @@ TEST(dlext, dlopen_ext_use_memfd) {
 
   ASSERT_TRUE(memfd != -1) << strerror(errno);
 
-  // Check st.f_type is TMPFS_MAGIC for memfd
   struct statfs st;
   ASSERT_TRUE(TEMP_FAILURE_RETRY(fstatfs(memfd, &st)) == 0) << strerror(errno);
   ASSERT_EQ(static_cast<decltype(st.f_type)>(TMPFS_MAGIC), st.f_type);
@@ -970,7 +915,6 @@ TEST(dlext, dlopen_ext_use_memfd) {
 
   ASSERT_TRUE(android_link_namespaces(ns, nullptr, g_core_shared_libs.c_str())) << dlerror();
 
-  // read file into memfd backed one.
   std::string content;
   ASSERT_TRUE(android::base::ReadFileToString(lib_path, &content)) << strerror(errno);
   ASSERT_TRUE(android::base::WriteStringToFd(content, memfd)) << strerror(errno);
@@ -1016,7 +960,6 @@ TEST(dlext, ns_symbol_visibilty_one_namespace) {
 
   typedef const char* (*fn_t)();
 
-  // Check that relocation worked correctly
   fn_t ns_get_internal_extern_string =
           reinterpret_cast<fn_t>(dlsym(handle, "ns_get_internal_extern_string"));
   ASSERT_TRUE(ns_get_internal_extern_string != nullptr) << dlerror();
@@ -1065,7 +1008,6 @@ TEST(dlext, ns_symbol_visibilty_between_namespaces) {
 
   typedef const char* (*fn_t)();
 
-  // Check that relocation worked correctly
   fn_t ns_get_internal_extern_string =
           reinterpret_cast<fn_t>(dlsym(handle, "ns_get_internal_extern_string"));
   ASSERT_TRUE(ns_get_internal_extern_string != nullptr) << dlerror();
@@ -1115,13 +1057,11 @@ TEST(dlext, ns_unload_between_namespaces) {
   ASSERT_TRUE(handle != nullptr) << dlerror();
 
   dlclose(handle);
-  // Check that root_lib was unloaded
   handle = android_dlopen_ext(root_lib, RTLD_NOW | RTLD_NOLOAD, &extinfo);
   ASSERT_TRUE(handle == nullptr);
   ASSERT_EQ(std::string("dlopen failed: library \"") + root_lib +
             "\" wasn't loaded and RTLD_NOLOAD prevented it", dlerror());
 
-  // Check that shared library was unloaded in public ns
   extinfo.library_namespace = ns_public;
   handle = android_dlopen_ext(g_public_lib, RTLD_NOW | RTLD_NOLOAD, &extinfo);
   ASSERT_TRUE(handle == nullptr);
@@ -1229,19 +1169,16 @@ TEST(dlext, ns_greylist_enabled) {
   extinfo.flags = ANDROID_DLEXT_USE_NAMESPACE;
   extinfo.library_namespace = ns;
 
-  // An app targeting M can open libnativehelper.so because it's on the greylist.
   android_set_application_target_sdk_version(23);
   void* handle = android_dlopen_ext("libnativehelper.so", RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle != nullptr) << dlerror();
 
-  // Check that loader did not load another copy of libdl.so while loading greylisted library.
   void* dlsym_ptr = dlsym(handle, "dlsym");
   ASSERT_TRUE(dlsym_ptr != nullptr) << dlerror();
   ASSERT_EQ(&dlsym, dlsym_ptr);
 
   dlclose(handle);
 
-  // An app targeting N no longer has the greylist.
   android_set_application_target_sdk_version(24);
   handle = android_dlopen_ext("libnativehelper.so", RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle == nullptr);
@@ -1274,7 +1211,6 @@ TEST(dlext, ns_greylist_disabled_by_default) {
 }
 
 TEST(dlext, ns_cyclic_namespaces) {
-  // Test that ns1->ns2->ns1 link does not break the loader
   ASSERT_TRUE(android_init_anonymous_namespace(g_core_shared_libs.c_str(), nullptr));
   std::string shared_libs = g_core_shared_libs + ":libthatdoesnotexist.so";
 
@@ -1320,7 +1256,7 @@ TEST(dlext, ns_isolated) {
   void* handle_public = dlopen(lib_public_path.c_str(), RTLD_NOW);
   ASSERT_TRUE(handle_public != nullptr) << dlerror();
 
-  android_set_application_target_sdk_version(42U); // something > 23
+  android_set_application_target_sdk_version(42U);
 
   ASSERT_TRUE(android_init_anonymous_namespace(shared_libs.c_str(), nullptr)) << dlerror();
 
@@ -1360,8 +1296,6 @@ TEST(dlext, ns_isolated) {
   std::string lib_private_external_path =
       GetTestlibRoot() + "/private_namespace_libs_external/libnstest_private_external.so";
 
-  // Load lib_private_external_path to default namespace
-  // (it should remain invisible for the isolated namespaces after this)
   void* handle = dlopen(lib_private_external_path.c_str(), RTLD_NOW);
   ASSERT_TRUE(handle != nullptr) << dlerror();
 
@@ -1381,7 +1315,6 @@ TEST(dlext, ns_isolated) {
                R"(dlopen failed: library "libnstest_private_external.so" not found: needed by )"
                R"(\S+libnstest_root_not_isolated.so in namespace private_isolated1)");
 
-  // Check dlopen by absolute path
   handle2 = android_dlopen_ext(lib_private_external_path.c_str(), RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle2 == nullptr);
   ASSERT_EQ("dlopen failed: library \"" + lib_private_external_path + "\" needed"
@@ -1390,12 +1323,10 @@ TEST(dlext, ns_isolated) {
 
   extinfo.library_namespace = ns_isolated2;
 
-  // this should work because isolation_path for private_isolated2 includes GetTestlibRoot()
   handle2 = android_dlopen_ext(root_lib, RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle2 != nullptr) << dlerror();
   dlclose(handle2);
 
-  // Check dlopen by absolute path
   handle2 = android_dlopen_ext(lib_private_external_path.c_str(), RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle2 != nullptr) << dlerror();
   dlclose(handle2);
@@ -1432,9 +1363,6 @@ TEST(dlext, ns_shared) {
 
   std::string shared_libs = g_core_shared_libs + ":" + g_public_lib;
 
-  // create a parent namespace to use instead of the default namespace. This is
-  // to make this test be independent from the configuration of the default
-  // namespace.
   android_namespace_t* ns_parent =
           android_create_namespace("parent",
                                    nullptr,
@@ -1453,18 +1381,14 @@ TEST(dlext, ns_shared) {
   void* handle_public = android_dlopen_ext(lib_public_path.c_str(), RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle_public != nullptr) << dlerror();
 
-  android_set_application_target_sdk_version(42U); // something > 23
+  android_set_application_target_sdk_version(42U);
 
   ASSERT_TRUE(android_init_anonymous_namespace(shared_libs.c_str(), nullptr)) << dlerror();
 
-  // preload this library to the parent namespace to check if it
-  // is shared later on.
   void* handle_dlopened =
           android_dlopen_ext((GetTestlibRoot() + "/private_namespace_libs/libnstest_dlopened.so").c_str(), RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle_dlopened != nullptr) << dlerror();
 
-  // create two child namespaces of 'ns_parent'. One with regular, the other
-  // with isolated & shared.
   android_namespace_t* ns_not_isolated =
           android_create_namespace("private",
                                    nullptr,
@@ -1493,8 +1417,6 @@ TEST(dlext, ns_shared) {
   std::string lib_private_external_path =
       GetTestlibRoot() + "/private_namespace_libs_external/libnstest_private_external.so";
 
-  // Load lib_private_external_path to the parent namespace
-  // (it should remain invisible for the isolated namespaces after this)
   void* handle = android_dlopen_ext(lib_private_external_path.c_str(), RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle != nullptr) << dlerror();
 
@@ -1511,15 +1433,12 @@ TEST(dlext, ns_shared) {
                R"(dlopen failed: library "libnstest_private_external.so" not found: needed by )"
                R"(\S+libnstest_root_not_isolated.so in namespace private_isolated_shared)");
 
-  // Check dlopen by absolute path
   handle2 = android_dlopen_ext(lib_private_external_path.c_str(), RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle2 == nullptr);
   ASSERT_EQ("dlopen failed: library \"" + lib_private_external_path + "\" needed"
             " or dlopened by \"" + android::base::GetExecutablePath() + "\" is not accessible"
             " for the namespace \"private_isolated_shared\"", dlerror());
 
-  // load libnstest_root.so to shared namespace in order to check that everything is different
-  // except shared libnstest_dlopened.so
 
   handle2 = android_dlopen_ext(root_lib_isolated, RTLD_NOW, &extinfo);
 
@@ -1573,7 +1492,6 @@ TEST(dlext, ns_shared) {
 }
 
 TEST(dlext, ns_shared_links_and_paths) {
-  // Create parent namespace (isolated, not shared)
   android_namespace_t* ns_isolated =
           android_create_namespace("private_isolated",
                                    nullptr,
@@ -1584,7 +1502,6 @@ TEST(dlext, ns_shared_links_and_paths) {
   ASSERT_TRUE(ns_isolated != nullptr) << dlerror();
   ASSERT_TRUE(android_link_namespaces(ns_isolated, nullptr, g_core_shared_libs.c_str())) << dlerror();
 
-  // Create shared namespace with ns_isolated parent
   android_namespace_t* ns_shared =
           android_create_namespace("private_shared",
                                    nullptr,
@@ -1594,8 +1511,6 @@ TEST(dlext, ns_shared_links_and_paths) {
                                    ns_isolated);
   ASSERT_TRUE(ns_shared != nullptr) << dlerror();
 
-  // 1. Load a library in ns_shared to check that it has inherited
-  // search path and the link to the default namespace.
   android_dlextinfo extinfo;
   extinfo.flags = ANDROID_DLEXT_USE_NAMESPACE;
   extinfo.library_namespace = ns_shared;
@@ -1609,8 +1524,6 @@ TEST(dlext, ns_shared_links_and_paths) {
 
     dlclose(handle);
   }
-  // 2. Load another test library by absolute path to check that
-  // it has inherited permitted_when_isolated_path
   {
     void* handle = android_dlopen_ext(
             (GetTestlibRoot() + "/public_namespace_libs/libnstest_public.so").c_str(),
@@ -1625,7 +1538,6 @@ TEST(dlext, ns_shared_links_and_paths) {
     dlclose(handle);
   }
 
-  // 3. Check that it is still isolated.
   {
     void* handle = android_dlopen_ext(
             (GetTestlibRoot() + "/libtest_empty.so").c_str(),
@@ -1637,12 +1549,10 @@ TEST(dlext, ns_shared_links_and_paths) {
 }
 
 TEST(dlext, ns_shared_dlclose) {
-  android_set_application_target_sdk_version(42U); // something > 23
+  android_set_application_target_sdk_version(42U);
 
   ASSERT_TRUE(android_init_anonymous_namespace(g_core_shared_libs.c_str(), nullptr)) << dlerror();
 
-  // preload this library to the default namespace to check if it
-  // is shared later on.
   void* handle_dlopened =
           dlopen((GetTestlibRoot() + "/private_namespace_libs/libnstest_dlopened.so").c_str(), RTLD_NOW);
   ASSERT_TRUE(handle_dlopened != nullptr) << dlerror();
@@ -1657,7 +1567,6 @@ TEST(dlext, ns_shared_dlclose) {
   ASSERT_TRUE(ns_isolated_shared != nullptr) << dlerror();
   ASSERT_TRUE(android_link_namespaces(ns_isolated_shared, nullptr, g_core_shared_libs.c_str())) << dlerror();
 
-  // Check if "libnstest_dlopened.so" is loaded (and the same)
   android_dlextinfo extinfo;
   extinfo.flags = ANDROID_DLEXT_USE_NAMESPACE;
   extinfo.library_namespace = ns_isolated_shared;
@@ -1668,7 +1577,6 @@ TEST(dlext, ns_shared_dlclose) {
   dlclose(handle);
   dlclose(handle_dlopened);
 
-  // And now check that the library cannot be found by soname (and is no longer loaded)
   handle = android_dlopen_ext("libnstest_dlopened.so", RTLD_NOW | RTLD_NOLOAD, &extinfo);
   ASSERT_TRUE(handle == nullptr)
       << "Error: libnstest_dlopened.so is still accessible in shared namespace";
@@ -1687,13 +1595,10 @@ TEST(dlext, ns_shared_dlclose) {
   ASSERT_TRUE(handle == nullptr)
       << "Error: libnstest_dlopened.so is still accessible in default namespace";
 
-  // Now lets see if the soinfo area gets reused in the wrong way:
-  // load a library to default namespace.
   const std::string lib_public_path = GetTestlibRoot() + "/public_namespace_libs/" + g_public_lib;
   void* handle_public = dlopen(lib_public_path.c_str(), RTLD_NOW);
   ASSERT_TRUE(handle_public != nullptr) << dlerror();
 
-  // try to find it in shared namespace
   handle = android_dlopen_ext(g_public_lib, RTLD_NOW | RTLD_NOLOAD, &extinfo);
   ASSERT_TRUE(handle == nullptr)
       << "Error: " << g_public_lib << " is accessible in shared namespace";
@@ -1746,24 +1651,19 @@ TEST(dlext, ns_isolated_rtld_global) {
   ASSERT_TRUE(ns1_child != nullptr) << dlerror();
   ASSERT_TRUE(android_link_namespaces(ns1_child, nullptr, g_core_shared_libs.c_str())) << dlerror();
 
-  // Now - only ns1 and ns1 child should be able to dlopen root_lib
-  // attempt to use ns2 should result in dlerror()
 
-  // Check ns1_child first.
   extinfo.flags = ANDROID_DLEXT_USE_NAMESPACE;
   extinfo.library_namespace = ns1_child;
 
   void* handle1 = android_dlopen_ext(root_lib, RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle1 != nullptr) << dlerror();
 
-  // now ns1
   extinfo.flags = ANDROID_DLEXT_USE_NAMESPACE;
   extinfo.library_namespace = ns1;
 
   handle1 = android_dlopen_ext(root_lib, RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle1 != nullptr) << dlerror();
 
-  // and ns2 should fail
   extinfo.flags = ANDROID_DLEXT_USE_NAMESPACE;
   extinfo.library_namespace = ns2;
 
@@ -1776,13 +1676,6 @@ TEST(dlext, ns_isolated_rtld_global) {
 }
 
 TEST(dlext, ns_inaccessible_error_message) {
-  // We set up 2 namespaces (a and b) and link a->b with a shared library
-  // libtestshared.so. Then try to dlopen different library with the same
-  // name from in namespace a. Note that library should not be accessible
-  // in either namespace but since it's soname is in the list of shared libs
-  // the linker will attempt to find it in linked namespace.
-  //
-  // Check the error message and make sure it mentions correct namespace name.
   ASSERT_TRUE(android_init_anonymous_namespace(g_core_shared_libs.c_str(), nullptr));
 
   android_namespace_t* ns_a =
@@ -1838,7 +1731,6 @@ TEST(dlext, ns_link_namespaces_invalid_arguments) {
                                    nullptr);
   ASSERT_TRUE(ns != nullptr) << dlerror();
 
-  // Test android_link_namespaces()
   ASSERT_FALSE(android_link_namespaces(nullptr, nullptr, "libc.so"));
   ASSERT_STREQ("android_link_namespaces failed: error linking namespaces: namespace_from is null.",
                dlerror());
@@ -1853,7 +1745,6 @@ TEST(dlext, ns_link_namespaces_invalid_arguments) {
                "error linking namespaces \"private\"->\"(default)\": "
                "the list of shared libraries is empty.", dlerror());
 
-  // Test __loader_android_link_namespaces_all_libs()
   ASSERT_FALSE(__loader_android_link_namespaces_all_libs(nullptr, nullptr));
   ASSERT_STREQ("android_link_namespaces_all_libs failed: "
                "error linking namespaces: namespace_from is null.", dlerror());
@@ -1893,7 +1784,6 @@ TEST(dlext, ns_allow_all_shared_libs) {
   ASSERT_TRUE(android_link_namespaces(ns_b, ns_a, "libnstest_ns_a_public1.so")) << dlerror();
   ASSERT_TRUE(__loader_android_link_namespaces_all_libs(ns_a, ns_b)) << dlerror();
 
-  // Load libs with android_dlopen_ext() from namespace b
   android_dlextinfo extinfo;
   extinfo.flags = ANDROID_DLEXT_USE_NAMESPACE;
   extinfo.library_namespace = ns_b;
@@ -1911,7 +1801,6 @@ TEST(dlext, ns_allow_all_shared_libs) {
   void* ns_b_handle3 = android_dlopen_ext("libnstest_ns_b_public3.so", RTLD_NOW, &extinfo);
   ASSERT_TRUE(ns_b_handle3 != nullptr) << dlerror();
 
-  // Load libs with android_dlopen_ext() from namespace a
   extinfo.library_namespace = ns_a;
 
   void* ns_a_handle1 = android_dlopen_ext("libnstest_ns_a_public1.so", RTLD_NOW, &extinfo);
@@ -1927,12 +1816,10 @@ TEST(dlext, ns_allow_all_shared_libs) {
   void* ns_a_handle3 = android_dlopen_ext("libnstest_ns_b_public3.so", RTLD_NOW, &extinfo);
   ASSERT_TRUE(ns_a_handle3 != nullptr) << dlerror();
 
-  // Compare the dlopen handle
   ASSERT_EQ(ns_b_handle1, ns_a_handle1);
   ASSERT_EQ(ns_b_handle2, ns_a_handle2);
   ASSERT_EQ(ns_b_handle3, ns_a_handle3);
 
-  // Close libs
   dlclose(ns_b_handle1);
   dlclose(ns_b_handle2);
   dlclose(ns_b_handle3);
@@ -1974,7 +1861,6 @@ TEST(dlext, ns_anonymous) {
   extinfo.flags = ANDROID_DLEXT_USE_NAMESPACE;
   extinfo.library_namespace = ns;
 
-  // we are going to copy this library to anonymous mmap and call the copy of ns_get_dlopened_string
   void* handle = android_dlopen_ext(private_library_absolute_path.c_str(), RTLD_NOW, &extinfo);
   ASSERT_TRUE(handle != nullptr) << dlerror();
 
@@ -2004,7 +1890,6 @@ TEST(dlext, ns_anonymous) {
     }
   }
 
-  // some sanity checks..
   ASSERT_TRUE(addr_start > 0);
   ASSERT_TRUE(addr_end > 0);
   ASSERT_TRUE(maps_to_copy.size() > 0);
@@ -2012,10 +1897,6 @@ TEST(dlext, ns_anonymous) {
   ASSERT_TRUE(ns_get_dlopened_string_addr < addr_end);
 
   if (!has_executable_segment) {
-    // For some natively bridged environments this code might be missing
-    // the executable flag. This is because the guest code is not supposed
-    // to be executed directly and making it non-executable is more secure.
-    // In this case we assume the segment with the function is executable.
     for (auto& rec : maps_to_copy) {
       if (ns_get_dlopened_string_addr >= rec.addr_start &&
           ns_get_dlopened_string_addr < rec.addr_end) {
@@ -2026,7 +1907,6 @@ TEST(dlext, ns_anonymous) {
     }
   }
 
-  // copy
   uintptr_t reserved_addr = reinterpret_cast<uintptr_t>(mmap(nullptr, addr_end - addr_start,
                                                              PROT_NONE, MAP_ANON | MAP_PRIVATE,
                                                              -1, 0));
@@ -2043,13 +1923,11 @@ TEST(dlext, ns_anonymous) {
     mprotect(map, size, rec.perms);
   }
 
-  // call the function copy
   uintptr_t ns_get_dlopened_string_offset  = ns_get_dlopened_string_addr - addr_start;
   fn_t ns_get_dlopened_string_anon = reinterpret_cast<fn_t>(reserved_addr + ns_get_dlopened_string_offset);
   ASSERT_STREQ("This string is from private namespace (dlopened library)",
                ns_get_dlopened_string_anon());
 
-  // They should belong to different namespaces (private and anonymous)
   ASSERT_STREQ("This string is from private namespace (dlopened library)",
                ns_get_dlopened_string_private());
 
@@ -2060,11 +1938,10 @@ TEST(dlext, ns_hidden_child) {
   ExecTestHelper eth;
 
   std::string helper = GetTestlibRoot() + "/ns_hidden_child_helper/ns_hidden_child_helper";
-  chmod(helper.c_str(), 0755); // TODO: "x" lost in CTS, b/34945607
+  chmod(helper.c_str(), 0755);
   std::string app_ns_dir = GetTestlibRoot() + "/ns_hidden_child_app";
   eth.SetArgs({ helper.c_str(), app_ns_dir.c_str(), nullptr });
 
-  // Add the main libns_hidden_child_*.so libraries to the search path of the default namespace.
   std::string env = "LD_LIBRARY_PATH=" + GetTestlibRoot();
   eth.SetEnv({ env.c_str(), nullptr });
 

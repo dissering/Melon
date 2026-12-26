@@ -23,7 +23,6 @@ bool ServerIsUp(const PastServer& server, const PostJoin& post,
                      {"gameJoinAttemptId", server.job_id},
                      {"isTeleport", false}}
           .dump();
-  // The join service answers the client's user agent, from the game's page.
   const std::vector<std::string> headers = {
       "User-Agent: Roblox/WinInet", "Origin: https://roblox.com",
       "Referer: https://www.roblox.com/games/" +
@@ -43,11 +42,10 @@ bool ServerIsUp(const PastServer& server, const PostJoin& post,
   const auto status = parsed.find("status");
   if (status == parsed.end() || !status->is_number_integer()) return false;
   *answer += ", status " + status->dump();
-  // 2 lets you in; 6 (full) and 22 (queued) are a running server you wait for.
   return *status == 2 || *status == 6 || *status == 22;
 }
 
-}  // namespace
+}
 
 bool NeedsServerCheck(const PastServer& server) {
   return server.public_server && !server.job_id.empty() &&
@@ -89,4 +87,4 @@ std::string RejoinAfterCheck(const PastServer& server,
   return link;
 }
 
-}  // namespace melon::session
+}

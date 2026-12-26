@@ -14,15 +14,10 @@
  * limitations under the License.
  */
 
-// This one should be preempted by the function
-// defined in libdl_preempt_test_1.so
 extern "C" int __attribute__((weak)) lib_global_default_serial() {
   return 2716057;
 }
 
-// Even though this one is defined by
-// libdl_preempt_test_1.so it should not be
-// preempted because of protected visibility
 extern "C" int __attribute__((weak,visibility("protected"))) lib_global_protected_serial() {
   return 3370318;
 }

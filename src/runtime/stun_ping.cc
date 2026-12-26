@@ -37,7 +37,7 @@ std::uint32_t ReadBig32(const unsigned char* bytes) {
          (static_cast<std::uint32_t>(bytes[2]) << 8) | bytes[3];
 }
 
-}  // namespace
+}
 
 std::optional<std::uint16_t> PingEstimator::Due(std::int64_t now_us) {
   if (now_us < next_send_us_) return std::nullopt;
@@ -75,7 +75,6 @@ std::optional<int> PingEstimator::EstimateMs(std::int64_t now_us) const {
   return static_cast<int>((*middle + 500) / 1000);
 }
 
-// The sequence carries on, so a late reply to the last server matches nothing.
 void PingEstimator::Reset() {
   const std::uint16_t sequence = sequence_;
   *this = PingEstimator();
@@ -94,7 +93,6 @@ StunSocket::StunSocket(std::uint16_t port) : port_(port) {
                  "  [server-info] STUN arrival stamps unavailable (%s); ping may read high\n",
                  std::strerror(errno));
   }
-  // Replies are told apart from stray ones by this per-socket prefix.
   if (::getrandom(id_prefix_.data(), id_prefix_.size(), 0) !=
       static_cast<ssize_t>(id_prefix_.size())) {
     const std::int64_t seed =
@@ -133,8 +131,6 @@ std::optional<std::int64_t> StunSocket::Send(std::uint32_t address, std::uint16_
 std::vector<PingReply> StunSocket::Drain() {
   std::vector<PingReply> replies;
   if (fd_ < 0) return replies;
-  // The kernel stamps arrivals on the wall clock; this moves them to the
-  // monotonic one, so only a step while a reply waits here can skew it.
   const std::int64_t wall_ahead = ClockMicros(CLOCK_REALTIME) - ClockMicros(CLOCK_MONOTONIC);
   for (int i = 0; i < kMaxRepliesPerDrain; ++i) {
     unsigned char packet[512];
@@ -173,4 +169,4 @@ std::vector<PingReply> StunSocket::Drain() {
   return replies;
 }
 
-}  // namespace melon::runtime
+}

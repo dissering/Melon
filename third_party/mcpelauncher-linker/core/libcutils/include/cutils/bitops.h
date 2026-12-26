@@ -38,4 +38,4 @@ static inline int popcountll(unsigned long long x) {
 
 __END_DECLS
 
-#endif /* __CUTILS_BITOPS_H */
+#endif

@@ -12,7 +12,7 @@ constexpr std::size_t kAxes = static_cast<std::size_t>(ControllerAxis::kCount);
 
 bool IsValidHand(int hand) { return hand == 0 || hand == 1; }
 
-} // namespace
+}
 
 ControllerStateBuilder::ControllerStateBuilder(AnalogClickThresholds thresholds)
     : thresholds_(thresholds) {}
@@ -52,8 +52,6 @@ void ControllerStateBuilder::SetAxis(int hand, ControllerAxis axis, float value,
     snapshot_.hands[hand].axes[index] = 0.f;
     return;
   }
-  // Clamp to the contract range; runtimes may overshoot slightly on analog
-  // controls and the guest expects normalized values.
   if (axis == ControllerAxis::kTrigger || axis == ControllerAxis::kSqueeze) {
     snapshot_.hands[hand].axes[index] = std::clamp(value, 0.f, 1.f);
   } else {
@@ -96,7 +94,6 @@ bool ControllerStateBuilder::AnalogClick(int hand, ControllerAxis axis) {
   const float value =
       snapshot_.hands[hand].axes[static_cast<std::size_t>(axis)];
   const std::size_t axis_index = static_cast<std::size_t>(axis);
-  // Only two analog controls are click-derivable; index them 0/1.
   const std::size_t latch_index = static_cast<std::size_t>(hand) * 2 +
                                   (axis == ControllerAxis::kTrigger ? 0u : 1u);
   const bool latched = analog_latch_[latch_index];
@@ -112,11 +109,6 @@ ControllerSnapshot ControllerStateBuilder::Publish(std::uint64_t frame,
                                                    std::vector<Edge> *edges) {
   snapshot_.frame = frame;
   snapshot_.session_generation = generation;
-  // Derive click levels for analog controls whose profile has no click action,
-  // then emit exactly one edge per transition. published_buttons_ starts
-  // all-false, so the first publish legitimately reports already-held buttons
-  // as press edges; later publishes report only real transitions, so repeated
-  // native getters reading the snapshot never see duplicate edges.
   for (int hand = 0; hand < 2; ++hand) {
     for (std::size_t index = 0; index < kButtons; ++index) {
       const bool level = snapshot_.hands[hand].buttons[index];
@@ -151,36 +143,30 @@ void ControllerStateBuilder::ReleaseAll(std::uint64_t frame,
       snapshot_.hands[hand].buttons[index] = false;
       published_buttons_[hand][index] = false;
     }
-    // Connection and pose validity are properties of the runtime state, not of
-    // the press levels; callers set them explicitly around this call.
   }
   analog_latch_.fill(false);
   have_published_ = true;
 }
 
 int32_t ControllerButtonToAndroidKey(int hand, ControllerButton button) {
-  // Android KEYCODE_BUTTON_* values already verified end-to-end by the
-  // existing physical-gamepad route (MapSdlGamepadButtonToAndroid). The
-  // per-hand squeeze/thumbstick map onto the shoulder/thumb identifiers the
-  // guest already accepts; the right hand uses the R-side variants.
   const bool right = hand == 1;
   switch (button) {
   case ControllerButton::kFaceSouth:
-    return 96; // BUTTON_A
+    return 96;
   case ControllerButton::kFaceEast:
-    return 97; // BUTTON_B
+    return 97;
   case ControllerButton::kFaceWest:
-    return 99; // BUTTON_X
+    return 99;
   case ControllerButton::kFaceNorth:
-    return 100; // BUTTON_Y
+    return 100;
   case ControllerButton::kSqueeze:
-    return right ? 103 : 102; // R1 / L1
+    return right ? 103 : 102;
   case ControllerButton::kThumbstick:
-    return right ? 107 : 106; // THUMB_R / L
+    return right ? 107 : 106;
   case ControllerButton::kMenu:
     return right ? 108 : 109;
   case ControllerButton::kTrigger:
-    return -1; // analog click, no keycode
+    return -1;
   case ControllerButton::kCount:
     break;
   }
@@ -188,18 +174,15 @@ int32_t ControllerButtonToAndroidKey(int hand, ControllerButton button) {
 }
 
 int32_t ControllerAxisToAndroidAxis(int hand, ControllerAxis axis) {
-  // Android MotionEvent AXIS_* values from kAndroidAxes in the verified
-  // gamepad route: {AXIS_X=0, AXIS_Y=1, AXIS_Z=11, AXIS_RZ=14,
-  // AXIS_LTRIGGER=17, AXIS_RTRIGGER=18}.
   switch (axis) {
   case ControllerAxis::kThumbstickX:
-    return hand == 1 ? 11 : 0; // Z / X
+    return hand == 1 ? 11 : 0;
   case ControllerAxis::kThumbstickY:
-    return hand == 1 ? 14 : 1; // RZ / Y
+    return hand == 1 ? 14 : 1;
   case ControllerAxis::kTrigger:
-    return hand == 1 ? 18 : 17; // R / L trigger
+    return hand == 1 ? 18 : 17;
   case ControllerAxis::kSqueeze:
-    return -1; // squeeze has no analog axis id
+    return -1;
   case ControllerAxis::kCount:
     break;
   }
@@ -210,7 +193,7 @@ int32_t ControllerAxisComponentCount(ControllerAxis axis) {
   switch (axis) {
   case ControllerAxis::kThumbstickX:
   case ControllerAxis::kThumbstickY:
-    return 2; // sticks are delivered as an (x, y) motion pair
+    return 2;
   case ControllerAxis::kTrigger:
     return 1;
   default:
@@ -219,10 +202,6 @@ int32_t ControllerAxisComponentCount(ControllerAxis axis) {
 }
 
 int32_t ControllerButtonToSdlOrdinal(int hand, ControllerButton button) {
-  // SDL_GamepadButton ordinals (SDL3): SOUTH=0, EAST=1, WEST=2, NORTH=3,
-  // BACK=4, START=6, LEFT_STICK=7, RIGHT_STICK=8, LEFT_SHOULDER=9,
-  // RIGHT_SHOULDER=10. The router converts these to the verified Android
-  // keycodes; XR delivery must not bypass that conversion.
   switch (button) {
   case ControllerButton::kFaceSouth:
     return 0;
@@ -239,7 +218,7 @@ int32_t ControllerButtonToSdlOrdinal(int hand, ControllerButton button) {
   case ControllerButton::kMenu:
     return hand == 1 ? 6 : 4;
   case ControllerButton::kTrigger:
-    return -1; // analog click, no button
+    return -1;
   case ControllerButton::kCount:
     break;
   }
@@ -247,8 +226,6 @@ int32_t ControllerButtonToSdlOrdinal(int hand, ControllerButton button) {
 }
 
 int32_t ControllerAxisToSdlOrdinal(int hand, ControllerAxis axis) {
-  // SDL_GamepadAxis ordinals (SDL3): LEFTX=0, LEFTY=1, RIGHTX=2, RIGHTY=3,
-  // TRIGGERLEFT=4, TRIGGERRIGHT=5.
   switch (axis) {
   case ControllerAxis::kThumbstickX:
     return hand == 1 ? 2 : 0;
@@ -257,7 +234,7 @@ int32_t ControllerAxisToSdlOrdinal(int hand, ControllerAxis axis) {
   case ControllerAxis::kTrigger:
     return hand == 1 ? 5 : 4;
   case ControllerAxis::kSqueeze:
-    return -1; // delivered as a button only
+    return -1;
   case ControllerAxis::kCount:
     break;
   }
@@ -352,8 +329,6 @@ void EncodeControllerDelivery(const ControllerDelivery &delivery,
 void ControllerDeliveryQueue::Push(ControllerDelivery delivery) {
   std::lock_guard<std::mutex> lock(mutex_);
   if (overflowed_) {
-    // The next delivered frame must re-sync full levels because intermediate
-    // edges were dropped with the discarded frames.
     delivery.resync = true;
     overflowed_ = false;
   }
@@ -361,8 +336,6 @@ void ControllerDeliveryQueue::Push(ControllerDelivery delivery) {
     queue_.pop_front();
     ++dropped_frames_;
     overflowed_ = true;
-    // Edges inside the dropped frame are lost; converge through resync on the
-    // newest frame so nothing can stick down.
     delivery.resync = true;
   }
   queue_.push_back(std::move(delivery));
@@ -392,4 +365,4 @@ void ControllerDeliveryQueue::Clear() {
   overflowed_ = false;
 }
 
-} // namespace melon::vr
+}

@@ -48,47 +48,28 @@ static const char* kErrorMessages[] = {
 enum ErrorCodes : int32_t {
   kIterationEnd = -1,
 
-  // We encountered a Zlib error when inflating a stream from this file.
-  // Usually indicates file corruption.
   kZlibError = -2,
 
-  // The input file cannot be processed as a zip archive. Usually because
-  // it's too small, too large or does not have a valid signature.
   kInvalidFile = -3,
 
-  // An invalid iteration / ziparchive handle was passed in as an input
-  // argument.
   kInvalidHandle = -4,
 
-  // The zip archive contained two (or possibly more) entries with the same
-  // name.
   kDuplicateEntry = -5,
 
-  // The zip archive contains no entries.
   kEmptyArchive = -6,
 
-  // The specified entry was not found in the archive.
   kEntryNotFound = -7,
 
-  // The zip archive contained an invalid local file header pointer.
   kInvalidOffset = -8,
 
-  // The zip archive contained inconsistent entry information. This could
-  // be because the central directory & local file header did not agree, or
-  // if the actual uncompressed length or crc32 do not match their declared
-  // values.
   kInconsistentInformation = -9,
 
-  // An invalid entry name was encountered.
   kInvalidEntryName = -10,
 
-  // An I/O related system call (read, lseek, ftruncate, map) failed.
   kIoError = -11,
 
-  // We were not able to mmap the central directory or entry contents.
   kMmapFailed = -12,
 
-  // An allocation failed.
   kAllocationFailed = -13,
 
   kLastErrorCode = kAllocationFailed,
@@ -119,10 +100,6 @@ class MappedZipFile {
   bool ReadAtOffset(uint8_t* buf, size_t len, off64_t off) const;
 
  private:
-  // If has_fd_ is true, fd is valid and we'll read contents of a zip archive
-  // from the file. Otherwise, we're opening the archive from a memory mapped
-  // file. In that case, base_ptr_ points to the start of the memory region and
-  // data_length_ defines the file length.
   const bool has_fd_;
 
   const int fd_;
@@ -147,17 +124,6 @@ class CentralDirectory {
   size_t length_;
 };
 
-/**
- * More space efficient string representation of strings in an mmaped zipped
- * file than std::string_view. Using std::string_view as an entry in the
- * ZipArchive hash table wastes space. std::string_view stores a pointer to a
- * string (on 64 bit, 8 bytes) and the length to read from that pointer,
- * 2 bytes. Because of alignment, the structure consumes 16 bytes, wasting
- * 6 bytes.
- *
- * ZipStringOffset stores a 4 byte offset from a fixed location in the memory
- * mapped file instead of the entire address, consuming 8 bytes with alignment.
- */
 struct ZipStringOffset {
   uint32_t name_offset;
   uint16_t name_length;
@@ -168,22 +134,15 @@ struct ZipStringOffset {
 };
 
 struct ZipArchive {
-  // open Zip archive
   mutable MappedZipFile mapped_zip;
   const bool close_file;
 
-  // mapped central directory area
   off64_t directory_offset;
   CentralDirectory central_directory;
   std::unique_ptr<android::base::MappedFile> directory_map;
 
-  // number of entries in the Zip archive
   uint16_t num_entries;
 
-  // We know how many entries are in the Zip archive, so we can have a
-  // fixed-size hash table. We define a load factor of 0.75 and over
-  // allocate so the maximum number entries can never be higher than
-  // ((4 * UINT16_MAX) / 3 + 1) which can safely fit into a uint32_t.
   uint32_t hash_table_size;
   ZipStringOffset* hash_table;
 

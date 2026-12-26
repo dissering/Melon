@@ -37,15 +37,11 @@ use std::path::PathBuf;
 #[cfg(all(span_locations, not(fuzzing)))]
 use std::thread_local;
 
-/// Force use of proc-macro2's fallback implementation of the API for now, even
-/// if the compiler's implementation is available.
 pub fn force() {
     #[cfg(wrap_proc_macro)]
     crate::detection::force_fallback();
 }
 
-/// Resume using the compiler's implementation of the proc macro API if it is
-/// available.
 pub fn unforce() {
     #[cfg(wrap_proc_macro)]
     crate::detection::unforce_fallback();
@@ -81,10 +77,8 @@ impl TokenStream {
     }
 
     pub(crate) fn from_str_checked(src: &str) -> Result<Self, LexError> {
-        // Create a dummy file & add it to the source map
         let mut cursor = get_cursor(src);
 
-        // Strip a byte order mark if present
         const BYTE_ORDER_MARK: &str = "\u{feff}";
         if cursor.starts_with(BYTE_ORDER_MARK) {
             cursor = cursor.advance(BYTE_ORDER_MARK.len());
@@ -109,7 +103,6 @@ impl TokenStream {
 }
 
 fn push_token_from_proc_macro(mut vec: RcVecMut<TokenTree>, token: TokenTree) {
-    // https://github.com/dtolnay/proc-macro2/issues/235
     match token {
         TokenTree::Literal(crate::Literal {
             #[cfg(wrap_proc_macro)]
@@ -133,7 +126,6 @@ fn push_token_from_proc_macro(mut vec: RcVecMut<TokenTree>, token: TokenTree) {
     }
 }
 
-// Nonrecursive to prevent stack overflow.
 impl Drop for TokenStream {
     fn drop(&mut self) {
         let mut stack = Vec::new();
@@ -199,7 +191,6 @@ fn get_cursor(src: &str) -> Cursor {
     #[cfg(fuzzing)]
     return Cursor { rest: src, off: 1 };
 
-    // Create a dummy file & add it to the source map
     #[cfg(not(fuzzing))]
     SOURCE_MAP.with(|sm| {
         let mut sm = sm.borrow_mut();
@@ -325,8 +316,6 @@ impl IntoIterator for TokenStream {
 #[cfg(all(span_locations, not(fuzzing)))]
 thread_local! {
     static SOURCE_MAP: RefCell<SourceMap> = RefCell::new(SourceMap {
-        // Start with a single dummy file which all call_site() and def_site()
-        // spans reference.
         files: vec![FileInfo {
             source_text: String::new(),
             span: Span { lo: 0, hi: 0 },
@@ -381,8 +370,6 @@ impl FileInfo {
     fn byte(&mut self, ch: u32) -> usize {
         let char_index = (ch - self.span.lo) as usize;
 
-        // Look up offset of the largest already-computed char index that is
-        // less than or equal to the current requested one.
         let (&previous_char_index, &previous_byte_offset) = self
             .char_index_to_byte_offset
             .range(..=char_index)
@@ -393,8 +380,6 @@ impl FileInfo {
             return previous_byte_offset;
         }
 
-        // Look up next char index that is greater than the requested one. We
-        // resume counting chars from whichever point is closer.
         let byte_offset = match self.char_index_to_byte_offset.range(char_index..).next() {
             Some((&next_char_index, &next_byte_offset))
                 if next_char_index - char_index < char_index - previous_char_index =>
@@ -429,8 +414,6 @@ impl FileInfo {
     }
 }
 
-/// Computes the offsets of each line in the given source string
-/// and the total number of characters
 #[cfg(all(span_locations, not(fuzzing)))]
 fn lines_offsets(s: &str) -> (usize, Vec<usize>) {
     let mut lines = vec![0];
@@ -454,10 +437,6 @@ struct SourceMap {
 #[cfg(all(span_locations, not(fuzzing)))]
 impl SourceMap {
     fn next_start_pos(&self) -> u32 {
-        // Add 1 so there's always space between files.
-        //
-        // We'll always have at least 1 file, as we initialize our files list
-        // with a dummy file.
         self.files.last().unwrap().span.hi + 1
     }
 
@@ -473,7 +452,6 @@ impl SourceMap {
             source_text: src.to_owned(),
             span,
             lines,
-            // Populated lazily by source_text().
             char_index_to_byte_offset: BTreeMap::new(),
         });
 
@@ -545,9 +523,6 @@ impl Span {
     }
 
     pub(crate) fn resolved_at(&self, _other: Span) -> Span {
-        // Stable spans consist only of line/column information, so
-        // `resolved_at` and `located_at` only select which span the
-        // caller wants line/column information from.
         *self
     }
 
@@ -629,7 +604,6 @@ impl Span {
         #[cfg(not(fuzzing))]
         SOURCE_MAP.with(|sm| {
             let sm = sm.borrow();
-            // If `other` is not within the same FileInfo as us, return None.
             if !sm.fileinfo(*self).span_within(other) {
                 return None;
             }
@@ -757,13 +731,6 @@ impl Group {
 }
 
 impl Display for Group {
-    // We attempt to match libproc_macro's formatting.
-    // Empty parens: ()
-    // Nonempty parens: (...)
-    // Empty brackets: []
-    // Nonempty brackets: [...]
-    // Empty braces: { }
-    // Nonempty braces: { ... }
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let (open, close) = match self.delimiter {
             Delimiter::Parenthesis => ("(", ")"),
@@ -918,7 +885,6 @@ impl Display for Ident {
 
 #[allow(clippy::missing_fields_in_debug)]
 impl Debug for Ident {
-    // Ident(proc_macro), Ident(r#union)
     #[cfg(not(span_locations))]
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let mut debug = f.debug_tuple("Ident");
@@ -926,10 +892,6 @@ impl Debug for Ident {
         debug.finish()
     }
 
-    // Ident {
-    //     sym: proc_macro,
-    //     span: bytes(128..138)
-    // }
     #[cfg(span_locations)]
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         let mut debug = f.debug_struct("Ident");
@@ -1064,7 +1026,6 @@ impl Literal {
         let mut repr = String::new();
         repr.push('\'');
         if ch == '"' {
-            // escape_debug turns this into '\"' which is unnecessary.
             repr.push(ch);
         } else {
             repr.extend(ch.escape_debug());
@@ -1099,7 +1060,6 @@ impl Literal {
             #[allow(clippy::match_overlapping_arm)]
             match b {
                 b'\0' => repr.push_str(match bytes.as_slice().first() {
-                    // circumvent clippy::octal_escapes lint
                     Some(b'0'..=b'7') => r"\x00",
                     _ => r"\0",
                 }),
@@ -1220,14 +1180,12 @@ fn escape_utf8(string: &str, repr: &mut String) {
                     .as_str()
                     .starts_with(|next| '0' <= next && next <= '7')
                 {
-                    // circumvent clippy::octal_escapes lint
                     r"\x00"
                 } else {
                     r"\0"
                 },
             );
         } else if ch == '\'' {
-            // escape_debug turns this into "\'" which is unnecessary.
             repr.push(ch);
         } else {
             repr.extend(ch.escape_debug());
@@ -1242,14 +1200,10 @@ pub(crate) trait FromStr2: FromStr<Err = proc_macro::LexError> {
 
     #[cfg(wrap_proc_macro)]
     fn from_str_checked(src: &str) -> Result<Self, imp::LexError> {
-        // Validate using fallback parser, because rustc is incapable of
-        // returning a recoverable Err for certain invalid token streams, and
-        // will instead permanently poison the compilation.
         if !Self::valid(src) {
             return Err(imp::LexError::CompilerPanic);
         }
 
-        // Catch panic to work around https://github.com/rust-lang/rust/issues/58736.
         match panic::catch_unwind(|| Self::from_str(src)) {
             Ok(Ok(ok)) => Ok(ok),
             Ok(Err(lex)) => Err(imp::LexError::Compiler(lex)),

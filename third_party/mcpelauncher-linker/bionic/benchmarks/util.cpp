@@ -25,7 +25,6 @@
 
 #include <cstdlib>
 
-// This function returns a pointer less than 2 * alignment + or_mask bytes into the array.
 char* GetAlignedMemory(char* orig_ptr, size_t alignment, size_t or_mask) {
   if ((alignment & (alignment - 1)) != 0) {
     errx(1, "warning: alignment passed into GetAlignedMemory is not a power of two.");
@@ -35,9 +34,6 @@ char* GetAlignedMemory(char* orig_ptr, size_t alignment, size_t or_mask) {
   }
   uintptr_t ptr = reinterpret_cast<uintptr_t>(orig_ptr);
   if (alignment > 0) {
-    // When setting the alignment, set it to exactly the alignment chosen.
-    // The pointer returned will be guaranteed not to be aligned to anything
-    // more than that.
     ptr += alignment - (ptr & (alignment - 1));
     ptr |= alignment | or_mask;
   }
@@ -64,7 +60,6 @@ char* GetAlignedPtrFilled(std::vector<char>* buf, size_t alignment, size_t nbyte
 
 #if defined(__APPLE__)
 
-// Darwin doesn't support this, so do nothing.
 bool LockToCPU(int) {
   return false;
 }

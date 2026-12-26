@@ -1,4 +1,3 @@
-/*	$NetBSD: eventlib_p.h,v 1.3 2009/04/12 17:07:17 christos Exp $	*/
 
 /*
  * Copyright (c) 2005 by Internet Systems Consortium, Inc. ("ISC")
@@ -17,12 +16,6 @@
  * OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
-/*! \file 
- * \brief private interfaces for eventlib
- * \author vix 09sep95 [initial]
- *
- * Id: eventlib_p.h,v 1.9 2006/03/09 23:57:56 marka Exp
- */
 
 #ifndef _EVENTLIB_P_H
 #define _EVENTLIB_P_H
@@ -73,16 +66,16 @@
 #include <stropts.h>
 #endif
 #include <poll.h>
-#endif /* USE_POLL */
+#endif
 
 typedef struct evConn {
 	evConnFunc	func;
 	void *		uap;
 	int		fd;
 	int		flags;
-#define EV_CONN_LISTEN		0x0001		/*%< Connection is a listener. */
-#define EV_CONN_SELECTED	0x0002		/*%< evSelectFD(conn->file). */
-#define EV_CONN_BLOCK		0x0004		/*%< Listener fd was blocking. */
+#define EV_CONN_LISTEN		0x0001
+#define EV_CONN_SELECTED	0x0002
+#define EV_CONN_BLOCK		0x0004
 	evFileID	file;
 	struct evConn *	prev;
 	struct evConn *	next;
@@ -129,7 +122,7 @@ typedef struct evStream {
 	evFileID	file;
 	evTimerID	timer;
 	int		flags;
-#define EV_STR_TIMEROK	0x0001	/*%< IFF timer valid. */
+#define EV_STR_TIMEROK	0x0001
 	int		fd;
 	struct iovec *	iovOrig;
 	int		iovOrigCount;
@@ -180,9 +173,9 @@ typedef struct evEvent_p {
 
 #ifdef USE_POLL
 typedef struct { 
-	void		*ctx;	/* pointer to the evContext_p   */ 
-	uint32_t	type;	/* READ, WRITE, EXCEPT, nonblk  */ 
-	uint32_t	result;	/* 1 => revents, 0 => events    */ 
+	void		*ctx;
+	uint32_t	type;
+	uint32_t	result;
 } __evEmulMask; 
 
 #define emulMaskInit(ctx, field, ev, lastnext) \
@@ -210,18 +203,14 @@ extern void		__fd_set(int fd, __evEmulMask *maskp);
 #define FD_ISSET(fd, maskp) \
 	((*__fd_eventfield(fd, maskp) & __poll_event(maskp)) != 0) 
 
-#endif /* USE_POLL */
+#endif
 
 typedef struct {
-	/* Global. */
 	const evEvent_p	*cur;
-	/* Debugging. */
 	int		debug;
 	FILE		*output;
-	/* Connections. */
 	evConn		*conns;
 	LIST(evAccept)	accepts;
-	/* Files. */
 	evFile		*files, *fdNext;
 #ifndef USE_POLL
 	fd_set		rdLast, rdNext;
@@ -231,53 +220,46 @@ typedef struct {
 	int		fdMax, fdCount, highestFD;
 	evFile		*fdTable[FD_SETSIZE];
 #else
-	struct pollfd	*pollfds;	/* Allocated as needed  */ 
-	evFile		**fdTable;	/* Ditto                */ 
-	int		maxnfds;	/* # elements in above  */ 
-	int		firstfd;	/* First active fd      */ 
-	int		fdMax;		/* Last active fd       */ 
-	int		fdCount;	/* # fd:s with I/O      */ 
-	int		highestFD;	/* max fd allowed by OS */ 
+	struct pollfd	*pollfds;
+	evFile		**fdTable;
+	int		maxnfds;
+	int		firstfd;
+	int		fdMax;
+	int		fdCount;
+	int		highestFD;
 	__evEmulMask	rdLast, rdNext; 
 	__evEmulMask	wrLast, wrNext; 
 	__evEmulMask	exLast, exNext; 
 	__evEmulMask	nonblockBefore; 
-#endif /* USE_POLL */
+#endif
 #ifdef EVENTLIB_TIME_CHECKS
 	struct timespec	lastSelectTime;
 	int		lastFdCount;
 #endif
-	/* Streams. */
 	evStream	*streams;
 	evStream	*strDone, *strLast;
-	/* Timers. */
 	struct timespec	lastEventTime;
 	heap_context	timers;
-	/* Waits. */
 	evWaitList	*waitLists;
 	evWaitList	waitDone;
 } evContext_p;
 
-/* eventlib.c */
 #define evPrintf __evPrintf
 void evPrintf(const evContext_p *ctx, int level, const char *fmt, ...)
      ISC_FORMAT_PRINTF(3, 4);
 
 #ifdef USE_POLL
 extern int evPollfdRealloc(evContext_p *ctx, int pollfd_chunk_size, int fd);
-#endif /* USE_POLL */
+#endif
 
-/* ev_timers.c */
 #define evCreateTimers __evCreateTimers
 heap_context evCreateTimers(const evContext_p *);
 #define evDestroyTimers __evDestroyTimers
 void evDestroyTimers(const evContext_p *);
 
-/* ev_waits.c */
 #define evFreeWait __evFreeWait
 evWait *evFreeWait(evContext_p *ctx, evWait *old);
 
-/* Global options */
 extern int	__evOptMonoTime;
 
-#endif /*_EVENTLIB_P_H*/
+#endif

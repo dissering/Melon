@@ -14,9 +14,6 @@
  * limitations under the License.
  */
 
-/*
- * Contributed by: Intel Corporation
- */
 
 #include <gtest/gtest.h>
 
@@ -90,9 +87,6 @@ static void noinline UnwindSignalHandler(int) {
 }
 
 static void verify_unwind_data(const UnwindData& unwind_data) {
-  // In order to avoid a false positive, the caller must have at least 2 frames
-  // outside of the signal handler. This avoids a case where the only frame
-  // right after the signal handler winds up being garbage.
   EXPECT_GT(unwind_data.handler_frame_count, unwind_data.expected_frame_count + 1);
 
   EXPECT_EQ(unwind_data.handler_frame_count + 1, unwind_data.handler_one_deeper_frame_count);
@@ -121,7 +115,6 @@ TEST(stack_unwinding, unwind_through_signal_frame) {
   UnwindTest();
 }
 
-// On LP32, the SA_SIGINFO flag gets you __restore_rt instead of __restore.
 TEST(stack_unwinding, unwind_through_signal_frame_SA_SIGINFO) {
 #if defined(__i386__)
   GTEST_SKIP() << "Temporarily skip test since it fails on x86 see b/132763120.";

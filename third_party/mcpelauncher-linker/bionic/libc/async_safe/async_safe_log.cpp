@@ -47,12 +47,10 @@
 #include <android/set_abort_message.h>
 #include <async_safe/log.h>
 
-// #include "private/CachedProperty.h"
 #include "private/ErrnoRestorer.h"
 #include "private/ScopedPthreadMutexLocker.h"
 
 #if 0
-// Don't call libc's close, since it might call back into us as a result of fdsan.
 #pragma GCC poison close
 static int __close(int fd) {
   return syscall(__NR_close, fd);
@@ -60,7 +58,6 @@ static int __close(int fd) {
 #endif
 #define __close close
 
-// Must be kept in sync with frameworks/base/core/java/android/util/EventLog.java.
 enum AndroidEventLogType {
   EVENT_TYPE_INT = 0,
   EVENT_TYPE_LONG = 1,
@@ -83,7 +80,6 @@ struct BufferOutputStream {
     total += len;
 
     if (avail_ <= 1) {
-      // No space to put anything else.
       return;
     }
 
@@ -129,15 +125,7 @@ struct FdOutputStream {
   int fd_;
 };
 
-/*** formatted output implementation
- ***/
 
-/* Parse a decimal string from 'format + *ppos',
- * return the value, and writes the new position past
- * the decimal string in '*ppos' on exit.
- *
- * NOTE: Does *not* handle a sign prefix.
- */
 static unsigned parse_decimal(const char* format, int* ppos) {
   const char* p = format + *ppos;
   unsigned result = 0;
@@ -157,13 +145,10 @@ static unsigned parse_decimal(const char* format, int* ppos) {
   return result;
 }
 
-// Writes number 'value' in base 'base' into buffer 'buf' of size 'buf_size' bytes.
-// Assumes that buf_size > 0.
 static void format_unsigned(char* buf, size_t buf_size, uint64_t value, int base, bool caps) {
   char* p = buf;
   char* end = buf + buf_size - 1;
 
-  // Generate digit string in reverse order.
   while (value) {
     unsigned d = value % base;
     value /= base;
@@ -178,7 +163,6 @@ static void format_unsigned(char* buf, size_t buf_size, uint64_t value, int base
     }
   }
 
-  // Special case for 0.
   if (p == buf) {
     if (p != end) {
       *p++ = '0';
@@ -186,7 +170,6 @@ static void format_unsigned(char* buf, size_t buf_size, uint64_t value, int base
   }
   *p = '\0';
 
-  // Reverse digit string in-place.
   size_t length = p - buf;
   for (size_t i = 0, j = length - 1; i < j; ++i, --j) {
     char ch = buf[i];
@@ -196,7 +179,6 @@ static void format_unsigned(char* buf, size_t buf_size, uint64_t value, int base
 }
 
 static void format_integer(char* buf, size_t buf_size, uint64_t value, char conversion) {
-  // Decode the conversion specifier.
   int is_signed = (conversion == 'd' || conversion == 'i' || conversion == 'o');
   int base = 10;
   if (conversion == 'x' || conversion == 'X') {
@@ -231,7 +213,6 @@ static void SendRepeat(Out& o, char ch, int count) {
   }
 }
 
-/* Perform formatted output to an output target 'o' */
 template <typename Out>
 static void out_vformat(Out& o, const char* format, va_list args) {
   int nn = 0;
@@ -245,12 +226,10 @@ static void out_vformat(Out& o, const char* format, va_list args) {
     int prec = -1;
     size_t bytelen = sizeof(int);
     int slen;
-    char buffer[32]; /* temporary buffer used to format numbers */
+    char buffer[32];
 
     char c;
 
-    /* first, find all characters that are not 0 or '%' */
-    /* then send them to the output directly */
     mm = nn;
     do {
       c = format[mm];
@@ -263,16 +242,13 @@ static void out_vformat(Out& o, const char* format, va_list args) {
       nn = mm;
     }
 
-    /* is this it ? then exit */
     if (c == '\0') break;
 
-    /* nope, we are at a '%' modifier */
-    nn++;  // skip it
+    nn++;
 
-    /* parse flags */
     for (;;) {
       c = format[nn++];
-      if (c == '\0') { /* single trailing '%' ? */
+      if (c == '\0') {
         c = '%';
         o.Send(&c, 1);
         return;
@@ -289,20 +265,17 @@ static void out_vformat(Out& o, const char* format, va_list args) {
       break;
     }
 
-    /* parse field width */
     if ((c >= '0' && c <= '9')) {
       nn--;
       width = static_cast<int>(parse_decimal(format, &nn));
       c = format[nn++];
     }
 
-    /* parse precision */
     if (c == '.') {
       prec = static_cast<int>(parse_decimal(format, &nn));
       c = format[nn++];
     }
 
-    /* length modifier */
     switch (c) {
       case 'h':
         bytelen = sizeof(short);
@@ -331,17 +304,13 @@ static void out_vformat(Out& o, const char* format, va_list args) {
       default:;
     }
 
-    /* conversion specifier */
     const char* str = buffer;
     if (c == 's') {
-      /* string */
       str = va_arg(args, const char*);
       if (str == nullptr) {
         str = "(null)";
       }
     } else if (c == 'c') {
-      /* character */
-      /* NOTE: char is promoted to int when passed through the stack */
       buffer[0] = static_cast<char>(va_arg(args, int));
       buffer[1] = '\0';
     } else if (c == 'p') {
@@ -350,13 +319,9 @@ static void out_vformat(Out& o, const char* format, va_list args) {
       buffer[1] = 'x';
       format_integer(buffer + 2, sizeof(buffer) - 2, value, 'x');
     } else if (c == 'd' || c == 'i' || c == 'o' || c == 'u' || c == 'x' || c == 'X') {
-      /* integers - first read value from stack */
       uint64_t value;
       int is_signed = (c == 'd' || c == 'i' || c == 'o');
 
-      /* NOTE: int8_t and int16_t are promoted to int when passed
-       *       through the stack
-       */
       switch (bytelen) {
         case 1:
           value = static_cast<uint8_t>(va_arg(args, int));
@@ -371,16 +336,14 @@ static void out_vformat(Out& o, const char* format, va_list args) {
           value = va_arg(args, uint64_t);
           break;
         default:
-          return; /* should not happen */
+          return;
       }
 
-      /* sign extension, if needed */
       if (is_signed) {
         int shift = 64 - 8 * bytelen;
         value = static_cast<uint64_t>((static_cast<int64_t>(value << shift)) >> shift);
       }
 
-      /* format the number properly into our buffer */
       format_integer(buffer, sizeof(buffer), value, c);
     } else if (c == '%') {
       buffer[0] = '%';
@@ -389,8 +352,6 @@ static void out_vformat(Out& o, const char* format, va_list args) {
       __assert(__FILE__, __LINE__, "conversion specifier unsupported");
     }
 
-    /* if we are here, 'str' points to the content that must be
-     * outputted. handle padding and alignment now */
 
     slen = strlen(str);
 
@@ -459,11 +420,6 @@ static int write_stderr(const char* tag, const char* msg) {
 static int open_log_socket() {
   return -1;
   #if 0
-  // ToDo: Ideally we want this to fail if the gid of the current
-  // process is AID_LOGD, but will have to wait until we have
-  // registered this in private/android_filesystem_config.h. We have
-  // found that all logd crashes thus far have had no problem stuffing
-  // the UNIX domain socket and moving on so not critical *today*.
 
   int log_fd = TEMP_FAILURE_RETRY(socket(PF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
   if (log_fd == -1) {
@@ -487,7 +443,7 @@ static int open_log_socket() {
   #endif
 }
 
-struct log_time {  // Wire format
+struct log_time {
   uint32_t tv_sec;
   uint32_t tv_nsec;
 };
@@ -495,7 +451,6 @@ struct log_time {  // Wire format
 int async_safe_write_log(int priority, const char* tag, const char* msg) {
   int main_log_fd = open_log_socket();
   if (main_log_fd == -1) {
-    // Try stderr instead.
     return write_stderr(tag, msg);
   }
 
@@ -553,13 +508,11 @@ void async_safe_fatal_va_list(const char* prefix, const char* format, va_list ar
 
   out_vformat(os, format, args);
 
-  // Log to stderr for the benefit of "adb shell" users and gtests.
   struct iovec iov[2] = {
       {msg, strlen(msg)}, {const_cast<char*>("\n"), 1},
   };
   TEMP_FAILURE_RETRY(writev(2, iov, 2));
 
-  // Log to the log for the benefit of regular app developers (whose stdout and stderr are closed).
   async_safe_write_log(ANDROID_LOG_FATAL, "libc", msg);
 
   android_set_abort_message(msg);

@@ -14,7 +14,7 @@ void AppendFailure(std::string* aggregate, std::string_view provider,
   aggregate->append(failure);
 }
 
-}  // namespace
+}
 
 ProviderDownloadResult ApkProvider::DownloadVerified(
     const ProviderVersion& version, const std::filesystem::path& directory,
@@ -72,8 +72,6 @@ ProviderDownloadResult ProviderChain::DownloadVerified(
   }
   std::string failures;
   for (const std::unique_ptr<ApkProvider>& provider : providers_) {
-    // Each provider gets its own directory: a provider reuses the archives it
-    // finds there, so another provider's files must not be mistaken for them.
     ProviderDownloadResult downloaded = provider->DownloadVerified(
         version, output_directory / provider->name(), progress_fd, validate);
     if (downloaded) return downloaded;
@@ -83,4 +81,4 @@ ProviderDownloadResult ProviderChain::DownloadVerified(
   return result;
 }
 
-}  // namespace melon::update
+}

@@ -1,8 +1,3 @@
-//! melon_updater command-line dispatch: path resolution and the
-//! command table of src/update/main.cc. Subsystem operations (payload
-//! store, providers, signing, derivation, the update run, and Melon
-//! self-update) arrive through the Ops callbacks, backed by the
-//! existing Rust crates behind their C++ wrappers.
 
 use serde_json::{json, Value};
 use std::ffi::{CStr, CString};
@@ -349,8 +344,6 @@ fn melon_command(args: &[String], paths: &UpdatePaths, ops: &dyn Ops) -> Output 
         }
         return out;
     }
-    // One launch-time pass: obeys updates.melon and only an AppImage
-    // installs without asking, since packages need an administrator prompt.
     if action == "auto" && args.len() == 2 {
         ops.melon_cleanup(paths);
         let config = ops.load_update_config(&paths.config_file);
@@ -664,8 +657,6 @@ pub fn run_cli(args: &[String], ops: &dyn Ops) -> (i32, String, String) {
     if !updated.message.is_empty() {
         out.stderr.push_str(&format!("[native-updater] {}\n", updated.message));
     }
-    // Still exits zero so the session launches, but the user has to be told:
-    // it is the Roblox servers, not Melon, that will refuse the join.
     if updated.outdated {
         out.stderr.push_str(
             "[native-updater] warning: the active Roblox payload is out of date and joining an experience can be refused\n",
@@ -677,7 +668,6 @@ pub fn run_cli(args: &[String], ops: &dyn Ops) -> (i32, String, String) {
     (out.code, out.stdout, out.stderr)
 }
 
-// ------------------------------------------------------------------- FFI --
 
 fn b64_encode(data: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -1314,7 +1304,6 @@ mod tests {
 
     #[test]
     fn verify_apk_ordering() {
-        // Signature failure stops before manifest reading.
         let mut ops = FakeOps::default();
         ops.sig_error = "bad sig".to_string();
         let (code, _, stderr) = run(&["verify-apk", "x.apk"], &ops);
@@ -1376,7 +1365,6 @@ mod tests {
         let (code, _, stderr) = run(&["update", "--force-run-latest", "--skip-canary"], &ops);
         assert_eq!(code, 2);
         assert!(stderr.contains("--force-run-latest cannot be combined"));
-        // Unknown graphics backend is rejected before option parsing.
         std::env::set_var("MELON_GRAPHICS_BACKEND", "bogus-backend");
         let (code, _, stderr) = run(&["update"], &ops);
         std::env::remove_var("MELON_GRAPHICS_BACKEND");
@@ -1411,7 +1399,6 @@ mod tests {
         });
         let (code, _, _) = run(&["melon", "auto"], &ops);
         assert_eq!(code, 0);
-        // auto with "off" stops after cleanup+config load.
         assert!(!ops.calls.borrow().iter().any(|c| c == "melon_check"));
 
         ops.config_mode = "auto".to_string();

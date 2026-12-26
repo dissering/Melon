@@ -1,9 +1,3 @@
-//! Melon self-update: check GitHub for a newer release and install it
-//! after verifying the signed SHA256SUMS and the downloaded file.
-//! Rust port of src/update/melon_self_update.cc. HTTP transfers,
-//! release parsing, Ed25519 verification, version comparison, and
-//! state files arrive through the Ops callbacks (the C++ wrappers are
-//! backed by the http-download and melon-release Rust crates).
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -231,8 +225,6 @@ pub struct Environment {
     pub method: InstallMethod,
 }
 
-/// Operations provided by the C++ wrapper (backed by the existing
-/// Rust http-download / melon-release / update-state crates).
 pub trait Ops {
     fn fetch(&self, request: &HttpRequest) -> FetchOutcome;
     fn download(&self, request: &HttpRequest, destination: &Path, progress_fd: i32) -> DownloadOutcome;
@@ -469,9 +461,6 @@ fn verify_release(
             signature_bytes.error
         ));
     }
-    // The tag is signed with the sums: the AppImage's name never
-    // changes, so an old release's signed files could otherwise be
-    // republished as a new one.
     let mut message = format!("melon v{}\n", release.version).into_bytes();
     message.extend_from_slice(&sums_text.bytes);
     ops.verify_ed25519(&message, &signature_bytes.bytes, &env.public_key_pem)?;
@@ -597,7 +586,6 @@ fn install_package(
     Ok(())
 }
 
-// ------------------------------------------------------------------ API --
 
 #[derive(Clone, Debug, Default)]
 pub struct MelonStatus {
@@ -744,7 +732,6 @@ pub fn check_melon_release(
         .unwrap_or(false);
     if !env.method.self_update {
         status.note = env.method.reason.clone();
-        // The release's own deb or Fedora rpm on a machine without pkexec.
         let asset = if status.newer && env.method.package == "melon" {
             status
                 .latest
@@ -825,7 +812,6 @@ pub fn install_melon_release(
             "this build has no release key, so it cannot check a download".to_string(),
         );
     }
-    // The launch-time pass and the Settings button can both get here.
     let _ = std::fs::create_dir_all(store_root(env));
     let mut lock_opts = std::fs::OpenOptions::new();
     lock_opts
@@ -919,7 +905,6 @@ pub fn install_melon_release(
     ))
 }
 
-// ------------------------------------------------------------------- FFI --
 
 fn b64_encode(data: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -1218,8 +1203,6 @@ fn env_from_json(input: &Value) -> Environment {
 
 fn op_from_addr(addr: usize, ctx: *mut std::ffi::c_void) -> CallbackOps {
     let op: MsuOpFn = if addr == 0 {
-        // SAFETY: never called with a null op in wrapper-provided calls;
-        // fall back to a no-op returning null JSON semantics.
         unsafe extern "C" fn noop(
             _op: *const c_char,
             _input: *const c_char,
@@ -1540,7 +1523,6 @@ mod tests {
         assert!(status.can_install);
         assert_eq!(status.checked_at, 1_700_000_000);
         assert_eq!(status.to_json().contains("\"newer\":true"), true);
-        // latest.json was recorded for later offline checks.
         let recorded = ops.read_state(&store_root(&env).join("latest.json"));
         assert_eq!(recorded["version"], "2.0.0");
     }
@@ -1559,13 +1541,10 @@ mod tests {
                 "assets": ["Melon-2.0.0-x86_64.AppImage", "SHA256SUMS", "SHA256SUMS.sig"],
             }),
         );
-        // Offline: no fetch at all.
         let status = check_melon_release(&env, &ops, false, true).unwrap();
         assert_eq!(*ops.fetch_calls.borrow(), 0);
         assert_eq!(status.latest.as_deref(), Some("2.0.0"));
         assert!(status.can_install);
-        // Future checked_at (clock went backwards before it) counts stale:
-        // offline still answers from cache; online would refetch.
         ops.fetch_error = "boom".to_string();
         ops.write_state(
             &store_root(&env).join("latest.json"),
@@ -1576,10 +1555,8 @@ mod tests {
                 "assets": [],
             }),
         );
-        // Stale + fetch failure without force falls back to the cache.
         let status = check_melon_release(&env, &ops, false, false).unwrap();
         assert_eq!(status.latest.as_deref(), Some("2.0.0"));
-        // Forced + fetch failure is an error.
         let err = check_melon_release(&env, &ops, true, false).unwrap_err();
         assert_eq!(err, "cannot reach GitHub: boom");
     }
@@ -1635,13 +1612,11 @@ mod tests {
             .permissions()
             .mode();
         assert_ne!(mode & 0o111, 0);
-        // The previous build is kept beside the target.
         let previous = PathBuf::from(format!(
             "{}.previous",
             env.method.appimage.display()
         ));
         assert_eq!(std::fs::read(&previous).unwrap(), b"old-binary");
-        // Cache discarded, installed state recorded.
         assert!(!env.cache_root.join("melon").exists());
         let installed = ops.read_state(&store_root(&env).join("installed.json"));
         assert_eq!(installed["version"], "2.0.0");
@@ -1651,7 +1626,6 @@ mod tests {
     #[test]
     fn install_rejections() {
         let root = temp_root("reject");
-        // No release key.
         let mut env = appimage_env(&root);
         env.public_key_pem = String::new();
         let mut ops = FakeOps::new();
@@ -1660,14 +1634,12 @@ mod tests {
             err,
             "this build has no release key, so it cannot check a download"
         );
-        // Unsigned release (no SHA256SUMS assets).
         let env = appimage_env(&root);
         let mut ops = FakeOps::new();
         ops.release_body =
             FakeOps::release_body("2.0.0", &["Melon-2.0.0-x86_64.AppImage"]);
         let err = install_melon_release(&env, &ops, -1).unwrap_err();
         assert_eq!(err, "Melon 2.0.0 is not signed");
-        // Already newest.
         let env = Environment {
             running_version: "2.0.0".to_string(),
             ..appimage_env(&root)

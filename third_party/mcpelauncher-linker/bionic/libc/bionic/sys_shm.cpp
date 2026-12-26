@@ -35,7 +35,6 @@ void* shmat(int id, const void* address, int flags) {
 #if defined(SYS_shmat)
   return reinterpret_cast<void*>(syscall(SYS_shmat, id, address, flags));
 #else
-  // See the kernel's ipc/syscall.c for the other side of this dance.
   void* result = nullptr;
   if (syscall(SYS_ipc, SHMAT, id, flags, &result, address, 0) == -1) {
     return reinterpret_cast<void*>(-1);
@@ -46,8 +45,6 @@ void* shmat(int id, const void* address, int flags) {
 
 int shmctl(int id, int cmd, struct shmid_ds* buf) {
 #if !defined(__LP64__) || defined(__mips__)
-  // Annoyingly, the kernel requires this for 32-bit but rejects it for 64-bit.
-  // Mips64 is an exception to this, it requires the flag.
   cmd |= IPC_64;
 #endif
 #if defined(SYS_shmctl)

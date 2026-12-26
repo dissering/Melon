@@ -6,7 +6,7 @@
     clippy::derive_partial_eq_without_eq,
     clippy::excessive_precision,
     clippy::float_cmp,
-    clippy::incompatible_msrv, // https://github.com/rust-lang/rust-clippy/issues/12257
+    clippy::incompatible_msrv,
     clippy::items_after_statements,
     clippy::large_digit_groups,
     clippy::let_underscore_untyped,
@@ -611,30 +611,23 @@ where
         let v: T = from_slice(s.as_bytes()).unwrap();
         assert_eq!(v, value.clone());
 
-        // Make sure we can deserialize into a `Value`.
         let json_value: Value = from_str(s).unwrap();
         assert_eq!(json_value, to_value(&value).unwrap());
 
-        // Make sure we can deserialize from a `&Value`.
         let v = T::deserialize(&json_value).unwrap();
         assert_eq!(v, value);
 
-        // Make sure we can deserialize from a `Value`.
         let v: T = from_value(json_value.clone()).unwrap();
         assert_eq!(v, value);
 
-        // Make sure we can round trip back to `Value`.
         let json_value2: Value = from_value(json_value.clone()).unwrap();
         assert_eq!(json_value2, json_value);
 
-        // Make sure we can fully ignore.
         let twoline = s.to_owned() + "\n3735928559";
         let mut de = Deserializer::from_str(&twoline);
         IgnoredAny::deserialize(&mut de).unwrap();
         assert_eq!(0xDEAD_BEEF, u64::deserialize(&mut de).unwrap());
 
-        // Make sure every prefix is an EOF error, except that a prefix of a
-        // number may be a valid number.
         if !json_value.is_number() {
             for (i, _) in s.trim_end().char_indices() {
                 assert!(from_str::<Value>(&s[..i]).unwrap_err().is_eof());
@@ -644,8 +637,6 @@ where
     }
 }
 
-// For testing representations that the deserializer accepts but the serializer
-// never generates. These do not survive a round-trip through Value.
 fn test_parse_unusual_ok<T>(tests: Vec<(&str, T)>)
 where
     T: Clone + Debug + PartialEq + ser::Serialize + de::DeserializeOwned,
@@ -786,7 +777,7 @@ fn test_parse_number_errors() {
              000000000000000000000000000000000000000000000000000000000000\
              000000000000000000000000000000000000000000000000000000000000\
              000000000000000000000000000000000000000000000000000000000000\
-             000000000", // 1e309
+             000000000",
             "number out of range at line 1 column 310",
         ),
         (
@@ -795,7 +786,7 @@ fn test_parse_number_errors() {
              000000000000000000000000000000000000000000000000000000000000\
              000000000000000000000000000000000000000000000000000000000000\
              000000000000000000000000000000000000000000000000000000000000\
-             .0e9", // 1e309
+             .0e9",
             "number out of range at line 1 column 305",
         ),
         (
@@ -804,7 +795,7 @@ fn test_parse_number_errors() {
              000000000000000000000000000000000000000000000000000000000000\
              000000000000000000000000000000000000000000000000000000000000\
              000000000000000000000000000000000000000000000000000000000000\
-             e9", // 1e309
+             e9",
             "number out of range at line 1 column 303",
         ),
     ]);
@@ -856,7 +847,6 @@ fn test_parse_negative_zero() {
 
 #[test]
 fn test_negative_zero_value() {
-    // `-0` read into a Value keeps its sign.
     for text in ["-0", "-0.0", "-0e2"] {
         let value: Value = from_str(text).unwrap();
         assert!(
@@ -883,15 +873,11 @@ fn test_parse_f64() {
         ("3.1", 3.1),
         ("-1.2", -1.2),
         ("0.4", 0.4),
-        // Edge case from:
-        // https://github.com/serde-rs/json/issues/536#issuecomment-583714900
         ("2.638344616030823e-256", 2.638344616030823e-256),
     ]);
 
     #[cfg(not(feature = "arbitrary_precision"))]
     test_parse_ok(vec![
-        // With arbitrary-precision enabled, this parses as Number{"3.00"}
-        // but the float is Number{"3.0"}
         ("3.00", 3.0f64),
         ("0.4e5", 0.4e5),
         ("0.4e+5", 0.4e5),
@@ -979,20 +965,15 @@ fn test_value_as_f64() {
     assert_eq!(v.unwrap().as_f64(), None);
 }
 
-// Test roundtrip with some values that were not perfectly roundtripped by the
-// old f64 deserializer.
 #[cfg(feature = "float_roundtrip")]
 #[test]
 fn test_roundtrip_f64() {
     for &float in &[
-        // Samples from quickcheck-ing roundtrip with `input: f64`. Comments
-        // indicate the value returned by the old deserializer.
-        51.24817837550540_4,  // 51.2481783755054_1
-        -93.3113703768803_3,  // -93.3113703768803_2
-        -36.5739948427534_36, // -36.5739948427534_4
-        52.31400820410624_4,  // 52.31400820410624_
-        97.4536532003468_5,   // 97.4536532003468_4
-        // Samples from `rng.next_u64` + `f64::from_bits` + `is_finite` filter.
+        51.24817837550540_4,
+        -93.3113703768803_3,
+        -36.5739948427534_36,
+        52.31400820410624_4,
+        97.4536532003468_5,
         2.0030397744267762e-253,
         7.101215824554616e260,
         1.769268377902049e74,
@@ -1007,8 +988,6 @@ fn test_roundtrip_f64() {
 
 #[test]
 fn test_roundtrip_f32() {
-    // This number has 1 ULP error if parsed via f64 and converted to f32.
-    // https://github.com/serde-rs/json/pull/671#issuecomment-628534468
     let float = 7.038531e-26;
     let json = serde_json::to_string(&float).unwrap();
     let output: f32 = serde_json::from_str(&json).unwrap();
@@ -1362,7 +1341,6 @@ fn test_parse_enum_errors() {
             ("{\"Cat\":{\"age\": 5, \"name\": \"Kate\", \"foo\":\"bar\"}",
              "unknown field `foo`, expected `age` or `name` at line 1 column 39"),
 
-            // JSON does not allow trailing commas in data structures
             ("{\"Cat\":[0, \"Kate\",]}", "trailing comma at line 1 column 19"),
             ("{\"Cat\":{\"age\": 2, \"name\": \"Kate\",}}",
              "trailing comma at line 1 column 34"),
@@ -1765,27 +1743,22 @@ fn test_byte_buf_de_invalid_surrogates() {
     let res = from_str::<ByteBuf>(r#""\ud83c\u""#);
     assert!(res.is_err());
 
-    // lone trailing surrogate
     let bytes = ByteBuf::from(vec![237, 176, 129]);
     let v: ByteBuf = from_str(r#""\udc01""#).unwrap();
     assert_eq!(v, bytes);
 
-    // leading surrogate followed by other leading surrogate
     let bytes = ByteBuf::from(vec![237, 160, 188, 237, 160, 188]);
     let v: ByteBuf = from_str(r#""\ud83c\ud83c""#).unwrap();
     assert_eq!(v, bytes);
 
-    // leading surrogate followed by "a" (U+0061) in \u encoding
     let bytes = ByteBuf::from(vec![237, 160, 188, 97]);
     let v: ByteBuf = from_str(r#""\ud83c\u0061""#).unwrap();
     assert_eq!(v, bytes);
 
-    // leading surrogate followed by U+0080
     let bytes = ByteBuf::from(vec![237, 160, 188, 194, 128]);
     let v: ByteBuf = from_str(r#""\ud83c\u0080""#).unwrap();
     assert_eq!(v, bytes);
 
-    // leading surrogate followed by U+FFFF
     let bytes = ByteBuf::from(vec![237, 160, 188, 239, 191, 191]);
     let v: ByteBuf = from_str(r#""\ud83c\uffff""#).unwrap();
     assert_eq!(v, bytes);
@@ -1793,12 +1766,10 @@ fn test_byte_buf_de_invalid_surrogates() {
 
 #[test]
 fn test_byte_buf_de_surrogate_pair() {
-    // leading surrogate followed by trailing surrogate
     let bytes = ByteBuf::from(vec![240, 159, 128, 128]);
     let v: ByteBuf = from_str(r#""\ud83c\udc00""#).unwrap();
     assert_eq!(v, bytes);
 
-    // leading surrogate followed by a surrogate pair
     let bytes = ByteBuf::from(vec![237, 160, 188, 240, 159, 128, 128]);
     let v: ByteBuf = from_str(r#""\ud83c\ud83c\udc00""#).unwrap();
     assert_eq!(v, bytes);
@@ -1839,7 +1810,6 @@ fn test_byte_buf_de_multiple() {
 
 #[test]
 fn test_json_pointer() {
-    // Test case taken from https://tools.ietf.org/html/rfc6901#page-5
     let data: Value = from_str(
         r#"{
         "foo": ["bar", "baz"],
@@ -1867,7 +1837,6 @@ fn test_json_pointer() {
     assert_eq!(data.pointer("/k\"l").unwrap(), &json!(6));
     assert_eq!(data.pointer("/ ").unwrap(), &json!(7));
     assert_eq!(data.pointer("/m~0n").unwrap(), &json!(8));
-    // Invalid pointers
     assert!(data.pointer("/unknown").is_none());
     assert!(data.pointer("/e^f/ertz").is_none());
     assert!(data.pointer("/foo/00").is_none());
@@ -1876,7 +1845,6 @@ fn test_json_pointer() {
 
 #[test]
 fn test_json_pointer_mut() {
-    // Test case taken from https://tools.ietf.org/html/rfc6901#page-5
     let mut data: Value = from_str(
         r#"{
         "foo": ["bar", "baz"],
@@ -1893,7 +1861,6 @@ fn test_json_pointer_mut() {
     )
     .unwrap();
 
-    // Basic pointer checks
     assert_eq!(data.pointer_mut("/foo").unwrap(), &json!(["bar", "baz"]));
     assert_eq!(data.pointer_mut("/foo/0").unwrap(), &json!("bar"));
     assert_eq!(data.pointer_mut("/").unwrap(), 0);
@@ -1906,19 +1873,16 @@ fn test_json_pointer_mut() {
     assert_eq!(data.pointer_mut("/ ").unwrap(), 7);
     assert_eq!(data.pointer_mut("/m~0n").unwrap(), 8);
 
-    // Invalid pointers
     assert!(data.pointer_mut("/unknown").is_none());
     assert!(data.pointer_mut("/e^f/ertz").is_none());
     assert!(data.pointer_mut("/foo/00").is_none());
     assert!(data.pointer_mut("/foo/01").is_none());
 
-    // Mutable pointer checks
     *data.pointer_mut("/").unwrap() = 100.into();
     assert_eq!(data.pointer("/").unwrap(), 100);
     *data.pointer_mut("/foo/0").unwrap() = json!("buzz");
     assert_eq!(data.pointer("/foo/0").unwrap(), &json!("buzz"));
 
-    // Example of ownership stealing
     assert_eq!(
         data.pointer_mut("/a~1b")
             .map(|m| mem::replace(m, json!(null)))
@@ -1927,8 +1891,6 @@ fn test_json_pointer_mut() {
     );
     assert_eq!(data.pointer("/a~1b").unwrap(), &json!(null));
 
-    // Need to compare against a clone so we don't anger the borrow checker
-    // by taking out two references to a mutable value
     let mut d2 = data.clone();
     assert_eq!(data.pointer_mut("").unwrap(), &mut d2);
 }
@@ -1960,7 +1922,6 @@ fn test_disable_recursion_limit() {
 
 #[test]
 fn test_integer_key() {
-    // map with integer keys
     let map = treemap!(
         1 => 2,
         -1 => 6,
@@ -2025,7 +1986,6 @@ fn test_float_key() {
         }
     }
 
-    // map with float key
     let map = treemap!(Float => "x".to_owned());
     let j = r#"{"1.23":"x"}"#;
 
@@ -2041,8 +2001,6 @@ fn test_float_key() {
 
 #[test]
 fn test_deny_non_finite_f32_key() {
-    // We store float bits so that we can derive Ord, and other traits. In a
-    // real context the code might involve a crate like ordered-float.
 
     #[derive(Eq, PartialEq, Ord, PartialOrd, Debug, Clone)]
     struct F32Bits(u32);
@@ -2070,8 +2028,6 @@ fn test_deny_non_finite_f32_key() {
 
 #[test]
 fn test_deny_non_finite_f64_key() {
-    // We store float bits so that we can derive Ord, and other traits. In a
-    // real context the code might involve a crate like ordered-float.
 
     #[derive(Eq, PartialEq, Ord, PartialOrd, Debug, Clone)]
     struct F64Bits(u64);
@@ -2147,20 +2103,16 @@ fn test_effectively_string_keys() {
 
 #[test]
 fn test_json_macro() {
-    // This is tricky because the <...> is not a single TT and the comma inside
-    // looks like an array element separator.
     let _ = json!([
         <Result<(), ()> as Clone>::clone(&Ok(())),
         <Result<(), ()> as Clone>::clone(&Err(()))
     ]);
 
-    // Same thing but in the map values.
     let _ = json!({
         "ok": <Result<(), ()> as Clone>::clone(&Ok(())),
         "err": <Result<(), ()> as Clone>::clone(&Err(()))
     });
 
-    // It works in map keys but only if they are parenthesized.
     let _ = json!({
         (<Result<&str, ()> as Clone>::clone(&Ok("")).unwrap()): "ok",
         (<Result<(), &str> as Clone>::clone(&Err("")).unwrap_err()): "err"
@@ -2208,7 +2160,6 @@ fn test_partialeq_number() {
 
 #[test]
 fn test_partialeq_f32_out_of_range() {
-    // A number outside the range of f32 is not equal to an infinite f32.
     for (text, inf) in [("1e300", f32::INFINITY), ("-1e39", f32::NEG_INFINITY)] {
         let value: Value = from_str(text).unwrap();
         assert_ne!(value, inf);
@@ -2287,7 +2238,6 @@ fn test_category() {
 }
 
 #[test]
-// Clippy false positive: https://github.com/Manishearth/rust-clippy/issues/292
 #[allow(clippy::needless_lifetimes)]
 fn test_into_io_error() {
     fn io_error<'de, T: Deserialize<'de> + Debug>(j: &'static str) -> io::Error {
@@ -2422,7 +2372,7 @@ fn test_raw_value_in_map_key() {
     struct RawMapKey(RawValue);
 
     #[allow(unknown_lints)]
-    #[allow(non_local_definitions)] // false positive: https://github.com/rust-lang/rust/issues/121621
+    #[allow(non_local_definitions)]
     impl<'de> Deserialize<'de> for &'de RawMapKey {
         fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
         where
@@ -2526,16 +2476,12 @@ fn test_raw_value_from_string_unchecked() {
         wrapper_to_string,
     );
 
-    // A string with excess capacity is preserved as-is.
     let mut spare = String::with_capacity(64);
     spare.push_str("[1,2,3]");
     let raw = unsafe { RawValue::from_string_unchecked(spare) };
     assert_eq!("[1,2,3]", raw.get());
 }
 
-// The debug_assert! inside from_string_unchecked is compiled out of release
-// builds, so #[should_panic] can only be exercised under debug (which is the
-// default `cargo test` profile).
 #[cfg(all(feature = "raw_value", debug_assertions))]
 #[test]
 #[should_panic = "from_string_unchecked"]
@@ -2576,14 +2522,12 @@ fn test_serialize_unsized_value_to_raw_value() {
     );
 }
 
-// Regression test for https://github.com/serde-rs/json/issues/1382
 #[cfg(feature = "raw_value")]
 #[test]
 fn test_invalid_fake_raw_value() {
     let input = r#"{"$serde_json::private::RawValue":"1,\"role\":\"admin\""}"#;
     let map: Map<String, Value> = serde_json::from_str(input).unwrap();
 
-    // Check that deserialization validates the contents of the RawValue.
     match <&RawValue>::deserialize(&map) {
         Err(err) => {
             assert_eq!(err.to_string(), "trailing characters at line 1 column 2");
@@ -2611,7 +2555,6 @@ fn test_invalid_fake_raw_value() {
     }
 }
 
-// Regression test for https://github.com/serde-rs/json/issues/1383
 #[cfg(feature = "raw_value")]
 #[test]
 fn test_nested_fake_raw_value() {
@@ -2655,7 +2598,6 @@ fn test_borrow_in_map_key() {
 
 #[test]
 fn test_value_display() {
-    // Strings around the size of the buffer used by Display
     for n in [0, 1, 63, 64, 127, 128, 129, 255, 256, 1000] {
         let value = json!({ "a": "x".repeat(n), "b": [1, "y".repeat(n), null] });
         assert_eq!(value.to_string(), to_string(&value).unwrap());
@@ -2718,7 +2660,6 @@ fn hash_positive_and_negative_zero() {
 
 #[test]
 fn test_control_character_search() {
-    // Different space circumstances
     for n in 0..16 {
         for m in 0..16 {
             test_parse_err::<String>(&[(
@@ -2728,7 +2669,6 @@ fn test_control_character_search() {
         }
     }
 
-    // Multiple occurrences
     test_parse_err::<String>(&[(
         "\"\t\n\r\"",
         "control character (\\u0000-\\u001F) found while parsing a string at line 1 column 2",

@@ -15,16 +15,12 @@
 
 namespace melon::compat {
 
-// glibc's atoi is (int)strtol(), exactly like Bionic's, so the host symbol is
-// used as-is there. Other libcs (musl) differ on overflow and need the shim.
 #ifdef __GLIBC__
 inline constexpr bool kHostAtoiMatchesBionic = true;
 #else
 inline constexpr bool kHostAtoiMatchesBionic = false;
 #endif
 
-// Android uses size_t fields here; glibc uses int and musl has no equivalent.
-// An all-zero fallback means unknown, not zero usage.
 struct BionicMallinfoSnapshot {
   size_t arena;
   size_t ordblks;
@@ -42,7 +38,6 @@ struct BionicLocaleState;
 using BionicLocale = BionicLocaleState*;
 using BionicThreadDestructor = void (*)(void*);
 
-// Bionic uses size_t where musl uses 32-bit socklen_t.
 struct BionicMessageHeader {
   void* msg_name = nullptr;
   uint32_t msg_namelen = 0;
@@ -59,15 +54,12 @@ struct BionicControlMessageHeader {
   int cmsg_type = 0;
 };
 
-// Malformed or truncated control buffers return nullptr.
 BionicControlMessageHeader* BionicCmsgNextHeader(
     BionicMessageHeader* message, BionicControlMessageHeader* current) noexcept;
 
-// Uses libstdc++'s Itanium ABI on both supported libc implementations.
 int BionicCxaThreadAtExit(BionicThreadDestructor destructor, void* argument,
                           void* dso_handle) noexcept;
 
-// Falls back to /dev/urandom; never returns partial or predictable bytes.
 void BionicArc4RandomBuffer(void* buffer, size_t size) noexcept;
 
 BionicMallinfoSnapshot BionicMallinfo() noexcept;
@@ -82,16 +74,14 @@ uid_t NormalizeBionicApplicationUid(uid_t host_uid) noexcept;
 uid_t BionicGetUid() noexcept;
 uid_t BionicGetEffectiveUid() noexcept;
 
-// POSIX strerror_r contract: zero on success, -1/ERANGE on truncation.
 int BionicStrError(int error_number, char* buffer, size_t buffer_size) noexcept;
 
-// Parses under host C locale without passing an incompatible Bionic locale_t.
 long long BionicStrToLongLongLocale(const char* text, char** end, int base,
                                     BionicLocale locale) noexcept;
 unsigned long long BionicStrToUnsignedLongLongLocale(
     const char* text, char** end, int base, BionicLocale locale) noexcept;
 
-}  // namespace melon::compat
+}
 
 extern "C" {
 
@@ -115,7 +105,6 @@ long long melon_bionic_strtoll_l(const char* text, char** end, int base,
 unsigned long long melon_bionic_strtoull_l(
     const char* text, char** end, int base,
     melon::compat::BionicLocale locale);
-// Bionic reads decimals with a dot whatever the host locale.
 double melon_bionic_strtod(const char* text, char** end);
 float melon_bionic_strtof(const char* text, char** end);
 double melon_bionic_atof(const char* text);
@@ -142,6 +131,6 @@ struct lconv* melon_bionic_localeconv();
 locale_t melon_bionic_newlocale(int category_mask, const char* name,
                                    locale_t base);
 
-}  // extern "C"
+}
 
-#endif  // MELON_COMPAT_BIONIC_HOST_LIBC_RUNTIME_H_
+#endif

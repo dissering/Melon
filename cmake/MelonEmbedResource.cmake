@@ -1,5 +1,3 @@
-# cmake -DINPUT=<file> -DOUTPUT=<header> -P MelonEmbedResource.cmake
-# GResource data must stay 8-byte aligned, hence alignas.
 file(READ "${INPUT}" hex HEX)
 string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
 string(REGEX REPLACE "((0x[0-9a-f][0-9a-f],){16})" "\\1\n    " bytes "${bytes}")

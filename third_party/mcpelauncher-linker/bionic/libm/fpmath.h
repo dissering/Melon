@@ -27,11 +27,6 @@
  * $FreeBSD$
  */
 
-// ANDROID changed:
-// - keep only little endian variants as they're the only one supported.
-// - add long double structures here instead of _fpmath.h.
-// - android uses 128 bits long doubles for LP64, so the structure and macros
-//   were reworked for the quad precision ieee representation.
 
 #pragma once
 
@@ -90,4 +85,4 @@ union IEEEl2bits {
   (a)[3] = (uint32_t)((u).bits.manh >> 32);  \
 } while(0)
 
-#endif // __LP64__
+#endif

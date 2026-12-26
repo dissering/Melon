@@ -36,7 +36,6 @@ hdestroy_r(struct hsearch_data *htab)
 {
 	struct __hsearch *hsearch;
 
-	/* Free hash table object and its entries. */
 	hsearch = htab->__hsearch;
 	free(hsearch->entries);
 	free(hsearch);

@@ -32,7 +32,6 @@
 #include "logger.h"
 #include "pmsg_reader.h"
 
-/* method for getting the associated sublog id */
 log_id_t android_logger_get_id(struct logger* logger) {
   return static_cast<log_id_t>(reinterpret_cast<uintptr_t>(logger) & LOGGER_LOG_ID_MASK);
 }
@@ -60,7 +59,6 @@ struct logger_list* android_logger_list_alloc_time(int mode, log_time start, pid
   return android_logger_list_alloc_internal(mode, 0, start, pid);
 }
 
-/* Open the named log and add it to the logger list */
 struct logger* android_logger_open(struct logger_list* logger_list, log_id_t logId) {
   if (!logger_list || (logId >= LOG_ID_MAX)) {
     return nullptr;
@@ -73,7 +71,6 @@ struct logger* android_logger_open(struct logger_list* logger_list, log_id_t log
   return reinterpret_cast<struct logger*>(logger);
 }
 
-/* Open the single named log and make it part of a new logger list */
 struct logger_list* android_logger_list_open(log_id_t logId, int mode, unsigned int tail,
                                              pid_t pid) {
   struct logger_list* logger_list = android_logger_list_alloc(mode, tail, pid);
@@ -131,7 +128,6 @@ int android_logger_list_read(struct logger_list* logger_list, struct log_msg* lo
   return ret;
 }
 
-/* Close all the logs */
 void android_logger_list_free(struct logger_list* logger_list) {
   if (logger_list == NULL) {
     return;

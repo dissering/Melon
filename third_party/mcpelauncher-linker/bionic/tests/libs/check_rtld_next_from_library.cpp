@@ -24,8 +24,6 @@ static void __attribute__((constructor)) __libc_fclose_lookup() {
   g_libc_fclose_ptr = dlsym(RTLD_NEXT, "fclose");
 }
 
-// A libc function used for RTLD_NEXT.
-// This function in not supposed to be called.
 extern "C" int __attribute__((weak)) fclose(FILE*) {
   abort();
 }

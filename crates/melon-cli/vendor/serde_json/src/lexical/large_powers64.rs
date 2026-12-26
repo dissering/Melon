@@ -1,8 +1,5 @@
-// Adapted from https://github.com/Alexhuszagh/rust-lexical.
 
-//! Precalculated large powers for 64-bit limbs.
 
-/// Large powers (`&[u64]`) for base5 operations.
 const POW5_1: [u64; 1] = [5];
 const POW5_2: [u64; 1] = [25];
 const POW5_3: [u64; 1] = [625];

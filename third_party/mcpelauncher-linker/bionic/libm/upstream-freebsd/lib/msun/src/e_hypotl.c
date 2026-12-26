@@ -1,4 +1,3 @@
-/* From: @(#)e_hypot.c 1.3 95/01/18 */
 /*
  * ====================================================
  * Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
@@ -13,7 +12,6 @@
 #include <sys/cdefs.h>
 __FBSDID("$FreeBSD: head/lib/msun/src/e_hypotl.c 336362 2018-07-17 07:42:14Z bde $");
 
-/* long double version of hypot().  See e_hypot.c for most comments. */
 
 #include <float.h>
 
@@ -34,8 +32,8 @@ __FBSDID("$FreeBSD: head/lib/msun/src/e_hypotl.c 336362 2018-07-17 07:42:14Z bde
 #undef SET_HIGH_WORD
 #define	SET_HIGH_WORD(v, i)	SET_LDBL_EXPSIGN(v, i)
 
-#define	DESW(exp)	(exp)		/* delta expsign word */
-#define	ESW(exp)	(MAX_EXP - 1 + (exp))	/* expsign word */
+#define	DESW(exp)	(exp)
+#define	ESW(exp)	(MAX_EXP - 1 + (exp))
 #define	MANT_DIG	LDBL_MANT_DIG
 #define	MAX_EXP		LDBL_MAX_EXP
 
@@ -58,12 +56,11 @@ hypotl(long double x, long double y)
 	if(hb > ha) {a=y;b=x;j=ha; ha=hb;hb=j;} else {a=x;b=y;}
 	a = fabsl(a);
 	b = fabsl(b);
-	if((ha-hb)>DESW(MANT_DIG+7)) {return a+b;} /* x/y > 2**(MANT_DIG+7) */
+	if((ha-hb)>DESW(MANT_DIG+7)) {return a+b;}
 	k=0;
-	if(ha > ESW(MAX_EXP/2-12)) {	/* a>2**(MAX_EXP/2-12) */
-	   if(ha >= ESW(MAX_EXP)) {	/* Inf or NaN */
+	if(ha > ESW(MAX_EXP/2-12)) {
+	   if(ha >= ESW(MAX_EXP)) {
 	       man_t manh, manl;
-	       /* Use original arg order iff result is NaN; quieten sNaNs. */
 	       w = fabsl(x+0.0L)-fabsl(y+0);
 	       GET_LDBL_MAN(manh,manl,a);
 	       if (manh == LDBL_NBIT && manl == 0) w = a;
@@ -71,23 +68,22 @@ hypotl(long double x, long double y)
 	       if (hb >= ESW(MAX_EXP) && manh == LDBL_NBIT && manl == 0) w = b;
 	       return w;
 	   }
-	   /* scale a and b by 2**-(MAX_EXP/2+88) */
 	   ha -= DESW(MAX_EXP/2+88); hb -= DESW(MAX_EXP/2+88);
 	   k += MAX_EXP/2+88;
 	   SET_HIGH_WORD(a,ha);
 	   SET_HIGH_WORD(b,hb);
 	}
-	if(hb < ESW(-(MAX_EXP/2-12))) {	/* b < 2**-(MAX_EXP/2-12) */
-	    if(hb <= 0) {		/* subnormal b or 0 */
+	if(hb < ESW(-(MAX_EXP/2-12))) {
+	    if(hb <= 0) {
 	        man_t manh, manl;
 		GET_LDBL_MAN(manh,manl,b);
 		if((manh|manl)==0) return a;
 		t1=0;
-		SET_HIGH_WORD(t1,ESW(MAX_EXP-2));	/* t1=2^(MAX_EXP-2) */
+		SET_HIGH_WORD(t1,ESW(MAX_EXP-2));
 		b *= t1;
 		a *= t1;
 		k -= MAX_EXP-2;
-	    } else {		/* scale a and b by 2^(MAX_EXP/2+88) */
+	    } else {
 		ha += DESW(MAX_EXP/2+88);
 		hb += DESW(MAX_EXP/2+88);
 		k -= MAX_EXP/2+88;
@@ -95,7 +91,6 @@ hypotl(long double x, long double y)
 		SET_HIGH_WORD(b,hb);
 	    }
 	}
-    /* medium size a and b */
 	w = a-b;
 	if (w>b) {
 	    t1 = a;

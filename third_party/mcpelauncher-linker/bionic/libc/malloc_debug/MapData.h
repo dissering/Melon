@@ -53,7 +53,6 @@ struct MapEntry {
   bool valid = false;
 };
 
-// Ordering comparator that returns equivalence for overlapping entries
 struct compare_entries {
   bool operator()(const MapEntry* a, const MapEntry* b) const { return a->end <= b->start; }
 };

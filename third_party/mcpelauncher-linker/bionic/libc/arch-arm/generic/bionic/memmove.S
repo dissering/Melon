@@ -1,5 +1,3 @@
-/*	$OpenBSD: _memcpy.S,v 1.6 2016/08/06 19:16:09 guenther Exp $	*/
-/*	$NetBSD: _memcpy.S,v 1.4 2003/04/05 23:08:52 bjh21 Exp $	*/
 
 /*-
  * Copyright (c) 1997 The NetBSD Foundation, Inc.
@@ -34,63 +32,29 @@
 
   .syntax unified
 
-/*
- * This is one fun bit of code ...
- * Some easy listening music is suggested while trying to understand this
- * code e.g. Iron Maiden
- *
- * For anyone attempting to understand it :
- *
- * The core code is implemented here with simple stubs for memcpy()
- * memmove() and bcopy().
- *
- * All local labels are prefixed with Lmemcpy_
- * Following the prefix a label starting f is used in the forward copy code
- * while a label using b is used in the backwards copy code
- * The source and destination addresses determine whether a forward or
- * backward copy is performed.
- * Separate bits of code are used to deal with the following situations
- * for both the forward and backwards copy.
- * unaligned source address
- * unaligned destination address
- * Separate copy routines are used to produce an optimised result for each
- * of these cases.
- * The copy code will use LDM/STM instructions to copy up to 32 bytes at
- * a time where possible.
- *
- * Note: r12 (aka ip) can be trashed during the function along with
- * r0-r3 although r0-r2 have defined uses i.e. src, dest, len through out.
- * Additional registers are preserved prior to use i.e. r4, r5 & lr
- *
- * Apologies for the state of the comments ;-)
- */
 
 ENTRY_PRIVATE(bsd_safe_memcpy)
-	/* Determine copy direction */
 	cmp	r1, r0
 	bcc	.Lmemcpy_backwards
 
-	moveq	r0, #0			/* Quick abort for len=0 */
+	moveq	r0, #0
 	moveq	pc, lr
 
-	stmdb	sp!, {r0, lr}		/* memcpy() returns dest addr */
+	stmdb	sp!, {r0, lr}
 	subs	r2, r2, #4
-	blt	.Lmemcpy_fl4		/* less than 4 bytes */
+	blt	.Lmemcpy_fl4
 	ands	r12, r0, #3
-	bne	.Lmemcpy_fdestul	/* oh unaligned destination addr */
+	bne	.Lmemcpy_fdestul
 	ands	r12, r1, #3
-	bne	.Lmemcpy_fsrcul		/* oh unaligned source addr */
+	bne	.Lmemcpy_fsrcul
 
 .Lmemcpy_ft8:
-	/* We have aligned source and destination */
 	subs	r2, r2, #8
-	blt	.Lmemcpy_fl12		/* less than 12 bytes (4 from above) */
+	blt	.Lmemcpy_fl12
 	subs	r2, r2, #0x14         
-	blt	.Lmemcpy_fl32		/* less than 32 bytes (12 from above) */
-	stmdb	sp!, {r4}		/* borrow r4 */
+	blt	.Lmemcpy_fl32
+	stmdb	sp!, {r4}
 
-	/* blat 32 bytes at a time */
-	/* XXX for really big copies perhaps we should use more registers */
 .Lmemcpy_floop32:	
 	ldmia	r1!, {r3, r4, r12, lr}
 	stmia	r0!, {r3, r4, r12, lr}
@@ -100,15 +64,14 @@ ENTRY_PRIVATE(bsd_safe_memcpy)
 	bge	.Lmemcpy_floop32
 
 	cmn	r2, #0x10
-	ldmiage	r1!, {r3, r4, r12, lr}	/* blat a remaining 16 bytes */
+	ldmiage	r1!, {r3, r4, r12, lr}
 	stmiage	r0!, {r3, r4, r12, lr}
 	subge	r2, r2, #0x10         
-	ldmia	sp!, {r4}		/* return r4 */
+	ldmia	sp!, {r4}
 
 .Lmemcpy_fl32:
 	adds	r2, r2, #0x14         
 
-	/* blat 12 bytes at a time */
 .Lmemcpy_floop12:
 	ldmiage	r1!, {r3, r12, lr}
 	stmiage	r0!, {r3, r12, lr}
@@ -127,11 +90,9 @@ ENTRY_PRIVATE(bsd_safe_memcpy)
 	subge	r2, r2, #4
 
 .Lmemcpy_fl4:
-	/* less than 4 bytes to go */
 	adds	r2, r2, #4
-	ldmiaeq	sp!, {r0, pc}		/* done */
+	ldmiaeq	sp!, {r0, pc}
 
-	/* copy the crud byte at a time */
 	cmp	r2, #2
 	ldrb	r3, [r1], #1
 	strb	r3, [r0], #1
@@ -141,12 +102,10 @@ ENTRY_PRIVATE(bsd_safe_memcpy)
 	strbgt	r3, [r0], #1
 	ldmia	sp!, {r0, pc}
 
-	/* erg - unaligned destination */
 .Lmemcpy_fdestul:
 	rsb	r12, r12, #4
 	cmp	r12, #2
 
-	/* align destination with byte copies */
 	ldrb	r3, [r1], #1
 	strb	r3, [r0], #1
 	ldrbge	r3, [r1], #1
@@ -154,13 +113,11 @@ ENTRY_PRIVATE(bsd_safe_memcpy)
 	ldrbgt	r3, [r1], #1
 	strbgt	r3, [r0], #1
 	subs	r2, r2, r12
-	blt	.Lmemcpy_fl4		/* less the 4 bytes */
+	blt	.Lmemcpy_fl4
 
 	ands	r12, r1, #3
-	beq	.Lmemcpy_ft8		/* we have an aligned source */
+	beq	.Lmemcpy_ft8
 
-	/* erg - unaligned source */
-	/* This is where it gets nasty ... */
 .Lmemcpy_fsrcul:
 	bic	r1, r1, #3
 	ldr	lr, [r1], #4
@@ -275,22 +232,19 @@ ENTRY_PRIVATE(bsd_safe_memcpy)
 	add	r1, r1, r2
 	add	r0, r0, r2
 	subs	r2, r2, #4
-	blt	.Lmemcpy_bl4		/* less than 4 bytes */
+	blt	.Lmemcpy_bl4
 	ands	r12, r0, #3
-	bne	.Lmemcpy_bdestul	/* oh unaligned destination addr */
+	bne	.Lmemcpy_bdestul
 	ands	r12, r1, #3
-	bne	.Lmemcpy_bsrcul		/* oh unaligned source addr */
+	bne	.Lmemcpy_bsrcul
 
 .Lmemcpy_bt8:
-	/* We have aligned source and destination */
 	subs	r2, r2, #8
-	blt	.Lmemcpy_bl12		/* less than 12 bytes (4 from above) */
+	blt	.Lmemcpy_bl12
 	stmdb	sp!, {r4, lr}
-	subs	r2, r2, #0x14		/* less than 32 bytes (12 from above) */
+	subs	r2, r2, #0x14
 	blt	.Lmemcpy_bl32
 
-	/* blat 32 bytes at a time */
-	/* XXX for really big copies perhaps we should use more registers */
 .Lmemcpy_bloop32:
 	ldmdb	r1!, {r3, r4, r12, lr}
 	stmdb	r0!, {r3, r4, r12, lr}
@@ -301,11 +255,11 @@ ENTRY_PRIVATE(bsd_safe_memcpy)
 
 .Lmemcpy_bl32:
 	cmn	r2, #0x10            
-	ldmdbge	r1!, {r3, r4, r12, lr}	/* blat a remaining 16 bytes */
+	ldmdbge	r1!, {r3, r4, r12, lr}
 	stmdbge	r0!, {r3, r4, r12, lr}
 	subge	r2, r2, #0x10         
 	adds	r2, r2, #0x14         
-	ldmdbge	r1!, {r3, r12, lr}	/* blat a remaining 12 bytes */
+	ldmdbge	r1!, {r3, r12, lr}
 	stmdbge	r0!, {r3, r12, lr}
 	subge	r2, r2, #0x0c         
 	ldmia	sp!, {r4, lr}
@@ -321,11 +275,9 @@ ENTRY_PRIVATE(bsd_safe_memcpy)
 	subge	r2, r2, #4
 
 .Lmemcpy_bl4:
-	/* less than 4 bytes to go */
 	adds	r2, r2, #4
-	moveq	pc, lr			/* done */
+	moveq	pc, lr
 
-	/* copy the crud byte at a time */
 	cmp	r2, #2
 	ldrb	r3, [r1, #-1]!
 	strb	r3, [r0, #-1]!
@@ -335,11 +287,9 @@ ENTRY_PRIVATE(bsd_safe_memcpy)
 	strbgt	r3, [r0, #-1]!
 	mov	pc, lr
 
-	/* erg - unaligned destination */
 .Lmemcpy_bdestul:
 	cmp	r12, #2
 
-	/* align destination with byte copies */
 	ldrb	r3, [r1, #-1]!
 	strb	r3, [r0, #-1]!
 	ldrbge	r3, [r1, #-1]!
@@ -347,12 +297,10 @@ ENTRY_PRIVATE(bsd_safe_memcpy)
 	ldrbgt	r3, [r1, #-1]!
 	strbgt	r3, [r0, #-1]!
 	subs	r2, r2, r12
-	blt	.Lmemcpy_bl4		/* less than 4 bytes to go */
+	blt	.Lmemcpy_bl4
 	ands	r12, r1, #3
-	beq	.Lmemcpy_bt8		/* we have an aligned source */
+	beq	.Lmemcpy_bt8
 
-	/* erg - unaligned source */
-	/* This is where it gets nasty ... */
 .Lmemcpy_bsrcul:
 	bic	r1, r1, #3
 	ldr	r3, [r1, #0]

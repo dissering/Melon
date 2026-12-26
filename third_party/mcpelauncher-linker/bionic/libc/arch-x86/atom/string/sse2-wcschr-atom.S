@@ -153,7 +153,6 @@ L(unaligned_no_match):
 
 	pxor	%xmm2, %xmm2
 
-/* Loop start on aligned string.  */
 	.p2align 4
 L(loop):
 	add	$16, %ecx

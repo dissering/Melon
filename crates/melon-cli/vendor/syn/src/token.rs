@@ -1,92 +1,3 @@
-//! Tokens representing Rust punctuation, keywords, and delimiters.
-//!
-//! The type names in this module can be difficult to keep straight, so we
-//! prefer to use the [`Token!`] macro instead. This is a type-macro that
-//! expands to the token type of the given token.
-//!
-//! [`Token!`]: crate::Token
-//!
-//! # Example
-//!
-//! The [`ItemStatic`] syntax tree node is defined like this.
-//!
-//! [`ItemStatic`]: crate::ItemStatic
-//!
-//! ```
-//! # use syn::{Attribute, Expr, Ident, Token, Type, Visibility};
-//! #
-//! pub struct ItemStatic {
-//!     pub attrs: Vec<Attribute>,
-//!     pub vis: Visibility,
-//!     pub static_token: Token![static],
-//!     pub mutability: Option<Token![mut]>,
-//!     pub ident: Ident,
-//!     pub colon_token: Token![:],
-//!     pub ty: Box<Type>,
-//!     pub eq_token: Token![=],
-//!     pub expr: Box<Expr>,
-//!     pub semi_token: Token![;],
-//! }
-//! ```
-//!
-//! # Parsing
-//!
-//! Keywords and punctuation can be parsed through the [`ParseStream::parse`]
-//! method. Delimiter tokens are parsed using the [`parenthesized!`],
-//! [`bracketed!`] and [`braced!`] macros.
-//!
-//! [`ParseStream::parse`]: crate::parse::ParseBuffer::parse()
-//! [`parenthesized!`]: crate::parenthesized!
-//! [`bracketed!`]: crate::bracketed!
-//! [`braced!`]: crate::braced!
-//!
-//! ```
-//! use syn::{Attribute, Result};
-//! use syn::parse::{Parse, ParseStream};
-//! #
-//! # enum ItemStatic {}
-//!
-//! // Parse the ItemStatic struct shown above.
-//! impl Parse for ItemStatic {
-//!     fn parse(input: ParseStream) -> Result<Self> {
-//!         # use syn::ItemStatic;
-//!         # fn parse(input: ParseStream) -> Result<ItemStatic> {
-//!         Ok(ItemStatic {
-//!             attrs: input.call(Attribute::parse_outer)?,
-//!             vis: input.parse()?,
-//!             static_token: input.parse()?,
-//!             mutability: input.parse()?,
-//!             ident: input.parse()?,
-//!             colon_token: input.parse()?,
-//!             ty: input.parse()?,
-//!             eq_token: input.parse()?,
-//!             expr: input.parse()?,
-//!             semi_token: input.parse()?,
-//!         })
-//!         # }
-//!         # unimplemented!()
-//!     }
-//! }
-//! ```
-//!
-//! # Other operations
-//!
-//! Every keyword and punctuation token supports the following operations.
-//!
-//! - [Peeking] — `input.peek(Token![...])`
-//!
-//! - [Parsing] — `input.parse::<Token![...]>()?`
-//!
-//! - [Printing] — `quote!( ... #the_token ... )`
-//!
-//! - Construction from a [`Span`] — `let the_token = Token![...](sp)`
-//!
-//! - Field access to its span — `let sp = the_token.span`
-//!
-//! [Peeking]: crate::parse::ParseBuffer::peek()
-//! [Parsing]: crate::parse::ParseBuffer::parse()
-//! [Printing]: https://docs.rs/quote/1.0/quote/trait.ToTokens.html
-//! [`Span`]: https://docs.rs/proc-macro2/1.0/proc_macro2/struct.Span.html
 
 #[cfg(feature = "parsing")]
 pub(crate) use self::private::CustomToken;
@@ -118,16 +29,11 @@ use proc_macro2::{Literal, Punct, TokenTree};
 #[cfg(feature = "printing")]
 use quote::{ToTokens, TokenStreamExt as _};
 
-/// Marker trait for types that represent single tokens.
-///
-/// This trait is sealed and cannot be implemented for types outside of Syn.
 #[cfg(feature = "parsing")]
 pub trait Token: private::Sealed {
-    // Not public API.
     #[doc(hidden)]
     fn peek(cursor: Cursor) -> bool;
 
-    // Not public API.
     #[doc(hidden)]
     fn display() -> &'static str;
 }
@@ -140,20 +46,16 @@ pub(crate) mod private {
     #[cfg(feature = "parsing")]
     pub trait Sealed {}
 
-    /// Support writing `token.span` rather than `token.spans[0]` on tokens that
-    /// hold a single span.
     #[repr(transparent)]
     #[allow(
         unknown_lints,
         renamed_and_removed_lints,
-        // False positive: https://github.com/rust-lang/rust/issues/115922
         repr_transparent_non_zst_fields,
     )]
     pub struct WithSpan {
         pub span: Span,
     }
 
-    // Not public API.
     #[doc(hidden)]
     #[cfg(feature = "parsing")]
     pub trait CustomToken {
@@ -207,11 +109,6 @@ macro_rules! define_keywords {
     ($($token:literal pub struct $name:ident)*) => {
         $(
             #[doc = concat!('`', $token, '`')]
-            ///
-            /// Don't try to remember the name of this type &mdash; use the
-            /// [`Token!`] macro instead.
-            ///
-            /// [`Token!`]: crate::token
             pub struct $name {
                 pub span: Span,
             }
@@ -332,18 +229,10 @@ macro_rules! define_punctuation_structs {
             #[allow(
                 unknown_lints,
                 renamed_and_removed_lints,
-                // False positive: https://github.com/rust-lang/rust/issues/115922
                 repr_transparent_non_zst_fields,
             )]
             #[doc = concat!('`', $token, '`')]
-            ///
-            /// Usage:
             #[doc = concat!($usage, '.')]
-            ///
-            /// Don't try to remember the name of this type &mdash; use the
-            /// [`Token!`] macro instead.
-            ///
-            /// [`Token!`]: crate::token
             pub struct $name {
                 pub spans: [Span; $len],
             }
@@ -529,7 +418,7 @@ macro_rules! define_delimiters {
 }
 
 define_punctuation_structs! {
-    "_" pub struct Underscore/1 /// wildcard patterns, inferred types, unnamed items in constants, extern crates, use declarations, and destructuring assignment
+    "_" pub struct Underscore/1
 }
 
 #[cfg(feature = "printing")]
@@ -580,7 +469,6 @@ impl Token for Underscore {
 #[cfg(feature = "parsing")]
 impl private::Sealed for Underscore {}
 
-/// None-delimited group
 pub struct Group {
     pub span: Span,
 }
@@ -757,127 +645,60 @@ define_keywords! {
 }
 
 define_punctuation! {
-    "&"           pub struct And/1        /// bitwise and logical AND, borrow, references, reference patterns
-    "&&"          pub struct AndAnd/2     /// lazy AND, borrow, references, reference patterns
-    "&="          pub struct AndEq/2      /// bitwise AND assignment
-    "@"           pub struct At/1         /// subpattern binding
-    "^"           pub struct Caret/1      /// bitwise and logical XOR
-    "^="          pub struct CaretEq/2    /// bitwise XOR assignment
-    ":"           pub struct Colon/1      /// various separators
-    ","           pub struct Comma/1      /// various separators
-    "$"           pub struct Dollar/1     /// macros
-    "."           pub struct Dot/1        /// field access, tuple index
-    ".."          pub struct DotDot/2     /// range, struct expressions, patterns, range patterns
-    "..."         pub struct DotDotDot/3  /// variadic functions, range patterns
-    "..="         pub struct DotDotEq/3   /// inclusive range, range patterns
-    "="           pub struct Eq/1         /// assignment, attributes, various type definitions
-    "=="          pub struct EqEq/2       /// equal
-    "=>"          pub struct FatArrow/2   /// match arms, macros
-    ">="          pub struct Ge/2         /// greater than or equal to, generics
-    ">"           pub struct Gt/1         /// greater than, generics, paths
-    "<-"          pub struct LArrow/2     /// unused
-    "<="          pub struct Le/2         /// less than or equal to
-    "<"           pub struct Lt/1         /// less than, generics, paths
-    "-"           pub struct Minus/1      /// subtraction, negation
-    "-="          pub struct MinusEq/2    /// subtraction assignment
-    "!="          pub struct Ne/2         /// not equal
-    "!"           pub struct Not/1        /// bitwise and logical NOT, macro calls, inner attributes, never type, negative impls
-    "|"           pub struct Or/1         /// bitwise and logical OR, closures, patterns in match, if let, and while let
-    "|="          pub struct OrEq/2       /// bitwise OR assignment
-    "||"          pub struct OrOr/2       /// lazy OR, closures
-    "::"          pub struct PathSep/2    /// path separator
-    "%"           pub struct Percent/1    /// remainder
-    "%="          pub struct PercentEq/2  /// remainder assignment
-    "+"           pub struct Plus/1       /// addition, trait bounds, macro Kleene matcher
-    "+="          pub struct PlusEq/2     /// addition assignment
-    "#"           pub struct Pound/1      /// attributes
-    "?"           pub struct Question/1   /// question mark operator, questionably sized, macro Kleene matcher
-    "->"          pub struct RArrow/2     /// function return type, closure return type, function pointer type
-    ";"           pub struct Semi/1       /// terminator for various items and statements, array types
-    "<<"          pub struct Shl/2        /// shift left, nested generics
-    "<<="         pub struct ShlEq/3      /// shift left assignment
-    ">>"          pub struct Shr/2        /// shift right, nested generics
-    ">>="         pub struct ShrEq/3      /// shift right assignment, nested generics
-    "/"           pub struct Slash/1      /// division
-    "/="          pub struct SlashEq/2    /// division assignment
-    "*"           pub struct Star/1       /// multiplication, dereference, raw pointers, macro Kleene matcher, use wildcards
-    "*="          pub struct StarEq/2     /// multiplication assignment
-    "~"           pub struct Tilde/1      /// unused since before Rust 1.0
+    "&"           pub struct And/1
+    "&&"          pub struct AndAnd/2
+    "&="          pub struct AndEq/2
+    "@"           pub struct At/1
+    "^"           pub struct Caret/1
+    "^="          pub struct CaretEq/2
+    ":"           pub struct Colon/1
+    ","           pub struct Comma/1
+    "$"           pub struct Dollar/1
+    "."           pub struct Dot/1
+    ".."          pub struct DotDot/2
+    "..."         pub struct DotDotDot/3
+    "..="         pub struct DotDotEq/3
+    "="           pub struct Eq/1
+    "=="          pub struct EqEq/2
+    "=>"          pub struct FatArrow/2
+    ">="          pub struct Ge/2
+    ">"           pub struct Gt/1
+    "<-"          pub struct LArrow/2
+    "<="          pub struct Le/2
+    "<"           pub struct Lt/1
+    "-"           pub struct Minus/1
+    "-="          pub struct MinusEq/2
+    "!="          pub struct Ne/2
+    "!"           pub struct Not/1
+    "|"           pub struct Or/1
+    "|="          pub struct OrEq/2
+    "||"          pub struct OrOr/2
+    "::"          pub struct PathSep/2
+    "%"           pub struct Percent/1
+    "%="          pub struct PercentEq/2
+    "+"           pub struct Plus/1
+    "+="          pub struct PlusEq/2
+    "#"           pub struct Pound/1
+    "?"           pub struct Question/1
+    "->"          pub struct RArrow/2
+    ";"           pub struct Semi/1
+    "<<"          pub struct Shl/2
+    "<<="         pub struct ShlEq/3
+    ">>"          pub struct Shr/2
+    ">>="         pub struct ShrEq/3
+    "/"           pub struct Slash/1
+    "/="          pub struct SlashEq/2
+    "*"           pub struct Star/1
+    "*="          pub struct StarEq/2
+    "~"           pub struct Tilde/1
 }
 
 define_delimiters! {
-    Brace         pub struct Brace        /// `{`&hellip;`}`
-    Bracket       pub struct Bracket      /// `[`&hellip;`]`
-    Parenthesis   pub struct Paren        /// `(`&hellip;`)`
+    Brace         pub struct Brace
+    Bracket       pub struct Bracket
+    Parenthesis   pub struct Paren
 }
 
-/// A type-macro that expands to the name of the Rust type representation of a
-/// given token.
-///
-/// As a type, `Token!` is commonly used in the type of struct fields, the type
-/// of a `let` statement, or in turbofish for a `parse` function.
-///
-/// ```
-/// use syn::{Ident, Token};
-/// use syn::parse::{Parse, ParseStream, Result};
-///
-/// // `struct Foo;`
-/// pub struct UnitStruct {
-///     struct_token: Token![struct],
-///     ident: Ident,
-///     semi_token: Token![;],
-/// }
-///
-/// impl Parse for UnitStruct {
-///     fn parse(input: ParseStream) -> Result<Self> {
-///         let struct_token: Token![struct] = input.parse()?;
-///         let ident: Ident = input.parse()?;
-///         let semi_token = input.parse::<Token![;]>()?;
-///         Ok(UnitStruct { struct_token, ident, semi_token })
-///     }
-/// }
-/// ```
-///
-/// As an expression, `Token!` is used for peeking tokens or instantiating
-/// tokens from a span.
-///
-/// ```
-/// # use syn::{Ident, Token};
-/// # use syn::parse::{Parse, ParseStream, Result};
-/// #
-/// # struct UnitStruct {
-/// #     struct_token: Token![struct],
-/// #     ident: Ident,
-/// #     semi_token: Token![;],
-/// # }
-/// #
-/// # impl Parse for UnitStruct {
-/// #     fn parse(input: ParseStream) -> Result<Self> {
-/// #         unimplemented!()
-/// #     }
-/// # }
-/// #
-/// fn make_unit_struct(name: Ident) -> UnitStruct {
-///     let span = name.span();
-///     UnitStruct {
-///         struct_token: Token![struct](span),
-///         ident: name,
-///         semi_token: Token![;](span),
-///     }
-/// }
-///
-/// # fn parse(input: ParseStream) -> Result<()> {
-/// if input.peek(Token![struct]) {
-///     let unit_struct: UnitStruct = input.parse()?;
-///     /* ... */
-/// }
-/// # Ok(())
-/// # }
-/// ```
-///
-/// See the [token module] documentation for details and examples.
-///
-/// [token module]: crate::token
 #[macro_export]
 macro_rules! Token {
     [abstract]    => { $crate::token::Abstract };
@@ -988,7 +809,6 @@ fn format_token(formatter: &mut fmt::Formatter, repr: &str) -> fmt::Result {
     write!(formatter, "Token![{}]", repr)
 }
 
-// Not public API.
 #[doc(hidden)]
 #[cfg(feature = "parsing")]
 pub(crate) mod parsing {
@@ -1063,7 +883,6 @@ pub(crate) mod parsing {
     }
 }
 
-// Not public API.
 #[doc(hidden)]
 #[cfg(feature = "printing")]
 pub(crate) mod printing {

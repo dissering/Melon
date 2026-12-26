@@ -37,12 +37,11 @@
 #include <string.h>
 
 
-/* Set to 1 to enable debug traces */
 #define DEBUG 0
 
 #if DEBUG
 #  include <async_safe/log.h>
-#  include <unistd.h>  /* for gettid() */
+#  include <unistd.h>
 #  define D(...) async_safe_format_log(ANDROID_LOG_DEBUG,"libc", __VA_ARGS__)
 #else
 #  define D(...)  do{}while(0)
@@ -50,7 +49,6 @@
 
 typedef struct {
     int                  _h_errno;
-    // TODO: Have one __res_state per network so we don't have to repopulate frequently.
     struct __res_state  _nres[1];
     struct res_static   _rstatic[1];
 } _res_thread;
@@ -70,11 +68,7 @@ _res_thread_alloc(void)
 static void
 _res_static_done( res_static  rs )
 {
-    /* fortunately, there is nothing to do here, since the
-     * points in h_addr_ptrs and host_aliases should all
-     * point to 'hostbuf'
-     */
-    if (rs->hostf) {  /* should not happen in theory, but just be safe */
+    if (rs->hostf) {
         fclose(rs->hostf);
         rs->hostf = NULL;
     }
@@ -109,8 +103,6 @@ _res_thread_get(void)
         return rt;
     }
 
-    /* It is the first time this function is called in this thread,
-     * we need to create a new thread-specific DNS resolver state. */
     rt = _res_thread_alloc();
     if (rt == NULL) {
         return NULL;
@@ -119,13 +111,9 @@ _res_thread_get(void)
     D("%s: tid=%d Created new DNS state rt=%p",
       __FUNCTION__, gettid(), rt);
 
-    /* Reset the state, note that res_ninit() can now properly reset
-     * an existing state without leaking memory.
-     */
     D("%s: tid=%d, rt=%p, setting DNS state (options RES_INIT=%d)",
       __FUNCTION__, gettid(), rt, (rt->_nres->options & RES_INIT) != 0);
     if ( res_ninit( rt->_nres ) < 0 ) {
-        /* This should not happen */
         D("%s: tid=%d rt=%p, woot, res_ninit() returned < 0",
           __FUNCTION__, gettid(), rt);
         _res_thread_free(rt);
@@ -174,7 +162,6 @@ __res_get_state(void)
 void
 __res_put_state(res_state res __unused)
 {
-    /* nothing to do */
 }
 
 res_static

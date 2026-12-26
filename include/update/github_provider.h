@@ -11,9 +11,6 @@
 
 namespace melon::update {
 
-// Downloads Roblox APKs from the Roblox-DeployHistory-Updates/android-runner
-// GitHub releases (tag = version code, assets=com.roblox.client-<code>.apk
-// universal APK and manifest.json).
 class GitHubProvider final : public ApkProvider {
  public:
   using MetadataFetcher = std::function<HttpBytesResult(std::string_view)>;
@@ -40,6 +37,6 @@ class GitHubProvider final : public ApkProvider {
   Downloader download_;
 };
 
-}  // namespace melon::update
+}
 
-#endif  // MELON_UPDATE_GITHUB_PROVIDER_H_
+#endif

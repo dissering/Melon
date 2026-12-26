@@ -1,4 +1,3 @@
-/*	$OpenBSD: local.h,v 1.12 2005/10/10 17:37:44 espie Exp $	*/
 
 /*-
  * Copyright (c) 1990, 1993
@@ -38,14 +37,10 @@
 #include <stdbool.h>
 #include <wchar.h>
 
-#if defined(__cplusplus)  // Until we fork all of stdio...
+#if defined(__cplusplus)
 #include "private/bionic_fortify.h"
 #endif
 
-/*
- * Information local to this implementation of stdio,
- * in particular, macros and private variables.
- */
 
 __BEGIN_DECLS
 
@@ -59,56 +54,40 @@ struct __sbuf {
 };
 
 struct __sFILE {
-  unsigned char* _p; /* current position in (some) buffer */
-  int _r;            /* read space left for getc() */
-  int _w;            /* write space left for putc() */
+  unsigned char* _p;
+  int _r;
+  int _w;
 #if defined(__LP64__)
-  int _flags; /* flags, below; this FILE is free if 0 */
-  int _file;  /* fileno, if Unix descriptor, else -1 */
+  int _flags;
+  int _file;
 #else
-  short _flags; /* flags, below; this FILE is free if 0 */
-  short _file;  /* fileno, if Unix descriptor, else -1 */
+  short _flags;
+  short _file;
 #endif
-  struct __sbuf _bf; /* the buffer (at least 1 byte, if !NULL) */
-  int _lbfsize;      /* 0 or -_bf._size, for inline putc */
+  struct __sbuf _bf;
+  int _lbfsize;
 
-  // Function pointers used by `funopen`.
-  // Note that `_seek` is ignored if `_seek64` (in __sfileext) is set.
-  // TODO: NetBSD has `funopen2` which corrects the `int`s to `size_t`s.
-  // TODO: glibc has `fopencookie` which passes the function pointers in a struct.
-  void* _cookie; /* cookie passed to io functions */
+  void* _cookie;
   int (*_close)(void*);
   int (*_read)(void*, char*, int);
   fpos_t (*_seek)(void*, fpos_t, int);
   int (*_write)(void*, const char*, int);
 
-  /* extension data, to avoid further ABI breakage */
   struct __sbuf _ext;
-  /* data for long sequences of ungetc() */
-  unsigned char* _up; /* saved _p when _p is doing ungetc data */
-  int _ur;            /* saved _r when _r is counting ungetc data */
+  unsigned char* _up;
+  int _ur;
 
-  /* tricks to meet minimum requirements even when malloc() fails */
-  unsigned char _ubuf[3]; /* guarantee an ungetc() buffer */
-  unsigned char _nbuf[1]; /* guarantee a getc() buffer */
+  unsigned char _ubuf[3];
+  unsigned char _nbuf[1];
 
-  /* separate buffer for fgetln() when line crosses buffer boundary */
-  struct __sbuf _lb; /* buffer for fgetln() */
+  struct __sbuf _lb;
 
-  /* Unix stdio files get aligned to block boundaries on fseek() */
-  int _blksize; /* stat.st_blksize (may be != _bf._size) */
+  int _blksize;
 
-  fpos_t _unused_0;  // This was the `_offset` field (see below).
+  fpos_t _unused_0;
 
-  // Do not add new fields here. (Or remove or change the size of any above.)
-  // Although bionic currently exports `stdin`, `stdout`, and `stderr` symbols,
-  // that still hasn't made it to the NDK. All NDK-built apps index directly
-  // into an array of this struct (which was in <stdio.h> historically), so if
-  // you need to make any changes, they need to be in the `__sfileext` struct
-  // below, and accessed via `_EXT`.
 };
 
-/* minimal requirement of SUSv2 */
 #define WCIO_UNGETWC_BUFSIZE 1
 
 struct wchar_io_data {
@@ -118,51 +97,35 @@ struct wchar_io_data {
   wchar_t wcio_ungetwc_buf[WCIO_UNGETWC_BUFSIZE];
   size_t wcio_ungetwc_inbuf;
 
-  int wcio_mode; /* orientation */
+  int wcio_mode;
 };
 
 struct __sfileext {
-  // ungetc buffer.
   struct __sbuf _ub;
 
-  // Wide char io status.
   struct wchar_io_data _wcio;
 
-  // File lock.
   pthread_mutex_t _lock;
 
-  // __fsetlocking support.
   bool _caller_handles_locking;
 
-  // Equivalent to `_seek` but for _FILE_OFFSET_BITS=64.
-  // Callers should use this but fall back to `__sFILE::_seek`.
   off64_t (*_seek64)(void*, off64_t, int);
 
-  // The pid of the child if this FILE* is from popen(3).
   pid_t _popen_pid;
 };
 
-// Values for `__sFILE::_flags`.
-#define __SLBF 0x0001  // Line buffered.
-#define __SNBF 0x0002  // Unbuffered.
-// __SRD and __SWR are mutually exclusive because they indicate what we did last.
-// If you want to know whether we were opened read-write, check __SRW instead.
-#define __SRD 0x0004   // Last operation was read.
-#define __SWR 0x0008   // Last operation was write.
-#define __SRW 0x0010   // Was opened for reading & writing.
-#define __SEOF 0x0020  // Found EOF.
-#define __SERR 0x0040  // Found error.
-#define __SMBF 0x0080  // `_buf` is from malloc.
-// #define __SAPP 0x0100 --- historical (fdopen()ed in append mode).
-#define __SSTR 0x0200  // This is an sprintf/snprintf string.
-// #define __SOPT 0x0400 --- historical (do fseek() optimization).
-// #define __SNPT 0x0800 --- historical (do not do fseek() optimization).
-// #define __SOFF 0x1000 --- historical (set iff _offset is in fact correct).
-// #define __SMOD 0x2000 --- historical (set iff fgetln modified _p text).
-#define __SALC 0x4000  // Allocate string space dynamically.
-#define __SIGN 0x8000  // Ignore this file in _fwalk.
+#define __SLBF 0x0001
+#define __SNBF 0x0002
+#define __SRD 0x0004
+#define __SWR 0x0008
+#define __SRW 0x0010
+#define __SEOF 0x0020
+#define __SERR 0x0040
+#define __SMBF 0x0080
+#define __SSTR 0x0200
+#define __SALC 0x4000
+#define __SIGN 0x8000
 
-// TODO: remove remaining references to these obsolete flags (see above).
 #define __SMOD 0
 #define __SNPT 0
 #define __SOPT 0
@@ -179,23 +142,16 @@ struct __sfileext {
     _EXT(fp)->_caller_handles_locking = true;                                 \
   } while (0)
 
-// Android <= 19 had getc/putc macros in <stdio.h> that referred
-// to __srget/__swbuf, so those symbols need to be public for LP32
-// but can be hidden for LP64. Moreover, the NDK continued to ship
-// those macros until r15 made unified headers the default.
 __LIBC32_LEGACY_PUBLIC__ int __srget(FILE*);
 __LIBC32_LEGACY_PUBLIC__ int __swbuf(int, FILE*);
 __LIBC32_LEGACY_PUBLIC__ int __srefill(FILE*);
 
-/* This was referenced by the apportable middleware for LP32. */
 __LIBC32_LEGACY_PUBLIC__ int __swsetup(FILE*);
 
-/* These were referenced by a couple of different pieces of middleware and the Crystax NDK. */
 __LIBC32_LEGACY_PUBLIC__ int __sflags(const char*, int*);
 __LIBC32_LEGACY_PUBLIC__ FILE* __sfp(void);
 __LIBC32_LEGACY_PUBLIC__ void __smakebuf(FILE*);
 
-/* These are referenced by the Greed for Glory franchise. */
 __LIBC32_LEGACY_PUBLIC__ int __sflush(FILE*);
 __LIBC32_LEGACY_PUBLIC__ int __sread(void*, char*, int);
 __LIBC32_LEGACY_PUBLIC__ int __swrite(void*, const char*, int);
@@ -213,15 +169,8 @@ int __svfscanf(FILE*, const char*, va_list);
 int __vfwprintf(FILE*, const wchar_t*, va_list);
 int __vfwscanf(FILE*, const wchar_t*, va_list);
 
-/*
- * Return true if the given FILE cannot be written now.
- */
 #define cantwrite(fp) ((((fp)->_flags & __SWR) == 0 || (fp)->_bf._base == NULL) && __swsetup(fp))
 
-/*
- * Test whether the given stdio file has an active ungetc buffer;
- * release such a buffer, without restoring ordinary unread data.
- */
 #define HASUB(fp) (_UB(fp)._base != NULL)
 #define FREEUB(fp)                                         \
   {                                                        \
@@ -234,12 +183,10 @@ int __vfwscanf(FILE*, const wchar_t*, va_list);
 #define FUNLOCKFILE(fp) \
   if (!_EXT(fp)->_caller_handles_locking) funlockfile(fp)
 
-/* OpenBSD exposes these in <stdio.h>, but we only want them exposed to the implementation. */
 #define __sferror(p) (((p)->_flags & __SERR) != 0)
 #define __sclearerr(p) ((void)((p)->_flags &= ~(__SERR | __SEOF)))
 #define __sgetc(p) (--(p)->_r < 0 ? __srget(p) : (int)(*(p)->_p++))
 
-/* OpenBSD declares these in fvwrite.h, but we share them with C++ parts of the implementation. */
 struct __siov {
   void* iov_base;
   size_t iov_len;
@@ -252,34 +199,19 @@ struct __suio {
 int __sfvwrite(FILE*, struct __suio*);
 wint_t __fputwc_unlock(wchar_t wc, FILE* fp);
 
-/* Remove the if (!__sdidinit) __sinit() idiom from untouched upstream stdio code. */
-extern void __sinit(void);  // Not actually implemented.
+extern void __sinit(void);
 #define __sdidinit 1
 
 size_t parsefloat(FILE*, char*, char*);
 size_t wparsefloat(FILE*, wchar_t*, wchar_t*);
 
-// Sanity check a FILE* for nullptr, so we can emit a message while crashing
-// instead of doing a blind null-dereference.
 #define CHECK_FP(fp) \
   if (fp == nullptr) __fortify_fatal("%s: null FILE*", __FUNCTION__)
 
-/*
- * Floating point scanf/printf (input/output) definitions.
- */
 
-/* 11-bit exponent (VAX G floating point) is 308 decimal digits */
 #define MAXEXP 308
-/* 128 bit fraction takes up 39 decimal digits; max reasonable precision */
 #define MAXFRACT 39
 
-/*
- * MAXEXPDIG is the maximum number of decimal digits needed to store a
- * floating point exponent in the largest supported format.  It should
- * be ceil(log10(LDBL_MAX_10_EXP)) or, if hexadecimal floating point
- * conversions are supported, ceil(log10(LDBL_MAX_EXP)).  But since it
- * is presently never greater than 5 in practice, we fudge it.
- */
 #define MAXEXPDIG 6
 #if LDBL_MAX_EXP > 999999
 #error "floating point buffers too small"

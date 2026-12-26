@@ -14,6 +14,5 @@
  * limitations under the License.
  */
 
-// This test is just "does it compile?" because the scsi headers come from a special set.
 #include <sys/types.h>
 #include <scsi/sg.h>

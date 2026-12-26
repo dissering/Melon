@@ -60,13 +60,11 @@ struct __posix_spawn_file_action {
     if (what == kOpen) {
       fd = open(path, flags, mode);
       if (fd == -1) _exit(127);
-      // If it didn't land where we wanted it, move it.
       if (fd != new_fd) {
         if (dup2(fd, new_fd) == -1) _exit(127);
         close(fd);
       }
     } else if (what == kClose) {
-      // Failure to close is ignored.
       close(fd);
     } else {
       if (dup2(fd, new_fd) == -1) _exit(127);
@@ -95,10 +93,6 @@ struct __posix_spawnattr {
 };
 
 static void ApplyAttrs(short flags, const posix_spawnattr_t* attr) {
-  // POSIX: "If POSIX_SPAWN_SETSIGDEF is set ... signals in sigdefault ...
-  // shall be set to their default actions in the child process."
-  // POSIX: "Signals set to be caught by the calling process shall be
-  // set to the default action in the child process."
   bool use_sigdefault = ((flags & POSIX_SPAWN_SETSIGDEF) != 0);
   const struct sigaction64 default_sa = { .sa_handler = SIG_DFL };
   for (int s = 1; s < _NSIG; ++s) {
@@ -116,8 +110,6 @@ static void ApplyAttrs(short flags, const posix_spawnattr_t* attr) {
   if ((flags & POSIX_SPAWN_SETPGROUP) != 0 && setpgid(0, (*attr)->pgroup) == -1) _exit(127);
   if ((flags & POSIX_SPAWN_SETSID) != 0 && setsid() == -1) _exit(127);
 
-  // POSIX_SPAWN_SETSCHEDULER overrides POSIX_SPAWN_SETSCHEDPARAM, but it is not an error
-  // to set both.
   if ((flags & POSIX_SPAWN_SETSCHEDULER) != 0) {
     if (sched_setscheduler(0, (*attr)->schedpolicy, &(*attr)->schedparam) == -1) _exit(127);
   } else if ((flags & POSIX_SPAWN_SETSCHEDPARAM) != 0) {
@@ -140,8 +132,6 @@ static int posix_spawn(pid_t* pid_ptr,
                        char* const argv[],
                        char* const env[],
                        int exec_fn(const char* path, char* const argv[], char* const env[])) {
-  // See http://man7.org/linux/man-pages/man3/posix_spawn.3.html
-  // and http://pubs.opengroup.org/onlinepubs/9699919799/functions/posix_spawn.html
 
   ScopedSignalBlocker ssb;
 
@@ -152,7 +142,6 @@ static int posix_spawn(pid_t* pid_ptr,
   if (pid == -1) return errno;
 
   if (pid == 0) {
-    // Child.
     ApplyAttrs(flags, attr);
     if (actions) (*actions)->Do();
     if ((flags & POSIX_SPAWN_SETSIGMASK) == 0) ssb.reset();
@@ -160,7 +149,6 @@ static int posix_spawn(pid_t* pid_ptr,
     _exit(127);
   }
 
-  // Parent.
   if (pid_ptr) *pid_ptr = pid;
   return 0;
 }

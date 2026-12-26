@@ -94,7 +94,7 @@ TEST(Expected, testMoveConstructible) {
 
   EXPECT_TRUE(e3.has_value());
   EXPECT_TRUE(e4.has_value());
-  EXPECT_EQ("", e3.value()); // e3 is moved
+  EXPECT_EQ("", e3.value());
   EXPECT_EQ("hello", e4.value());
 
   exp_void e5;
@@ -151,8 +151,8 @@ TEST(Expected, testConstructibleFromMovedValue) {
 }
 
 TEST(Expected, testConstructibleFromConvertibleValue) {
-  exp_int e = 3.3f; // double to int
-  exp_string e2 = "hello"; // char* to std::string
+  exp_int e = 3.3f;
+  exp_string e2 = "hello";
   EXPECT_TRUE(e.has_value());
   EXPECT_EQ(3, e.value());
 
@@ -609,7 +609,6 @@ TEST(Expected, testVoid) {
   EXPECT_EQ(10, r.error());
 }
 
-// copied from result_test.cpp
 struct ConstructorTracker {
   static size_t constructor_called;
   static size_t copy_constructor_called;
@@ -659,7 +658,6 @@ size_t ConstructorTracker::move_assignment_called = 0;
 typedef expected<ConstructorTracker, int> exp_track;
 
 TEST(Expected, testNumberOfCopies) {
-  // default constructor
   ConstructorTracker::Reset();
   exp_track e("hello");
   EXPECT_EQ(1U, ConstructorTracker::constructor_called);
@@ -668,7 +666,6 @@ TEST(Expected, testNumberOfCopies) {
   EXPECT_EQ(0U, ConstructorTracker::copy_assignment_called);
   EXPECT_EQ(0U, ConstructorTracker::move_assignment_called);
 
-  // copy constructor
   ConstructorTracker::Reset();
   exp_track e2 = e;
   EXPECT_EQ(0U, ConstructorTracker::constructor_called);
@@ -677,7 +674,6 @@ TEST(Expected, testNumberOfCopies) {
   EXPECT_EQ(0U, ConstructorTracker::copy_assignment_called);
   EXPECT_EQ(0U, ConstructorTracker::move_assignment_called);
 
-  // move constructor
   ConstructorTracker::Reset();
   exp_track e3 = std::move(e);
   EXPECT_EQ(0U, ConstructorTracker::constructor_called);
@@ -686,7 +682,6 @@ TEST(Expected, testNumberOfCopies) {
   EXPECT_EQ(0U, ConstructorTracker::copy_assignment_called);
   EXPECT_EQ(0U, ConstructorTracker::move_assignment_called);
 
-  // construct from lvalue
   ConstructorTracker::Reset();
   ConstructorTracker ct = "hello";
   exp_track e4(ct);
@@ -696,7 +691,6 @@ TEST(Expected, testNumberOfCopies) {
   EXPECT_EQ(0U, ConstructorTracker::copy_assignment_called);
   EXPECT_EQ(0U, ConstructorTracker::move_assignment_called);
 
-  // construct from rvalue
   ConstructorTracker::Reset();
   ConstructorTracker ct2 = "hello";
   exp_track e5(std::move(ct2));
@@ -706,7 +700,6 @@ TEST(Expected, testNumberOfCopies) {
   EXPECT_EQ(0U, ConstructorTracker::copy_assignment_called);
   EXPECT_EQ(0U, ConstructorTracker::move_assignment_called);
 
-  // copy assignment
   ConstructorTracker::Reset();
   exp_track e6 = "hello";
   exp_track e7 = "world";
@@ -717,7 +710,6 @@ TEST(Expected, testNumberOfCopies) {
   EXPECT_EQ(1U, ConstructorTracker::copy_assignment_called);
   EXPECT_EQ(0U, ConstructorTracker::move_assignment_called);
 
-  // move assignment
   ConstructorTracker::Reset();
   exp_track e8 = "hello";
   exp_track e9 = "world";
@@ -728,7 +720,6 @@ TEST(Expected, testNumberOfCopies) {
   EXPECT_EQ(0U, ConstructorTracker::copy_assignment_called);
   EXPECT_EQ(1U, ConstructorTracker::move_assignment_called);
 
-  // swap
   ConstructorTracker::Reset();
   exp_track e10 = "hello";
   exp_track e11 = "world";
@@ -812,25 +803,16 @@ constexpr bool equals(const char* a, const char* b) {
 }
 
 TEST(Expected, testConstexpr) {
-  // Compliation error will occur if these expressions can't be
-  // evaluated at compile time
   constexpr exp_int e(3);
   constexpr exp_int::unexpected_type err(3);
   constexpr int i = 4;
 
-  // default constructor
   static_assert(exp_int().value() == 0);
-  // copy constructor
   static_assert(exp_int(e).value() == 3);
-  // move constructor
   static_assert(exp_int(exp_int(4)).value() == 4);
-  // copy construct from value
   static_assert(exp_int(i).value() == 4);
-  // copy construct from unexpected
   static_assert(exp_int(err).error() == 3);
-  // move costruct from unexpected
   static_assert(exp_int(unexpected(3)).error() == 3);
-  // observers
   static_assert(*exp_int(3) == 3);
   static_assert(exp_int(3).has_value() == true);
   static_assert(exp_int(3).value_or(4) == 3);

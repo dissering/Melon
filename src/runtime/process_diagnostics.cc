@@ -25,8 +25,6 @@ const char* StageName() {
   }
 }
 
-// All helpers used by the signal handler use fixed storage and system calls;
-// no iostreams, allocation, unwinding, or locks in the crashing thread.
 void WriteBytes(const char* bytes, std::size_t size) {
   while (size > 0) {
     const ssize_t count = write(STDERR_FILENO, bytes, size);
@@ -142,14 +140,12 @@ void CpuLimitSignal(int signal_number, siginfo_t* info, void* context) {
        "For SI_KERNEL, compare CPU time with Max cpu time and the failing "
        "thread's policy with Max realtime timeout. Collect coredumpctl info "
        "for this PID.\n");
-  // SA_RESETHAND already restored SIG_DFL. The signal is blocked during this
-  // handler and is delivered to this same thread when the handler returns.
   if (syscall(SYS_tgkill, getpid(), syscall(SYS_gettid), signal_number) < 0) {
     _exit(128 + signal_number);
   }
 }
 
-}  // namespace
+}
 
 void InstallCpuLimitDiagnostics() {
   struct sigaction previous{};
@@ -178,4 +174,4 @@ void LogProcessDiagnostics(ProcessDiagnosticStage stage) {
   Snapshot();
 }
 
-}  // namespace melon::runtime
+}

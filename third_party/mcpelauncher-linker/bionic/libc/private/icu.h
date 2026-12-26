@@ -84,4 +84,4 @@ bool __icu_hasBinaryProperty(wint_t wc, UProperty property, int (*fallback)(int)
 
 void* __find_icu_symbol(const char* symbol_name);
 
-#endif  // _PRIVATE_ICU_H
+#endif

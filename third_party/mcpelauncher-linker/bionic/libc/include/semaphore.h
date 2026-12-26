@@ -51,19 +51,10 @@ int sem_getvalue(sem_t* __sem, int* __value);
 int sem_init(sem_t* __sem, int __shared, unsigned int __value);
 int sem_post(sem_t* __sem);
 int sem_timedwait(sem_t* __sem, const struct timespec* __ts);
-/*
- * POSIX historically only supported using sem_timedwait() with CLOCK_REALTIME, however that is
- * typically inappropriate, since that clock can change dramatically, causing the timeout to either
- * expire earlier or much later than intended.  This function is added to use a timespec based
- * on CLOCK_MONOTONIC that does not suffer from this issue.
- * Note that sem_clockwait() allows specifying an arbitrary clock and has superseded this
- * function.
- */
 int sem_timedwait_monotonic_np(sem_t* __sem, const struct timespec* __ts) __INTRODUCED_IN(28);
 int sem_trywait(sem_t* __sem);
 int sem_wait(sem_t* __sem);
 
-/* These aren't actually implemented. */
 sem_t* sem_open(const char* __name, int _flags, ...);
 int sem_close(sem_t* __sem);
 int sem_unlink(const char* __name);

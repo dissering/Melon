@@ -8,17 +8,11 @@
 
 namespace melon::compat {
 
-// Android Bionic exposes pthread keys as 0x80000000 | index. Its current
-// public key pool includes two libc-reserved slots and PTHREAD_KEYS_MAX
-// application slots. The implementation mirrors that externally
-// visible ABI without replacing the host process TLS/FS layout.
 constexpr size_t kBionicPthreadKeyCount = 130;
 constexpr uint32_t kBionicPthreadKeyValidFlag = uint32_t{1} << 31;
 
 using BionicPthreadKeyDestructor = void (*)(void*);
 
-// Implements Bionic's pthread_key_* ABI for keys registered through the
-// synthetic libc.so. Host code continues to use glibc pthread keys.
 class BionicPthreadKeyRuntime {
  public:
   static BionicPthreadKeyRuntime& Instance() noexcept;
@@ -34,7 +28,7 @@ class BionicPthreadKeyRuntime {
 
 bool IsBionicPthreadKey(pthread_key_t key) noexcept;
 
-}  // namespace melon::compat
+}
 
 extern "C" {
 
@@ -45,6 +39,6 @@ void* melon_bionic_pthread_getspecific(pthread_key_t key);
 int melon_bionic_pthread_setspecific(pthread_key_t key,
                                         const void* value);
 
-}  // extern "C"
+}
 
-#endif  // MELON_COMPAT_BIONIC_PTHREAD_KEY_RUNTIME_H_
+#endif

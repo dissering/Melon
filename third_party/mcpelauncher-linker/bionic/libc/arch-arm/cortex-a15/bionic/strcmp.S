@@ -38,7 +38,7 @@
 #define BYTE1_OFFSET 16
 #define BYTE2_OFFSET 8
 #define BYTE3_OFFSET 0
-#else /* not  __ARMEB__ */
+#else
 #define S2LO lsr
 #define S2LOEQ lsreq
 #define S2HI lsl
@@ -48,19 +48,16 @@
 #define BYTE3_OFFSET 24
 #define MSB 0xff000000
 #define LSB 0x000000ff
-#endif /* not  __ARMEB__ */
+#endif
 
-/* Parameters and result.  */
 #define src1		r0
 #define src2		r1
-#define result		r0	/* Overlaps src1.  */
+#define result		r0
 
-/* Internal variables.  */
 #define tmp1		r4
 #define tmp2		r5
 #define const_m1	r12
 
-/* Additional internal variables for 64-bit aligned data.  */
 #define data1a		r2
 #define data1b		r3
 #define data2a		r6
@@ -68,43 +65,20 @@
 #define syndrome_a	tmp1
 #define syndrome_b	tmp2
 
-/* Additional internal variables for 32-bit aligned data.  */
 #define data1		r2
 #define data2		r3
 #define syndrome	tmp2
 
-	/* Implementation of strcmp for ARMv7 when DSP instructions are
-	   available.  Use ldrd to support wider loads, provided the data
-	   is sufficiently aligned.  Use saturating arithmetic to optimize
-	   the compares.  */
 
-	/* Build Options:
-	   STRCMP_NO_PRECHECK: Don't run a quick pre-check of the first
-	   byte in the string.  If comparing completely random strings
-	   the pre-check will save time, since there is a very high
-	   probability of a mismatch in the first character: we save
-	   significant overhead if this is the common case.  However,
-	   if strings are likely to be identical (eg because we're
-	   verifying a hit in a hash table), then this check is largely
-	   redundant.  */
 
 
 .syntax         unified
 .thumb
 
-        // To avoid warning about deprecated instructions, add an explicit
-        // arch. The code generated is exactly the same.
         .arch armv7-a
 
-	/* Macro to compute and return the result value for word-aligned
-	   cases.  */
 	.macro strcmp_epilogue_aligned synd d1 d2 restore_r6
 #ifdef __ARM_BIG_ENDIAN
-	/* If data1 contains a zero byte, then syndrome will contain a 1 in
-	   bit 7 of that byte.  Otherwise, the highest set bit in the
-	   syndrome will highlight the first different bit.  It is therefore
-	   sufficient to extract the eight bits starting with the syndrome
-	   bit.  */
 	clz	tmp1, \synd
 	lsl	r1, \d2, tmp1
 	.if \restore_r6
@@ -121,8 +95,6 @@
 	sub	result, result, r1, lsr #24
 	bx	lr
 #else
-	/* To use the big-endian trick we'd have to reverse all three words.
-	   that's slower than this approach.  */
 	rev	\synd, \synd
 	clz	tmp1, \synd
 	bic	tmp1, tmp1, #7
@@ -182,18 +154,14 @@ ENTRY(strcmp_a15)
 	tst	tmp1, #7
 	bne	.Lmisaligned8
 
-	/* Deal with mutual misalignment by aligning downwards and then
-	   masking off the unwanted loaded data to prevent a difference.  */
 	and	tmp1, src1, #7
 	bic	src1, src1, #7
 	and	tmp2, tmp1, #3
 	bic	src2, src2, #7
-	lsl	tmp2, tmp2, #3	/* Bytes -> bits.  */
+	lsl	tmp2, tmp2, #3
 	ldrd	data1a, data1b, [src1], #16
 	tst	tmp1, #4
 	ldrd	data2a, data2b, [src2], #16
-	/* In thumb code we can't use MVN with a register shift, but
-	   we do have ORN.  */
 	S2HI	tmp1, const_m1, tmp2
 	orn	data1a, data1a, tmp1
 	orn	data2a, data2a, tmp1
@@ -204,33 +172,30 @@ ENTRY(strcmp_a15)
 	mov	data2a, const_m1
 	b	.Lstart_realigned8
 
-	/* Unwind the inner loop by a factor of 2, giving 16 bytes per
-	   pass.  */
-	.p2align 5,,12  /* Don't start in the tail bytes of a cache line.  */
-	.p2align 2	/* Always word aligned.  */
+	.p2align 5,,12
+	.p2align 2
 .Lloop_aligned8:
 	ldrd	data1a, data1b, [src1], #16
 	ldrd	data2a, data2b, [src2], #16
 .Lstart_realigned8:
-	uadd8	syndrome_b, data1a, const_m1	/* Only want GE bits,  */
+	uadd8	syndrome_b, data1a, const_m1
 	eor	syndrome_a, data1a, data2a
 	sel	syndrome_a, syndrome_a, const_m1
 	cbnz	syndrome_a, .Ldiff_in_a
-	uadd8	syndrome_b, data1b, const_m1	/* Only want GE bits.  */
+	uadd8	syndrome_b, data1b, const_m1
 	eor	syndrome_b, data1b, data2b
 	sel	syndrome_b, syndrome_b, const_m1
 	cbnz	syndrome_b, .Ldiff_in_b
 
 	ldrd	data1a, data1b, [src1, #-8]
 	ldrd	data2a, data2b, [src2, #-8]
-	uadd8	syndrome_b, data1a, const_m1	/* Only want GE bits,  */
+	uadd8	syndrome_b, data1a, const_m1
 	eor	syndrome_a, data1a, data2a
 	sel	syndrome_a, syndrome_a, const_m1
-	uadd8	syndrome_b, data1b, const_m1	/* Only want GE bits.  */
+	uadd8	syndrome_b, data1b, const_m1
 	eor	syndrome_b, data1b, data2b
 	sel	syndrome_b, syndrome_b, const_m1
-	/* Can't use CBZ for backwards branch.  */
-	orrs	syndrome_b, syndrome_b, syndrome_a /* Only need if s_a == 0 */
+	orrs	syndrome_b, syndrome_b, syndrome_a
 	beq	.Lloop_aligned8
 
 .Ldiff_found:
@@ -250,13 +215,11 @@ ENTRY(strcmp_a15)
 	ands	tmp1, src1, #3
 	bne	.Lmutual_align4
 
-	/* Unrolled by a factor of 2, to reduce the number of post-increment
-	   operations.  */
 .Lloop_aligned4:
 	ldr	data1, [src1], #8
 	ldr	data2, [src2], #8
 .Lstart_realigned4:
-	uadd8	syndrome, data1, const_m1	/* Only need GE bits.  */
+	uadd8	syndrome, data1, const_m1
 	eor	syndrome, data1, data2
 	sel	syndrome, syndrome, const_m1
 	cbnz	syndrome, .Laligned4_done
@@ -273,16 +236,12 @@ ENTRY(strcmp_a15)
 
 .Lmutual_align4:
 	.cfi_restore_state
-	/* Deal with mutual misalignment by aligning downwards and then
-	   masking off the unwanted loaded data to prevent a difference.  */
-	lsl	tmp1, tmp1, #3	/* Bytes -> bits.  */
+	lsl	tmp1, tmp1, #3
 	bic	src1, src1, #3
 	ldr	data1, [src1], #8
 	bic	src2, src2, #3
 	ldr	data2, [src2], #8
 
-	/* In thumb code we can't use MVN with a register shift, but
-	   we do have ORN.  */
 	S2HI	tmp1, const_m1, tmp1
 	orn	data1, data1, tmp1
 	orn	data2, data2, tmp1
@@ -319,9 +278,7 @@ ENTRY(strcmp_a15)
 	bne	.Lmisaligned_exit
 	add	src2, src2, #4
 	cbnz	data2, .Lsrc1_aligned
-#else  /* STRCMP_NO_PRECHECK */
-	/* If we've done the pre-check, then we don't need to check the
-	   first byte again here.  */
+#else
 	ldrb	data2, [src2, #2]
 	uxtb	tmp1, data1, ror #BYTE2_OFFSET
 	subs	tmp1, tmp1, data2
@@ -349,17 +306,14 @@ ENTRY(strcmp_a15)
 #endif
 .Lsrc1_aligned:
 	.cfi_restore_state
-	/* src1 is word aligned, but src2 has no common alignment
-	   with it.  */
 	ldr	data1, [src1], #4
-	lsls	tmp1, src2, #31		/* C=src2[1], Z=src2[0].  */
+	lsls	tmp1, src2, #31
 
 	bic	src2, src2, #3
 	ldr	data2, [src2], #4
-	bhi	.Loverlap1		/* C=1, Z=0 => src2[1:0] = 0b11.  */
-	bcs	.Loverlap2		/* C=1, Z=1 => src2[1:0] = 0b10.  */
+	bhi	.Loverlap1
+	bcs	.Loverlap2
 
-	/* (overlap3) C=0, Z=0 => src2[1:0] = 0b01.  */
 .Loverlap3:
 	bic	tmp1, data1, #MSB
 	uadd8	syndrome, data1, const_m1
@@ -381,14 +335,11 @@ ENTRY(strcmp_a15)
 	bics	syndrome, syndrome, #MSB
 	bne	.Lstrcmp_done_equal
 
-	/* We can only get here if the MSB of data1 contains 0, so
-	   fast-path the exit.  */
 	ldrb	result, [src2]
 	.cfi_remember_state
 	ldrd	r4, r5, [sp], #16
 	.cfi_restore 4
 	.cfi_restore 5
-	/* R6/7 Not used in this sequence.  */
 	.cfi_restore 6
 	.cfi_restore 7
 	neg	result, result
@@ -400,7 +351,7 @@ ENTRY(strcmp_a15)
 	and	data2, data2, #LSB
 	b	.Lstrcmp_tail
 
-	.p2align 5,,12	/* Ensure at least 3 instructions in cache line.  */
+	.p2align 5,,12
 .Loverlap2:
 	and	tmp1, data1, const_m1, S2LO #16
 	uadd8	syndrome, data1, const_m1
@@ -433,7 +384,7 @@ ENTRY(strcmp_a15)
 	and	data2, data2, const_m1, S2LO #16
 	b	.Lstrcmp_tail
 
-	.p2align 5,,12	/* Ensure at least 3 instructions in cache line.  */
+	.p2align 5,,12
 .Loverlap1:
 	and	tmp1, data1, #LSB
 	uadd8	syndrome, data1, const_m1
@@ -465,7 +416,6 @@ ENTRY(strcmp_a15)
 	ldrd	r4, r5, [sp], #16
 	.cfi_restore 4
 	.cfi_restore 5
-	/* R6/7 not used in this sequence.  */
 	.cfi_restore 6
 	.cfi_restore 7
 	bx	lr
@@ -475,7 +425,6 @@ ENTRY(strcmp_a15)
 #ifndef __ARM_BIG_ENDIAN
 	rev	data1, data1
 	rev	data2, data2
-	/* Now everything looks big-endian...  */
 #endif
 	uadd8	tmp1, data1, const_m1
 	eor	tmp1, data1, data2
@@ -487,7 +436,6 @@ ENTRY(strcmp_a15)
 	ldrd	r4, r5, [sp], #16
 	.cfi_restore 4
 	.cfi_restore 5
-	/* R6/7 not used in this sequence.  */
 	.cfi_restore 6
 	.cfi_restore 7
 	sub	result, result, data2, lsr #24

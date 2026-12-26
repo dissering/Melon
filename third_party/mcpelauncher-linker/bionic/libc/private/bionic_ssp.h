@@ -34,10 +34,8 @@
 
 __BEGIN_DECLS
 
-/* GCC uses this on ARM and MIPS; we use it on x86 to set the guard in TLS. */
 extern uintptr_t __stack_chk_guard;
 
-/* GCC calls this if a stack guard check fails. */
 extern void __stack_chk_fail();
 
 __END_DECLS

@@ -28,15 +28,10 @@
 
 #pragma once
 
-/**
- * @file bits/ip_msfilter.h
- * @brief IPv4 multicast filtering.
- */
 
 #include <sys/cdefs.h>
 #include <bits/in_addr.h>
 
-/** The type representing an IPv4 multicast filter. */
 struct ip_msfilter {
   struct in_addr imsf_multiaddr;
   struct in_addr imsf_interface;

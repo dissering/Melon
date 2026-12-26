@@ -32,32 +32,26 @@
 #include <float.h>
 #include <private/bionic_asm.h>
 
-ENTRY(floor)    /* x in r0, r1 */
+ENTRY(floor)
 
-        and             r3, r1, #0x80000000     /* sign(x) */
-        bic             r1, r1, #0x80000000     /* x = abs(x) */
+        and             r3, r1, #0x80000000
+        bic             r1, r1, #0x80000000
 
-        /* extract exp of x */
         lsr             r2, r1, #20
         sub             r2, r2, #0x3fc
-        subs            r2, r2, #0x3            /* r2 <- exp */
+        subs            r2, r2, #0x3
 
-        /* |x| < 1.0? */
         blt             .Lx_lt_one
 
-        /* x < 0? */
         cmp             r3, #0
         bne             .Lclr_frac_neg
 
-        /* |x| <= 2^20? */
         cmp             r2, #20
         ble             .Lclr_frac_r1
 
-        /* |x| < 2^52? */
         cmp             r2, #52
         blt             .Lclr_frac_r0
 
-        /* return x */
         bx              lr
 
 .Lclr_frac_r1:
@@ -74,15 +68,12 @@ ENTRY(floor)    /* x in r0, r1 */
         bx              lr
 
 .Lclr_frac_neg:
-        /* |x| <= 2^20? */
         cmp             r2, #20
         ble             .Lclr_frac_r1_neg
 
-        /* |x| < 2^52? */
         cmp             r2, #52
         blt             .Lclr_frac_r0_neg
 
-        /* return x */
         orr             r1, r1, #0x80000000
         bx              lr
 
@@ -109,13 +100,11 @@ ENTRY(floor)    /* x in r0, r1 */
         b               .Lreturn_x_neg
 
 .Lx_lt_one:
-        /* x == +-0? */
         cmp             r0, #0
         cmpeq           r1, #0
         orreq           r1, r1, r3
         bxeq            lr
 
-        /* (x > 0) ? 0 : -1 */
         mov             r1, #0x00100000
         mov             r0, #0
         cmp             r3, #0

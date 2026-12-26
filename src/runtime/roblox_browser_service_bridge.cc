@@ -131,7 +131,7 @@ Status ParseConfigCommand(const nlohmann::json& document,
   return status;
 }
 
-} // namespace
+}
 
 struct RobloxBrowserServiceBridge::CallbackTarget {
   std::mutex mutex;
@@ -444,11 +444,6 @@ Status RobloxBrowserServiceBridge::Shutdown() {
       browser_window_close_target_;
   lock.unlock();
 
-  // Callback.onItemSet acquires the callback-target mutex before reserving a
-  // dispatch under mutex_. Make every target inert before waiting for active
-  // dispatches so shutdown never acquires those locks in the reverse order.
-  // This also prevents retained Java callbacks from reaching a destroyed
-  // bridge when acquiring a JNIEnv for cleanup fails.
   for (const std::shared_ptr<CallbackTarget> &target : targets) {
     if (target != nullptr) {
       std::lock_guard<std::mutex> target_lock(target->mutex);
@@ -859,5 +854,5 @@ void RobloxBrowserServiceBridge::BrowserWindowExited(void* context) {
   }
 }
 
-} // namespace runtime
-} // namespace melon
+}
+}

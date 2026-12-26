@@ -26,10 +26,6 @@
  * SUCH DAMAGE.
  */
 
-/*
- * this header is used to define signal constants and names;
- * it might be included several times
- */
 
 #ifndef __BIONIC_SIGDEF
 #error __BIONIC_SIGDEF not defined

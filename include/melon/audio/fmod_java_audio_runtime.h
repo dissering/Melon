@@ -10,10 +10,8 @@
 
 namespace melon::audio {
 
-// Opaque jobject identity; the audio layer never retains a JNI reference.
 using FmodJavaAudioDeviceIdentity = const void*;
 
-// Returns a paused sink. factory_context must outlive the runtime.
 using FmodJavaAudioSinkFactory = Status (*)(
     void* factory_context, const PcmSpec& source_spec,
     std::unique_ptr<AudioSink>* sink);
@@ -28,7 +26,6 @@ struct FmodJavaAudioRuntimeOptions {
   std::chrono::milliseconds write_capacity_wait{500};
 };
 
-// Contains no PCM, JNI identities, or guest pointers.
 struct FmodJavaAudioRuntimeStats {
   std::uint64_t init_attempts = 0;
   std::uint64_t initialized_devices = 0;
@@ -48,9 +45,6 @@ struct FmodJavaAudioRuntimeStats {
   std::size_t pending_bytes = 0;
 };
 
-// Fixed slots avoid per-write allocation. Write copies into a slot, then lends
-// it to AudioSink; a full pool applies blocking backpressure instead of
-// growing memory or dropping audio.
 class FmodJavaAudioRuntime final {
  public:
   explicit FmodJavaAudioRuntime(
@@ -68,7 +62,6 @@ class FmodJavaAudioRuntime final {
 
   FmodJavaAudioRuntimeStats GetStats() const;
 
-  // Waits for every borrowed buffer to be released.
   void Shutdown();
 
  private:
@@ -76,6 +69,6 @@ class FmodJavaAudioRuntime final {
   std::unique_ptr<State> state_;
 };
 
-}  // namespace melon::audio
+}
 
-#endif  // MELON_AUDIO_FMOD_JAVA_AUDIO_RUNTIME_H_
+#endif

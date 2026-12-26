@@ -26,8 +26,6 @@
  * SUCH DAMAGE.
  */
 
-// Reduced trace based on 2.8 billion samples extracted from specpu2017
-// 521.wrf_r benchmark.
 static const std::vector<float> logf_input = {
   0x1.fe4c3p-1,
   0x1.0e33e6p+1,

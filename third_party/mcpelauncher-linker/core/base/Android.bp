@@ -147,8 +147,6 @@ cc_library_static {
     export_static_lib_headers: ["fmtlib_ndk"],
 }
 
-// Tests
-// ------------------------------------------------------------------------------
 cc_test {
     name: "libbase_test",
     defaults: ["libbase_cflags_defaults"],

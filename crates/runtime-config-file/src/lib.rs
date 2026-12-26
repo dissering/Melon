@@ -1,17 +1,3 @@
-//! Runtime-config YAML loading/flattening: bounded file read, then the
-//! libyaml document walk that produces the dotted-key value map
-//! (`graphics.quality_level` -> scalar text). Rust port of LoadYaml /
-//! ParseYaml / ReadMapping / ReadNestedMapping in
-//! src/runtime/runtime_config_file.cc. ValidateAndMap, Resolve, and the
-//! environment exporters stay in C++ behind the unchanged header API.
-//!
-//! Fidelity notes vs libyaml scalar text: serde_yaml resolves tagged
-//! scalars (`True` -> true, `0x10` -> 16) where libyaml keeps raw text,
-//! maps empty/`~` values to Null (read here as the empty scalar), and
-//! rejects duplicate keys and multi-document streams at parse time
-//! (reported as "invalid YAML in <source>" instead of the specific
-//! duplicate-key messages). Melon-written configs (lowercase booleans,
-//! plain decimals) are unaffected. Error strings otherwise match.
 
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::{CStr, CString};
@@ -40,7 +26,6 @@ extern "C" {
 }
 
 fn read_config_file(path: &Path) -> Result<Option<String>, String> {
-    // Ok(None) = file missing (ENOENT): loaded=false, no error.
     let mut opts = std::fs::OpenOptions::new();
     opts.read(true).custom_flags(O_NOFOLLOW | O_CLOEXEC);
     let mut file = match opts.open(path) {
@@ -81,7 +66,6 @@ fn read_config_file(path: &Path) -> Result<Option<String>, String> {
             }
         }
     }
-    // Mirror the C++ close() check before handing contents on.
     let fd = file.as_raw_fd();
     std::mem::forget(file);
     if unsafe { close(fd) } != 0 {
@@ -90,9 +74,6 @@ fn read_config_file(path: &Path) -> Result<Option<String>, String> {
             path.display()
         ));
     }
-    // libyaml consumed arbitrary bytes; serde_yaml needs UTF-8. Invalid
-    // UTF-8 surfaces downstream as a parse failure, as with libyaml
-    // rejecting the stream.
     Ok(Some(String::from_utf8_lossy(&contents).to_string()))
 }
 
@@ -108,9 +89,6 @@ pub fn load_yaml_file(path: &Path) -> LoadOutcome {
     }
 }
 
-/// Scalar text for a YAML node: containers and tags become "" (the
-/// libyaml Scalar() helper's non-scalar result); Null is the empty
-/// scalar Melon configs write for unset values.
 fn scalar_text(value: &serde_yaml::Value) -> String {
     match value {
         serde_yaml::Value::Null => String::new(),
@@ -270,8 +248,6 @@ pub fn parse_yaml(contents: &str, source: &str) -> LoadOutcome {
                 }
             }
             _ => {
-                // Other top-level sections belong to subsystems such as
-                // the updater; this loader ignores rather than misparses.
             }
         }
     }
@@ -279,7 +255,6 @@ pub fn parse_yaml(contents: &str, source: &str) -> LoadOutcome {
     outcome
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -325,14 +300,6 @@ pub extern "C" fn melon_rcf_free_string(p: *mut c_char) {
 }
 
 
-// ------------------------------------------------------- ValidateAndMap --
-//
-// Port of ValidateAndMap + its helpers from runtime_config_file.cc:
-// translate the flattened YAML value map into environment variables,
-// validating each key. Error strings and check order match the C++.
-// (graphics.quality_level is intentionally absent from SUPPORTED_KEYS,
-// exactly as in the C++: it is reported as an unknown key and dropped
-// by Resolve's culprit loop.)
 
 pub type EnvMap = BTreeMap<String, String>;
 
@@ -414,7 +381,6 @@ const SUPPORTED_KEYS: &[&str] = &[
     "network.proxy_username",
     "network.proxy_password",
     "network.ca_bundle",
-    // Retired: still accepted so old configs load, and ignored.
     "graphics.small_texture_upscale",
     "integrations.fleasion.enabled",
     "integrations.fleasion.proxy_mode",
@@ -449,7 +415,6 @@ fn parse_bool_strict(value: &str) -> Option<bool> {
     }
 }
 
-/// std::from_chars for i32: optional '-', digits, full consumption.
 fn parse_from_chars_i32(value: &str) -> Option<i32> {
     let bytes = value.as_bytes();
     if bytes.is_empty() {
@@ -508,7 +473,6 @@ fn list_of_choices(names: &[&str]) -> String {
 }
 
 fn format_g(value: f64) -> String {
-    // Mirrors printf %g for the constants used here (0.25, 2, 0.1, 10, 90).
     let s = value.to_string();
     s
 }
@@ -849,8 +813,6 @@ pub fn validate_and_map(yaml: &ValueMap) -> (EnvMap, String) {
         if parse_bool_strict(compression).is_none() {
             fail!("graphics.texture_compression must be true or false");
         }
-        // Built-in optimization: always on; the file value is validated
-        // but no longer honoured.
         environment.insert("MELON_ETC2_BC_TRANSCODE".into(), "1".into());
     }
     environment.insert("MELON_ETC2_ENCODE_BUDGET".into(), "1".into());
@@ -867,7 +829,6 @@ pub fn validate_and_map(yaml: &ValueMap) -> (EnvMap, String) {
             }
         }
     }
-    // graphics.present_mode is a recognized legacy key with no effect.
     if let Some(mt) = value("performance.multithreaded_rendering") {
         if parse_bool_strict(mt).is_none() {
             fail!("performance.multithreaded_rendering must be true or false");
@@ -1119,7 +1080,6 @@ pub fn validate_and_map(yaml: &ValueMap) -> (EnvMap, String) {
         }
         environment.insert(variable.into(), configured.clone());
     }
-    // Presence fields may be empty: an empty value hides that field.
     for (key, variable, maximum) in [
         ("integrations.discord_rpc.text.title", "MELON_DISCORD_RPC_TEXT_TITLE", 128usize),
         ("integrations.discord_rpc.text.state", "MELON_DISCORD_RPC_TEXT_STATE", 128),
@@ -1164,15 +1124,6 @@ pub extern "C" fn melon_rcf_validate(yaml_json: *const c_char) -> *mut c_char {
 }
 
 
-// ---------------------------------------------------------------- Resolve --
-//
-// Port of the culprit-drop loop in Resolve() (runtime_config_file.cc):
-// validate the YAML map; when validation fails naming a single key,
-// drop that key (recording it as ignored) and retry. The version key
-// and the loader's device.__mapping marker are never dropped. An error
-// naming no single key (e.g. cross-key proxy credential rules) fails
-// the load. The caller still builds RuntimeConfig::FromEnvironment and
-// runs the config validity checks in C++.
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct IgnoredKey {
@@ -1203,8 +1154,6 @@ pub fn resolve_fallback(
             if error.is_empty() {
                 break;
             }
-            // Leave out only the key the error names: an unknown key, or
-            // a value this build rejects.
             let mut culprit: Option<String> = None;
             for key in yaml.keys() {
                 if key == "version" || key == "device.__mapping" {
@@ -1233,7 +1182,6 @@ pub fn resolve_fallback(
             outcome.fallback.clear();
         }
     }
-    // The older name for MELON_VR_WORLD_SCALE overrides vr.world_scale too.
     if eye_offset_scale_present && !world_scale_present {
         outcome.fallback.remove("MELON_VR_WORLD_SCALE");
     }
@@ -1307,7 +1255,6 @@ mod tests {
         assert_eq!(o.values["graphics.quality_level"], "7");
         assert_eq!(o.values["graphics.render_width"], "1280");
         assert_eq!(o.values["window.width"], "800");
-        // updates/unknown sections ignored by this loader.
         assert!(!o.values.contains_key("updates.automatic"));
         assert!(!o.values.contains_key("unknown_section.x"));
     }
@@ -1347,7 +1294,6 @@ mod tests {
         assert_eq!(o.error, "graphics.quality_level must be a scalar");
         let o = parse("graphics:\n  \"\": 3\n");
         assert_eq!(o.error, "graphics contains a non-scalar or empty key");
-        // Empty value is the empty scalar.
         let o = parse("window:\n  title:\n");
         assert!(o.loaded, "error: {}", o.error);
         assert_eq!(o.values["window.title"], "");
@@ -1358,10 +1304,8 @@ mod tests {
         let o = parse("integrations:\n  discord:\n    app_id: \"123\"\n");
         assert!(o.loaded, "error: {}", o.error);
         assert_eq!(o.values["integrations.discord.app_id"], "123");
-        // Depth 2 exceeded by a third mapping level.
         let o = parse("integrations:\n  a:\n    b:\n      c:\n        d: 1\n");
         assert_eq!(o.error, "integrations.a.b.c must be a scalar");
-        // Sequence value inside integrations.
         let o = parse("integrations:\n  a: [1]\n");
         assert_eq!(o.error, "integrations.a must be a scalar");
     }
@@ -1379,18 +1323,14 @@ mod tests {
     fn file_loading_bounds() {
         let dir = std::env::temp_dir().join(format!("melon-rcf-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        // Missing: not loaded, no error.
         let o = load_yaml_file(&dir.join("missing.yaml"));
         assert!(!o.loaded && o.error.is_empty());
-        // Directory: bounded-regular-file error.
         let o = load_yaml_file(&dir);
         assert_eq!(o.error, "runtime configuration must be a regular file no larger than 1 MiB");
-        // Oversize.
         let big = dir.join("big.yaml");
         std::fs::write(&big, "x".repeat(1024 * 1024 + 1)).unwrap();
         let o = load_yaml_file(&big);
         assert_eq!(o.error, "runtime configuration must be a regular file no larger than 1 MiB");
-        // Valid file parses with path as source.
         let good = dir.join("config.yaml");
         std::fs::write(&good, "version: 1\ngraphics:\n  quality_level: 3\n").unwrap();
         let o = load_yaml_file(&good);
@@ -1409,7 +1349,6 @@ mod tests {
         assert!(env.get("MELON_ETC2_ENCODE_BUDGET").is_none());
         let (_, err) = validate_and_map(&vm(&[("version", "2")]));
         assert_eq!(err, "unsupported runtime configuration version: 2");
-        // quality_level is not in the supported set (pre-existing quirk).
         let (_, err) = validate_and_map(&vm(&[("graphics.quality_level", "7")]));
         assert_eq!(err, "unknown runtime configuration key: graphics.quality_level");
     }
@@ -1456,8 +1395,8 @@ mod tests {
         ]));
         assert!(err.is_empty(), "{err}");
         assert_eq!(env["MELON_GRAPHICS_BACKEND"], "direct-vulkan");
-        assert_eq!(env["MELON_RENDER_WIDTH"], "0123"); // original text kept
-        assert_eq!(env["MELON_ETC2_BC_TRANSCODE"], "1"); // forced on
+        assert_eq!(env["MELON_RENDER_WIDTH"], "0123");
+        assert_eq!(env["MELON_ETC2_BC_TRANSCODE"], "1");
         assert_eq!(env["MELON_ETC2_ENCODE_BUDGET"], "1");
         let (_, err) = validate_and_map(&vm(&[("graphics.backend", "metal")]));
         assert_eq!(err, "graphics.backend is not supported: metal");
@@ -1520,7 +1459,7 @@ mod tests {
             ("launcher.after_play", "close"),
         ]));
         assert!(err.is_empty(), "{err}");
-        assert_eq!(env["MELON_WIN_WIDTH"], "123"); // normalized
+        assert_eq!(env["MELON_WIN_WIDTH"], "123");
         assert_eq!(env["MELON_RAW_MOUSE"], "on");
         assert_eq!(env["MELON_CONTROLLER_DEADZONE"], "10");
         let (_, err) = validate_and_map(&vm(&[("input.controller_deadzone", "51")]));
@@ -1553,7 +1492,7 @@ mod tests {
             ("network.proxy_password", "p"),
         ]));
         assert!(err.is_empty(), "{err}");
-        assert_eq!(env["MELON_HTTP_PROXY_SCHEME"], "http"); // https normalizes to http
+        assert_eq!(env["MELON_HTTP_PROXY_SCHEME"], "http");
         assert_eq!(env["MELON_HTTP_PROXY_USERNAME"], "u");
         let (_, err) = validate_and_map(&vm(&[
             ("network.proxy_host", "127.0.0.1"),
@@ -1608,7 +1547,6 @@ mod tests {
         assert_eq!(env["MELON_THEME"], "dark");
         assert_eq!(env["MELON_ETC2_ENCODE_BUDGET"], "1");
         assert_eq!(env["MELON_USE_LIBSECRET"], "1");
-        // Empty map still exports the built-in budget.
         let (env, err) = validate_and_map(&vm(&[]));
         assert!(err.is_empty());
         assert_eq!(env.len(), 1);
@@ -1634,7 +1572,6 @@ mod tests {
         assert!(o.ignored[0].unknown_key);
         assert_eq!(o.ignored[0].value, "1");
         assert_eq!(o.fallback["MELON_VSYNC"], "off");
-        // Multiple unknowns drop one per round.
         let o = resolve_fallback(vm(&[("a_unknown", "1"), ("z_unknown", "2")]), true, false, false);
         assert!(o.error.is_empty());
         assert_eq!(o.ignored.len(), 2);
@@ -1648,7 +1585,6 @@ mod tests {
         assert_eq!(o.ignored[0].key, "window.title");
         assert!(!o.ignored[0].unknown_key);
         assert_eq!(o.ignored[0].reason, "window.title must not be empty");
-        // Host-without-port error names the host key at its start: dropped.
         let o = resolve_fallback(vm(&[("network.proxy_host", "127.0.0.1")]), true, false, false);
         assert!(o.error.is_empty(), "error: {}", o.error);
         assert_eq!(o.ignored[0].key, "network.proxy_host");
@@ -1656,11 +1592,9 @@ mod tests {
 
     #[test]
     fn resolve_hard_errors_survive() {
-        // Bad version: version is never dropped.
         let o = resolve_fallback(vm(&[("version", "2")]), true, false, false);
         assert_eq!(o.error, "unsupported runtime configuration version: 2");
         assert!(o.ignored.is_empty());
-        // Cross-key proxy credential rule names no single yaml key.
         let o = resolve_fallback(
             vm(&[
                 ("network.proxy_host", "127.0.0.1"),
@@ -1673,7 +1607,6 @@ mod tests {
             o.error,
             "proxy_username and proxy_password require a fixed proxy and must be configured together with a nonempty username"
         );
-        // Detailed device without type: marker key is never the culprit.
         let o = resolve_fallback(vm(&[("device.__mapping", "true")]), true, false, false);
         assert_eq!(o.error, "device.type is required for detailed device configuration");
     }

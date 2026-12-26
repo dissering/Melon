@@ -7,8 +7,6 @@
 #include <string>
 
 namespace melon::compat {
-// config/roblox_compatibility.json, embedded at build time by
-// cmake/MelonEmbedCatalog.cmake.
 extern const unsigned char kMelonBuiltinCatalog[];
 extern const std::size_t kMelonBuiltinCatalogSize;
 
@@ -28,10 +26,9 @@ const HostAbiProfileCatalog& BuiltinCatalog() {
   return catalog;
 }
 
-} // namespace
+}
 
 bool IsRetiredRobloxBuild(std::string_view build_id) noexcept {
-  // x86_64 2.721.1108 through 2.736.1408.
   constexpr std::string_view kRetired[] = {
       "50e1b0abd123350e794226062fe3a1ef360c5f0d",
       "d0cb1fa0deb3d9161b4cd77530cbcd2e50de3a21",
@@ -149,8 +146,6 @@ bool HostAbiProfile::ShouldInitializeNativeMimallocThreadAfterConstructor(
 
 bool HostAbiProfile::HasVerifiedConstructorPolicy(
     size_t jni_singleton_constructor) const noexcept {
-  // Four verified leading constructors, plus up to two a release added among
-  // them (2.746 added one). The added ones must run.
   constexpr size_t kLeadingConstructors = 4;
   constexpr size_t kLeadingConstructorWindow = kLeadingConstructors + 2;
   constexpr size_t kWiringConstructors = 2;
@@ -191,4 +186,4 @@ bool HostAbiProfile::HasValidNativePreJniBootstrap() const noexcept {
   return native_pre_jni_bootstrap.IsValid();
 }
 
-} // namespace melon::compat
+}

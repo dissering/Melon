@@ -1,9 +1,3 @@
-//! HTTP transfer decisions: trusted-URL checks (via libcurl's own URL
-//! parser, FFI, so semantics match the C++ exactly), response-header
-//! state machine for resumable downloads, retry/redirect classification,
-//! failure descriptions, and progress formatting. Rust port of the
-//! decision logic in src/update/http_download.cc; the curl transfer
-//! loop itself stays in C++.
 
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_void};
@@ -70,7 +64,6 @@ fn hash_regular_file(path: &Path) -> Result<String, String> {
 }
 use std::path::{Path, PathBuf};
 
-// libcurl URL API (urlapi.h): part indices.
 const CURLUPART_URL: i32 = 0;
 const CURLUPART_SCHEME: i32 = 1;
 const CURLUPART_USER: i32 = 2;
@@ -86,7 +79,6 @@ extern "C" {
     fn curl_free(p: *mut c_char);
 }
 
-// CURLE_* codes used by the decision logic.
 pub const CURLE_COULDNT_RESOLVE_PROXY: i32 = 5;
 pub const CURLE_COULDNT_RESOLVE_HOST: i32 = 6;
 pub const CURLE_COULDNT_CONNECT: i32 = 7;
@@ -111,7 +103,6 @@ fn host_matches(host: &[u8], allowed: &[u8]) -> bool {
         && &host[host.len() - allowed.len()..] == allowed
 }
 
-/// Returns Ok(()) when trusted, Err(message) with the C++ error strings.
 pub fn is_trusted_https_url(url: &str, allowed_hosts: &[String]) -> Result<(), String> {
     let curl_url_ptr: *mut c_void = unsafe { curl_url() };
     if curl_url_ptr.is_null() {
@@ -265,8 +256,6 @@ pub fn rate_format(bytes: i64, elapsed_ms: i64) -> String {
     format!(" at {}.{} MiB/s", tenths / 10, tenths % 10)
 }
 
-/// Progress message decision. Returns Some((message, reported_bytes))
-/// when a report should be published now.
 pub fn progress_message(
     label: &str,
     resumed_bytes: i64,
@@ -299,7 +288,6 @@ pub fn progress_message(
     Some((message, received))
 }
 
-// --------------------------------------------------------- header state --
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HeaderState {
@@ -400,9 +388,6 @@ fn read_range(state: &mut HeaderState) -> bool {
         && values[2] <= state.maximum
 }
 
-/// Feed one header line; returns bytes consumed (0 aborts the transfer,
-/// as in the C++ callback). `write_state(path, json)` persists the
-/// resume state and reports success.
 pub fn feed_header_line(
     state: &mut HeaderState,
     line: &[u8],
@@ -498,7 +483,6 @@ pub fn feed_header_line(
     line.len()
 }
 
-// -------------------------------------------------------------- C ABI --
 
 fn cstr(p: *const c_char) -> String {
     if p.is_null() { return String::new(); }
@@ -739,7 +723,6 @@ mod tests {
         assert_eq!(feed_header_line(&mut st, b"\r\n", Some(fake_write_state), std::ptr::null_mut()), 2);
         assert!(st.complete && !st.restart && !st.failed);
         assert_eq!(st.total, 1000);
-        // Etag mismatch on resume restarts.
         let mut st = fresh_state(100, 1000);
         feed_header_line(&mut st, b"HTTP/1.1 206 OK\r\n", None, std::ptr::null_mut());
         feed_header_line(&mut st, b"ETag: \"other\"\r\n", None, std::ptr::null_mut());
@@ -750,23 +733,19 @@ mod tests {
 
     #[test]
     fn header_machine_restarts_and_state_write() {
-        // 200 with a resume offset restarts.
         let mut st = fresh_state(50, 1000);
         feed_header_line(&mut st, b"HTTP/1.1 200 OK\r\n", None, std::ptr::null_mut());
         assert_eq!(feed_header_line(&mut st, b"\n", None, std::ptr::null_mut()), 0);
         assert!(st.restart);
-        // Gzip encoding restarts at offset 0.
         let mut st = fresh_state(0, 1000);
         feed_header_line(&mut st, b"HTTP/1.1 200 OK\r\n", None, std::ptr::null_mut());
         feed_header_line(&mut st, b"Content-Encoding: gzip\r\n", None, std::ptr::null_mut());
         assert_eq!(feed_header_line(&mut st, b"\r\n", None, std::ptr::null_mut()), 0);
         assert!(st.restart);
-        // 404 completes without restart.
         let mut st = fresh_state(0, 1000);
         feed_header_line(&mut st, b"HTTP/1.1 404 Not Found\r\n", None, std::ptr::null_mut());
         assert_eq!(feed_header_line(&mut st, b"\r\n", None, std::ptr::null_mut()), 2);
         assert!(st.complete && !st.restart);
-        // Strong etag at offset 0 persists resume state.
         WRITTEN.lock().unwrap().clear();
         let mut st = fresh_state(0, 1000);
         feed_header_line(&mut st, b"HTTP/1.1 200 OK\r\n", Some(fake_write_state), std::ptr::null_mut());
@@ -777,7 +756,6 @@ mod tests {
         assert_eq!(written.len(), 1);
         assert_eq!(written[0].0, "/tmp/state.json");
         assert!(written[0].1.contains("strong"));
-        // Weak etag does not persist.
         let mut st = fresh_state(0, 1000);
         WRITTEN.lock().unwrap().clear();
         feed_header_line(&mut st, b"HTTP/1.1 200 OK\r\n", Some(fake_write_state), std::ptr::null_mut());
@@ -795,10 +773,10 @@ mod tests {
         }
         assert!(range_ok("bytes 0-99/100", 0, 1000));
         assert!(range_ok("bytes 100-999/1000", 100, 1000));
-        assert!(!range_ok("bytes 100-999/1000", 0, 1000)); // offset mismatch
+        assert!(!range_ok("bytes 100-999/1000", 0, 1000));
         assert!(!range_ok("bytes 0-99/*", 0, 1000));
-        assert!(!range_ok("bytes 0-99/1000", 0, 1000)); // end != total-1
-        assert!(!range_ok("bytes 0-99/100", 0, 50)); // total > maximum
+        assert!(!range_ok("bytes 0-99/1000", 0, 1000));
+        assert!(!range_ok("bytes 0-99/100", 0, 50));
         assert!(!range_ok("items 0-99/100", 0, 1000));
         assert!(!range_ok("bytes 0-99", 0, 1000));
         assert!(!range_ok("bytes -99/100", 0, 1000));
@@ -810,14 +788,12 @@ mod tests {
         assert_eq!(rate_format(512 * 1024, 1000), " at 512 KiB/s");
         assert_eq!(rate_format(1536 * 1024, 1000), " at 1.5 MiB/s");
         assert_eq!(rate_format(1024 * 1024, 1000), " at 1.0 MiB/s");
-        // First report always fires; throttled inside the same second.
         let (msg, reported) = progress_message("Roblox", 0, 10 * 1024 * 1024, 2 * 1024 * 1024, 0, false, 0).unwrap();
         assert_eq!(msg, "Downloading Roblox... 2 MiB / 10 MiB (20%)");
         assert_eq!(reported, 2 * 1024 * 1024);
         assert!(progress_message("Roblox", 0, 0, 1024, 500, true, 0).is_none());
         let (msg, _) = progress_message("Roblox", 1024 * 1024, 0, 1024 * 1024, 2000, true, 1024 * 1024).unwrap();
         assert_eq!(msg, "Downloading Roblox... 2 MiB at 512 KiB/s");
-        // Unknown total omits the fraction.
         let (msg, _) = progress_message("Roblox", 0, 0, 5 * 1024 * 1024, 0, false, 0).unwrap();
         assert_eq!(msg, "Downloading Roblox... 5 MiB");
     }
@@ -845,12 +821,6 @@ mod tests {
     }
 }
 
-// ------------------------------------------------------------ transfer --
-//
-// Rust port of the curl transfer loops (DownloadBytesAttempt /
-// DownloadFileAttempt / DownloadBytes / DownloadFile) from
-// http_download.cc, driving libcurl through FFI so wire behavior is
-// unchanged. Pure decision logic (trust, headers, retry) is above.
 
 use std::os::unix::io::FromRawFd;
 use std::sync::Once;
@@ -886,7 +856,6 @@ const CURLE_OK: i32 = 0;
 const CURL_GLOBAL_DEFAULT: i32 = 3;
 const CURL_ERROR_SIZE: usize = 256;
 
-// CURLOPT options (curl.h enum values).
 const CURLOPT_WRITEDATA: i32 = 10001;
 const CURLOPT_URL: i32 = 10002;
 const CURLOPT_RANGE: i32 = 10007;
@@ -1247,8 +1216,6 @@ fn download_bytes_attempt(
             let trusted = !next.is_empty() && redirect < request.maximum_redirects;
             if !trusted || is_trusted_https_url(&next, &request.allowed_hosts).is_err() {
                 if result.error.is_empty() {
-                    // Trust failure messages mirror IsTrustedHttpsUrl's error
-                    // when the URL was otherwise well-formed.
                     result.error = match is_trusted_https_url(&next, &request.allowed_hosts) {
                         Err(e) => e,
                         Ok(()) => "invalid HTTPS redirect".to_string(),
@@ -1480,7 +1447,7 @@ fn download_file_attempt(
     }
     let mut existing: u64 = match std::fs::metadata(temporary) {
         Ok(m) if m.is_file() => m.len(),
-        _ => u64::MAX, // forces the reset branch below like ec in C++
+        _ => u64::MAX,
     };
     if existing == u64::MAX || existing > request.maximum_bytes as u64 || !strong_etag(etag.as_bytes()) {
         let _ = std::fs::remove_file(temporary);
@@ -2052,14 +2019,11 @@ server.serve_forever()
         assert_eq!(result.bytes, b"0123456789ABCDEFGHIJ");
         assert_eq!(result.status_code, 200);
         assert!(!retryable);
-        // 404 -> status failure naming the host, not retryable.
         let (result, retryable) = download_bytes_attempt(&request(format!("{}/missing", server.base), 1000));
         assert_eq!(result.error, "127.0.0.1 request returned status 404");
         assert!(!retryable);
-        // Oversized body trips the writer limit.
         let (result, _) = download_bytes_attempt(&request(format!("{}/big", server.base), 1000));
         assert_eq!(result.error, "HTTPS response exceeds its size limit");
-        // Redirect to plain http is refused by the trust check.
         let (result, _) = download_bytes_attempt(&request(format!("{}/redir", server.base), 1000));
         assert!(result.error.contains("credential-free HTTPS"), "{}", result.error);
     }
@@ -2070,12 +2034,10 @@ server.serve_forever()
         let server = start_server(&dir);
         let req = request(format!("{}/range", server.base), 1000);
         let temporary = dir.join("download.part");
-        // Fresh download.
         let (result, _) = download_file_attempt(&req, &temporary, -1);
         assert!(result.error.is_empty(), "{}", result.error);
         assert_eq!(std::fs::read(&temporary).unwrap(), b"0123456789ABCDEFGHIJ");
         assert_eq!(result.bytes_written, 20);
-        // Resume: seed partial + state, server honors If-Range with 206.
         std::fs::write(&temporary, b"0123456789").unwrap();
         let state_path = PathBuf::from(format!("{}.json", temporary.display()));
         std::fs::write(&state_path, serde_json::json!({"url": req.url, "etag": "\"v1\""}).to_string()).unwrap();
@@ -2085,7 +2047,6 @@ server.serve_forever()
         assert_eq!(result.bytes_written, 20);
         let expected_sha = format_hex(&sha2::Sha256::digest(b"0123456789ABCDEFGHIJ"));
         assert_eq!(result.sha256, expected_sha);
-        // Stale etag: server answers 200 -> restart-required error, retryable.
         std::fs::write(&temporary, b"0123456789").unwrap();
         std::fs::write(&state_path, serde_json::json!({"url": req.url, "etag": "\"other\""}).to_string()).unwrap();
         let (result, retryable) = download_file_attempt(&req, &temporary, -1);
@@ -2098,15 +2059,10 @@ server.serve_forever()
     fn file_download_public_wrapper() {
         let dir = temp_root("filewrap");
         let server = start_server(&dir);
-        // Public wrapper requires a trusted https URL, so it refuses local http.
         let req = request(format!("{}/ok", server.base), 1000);
         let result = download_file(&req, &dir.join("out.bin"), -1);
         assert!(result.error.contains("credential-free HTTPS"), "{}", result.error);
         assert!(!dir.join("out.bin").exists());
-        // Zero byte limit still diagnosed before trust in the C++ order is
-        // trust first for nonzero; maximum 0 hits the limit error here
-        // because our wrapper checks limit first only when trust passes --
-        // mirror check: DownloadBytes checks max==0 OR trust together.
         let mut req0 = request(format!("{}/ok", server.base), 0);
         req0.allowed_hosts = vec!["127.0.0.1".into()];
         let result = download_bytes(&req0);

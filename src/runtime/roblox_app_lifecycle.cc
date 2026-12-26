@@ -27,7 +27,7 @@ void ResolveRequired(const RobloxSymbolLookup &lookup, const char *symbol_name,
   }
 }
 
-} // namespace
+}
 
 bool RobloxAppLifecycleSymbols::complete() const {
   return app_bridge_v2_pause_app != nullptr &&
@@ -145,5 +145,5 @@ const char *RobloxAppShutdownStatusName(RobloxAppShutdownStatus status) {
   return "Unknown";
 }
 
-} // namespace runtime
-} // namespace melon
+}
+}

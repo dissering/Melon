@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Candidate approval creation/validation and payload fingerprinting
-// live in the Rust candidate-approval crate (crates/candidate-approval);
-// this file is the thin C++ wrapper behind the unchanged header API.
 #include "update/candidate_approval.h"
 
 #include <nlohmann/json.hpp>
@@ -47,7 +44,7 @@ nlohmann::json ParseBlob(const std::string& contents) {
   return nlohmann::json::parse(contents, nullptr, false);
 }
 
-}  // namespace
+}
 
 std::string PayloadRuntimeFingerprint(
     const std::filesystem::path& payload_directory,
@@ -129,4 +126,4 @@ bool ValidateCandidateApproval(const std::filesystem::path& store_root,
   return true;
 }
 
-}  // namespace melon::update
+}

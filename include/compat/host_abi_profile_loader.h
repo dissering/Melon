@@ -10,9 +10,6 @@
 
 namespace melon::compat {
 
-// The "host_abi_profile" of each roblox_compatibility.json entry. The built-in
-// table is this, parsed from the catalog compiled into the binary, so an
-// edited install cannot add a profile.
 class HostAbiProfileCatalog {
  public:
   struct Entry;
@@ -22,7 +19,6 @@ class HostAbiProfileCatalog {
   HostAbiProfileCatalog(HostAbiProfileCatalog&&) noexcept;
   HostAbiProfileCatalog& operator=(HostAbiProfileCatalog&&) noexcept;
 
-  // An entry whose profile is invalid is left out and named in errors().
   static HostAbiProfileCatalog Parse(std::string_view catalog_json);
   const HostAbiProfile* Find(std::string_view build_id) const noexcept;
   const std::vector<std::string>& errors() const noexcept { return errors_; }
@@ -39,8 +35,6 @@ struct FileSha256Result {
   explicit operator bool() const noexcept { return error.empty(); }
 };
 
-// Approval receipts bind the profile, manifest, and payload to this digest.
-// Runtime identity uses its Build ID because installation may rewrite RPATH.
 FileSha256Result ComputeFileSha256(const std::string& path);
 
 struct ExternalHostAbiProfileRequest {
@@ -64,13 +58,9 @@ struct ExternalHostAbiProfileResult {
   explicit operator bool() const noexcept { return error.empty(); }
 };
 
-// Candidates require canary authorization; normal launches require an
-// approval receipt. Built-in profiles always win.
 ExternalHostAbiProfileResult LoadExternalHostAbiProfile(
     const ExternalHostAbiProfileRequest& request);
 
-// An unset profile is a no-op. Candidates require both canary flags and the
-// research CLI marker; approved profiles require a receipt and no canary flag.
 ExternalHostAbiProfileResult InitializeHostAbiProfileFromEnvironment(
     const std::string& payload_path,
     const std::string& compatibility_manifest_path,
@@ -83,10 +73,8 @@ const HostAbiProfile* FindLoadedExternalHostAbiProfile(
 
 void SetHostAbiProfileHashingFaultForTesting(bool enabled) noexcept;
 
-// Unregisters every loaded external profile, so a Build ID can load again.
-// Pointers returned earlier stay valid.
 void ResetLoadedExternalHostAbiProfilesForTesting() noexcept;
 
-}  // namespace melon::compat
+}
 
-#endif  // MELON_COMPAT_HOST_ABI_PROFILE_LOADER_H_
+#endif

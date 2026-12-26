@@ -10,7 +10,7 @@ const _: () = {
     if cfg!(opt_level = "s") {
         assert!(static_data == 200);
     } else {
-        assert!(static_data == 17232); // 16.8K
+        assert!(static_data == 17232);
     }
 };
 
@@ -33,15 +33,12 @@ fn utilities() {
 fn pow10() {
     const DEC_EXP_MIN: i32 = -292;
 
-    // Range of decimal exponents [K_min, K_max] from the paper.
     let dec_exp_min = -324_i32;
     let dec_exp_max = 292_i32;
 
     let num_bits = 128_i32;
 
-    // Negate dec_pow_min and dec_pow_max because we need negative powers 10^-k.
     for (i, dec_exp) in (-dec_exp_max..=-dec_exp_min).enumerate() {
-        // dec_exp is -k in the paper.
         let bin_exp = (f64::from(dec_exp) * LOG2_10).floor() as i32 - (num_bits - 1);
         let bin_pow = Uint::from(2_u8).pow(bin_exp.unsigned_abs());
         let dec_pow = Uint::from(10_u8).pow(dec_exp.unsigned_abs());

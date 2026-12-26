@@ -83,4 +83,4 @@ TEST(ifunc, hwcap) {
 #endif
 }
 
-#endif  // defined(__BIONIC__)
+#endif

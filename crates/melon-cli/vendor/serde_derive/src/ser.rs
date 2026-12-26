@@ -75,26 +75,16 @@ fn precondition(cx: &Ctxt, cont: &Container) {
 }
 
 struct Parameters {
-    /// Variable holding the value being serialized. Either `self` for local
-    /// types or `__self` for remote types.
     self_var: Ident,
 
-    /// Path to the type the impl is for. Either a single `Ident` for local
-    /// types (does not include generic parameters) or `some::remote::Path` for
-    /// remote types.
     this_type: syn::Path,
 
-    /// Same as `this_type` but using `::<T>` for generic parameters for use in
-    /// expression position.
     this_value: syn::Path,
 
-    /// Generics including any explicit and inferred bounds for the impl.
     generics: syn::Generics,
 
-    /// Type has a `serde(remote = "...")` attribute.
     is_remote: bool,
 
-    /// Type has a repr(packed) attribute.
     is_packed: bool,
 }
 
@@ -122,15 +112,11 @@ impl Parameters {
         }
     }
 
-    /// Type name to use in error messages and `&'static str` arguments to
-    /// various Serializer methods.
     fn type_name(&self) -> String {
         self.this_type.segments.last().unwrap().ident.to_string()
     }
 }
 
-// All the generics in the input, plus a bound `T: Serialize` for each generic
-// field type that will be serialized by us.
 fn build_generics(cont: &Container) -> syn::Generics {
     let generics = bound::without_defaults(cont.generics);
 
@@ -151,11 +137,6 @@ fn build_generics(cont: &Container) -> syn::Generics {
     }
 }
 
-// Fields with a `skip_serializing` or `serialize_with` attribute, or which
-// belong to a variant with a `skip_serializing` or `serialize_with` attribute,
-// are not serialized by us so we do not generate a bound. Fields with a `bound`
-// attribute specify their own bound so we do not generate one. All other fields
-// may need a `T: Serialize` bound where T is the type of the field.
 fn needs_serialize_bound(field: &attr::Field, variant: Option<&attr::Variant>) -> bool {
     !field.skip_serializing()
         && field.serialize_with().is_none()
@@ -444,7 +425,6 @@ fn serialize_variant(
             #this_value::#variant_ident #fields_pat => #skipped_err,
         }
     } else {
-        // variant wasn't skipped
         let case = match variant.style {
             Style::Unit => {
                 quote! {
@@ -741,7 +721,6 @@ fn serialize_adjacently_tagged_variant(
             where
                 __S: _serde::Serializer,
             {
-                // Elements that have skip_serializing will be unused.
                 #[allow(unused_variables)]
                 let (#(#fields_ident,)*) = self.data;
                 #inner
@@ -1229,10 +1208,6 @@ fn wrap_serialize_with(
     let self_var = quote!(self);
     let serializer_var = quote!(__s);
 
-    // If #serialize_with returns wrong type, error will be reported on here.
-    // We attach span of the path to this piece so error will be reported
-    // on the #[serde(with = "...")]
-    //                       ^^^^^
     let wrapper_serialize = quote_spanned! {serialize_with.span()=>
         #serialize_with(#(#self_var.values.#field_access, )* #serializer_var)
     };
@@ -1261,12 +1236,6 @@ fn wrap_serialize_with(
     })
 }
 
-// Serialization of an empty struct results in code like:
-//
-//     let mut __serde_state = serializer.serialize_struct("S", 0)?;
-//     _serde::ser::SerializeStruct::end(__serde_state)
-//
-// where we want to omit the `mut` to avoid a warning.
 fn mut_if(is_mut: bool) -> Option<TokenStream> {
     if is_mut {
         Some(quote!(mut))

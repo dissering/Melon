@@ -28,24 +28,16 @@
 
 #include <private/bionic_asm.h>
 
-        /*
-         * Optimized memset() for ARM.
-         *
-         * memset() returns its first argument.
-         */
 
         .fpu        neon
         .syntax     unified
 
-        // To avoid warning about deprecated instructions, add an explicit
-        // arch. The code generated is exactly the same.
         .arch armv7-a
 
 ENTRY(__memset_chk_a15)
         cmp         r2, r3
         bls         memset
 
-        // Preserve lr for backtrace.
         push        {lr}
         .cfi_def_cfa_offset 4
         .cfi_rel_offset lr, 0
@@ -58,26 +50,16 @@ ENTRY(memset_a15)
         .cfi_def_cfa_offset 4
         .cfi_rel_offset r0, 0
 
-        // The new algorithm is slower for copies < 16 so use the old
-        // neon code in that case.
         cmp         r2, #16
         blo         .L_set_less_than_16_unknown_align
 
-        // Use strd which requires an even and odd register so move the
-        // values so that:
-        //   r0 and r1 contain the memset value
-        //   r2 is the number of bytes to set
-        //   r3 is the destination pointer
         mov         r3, r0
 
-        // Copy the byte value in every byte of r1.
         mov         r1, r1, lsl #24
         orr         r1, r1, r1, lsr #8
         orr         r1, r1, r1, lsr #16
 
 .L_check_alignment:
-        // Align destination to a double word to avoid the strd crossing
-        // a cache line boundary.
         ands        ip, r3, #7
         bne         .L_do_double_word_align
 
@@ -87,7 +69,7 @@ ENTRY(memset_a15)
         subs        r2, #64
         blo         .L_set_less_than_64
 
-1:      // Main loop sets 64 bytes at a time.
+1:
         .irp        offset, #0, #8, #16, #24, #32, #40, #48, #56
         strd        r0, r1, [r3, \offset]
         .endr
@@ -97,11 +79,9 @@ ENTRY(memset_a15)
         bge         1b
 
 .L_set_less_than_64:
-        // Restore r2 to the count of bytes left to set.
         add         r2, #64
         lsls        ip, r2, #27
         bcc         .L_set_less_than_32
-        // Set 32 bytes.
         .irp        offset, #0, #8, #16, #24
         strd        r0, r1, [r3, \offset]
         .endr
@@ -109,23 +89,19 @@ ENTRY(memset_a15)
 
 .L_set_less_than_32:
         bpl         .L_set_less_than_16
-        // Set 16 bytes.
         .irp        offset, #0, #8
         strd        r0, r1, [r3, \offset]
         .endr
         add         r3, #16
 
 .L_set_less_than_16:
-        // Less than 16 bytes to set.
         lsls        ip, r2, #29
         bcc         .L_set_less_than_8
 
-        // Set 8 bytes.
         strd        r0, r1, [r3], #8
 
 .L_set_less_than_8:
         bpl         .L_set_less_than_4
-        // Set 4 bytes
         str         r1, [r3], #4
 
 .L_set_less_than_4:
@@ -149,14 +125,12 @@ ENTRY(memset_a15)
         strbcs      r1, [r3], #1
         strbcs      r1, [r3], #1
 
-        // Dst is at least word aligned by this point.
         cmp         ip, #4
         blo         .L_double_word_aligned
         str         r1, [r3], #4
         b           .L_double_word_aligned
 
 .L_set_less_than_16_unknown_align:
-        // Set up to 15 bytes.
         vdup.8      d0, r1
         movs        ip, r2, lsl #29
         bcc         1f

@@ -33,7 +33,6 @@ fn test_pat_path() {
 
 #[test]
 fn test_leading_vert() {
-    // https://github.com/rust-lang/rust/blob/1.43.0/src/test/ui/or-patterns/remove-leading-vert.rs
 
     syn::parse_str::<Item>("fn f() {}").unwrap();
     syn::parse_str::<Item>("fn fun1(| A: E) {}").unwrap_err();
@@ -113,7 +112,6 @@ fn test_tuple_comma() {
     snapshot!(expr.to_token_stream() as Pat, @"Pat::Tuple");
 
     expr.elems.push_value(parse_quote!(_));
-    // Must not parse to Pat::Paren
     snapshot!(expr.to_token_stream() as Pat, @"
     Pat::Tuple {
         elems: [

@@ -46,7 +46,6 @@
 
 extern bool* g_zygote_child;
 
-// Forward declarations.
 class Config;
 
 struct FrameKeyType {
@@ -69,7 +68,6 @@ template <>
 struct hash<FrameKeyType> {
   std::size_t operator()(const FrameKeyType& key) const {
     std::size_t cur_hash = key.frames[0];
-    // Limit the number of frames to speed up hashing.
     size_t max_frames = (key.num_frames > 5) ? 5 : key.num_frames;
     for (size_t i = 1; i < max_frames; i++) {
       cur_hash ^= key.frames[i];
@@ -77,7 +75,7 @@ struct hash<FrameKeyType> {
     return cur_hash;
   }
 };
-};  // namespace std
+};
 
 struct FrameInfoType {
   size_t references = 0;

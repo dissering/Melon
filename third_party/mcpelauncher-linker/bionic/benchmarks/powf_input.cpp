@@ -26,8 +26,6 @@
  * SUCH DAMAGE.
  */
 
-// Reduced trace based on 2.3 billion samples extracted from specpu2017
-// 521.wrf_r benchmark.
 static const std::vector<std::pair<float, float>> powf_input = {
   {0x1.00daap+0, 0x1.249236p-2},
   {0x1.3e510ap-4, 0x1.19999ap+0},

@@ -23,15 +23,12 @@
 #include <android-base/file.h>
 #include <android-base/stringprintf.h>
 #include <gtest/gtest.h>
-// Test the APIs in this standalone include file
 #include <log/log_system.h>
 
 TEST(liblog, SLOG) {
   static const char content[] = "log_system.h";
   static const char content_false[] = "log_system.h false";
 
-// ratelimit content to 10/s to keep away from spam filters
-// do not send identical content together to keep away from spam filters
 
 #undef LOG_TAG
 #define LOG_TAG "TEST__SLOGV"
@@ -84,7 +81,6 @@ TEST(liblog, SLOG) {
   SLOGE_IF(false, content_false);
 
 #ifdef __ANDROID__
-  // give time for content to long-path through logger
   sleep(1);
 
   std::string buf = android::base::StringPrintf(

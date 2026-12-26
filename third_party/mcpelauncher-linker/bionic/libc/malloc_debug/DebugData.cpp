@@ -40,9 +40,7 @@ bool DebugData::Initialize(const char* options) {
     return false;
   }
 
-  // Check to see if the options that require a header are enabled.
   if (config_.options() & HEADER_OPTIONS) {
-    // Initialize all of the static header offsets.
     pointer_offset_ = __BIONIC_ALIGN(sizeof(Header), MINIMUM_ALIGNMENT_BYTES);
 
     if (config_.options() & FRONT_GUARD) {
@@ -51,7 +49,6 @@ bool DebugData::Initialize(const char* options) {
 
     extra_bytes_ = pointer_offset_;
 
-    // Initialize all of the non-header data.
     if (config_.options() & REAR_GUARD) {
       rear_guard.reset(new RearGuardData(this, config_));
       extra_bytes_ += config_.rear_guard_bytes();

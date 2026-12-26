@@ -30,5 +30,4 @@
 
 #include <stdint.h>
 
-// Function prototypes.
 bool LimitEnable(void* arg, size_t arg_size);

@@ -23,10 +23,6 @@
 
 #include "platform/bionic/macros.h"
 
-// When the kernel starts the dynamic linker, it passes a pointer to a block
-// of memory containing argc, the argv array, the environment variable array,
-// and the array of ELF aux vectors. This class breaks that block up into its
-// constituents for easy access.
 class KernelArgumentBlock {
  public:
   explicit KernelArgumentBlock(void* raw_args) {
@@ -35,19 +31,15 @@ class KernelArgumentBlock {
     argv = reinterpret_cast<char**>(args + 1);
     envp = argv + argc + 1;
 
-    // Skip over all environment variable definitions to find the aux vector.
-    // The end of the environment block is marked by a NULL pointer.
     char** p = envp;
     while (*p != nullptr) {
       ++p;
     }
-    ++p; // Skip the NULL itself.
+    ++p;
 
     auxv = reinterpret_cast<ElfW(auxv_t)*>(p);
   }
 
-  // Similar to ::getauxval but doesn't require the libc global variables to be set up,
-  // so it's safe to call this really early on.
   unsigned long getauxval(unsigned long type) {
     for (ElfW(auxv_t)* v = auxv; v->a_type != AT_NULL; ++v) {
       if (v->a_type == type) {

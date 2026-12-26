@@ -411,8 +411,6 @@ WriteClassicPixbufCache() {
     -e 's@^# LoaderDir = .*$@# LoaderDir = lib/plugins/gdk-pixbuf-2.0/2.10.0/loaders@' \
     -e 's#^"[^"]*/([^/"]+\.so)"$#"lib/plugins/gdk-pixbuf-2.0/2.10.0/loaders/\1"#' \
     "${source_cache}" >"${destination_cache}"
-  # Module records contain only a quoted path. Image signatures such as XPM
-  # can also start with '/' but have additional fields after the string.
   if grep -Eq '^"/[^"]*"$' \
       "${destination_cache}"; then
     Die "GdkPixbuf cache still contains an absolute loader path"
@@ -437,8 +435,6 @@ CopyGdkPixbufResources() {
     "${STAGING}/share/glycin-loaders/2+/conf.d"
   local executable config
   while IFS= read -r -d '' executable; do
-    # Arch ships the HEIF loader even when its optional libheif dependency is
-    # absent. Melon's WebKit UI does not require HEIF/AVIF decoding.
     [[ "${executable##*/}" != glycin-heif ]] || continue
     ValidateElf "${executable}" "glycin image loader"
     install -m 0755 -- "${executable}" \

@@ -26,8 +26,6 @@ THIS SOFTWARE.
 
 ****************************************************************/
 
-/* Please send bug reports to David M. Gay (dmg at acm dot org,
- * with " at " changed at "@" and " dot " changed to ".").	*/
 
 #include "gdtoaimp.h"
 #ifndef NO_FENV_H
@@ -42,8 +40,6 @@ THIS SOFTWARE.
 #ifndef NO_IEEE_Scale
 #define Avoid_Underflow
 #undef tinytens
-/* The factor of 2^106 in tinytens[4] helps us avoid setting the underflow */
-/* flag unnecessarily.  It leads to a song and dance at the end of strtod. */
 static CONST double tinytens[] = { 1e-16, 1e-32, 1e-64, 1e-128,
 		9007199254740992.*9007199254740992.e-256
 		};
@@ -57,7 +53,7 @@ static CONST double tinytens[] = { 1e-16, 1e-32, 1e-64, 1e-128,
 #define Rounding Flt_Rounds
 #endif
 
-#ifdef Avoid_Underflow /*{*/
+#ifdef Avoid_Underflow
  static double
 sulp
 #ifdef KR_headers
@@ -72,12 +68,12 @@ sulp
 
 	rv = ulp(x);
 	if (!scale || (i = 2*P + 1 - ((word0(x) & Exp_mask) >> Exp_shift)) <= 0)
-		return rv; /* Is there an example where i <= 0 ? */
+		return rv;
 	word0(&u) = Exp_1 + (i << Exp_shift);
 	word1(&u) = 0;
 	return rv * u.d;
 	}
-#endif /*}*/
+#endif
 
  double
 strtod
@@ -104,7 +100,7 @@ strtod
 #ifdef SET_INEXACT
 	int inexact, oldinexact;
 #endif
-#ifdef USE_LOCALE /*{{*/
+#ifdef USE_LOCALE
 #ifdef NO_LOCALE_CACHE
 	char *decimalpoint = localeconv()->decimal_point;
 	int dplen = strlen(decimalpoint);
@@ -121,35 +117,33 @@ strtod
 		dplen = strlen(s0);
 		}
 	decimalpoint = (char*)s0;
-#endif /*NO_LOCALE_CACHE*/
-#else  /*USE_LOCALE}{*/
+#endif
+#else
 #define dplen 1
-#endif /*USE_LOCALE}}*/
+#endif
 
-#ifdef Honor_FLT_ROUNDS /*{*/
+#ifdef Honor_FLT_ROUNDS
 	int Rounding;
-#ifdef Trust_FLT_ROUNDS /*{{ only define this if FLT_ROUNDS really works! */
+#ifdef Trust_FLT_ROUNDS
 	Rounding = Flt_Rounds;
-#else /*}{*/
+#else
 	Rounding = 1;
 	switch(fegetround()) {
 	  case FE_TOWARDZERO:	Rounding = 0; break;
 	  case FE_UPWARD:	Rounding = 2; break;
 	  case FE_DOWNWARD:	Rounding = 3;
 	  }
-#endif /*}}*/
-#endif /*}*/
+#endif
+#endif
 
 	sign = nz0 = nz = decpt = 0;
 	dval(&rv) = 0.;
 	for(s = s00;;s++) switch(*s) {
 		case '-':
 			sign = 1;
-			/* no break */
 		case '+':
 			if (*++s)
 				goto break2;
-			/* no break */
 		case 0:
 			goto ret0;
 		case '\t':
@@ -164,7 +158,7 @@ strtod
 		}
  break2:
 	if (*s == '0') {
-#ifndef NO_HEX_FP /*{*/
+#ifndef NO_HEX_FP
 		{
 		static FPI fpi = { 53, 1-1023-53+1, 2046-1023-53+1, 1, SI };
 		Long exp;
@@ -197,7 +191,7 @@ strtod
 			goto ret;
 		  }
 		}
-#endif /*}*/
+#endif
 		nz0 = 1;
 		while(*++s == '0') ;
 		if (!*s)
@@ -251,7 +245,7 @@ strtod
 				nz = 0;
 				}
 			}
-		}/*}*/
+		}
  dig_done:
 	e = 0;
 	if (c == 'e' || c == 'E') {
@@ -275,10 +269,7 @@ strtod
 				while((c = *++s) >= '0' && c <= '9')
 					L = 10*L + c - '0';
 				if (s - s1 > 8 || L > 19999)
-					/* Avoid confusion from exponents
-					 * so large that e might overflow.
-					 */
-					e = 19999; /* safe for 16 bit ints */
+					e = 19999;
 				else
 					e = (int)L;
 				if (esign)
@@ -293,9 +284,8 @@ strtod
 	if (!nd) {
 		if (!nz && !nz0) {
 #ifdef INFNAN_CHECK
-			/* Check for Nan and Infinity */
 			ULong bits[2];
-			static FPI fpinan =	/* only 52 explicit bits */
+			static FPI fpinan =
 				{ 52, 1-1023-53+1, 2046-1023-53+1, 1, SI };
 			if (!decpt)
 			 switch(c) {
@@ -314,7 +304,7 @@ strtod
 			  case 'N':
 				if (match(&s, "an")) {
 #ifndef No_Hex_NaN
-					if (*s == '(' /*)*/
+					if (*s == '('
 					 && hexnan(&s, &fpinan, bits)
 							== STRTOG_NaNbits) {
 						word0(&rv) = 0x7ff00000 | bits[1];
@@ -330,7 +320,7 @@ strtod
 					goto ret;
 					}
 			  }
-#endif /* INFNAN_CHECK */
+#endif
  ret0:
 			s = s00;
 			sign = 0;
@@ -339,10 +329,6 @@ strtod
 		}
 	e1 = e -= nf;
 
-	/* Now we have nd0 digits, starting at s0, followed by a
-	 * decimal point, followed by nd-nd0 digits.  The number we're
-	 * after is the integer represented by those digits times
-	 * 10**e */
 
 	if (!nd0)
 		nd0 = nd;
@@ -371,23 +357,18 @@ strtod
 				goto vax_ovfl_check;
 #else
 #ifdef Honor_FLT_ROUNDS
-				/* round correctly FLT_ROUNDS = 2 or 3 */
 				if (sign) {
 					rv.d = -rv.d;
 					sign = 0;
 					}
 #endif
-				/* rv = */ rounded_product(dval(&rv), tens[e]);
+				 rounded_product(dval(&rv), tens[e]);
 				goto ret;
 #endif
 				}
 			i = DBL_DIG - nd;
 			if (e <= Ten_pmax + i) {
-				/* A fancier test would sometimes let us do
-				 * this for larger i values.
-				 */
 #ifdef Honor_FLT_ROUNDS
-				/* round correctly FLT_ROUNDS = 2 or 3 */
 				if (sign) {
 					rv.d = -rv.d;
 					sign = 0;
@@ -396,18 +377,15 @@ strtod
 				e -= i;
 				dval(&rv) *= tens[i];
 #ifdef VAX
-				/* VAX exponent range is so narrow we must
-				 * worry about overflow here...
-				 */
  vax_ovfl_check:
 				word0(&rv) -= P*Exp_msk1;
-				/* rv = */ rounded_product(dval(&rv), tens[e]);
+				 rounded_product(dval(&rv), tens[e]);
 				if ((word0(&rv) & Exp_mask)
 				 > Exp_msk1*(DBL_MAX_EXP+Bias-1-P))
 					goto ovfl;
 				word0(&rv) += P*Exp_msk1;
 #else
-				/* rv = */ rounded_product(dval(&rv), tens[e]);
+				 rounded_product(dval(&rv), tens[e]);
 #endif
 				goto ret;
 				}
@@ -415,17 +393,16 @@ strtod
 #ifndef Inaccurate_Divide
 		else if (e >= -Ten_pmax) {
 #ifdef Honor_FLT_ROUNDS
-			/* round correctly FLT_ROUNDS = 2 or 3 */
 			if (sign) {
 				rv.d = -rv.d;
 				sign = 0;
 				}
 #endif
-			/* rv = */ rounded_quotient(dval(&rv), tens[-e]);
+			 rounded_quotient(dval(&rv), tens[-e]);
 			goto ret;
 			}
 #endif
-#endif /* ROUND_BIASED_without_Round_Up */
+#endif
 		}
 	e1 += nd - k;
 
@@ -447,9 +424,8 @@ strtod
 				Rounding = 0;
 		}
 #endif
-#endif /*IEEE_Arith*/
+#endif
 
-	/* Get starting approximation = rv * 10**e1 */
 
 	if (e1 > 0) {
 		if ( (i = e1 & 15) !=0)
@@ -457,12 +433,11 @@ strtod
 		if (e1 &= ~15) {
 			if (e1 > DBL_MAX_10_EXP) {
  ovfl:
-				/* Can't trust HUGE_VAL */
 #ifdef IEEE_Arith
 #ifdef Honor_FLT_ROUNDS
 				switch(Rounding) {
-				  case 0: /* toward 0 */
-				  case 3: /* toward -infinity */
+				  case 0:
+				  case 3:
 					word0(&rv) = Big0;
 					word1(&rv) = Big1;
 					break;
@@ -470,19 +445,18 @@ strtod
 					word0(&rv) = Exp_mask;
 					word1(&rv) = 0;
 				  }
-#else /*Honor_FLT_ROUNDS*/
+#else
 				word0(&rv) = Exp_mask;
 				word1(&rv) = 0;
-#endif /*Honor_FLT_ROUNDS*/
+#endif
 #ifdef SET_INEXACT
-				/* set overflow bit */
 				dval(&rv0) = 1e300;
 				dval(&rv0) *= dval(&rv0);
 #endif
-#else /*IEEE_Arith*/
+#else
 				word0(&rv) = Big0;
 				word1(&rv) = Big1;
-#endif /*IEEE_Arith*/
+#endif
  range_err:
 				if (bd0) {
 					Bfree(bb);
@@ -500,15 +474,12 @@ strtod
 			for(j = 0; e1 > 1; j++, e1 >>= 1)
 				if (e1 & 1)
 					dval(&rv) *= bigtens[j];
-		/* The last multiplication could overflow. */
 			word0(&rv) -= P*Exp_msk1;
 			dval(&rv) *= bigtens[j];
 			if ((z = word0(&rv) & Exp_mask)
 			 > Exp_msk1*(DBL_MAX_EXP+Bias-P))
 				goto ovfl;
 			if (z > Exp_msk1*(DBL_MAX_EXP+Bias-1-P)) {
-				/* set to largest number */
-				/* (Can't trust DBL_MAX) */
 				word0(&rv) = Big0;
 				word1(&rv) = Big1;
 				}
@@ -531,7 +502,6 @@ strtod
 					dval(&rv) *= tinytens[j];
 			if (scale && (j = 2*P + 1 - ((word0(&rv) & Exp_mask)
 						>> Exp_shift)) > 0) {
-				/* scaled rv is denormal; zap j low bits */
 				if (j >= 32) {
 					word1(&rv) = 0;
 					if (j >= 53)
@@ -546,7 +516,6 @@ strtod
 			for(j = 0; e1 > 1; j++, e1 >>= 1)
 				if (e1 & 1)
 					dval(&rv) *= tinytens[j];
-			/* The last multiplication could underflow. */
 			dval(&rv0) = dval(&rv);
 			dval(&rv) *= tinytens[j];
 			if (!dval(&rv)) {
@@ -561,17 +530,12 @@ strtod
 #ifndef Avoid_Underflow
 				word0(&rv) = Tiny0;
 				word1(&rv) = Tiny1;
-				/* The refinement below will clean
-				 * this approximation up.
-				 */
 				}
 #endif
 			}
 		}
 
-	/* Now the hard part -- adjusting rv to the correct value.*/
 
-	/* Put digits into bd: true value = bd * 10^e */
 
 	bd0 = s2b(s0, nd0, nd, y, dplen);
 	if (bd0 == NULL)
@@ -582,7 +546,7 @@ strtod
 		if (bd == NULL)
 			goto ovfl;
 		Bcopy(bd, bd0);
-		bb = d2b(dval(&rv), &bbe, &bbbits);	/* rv = bb * 2^bbe */
+		bb = d2b(dval(&rv), &bbe, &bbbits);
 		if (bb == NULL)
 			goto ovfl;
 		bs = i2b(1);
@@ -610,9 +574,9 @@ strtod
 		Lsb = LSB;
 		Lsb1 = 0;
 		j = bbe - scale;
-		i = j + bbbits - 1;	/* logb(rv) */
+		i = j + bbbits - 1;
 		j = P + 1 - bbbits;
-		if (i < Emin) {	/* denormal */
+		if (i < Emin) {
 			i = Emin - i;
 			j -= i;
 			if (i < 32)
@@ -620,22 +584,22 @@ strtod
 			else
 				Lsb1 = Lsb << (i-32);
 			}
-#else /*Avoid_Underflow*/
+#else
 #ifdef Sudden_Underflow
 #ifdef IBM
 		j = 1 + 4*P - 3 - bbbits + ((bbe + bbbits - 1) & 3);
 #else
 		j = P + 1 - bbbits;
 #endif
-#else /*Sudden_Underflow*/
+#else
 		j = bbe;
-		i = j + bbbits - 1;	/* logb(&rv) */
-		if (i < Emin)	/* denormal */
+		i = j + bbbits - 1;
+		if (i < Emin)
 			j += P - Emin;
 		else
 			j = P + 1 - bbbits;
-#endif /*Sudden_Underflow*/
-#endif /*Avoid_Underflow*/
+#endif
+#endif
 		bb2 += j;
 		bd2 += j;
 #ifdef Avoid_Underflow
@@ -688,9 +652,7 @@ strtod
 #ifdef Honor_FLT_ROUNDS
 		if (Rounding != 1) {
 			if (i < 0) {
-				/* Error is less than an ulp */
 				if (!delta->x[0] && delta->wds <= 1) {
-					/* exact */
 #ifdef SET_INEXACT
 					inexact = 0;
 #endif
@@ -734,8 +696,8 @@ strtod
 						word0(&rv) -= P*Exp_msk1;
 						}
 					else
-#endif /*Sudden_Underflow*/
-#endif /*Avoid_Underflow*/
+#endif
+#endif
 					dval(&rv) += adj.d*ulp(&rv);
 					}
 				break;
@@ -744,7 +706,6 @@ strtod
 			if (adj.d < 1.)
 				dval(&adj) = 1.;
 			if (adj.d <= 0x7ffffffe) {
-				/* dval(&adj) = Rounding ? ceil(&adj) : floor(&adj); */
 				y = adj.d;
 				if (y != adj.d) {
 					if (!((Rounding>>1) ^ dsign))
@@ -767,8 +728,8 @@ strtod
 				word0(&rv) -= P*Exp_msk1;
 				goto cont;
 				}
-#endif /*Sudden_Underflow*/
-#endif /*Avoid_Underflow*/
+#endif
+#endif
 			dval(&adj) *= ulp(&rv);
 			if (dsign) {
 				if (word0(&rv) == Big0 && word1(&rv) == Big1)
@@ -779,12 +740,9 @@ strtod
 				dval(&rv) -= adj.d;
 			goto cont;
 			}
-#endif /*Honor_FLT_ROUNDS*/
+#endif
 
 		if (i < 0) {
-			/* Error is less than half an ulp -- check for
-			 * special case of mantissa a power of two.
-			 */
 			if (dsign || word1(&rv) || word0(&rv) & Bndry_mask
 #ifdef IEEE_Arith
 #ifdef Avoid_Underflow
@@ -801,7 +759,6 @@ strtod
 				break;
 				}
 			if (!delta->x[0] && delta->wds <= 1) {
-				/* exact result */
 #ifdef SET_INEXACT
 				inexact = 0;
 #endif
@@ -815,7 +772,6 @@ strtod
 			break;
 			}
 		if (i == 0) {
-			/* exactly half-way between */
 			if (dsign) {
 				if ((word0(&rv) & Bndry_mask1) == Bndry_mask1
 				 &&  word1(&rv) == (
@@ -824,7 +780,6 @@ strtod
 		? (0xffffffff & (0xffffffff << (2*P+1-(y>>Exp_shift)))) :
 #endif
 						   0xffffffff)) {
-					/*boundary case -- increment exponent*/
 					if (word0(&rv) == Big0 && word1(&rv) == Big1)
 						goto ovfl;
 					word0(&rv) = (word0(&rv) & Exp_mask)
@@ -842,8 +797,7 @@ strtod
 				}
 			else if (!(word0(&rv) & Bndry_mask) && !word1(&rv)) {
  drop_down:
-				/* boundary case -- decrement exponent */
-#ifdef Sudden_Underflow /*{{*/
+#ifdef Sudden_Underflow
 				L = word0(&rv) & Exp_mask;
 #ifdef IBM
 				if (L <  Exp_msk1)
@@ -852,26 +806,23 @@ strtod
 				if (L <= (scale ? (2*P+1)*Exp_msk1 : Exp_msk1))
 #else
 				if (L <= Exp_msk1)
-#endif /*Avoid_Underflow*/
-#endif /*IBM*/
+#endif
+#endif
 					goto undfl;
 				L -= Exp_msk1;
-#else /*Sudden_Underflow}{*/
+#else
 #ifdef Avoid_Underflow
 				if (scale) {
 					L = word0(&rv) & Exp_mask;
 					if (L <= (2*P+1)*Exp_msk1) {
 						if (L > (P+2)*Exp_msk1)
-							/* round even ==> */
-							/* accept rv */
 							break;
-						/* rv = smallest denormal */
 						goto undfl;
 						}
 					}
-#endif /*Avoid_Underflow*/
+#endif
 				L = (word0(&rv) & Exp_mask) - Exp_msk1;
-#endif /*Sudden_Underflow}}*/
+#endif
 				word0(&rv) = L | Bndry_mask1;
 				word1(&rv) = 0xffffffff;
 #ifdef IBM
@@ -929,8 +880,6 @@ strtod
 				dval(&aadj1) = -1.;
 				}
 			else {
-				/* special case -- power of FLT_RADIX to be */
-				/* rounded down... */
 
 				if (aadj < 2./FLT_RADIX)
 					aadj = 1./FLT_RADIX;
@@ -944,21 +893,20 @@ strtod
 			dval(&aadj1) = dsign ? aadj : -aadj;
 #ifdef Check_FLT_ROUNDS
 			switch(Rounding) {
-				case 2: /* towards +infinity */
+				case 2:
 					dval(&aadj1) -= 0.5;
 					break;
-				case 0: /* towards 0 */
-				case 3: /* towards -infinity */
+				case 0:
+				case 3:
 					dval(&aadj1) += 0.5;
 				}
 #else
 			if (Flt_Rounds == 0)
 				dval(&aadj1) += 0.5;
-#endif /*Check_FLT_ROUNDS*/
+#endif
 			}
 		y = word0(&rv) & Exp_mask;
 
-		/* Check for overflow */
 
 		if (y == Exp_msk1*(DBL_MAX_EXP+Bias-1)) {
 			dval(&rv0) = dval(&rv);
@@ -1016,14 +964,7 @@ strtod
 				dval(&adj) = dval(&aadj1) * ulp(&rv);
 				dval(&rv) += dval(&adj);
 				}
-#else /*Sudden_Underflow*/
-			/* Compute dval(&adj) so that the IEEE rounding rules will
-			 * correctly round rv + dval(&adj) in some half-way cases.
-			 * If rv * ulp(&rv) is denormalized (i.e.,
-			 * y <= (P-1)*Exp_msk1), we must adjust aadj to avoid
-			 * trouble from bits lost to denormalization;
-			 * example: 1.2e-307 .
-			 */
+#else
 			if (y <= (P-1)*Exp_msk1 && aadj > 1.) {
 				dval(&aadj1) = (double)(int)(aadj + 0.5);
 				if (!dsign)
@@ -1031,8 +972,8 @@ strtod
 				}
 			dval(&adj) = dval(&aadj1) * ulp(&rv);
 			dval(&rv) += adj;
-#endif /*Sudden_Underflow*/
-#endif /*Avoid_Underflow*/
+#endif
+#endif
 			}
 		z = word0(&rv) & Exp_mask;
 #ifndef SET_INEXACT
@@ -1040,10 +981,8 @@ strtod
 		if (!scale)
 #endif
 		if (y == z) {
-			/* Can we stop now? */
 			L = (Long)aadj;
 			aadj -= L;
-			/* The tolerances below are conservative. */
 			if (dsign || word1(&rv) || word0(&rv) & Bndry_mask) {
 				if (aadj < .4999999 || aadj > .5000001)
 					break;
@@ -1080,7 +1019,6 @@ strtod
 		word1(&rv0) = 0;
 		dval(&rv) *= dval(&rv0);
 #ifndef NO_ERRNO
-		/* try to avoid the bug of testing an 8087 register value */
 #ifdef IEEE_Arith
 		if (!(word0(&rv) & Exp_mask))
 #else
@@ -1089,10 +1027,9 @@ strtod
 			errno = ERANGE;
 #endif
 		}
-#endif /* Avoid_Underflow */
+#endif
 #ifdef SET_INEXACT
 	if (inexact && !(word0(&rv) & Exp_mask)) {
-		/* set underflow bit */
 		dval(&rv0) = 1e-300;
 		dval(&rv0) *= dval(&rv0);
 		}

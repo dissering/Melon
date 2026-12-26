@@ -1,4 +1,3 @@
-/*	$OpenBSD: arc4random_linux.h,v 1.7 2014/07/20 20:51:13 bcook Exp $	*/
 
 /*
  * Copyright (c) 1996, David Mazieres <dm@uun.org>
@@ -18,9 +17,6 @@
  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
  */
 
-/*
- * Stub functions for portability.
- */
 
 #include <errno.h>
 #include <pthread.h>
@@ -30,11 +26,7 @@
 
 #include <async_safe/log.h>
 
-// Android gets these from "thread_private.h".
 #include "thread_private.h"
-//static pthread_mutex_t arc4random_mtx = PTHREAD_MUTEX_INITIALIZER;
-//#define _ARC4_LOCK()   pthread_mutex_lock(&arc4random_mtx)
-//#define _ARC4_UNLOCK() pthread_mutex_unlock(&arc4random_mtx)
 
 #ifdef __GLIBC__
 extern void *__dso_handle;
@@ -67,8 +59,6 @@ _rs_forkdetect(void)
 static inline int
 _rs_allocate(struct _rs **rsp, struct _rsx **rsxp)
 {
-	// OpenBSD's arc4random_linux.h allocates two separate mappings, but for
-	// themselves they just allocate both structs into one mapping like this.
 	struct {
 		struct _rs rs;
 		struct _rsx rsx;

@@ -29,7 +29,7 @@ inline Status PlatformError(std::string message) {
   return Status::Error(StatusCode::kPlatformError, std::move(message));
 }
 
-}  // namespace runtime
-}  // namespace melon
+}
+}
 
-#endif  // MELON_RUNTIME_STATUS_FACTORIES_H_
+#endif

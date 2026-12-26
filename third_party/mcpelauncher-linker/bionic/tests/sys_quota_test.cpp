@@ -19,15 +19,11 @@
 #include <gtest/gtest.h>
 
 TEST(sys_quota, quotactl_dqblk) {
-  // We don't even have kernels with CONFIG_QUOTA enabled right now.
-  // This just tests that we can compile reasonable code.
   dqblk current;
   quotactl(QCMD(Q_GETQUOTA, USRQUOTA), "/", getuid(), reinterpret_cast<char*>(&current));
 }
 
 TEST(sys_quota, quotactl_dqinfo) {
-  // We don't even have kernels with CONFIG_QUOTA enabled right now.
-  // This just tests that we can compile reasonable code.
   dqinfo current;
   quotactl(QCMD(Q_GETINFO, USRQUOTA), "/", 0, reinterpret_cast<char*>(&current));
 }
