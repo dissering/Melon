@@ -663,8 +663,11 @@ MelonGate RequireMelonThatCanJoin(
 std::string OpenLauncher(const melon::runtime::ProcessEnvironment& environment,
                          bool settings_page,
                          const std::vector<std::string>& game_arguments) {
+  const melon::runtime::RuntimePaths paths =
+      melon::runtime::RuntimePaths::FromEnvironment(environment);
   setenv(melon::runtime::kInstanceLockVariable,
-         melon::runtime::CurrentUserInstanceLockPath().c_str(), 1);
+         melon::runtime::DefaultInstanceLockPath(environment, paths).c_str(),
+         1);
   if (melon::runtime::CanRestartFromSettings(environment)) {
     setenv(melon::runtime::kRestartProgramVariable,
            melon::runtime::CurrentExecutableIdentityPath().c_str(), 1);
@@ -694,11 +697,10 @@ void RunLauncher(const melon::runtime::CommandLineOptions& options, int argc,
   gate.skip_requested =
       environment.GetOr(melon::launcher::kSkipLauncherVariable, "0") == "1";
   if (!melon::launcher::ShouldShowLauncher(gate)) return;
+  const melon::runtime::RuntimePaths paths =
+      melon::runtime::RuntimePaths::FromEnvironment(environment);
   const melon::runtime::RuntimeConfigLoadResult saved =
-      melon::runtime::LoadRuntimeConfig(
-          environment,
-          melon::runtime::RuntimePaths::FromEnvironment(environment)
-              .config_file());
+      melon::runtime::LoadRuntimeConfig(environment, paths.config_file());
   if (!saved || (saved.config.headless() &&
                  options.window_mode !=
                      melon::runtime::WindowMode::kWindowed)) {
@@ -707,7 +709,7 @@ void RunLauncher(const melon::runtime::CommandLineOptions& options, int argc,
   gate.open_game_directly = saved.config.open_game_directly();
   if (!melon::launcher::ShouldShowLauncher(gate)) return;
   if (melon::runtime::FindRunningInstance(
-          melon::runtime::CurrentUserInstanceLockPath())
+          melon::runtime::DefaultInstanceLockPath(environment, paths))
           .running) {
     return;
   }
@@ -876,6 +878,8 @@ int main(int argc, char* argv[]) {
         for (int n = 2; n < 100; ++n) {
           const std::filesystem::path base =
               paths.state_root() / "instances" / std::to_string(n);
+          std::error_code exists_error;
+          if (std::filesystem::exists(base, exists_error)) continue;
           const std::filesystem::path child_data_root = base / "data" / "melon";
           std::error_code mkdir_error;
           std::filesystem::create_directories(child_data_root, mkdir_error);

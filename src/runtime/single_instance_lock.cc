@@ -120,6 +120,15 @@ std::filesystem::path CurrentUserInstanceLockPath() {
   return CurrentUserLockPath();
 }
 
+std::filesystem::path DefaultInstanceLockPath(const Environment& environment,
+                                               const RuntimePaths& paths) {
+  if (environment.HasNonEmpty("FLATPAK_ID") ||
+      access("/.flatpak-info", F_OK) == 0) {
+    return paths.data_root() / "instance.lock";
+  }
+  return CurrentUserLockPath();
+}
+
 std::filesystem::path CurrentExecutableIdentityPath() {
   return ExecutableIdentityPath();
 }
@@ -210,7 +219,15 @@ SingleInstanceLock SingleInstanceLock::AcquireForLaunch(
   }
   const std::optional<std::string> canary =
       environment.Get("MELON_ISOLATED_CANARY");
-  if (!canary.has_value() || canary->empty() || *canary == "0") {
+  const bool isolated =
+      canary.has_value() && !canary->empty() && *canary != "0";
+  if (!isolated) {
+    if (environment.HasNonEmpty("FLATPAK_ID") ||
+        access("/.flatpak-info", F_OK) == 0) {
+      std::error_code create_error;
+      std::filesystem::create_directories(paths.data_root(), create_error);
+      return Acquire(paths.data_root() / "instance.lock");
+    }
     return AcquireForCurrentUser();
   }
   const auto reject = [](std::string error) {

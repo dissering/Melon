@@ -2,6 +2,7 @@
 
 #include <fcntl.h>
 #include <signal.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <sys/sysmacros.h>
@@ -37,6 +38,21 @@ std::string ReadProcFile(const std::string& path, bool* read) {
 }
 
 std::string ReadProcLocks() { return ReadProcFile("/proc/locks", nullptr); }
+
+bool LockIsHeld(const std::filesystem::path& lock_file) {
+  const int descriptor =
+      open(lock_file.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+  if (descriptor < 0) {
+    return false;
+  }
+  const bool held =
+      flock(descriptor, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK;
+  if (!held) {
+    (void)flock(descriptor, LOCK_UN);
+  }
+  close(descriptor);
+  return held;
+}
 
 void ReportStartError(int pipe, int error_number) {
   while (write(pipe, &error_number, sizeof(error_number)) < 0 &&
@@ -149,6 +165,9 @@ RunningInstance FindRunningInstance(const std::filesystem::path& lock_file) {
   const std::optional<pid_t> holder =
       FindFlockHolder(ReadProcLocks(), status.st_dev, status.st_ino);
   if (!holder.has_value()) {
+    if (LockIsHeld(lock_file)) {
+      return {true, 0};
+    }
     return {};
   }
   return {true, *holder};

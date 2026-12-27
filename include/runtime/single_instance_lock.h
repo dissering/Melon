@@ -15,6 +15,9 @@ std::string CurrentExecutableInstanceKey();
 
 std::filesystem::path CurrentUserInstanceLockPath();
 
+std::filesystem::path DefaultInstanceLockPath(const Environment& environment,
+                                               const RuntimePaths& paths);
+
 std::filesystem::path CurrentExecutableIdentityPath();
 
 inline constexpr std::string_view kMelonInstanceShown = "shown";

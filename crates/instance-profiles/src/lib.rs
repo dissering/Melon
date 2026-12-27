@@ -2,12 +2,22 @@
 use serde_json::{json, Value};
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
-use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
+use std::os::unix::io::AsRawFd as _;
 use std::path::{Path, PathBuf};
 
 const MAX_COOKIE_BYTES: u64 = 1024 * 1024;
 const MAX_INSTANCES: usize = 16;
 const SELECTED_FILE_NAME: &str = "launcher-selected-instance";
+const LOCK_EX: i32 = 2;
+const LOCK_NB: i32 = 4;
+const LOCK_UN: i32 = 8;
+const O_CLOEXEC: i32 = 0o2000000;
+const O_NOFOLLOW: i32 = 0o400000;
+
+extern "C" {
+    fn flock(fd: i32, operation: i32) -> i32;
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CookieIdentity {
@@ -207,6 +217,22 @@ pub fn auth_dir_identity(auth_dir: &Path) -> Option<CookieIdentity> {
 }
 
 
+fn lock_is_held(path: &Path) -> bool {
+    let Ok(file) = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(O_CLOEXEC | O_NOFOLLOW)
+        .open(path)
+    else {
+        return false;
+    };
+    let fd = file.as_raw_fd();
+    if unsafe { flock(fd, LOCK_EX | LOCK_NB) } == 0 {
+        unsafe { flock(fd, LOCK_UN) };
+        return false;
+    }
+    std::io::Error::last_os_error().kind() == std::io::ErrorKind::WouldBlock
+}
+
 pub fn flock_holder(path: &Path) -> Option<i64> {
     let metadata = std::fs::metadata(path).ok()?;
     if !metadata.is_file() {
@@ -242,6 +268,9 @@ pub fn flock_holder(path: &Path) -> Option<i64> {
         if maj == major && min == minor && ino == inode {
             return Some(pid);
         }
+    }
+    if lock_is_held(path) {
+        return Some(0);
     }
     None
 }
@@ -613,9 +642,7 @@ pub fn prepare_instance(
         for n in 2..100 {
             let candidate = n.to_string();
             let record = instances_dir.join(&candidate);
-            if pid_file_running(&record).is_some()
-                || flock_holder(&record.join("data/melon/instance.lock")).is_some()
-            {
+            if std::fs::symlink_metadata(&record).is_ok() {
                 continue;
             }
             picked = Some(candidate);
@@ -625,7 +652,7 @@ pub fn prepare_instance(
             Some(name) => name,
             None => {
                 return Err(
-                    "no free instance slot (instances 2 to 99 are all running)"
+                    "no free instance slot (instances 2 to 99 are all used)"
                         .to_string(),
                 )
             }
@@ -976,9 +1003,12 @@ mod tests {
         );
         std::fs::remove_file(record.join("pid")).unwrap();
         let again = prepare_instance(&state_root, &data_root, &config_root, "").unwrap();
-        assert_eq!(again["name"], "2");
-        assert_eq!(again["username"], "ownacct");
-        assert_eq!(again["user_id"], "300");
+        assert_eq!(again["name"], "4");
+        assert_eq!(again["signed_in"], false);
+        assert_eq!(again["username"], "");
+        let kept_identity = auth_dir_identity(&record.join("data/melon/auth")).unwrap();
+        assert_eq!(kept_identity.username, "ownacct");
+        assert_eq!(kept_identity.user_id, "300");
         let default_identity = auth_dir_identity(&data_root.join("auth")).unwrap();
         assert_eq!(default_identity.username, "mainacct");
         let _ = std::fs::remove_dir_all(&root);
@@ -1055,6 +1085,25 @@ mod tests {
         std::fs::write(record.join("pid"), format!("{}\n", std::process::id())).unwrap();
         let error = prepare_instance(&state_root, &root.join("data"), &root.join("config"), "alt").unwrap_err();
         assert_eq!(error, "instance \"alt\" is already running");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn lock_probe_detects_held_lock_across_file_descriptions() {
+        let root = temp_root("lockprobe");
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("instance.lock");
+        std::fs::write(&path, b"").unwrap();
+        assert!(!lock_is_held(&path));
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&path)
+            .unwrap();
+        assert_eq!(unsafe { flock(held.as_raw_fd(), LOCK_EX | LOCK_NB) }, 0);
+        assert!(lock_is_held(&path));
+        drop(held);
+        assert!(!lock_is_held(&path));
         let _ = std::fs::remove_dir_all(&root);
     }
 }
