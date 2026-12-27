@@ -508,7 +508,7 @@ mod tests {
         assert_eq!(verify_ed25519(b"x", &sig, &pem).unwrap_err(), "the release signature does not match");
         assert_eq!(verify_ed25519(b"", &sig[..63], &pem).unwrap_err(), "the release signature is not 64 bytes");
         assert_eq!(verify_ed25519(b"", &sig, "not a pem").unwrap_err(), "the release key is not an Ed25519 key");
-        let shipped = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAgTLCAxzYV36bH7svzc0ui2xpHh7f11OiaJfMKlbZkuw=\n-----END PUBLIC KEY-----\n";
+        let shipped = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAzIaidnri/uXMHpMgJn2cYfebMR+jFEkKqjrj/mS8/vY=\n-----END PUBLIC KEY-----\n";
         assert!(ed25519_key_from_pem(shipped).is_some());
         assert_eq!(verify_ed25519(b"melon v0.8.0\n", &sig, shipped).unwrap_err(), "the release signature does not match");
     }
