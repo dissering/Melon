@@ -1,8 +1,10 @@
 #include "runtime/roblox_game_session_native_adapter.h"
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <thread>
 #include <utility>
 
 #include "runtime/owned_pthread.h"
@@ -557,12 +559,28 @@ Status RobloxGameSessionNativeAdapter::InvokeWithMainThreadPump(
     return PlatformError(std::string("could not start ") + operation_name +
                          " lifecycle worker: " + std::to_string(start_result));
   }
+  std::atomic<bool> finished{false};
+  std::thread watchdog([&finished, operation_name]() {
+    constexpr int kStepMs = 25;
+    for (int waited = 0; waited < kGuestLifecycleTimeoutMs; waited += kStepMs) {
+      if (finished.load(std::memory_order_acquire)) return;
+      std::this_thread::sleep_for(std::chrono::milliseconds(kStepMs));
+    }
+    if (finished.load(std::memory_order_acquire)) return;
+    std::fprintf(stderr,
+                 "[FATAL] %s did not finish after %d ms; terminating instead "
+                 "of hanging with live guest workers\n",
+                 operation_name, kGuestLifecycleTimeoutMs);
+    std::fflush(stderr);
+    std::_Exit(EXIT_FAILURE);
+  });
   std::fprintf(stderr,
                "  [game-session] %s dispatched; pumping main-thread "
                "messages\n",
                operation_name);
   const OwnedPthreadWaitResult wait = worker.WaitFor(
       kGuestLifecycleTimeoutMs, 1, &PumpGuestMainThread, &context);
+  finished.store(true, std::memory_order_release);
   if (!wait.joined()) {
     std::fprintf(stderr,
                  "[FATAL] %s did not finish after %d ms; terminating instead "
@@ -571,6 +589,7 @@ Status RobloxGameSessionNativeAdapter::InvokeWithMainThreadPump(
     std::fflush(stderr);
     std::_Exit(EXIT_FAILURE);
   }
+  watchdog.join();
   std::fprintf(stderr,
                "  [game-session] %s returned after %llu main-thread pumps\n",
                operation_name,
