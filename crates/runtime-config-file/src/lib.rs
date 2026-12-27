@@ -354,6 +354,7 @@ const SUPPORTED_KEYS: &[&str] = &[
     "graphics.render_height",
     "graphics.texture_compression",
     "graphics.smooth_texture_loading",
+    "graphics.quality_level",
     "assets.overlay",
     "assets.texture_overrides",
     "graphics.present_mode",
@@ -1349,8 +1350,11 @@ mod tests {
         assert!(env.get("MELON_ETC2_ENCODE_BUDGET").is_none());
         let (_, err) = validate_and_map(&vm(&[("version", "2")]));
         assert_eq!(err, "unsupported runtime configuration version: 2");
-        let (_, err) = validate_and_map(&vm(&[("graphics.quality_level", "7")]));
-        assert_eq!(err, "unknown runtime configuration key: graphics.quality_level");
+        let (env, err) = validate_and_map(&vm(&[("graphics.quality_level", "7")]));
+        assert!(err.is_empty(), "{err}");
+        assert_eq!(env["MELON_QUALITY_LEVEL"], "7");
+        let (_, err) = validate_and_map(&vm(&[("graphics.quality_level", "22")]));
+        assert_eq!(err, "graphics.quality_level must be from 0 to 21");
     }
 
     #[test]
