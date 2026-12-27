@@ -894,6 +894,11 @@ int main(int argc, char* argv[]) {
           auto probe = melon::runtime::SingleInstanceLock::Acquire(
               child_data_root / "instance.lock");
           if (!probe.acquired()) continue;
+          for (const char* name : {"MELON_CONFIG_ROOT", "MELON_DATA_ROOT",
+                                     "MELON_STATE_ROOT", "MELON_CACHE_ROOT",
+                                     "MELON_AUTH_ROOT"}) {
+            unsetenv(name);
+          }
           setenv("MELON_MULTI_INSTANCE", "1", 1);
           setenv("XDG_CONFIG_HOME", (base / "config").c_str(), 1);
           setenv("XDG_DATA_HOME", (base / "data").c_str(), 1);

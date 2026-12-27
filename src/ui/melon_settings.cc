@@ -3106,16 +3106,25 @@ void SetLaunchEnvironment(std::vector<std::string>* environment,
   if (!value.empty()) environment->push_back(prefix + value);
 }
 
-void ApplyInstanceEnvironment(const melon::runtime::InstanceProfile& instance,
+void ApplyInstanceEnvironment(const SettingsWindow* window,
+                               const melon::runtime::InstanceProfile& instance,
                                std::vector<std::string>* environment) {
   for (const char* name : {"MELON_MULTI_INSTANCE", "MELON_CONFIG_ROOT",
                             "MELON_DATA_ROOT", "MELON_STATE_ROOT",
-                            "MELON_CACHE_ROOT", "MELON_AUTH_ROOT",
-                            "XDG_CONFIG_HOME", "XDG_DATA_HOME",
-                            "XDG_STATE_HOME"}) {
+                            "MELON_CACHE_ROOT", "MELON_AUTH_ROOT"}) {
     SetLaunchEnvironment(environment, name, "");
   }
-  if (instance.is_default || instance.record_dir.empty()) return;
+  if (instance.is_default || instance.record_dir.empty()) {
+    SetLaunchEnvironment(environment, "MELON_CONFIG_ROOT",
+                          window->config_root.string());
+    SetLaunchEnvironment(environment, "MELON_DATA_ROOT",
+                          window->data_root.string());
+    SetLaunchEnvironment(environment, "MELON_STATE_ROOT",
+                          window->state_root.string());
+    SetLaunchEnvironment(environment, "MELON_CACHE_ROOT",
+                          window->cache_root.string());
+    return;
+  }
   const std::filesystem::path record = instance.record_dir;
   SetLaunchEnvironment(environment, "MELON_MULTI_INSTANCE", "1");
   SetLaunchEnvironment(environment, "XDG_CONFIG_HOME",
@@ -3176,7 +3185,7 @@ bool StartMelon(SettingsWindow* window, const std::string& link, bool vr,
   if (const std::string token = ActivationToken(); !token.empty()) {
     play.environment.push_back("XDG_ACTIVATION_TOKEN=" + token);
   }
-  ApplyInstanceEnvironment(instance, &play.environment);
+  ApplyInstanceEnvironment(window, instance, &play.environment);
   std::string error;
   if (!melon::runtime::StartDetached(
           window->play_program, &error,
