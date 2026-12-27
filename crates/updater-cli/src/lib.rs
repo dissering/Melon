@@ -40,7 +40,6 @@ pub struct UpdateRequest {
     pub startup_preflight: bool,
     pub install_waiting: bool,
     pub check_latest: bool,
-    pub run_canary: bool,
     pub download_only: bool,
     pub force_run_latest: bool,
     pub target_version_name: String,
@@ -284,7 +283,7 @@ const USAGE: &str = "\
 Usage: melon_updater COMMAND [OPTIONS]
 
 Commands:
-  update [--startup-preflight [--install-waiting]] [--no-latest-check] [--skip-canary] [--download-only]
+  update [--startup-preflight [--install-waiting]] [--no-latest-check] [--download-only]
          [--target-version NAME --target-version-code CODE]
   check-latest
   verify-current
@@ -590,7 +589,6 @@ pub fn run_cli(args: &[String], ops: &dyn Ops) -> (i32, String, String) {
     }
     let mut request = UpdateRequest {
         check_latest: true,
-        run_canary: true,
         canary_graphics_backend: 0,
         progress_fd: progress_descriptor(),
         ..Default::default()
@@ -614,7 +612,6 @@ pub fn run_cli(args: &[String], ops: &dyn Ops) -> (i32, String, String) {
             "--install-waiting" => request.install_waiting = true,
             "--no-latest-check" => request.check_latest = false,
             "--download-only" => request.download_only = true,
-            "--skip-canary" => request.run_canary = false,
             "--force-run-latest" => request.force_run_latest = true,
             "--target-version" => {
                 index += 1;
@@ -659,11 +656,10 @@ pub fn run_cli(args: &[String], ops: &dyn Ops) -> (i32, String, String) {
         && (request.startup_preflight
             || request.download_only
             || !request.check_latest
-            || !request.run_canary
             || request.target_version_code != 0)
     {
         out.stderr.push_str(
-            "[native-updater] --force-run-latest cannot be combined with --startup-preflight, --download-only, --no-latest-check, --skip-canary, or --target-version\n",
+            "[native-updater] --force-run-latest cannot be combined with --startup-preflight, --download-only, --no-latest-check, or --target-version\n",
         );
         out.code = 2;
         return (out.code, out.stdout, out.stderr);
@@ -1004,7 +1000,6 @@ impl Ops for CallbackOps {
                     "startup_preflight": request.startup_preflight,
                     "install_waiting": request.install_waiting,
                     "check_latest": request.check_latest,
-                    "run_canary": request.run_canary,
                     "download_only": request.download_only,
                     "force_run_latest": request.force_run_latest,
                     "target_version_name": request.target_version_name,
@@ -1433,7 +1428,7 @@ mod tests {
         let (code, _, stderr) = run(&["update", "--bogus"], &ops);
         assert_eq!(code, 2);
         assert!(stderr.contains("unknown option: --bogus"));
-        let (code, _, stderr) = run(&["update", "--force-run-latest", "--skip-canary"], &ops);
+        let (code, _, stderr) = run(&["update", "--force-run-latest", "--download-only"], &ops);
         assert_eq!(code, 2);
         assert!(stderr.contains("--force-run-latest cannot be combined"));
         std::env::set_var("MELON_GRAPHICS_BACKEND", "bogus-backend");

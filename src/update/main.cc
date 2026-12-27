@@ -243,7 +243,6 @@ extern "C" char* CliOpTrampoline(const char* op, const char* input_json,
         request_json.value("startup_preflight", false);
     request.install_waiting = request_json.value("install_waiting", false);
     request.check_latest = request_json.value("check_latest", true);
-    request.run_canary = request_json.value("run_canary", true);
     request.download_only = request_json.value("download_only", false);
     request.force_run_latest =
         request_json.value("force_run_latest", false);

@@ -885,7 +885,6 @@ PayloadStoreResult PromoteCandidate(const UpdatePaths& paths,
                                     TestLaunch* test) {
   PromoteOpsCtx ctx{&request, store};
   const nlohmann::json input = {
-      {"run_canary", request.run_canary},
       {"exact_supported", candidate.exact_supported},
       {"compatibility_manifest", paths.compatibility_manifest.string()},
       {"compatibility", candidate.compatibility.string()},
@@ -1450,7 +1449,6 @@ UpdateResult RunUpdate(const UpdatePaths& paths, const UpdateRequest& request,
       {"startup_preflight", request.startup_preflight},
       {"install_waiting", request.install_waiting},
       {"check_latest", request.check_latest},
-      {"run_canary", request.run_canary},
       {"download_only", request.download_only},
       {"force_run_latest", request.force_run_latest},
       {"target_version",

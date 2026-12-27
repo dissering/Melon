@@ -29,7 +29,6 @@ struct UpdateRequest {
   bool startup_preflight = false;
   bool install_waiting = false;
   bool check_latest = true;
-  bool run_canary = true;
   bool download_only = false;
   bool force_run_latest = false;
   std::string target_version_name;

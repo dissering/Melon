@@ -3805,8 +3805,8 @@ pub struct PromoteOutcome {
 #[allow(clippy::too_many_arguments)]
 pub fn promote_candidate(
     input: &serde_json::Value,
-    canary: Option<CanaryFn>,
-    canary_ctx: *mut std::ffi::c_void,
+    _canary: Option<CanaryFn>,
+    _canary_ctx: *mut std::ffi::c_void,
     promote: Option<PromoteFn>,
     promote_ctx: *mut std::ffi::c_void,
     progress_fn: Option<ProgressFn>,
@@ -3817,78 +3817,8 @@ pub fn promote_candidate(
         .get("exact_supported")
         .and_then(|v| v.as_bool())
         .unwrap_or(false);
-    let run_canary = input.get("run_canary").and_then(|v| v.as_bool()).unwrap_or(false);
     let staged = input.get("staged").cloned().unwrap_or(serde_json::Value::Null);
-    let mut logs: [String; 2] = [String::new(), String::new()];
-    if run_canary {
-        let runs = if exact_supported { 1 } else { 2 };
-        for index in 0..runs {
-            progress(
-                progress_fn,
-                progress_ctx,
-                &if exact_supported {
-                    "Testing Roblox...".to_string()
-                } else {
-                    format!("Testing Roblox ({}/2)...", index + 1)
-                },
-            );
-            let mut options = input.get("canary_options").cloned().unwrap_or(serde_json::json!({}));
-            if let Some(obj) = options.as_object_mut() {
-                obj.insert(
-                    "payload_directory".into(),
-                    serde_json::json!(staged.get("payload_directory").and_then(|v| v.as_str()).unwrap_or("")),
-                );
-                obj.insert(
-                    "compatibility_manifest".into(),
-                    serde_json::json!(if exact_supported {
-                        input.get("compatibility_manifest").and_then(|v| v.as_str()).unwrap_or("")
-                    } else {
-                        input.get("compatibility").and_then(|v| v.as_str()).unwrap_or("")
-                    }),
-                );
-                obj.insert(
-                    "host_abi_profile".into(),
-                    serde_json::json!(input.get("profile").and_then(|v| v.as_str()).unwrap_or("")),
-                );
-            }
-            let canary_result = callback_result(canary, |f| {
-                let cs = CString::new(options.to_string()).unwrap_or_default();
-                unsafe { f(cs.as_ptr(), canary_ctx) }
-            });
-            let canary_ok = canary_result.get("error").and_then(|v| v.as_str()).map(|e| e.is_empty()).unwrap_or(false)
-                && !canary_result.get("log_path").and_then(|v| v.as_str()).unwrap_or("").is_empty()
-                && (canary_result.get("exit_code").and_then(|v| v.as_i64()).unwrap_or(-1) == 0
-                    || canary_result.get("teardown_crash").and_then(|v| v.as_bool()).unwrap_or(false));
-            if !canary_ok {
-                let spawn_error = canary_result.get("spawn_error").and_then(|v| v.as_i64()).unwrap_or(0);
-                outcome.test_failed = spawn_error != 11;
-                let mut problem = format!(
-                    "{}{}",
-                    if outcome.test_failed { "failed its test launch: " } else { "could not be tested: " },
-                    canary_result.get("error").and_then(|v| v.as_str()).unwrap_or("")
-                );
-                let log_path = canary_result.get("log_path").and_then(|v| v.as_str()).unwrap_or("");
-                if !log_path.is_empty() {
-                    problem.push_str(&format!("; log: {log_path}"));
-                }
-                outcome.test_problem = problem;
-                eprint!(
-                    "[native-updater] warning: Roblox {} {}\n",
-                    staged.get("version_name").and_then(|v| v.as_str()).unwrap_or(""),
-                    outcome.test_problem
-                );
-                break;
-            }
-            logs[index] = canary_result
-                .get("log_path")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            if index + 1 == runs {
-                break;
-            }
-        }
-    }
+    let logs: [String; 2] = [String::new(), String::new()];
     progress(progress_fn, progress_ctx, "Installing Roblox...");
     let promoted_json = callback_result(promote, |f| {
         let id_cs = CString::new(staged.get("payload_id").and_then(|v| v.as_str()).unwrap_or("")).unwrap_or_default();
@@ -5010,11 +4940,6 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
     let back_off = (startup_preflight || download_only) && current_valid;
     let mut attempt: usize = 0;
     let mut examined = flow.reference_payload_ids();
-    let backend_name = input
-        .get("canary_backend_name")
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string();
     let backend_code = input
         .get("canary_graphics_backend")
         .and_then(|v| v.as_i64())
@@ -5316,11 +5241,8 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
         }
 
         let mut promoted = StoreResult::default();
-        let mut test_failed = false;
-        let mut test_problem = String::new();
         if candidate_error.is_empty() {
             let promote_input = serde_json::json!({
-                "run_canary": input.get("run_canary").and_then(|v| v.as_bool()).unwrap_or(true),
                 "exact_supported": candidate.exact_supported,
                 "compatibility_manifest": compatibility_manifest,
                 "compatibility": candidate.compatibility,
@@ -5330,16 +5252,6 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
                     "payload_directory": candidate.staged.payload_directory,
                     "version_name": candidate.staged.version_name,
                 },
-                "canary_options": {
-                    "runtime_binary": if input.get("runtime_launcher").and_then(|v| v.as_str()).unwrap_or("").is_empty() {
-                        runtime_binary.as_str()
-                    } else {
-                        input.get("runtime_launcher").and_then(|v| v.as_str()).unwrap_or("")
-                    },
-                    "cache_root": cache_root.display().to_string(),
-                    "state_root": input.get("state_root").and_then(|v| v.as_str()).unwrap_or(""),
-                    "graphics_backend": backend_code,
-                },
             });
             let promoted_json = flow.call_json(ops_fn::<PromoteCandidateCb>(ops.promote_candidate), ops.promote_ctx, |f| {
                 let cs = CString::new(promote_input.to_string()).unwrap_or_default();
@@ -5348,15 +5260,6 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
             promoted = store_result_from(
                 promoted_json.get("promoted").unwrap_or(&serde_json::Value::Null),
             );
-            test_failed = promoted_json
-                .get("test_failed")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false);
-            test_problem = promoted_json
-                .get("test_problem")
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
             if promoted.error.is_empty() && promoted.payload_id.is_empty()
                 || !promoted.error.is_empty()
             {
@@ -5364,13 +5267,8 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
             }
         }
         if candidate_error.is_empty() && promoted.error.is_empty() && !promoted.payload_id.is_empty() {
-            let passed = input.get("run_canary").and_then(|v| v.as_bool()).unwrap_or(true)
-                && test_problem.is_empty();
-            if test_failed {
-                note_rejected(&mut state, &candidate);
-            } else if passed
-                && stored_version(state.get("latest_rejected").unwrap_or(&serde_json::Value::Null)).code
-                    <= promoted.version_code
+            if stored_version(state.get("latest_rejected").unwrap_or(&serde_json::Value::Null)).code
+                <= promoted.version_code
             {
                 state.as_object_mut().map(|m| m.remove("latest_rejected"));
             }
@@ -5379,21 +5277,9 @@ pub fn run_update_flow(input: &serde_json::Value, ops: &RunOps) -> RunUpdateResu
             let label = format!("Roblox {} ({})", promoted.version_name, promoted.version_code);
             result.message = if candidate.exact_supported {
                 format!("installed exact-supported {label}")
-            } else if passed {
-                format!("{label} passed two {backend_name} graphics canaries and is current")
             } else {
-                format!(
-                    "installed {label}{}",
-                    if input.get("run_canary").and_then(|v| v.as_bool()).unwrap_or(true) {
-                        ""
-                    } else {
-                        " without a test launch"
-                    }
-                )
+                format!("installed {label}")
             };
-            if !test_problem.is_empty() {
-                result.message.push_str(&format!("; {test_problem}"));
-            }
             if !blocked.is_empty() {
                 result.message.push_str(&format!("; {blocked}"));
             }
@@ -7974,7 +7860,7 @@ mod tests {
     }
 
     #[test]
-    fn promote_candidate_canary_rules() {
+    fn promote_candidate_never_runs_a_test_launch() {
         let mut ops = FakePromoteOps {
             canary_results: vec![serde_json::json!({"error": "", "log_path": "/logs/a.txt", "spawn_error": 0, "exit_code": 0, "teardown_crash": false})],
             canary_calls: 0, promote_calls: Vec::new(),
@@ -7982,31 +7868,21 @@ mod tests {
         let ctx = &mut ops as *mut FakePromoteOps as *mut std::ffi::c_void;
         let r = promote_candidate(&promote_input(true), Some(fake_canary), ctx, Some(fake_promote), ctx, Some(fake_progress2), ctx);
         assert!(r.error.is_empty(), "{}", r.error);
-        assert_eq!(ops.canary_calls, 1);
-        assert!(ops.promote_calls.iter().any(|c| c.contains("|1|")));
-        let mut ops = FakePromoteOps {
-            canary_results: vec![
-                serde_json::json!({"error": "", "log_path": "/logs/a.txt", "spawn_error": 0, "exit_code": 0, "teardown_crash": false}),
-                serde_json::json!({"error": "spawn busy", "log_path": "", "spawn_error": 11, "exit_code": -1, "teardown_crash": false}),
-            ],
-            canary_calls: 0, promote_calls: Vec::new(),
-        };
-        let ctx = &mut ops as *mut FakePromoteOps as *mut std::ffi::c_void;
-        let r = promote_candidate(&promote_input(false), Some(fake_canary), ctx, Some(fake_promote), ctx, Some(fake_progress2), ctx);
-        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(ops.canary_calls, 0);
         assert!(!r.test_failed);
-        assert_eq!(r.test_problem, "could not be tested: spawn busy");
-        assert_eq!(ops.canary_calls, 2);
+        assert!(r.test_problem.is_empty());
+        assert!(ops.promote_calls.iter().any(|c| c.contains("|1|")));
+        assert!(!ops.promote_calls.iter().any(|c| c.starts_with("P:Testing")));
         let mut ops = FakePromoteOps {
             canary_results: vec![serde_json::json!({"error": "crashed", "log_path": "/logs/x.txt", "spawn_error": 0, "exit_code": 1, "teardown_crash": false})],
             canary_calls: 0, promote_calls: Vec::new(),
         };
         let ctx = &mut ops as *mut FakePromoteOps as *mut std::ffi::c_void;
         let r = promote_candidate(&promote_input(false), Some(fake_canary), ctx, Some(fake_promote), ctx, Some(fake_progress2), ctx);
-        assert!(r.test_failed);
-        assert_eq!(r.test_problem, "failed its test launch: crashed; log: /logs/x.txt");
-        assert_eq!(ops.canary_calls, 1);
-        assert!(r.error.is_empty(), "promotion still happens: {}", r.error);
+        assert!(r.error.is_empty(), "{}", r.error);
+        assert_eq!(ops.canary_calls, 0);
+        assert!(!r.test_failed);
+        assert!(ops.promote_calls.iter().any(|c| c.contains("|0|")));
     }
 
     struct FakeUnsafeOps {
@@ -8437,7 +8313,7 @@ mod tests {
         let r = run_update_flow(&run_input(&dir, &config, &catalog, serde_json::json!({})), &ops);
         assert!(r.error.is_empty(), "{}", r.error);
         assert!(r.changed);
-        assert!(r.message.contains("passed two direct-vulkan graphics canaries"), "{}", r.message);
+        assert!(r.message.contains("installed Roblox 2.8 (8)"), "{}", r.message);
         assert!(fake.saved.iter().any(|s| s["phase"] == "downloading"));
         assert!(fake.saved.iter().any(|s| s["latest_downloaded"]["payload_id"] == pid(8)));
         assert!(fake.calls.iter().any(|c| c.starts_with("promote:")));
@@ -8468,7 +8344,7 @@ mod tests {
         assert!(r.error.is_empty(), "{}", r.error);
         assert!(r.changed);
         assert_eq!(r.payload_id, pid(6));
-        assert!(r.message.contains("Roblox 2.6 (6) passed two direct-vulkan graphics canaries"), "{}", r.message);
+        assert!(r.message.contains("installed Roblox 2.6 (6)"), "{}", r.message);
         assert!(!fake.calls.iter().any(|c| c == "check"), "{:?}", fake.calls);
         assert!(fake.calls.iter().any(|c| c.starts_with("download:") && c.contains("2.6")), "{:?}", fake.calls);
     }
