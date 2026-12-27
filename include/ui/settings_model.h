@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "runtime/roblox_global_settings.h"
 #include "runtime/runtime_config_editor.h"
 #include "runtime/runtime_config_store.h"
 
@@ -59,7 +60,10 @@ struct Setting {
   bool applies_here = false;
   std::string_view confirm_off_title = {};
   std::string_view confirm_off_body = {};
+  std::string_view roblox_type = {};
 };
+
+bool IsRobloxSettingKey(std::string_view key);
 
 struct SettingsGroup {
   std::string_view title;
@@ -122,9 +126,12 @@ std::string FrameRateSettingValue(const Setting& setting,
 
 class SettingsDocument {
  public:
-  explicit SettingsDocument(std::filesystem::path config_file);
+  explicit SettingsDocument(std::filesystem::path config_file,
+                             std::filesystem::path android_data_root = {});
 
   bool Load(std::string* error);
+
+  const std::string& roblox_error() const { return roblox_error_; }
 
   std::string Value(std::string_view key) const;
 
@@ -143,11 +150,16 @@ class SettingsDocument {
 
   bool Reset(const Setting& setting, std::string* error);
 
-  bool CanUndo() const { return undo_.has_value(); }
+  bool CanUndo() const {
+    return undo_.has_value() || roblox_undo_.has_value();
+  }
 
   bool Undo(std::string* error);
 
-  void ForgetUndo() { undo_.reset(); }
+  void ForgetUndo() {
+    undo_.reset();
+    roblox_undo_.reset();
+  }
 
   std::size_t saved_changes() const { return saved_changes_; }
 
@@ -157,15 +169,21 @@ class SettingsDocument {
   runtime::RuntimeConfigEdit Edit(std::string_view key, std::string_view value,
                                   bool empty_unsets) const;
   bool Save(runtime::RuntimeConfigEdit edit, std::string* error);
+  bool SaveRoblox(std::string_view key, std::string_view value,
+                   std::string* error);
   std::string DefaultValue(const Setting& setting) const;
   bool IsSwitchedOn(std::string_view key) const;
 
   void Replace(std::string text);
 
   std::filesystem::path config_file_;
+  std::filesystem::path android_data_root_;
   std::string text_;
   mutable std::map<std::string, runtime::RuntimeConfigValue, std::less<>>
       values_;
+  runtime::RobloxGlobalSettings roblox_settings_;
+  std::string roblox_error_;
+  std::optional<std::vector<runtime::RobloxGlobalSettingUpdate>> roblox_undo_;
   std::optional<std::string> undo_;
   std::size_t saved_changes_ = 0;
 };

@@ -4,13 +4,16 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <iostream>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <set>
 #include <system_error>
+#include <vector>
 
 #include "runtime/device_profile.h"
 #include "runtime/frame_rate_policy.h"
+#include "runtime/roblox_global_settings.h"
 #include "runtime/runtime_config.h"
 #include "runtime/runtime_config_bootstrap.h"
 #include "runtime/runtime_config_editor.h"
@@ -19,7 +22,50 @@
 
 namespace melon {
 namespace ui {
+
 namespace {
+
+constexpr std::string_view kRobloxKeyPrefix = "roblox.";
+
+Setting RobloxToggle(std::string_view key, std::string_view title,
+                       std::string_view subtitle, std::string_view fallback) {
+  Setting setting;
+  setting.key = key;
+  setting.title = title;
+  setting.subtitle = subtitle;
+  setting.kind = SettingKind::kToggle;
+  setting.default_value = fallback;
+  setting.roblox_type = "bool";
+  return setting;
+}
+
+Setting RobloxText(std::string_view key, std::string_view title,
+                     std::string_view subtitle, std::string_view fallback,
+                     std::string_view roblox_type) {
+  Setting setting;
+  setting.key = key;
+  setting.title = title;
+  setting.subtitle = subtitle;
+  setting.kind = SettingKind::kText;
+  setting.default_value = fallback;
+  setting.roblox_type = roblox_type;
+  return setting;
+}
+
+Setting RobloxChoice(std::string_view key, std::string_view title,
+                       std::string_view subtitle,
+                       std::vector<SettingChoice> choices,
+                       std::string_view fallback) {
+  Setting setting;
+  setting.key = key;
+  setting.title = title;
+  setting.subtitle = subtitle;
+  setting.kind = SettingKind::kChoice;
+  setting.choices = std::move(choices);
+  setting.default_value = fallback;
+  setting.roblox_type = "token";
+  return setting;
+}
 
 Setting Live(Setting setting) {
   setting.live = true;
@@ -490,6 +536,10 @@ bool IsUtf8Text(std::string_view text) {
 
 }
 
+bool IsRobloxSettingKey(std::string_view key) {
+  return key.substr(0, kRobloxKeyPrefix.size()) == kRobloxKeyPrefix;
+}
+
 const std::vector<SettingsPage>& SettingsPages() {
   static std::vector<SettingsPage> built = {
       {"game",
@@ -515,6 +565,14 @@ const std::vector<SettingsPage>& SettingsPages() {
                  {},
                  "false",
                  {}},
+                RobloxToggle("roblox.Fullscreen", "Fullscreen", "", "false"),
+                RobloxToggle("roblox.StartMaximized", "Start maximized", "",
+                              "true"),
+                RobloxText("roblox.StartScreenPosition",
+                            "Start window position", "X, Y, like 20, 20.",
+                            "20, 20", "Vector2"),
+                RobloxText("roblox.StartScreenSize", "Start window size",
+                            "X, Y, like 800, 600.", "800, 600", "Vector2"),
             }},
            {"Roblox menus",
             {
@@ -530,6 +588,27 @@ const std::vector<SettingsPage>& SettingsPages() {
                  },
                  "roblox",
                  {}},
+                RobloxToggle("roblox.AllTutorialsDisabled",
+                              "Disable tutorials", "", "false"),
+            }},
+           {"Roblox chat and people",
+            {
+                RobloxToggle("roblox.ChatVisible", "Show chat", "", "false"),
+                RobloxToggle("roblox.PlayerListVisible", "Show player list",
+                              "", "false"),
+                RobloxToggle("roblox.PlayerNamesEnabled", "Show player names",
+                              "", "true"),
+                RobloxToggle("roblox.BadgeVisible", "Show badges", "",
+                              "true"),
+                RobloxChoice("roblox.PeoplePageLayout", "People page layout",
+                              "", {{"0", "Cards"}, {"1", "List"}}, "0"),
+                RobloxToggle("roblox.ChatTranslationEnabled", "Translate chat",
+                              "", "true"),
+                RobloxToggle("roblox.ChatTranslationToggleEnabled",
+                              "Translate chat button", "", "false"),
+                RobloxText("roblox.ChatTranslationLocale",
+                            "Chat translation language",
+                            "A locale code, like en_us.", "en_us", "string"),
             }},
            {"Leaving a game",
             {
@@ -605,6 +684,17 @@ const std::vector<SettingsPage>& SettingsPages() {
                  "0",
                  {}},
             }},
+           {"Roblox graphics",
+            {
+                RobloxChoice("roblox.GraphicsOptimizationMode",
+                              "Optimization mode", "",
+                              {{"0", "Performance"},
+                               {"1", "Balanced"},
+                               {"2", "Quality"}},
+                              "1"),
+                RobloxToggle("roblox.MaxQualityEnabled", "Max quality", "",
+                              "false"),
+            }},
        }},
       {"input",
        "Input",
@@ -651,6 +741,58 @@ const std::vector<SettingsPage>& SettingsPages() {
             false,
             {},
             3},
+           {"Roblox controls",
+            {
+                RobloxText("roblox.MouseSensitivity", "Mouse sensitivity",
+                            "Any decimal, like 0.245. First-person and "
+                            "third-person sensitivity are set to the same "
+                            "value.",
+                            "0.25", "float"),
+                RobloxText("roblox.GamepadCameraSensitivity",
+                            "Gamepad sensitivity", "Any decimal, like 0.2.",
+                            "0.2", "float"),
+                RobloxToggle("roblox.CameraYInverted", "Invert camera Y", "",
+                               "false"),
+                RobloxChoice("roblox.ControlMode", "Shift lock switch", "",
+                              {{"0", "Off"}, {"1", "On"}}, "0"),
+                RobloxChoice("roblox.ComputerCameraMovementMode",
+                              "PC camera mode", "",
+                              {{"0", "Default"},
+                               {"1", "Classic"},
+                               {"2", "Follow"},
+                               {"3", "Orbital"},
+                               {"4", "Camera toggle"}},
+                              "0"),
+                RobloxChoice("roblox.TouchCameraMovementMode",
+                              "Touch camera mode", "",
+                              {{"0", "Default"},
+                               {"1", "Classic"},
+                               {"2", "Follow"},
+                               {"3", "Orbital"}},
+                              "0"),
+                RobloxChoice("roblox.CameraMode", "Legacy camera mode", "",
+                              {{"0", "Default"},
+                               {"1", "Classic"},
+                               {"2", "Follow"}},
+                              "0"),
+                RobloxChoice("roblox.ComputerMovementMode",
+                              "PC movement mode", "",
+                              {{"0", "Default"},
+                               {"1", "Keyboard + mouse"},
+                               {"2", "Click to move"}},
+                              "0"),
+                RobloxChoice("roblox.TouchMovementMode", "Touch movement mode",
+                              "",
+                              {{"0", "Default"},
+                               {"1", "Thumbstick"},
+                               {"2", "D-pad"},
+                               {"3", "Thumbpad"},
+                               {"4", "Click to move"},
+                               {"5", "Dynamic thumbstick"}},
+                              "0"),
+                RobloxText("roblox.HapticStrength", "Haptic strength",
+                            "Any decimal, like 1.", "1", "float"),
+            }},
            {"Device",
             {
                 {kDeviceKey,
@@ -730,6 +872,28 @@ const std::vector<SettingsPage>& SettingsPages() {
             false,
             "Custom shows your picture, darkened on the left so the text "
             "stays readable. Without a picture it is Off."},
+           {"Roblox interface",
+            {
+                RobloxChoice("roblox.PreferredTextSize", "Text size", "",
+                              {{"1", "Medium"},
+                               {"2", "Large"},
+                               {"3", "Larger"},
+                               {"4", "Largest"}},
+                              "1"),
+                RobloxText("roblox.PreferredTransparency",
+                            "Background transparency",
+                            "1 is Roblox's default; 0 makes backgrounds fully "
+                            "opaque.",
+                            "1", "float"),
+                RobloxText("roblox.UIScaleMultiplierHundredths", "UI scale",
+                            "In hundredths; 0 keeps the default scale.",
+                            "0", "int"),
+                RobloxToggle("roblox.ReducedMotion", "Reduce motion", "",
+                              "false"),
+                RobloxToggle("roblox.ReadAloud", "Read aloud", "", "false"),
+                RobloxToggle("roblox.UiNavigationKeyBindEnabled",
+                              "Keyboard navigation", "", "true"),
+            }},
        }},
       {"sounds",
        "Sounds",
@@ -813,6 +977,17 @@ const std::vector<SettingsPage>& SettingsPages() {
                  {{"default", "System default"}, {"disabled", "Off"}},
                  "default",
                  {}},
+            }},
+           {"Roblox volume",
+            {
+                RobloxText("roblox.MasterVolume", "Master volume",
+                            "0 to 1, like 0.15.", "1", "float"),
+                RobloxText("roblox.MasterVolumeStudio", "Studio volume",
+                            "0 to 1.", "1", "float"),
+                RobloxText("roblox.PartyVoiceVolume", "Party voice volume",
+                            "0 to 1.", "1", "float"),
+                RobloxText("roblox.VoiceChatVolume", "Voice chat volume",
+                            "0 to 1.", "1", "float"),
             }},
        }},
       {"discord",
@@ -1001,6 +1176,23 @@ const std::vector<SettingsPage>& SettingsPages() {
             false,
             "Leave the Roblox library empty to run the verified build "
             "Melon downloads."},
+           {"Roblox debugging",
+            {
+                RobloxToggle("roblox.PerformanceStatsVisible",
+                              "Performance stats", "", "false"),
+                RobloxToggle("roblox.OnScreenProfilerEnabled",
+                              "On-screen profiler", "", "false"),
+                RobloxToggle("roblox.MicroProfilerWebServerEnabled",
+                              "MicroProfiler web server", "", "false"),
+                RobloxText("roblox.RCCProfilerRecordFrameRate",
+                            "RCC profiler frame rate", "Whole number, like 1.",
+                            "1", "int"),
+                RobloxText("roblox.RCCProfilerRecordTimeFrame",
+                            "RCC profiler time frame", "Whole number, like 1.",
+                            "1", "int"),
+                RobloxText("roblox.PlayerHeight", "Player height",
+                            "Player height in studs.", "5.7", "float"),
+            }},
            {"Launcher",
             {
                                 {"launcher.after_play",
@@ -1248,8 +1440,10 @@ std::string FrameRateSettingValue(const Setting& setting,
   return value;
 }
 
-SettingsDocument::SettingsDocument(std::filesystem::path config_file)
-    : config_file_(std::move(config_file)) {}
+SettingsDocument::SettingsDocument(std::filesystem::path config_file,
+                                   std::filesystem::path android_data_root)
+    : config_file_(std::move(config_file)),
+      android_data_root_(std::move(android_data_root)) {}
 
 bool SettingsDocument::Load(std::string* error) {
   const runtime::RuntimeConfigBootstrapResult ensured =
@@ -1271,6 +1465,16 @@ bool SettingsDocument::Load(std::string* error) {
     return false;
   }
   Replace(std::move(read.text));
+  roblox_undo_.reset();
+  roblox_error_.clear();
+  if (!android_data_root_.empty()) {
+    roblox_settings_ =
+        runtime::ReadRobloxGlobalSettings(android_data_root_, &roblox_error_);
+    if (!roblox_error_.empty()) {
+      std::cerr << "  [launcher] cannot read Roblox settings: "
+                << roblox_error_ << "\n";
+    }
+  }
   return true;
 }
 
@@ -1280,6 +1484,12 @@ void SettingsDocument::Replace(std::string text) {
 }
 
 std::string SettingsDocument::Value(std::string_view key) const {
+  if (IsRobloxSettingKey(key)) {
+    const auto found =
+        roblox_settings_.find(std::string(key.substr(kRobloxKeyPrefix.size())));
+    return found != roblox_settings_.end() ? found->second.value
+                                            : std::string();
+  }
   const Reader file(text_, &values_);
   if (key == kTouchKey || key == kMouseKey || key == kKeyboardKey) {
     return DeviceInput(file, key) ? "true" : "false";
@@ -1297,6 +1507,11 @@ std::string SettingsDocument::Value(std::string_view key) const {
 }
 
 bool SettingsDocument::IsSet(std::string_view key) const {
+  if (IsRobloxSettingKey(key)) {
+    return roblox_settings_.find(
+               std::string(key.substr(kRobloxKeyPrefix.size()))) !=
+           roblox_settings_.end();
+  }
   return Reader(text_, &values_)
       .Get(key == kProxyKey ? kProxyHostKey : key)
       .found;
@@ -1304,12 +1519,83 @@ bool SettingsDocument::IsSet(std::string_view key) const {
 
 bool SettingsDocument::Set(std::string_view key, std::string_view value,
                            std::string* error) {
+  if (IsRobloxSettingKey(key)) {
+    return SaveRoblox(key, value, error);
+  }
   return Save(Edit(key, value, true), error);
 }
 
 bool SettingsDocument::SetText(std::string_view key, std::string_view value,
                                std::string* error) {
+  if (IsRobloxSettingKey(key)) {
+    return SaveRoblox(key, value, error);
+  }
   return Save(Edit(key, value, false), error);
+}
+
+bool SettingsDocument::SaveRoblox(std::string_view key,
+                                  std::string_view value,
+                                  std::string* error) {
+  const std::string_view name = key.substr(kRobloxKeyPrefix.size());
+  const Setting* found_setting = nullptr;
+  for (const SettingsPage& page : SettingsPages()) {
+    for (const SettingsGroup& group : page.groups) {
+      for (const Setting& setting : group.settings) {
+        if (setting.key == key) {
+          found_setting = &setting;
+          break;
+        }
+      }
+      if (found_setting != nullptr) break;
+    }
+    if (found_setting != nullptr) break;
+  }
+  if (found_setting == nullptr) {
+    if (error != nullptr) {
+      *error = "unknown Roblox setting: " + std::string(name);
+    }
+    return false;
+  }
+  std::vector<runtime::RobloxGlobalSettingUpdate> updates;
+  updates.push_back({std::string(name),
+                      std::string(found_setting->roblox_type),
+                      std::string(value)});
+  if (name == "MouseSensitivity") {
+    const std::string pair = std::string(value) + ", " + std::string(value);
+    updates.push_back({"MouseSensitivityFirstPerson", "Vector2", pair});
+    updates.push_back({"MouseSensitivityThirdPerson", "Vector2", pair});
+  }
+  std::vector<runtime::RobloxGlobalSettingUpdate> previous;
+  for (const runtime::RobloxGlobalSettingUpdate& update : updates) {
+    const auto found = roblox_settings_.find(update.name);
+    if (found == roblox_settings_.end()) {
+      previous.clear();
+      break;
+    }
+    previous.push_back(
+        {update.name, found->second.type, found->second.value});
+  }
+  bool changed = false;
+  std::string message;
+  if (!runtime::WriteRobloxGlobalSettings(android_data_root_, updates, &changed,
+                                           &message)) {
+    if (error != nullptr) *error = message;
+    return false;
+  }
+  std::string refresh_error;
+  roblox_settings_ =
+      runtime::ReadRobloxGlobalSettings(android_data_root_, &refresh_error);
+  if (!changed) {
+    return true;
+  }
+  if (!previous.empty()) {
+    roblox_undo_ = std::move(previous);
+  } else {
+    roblox_undo_.reset();
+  }
+  undo_.reset();
+  ++saved_changes_;
+  return true;
 }
 
 std::string SettingsDocument::DefaultValue(const Setting& setting) const {
@@ -1435,7 +1721,7 @@ bool SettingsDocument::Reset(const Setting& setting, std::string* error) {
     }
     return Save(std::move(edit), error);
   }
-  if (setting.key == kDeviceKey) {
+  if (setting.key == kDeviceKey || IsRobloxSettingKey(setting.key)) {
     return Set(setting.key, setting.default_value, error);
   }
   return Set(setting.key, "", error);
@@ -1475,6 +1761,23 @@ runtime::RuntimeConfigEdit SettingsDocument::Edit(std::string_view key,
 }
 
 bool SettingsDocument::Undo(std::string* error) {
+  if (roblox_undo_.has_value()) {
+    std::vector<runtime::RobloxGlobalSettingUpdate> updates =
+        std::move(*roblox_undo_);
+    roblox_undo_.reset();
+    bool changed = false;
+    std::string message;
+    if (!runtime::WriteRobloxGlobalSettings(android_data_root_, updates,
+                                            &changed, &message)) {
+      if (error != nullptr) *error = message;
+      return false;
+    }
+    std::string refresh_error;
+    roblox_settings_ =
+        runtime::ReadRobloxGlobalSettings(android_data_root_, &refresh_error);
+    if (changed) ++saved_changes_;
+    return true;
+  }
   if (!undo_.has_value()) {
     return true;
   }
@@ -1512,6 +1815,7 @@ bool SettingsDocument::Save(runtime::RuntimeConfigEdit edit,
     return false;
   }
   undo_ = std::move(text_);
+  roblox_undo_.reset();
   Replace(std::move(edited));
   ++saved_changes_;
   return true;

@@ -300,8 +300,10 @@ struct Row {
 
 struct SettingsWindow {
   SettingsWindow(std::filesystem::path config_file,
-                 std::filesystem::path fflags_file)
-      : document(std::move(config_file)), fflags(std::move(fflags_file)) {}
+                 std::filesystem::path fflags_file,
+                 std::filesystem::path android_data_root)
+      : document(std::move(config_file), std::move(android_data_root)),
+        fflags(std::move(fflags_file)) {}
 
   SettingsDocument document;
   FFlagsDocument fflags;
@@ -921,16 +923,50 @@ void OnChangeSaved(SettingsWindow* window, bool live, bool here = false) {
   }
 }
 
+void ShowRobloxSaved(SettingsWindow* window) {
+  gtk_revealer_set_reveal_child(window->notice, TRUE);
+  StopNoticeTimer(window);
+  gtk_label_set_text(window->notice_label,
+                      "Saved. Changes apply the next time Roblox starts.");
+  gtk_widget_set_visible(window->restart, FALSE);
+  HideNoticeLater(window);
+}
+
 void ShowSaved(Row* row, std::size_t before, bool saved,
                const std::string& error) {
   SettingsWindow* window = row->window;
   if (!saved) {
     ShowError(window, error);
   } else if (window->document.saved_changes() != before) {
-    OnChangeSaved(window, row->setting->live, row->setting->applies_here);
+    if (!row->setting->roblox_type.empty()) {
+      ShowRobloxSaved(window);
+    } else {
+      OnChangeSaved(window, row->setting->live, row->setting->applies_here);
+    }
   }
   gtk_widget_set_visible(window->undo, window->document.CanUndo());
   RefreshRows(window, saved ? row : nullptr);
+}
+
+bool RobloxSettingsLocked(const SettingsWindow* window) {
+  if (window->android_data_root.empty()) return false;
+  const char* multi = std::getenv("MELON_MULTI_INSTANCE");
+  const std::filesystem::path lock_file =
+      multi != nullptr && std::string_view(multi) == "1"
+          ? window->android_data_root.parent_path().parent_path() /
+                "instance.lock"
+          : window->instance_lock;
+  if (lock_file.empty()) return false;
+  return melon::runtime::FindRunningInstance(lock_file).running;
+}
+
+bool BlockedRobloxEdit(Row* row) {
+  if (row->setting->roblox_type.empty()) return false;
+  if (!RobloxSettingsLocked(row->window)) return false;
+  ShowError(row->window,
+             "Close Roblox first. Roblox writes its settings when it closes.");
+  RefreshRows(row->window);
+  return true;
 }
 
 std::string SteppedValue(const Row& row) {
@@ -985,6 +1021,9 @@ SettingsDocument& EditDocument(SettingsWindow* window) {
 void Apply(Row* row, const std::string& value) {
   SettingsWindow* window = row->window;
   if (window->refreshing) {
+    return;
+  }
+  if (BlockedRobloxEdit(row)) {
     return;
   }
   SettingsDocument& document = EditDocument(window);
@@ -1089,6 +1128,9 @@ gint OnNumberInput(GtkSpinButton* spin, double* value, gpointer user_data) {
 }
 
 bool ApplyText(Row* row) {
+  if (BlockedRobloxEdit(row)) {
+    return false;
+  }
   SettingsDocument& document = EditDocument(row->window);
   std::string error;
   const std::size_t before = document.saved_changes();
@@ -1117,6 +1159,9 @@ bool TextEdited(const Row& row) {
 
 void OnReset(GtkButton*, gpointer user_data) {
   Row* row = static_cast<Row*>(user_data);
+  if (BlockedRobloxEdit(row)) {
+    return;
+  }
   SettingsDocument& document = EditDocument(row->window);
   std::string error;
   const std::size_t before = document.saved_changes();
@@ -4231,6 +4276,9 @@ void OnActivate(GtkApplication* application, gpointer user_data) {
     FindAudioDevices(window);
     content = BuildTabsView(window, ADW_APPLICATION_WINDOW(window_widget));
     RefreshRows(window);
+    if (!window->document.roblox_error().empty()) {
+      ShowError(window, window->document.roblox_error());
+    }
   } else {
     content = adw_toolbar_view_new();
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(content),
@@ -4328,7 +4376,8 @@ int main(int argc, char* argv[]) {
       melon::runtime::RuntimePaths::FromEnvironment(
           melon::runtime::ProcessEnvironment());
   SettingsWindow window(paths.config_file(),
-                        paths.config_root() / "fflags.json");
+                        paths.config_root() / "fflags.json",
+                        paths.android_data_root());
   const auto absolute_path = [](const char* name) {
     const char* value = std::getenv(name);
     return value != nullptr && std::filesystem::path(value).is_absolute()

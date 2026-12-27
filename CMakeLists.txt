@@ -287,6 +287,7 @@ add_library(melon_runtime STATIC
   src/runtime/environment.cc
   src/runtime/external_launch_broker.cc
   src/runtime/frame_rate_policy.cc
+  src/runtime/roblox_global_settings.cc
   src/runtime/ca_bundle_client_settings.cc
   src/runtime/roblox_cache.cc
   src/runtime/android_device_id.cc
@@ -418,6 +419,23 @@ add_custom_command(
 add_custom_target(melon_frame_rate_policy_rust DEPENDS "${MELON_FPS_LIB}")
 add_dependencies(melon_runtime melon_frame_rate_policy_rust)
 target_link_libraries(melon_runtime PRIVATE "${MELON_FPS_LIB}")
+set(MELON_RGS_LIB
+    "${CMAKE_BINARY_DIR}/roblox-global-settings-rust/libroblox_global_settings.a")
+add_custom_command(
+  OUTPUT "${MELON_RGS_LIB}"
+  COMMAND "${CMAKE_COMMAND}" -E env
+          "CARGO_TARGET_DIR=${CMAKE_BINARY_DIR}/roblox-global-settings-rust/target"
+          "${MELON_CARGO}" build --release
+          --manifest-path "${CMAKE_SOURCE_DIR}/crates/roblox-global-settings/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E copy
+          "${CMAKE_BINARY_DIR}/roblox-global-settings-rust/target/release/libroblox_global_settings.a"
+          "${MELON_RGS_LIB}"
+  DEPENDS "${CMAKE_SOURCE_DIR}/crates/roblox-global-settings/src/lib.rs"
+          "${CMAKE_SOURCE_DIR}/crates/roblox-global-settings/Cargo.toml"
+  VERBATIM)
+add_custom_target(melon_roblox_global_settings_rust DEPENDS "${MELON_RGS_LIB}")
+add_dependencies(melon_runtime melon_roblox_global_settings_rust)
+target_link_libraries(melon_runtime PRIVATE "${MELON_RGS_LIB}")
 set(MELON_PERF_LIB
     "${CMAKE_BINARY_DIR}/performance-policy-rust/libperformance_policy.a")
 add_custom_command(

@@ -1,0 +1,17 @@
+[package]
+name = "roblox-global-settings"
+version = "0.1.0"
+edition = "2021"
+description = "Roblox GlobalBasicSettings_13.xml read/write for Melon settings"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+
+[dependencies]
+serde_json = "1"
+
+[profile.release]
+opt-level = 2
