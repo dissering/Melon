@@ -10,6 +10,8 @@
 namespace melon {
 namespace runtime {
 
+inline constexpr char kDefaultDataRootVariable[] = "MELON_DEFAULT_DATA_ROOT";
+
 struct RobloxGlobalSetting {
   std::string type;
   std::string value;
@@ -25,6 +27,16 @@ struct RobloxGlobalSettingUpdate {
 };
 
 std::filesystem::path RobloxGlobalSettingsFile(
+    const std::filesystem::path& android_data_root);
+
+std::filesystem::path DefaultRobloxGlobalSettingsFile(
+    const std::filesystem::path& data_root);
+
+void SyncRobloxGlobalSettingsForLaunch(
+    const std::filesystem::path& state_root,
+    const std::filesystem::path& android_data_root);
+
+void PublishRobloxGlobalSettings(
     const std::filesystem::path& android_data_root);
 
 RobloxGlobalSettings ReadRobloxGlobalSettings(

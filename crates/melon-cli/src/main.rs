@@ -1001,6 +1001,11 @@ fn build_env(cfg: &Value, instance: &Instance, render_width: Option<&str>, rende
         set("XDG_DATA_HOME", instance.data_home.to_string_lossy().to_string(), &mut env);
         set("XDG_STATE_HOME", instance.state_home.to_string_lossy().to_string(), &mut env);
         set("MELON_MULTI_INSTANCE", "1".to_string(), &mut env);
+        set(
+            "MELON_DEFAULT_DATA_ROOT",
+            data_home().join("melon").to_string_lossy().to_string(),
+            &mut env,
+        );
     }
     if let Some(obj) = cfg.get("env").and_then(|v| v.as_object()) {
         for (k, v) in obj {
@@ -1196,7 +1201,9 @@ fn play(argv: &[String]) -> i32 {
                     &state_home(),
                     &main_backend_dir(&cfg),
                 ) {
-                    if running_pid(&next.record_dir).is_none() {
+                    if !next.record_dir.exists()
+                        && running_pid(&next.record_dir).is_none()
+                    {
                         eprintln!(
                             "melon: default instance is running (pid {pid}); starting instance {candidate:?} instead (use --instance default to share it)"
                         );

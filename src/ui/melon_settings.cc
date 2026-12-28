@@ -44,6 +44,7 @@
 #include "update/update_config.h"
 #include "runtime/session_log.h"
 #include "runtime/roblox_cache.h"
+#include "runtime/roblox_global_settings.h"
 #include "runtime/instance_profiles.h"
 #include "runtime/running_instance.h"
 #include "runtime/runtime_paths.h"
@@ -3111,7 +3112,8 @@ void ApplyInstanceEnvironment(const SettingsWindow* window,
                                std::vector<std::string>* environment) {
   for (const char* name : {"MELON_MULTI_INSTANCE", "MELON_CONFIG_ROOT",
                             "MELON_DATA_ROOT", "MELON_STATE_ROOT",
-                            "MELON_CACHE_ROOT", "MELON_AUTH_ROOT"}) {
+                            "MELON_CACHE_ROOT", "MELON_AUTH_ROOT",
+                            "MELON_DEFAULT_DATA_ROOT"}) {
     SetLaunchEnvironment(environment, name, "");
   }
   if (instance.is_default || instance.record_dir.empty()) {
@@ -3123,10 +3125,14 @@ void ApplyInstanceEnvironment(const SettingsWindow* window,
                           window->state_root.string());
     SetLaunchEnvironment(environment, "MELON_CACHE_ROOT",
                           window->cache_root.string());
+    SetLaunchEnvironment(environment, "MELON_DEFAULT_DATA_ROOT",
+                          window->data_root.string());
     return;
   }
   const std::filesystem::path record = instance.record_dir;
   SetLaunchEnvironment(environment, "MELON_MULTI_INSTANCE", "1");
+  SetLaunchEnvironment(environment, "MELON_DEFAULT_DATA_ROOT",
+                        window->data_root.string());
   SetLaunchEnvironment(environment, "XDG_CONFIG_HOME",
                         (record / "config").string());
   SetLaunchEnvironment(environment, "XDG_DATA_HOME", (record / "data").string());
@@ -4384,6 +4390,8 @@ int main(int argc, char* argv[]) {
   const melon::runtime::RuntimePaths paths =
       melon::runtime::RuntimePaths::FromEnvironment(
           melon::runtime::ProcessEnvironment());
+  melon::runtime::SyncRobloxGlobalSettingsForLaunch(
+      paths.state_root(), paths.android_data_root());
   SettingsWindow window(paths.config_file(),
                         paths.config_root() / "fflags.json",
                         paths.android_data_root());

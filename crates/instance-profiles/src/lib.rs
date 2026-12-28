@@ -675,6 +675,43 @@ pub fn prepare_instance(
     let shared_payloads = default_data_root.join("payloads");
     let _ = link_shared_payloads(&payloads, &shared_payloads)?;
 
+    let settings_relative =
+        "android/data/files/appData/GlobalBasicSettings_13.xml";
+    let shared_settings = default_data_root.join(settings_relative);
+    let mut newest_settings: Option<(std::time::SystemTime, PathBuf)> = None;
+    let mut consider_settings = |path: &Path| {
+        let Ok(metadata) = std::fs::metadata(path) else {
+            return;
+        };
+        if !metadata.is_file() {
+            return;
+        }
+        let Ok(modified) = metadata.modified() else {
+            return;
+        };
+        match &newest_settings {
+            Some((time, _)) if *time >= modified => {}
+            _ => newest_settings = Some((modified, path.to_path_buf())),
+        }
+    };
+    consider_settings(&shared_settings);
+    if let Ok(entries) = std::fs::read_dir(&instances_dir) {
+        for entry in entries.flatten() {
+            consider_settings(
+                &entry.path().join("data/melon").join(settings_relative),
+            );
+        }
+    }
+    let instance_settings = data_root.join(settings_relative);
+    if let Some((_, source)) = newest_settings {
+        if source != instance_settings && !instance_settings.exists() {
+            if let Some(parent) = instance_settings.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::copy(&source, &instance_settings);
+        }
+    }
+
     for file in ["config.yaml", "fflags.json"] {
         let destination = config_root.join(file);
         let source = source_config_root.join(file);
@@ -975,6 +1012,9 @@ mod tests {
         std::fs::create_dir_all(data_root.join("payloads")).unwrap();
         std::fs::write(config_root.join("config.yaml"), "version: 1\n").unwrap();
         std::fs::write(config_root.join("fflags.json"), "{}\n").unwrap();
+        let shared_settings = data_root.join("android/data/files/appData/GlobalBasicSettings_13.xml");
+        std::fs::create_dir_all(shared_settings.parent().unwrap()).unwrap();
+        std::fs::write(&shared_settings, "<roblox version=\"4\"></roblox>\n").unwrap();
 
         let first = prepare_instance(&state_root, &data_root, &config_root, "").unwrap();
         assert_eq!(first["name"], "2");
@@ -983,6 +1023,10 @@ mod tests {
         assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
         assert_eq!(std::fs::read_link(&link).unwrap(), data_root.join("payloads"));
         assert_eq!(std::fs::read_to_string(record.join("config/melon/config.yaml")).unwrap(), "version: 1\n");
+        assert_eq!(
+            std::fs::read_to_string(record.join("data/melon/android/data/files/appData/GlobalBasicSettings_13.xml")).unwrap(),
+            "<roblox version=\"4\"></roblox>\n"
+        );
         assert!(!record.join("data/melon/auth/roblox.cookie").exists());
         assert_eq!(first["signed_in"], false);
         assert_eq!(first["username"], "");

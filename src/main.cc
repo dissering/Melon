@@ -64,6 +64,7 @@
 #include "runtime/roblox_desktop_app_policy.h"
 #include "runtime/roblox_experience_launch_bridge.h"
 #include "runtime/roblox_fullscreen_runtime_bridge.h"
+#include "runtime/roblox_global_settings.h"
 #include "runtime/roblox_launch_uri.h"
 #include "runtime/roblox_text_display_state.h"
 #include "runtime/roblox_text_editor.h"
@@ -903,6 +904,7 @@ int main(int argc, char* argv[]) {
                                      "MELON_AUTH_ROOT"}) {
             unsetenv(name);
           }
+          setenv("MELON_DEFAULT_DATA_ROOT", paths.data_root().c_str(), 1);
           setenv("MELON_MULTI_INSTANCE", "1", 1);
           setenv("XDG_CONFIG_HOME", (base / "config").c_str(), 1);
           setenv("XDG_DATA_HOME", (base / "data").c_str(), 1);
@@ -1137,6 +1139,8 @@ int main(int argc, char* argv[]) {
     std::cout << "  [network] Roblox trusts " << *runtime_config.config.ca_bundle()
               << " instead of its built-in CAs\n";
   }
+  melon::runtime::SyncRobloxGlobalSettingsForLaunch(
+      paths.state_root(), paths.android_data_root());
   {
     {
       std::string quality_error;
@@ -2017,6 +2021,7 @@ int main(int argc, char* argv[]) {
       &memory_limit_watchdog);
   int runtime_status =
       melon::legacy::Run(command_line.options, std::move(dependencies));
+  melon::runtime::PublishRobloxGlobalSettings(paths.android_data_root());
   ota_restart_watch.Stop();
   background_update.Stop();
   melon::runtime::LogProcessDiagnostics(
